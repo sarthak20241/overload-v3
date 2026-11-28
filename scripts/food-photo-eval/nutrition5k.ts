@@ -75,8 +75,11 @@ for (const id of (await Deno.readTextFile(`${DIR}/depth_test_ids.txt`)).split("\
   const path = `${DIR}/dishes/${id}.png`;
   try {
     await fetchTo(`${BASE}/imagery/realsense_overhead/${id}/rgb.png`, path);
-  } catch {
-    continue; // a few dishes have no overhead photo
+  } catch (e) {
+    // Only a dish with no overhead photo (404) is skipped. Any other failure
+    // stops the run, so cases.json is never rewritten with a different set.
+    if ((e as Error)?.message?.startsWith("404 ")) continue;
+    throw e;
   }
   picked.push(d);
   if (picked.length >= N) break;

@@ -103,7 +103,10 @@ if (models.some((m) => m.startsWith("gemini")) && !geminiKey) {
   console.error("A gemini model needs GEMINI_API_KEY (env, or .env.local).");
   Deno.exit(1);
 }
-if (!apiKey) {
+// Claude is needed for a Claude read, the Haiku fallback, and the end-to-end
+// parse; a Gemini-only read stage (FALLBACK=0 E2E=0) runs without it.
+const needsClaude = e2e || models.some((m) => !m.startsWith("gemini")) || (models.some((m) => m.startsWith("gemini")) && Deno.env.get("FALLBACK") !== "0");
+if (needsClaude && !apiKey) {
   console.error("Needs ANTHROPIC_API_KEY (env, or .env.local).");
   Deno.exit(1);
 }
@@ -128,14 +131,17 @@ async function readGeminiOnly(model: string, images: PhotoImage[], note: string)
   const noClaude = ((url: string, init: RequestInit) =>
     url.includes("anthropic") ? Promise.resolve(new Response("eval: no fallback", { status: 400 })) : fetch(url, init)) as unknown as typeof fetch;
   let res!: PhotoReadResult;
+  let tries = 0;
   for (let wait = 0; wait < 5; wait++) {
+    tries++;
     res = await readMealPhoto(
       { anthropicApiKey: "none", geminiApiKey: geminiKey, model, timeoutMs: 60_000, budgetMs: 120_000, geminiShareMs: 60_000, fetchFn: noClaude },
       images, note,
     );
     const gem = res.fallback ?? null;
     if (!gem || !gem.error.includes("gemini_http_429") || wait === 4) {
-      return gem ? { ok: false, error: gem.error, status: 502, usage: gem.usage, model, ms: res.ms, tries: 1 } : res;
+      // The real number of Gemini calls, rate-limit waits included.
+      return gem ? { ok: false, error: gem.error, status: 502, usage: gem.usage, model, ms: res.ms, tries } : { ...res, tries };
     }
     await new Promise((r) => setTimeout(r, 15_000 * (wait + 1)));
   }
