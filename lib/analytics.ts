@@ -61,6 +61,12 @@ export const posthog = KEY
       // gym basement. Keep the session id stable across a cold start so the
       // funnel doesn't split a single visit into two.
       enablePersistSessionIdAcrossRestart: true,
+      // The native SDK uploads replay frames in batches of this size (or
+      // every 30 s), and a batch that is not full yet is lost when the app is
+      // killed. On the iOS simulator, a kill right after some taps lost the
+      // last ~12 s of video with the default of 20, and ~7 s with 5. Events
+      // are kept on the phone either way and arrive on the next launch.
+      flushAt: 5,
     })
   : null;
 
