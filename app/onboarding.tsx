@@ -1426,7 +1426,7 @@ export default function OnboardingScreen() {
           {step === 'interlude' && (
             <QuestionStep
               stepKey="interlude"
-              question="I’m Drona, your coach."
+              question="I’m Drona AI, your coach."
               sub={`${answers.frequency ?? 3} days a week${paceDate ? `, on track for ${paceDate}` : ''}${targets ? `, ${targets.kcal.toLocaleString()} calories a day` : ''}.`}
               footer={<PrimaryCta label="Sounds good" onPress={() => goTo('commit')} />}
             >

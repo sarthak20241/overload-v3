@@ -75,8 +75,8 @@ export function readyLine(kind: ReadyKind, meals: ReadyMealType[]): string {
   switch (kind) {
     case 'review': return `${what} ${uniq.length > 1 ? 'are' : 'is'} ready to check.`;
     case 'logged': return `${what} ${uniq.length > 1 ? 'are' : 'is'} in your diary.`;
-    case 'reply': return 'Drona has a question about your food.';
-    case 'error': return 'Drona could not read that one.';
+    case 'reply': return 'Drona AI has a question about your food.';
+    case 'error': return 'Drona AI could not read that one.';
   }
 }
 

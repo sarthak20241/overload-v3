@@ -756,7 +756,7 @@ export default function UpgradeScreen() {
               <DronaHeroOrb style={u.trustOrb} />
               <View style={[u.quoteBubble, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[u.quoteText, { color: C.foreground }]}>
-                  I'm Drona, your coach. I'll make your plan, check on you,
+                  I'm Drona AI, your coach. I'll make your plan, check on you,
                   and change the plan when life gets busy.
                 </Text>
               </View>

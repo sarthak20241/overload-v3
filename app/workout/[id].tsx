@@ -4415,7 +4415,7 @@ export default function ActiveWorkoutScreen() {
           there are exercises, else above the nav. */}
       <TouchableOpacity
         onPress={openCoach}
-        accessibilityLabel="Ask Coach Drona about this workout"
+        accessibilityLabel="Ask Drona AI about this workout"
         activeOpacity={0.85}
         style={[
           styles.coachFab,

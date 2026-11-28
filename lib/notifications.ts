@@ -99,7 +99,7 @@ export async function scheduleTrialReminder(plan: 'pro' | 'connect' = 'pro', tri
         title: 'Two days left on your trial',
         body: plan === 'connect'
           ? 'Your Overload Connect trial converts in two days. To keep it, do nothing. To stop it, cancel in Settings.'
-          : "Drona here. Your trial converts in two days. Staying is one tap of nothing; leaving is two taps in Settings. Either way, you were warned like I promised.",
+          : "Drona AI here. Your trial converts in two days. Staying is one tap of nothing; leaving is two taps in Settings. Either way, you were warned like I promised.",
       },
       trigger: {
         // SDK 53 time-interval trigger. Seconds from now to two days before the end.
@@ -206,7 +206,7 @@ export async function getExpoPushToken(projectId: string | undefined): Promise<s
     if (Platform.OS === 'android') {
       // Android 8+ shows nothing without a channel. The server sends on 'default'.
       await N.setNotificationChannelAsync('default', {
-        name: 'Drona',
+        name: 'Drona AI',
         importance: N.AndroidImportance?.DEFAULT ?? 3,
       }).catch(() => {});
     }

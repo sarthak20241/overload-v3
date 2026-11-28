@@ -58,7 +58,7 @@ Deno.test("the toast names the meal, or says meals for a whole day", () => {
   assertEquals(readyLine("review", ["snack", "snack"]), "Your snack is ready to check.");
   assertEquals(readyLine("review", ["breakfast", "lunch"]), "Your meals are ready to check.");
   assertEquals(readyLine("logged", ["dinner"]), "Your dinner is in your diary.");
-  assertEquals(readyLine("reply", []), "Drona has a question about your food.");
+  assertEquals(readyLine("reply", []), "Drona AI has a question about your food.");
   assertEquals(readyAction("review"), "Check");
   assertEquals(readyAction("error"), "Open");
 });

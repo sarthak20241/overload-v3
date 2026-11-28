@@ -70,7 +70,7 @@ export function SelectTextSheet({
 
   if (!target) return <Portal>{null}</Portal>;
 
-  const who = target.role === 'user' ? 'Your message' : 'Coach Drona';
+  const who = target.role === 'user' ? 'Your message' : 'Drona AI';
 
   return (
     <Portal>

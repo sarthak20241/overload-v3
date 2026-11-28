@@ -1038,7 +1038,7 @@ function toParseResult(data: any): ParseMealResult {
   }
   const parsed = data?.parsed;
   if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-    return { kind: 'error', message: 'Drona could not read that one. Give it another shot.' };
+    return { kind: 'error', message: 'Drona AI could not read that one. Give it another shot.' };
   }
   const mealType: MealType =
     parsed.meal_type === 'breakfast' || parsed.meal_type === 'lunch' ||
@@ -1117,7 +1117,7 @@ function autoLogFields(auto: { clientId: string; logDate: string } | null | unde
  *  pending list settles it on the next look at the diary. */
 const sentResult = (): ParseMealResult => ({
   kind: 'sent',
-  message: 'Sent. Drona is adding it to your diary; give it a moment.',
+  message: 'Sent. Drona AI is adding it to your diary; give it a moment.',
 });
 
 /**

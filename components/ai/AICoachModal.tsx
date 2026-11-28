@@ -382,7 +382,7 @@ const DAYS_OPTIONS = ['2 days', '3 days', '4 days', '5 days', '6 days'];
  * canned mock text as if it were a real model response.
  */
 export class AICoachUnavailableError extends Error {
-  constructor(message = 'Coach Drona is currently unavailable. Try again in a moment.') {
+  constructor(message = 'Drona AI is currently unavailable. Try again in a moment.') {
     super(message);
     this.name = 'AICoachUnavailableError';
   }
@@ -956,7 +956,7 @@ function MenuScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
   const { C } = useTheme();
 
   const options: { screen: Screen; icon: string; title: string; sub: string }[] = [
-    { screen: 'chat', icon: 'message-circle', title: 'Chat with Coach Drona', sub: 'Talk progress, PRs, plateaus, or anything on your mind' },
+    { screen: 'chat', icon: 'message-circle', title: 'Chat with Drona AI', sub: 'Talk progress, PRs, plateaus, or anything on your mind' },
     { screen: 'program', icon: 'target', title: 'Build a Program', sub: 'A multi-week plan with diet and training phases toward your goal' },
     { screen: 'plan', icon: 'calendar', title: 'Generate Workout Plan', sub: 'Multi-day program tailored to your goals' },
     { screen: 'workout', icon: 'activity', title: 'Generate a Workout', sub: 'Single session designed for today' },
@@ -1216,7 +1216,7 @@ function ChatScreen({
       : {
           id: '1',
           role: 'assistant',
-          content: "I'm Coach Drona. Ask me anything about your training, recovery, or progression. Or say \"create a workout\" and I'll build one for you.",
+          content: "I'm Drona AI. Ask me anything about your training, recovery, or progression. Or say \"create a workout\" and I'll build one for you.",
         };
   // Persisted conversation state (lib/coachConversations). Disabled in workout
   // mode, where the chat is intentionally ephemeral and re-seeded per open.
@@ -1406,7 +1406,7 @@ function ChatScreen({
         if (pendingAssistantIdRef.current !== assistantId) return;
         const errText = err instanceof AICoachUnavailableError
           ? err.message
-          : 'Coach Drona is currently unavailable. Try again in a moment.';
+          : 'Drona AI is currently unavailable. Try again in a moment.';
         setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: errText } : m));
         setTurnFailed(true);
       }
@@ -2019,7 +2019,7 @@ function ChatScreen({
           <Feather name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.screenTitle, { color: C.foreground }]}>
-          {workoutContext ? 'Coach Drona · Live session' : 'Coach Drona'}
+          {workoutContext ? 'Drona AI · Live session' : 'Drona AI'}
         </Text>
         {/* New chat: reset to a fresh conversation. Only in ordinary chat (the
             workout chat is per-session) and once there's a conversation to
@@ -2328,7 +2328,7 @@ function ChatScreen({
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder={writingMsg ? 'Drona is writing' : workoutContext ? 'Ask about this set, a swap, form…' : 'Ask Drona anything'}
+            placeholder={writingMsg ? 'Drona AI is writing' : workoutContext ? 'Ask about this set, a swap, form…' : 'Ask Drona AI anything'}
             placeholderTextColor={C.textMuted}
             style={[s.chatInput, { color: C.foreground }]}
             multiline
@@ -3145,7 +3145,7 @@ function GeneratePlanScreen({
         excludeIds={swapExcludeIds(workout, index, swapCatalog.exercises)}
         scopeNote="It saves with your plan."
         backLabel="Back to the plan"
-        emptyNote="No close match for this one. Keep it, or ask Drona to change it."
+        emptyNote="No close match for this one. Keep it, or ask Drona AI to change it."
         onPick={(row, tier) => {
           track('plan_exercise_swapped', { signup: !!signup, tier, done_before: swapCatalog.doneIds.has(row.id), tagged: !!row.swap_pattern });
           haptics.selection();
@@ -3185,7 +3185,7 @@ function GeneratePlanScreen({
             style={[s.backBtn, { backgroundColor: C.muted }]}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={signup ? 'Change these with Drona' : 'Back'}
+            accessibilityLabel={signup ? 'Change these with Drona AI' : 'Back'}
           >
             <Feather name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
@@ -3251,7 +3251,7 @@ function GeneratePlanScreen({
             style={[s.secondaryBtn, { backgroundColor: C.muted }, refining && { opacity: 0.6 }]}
           >
             <Feather name="message-circle" size={14} color={C.mutedFg} />
-            <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{signup ? 'Change something with Drona' : phaseId ? 'Talk it through with Drona' : 'Refine with AI'}</Text>
+            <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{signup ? 'Change something with Drona AI' : phaseId ? 'Talk it through with Drona AI' : 'Refine with AI'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutines(result.workouts)}
@@ -3298,7 +3298,7 @@ function GeneratePlanScreen({
           <OrbStage
             state={genStatus.state}
             label={genStatus.label}
-            detail={coachIntent || (phaseId ? buildWaitDetail(phaseNumber) : 'Coach Drona is designing your plan')}
+            detail={coachIntent || (phaseId ? buildWaitDetail(phaseNumber) : 'Drona AI is designing your plan')}
           />
           {!signup && (
           <TouchableOpacity
@@ -3430,7 +3430,7 @@ function GeneratePlanScreen({
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
           <Feather name="message-circle" size={14} color={C.mutedFg} />
-          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Coach Drona to refine</Text>
+          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI to refine</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -3607,7 +3607,7 @@ function GenerateProgramScreen({
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
           <Feather name="message-circle" size={14} color={C.mutedFg} />
-          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with Drona</Text>
+          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with Drona AI</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => onApply(result)} style={s.primaryBtn}>
           <Feather name="check" size={16} color={Colors.primaryFg} />
@@ -3921,7 +3921,7 @@ function GenerateWorkoutScreen({
           <OrbStage
             state={genStatus.state}
             label={genStatus.label}
-            detail={coachIntent || 'Coach Drona is designing your workout'}
+            detail={coachIntent || 'Drona AI is designing your workout'}
           />
           <TouchableOpacity
             onPress={handleStopGeneration}
@@ -4026,7 +4026,7 @@ function GenerateWorkoutScreen({
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
           <Feather name="message-circle" size={14} color={C.mutedFg} />
-          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Coach Drona first</Text>
+          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI first</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -4131,14 +4131,14 @@ function RefineChatScreen({
         return `You're in ${where}. What would you like to change?`;
       }
       if (mode === 'refine_program' && autoSend) {
-        return "I'm Coach Drona. I have your answers. I'll shape the phases with you before I build anything.";
+        return "I'm Drona AI. I have your answers. I'll shape the phases with you before I build anything.";
       }
       if (mode === 'refine_program') {
-        return "I'm Coach Drona. Let's build a program toward your goal. Tell me what you're chasing, your timeline if you have one, how many days a week you can train, and anything I should work around. When you're set, I'll lay out the phases.";
+        return "I'm Drona AI. Let's build a program toward your goal. Tell me what you're chasing, your timeline if you have one, how many days a week you can train, and anything I should work around. When you're set, I'll lay out the phases.";
       }
       return mode === 'refine_plan'
-        ? "I'm Coach Drona. Let's talk through your plan before I build it. Tell me what matters most — goal, days per week, session length, exercise preferences, recovery, equipment, anything else on your mind. When you're set, I'll build it."
-        : "I'm Coach Drona. Let's talk through your workout before I build it. Tell me what you're after — target muscles, intensity, equipment, time you've got, anything else. When you're set, I'll build it.";
+        ? "I'm Drona AI. Let's talk through your plan before I build it. Tell me what matters most — goal, days per week, session length, exercise preferences, recovery, equipment, anything else on your mind. When you're set, I'll build it."
+        : "I'm Drona AI. Let's talk through your workout before I build it. Tell me what you're after — target muscles, intensity, equipment, time you've got, anything else. When you're set, I'll build it.";
     }
     if (mode === 'refine_program') {
       return `You're looking at "${program!.title}". Before I rework it: what's not fitting? Could be the targets, a phase length, the training focus, the timeline, or how it handles recovery.`;
@@ -4688,7 +4688,7 @@ function RefineChatScreen({
             ref={inputRef}
             value={input}
             onChangeText={setInput}
-            placeholder={writingMsg ? 'Drona is writing' : 'Tell me what to change'}
+            placeholder={writingMsg ? 'Drona AI is writing' : 'Tell me what to change'}
             placeholderTextColor={C.textMuted}
             style={[s.chatInput, { color: C.foreground }]}
             multiline
@@ -5354,7 +5354,7 @@ export function CoachSheet({
         // The program is saved either way; say when its metrics are not, so
         // the Goal screen's missing hero is not a surprise.
         if (metricsSaved) toast.success('Program set. Your targets are updated.');
-        else toast.info('Program set. Its phase metrics did not save; rebuild with Drona to add them.');
+        else toast.info('Program set. Its phase metrics did not save; rebuild with Drona AI to add them.');
         onProgramApplied?.();
       })
       .catch((err) => {
@@ -5445,13 +5445,13 @@ export function CoachSheet({
                     style={[s.closeCircle, { backgroundColor: C.muted }]}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel="Close Coach Drona"
+                    accessibilityLabel="Close Drona AI"
                   >
                     <Feather name="x" size={16} color={C.foreground} />
                   </TouchableOpacity>
                   <View style={s.menuHeaderTitle}>
                     <SparkleIcon size={16} color={C.accentText} />
-                    <Text style={[s.menuHeaderText, { color: C.foreground }]}>Coach Drona</Text>
+                    <Text style={[s.menuHeaderText, { color: C.foreground }]}>Drona AI</Text>
                   </View>
                   <View style={{ width: 32 }} />
                 </View>

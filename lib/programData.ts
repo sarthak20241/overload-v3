@@ -380,7 +380,7 @@ export async function saveProgram(
   // program with no NOW card and no timeline. The tool schema's minItems only
   // steers the model, so reject it here rather than persisting the bad state.
   if (program.phases.length === 0) {
-    throw new Error('That program came back empty. Ask Drona to lay out the phases again.');
+    throw new Error('That program came back empty. Ask Drona AI to lay out the phases again.');
   }
 
   const startDate = program.start_date && ISO_RE.test(program.start_date)
