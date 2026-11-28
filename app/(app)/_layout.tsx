@@ -303,7 +303,9 @@ export default function AppLayout() {
   // the paywall. `account` is null for a guest.
   const [draining, setDraining] = useState<{ account: string | null } | null>(null);
   const signupDraining = !!draining && draining.account === (user?.id ?? null);
-  // A save that hangs must not hold the spinner for ever.
+  // A save that hangs must not hold the spinner for ever. If it is still
+  // running after 20 s the gate decides anyway, and on a very slow network
+  // the paywall can show before phase 1 (the old flash, now bounded).
   useEffect(() => {
     if (!draining) return;
     const t = setTimeout(() => setDraining(null), 20_000);
@@ -378,34 +380,10 @@ export default function AppLayout() {
     // continued as guest), save it under that identity before the onboarding
     // check - draining marks onboarding done, so the check then returns false
     // and they land straight on the dashboard with their plan.
-    // One drain at a time: a re-run of this effect (or a fresh mount of this
-    // layout) while one is saving joins it. Draining twice would save the
-    // program twice; and a joiner that found the blob gone would let the gate
-    // decide before the first run routes to phase 1 (the paywall flash).
-    const { joined, result } = drainOnce(() => drainPendingOnboarding(target, {
-      onStart: () => setDraining({ account: target.clerkId }),
-    }));
-    if (joined) {
-      setDraining({ account: target.clerkId });
-      result
-        .then((drained) => {
-          // The first run routes; this one only marks the account and lifts its spinner.
-          if (drained) {
-            if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
-            settle(false);
-            return;
-          }
-          return resolveNeedsOnboarding(target).then(settle);
-        })
-        .catch(() => settle(false))
-        .finally(() => setDraining(null));
-      return () => {
-        cancelled = true;
-        clearTimeout(timeout);
-      };
-    }
-    result
-      .then(async (drained) => {
+    // What to do once the drain is done: route a fresh sign-up to phase 1
+    // (or the paywall), or run the first-run check. Part of the shared drain
+    // below, so anyone who joins it hears back only after the route.
+    const routeAfterDrain = async (drained: Awaited<ReturnType<typeof drainPendingOnboarding>>) => {
         if (drained) {
           const { dest, firstPhaseId } = drained;
           // Always, even when this run was cancelled by a quick re-run right
@@ -484,9 +462,44 @@ export default function AppLayout() {
           return;
         }
         return resolveNeedsOnboarding(target).then(settle);
-      })
+    };
+    // One drain at a time per account: a re-run of this effect (or a fresh
+    // mount of this layout) while one is saving joins it. Draining twice would
+    // save the program twice; and a joiner that found the blob gone would let
+    // the gate decide before the first run routes to phase 1 (the paywall flash).
+    const { joined, result } = drainOnce(
+      target.clerkId,
+      (started) => drainPendingOnboarding(target, { onStart: started }).then(async (drained) => {
+        await routeAfterDrain(drained);
+        return drained;
+      }),
+      // Called once the drain finds a stashed sign-up (at once for a joiner
+      // that comes in after that).
+      () => setDraining({ account: target.clerkId }),
+    );
+    if (joined) {
+      // Its spinner comes from onStart above (only once a sign-up was found).
+      // `result` settles only after the first run has routed, so this
+      // finally cannot lift the spinner before phase 1 is on its way.
+      result
+        .then((drained) => {
+          // The first run routes; this one only marks the account and lifts its spinner.
+          if (drained) {
+            if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
+            settle(false);
+            return;
+          }
+          return resolveNeedsOnboarding(target).then(settle);
+        })
+        .catch(() => settle(false))
+        .finally(() => setDraining(null));
+      return () => {
+        cancelled = true;
+        clearTimeout(timeout);
+      };
+    }
+    result
       .catch(() => settle(false))
-      // After the route above: the gate only decides once phase 1 is on its way.
       .finally(() => setDraining(null));
     return () => {
       cancelled = true;

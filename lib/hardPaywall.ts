@@ -117,18 +117,47 @@ export function appGateStep(o: {
 }
 
 // One sign-up drain at a time (see drainOnce).
-let drainInFlight: Promise<unknown> | null = null;
+let drainInFlight: {
+  key: string | null;
+  promise: Promise<unknown>;
+  started: boolean;
+  onStart: Set<() => void>;
+} | null = null;
 
 /**
- * Runs the sign-up drain once. A second call while one runs (the layout's
+ * Runs the sign-up drain once per account (`key`: the Clerk id, null for a
+ * guest). A second call for the same account while one runs (the layout's
  * effect ran again, or the layout mounted again) joins it instead of saving
- * the sign-up a second time; only the first call routes.
+ * the sign-up a second time; only the first call routes. A call for another
+ * account never joins: it runs its own drain.
+ *
+ * `run` gets `started`, to call once a stashed sign-up is found. Every
+ * caller's `onStart` hears it, a joiner that comes in later at once.
  */
-export function drainOnce<T>(run: () => Promise<T>): { joined: boolean; result: Promise<T> } {
-  if (drainInFlight) return { joined: true, result: drainInFlight as Promise<T> };
-  const p = run();
-  drainInFlight = p;
-  const done = () => { if (drainInFlight === p) drainInFlight = null; };
+export function drainOnce<T>(
+  key: string | null,
+  run: (started: () => void) => Promise<T>,
+  onStart?: () => void,
+): { joined: boolean; result: Promise<T> } {
+  const cur = drainInFlight;
+  if (cur && cur.key === key) {
+    if (onStart) {
+      if (cur.started) onStart();
+      else cur.onStart.add(onStart);
+    }
+    return { joined: true, result: cur.promise as Promise<T> };
+  }
+  const entry = { key, promise: null as unknown as Promise<T>, started: false, onStart: new Set<() => void>() };
+  if (onStart) entry.onStart.add(onStart);
+  const started = () => {
+    if (entry.started) return;
+    entry.started = true;
+    for (const f of entry.onStart) f();
+  };
+  const p = run(started);
+  entry.promise = p;
+  drainInFlight = entry;
+  const done = () => { if (drainInFlight === entry) drainInFlight = null; };
   p.then(done, done);
   return { joined: false, result: p };
 }

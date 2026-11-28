@@ -91,16 +91,69 @@ Deno.test('a second drain while one runs joins it: one save, one route', async (
   resetDrainOnce();
   let runs = 0;
   let finish!: (v: string) => void;
-  const first = drainOnce(() => { runs++; return new Promise<string>((r) => { finish = r; }); });
-  const second = drainOnce(() => { runs++; return Promise.resolve('second'); });
+  const first = drainOnce('user_A', () => { runs++; return new Promise<string>((r) => { finish = r; }); });
+  const second = drainOnce('user_A', () => { runs++; return Promise.resolve('second'); });
   assertEquals(first.joined, false);
   assertEquals(second.joined, true);
   assertEquals(runs, 1);
   finish('saved');
   assertEquals(await second.result, 'saved');
   // Done: the next call runs a fresh drain.
-  const third = drainOnce(() => { runs++; return Promise.resolve('next'); });
+  const third = drainOnce('user_A', () => { runs++; return Promise.resolve('next'); });
   assertEquals(third.joined, false);
   assertEquals(await third.result, 'next');
   assertEquals(runs, 2);
+});
+
+Deno.test('a drain for another account never joins: it runs its own', async () => {
+  resetDrainOnce();
+  let finishA!: (v: string) => void;
+  const a = drainOnce('user_A', () => new Promise<string>((r) => { finishA = r; }));
+  const b = drainOnce('user_B', () => Promise.resolve('B saved'));
+  assertEquals(a.joined, false);
+  assertEquals(b.joined, false);
+  assertEquals(await b.result, 'B saved');
+  // A guest (no id) does not join an account's drain either.
+  const g = drainOnce(null, () => Promise.resolve('guest'));
+  assertEquals(g.joined, false);
+  finishA('A saved');
+  assertEquals(await a.result, 'A saved');
+});
+
+Deno.test('onStart: every caller hears it once a sign-up is found, a late joiner at once', async () => {
+  resetDrainOnce();
+  const heard: string[] = [];
+  let start!: () => void;
+  let finish!: (v: string) => void;
+  const first = drainOnce('user_A', (started) => { start = started; return new Promise<string>((r) => { finish = r; }); }, () => heard.push('first'));
+  // Joins before the drain found anything: no spinner yet.
+  drainOnce('user_A', () => Promise.resolve('x'), () => heard.push('early joiner'));
+  assertEquals(heard, []);
+  start();
+  start(); // once only
+  assertEquals(heard, ['first', 'early joiner']);
+  // Joins after: hears it at once.
+  drainOnce('user_A', () => Promise.resolve('x'), () => heard.push('late joiner'));
+  assertEquals(heard, ['first', 'early joiner', 'late joiner']);
+  finish('saved');
+  await first.result;
+});
+
+Deno.test('a joiner hears back only after the first run has routed', async () => {
+  resetDrainOnce();
+  const order: string[] = [];
+  let finishSave!: (v: string) => void;
+  // As the layout runs it: the route is part of the shared drain.
+  const first = drainOnce('user_A', () =>
+    new Promise<string>((r) => { finishSave = r; }).then(async (v) => {
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 5));
+      order.push('routed');
+      return v;
+    }));
+  const joiner = drainOnce('user_A', () => Promise.resolve('x'));
+  const joinerDone = joiner.result.then(() => order.push('joiner lifts spinner'));
+  finishSave('saved');
+  await Promise.all([first.result, joinerDone]);
+  assertEquals(order, ['routed', 'joiner lifts spinner']);
 });
