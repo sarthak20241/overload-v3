@@ -89,6 +89,7 @@ import {
 } from "./foodIntent.ts";
 import { parseFoodBuildRecipeMode } from "./recipe.ts";
 import { readJsonLimited } from "./bodyLimit.ts";
+import { dbGeminiGate, geminiLimits } from "./geminiBudget.ts";
 import {
   type AssumedFat,
   foodPhotoModel,
@@ -378,6 +379,15 @@ const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
  *  GEMINI_API_KEY is not set. */
 const FOOD_PHOTO_MODEL = foodPhotoModel(Deno.env.get("FOOD_PHOTO_MODEL"));
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? null;
+/** Gemini's limits we hold ourselves to (geminiBudget.ts): the free tier's
+ *  15 RPM / 250K TPM / 500 RPD at 80% unless GEMINI_RPM, GEMINI_TPM,
+ *  GEMINI_RPD or GEMINI_LIMIT_SHARE say otherwise. Near one, Haiku reads. */
+const GEMINI_LIMITS = geminiLimits({
+  GEMINI_RPM: Deno.env.get("GEMINI_RPM"),
+  GEMINI_TPM: Deno.env.get("GEMINI_TPM"),
+  GEMINI_RPD: Deno.env.get("GEMINI_RPD"),
+  GEMINI_LIMIT_SHARE: Deno.env.get("GEMINI_LIMIT_SHARE"),
+});
 // Per try; a broken read is tried once more, then the normal parse runs.
 // 20 s each keeps the worst case (two tries, then the parse) well inside the
 // edge function's wall clock. A normal read takes 4 to 7 s.
@@ -3451,12 +3461,15 @@ async function handleParseMealRequest(args: {
       {
         anthropicApiKey: ANTHROPIC_API_KEY!, geminiApiKey: GEMINI_API_KEY,
         model: FOOD_PHOTO_MODEL, timeoutMs: FOOD_PHOTO_TIMEOUT_MS, budgetMs: 30_000,
+        // One shared count of Gemini's limits: near one, Haiku reads at once.
+        geminiGate: dbGeminiGate((fn, args) => admin.rpc(fn, args), GEMINI_LIMITS),
       },
       photoReq.images,
       photoReq.note,
     );
     // A Gemini try that failed before the fallback answered is billed too.
-    if (photoRes.fallback) {
+    // One skipped for its limits was never sent, so there is nothing to bill.
+    if (photoRes.fallback && !photoRes.fallback.skipped) {
       void logTokenUsage(admin, {
         pipeline: "parse_meal_photo",
         provider: photoRes.fallback.from.startsWith("gemini") ? "google" : "anthropic",
@@ -3487,6 +3500,7 @@ async function handleParseMealRequest(args: {
         has_note: photoReq.note.length > 0,
         tries: photoRes.tries,
         ...(photoRes.fallback ? { fallback_from: photoRes.fallback.from } : {}),
+        ...(photoRes.fallback?.skipped ? { gemini_skipped: photoRes.fallback.skipped } : {}),
         kind: photoRes.ok ? photoRes.read.kind : null,
         items: photoRes.ok ? photoRes.read.items.length : null,
       },

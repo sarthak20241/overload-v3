@@ -32,6 +32,7 @@
 // No Deno globals and no IO except the injected fetch in readFoodPhoto.
 
 import { assumedAmount } from "./recipe.ts";
+import { geminiBackoff, type GeminiBackoff, type GeminiGate, photoTokenEstimate } from "./geminiBudget.ts";
 
 // ── The flag, the capability, the model ─────────────────────────────────────
 
@@ -491,6 +492,9 @@ export interface PhotoFallback {
   from: string;
   error: string;
   usage: PhotoUsage;
+  /** Set when the first model was not called at all: it was near one of its
+   *  limits (rpm, tpm, rpd) or waiting out a 429 (backoff). No tokens spent. */
+  skipped?: string;
 }
 
 export type PhotoReadResult =
@@ -607,14 +611,15 @@ async function readGeminiPhoto(
   images: PhotoImage[],
   note: string,
   timeoutMs: number,
-): Promise<PhotoReadResult> {
+): Promise<PhotoReadResult & { backoff?: GeminiBackoff | null }> {
   const t0 = Date.now();
   const usage: PhotoUsage = { input_tokens: 0, output_tokens: 0 };
-  const done = (r: Attempt): PhotoReadResult => {
+  let backoff: GeminiBackoff | null = null;
+  const done = (r: Attempt): PhotoReadResult & { backoff?: GeminiBackoff | null } => {
     const base = { usage, model: deps.model, ms: Date.now() - t0, tries: 1 };
     return r.ok
       ? { ok: true, read: r.read, ...base }
-      : { ok: false, error: cleanError(r.error, images, [deps.geminiApiKey]), status: r.status, ...base };
+      : { ok: false, error: cleanError(r.error, images, [deps.geminiApiKey]), status: r.status, ...base, backoff };
   };
   // deno-lint-ignore no-explicit-any
   const claude = buildPhotoPayload(images, note, deps.model, { effort: deps.effort }) as any;
@@ -642,7 +647,12 @@ async function readGeminiPhoto(
         signal: controller.signal,
       },
     );
-    if (!res.ok) return done({ ok: false, status: res.status, retry: false, error: `gemini_http_${res.status}: ${await res.text()}` });
+    if (!res.ok) {
+      const text = await res.text();
+      // A 429 says how long Google wants us away; the caller tells the counter.
+      backoff = geminiBackoff(res.status, text, new Date());
+      return done({ ok: false, status: res.status, retry: false, error: `gemini_http_${res.status}: ${text}` });
+    }
     // deno-lint-ignore no-explicit-any
     const data = (await res.json()) as any;
     const u = data?.usageMetadata ?? {};
@@ -679,6 +689,44 @@ export interface MealPhotoDeps extends PhotoReadDeps {
   /** The most of the deadline Gemini may use, so the fallback still has time.
    *  Default 12 s. */
   geminiShareMs?: number;
+  /** The shared counter of Gemini's limits (geminiBudget.ts). Without one,
+   *  Gemini is always tried, as before. */
+  geminiGate?: GeminiGate | null;
+  /** The longest the counter may take before Gemini is tried anyway. */
+  gateTimeoutMs?: number;
+}
+
+/** Asks the counter for one Gemini call. A counter that fails or is slow is
+ *  a yes: it guards Gemini's limits, it must never cost a photo. */
+async function askGate(
+  gate: GeminiGate,
+  model: string,
+  tokens: number,
+  timeoutMs: number,
+): Promise<{ ok: true; id: number | null } | { ok: false; reason: string }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      gate.reserve(model, tokens),
+      new Promise<{ ok: true; id: null }>((resolve) => {
+        timer = setTimeout(() => resolve({ ok: true, id: null }), timeoutMs);
+      }),
+    ]);
+  } catch (e) {
+    console.warn(`gemini gate: ${String(e).slice(0, 120)}`);
+    return { ok: true, id: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Runs a counter write without letting it throw or hold up the read. */
+function quietly(run: () => unknown): void {
+  try {
+    Promise.resolve(run()).catch((e) => console.warn(`gemini gate: ${String(e).slice(0, 120)}`));
+  } catch (e) {
+    console.warn(`gemini gate: ${String(e).slice(0, 120)}`);
+  }
 }
 
 /**
@@ -686,6 +734,8 @@ export interface MealPhotoDeps extends PhotoReadDeps {
  * within its share of the deadline; if it fails for any reason, the fallback
  * (Haiku) reads the photo with whatever is left, with its own one retry. A
  * Claude model setting reads with Claude only. One deadline covers it all.
+ * With a gate, Gemini is asked for first: near one of its limits, or after a
+ * 429, Haiku reads at once and Gemini is not called.
  * Never throws, never returns a guess, never logs image data or a key.
  */
 export async function readMealPhoto(deps: MealPhotoDeps, images: PhotoImage[], note: string): Promise<PhotoReadResult> {
@@ -694,8 +744,31 @@ export async function readMealPhoto(deps: MealPhotoDeps, images: PhotoImage[], n
   const budget = deps.budgetMs ?? Math.round(deps.timeoutMs * 1.5);
   const fallbackDeps = { ...deps, model: FOOD_PHOTO_FALLBACK_MODEL };
   if (!deps.geminiApiKey) return readFoodPhoto({ ...fallbackDeps, budgetMs: budget }, images, note);
+  const gate = deps.geminiGate ?? null;
+  let slot: number | null = null;
+  if (gate) {
+    const ask = await askGate(gate, deps.model, photoTokenEstimate(images.length), deps.gateTimeoutMs ?? 1_500);
+    if (!ask.ok) {
+      const left = Math.max(1, budget - (Date.now() - t0));
+      const read = await readFoodPhoto({ ...fallbackDeps, budgetMs: left }, images, note);
+      return {
+        ...read,
+        ms: Date.now() - t0,
+        fallback: { from: deps.model, error: `gemini_skipped_${ask.reason}`, usage: { input_tokens: 0, output_tokens: 0 }, skipped: ask.reason },
+      };
+    }
+    slot = ask.id;
+  }
   const share = Math.min(deps.timeoutMs, deps.geminiShareMs ?? 12_000, budget);
   const first = await readGeminiPhoto({ ...deps, geminiApiKey: deps.geminiApiKey }, images, note, share);
+  if (gate) {
+    if (slot !== null && gate.finish && first.usage.input_tokens > 0) {
+      const id = slot;
+      quietly(() => gate.finish!(id, first.usage.input_tokens));
+    }
+    const wait = first.ok ? null : first.backoff;
+    if (wait) quietly(() => gate.limited(deps.model, wait.seconds, wait.reason));
+  }
   if (first.ok) return first;
   const left = Math.max(1, budget - (Date.now() - t0));
   const second = await readFoodPhoto({ ...fallbackDeps, budgetMs: left }, images, note);
