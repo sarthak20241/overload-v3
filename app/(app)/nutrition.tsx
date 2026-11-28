@@ -1565,7 +1565,7 @@ export default function NutritionScreen() {
       track('meal_auto_log_skipped', { reason: res.autoLogSkipped, tier, item_count: res.meal.items.length });
     }
     const skippedNotice = auto && res.autoLogSkipped === 'implausible'
-      ? 'One of these numbers looked off to Drona AI, so he left it for you to check before it goes in.'
+      ? 'One of these numbers looked off to Drona AI, so it left the line for you to check before it goes in.'
       : auto && res.autoLogSkipped === 'write_error'
       ? 'Drona AI could not write that to your diary. Check it and tap Add.'
       : null;

@@ -100,7 +100,7 @@ export function PastChatsList({
         icon="trash-2"
         iconColor={C.dangerText}
         title="Delete this chat?"
-        message="Drona AI keeps what he learned about you. Only these messages go."
+        message="Drona AI keeps what it learned about you. Only these messages go."
         buttons={[
           { text: 'Keep it', onPress: () => setPendingDelete(null) },
           {

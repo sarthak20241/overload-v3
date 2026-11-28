@@ -1411,7 +1411,7 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
       </View>
       <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No routines yet</Text>
       <Text style={[styles.emptySub, { color: C.textDim }]}>
-        Tell Drona AI your goal and he'll build your first one. Or make one yourself.
+        Tell Drona AI your goal and it will build your first one. Or make one yourself.
       </Text>
       <View style={styles.emptyBtnRow}>
         <TouchableOpacity

@@ -582,7 +582,7 @@ export default function FoodSearchScreen() {
                   // The Drona row above is the AI way in, so this screen never
                   // shows two different Drona buttons at once.
                   : dronaOffer
-                  ? 'Not in the catalog. Log it with Drona AI above and he will work it out.'
+                  ? 'Not in the catalog. Log it with Drona AI above and it will work it out.'
                   : 'Not in the catalog yet.'}
               </Text>
               {!showingRecents && (
