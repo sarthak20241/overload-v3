@@ -290,7 +290,9 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
             if (!asked.granted) toast.show({ type: 'info', text: MIC_COPY.deniedToast, durationMs: 2500 });
             // Granted, but a send started while the prompt was open: the
             // mic stays off quietly; the next tap records.
-            else if (!disabledRef.current) void begin();
+            // Only from idle: a tap while the prompt was open may have
+            // started (or be starting) the mic already.
+            else if (!disabledRef.current && phaseRef.current === 'idle') void begin();
           } catch {
             toast.show({ type: 'error', text: "The mic didn't start. Try again, or type it." });
           }

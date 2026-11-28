@@ -45,6 +45,11 @@ export async function transcribeClip(
   purpose: 'food' | 'chat',
   signal?: AbortSignal,
 ): Promise<TranscribeOutcome> {
+  // Cancelled before it began (its screen closed): no upload at all.
+  if (signal?.aborted) {
+    deleteClip(uri);
+    return transcribeOutcome(0, null);
+  }
   const token = await getSupabaseAccessToken();
   if (!token) return transcribeOutcome(401, null);
   const controller = new AbortController();
