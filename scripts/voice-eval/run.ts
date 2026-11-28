@@ -6,6 +6,8 @@
 //   ENGINES=gemini SPEND=1 GEMINI_API_KEY=... deno run -A scripts/voice-eval/run.ts   # free on a free-tier key
 //   ENGINES=openai,fake ONLY=dal-1,poha-2 SPEND=1 deno run -A scripts/voice-eval/run.ts
 //   STT_LANGUAGES=en,hi SPEND=1 ... deno run -A scripts/voice-eval/run.ts   # language hints, as the function's secret
+//   TRANSLITERATE=1 ANTHROPIC_API_KEY=... ...            # the Latin-letter step on Devanagari, as production (bills Anthropic, API key)
+//   GAP_MS=8000 ...                                      # pause between calls (free-tier keys 429 after a few a minute)
 //
 // Clips: scripts/voice-eval/clips/ holds the audio (m4a or wav, recorded on a
 // phone, under a minute) and cases.json:
@@ -14,7 +16,7 @@
 //      "tags": ["hinglish"] }]
 // The clips folder is git-ignored: recordings of a voice stay on this Mac.
 //
-// Billing: no Anthropic call is made. Each engine bills by its own key, per
+// Billing: no Anthropic call is made unless TRANSLITERATE=1. Each engine bills by its own key, per
 // audio minute (gpt-transcribe $0.0045/min, gemini-3.5-transcribe $0.003/min
 // paid or free on a free-tier key, on 2026-11-28). Nothing is sent
 // without SPEND=1; the dry run prints what the run would cost first.
@@ -28,6 +30,7 @@
 import { inspectAudio } from "../../supabase/functions/transcribe/audio.ts";
 import { fakeProvider, geminiProvider, openAiProvider, type SttProvider } from "../../supabase/functions/transcribe/stt.ts";
 import { buildVocabulary, contextFor } from "../../supabase/functions/transcribe/vocabulary.ts";
+import { haikuTransliterate, latinTranscript } from "../../supabase/functions/transcribe/cleanup.ts";
 import { costUsd, scoreClip } from "./score.ts";
 
 interface Case {
@@ -57,6 +60,12 @@ if (only.length) cases = cases.filter((c) => only.includes(c.id));
 const engines = (Deno.env.get("ENGINES") ?? "openai").split(",").map((s) => s.trim()).filter(Boolean);
 const languages = (Deno.env.get("STT_LANGUAGES") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const spend = Deno.env.get("SPEND") === "1";
+// Pause between calls, for a free-tier key's low per-minute limit (it 429s).
+const gapMs = Number(Deno.env.get("GAP_MS") ?? 0) || 0;
+// TRANSLITERATE=1: run the function's Latin-letter step (Haiku) on any
+// transcript with Devanagari, as production does. Bills ANTHROPIC_API_KEY.
+const anthropicKey = Deno.env.get("TRANSLITERATE") === "1" ? Deno.env.get("ANTHROPIC_API_KEY") : undefined;
+const transliterate = anthropicKey ? haikuTransliterate({ apiKey: anthropicKey }) : null;
 
 const clips = [];
 for (const c of cases) {
@@ -108,6 +117,7 @@ for (const name of engines) {
   console.log(`\n== ${name} (billing: ${name === "fake" ? "none" : `${name} API key, per audio minute`})`);
   const rows: { id: string; tags: string; wer: number; recall: number; latin: boolean; ms: number }[] = [];
   for (const { c, clip } of clips) {
+    if (gapMs) await new Promise((r) => setTimeout(r, gapMs));
     const t0 = Date.now();
     const out = await p.transcribe(clip, {
       purpose: c.purpose,
@@ -119,9 +129,11 @@ for (const name of engines) {
       console.log(`  ${c.id}: failed (${out.reason})`);
       continue;
     }
-    const s = scoreClip(c.said, c.must_have ?? [], out.text);
+    let heard = out.text;
+    if (transliterate) heard = (await latinTranscript(heard, transliterate)).text;
+    const s = scoreClip(c.said, c.must_have ?? [], heard);
     rows.push({ id: c.id, tags: (c.tags ?? []).join(","), wer: s.wer, recall: s.term_recall, latin: s.latin, ms });
-    console.log(`  ${c.id.padEnd(16)} wer ${s.wer.toFixed(2)}  terms ${(s.term_recall * 100).toFixed(0)}%  ${s.latin ? "latin" : "DEVANAGARI"}  ${ms} ms\n    said:  ${c.said}\n    heard: ${out.text}`);
+    console.log(`  ${c.id.padEnd(16)} wer ${s.wer.toFixed(2)}  terms ${(s.term_recall * 100).toFixed(0)}%  ${s.latin ? "latin" : "DEVANAGARI"}  ${ms} ms\n    said:  ${c.said}\n    heard: ${heard}${heard !== out.text ? `\n    engine: ${out.text}` : ""}`);
   }
   if (rows.length) {
     const avg = (f: (r: typeof rows[number]) => number) => rows.reduce((n, r) => n + f(r), 0) / rows.length;

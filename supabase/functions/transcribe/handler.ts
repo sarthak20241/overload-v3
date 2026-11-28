@@ -7,7 +7,8 @@
 // Order, cheapest refusal first, and nothing paid before it is allowed:
 //   method -> declared size -> Clerk JWT -> engine set up -> access ->
 //   body (read with a byte limit) -> the clip's own size, format and length
-//   -> rate-limit slot -> vocabulary -> engine -> (chat only) cleanup -> text.
+//   -> rate-limit slot -> vocabulary -> engine -> Latin letters (only when
+//   the engine wrote Devanagari) -> (chat only) cleanup -> text.
 // Access comes before the body, so a caller with no in-app AI never has a
 // megabyte buffered for them.
 // An engine failure that most likely billed nothing gives its slot back.
@@ -21,7 +22,7 @@
 // the engine.
 
 import { inspectAudio, MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, MAX_M4A_BYTES, MIN_AUDIO_SECONDS } from "./audio.ts";
-import { type CleanupCall, cleanTranscript } from "./cleanup.ts";
+import { type CleanupCall, cleanTranscript, latinTranscript, type TransliterateCall } from "./cleanup.ts";
 import type { SttProvider, SttResult, VoicePurpose } from "./stt.ts";
 import { buildVocabulary, contextFor } from "./vocabulary.ts";
 
@@ -43,6 +44,8 @@ export interface TranscribeDeps {
   provider: SttProvider | null;
   /** Null turns the chat cleanup off (no Anthropic key). */
   cleanup: CleanupCall | null;
+  /** Writes a Devanagari transcript in Latin letters. Null: left as heard. */
+  transliterate: TransliterateCall | null;
   log(event: Record<string, unknown>): void;
 }
 
@@ -219,6 +222,12 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
   ev.chars = heard.text.length;
 
   let text = heard.text.trim();
+  if (deps.transliterate && text) {
+    const latin = await latinTranscript(text, deps.transliterate);
+    text = latin.text;
+    ev.transliterated = latin.transliterated;
+    if (!latin.transliterated && latin.rejected) ev.translit_rejected = latin.rejected;
+  }
   let cleaned = false;
   if (purpose === "chat" && deps.cleanup && text) {
     const tidy = await cleanTranscript(text, vocabulary, deps.cleanup);

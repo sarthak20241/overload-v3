@@ -132,6 +132,7 @@ Deno.test("server answers: text, or the words to show", () => {
     [402, { error: "drona_access_required" }, "no_access"],
     [503, { error: "not_configured" }, "unavailable"],
     [502, { error: "stt_failed" }, "failed"],
+    [502, { error: "stt_failed", reason: "vendor_busy" }, "busy"],
     [500, null, "failed"],
     [0, null, "offline"],
   ];

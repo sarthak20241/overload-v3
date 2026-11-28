@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { VOICE_LIMITS } from "../_shared/aiLimits.ts";
-import { CLEANUP_MODEL, haikuCleanup } from "./cleanup.ts";
+import { CLEANUP_MODEL, haikuCleanup, haikuTransliterate } from "./cleanup.ts";
 import { handleTranscribe } from "./handler.ts";
 import { pickProvider } from "./stt.ts";
 
@@ -21,7 +21,8 @@ import { pickProvider } from "./stt.ts";
 //   STT_LANGUAGES      optional hints. Gemini: BCP-47 ("en-IN,hi-IN");
 //                      OpenAI: ISO-639-1 ("en,hi"). Unset lets the engine
 //                      detect, the default until scripts/voice-eval says otherwise
-//   ANTHROPIC_API_KEY  already set for ai-coach; turns on the chat cleanup
+//   ANTHROPIC_API_KEY  already set for ai-coach; turns on the chat cleanup and
+//                      the Latin-letter step for Devanagari transcripts
 //
 // Auth model: same as ai-coach. The gateway rejects Clerk JWTs, so
 // config.toml sets verify_jwt = false and the JWT is verified here.
@@ -159,6 +160,22 @@ Deno.serve(async (req) => {
         onUsage: (u) =>
           logUsage({
             pipeline: "voice_cleanup",
+            provider: "anthropic",
+            model: CLEANUP_MODEL,
+            input_tokens: u.input_tokens,
+            output_tokens: u.output_tokens,
+            latency_ms: u.latency_ms,
+            status: u.ok ? "success" : "error",
+            metadata: userId ? { user_id: userId } : undefined,
+          }),
+      })
+      : null,
+    transliterate: ANTHROPIC_API_KEY
+      ? haikuTransliterate({
+        apiKey: ANTHROPIC_API_KEY,
+        onUsage: (u) =>
+          logUsage({
+            pipeline: "voice_transliterate",
             provider: "anthropic",
             model: CLEANUP_MODEL,
             input_tokens: u.input_tokens,

@@ -44,6 +44,7 @@ Deno.serve({ port }, (req) =>
       },
     },
     cleanup: null,
+    transliterate: null,
     log: (e) => console.log("[transcribe dev]", JSON.stringify(e)),
   }));
 console.log(`transcribe dev server on http://localhost:${port} (fake engine)`);

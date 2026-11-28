@@ -125,6 +125,7 @@ export type TranscribeOutcome =
       | 'too_large'
       | 'bad_audio'
       | 'rate_limited'
+      | 'busy'
       | 'no_access'
       | 'unavailable'
       | 'failed'
@@ -151,6 +152,8 @@ export function transcribeOutcome(status: number, body: Record<string, unknown> 
   }
   if (status === 402) return fail('no_access');
   if (status === 503) return fail('unavailable');
+  // The speech service itself said it is busy (its own rate limit).
+  if (body?.reason === 'vendor_busy') return fail('busy');
   return fail('failed');
 }
 
@@ -160,6 +163,7 @@ const MESSAGES: Record<Exclude<TranscribeOutcome, { ok: true }>['kind'], string>
   too_large: 'That clip was too big to send. Keep it shorter and tap again.',
   bad_audio: "That recording didn't come through. Tap the mic and try again.",
   rate_limited: "That's a lot of talking for now. Try the mic again soon.",
+  busy: 'Voice is busy right now. Try again in a minute, or type it.',
   no_access: "Voice comes with in-app AI, and your plan doesn't include it. You can still type.",
   unavailable: "Voice isn't switched on yet. Type it for now.",
   failed: "I couldn't make that out. Try again, or type it.",

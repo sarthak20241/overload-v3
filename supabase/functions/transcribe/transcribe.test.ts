@@ -18,7 +18,7 @@ import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
 import { inspectAudio, MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, MAX_BYTES_PER_SECOND, MAX_M4A_BYTES, MIN_AUDIO_SECONDS } from "./audio.ts";
 import { fakeProvider, geminiProvider, openAiProvider, pickProvider, type SttProvider } from "./stt.ts";
 import { buildVocabulary, INDIAN_FOODS, sanitizeTerm } from "./vocabulary.ts";
-import { cleanTranscript, keepsOnlySaidWords } from "./cleanup.ts";
+import { cleanTranscript, keepsOnlySaidWords, latinTranscript } from "./cleanup.ts";
 import { handleTranscribe, type TranscribeDeps } from "./handler.ts";
 
 // ── clip builders ──────────────────────────────────────────────────────────
@@ -402,6 +402,37 @@ Deno.test("cleanup: the model's answer is used only when the guard passes; any f
   assertFalse(called);
 });
 
+// ── Latin letters ──────────────────────────────────────────────────────────
+
+Deno.test("latin: text already in Latin letters is left alone, no model call", async () => {
+  let called = false;
+  const out = await latinTranscript("Two rotis and dal makhani", async () => {
+    called = true;
+    return { ok: true, text: "x" };
+  });
+  assertEquals(out, { text: "Two rotis and dal makhani", transliterated: false });
+  assertFalse(called);
+});
+
+Deno.test("latin: Hindi script becomes Hinglish in Latin letters", async () => {
+  const said = "मैंने 200 ग्राम paneer और एक प्रोटीन शेक लिया।";
+  const out = await latinTranscript(said, async () => ({ ok: true, text: "Maine 200 gram paneer aur ek protein shake liya." }));
+  assertEquals(out, { text: "Maine 200 gram paneer aur ek protein shake liya.", transliterated: true });
+});
+
+Deno.test("latin: an answer still in Hindi script, much longer or shorter, or a failed call keeps the original", async () => {
+  const said = "मैंने दो रोटी और एक कटोरी राजमा खाया।"; // 7 words
+  const keep = (rejected: "not_latin" | "word_count" | "model_failed") => ({ text: said, transliterated: false as const, rejected });
+  assertEquals(await latinTranscript(said, async () => ({ ok: true, text: "मैंने do roti aur ek katori rajma khaya" })), keep("not_latin"));
+  assertEquals(
+    await latinTranscript(said, async () => ({ ok: true, text: "I ate two rotis and one bowl of rajma for lunch today, it was very good" })),
+    keep("word_count"),
+  );
+  assertEquals(await latinTranscript(said, async () => ({ ok: true, text: "rajma" })), keep("word_count"));
+  assertEquals(await latinTranscript(said, async () => ({ ok: false })), keep("model_failed"));
+  assertEquals(await latinTranscript(said, () => Promise.reject(new Error("x"))), keep("model_failed"));
+});
+
 // ── handler ────────────────────────────────────────────────────────────────
 
 type Logged = Record<string, unknown>;
@@ -430,6 +461,7 @@ function deps(over: Partial<TranscribeDeps> = {}): TestDeps {
       return true;
     },
     cleanup: async (raw: string) => ({ ok: true as const, text: raw.replace(/^um /, "") }),
+    transliterate: async (raw: string) => ({ ok: true as const, text: raw }),
     log: (e: Logged) => logs.push(e),
     ...over,
   };
@@ -467,6 +499,39 @@ Deno.test("handler: chat clips get the cleanup pass", async () => {
   assertEquals(r.status, 200);
   assertEquals(r.body.text, "I had panir and two roti");
   assertEquals(r.body.cleaned, true);
+});
+
+Deno.test("handler: a food clip heard in Hindi script lands in Latin letters", async () => {
+  const d = deps({
+    provider: fakeProvider({ text: "मैंने दो रोटी और एक कटोरी राजमा खाया।" }),
+    transliterate: async () => ({ ok: true, text: "Maine do roti aur ek katori rajma khaya." }),
+  });
+  const r = await call(request({ bytes: m4a(3) }), d);
+  assertEquals(r.status, 200);
+  assertEquals(r.body.text, "Maine do roti aur ek katori rajma khaya.");
+  assertEquals(d.logs.at(-1)?.transliterated, true);
+  assertFalse(JSON.stringify(d.logs).includes("rajma"));
+});
+
+Deno.test("handler: a chat clip is put in Latin letters first, then tidied", async () => {
+  const seen: string[] = [];
+  const d = deps({
+    provider: fakeProvider({ text: "क्या मुझे रोज़ creatine लेना चाहिए?" }),
+    transliterate: async () => ({ ok: true, text: "Kya mujhe roz creatine lena chahiye?" }),
+    cleanup: async (raw: string) => {
+      seen.push(raw);
+      return { ok: true as const, text: raw };
+    },
+  });
+  const r = await call(request({ bytes: m4a(3), purpose: "chat" }), d);
+  assertEquals(r.body.text, "Kya mujhe roz creatine lena chahiye?");
+  assertEquals(seen, ["Kya mujhe roz creatine lena chahiye?"]);
+});
+
+Deno.test("handler: no transliteration set up, Hindi script comes back as heard", async () => {
+  const d = deps({ provider: fakeProvider({ text: "दो रोटी" }), transliterate: null });
+  const r = await call(request({ bytes: m4a(3) }), d);
+  assertEquals(r.body.text, "दो रोटी");
 });
 
 Deno.test("handler: no valid token, nothing runs", async () => {
