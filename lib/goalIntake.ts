@@ -35,7 +35,7 @@ export interface GoalIntakeAnswers {
   currentKg: number | null;
   /** How weights are shown: the user's own unit. Stored values stay kilograms. */
   unit: WeightUnit;
-  /** No weight to pace: a length in weeks, or Drona picks. */
+  /** No weight to pace: a length in weeks, or Drona AI picks. */
   timeline: IntakeTimeline | null;
   /**
    * A weight goal with a target: the pace, kilograms a week, from the pace
@@ -77,7 +77,7 @@ export const TIMELINE_LABELS: Record<IntakeTimeline, string> = {
   none: 'Let Drona AI pick',
 };
 
-/** The weeks each choice stands for. 'none' has none: Drona picks. */
+/** The weeks each choice stands for. 'none' has none: Drona AI picks. */
 export const TIMELINE_WEEKS: Record<Exclude<IntakeTimeline, 'none'>, number> = {
   '8w': 8, '12w': 12, '16w': 16,
 };
