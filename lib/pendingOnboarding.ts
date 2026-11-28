@@ -98,9 +98,13 @@ export async function drainPendingOnboarding(target: {
   isGuest: boolean;
   clerkId: string | null;
   client: SupabaseClient;
+}, hooks?: {
+  /** Called once a stashed sign-up is found, before the slow saves start. */
+  onStart?: () => void;
 }): Promise<{ dest: PendingOnboarding['dest']; firstPhaseId: string | null; connectFirst: boolean } | null> {
   const pending = await getPendingOnboarding();
   if (!pending) return null;
+  hooks?.onStart?.();
 
   const identity = onboardingIdentity(target.isGuest ? null : target.clerkId);
   await saveOnboardingProfile(pending.answers, pending.targets, target);
