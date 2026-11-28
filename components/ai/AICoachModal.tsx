@@ -91,6 +91,9 @@ import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
+import { MicButton } from '@/components/voice/MicButton';
+import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
+import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
 import {
   describeCoachEditOp,
@@ -1624,6 +1627,8 @@ function ChatScreen({
   // send is still well-formed.
   const handleStop = useCallback(() => {
     if (!loading) return;
+    // A reply cut short is not read aloud.
+    skipReadAloudFor(pendingAssistantIdRef.current);
     streamRef.current?.abort();
     streamRef.current = null;
     const shown = typewriterRef.current?.stop() ?? '';
@@ -2021,6 +2026,7 @@ function ChatScreen({
             clear, so it doesn't clutter an empty greeting. */}
         {!workoutContext && (
           <View style={s.headerActions}>
+            <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} />
             {/* Past chats: only once there is one to show. */}
             {conversations.length > 0 && (
               <TouchableOpacity
@@ -2330,6 +2336,7 @@ function ChatScreen({
             onSubmitEditing={() => handleSend()}
             blurOnSubmit
           />
+          <MicButton purpose="chat" size={36} disabled={loading} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
           {loading ? (
             // Send becomes Stop while the coach is working, the way every chat
             // app does it: one control, one place.
@@ -4689,6 +4696,7 @@ function RefineChatScreen({
             onSubmitEditing={() => handleSend()}
             blurOnSubmit
           />
+          <MicButton purpose="chat" size={36} disabled={loading} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
           {loading ? (
             <TouchableOpacity
               onPress={handleStop}
