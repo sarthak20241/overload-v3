@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { drainMarksAccount, HARD_PAYWALL_FROM, isHardPaywallAccount, markStoreDown, mustPay, resetStoreDown, storeRecentlyDown } from './hardPaywall.ts';
+import { appGateStep, drainMarksAccount, drainOnce, HARD_PAYWALL_FROM, isHardPaywallAccount, markStoreDown, mustPay, resetDrainOnce, resetStoreDown, storeRecentlyDown } from './hardPaywall.ts';
 
 const NEW = new Date(HARD_PAYWALL_FROM + 60_000);
 const OLD = new Date(HARD_PAYWALL_FROM - 60_000);
@@ -65,4 +65,42 @@ Deno.test('a sign-up drain marks only the account signed in now', () => {
   assertEquals(drainMarksAccount(null, 'user_B'), false);
   assertEquals(drainMarksAccount('user_A', null), false);
   assertEquals(drainMarksAccount(null, null), false);
+});
+
+const GATE = { gateApplies: true, drainedSignup: false, signupDraining: false, storeDown: false, gateFresh: true, accessWaitOver: false, mustPay: true };
+
+Deno.test('a new unpaid account gets the paywall once its access is read', () => {
+  assertEquals(appGateStep(GATE), 'paywall');
+  assertEquals(appGateStep({ ...GATE, mustPay: false }), 'open');
+  assertEquals(appGateStep({ ...GATE, gateFresh: false }), 'wait');
+  assertEquals(appGateStep({ ...GATE, gateFresh: false, accessWaitOver: true }), 'paywall');
+});
+
+Deno.test('a sign-up still being saved waits: never the paywall before phase 1', () => {
+  // The bug: the save took longer than the 6 s first-run cap, the gate read
+  // access first and showed the paywall, then the save landed on phase 1.
+  assertEquals(appGateStep({ ...GATE, signupDraining: true }), 'wait');
+  assertEquals(appGateStep({ ...GATE, signupDraining: true, accessWaitOver: true }), 'wait');
+  // Old accounts too: no flash of the dashboard while the save runs.
+  assertEquals(appGateStep({ ...GATE, gateApplies: false, signupDraining: true }), 'wait');
+  // Saved: this mount routes to phase 1, so the gate stays out of the way.
+  assertEquals(appGateStep({ ...GATE, drainedSignup: true }), 'open');
+});
+
+Deno.test('a second drain while one runs joins it: one save, one route', async () => {
+  resetDrainOnce();
+  let runs = 0;
+  let finish!: (v: string) => void;
+  const first = drainOnce(() => { runs++; return new Promise<string>((r) => { finish = r; }); });
+  const second = drainOnce(() => { runs++; return Promise.resolve('second'); });
+  assertEquals(first.joined, false);
+  assertEquals(second.joined, true);
+  assertEquals(runs, 1);
+  finish('saved');
+  assertEquals(await second.result, 'saved');
+  // Done: the next call runs a fresh drain.
+  const third = drainOnce(() => { runs++; return Promise.resolve('next'); });
+  assertEquals(third.joined, false);
+  assertEquals(await third.result, 'next');
+  assertEquals(runs, 2);
 });

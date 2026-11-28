@@ -176,7 +176,7 @@ deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest 
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
 deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only) and what's-new tours per OTA (how to add one: top of lib/spotlight.ts)
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
-deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free
+deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick

@@ -35,7 +35,7 @@ import { accessHasPlan, connectFirstNext } from '@/lib/paywallPlans';
 import { useSync } from '@/components/SyncProvider';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { isPurchasesAvailable } from '@/lib/revenuecat';
-import { drainMarksAccount, isHardPaywallAccount, mustPay, storeRecentlyDown } from '@/lib/hardPaywall';
+import { appGateStep, drainMarksAccount, drainOnce, isHardPaywallAccount, mustPay, storeRecentlyDown } from '@/lib/hardPaywall';
 import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
@@ -297,6 +297,18 @@ export default function AppLayout() {
   // for another account signed in later on the same mounted layout.
   const [drainedFor, setDrainedFor] = useState<string | null>(null);
   const drainedSignup = !!drainedFor && drainedFor === (user?.id ?? null);
+  // A sign-up still being saved (profile, program: can take longer than the
+  // first-run check's 6 s cap on a slow network). Until it lands nobody knows
+  // this mount will route to phase 1, so the gate waits instead of flashing
+  // the paywall. `account` is null for a guest.
+  const [draining, setDraining] = useState<{ account: string | null } | null>(null);
+  const signupDraining = !!draining && draining.account === (user?.id ?? null);
+  // A save that hangs must not hold the spinner for ever.
+  useEffect(() => {
+    if (!draining) return;
+    const t = setTimeout(() => setDraining(null), 20_000);
+    return () => clearTimeout(t);
+  }, [draining]);
   // The gate only decides on a fresh server answer. The hook paints the last
   // saved access first, and right after a purchase, restore or code that saved
   // value still says 'free': deciding on it would send a new Pro straight
@@ -366,7 +378,33 @@ export default function AppLayout() {
     // continued as guest), save it under that identity before the onboarding
     // check - draining marks onboarding done, so the check then returns false
     // and they land straight on the dashboard with their plan.
-    drainPendingOnboarding(target)
+    // One drain at a time: a re-run of this effect (or a fresh mount of this
+    // layout) while one is saving joins it. Draining twice would save the
+    // program twice; and a joiner that found the blob gone would let the gate
+    // decide before the first run routes to phase 1 (the paywall flash).
+    const { joined, result } = drainOnce(() => drainPendingOnboarding(target, {
+      onStart: () => setDraining({ account: target.clerkId }),
+    }));
+    if (joined) {
+      setDraining({ account: target.clerkId });
+      result
+        .then((drained) => {
+          // The first run routes; this one only marks the account and lifts its spinner.
+          if (drained) {
+            if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
+            settle(false);
+            return;
+          }
+          return resolveNeedsOnboarding(target).then(settle);
+        })
+        .catch(() => settle(false))
+        .finally(() => setDraining(null));
+      return () => {
+        cancelled = true;
+        clearTimeout(timeout);
+      };
+    }
+    result
       .then(async (drained) => {
         if (drained) {
           const { dest, firstPhaseId } = drained;
@@ -447,7 +485,9 @@ export default function AppLayout() {
         }
         return resolveNeedsOnboarding(target).then(settle);
       })
-      .catch(() => settle(false));
+      .catch(() => settle(false))
+      // After the route above: the gate only decides once phase 1 is on its way.
+      .finally(() => setDraining(null));
     return () => {
       cancelled = true;
       clearTimeout(timeout);
@@ -516,20 +556,28 @@ export default function AppLayout() {
   // Hard paywall. A new account waits for its access read (a spinner, not a
   // flash of the dashboard); once read, not paying = the paywall. A failed
   // read stays 'unknown' and never locks.
-  if (gateApplies && !drainedSignup && !storeRecentlyDown()) {
-    if (!gateFresh && !accessWaitOver) {
-      return (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.background }}>
-          <OrbLoader size="small" color={C.textMuted} />
-        </View>
-      );
-    }
+  // A sign-up still saving waits too (lib/hardPaywall.ts appGateStep).
+  const gateStep = appGateStep({
+    gateApplies,
+    drainedSignup,
+    signupDraining,
+    storeDown: storeRecentlyDown(),
+    gateFresh,
+    accessWaitOver,
     // Past the 8 s wait with no fresh read, the access on hand is the saved
     // one, which right after a purchase still says 'free': treat it as
     // unknown so a payer is never locked out by a hung read.
-    if (mustPay({ createdAt: user?.createdAt, accessState: gateFresh ? coachAccess.state : 'unknown', purchasesAvailable: true, hasConnect: gateFresh && coachAccess.connect === true })) {
-      return <Redirect href={{ pathname: '/upgrade', params: { flow: 'locked' } } as any} />;
-    }
+    mustPay: mustPay({ createdAt: user?.createdAt, accessState: gateFresh ? coachAccess.state : 'unknown', purchasesAvailable: true, hasConnect: gateFresh && coachAccess.connect === true }),
+  });
+  if (gateStep === 'wait') {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.background }}>
+        <OrbLoader size="small" color={C.textMuted} />
+      </View>
+    );
+  }
+  if (gateStep === 'paywall') {
+    return <Redirect href={{ pathname: '/upgrade', params: { flow: 'locked' } } as any} />;
   }
 
   return (

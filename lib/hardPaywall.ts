@@ -87,3 +87,53 @@ export function resetStoreDown(): void {
 export function drainMarksAccount(drainedFor: string | null, signedInNow: string | null): boolean {
   return drainedFor != null && drainedFor === signedInNow;
 }
+
+export type AppGateStep = 'wait' | 'paywall' | 'open';
+
+/**
+ * What the app layout shows a signed-in person once the first-run check is
+ * done: a spinner ('wait'), the paywall, or the app.
+ */
+export function appGateStep(o: {
+  /** A new account on a phone that can buy (isHardPaywallAccount + store). */
+  gateApplies: boolean;
+  /** This mount finished saving this account's sign-up: it routes to phase 1 itself. */
+  drainedSignup: boolean;
+  /** This account's sign-up is still being saved (lib/pendingOnboarding.ts). */
+  signupDraining: boolean;
+  storeDown: boolean;
+  gateFresh: boolean;
+  accessWaitOver: boolean;
+  /** mustPay() on the access in hand. */
+  mustPay: boolean;
+}): AppGateStep {
+  // First: while the sign-up saves, nobody knows yet that this mount will
+  // route to phase 1, so the gate must not decide (it would flash the
+  // paywall, then jump to the build when the save lands).
+  if (o.signupDraining) return 'wait';
+  if (!o.gateApplies || o.drainedSignup || o.storeDown) return 'open';
+  if (!o.gateFresh && !o.accessWaitOver) return 'wait';
+  return o.mustPay ? 'paywall' : 'open';
+}
+
+// One sign-up drain at a time (see drainOnce).
+let drainInFlight: Promise<unknown> | null = null;
+
+/**
+ * Runs the sign-up drain once. A second call while one runs (the layout's
+ * effect ran again, or the layout mounted again) joins it instead of saving
+ * the sign-up a second time; only the first call routes.
+ */
+export function drainOnce<T>(run: () => Promise<T>): { joined: boolean; result: Promise<T> } {
+  if (drainInFlight) return { joined: true, result: drainInFlight as Promise<T> };
+  const p = run();
+  drainInFlight = p;
+  const done = () => { if (drainInFlight === p) drainInFlight = null; };
+  p.then(done, done);
+  return { joined: false, result: p };
+}
+
+/** Test seam. */
+export function resetDrainOnce(): void {
+  drainInFlight = null;
+}
