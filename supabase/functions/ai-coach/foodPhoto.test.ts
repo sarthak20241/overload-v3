@@ -542,6 +542,10 @@ Deno.test("card: an unreadable label says where the numbers really came from", (
   // A catalog row: the food list.
   const [cat] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 50, source: "catalog" })], read, []);
   assertStringIncludes(cat.assumption!, "food list");
+  // Precise: a web page's numbers are not our food list either.
+  const [web] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 50, source: "web" })], read, []);
+  assertStringIncludes(web.assumption!, "from the web");
+  assert(!web.assumption!.includes("food list"), web.assumption!);
 });
 
 Deno.test("card: an unreadable label still says the serving was assumed", () => {

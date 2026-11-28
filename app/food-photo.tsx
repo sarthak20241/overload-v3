@@ -67,7 +67,7 @@ export default function FoodPhotoScreen() {
   useEffect(() => {
     let alive = true;
     void getFlagVariant(FOOD_PHOTO_FLAG, 'off').then((r) => {
-      if (alive) setAllowed(photoLoggingAllowed({ flag: r.variant, os: Platform.OS, build: Application.nativeBuildVersion, dev: __DEV__ }));
+      if (alive) setAllowed(photoLoggingAllowed({ flag: r.variant, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__ }));
     });
     return () => { alive = false; };
   }, []);
