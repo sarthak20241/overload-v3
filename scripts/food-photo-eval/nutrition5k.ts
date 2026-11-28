@@ -78,7 +78,7 @@ for (const id of (await Deno.readTextFile(`${DIR}/depth_test_ids.txt`)).split("\
   } catch (e) {
     // Only a dish with no overhead photo (404) is skipped. Any other failure
     // stops the run, so cases.json is never rewritten with a different set.
-    if (String(e).startsWith("404 ")) continue;
+    if ((e as Error)?.message?.startsWith("404 ")) continue;
     throw e;
   }
   picked.push(d);
