@@ -35,15 +35,13 @@
 // prints its cost.
 
 import {
-  buildPhotoPayload,
   FOOD_PHOTO_MODELS,
   markPhotoLines,
-  parsePhotoRead,
   type PhotoReadResult,
   photoToText,
   type PhotoImage,
   type PhotoRead,
-  readFoodPhoto,
+  readMealPhoto,
 } from "../../supabase/functions/ai-coach/foodPhoto.ts";
 import { type ParseMealDeps, runParseMeal } from "../../supabase/functions/ai-coach/parseMeal.ts";
 
@@ -122,81 +120,26 @@ const PRICE: Record<string, [number, number]> = {
   "gemini-3.8-flash": [0.75, 3.75],
 };
 
-/**
- * The same photo read on a Gemini model: the same instructions, the same
- * images and labels, and the same JSON form (PHOTO_READ_SCHEMA as
- * responseJsonSchema), so only the model differs. Eval only: the app reads
- * photos with Claude. One try, no retry, like a single Claude try.
- */
-async function readWithGemini(model: string, images: PhotoImage[], note: string): Promise<PhotoReadResult> {
-  const t0 = Date.now();
-  const usage = { input_tokens: 0, output_tokens: 0 };
-  const fail = (status: number, error: string): PhotoReadResult =>
-    ({ ok: false, error: error.replace(/[A-Za-z0-9+/=]{64,}/g, "[data]").slice(0, 200), status, usage, model, ms: Date.now() - t0, tries: 1 });
-  // deno-lint-ignore no-explicit-any
-  const claude = buildPhotoPayload(images, note, model) as any;
-  // deno-lint-ignore no-explicit-any
-  const parts = (claude.messages[0].content as any[]).map((c) =>
-    c.type === "image" ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text }
-  );
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 180_000);
-  try {
-    // A rate limit (429) is waited out, up to 4 times: it says nothing about
-    // the model's reading, and a key on a low tier hits it in a long run.
-    let res!: Response;
-    for (let wait = 0; wait < 5; wait++) {
-      res = await callGemini();
-      if (res.status !== 429 || wait === 4) break;
-      await res.body?.cancel();
-      await new Promise((r) => setTimeout(r, 15_000 * (wait + 1)));
+/** Gemini alone, no fallback (FALLBACK=0): the server read with a key and
+ *  no Claude to fall back to would still try Haiku, so this calls it with a
+ *  fetch that refuses Anthropic. A rate limit (429) is waited out, up to 4
+ *  times: it says nothing about the model's reading. */
+async function readGeminiOnly(model: string, images: PhotoImage[], note: string): Promise<PhotoReadResult> {
+  const noClaude = ((url: string, init: RequestInit) =>
+    url.includes("anthropic") ? Promise.resolve(new Response("eval: no fallback", { status: 400 })) : fetch(url, init)) as unknown as typeof fetch;
+  let res!: PhotoReadResult;
+  for (let wait = 0; wait < 5; wait++) {
+    res = await readMealPhoto(
+      { anthropicApiKey: "none", geminiApiKey: geminiKey, model, timeoutMs: 60_000, budgetMs: 120_000, geminiShareMs: 60_000, fetchFn: noClaude },
+      images, note,
+    );
+    const gem = res.fallback ?? null;
+    if (!gem || !gem.error.includes("gemini_http_429") || wait === 4) {
+      return gem ? { ok: false, error: gem.error, status: 502, usage: gem.usage, model, ms: res.ms, tries: 1 } : res;
     }
-    if (!res.ok) return fail(res.status, `gemini_http_${res.status}: ${await res.text()}`);
-    // deno-lint-ignore no-explicit-any
-    const data = (await res.json()) as any;
-    return parseGemini(data);
-  } catch (e) {
-    return fail((e as Error)?.name === "AbortError" ? 504 : 502, `gemini_threw: ${String(e)}`);
-  } finally {
-    clearTimeout(timer);
+    await new Promise((r) => setTimeout(r, 15_000 * (wait + 1)));
   }
-
-  function callGemini(): Promise<Response> {
-    return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: claude.system }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          responseJsonSchema: claude.output_config.format.schema,
-          maxOutputTokens: 6000,
-        },
-      }),
-      signal: controller.signal,
-    });
-  }
-
-  // deno-lint-ignore no-explicit-any
-  function parseGemini(data: any): PhotoReadResult {
-    const u = data?.usageMetadata ?? {};
-    usage.input_tokens = Number(u.promptTokenCount) || 0;
-    usage.output_tokens = (Number(u.candidatesTokenCount) || 0) + (Number(u.thoughtsTokenCount) || 0);
-    const cand = data?.candidates?.[0];
-    if (cand?.finishReason !== "STOP") return fail(502, `gemini_stop_${String(cand?.finishReason).slice(0, 30)}`);
-    // deno-lint-ignore no-explicit-any
-    const text = ((cand?.content?.parts ?? []) as any[]).filter((p) => typeof p.text === "string" && !p.thought).map((p) => p.text).join("");
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      return fail(502, "gemini_not_json");
-    }
-    const read = parsePhotoRead(json);
-    if (!read) return fail(502, "gemini_bad_shape");
-    return { ok: true, read, usage, model, ms: Date.now() - t0, tries: 1 };
-  }
+  return res;
 }
 
 // ── prepare a photo like the app ────────────────────────────────────────────
@@ -340,9 +283,16 @@ for (const model of models) {
       images.push(img);
     }
     for (let k = 0; k < repeat; k++) {
-      const res = model.startsWith("gemini")
-        ? await readWithGemini(model, images, note)
-        : await readFoodPhoto({ anthropicApiKey: apiKey, model, timeoutMs: 60_000, effort }, images, note);
+      // The server's own read (readMealPhoto): Gemini with the Haiku fallback
+      // for a gemini model, Claude only for a Claude one. FALLBACK=0 turns the
+      // fallback off, to measure Gemini alone.
+      const res = model.startsWith("gemini") && Deno.env.get("FALLBACK") === "0"
+        ? await readGeminiOnly(model, images, note)
+        : await readMealPhoto(
+          { anthropicApiKey: apiKey, geminiApiKey: geminiKey || null, model, timeoutMs: 60_000, budgetMs: 120_000, geminiShareMs: 60_000, effort },
+          images, note,
+        );
+      if (res.fallback) console.log(`  ${model} ${c.id}: Gemini failed (${res.fallback.error.slice(0, 60)}), ${res.model} answered`);
       calls++;
       inTok += res.usage.input_tokens;
       outTok += res.usage.output_tokens;

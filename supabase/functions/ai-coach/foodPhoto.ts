@@ -46,12 +46,17 @@ export function parseFoodPhotoMode(raw: string | undefined): FoodPhotoMode {
  *  without it never sends `images`, and is never served a photo answer. */
 export const CLIENT_CAP_FOOD_PHOTO = "food_photo";
 
-/** The models the photo read may run on. The request shape below is one both
- *  take; scripts/food-photo-eval compares them. */
-export const FOOD_PHOTO_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5"] as const;
-/** Haiku until the eval says otherwise: the same model the text parse uses,
- *  at a twentieth of Sonnet's price per token. Not yet measured on photos. */
-export const FOOD_PHOTO_DEFAULT_MODEL: string = "claude-haiku-5-5";
+/** The models the photo read may run on (FOOD_PHOTO_MODEL). Every one gets
+ *  the same instructions, images and JSON form; scripts/food-photo-eval
+ *  compares them on weighed dishes. */
+export const FOOD_PHOTO_MODELS = ["gemini-3.1-flash-lite", "claude-haiku-5-5", "claude-sonnet-5-5"] as const;
+/** Gemini 3.1 Flash-Lite (owner decision 2026-11-28). On 40 weighed
+ *  Nutrition5k dishes it read weight with a 15% median error against Haiku's
+ *  36%, end-to-end calories 25% against 37%, at the same $0.0012 per photo
+ *  and in under half the time. */
+export const FOOD_PHOTO_DEFAULT_MODEL: string = "gemini-3.1-flash-lite";
+/** Reads the photo when Gemini fails or has no key. */
+export const FOOD_PHOTO_FALLBACK_MODEL = "claude-haiku-5-5";
 
 /** FOOD_PHOTO_MODEL: a listed model, else the default. */
 export function foodPhotoModel(raw: string | undefined): string {
@@ -480,9 +485,26 @@ export interface PhotoUsage {
   output_tokens: number;
 }
 
+/** Set when the first model failed and the fallback read the photo: what
+ *  failed, why, and what that try used (for the usage log). */
+export interface PhotoFallback {
+  from: string;
+  error: string;
+  usage: PhotoUsage;
+}
+
 export type PhotoReadResult =
-  | { ok: true; read: PhotoRead; usage: PhotoUsage; model: string; ms: number; tries: number }
-  | { ok: false; error: string; status: number; usage: PhotoUsage; model: string; ms: number; tries: number };
+  | { ok: true; read: PhotoRead; usage: PhotoUsage; model: string; ms: number; tries: number; fallback?: PhotoFallback }
+  | { ok: false; error: string; status: number; usage: PhotoUsage; model: string; ms: number; tries: number; fallback?: PhotoFallback };
+
+/** An error text safe to log: no image data, no key, short. */
+function cleanError(text: string, images: PhotoImage[], secrets: (string | null | undefined)[] = []): string {
+  let out = text;
+  for (const img of images) out = out.split(img.data).join("[image]");
+  for (const k of secrets) if (k) out = out.split(k).join("[key]");
+  // Any other long run of base64 (a cut copy of the image) goes too.
+  return out.replace(/[A-Za-z0-9+/=]{64,}/g, "[data]").slice(0, 200);
+}
 
 /** HTTP answers worth one more try: the service was busy or broke, not the
  *  request. 400s (a bad request) would fail the same way again. */
@@ -572,11 +594,116 @@ export async function readFoodPhoto(deps: PhotoReadDeps, images: PhotoImage[], n
   }
   const base = { usage, model: deps.model, ms: Date.now() - t0, tries };
   if (last && last.ok) return { ok: true, read: last.read, ...base };
-  let text = last?.error ?? "photo_read_failed";
-  for (const img of images) text = text.split(img.data).join("[image]");
-  // Any other long run of base64 (a cut copy of the image) goes too.
-  text = text.replace(/[A-Za-z0-9+/=]{64,}/g, "[data]").slice(0, 200);
-  return { ok: false, error: text, status: last?.status ?? 502, ...base };
+  return { ok: false, error: cleanError(last?.error ?? "photo_read_failed", images), status: last?.status ?? 502, ...base };
+}
+
+// ── Gemini, with Claude as the fallback ─────────────────────────────────────
+
+/** One Gemini call: the same instructions, images (with their labels and
+ *  measured scale) and JSON form as the Claude call, so only the model
+ *  differs. The key goes in a header, never the URL. Never throws. */
+async function readGeminiPhoto(
+  deps: { geminiApiKey: string; model: string; fetchFn?: typeof fetch; effort?: "low" | "medium" | "high" },
+  images: PhotoImage[],
+  note: string,
+  timeoutMs: number,
+): Promise<PhotoReadResult> {
+  const t0 = Date.now();
+  const usage: PhotoUsage = { input_tokens: 0, output_tokens: 0 };
+  const done = (r: Attempt): PhotoReadResult => {
+    const base = { usage, model: deps.model, ms: Date.now() - t0, tries: 1 };
+    return r.ok
+      ? { ok: true, read: r.read, ...base }
+      : { ok: false, error: cleanError(r.error, images, [deps.geminiApiKey]), status: r.status, ...base };
+  };
+  // deno-lint-ignore no-explicit-any
+  const claude = buildPhotoPayload(images, note, deps.model, { effort: deps.effort }) as any;
+  // deno-lint-ignore no-explicit-any
+  const parts = (claude.messages[0].content as any[]).map((c) =>
+    c.type === "image" ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text }
+  );
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await (deps.fetchFn ?? fetch)(
+      `https://generativelanguage.googleapis.com/v1beta/models/${deps.model}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": deps.geminiApiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: claude.system }] },
+          contents: [{ role: "user", parts }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseJsonSchema: claude.output_config.format.schema,
+            maxOutputTokens: claude.max_tokens,
+          },
+        }),
+        signal: controller.signal,
+      },
+    );
+    if (!res.ok) return done({ ok: false, status: res.status, retry: false, error: `gemini_http_${res.status}: ${await res.text()}` });
+    // deno-lint-ignore no-explicit-any
+    const data = (await res.json()) as any;
+    const u = data?.usageMetadata ?? {};
+    usage.input_tokens = Number(u.promptTokenCount) || 0;
+    // Thinking is billed as output.
+    usage.output_tokens = (Number(u.candidatesTokenCount) || 0) + (Number(u.thoughtsTokenCount) || 0);
+    const cand = data?.candidates?.[0];
+    if (cand?.finishReason !== "STOP") {
+      return done({ ok: false, status: 502, retry: false, error: `gemini_stop_${String(cand?.finishReason).slice(0, 30)}` });
+    }
+    const text = ((cand?.content?.parts ?? []) as { text?: unknown; thought?: unknown }[])
+      .filter((x) => typeof x.text === "string" && !x.thought).map((x) => x.text as string).join("");
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return done({ ok: false, status: 502, retry: false, error: "gemini_not_json" });
+    }
+    const read = parsePhotoRead(json);
+    if (!read) return done({ ok: false, status: 502, retry: false, error: "gemini_bad_shape" });
+    return done({ ok: true, read });
+  } catch (e) {
+    const aborted = (e as Error)?.name === "AbortError";
+    return done({ ok: false, status: aborted ? 504 : 502, retry: false, error: aborted ? `gemini_timeout_${timeoutMs}ms` : `gemini_threw: ${String(e)}` });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export interface MealPhotoDeps extends PhotoReadDeps {
+  /** The Gemini key. Without one a Gemini model setting reads with the
+   *  fallback (Claude) instead. */
+  geminiApiKey?: string | null;
+  /** The most of the deadline Gemini may use, so the fallback still has time.
+   *  Default 12 s. */
+  geminiShareMs?: number;
+}
+
+/**
+ * The photo read the handler runs. A Gemini model (the default) gets one try
+ * within its share of the deadline; if it fails for any reason, the fallback
+ * (Haiku) reads the photo with whatever is left, with its own one retry. A
+ * Claude model setting reads with Claude only. One deadline covers it all.
+ * Never throws, never returns a guess, never logs image data or a key.
+ */
+export async function readMealPhoto(deps: MealPhotoDeps, images: PhotoImage[], note: string): Promise<PhotoReadResult> {
+  if (!deps.model.startsWith("gemini")) return readFoodPhoto(deps, images, note);
+  const t0 = Date.now();
+  const budget = deps.budgetMs ?? Math.round(deps.timeoutMs * 1.5);
+  const fallbackDeps = { ...deps, model: FOOD_PHOTO_FALLBACK_MODEL };
+  if (!deps.geminiApiKey) return readFoodPhoto({ ...fallbackDeps, budgetMs: budget }, images, note);
+  const share = Math.min(deps.timeoutMs, deps.geminiShareMs ?? 12_000, budget);
+  const first = await readGeminiPhoto({ ...deps, geminiApiKey: deps.geminiApiKey }, images, note, share);
+  if (first.ok) return first;
+  const left = Math.max(1, budget - (Date.now() - t0));
+  const second = await readFoodPhoto({ ...fallbackDeps, budgetMs: left }, images, note);
+  return {
+    ...second,
+    ms: Date.now() - t0,
+    fallback: { from: deps.model, error: first.error, usage: first.usage },
+  };
 }
 
 // ── Hidden cooking fat ──────────────────────────────────────────────────────
@@ -883,6 +1010,7 @@ export function photoTraceView(images: PhotoImage[], res: PhotoReadResult | null
         model: res.model,
         ms: res.ms,
         tries: res.tries,
+        ...(res.fallback ? { fallback: { from: res.fallback.from, error: res.fallback.error } } : {}),
         ok: res.ok,
         input_tokens: res.usage.input_tokens,
         output_tokens: res.usage.output_tokens,

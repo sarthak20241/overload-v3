@@ -100,7 +100,7 @@ import {
   photoRefusal,
   photoToText,
   photoTraceView,
-  readFoodPhoto,
+  readMealPhoto,
   readPhotoRequest,
 } from "./foodPhoto.ts";
 import { type CardLine, cardMayBeCut, cardOriginsOf, readFoodContext, readPreviousItems, type FoodConversationContext, type PendingFoodMeal } from "./foodContext.ts";
@@ -369,8 +369,11 @@ const FOOD_BUILD_RECIPE = parseFoodBuildRecipeMode(Deno.env.get("FOOD_BUILD_RECI
  *  request with images gets a plain "type it" reply and costs nothing; a
  *  request without images is exactly today's either way. */
 const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
-/** The photo read's model, switched by measurement (scripts/food-photo-eval). */
+/** The photo read's model, switched by measurement (scripts/food-photo-eval).
+ *  Default Gemini 3.1 Flash-Lite; Haiku reads when Gemini fails, and when
+ *  GEMINI_API_KEY is not set. */
 const FOOD_PHOTO_MODEL = foodPhotoModel(Deno.env.get("FOOD_PHOTO_MODEL"));
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? null;
 // Per try; a broken read is tried once more, then the normal parse runs.
 // 20 s each keeps the worst case (two tries, then the parse) well inside the
 // edge function's wall clock. A normal read takes 4 to 7 s.
@@ -3434,17 +3437,35 @@ async function handleParseMealRequest(args: {
   // this message's text; the note went into the read as ground truth.
   let photoMark: { read: PhotoRead; assumed: AssumedFat[]; ask: HiddenName[]; forParse: { note: string; read: string[] } } | null = null;
   if (photoReq) {
-    const photoRes = await readFoodPhoto(
-      // One 30 s deadline for both tries (FOOD_PHOTO_TIMEOUT_MS each, capped).
-      { anthropicApiKey: ANTHROPIC_API_KEY!, model: FOOD_PHOTO_MODEL, timeoutMs: FOOD_PHOTO_TIMEOUT_MS, budgetMs: 30_000 },
+    const photoRes = await readMealPhoto(
+      // One 30 s deadline for everything: Gemini's share, then the fallback's
+      // tries (FOOD_PHOTO_TIMEOUT_MS each, capped).
+      {
+        anthropicApiKey: ANTHROPIC_API_KEY!, geminiApiKey: GEMINI_API_KEY,
+        model: FOOD_PHOTO_MODEL, timeoutMs: FOOD_PHOTO_TIMEOUT_MS, budgetMs: 30_000,
+      },
       photoReq.images,
       photoReq.note,
     );
+    // A Gemini try that failed before the fallback answered is billed too.
+    if (photoRes.fallback) {
+      void logTokenUsage(admin, {
+        pipeline: "parse_meal_photo",
+        provider: photoRes.fallback.from.startsWith("gemini") ? "google" : "anthropic",
+        model: photoRes.fallback.from,
+        input_tokens: photoRes.fallback.usage.input_tokens,
+        output_tokens: photoRes.fallback.usage.output_tokens,
+        status: "error",
+        error_message: photoRes.fallback.error,
+        metadata: { user_id: userId, request_id: requestId, fell_back_to: photoRes.model },
+      });
+    }
     fbTrace.step({ src: "edge", tool: "food_photo", result: photoTraceView(photoReq.images, photoRes) });
     void logTokenUsage(admin, {
       pipeline: "parse_meal_photo",
-      provider: "anthropic",
-      model: FOOD_PHOTO_MODEL,
+      provider: photoRes.model.startsWith("gemini") ? "google" : "anthropic",
+      // The model that answered: the fallback's when Gemini failed.
+      model: photoRes.model,
       input_tokens: photoRes.usage.input_tokens,
       output_tokens: photoRes.usage.output_tokens,
       latency_ms: photoRes.ms,
@@ -3457,6 +3478,7 @@ async function handleParseMealRequest(args: {
         image_bytes: photoReq.images.map((i) => i.bytes),
         has_note: photoReq.note.length > 0,
         tries: photoRes.tries,
+        ...(photoRes.fallback ? { fallback_from: photoRes.fallback.from } : {}),
         kind: photoRes.ok ? photoRes.read.kind : null,
         items: photoRes.ok ? photoRes.read.items.length : null,
       },

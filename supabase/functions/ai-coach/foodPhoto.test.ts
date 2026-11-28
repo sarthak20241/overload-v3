@@ -24,6 +24,8 @@ import {
   type PhotoRead,
   photoToText,
   readFoodPhoto,
+  readMealPhoto,
+  FOOD_PHOTO_FALLBACK_MODEL,
   readPhotoRequest,
 } from "./foodPhoto.ts";
 import { readTypedWeight } from "./statedNumbers.ts";
@@ -72,8 +74,13 @@ Deno.test("flag: anything but on is off", () => {
   assertEquals(parseFoodPhotoMode(" ON "), "on");
 });
 
-Deno.test("model: only a listed model can be switched in", () => {
+Deno.test("model: Gemini 3.1 Flash-Lite reads by default, Haiku is the fallback; only listed models", () => {
+  // Owner decision 2026-11-28, after the 40-dish eval: Gemini 3.1 Flash-Lite
+  // read weight and calories better than Haiku at the same cost per photo.
+  assertEquals(FOOD_PHOTO_DEFAULT_MODEL, "gemini-3.1-flash-lite");
+  assertEquals(FOOD_PHOTO_FALLBACK_MODEL, "claude-haiku-5-5");
   assertEquals(foodPhotoModel(undefined), FOOD_PHOTO_DEFAULT_MODEL);
+  assertEquals(foodPhotoModel("claude-haiku-5-5"), "claude-haiku-5-5");
   assertEquals(foodPhotoModel("claude-sonnet-5-5"), "claude-sonnet-5-5");
   assertEquals(foodPhotoModel("gpt-4o"), FOOD_PHOTO_DEFAULT_MODEL);
 });
@@ -877,4 +884,126 @@ Deno.test("scale: a measure outside any real photo is dropped, never trusted, an
     const sc = g.images[0].scale;
     assert(sc === undefined || (sc.distance_cm === 34 && sc.long_cm === undefined), JSON.stringify(scale));
   }
+});
+
+// ── Gemini reads, Haiku is the fallback ─────────────────────────────────────
+
+const GEMINI_KEY = "g-key-not-real";
+const geminiAnswer = (read: unknown, usage = { promptTokenCount: 1900, candidatesTokenCount: 300, thoughtsTokenCount: 200 }) =>
+  new Response(JSON.stringify({
+    candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(read) }] } }],
+    usageMetadata: usage,
+  }), { status: 200 });
+
+/** One fetch for both services: answers by host, records what was sent. */
+function twoServices(gemini: () => Response | Promise<Response>, claude: () => Response | Promise<Response>) {
+  const sent: { host: string; url: string; headers: Record<string, string>; body: any }[] = [];
+  const fetchFn = ((url: string, init: RequestInit) => {
+    const host = new URL(url).host;
+    sent.push({ host, url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+    return Promise.resolve(host.includes("googleapis") ? gemini() : claude());
+  }) as unknown as typeof fetch;
+  return { fetchFn, sent };
+}
+const mealDeps = (fetchFn: typeof fetch, geminiApiKey: string | null = GEMINI_KEY) => ({
+  anthropicApiKey: "k", geminiApiKey, model: "gemini-3.1-flash-lite", timeoutMs: 5000, fetchFn, retryDelayMs: 0,
+});
+const aRead = { kind: "plate", meal: null, items: [item()], question: null };
+
+Deno.test("gemini: reads the photo with the same prompt, images and JSON form; the key goes in a header", async () => {
+  const g = readPhotoRequest(photoBody({ images: [{ media_type: "image/jpeg", data: JPEG, scale: { distance_cm: 36 } }] }), { mode: "on" });
+  assert(g.kind === "photo");
+  const net = twoServices(() => geminiAnswer(aRead), () => okRead());
+  const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+  assert(res.ok);
+  assertEquals(res.model, "gemini-3.1-flash-lite");
+  assertEquals(res.fallback, undefined);
+  assertEquals(net.sent.length, 1);
+  const req = net.sent[0];
+  assertStringIncludes(req.url, "/models/gemini-3.1-flash-lite:generateContent");
+  assert(!req.url.includes(GEMINI_KEY), "the key is not in the URL");
+  assertEquals(req.headers["x-goog-api-key"], GEMINI_KEY);
+  assertEquals(req.body.generationConfig.responseMimeType, "application/json");
+  assertEquals(req.body.generationConfig.responseJsonSchema, PHOTO_READ_SCHEMA);
+  assertStringIncludes(req.body.systemInstruction.parts[0].text, "The note is the truth");
+  const parts = req.body.contents[0].parts;
+  assertEquals(parts[0], { inline_data: { mime_type: "image/jpeg", data: JPEG } });
+  assertStringIncludes(parts[1].text, "36 cm");
+  assertStringIncludes(parts[parts.length - 1].text, "cooked in ghee");
+  // Thinking tokens are billed as output.
+  assertEquals(res.usage, { input_tokens: 1900, output_tokens: 500 });
+});
+
+Deno.test("gemini: a failed Gemini read falls back to Haiku, and says so", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  for (const bad of [
+    () => new Response("busy", { status: 429 }),
+    () => new Response("down", { status: 503 }),
+    () => new Response(JSON.stringify({ candidates: [{ finishReason: "SAFETY", content: { parts: [] } }] }), { status: 200 }),
+    () => geminiAnswer({ kind: "banana" }),
+    () => Promise.reject(new TypeError("network down")),
+  ]) {
+    const net = twoServices(bad, () => okRead());
+    const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+    assert(res.ok, "Haiku answered");
+    assertEquals(res.model, "claude-haiku-5-5");
+    assertEquals(res.fallback?.from, "gemini-3.1-flash-lite");
+    assert(res.fallback!.error.length > 0);
+    assertEquals(net.sent.map((x) => x.host.includes("googleapis") ? "gemini" : "claude"), ["gemini", "claude"]);
+  }
+});
+
+Deno.test("gemini: with no Gemini key the photo goes straight to Haiku", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  const net = twoServices(() => geminiAnswer(aRead), () => okRead());
+  const res = await readMealPhoto(mealDeps(net.fetchFn, null), g.images, g.note);
+  assert(res.ok);
+  assertEquals(res.model, "claude-haiku-5-5");
+  assertEquals(net.sent.map((x) => x.host.includes("googleapis") ? "gemini" : "claude"), ["claude"]);
+});
+
+Deno.test("gemini: a Claude model setting reads with Claude only", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  const net = twoServices(() => geminiAnswer(aRead), () => okRead());
+  const res = await readMealPhoto({ ...mealDeps(net.fetchFn), model: "claude-haiku-5-5" }, g.images, g.note);
+  assert(res.ok);
+  assertEquals(res.model, "claude-haiku-5-5");
+  assertEquals(net.sent.length, 1);
+});
+
+Deno.test("gemini: both failing is one failure; its text never holds the image or the key", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  const echo = () => new Response(`bad image ${JPEG} key ${GEMINI_KEY}`, { status: 400 });
+  const net = twoServices(echo, () => new Response(`bad image ${JPEG}`, { status: 400 }));
+  const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+  assert(!res.ok);
+  assertEquals(res.fallback?.from, "gemini-3.1-flash-lite");
+  for (const text of [res.error, res.fallback!.error]) {
+    assert(!text.includes(JPEG), text);
+    assert(!text.includes(GEMINI_KEY), text);
+  }
+});
+
+Deno.test("gemini: the fallback keeps to the one deadline", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  // Gemini hangs until it is cut; Haiku answers at once. The whole read must
+  // end well inside the deadline, not at Gemini's own 5 s timeout plus more.
+  let calls = 0;
+  const fetchFn = ((url: string, init: RequestInit) => {
+    calls++;
+    if (new URL(url).host.includes("googleapis")) {
+      return new Promise<Response>((_r, rej) => init.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
+    }
+    return Promise.resolve(okRead());
+  }) as unknown as typeof fetch;
+  const t0 = Date.now();
+  const res = await readMealPhoto({ ...mealDeps(fetchFn), budgetMs: 300, geminiShareMs: 100, minTryMs: 50 }, g.images, g.note);
+  assert(res.ok, "Haiku answered after Gemini was cut");
+  assertEquals(calls, 2);
+  assert(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
 });
