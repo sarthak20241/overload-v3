@@ -164,7 +164,7 @@ export default function FromDronaScreen() {
           <Feather name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: C.foreground }]}>From Drona</Text>
+          <Text style={[s.title, { color: C.foreground }]}>From Drona AI</Text>
           <Text style={[s.subtitle, { color: C.mutedFg }]}>
             {waiting.length + ready.length > 0 ? `${waiting.length + ready.length} waiting for you` : 'Nothing waiting'}
           </Text>
@@ -228,7 +228,7 @@ export default function FromDronaScreen() {
 
         <Text style={[s.label, { color: C.textMuted, marginTop: Spacing.lg }]}>DONE</Text>
         {done.length === 0 ? (
-          <Text style={[s.empty, { color: C.mutedFg }]}>Nothing yet. What Drona changes shows up here.</Text>
+          <Text style={[s.empty, { color: C.mutedFg }]}>Nothing yet. What Drona AI changes shows up here.</Text>
         ) : (
           <View style={[s.doneCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
             {done.map((card, i) => (

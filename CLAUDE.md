@@ -147,6 +147,9 @@ deno test --allow-all supabase/functions/ai-coach/foodThreads.test.ts # thread s
 deno test --allow-all supabase/functions/ai-coach/foodAgentLater.test.ts # step 2: later messages to the agent, one-line edits in a fixed order, no line lost
 deno test --allow-all supabase/functions/ai-coach/recipe.test.ts # step 5: build_recipe, parts summed in code, an assumed oil asked about once (FOOD_BUILD_RECIPE)
 deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photos (FOOD_PHOTO): size/type caps, flag off = today, label vs plate, the note beats the picture, one assumed fat, never a 0 for an unread label field, the final call gets the note and the read apart, a depth-sensor scale rides with its image, Gemini reads with Haiku as the fallback
+deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
+deno test --allow-all supabase/functions/ai-coach/geminiBudget.test.ts # Gemini's limits (free tier 15 RPM / 250K TPM / 500 RPD, 80% kept; GEMINI_RPM/TPM/RPD/LIMIT_SHARE): near one, Haiku reads; a 429 sets Google's wait
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/gemini_budget.check.ts # the shared Gemini counter on PGlite: counted before the call, day = midnight Pacific, a 429 wait stops all calls (not in CI)
 deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map
 # Photo-read model comparison (FOOD_PHOTO_MODEL), API credit. Smoke cases only in
 # the repo; the weighed set lives outside it: CASES=<path>/cases.json. MODELS=, ONLY=, REPEAT=, EFFORT=, OUT=.
@@ -185,7 +188,7 @@ deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest 
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
 deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only) and what's-new tours per OTA (how to add one: top of lib/spotlight.ts)
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
-deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free
+deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick

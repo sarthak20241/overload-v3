@@ -91,7 +91,7 @@ const PLAN_COPY: Record<ProPlanKey, { title: string; subtitle: string; badge?: s
   },
   founding_lifetime: {
     title: 'Founding Lifetime',
-    subtitle: 'One-time payment · Drona forever',
+    subtitle: 'One-time payment · Drona AI forever',
     badge: 'Limited',
   },
 };
@@ -204,7 +204,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
           paywallResolved.current = true;
           track('purchase_completed', { plan, source: 'coach_sheet' });
           setUserProps({ tier: plan });
-          toast.success("You're in. Welcome to Coach Drona.");
+          toast.success("You're in. Welcome to Drona AI.");
           await onPurchased();
           onClose();
         } else {
@@ -235,7 +235,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
             // drop the cached access state here or the app keeps saying Free.
             invalidateCoachAccess();
             if (!mounted.current) return;
-            toast.success("You're in. Welcome to Coach Drona.");
+            toast.success("You're in. Welcome to Drona AI.");
             // This runs inside the catch, so a throw here would escape as an
             // unhandled rejection; the buyer is paid either way.
             try {
@@ -363,7 +363,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[s.tagline, { color: C.mutedFg }]}>
-          Train with Coach Drona — direct, demanding, built for serious lifters.
+          Train with Drona AI — direct, demanding, built for serious lifters.
           One subscription unlocks chat, plan generation, and workout templates.
         </Text>
 

@@ -92,7 +92,7 @@ export function InsightCard({
         {/* Deep-dive CTA — always Drona purple. */}
         <View style={styles.ctaRow}>
           <DronaMark size={12} color={DRONA} state="static" />
-          <Text style={[styles.cta, { color: DRONA }]}>Ask Drona</Text>
+          <Text style={[styles.cta, { color: DRONA }]}>Ask Drona AI</Text>
           <Feather name="chevron-right" size={13} color={DRONA} />
         </View>
       </TouchableOpacity>

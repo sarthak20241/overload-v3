@@ -87,3 +87,91 @@ export function resetStoreDown(): void {
 export function drainMarksAccount(drainedFor: string | null, signedInNow: string | null): boolean {
   return drainedFor != null && drainedFor === signedInNow;
 }
+
+export type AppGateStep = 'wait' | 'paywall' | 'open';
+
+/**
+ * What the app layout shows a signed-in person once the first-run check is
+ * done: a spinner ('wait'), the paywall, or the app.
+ */
+export function appGateStep(o: {
+  /** A new account on a phone that can buy (isHardPaywallAccount + store). */
+  gateApplies: boolean;
+  /** This mount finished saving this account's sign-up: it routes to phase 1 itself. */
+  drainedSignup: boolean;
+  /** This account's sign-up is still being saved (lib/pendingOnboarding.ts). */
+  signupDraining: boolean;
+  storeDown: boolean;
+  gateFresh: boolean;
+  accessWaitOver: boolean;
+  /** mustPay() on the access in hand. */
+  mustPay: boolean;
+}): AppGateStep {
+  // First: while the sign-up saves, nobody knows yet that this mount will
+  // route to phase 1, so the gate must not decide (it would flash the
+  // paywall, then jump to the build when the save lands).
+  if (o.signupDraining) return 'wait';
+  if (!o.gateApplies || o.drainedSignup || o.storeDown) return 'open';
+  if (!o.gateFresh && !o.accessWaitOver) return 'wait';
+  return o.mustPay ? 'paywall' : 'open';
+}
+
+// One sign-up drain at a time (see drainOnce).
+let drainInFlight: {
+  key: string | null;
+  at: number;
+  promise: Promise<unknown>;
+  started: boolean;
+  onStart: Set<() => void>;
+} | null = null;
+
+/**
+ * Runs the sign-up drain once per account (`key`: the Clerk id, null for a
+ * guest). A second call for the same account while one runs (the layout's
+ * effect ran again, or the layout mounted again) joins it instead of saving
+ * the sign-up a second time; only the first call routes. A call for another
+ * account never joins: it runs its own drain.
+ *
+ * `run` gets `started`, to call once a stashed sign-up is found. Every
+ * caller's `onStart` hears it, a joiner that comes in later at once.
+ *
+ * A drain older than DRAIN_JOIN_MS is not joined: if it hung, a later call
+ * runs a fresh one instead of waiting on it until the app restarts. The
+ * trade-off: a save that is only slow, past this, could be saved twice. A
+ * real save is a few seconds even on a poor network, so a minute means hung.
+ */
+export const DRAIN_JOIN_MS = 60_000;
+
+export function drainOnce<T>(
+  key: string | null,
+  run: (started: () => void) => Promise<T>,
+  onStart?: () => void,
+  now = Date.now(),
+): { joined: boolean; result: Promise<T> } {
+  const cur = drainInFlight;
+  if (cur && cur.key === key && now - cur.at < DRAIN_JOIN_MS) {
+    if (onStart) {
+      if (cur.started) onStart();
+      else cur.onStart.add(onStart);
+    }
+    return { joined: true, result: cur.promise as Promise<T> };
+  }
+  const entry = { key, at: now, promise: null as unknown as Promise<T>, started: false, onStart: new Set<() => void>() };
+  if (onStart) entry.onStart.add(onStart);
+  const started = () => {
+    if (entry.started) return;
+    entry.started = true;
+    for (const f of entry.onStart) f();
+  };
+  const p = run(started);
+  entry.promise = p;
+  drainInFlight = entry;
+  const done = () => { if (drainInFlight === entry) drainInFlight = null; };
+  p.then(done, done);
+  return { joined: false, result: p };
+}
+
+/** Test seam. */
+export function resetDrainOnce(): void {
+  drainInFlight = null;
+}

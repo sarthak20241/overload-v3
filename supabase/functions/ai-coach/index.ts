@@ -88,6 +88,8 @@ import {
   cardQuestionFellToParse,
 } from "./foodIntent.ts";
 import { parseFoodBuildRecipeMode } from "./recipe.ts";
+import { readJsonLimited } from "./bodyLimit.ts";
+import { dbGeminiGate, geminiLimits } from "./geminiBudget.ts";
 import {
   type AssumedFat,
   foodPhotoModel,
@@ -377,6 +379,15 @@ const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
  *  GEMINI_API_KEY is not set. */
 const FOOD_PHOTO_MODEL = foodPhotoModel(Deno.env.get("FOOD_PHOTO_MODEL"));
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? null;
+/** Gemini's limits we hold ourselves to (geminiBudget.ts): the free tier's
+ *  15 RPM / 250K TPM / 500 RPD at 80% unless GEMINI_RPM, GEMINI_TPM,
+ *  GEMINI_RPD or GEMINI_LIMIT_SHARE say otherwise. Near one, Haiku reads. */
+const GEMINI_LIMITS = geminiLimits({
+  GEMINI_RPM: Deno.env.get("GEMINI_RPM"),
+  GEMINI_TPM: Deno.env.get("GEMINI_TPM"),
+  GEMINI_RPD: Deno.env.get("GEMINI_RPD"),
+  GEMINI_LIMIT_SHARE: Deno.env.get("GEMINI_LIMIT_SHARE"),
+});
 // Per try; a broken read is tried once more, then the normal parse runs.
 // 20 s each keeps the worst case (two tries, then the parse) well inside the
 // edge function's wall clock. A normal read takes 4 to 7 s.
@@ -3450,12 +3461,15 @@ async function handleParseMealRequest(args: {
       {
         anthropicApiKey: ANTHROPIC_API_KEY!, geminiApiKey: GEMINI_API_KEY,
         model: FOOD_PHOTO_MODEL, timeoutMs: FOOD_PHOTO_TIMEOUT_MS, budgetMs: 30_000,
+        // One shared count of Gemini's limits: near one, Haiku reads at once.
+        geminiGate: dbGeminiGate((fn, args) => admin.rpc(fn, args), GEMINI_LIMITS),
       },
       photoReq.images,
       photoReq.note,
     );
     // A Gemini try that failed before the fallback answered is billed too.
-    if (photoRes.fallback) {
+    // One skipped for its limits was never sent, so there is nothing to bill.
+    if (photoRes.fallback && !photoRes.fallback.skipped) {
       void logTokenUsage(admin, {
         pipeline: "parse_meal_photo",
         provider: photoRes.fallback.from.startsWith("gemini") ? "google" : "anthropic",
@@ -3486,6 +3500,7 @@ async function handleParseMealRequest(args: {
         has_note: photoReq.note.length > 0,
         tries: photoRes.tries,
         ...(photoRes.fallback ? { fallback_from: photoRes.fallback.from } : {}),
+        ...(photoRes.fallback?.skipped ? { gemini_skipped: photoRes.fallback.skipped } : {}),
         kind: photoRes.ok ? photoRes.read.kind : null,
         items: photoRes.ok ? photoRes.read.items.length : null,
       },
@@ -4895,12 +4910,15 @@ Deno.serve(async (req) => {
     // without a JWT. Peek the body: consuming it here is safe because this
     // branch returns, so the signed-in path's later req.json() is never
     // reached for anonymous requests.
-    let anonBody: Record<string, unknown> = {};
-    try {
-      anonBody = (await req.json()) as Record<string, unknown>;
-    } catch {
-      /* fall through to 401 */
+    // Read through a byte cap (bodyLimit.ts): this runs before sign-in.
+    const anonRead = await readJsonLimited(req);
+    if (!anonRead.ok && anonRead.status === 413) {
+      trace.status = "bad_request";
+      trace.error_message = "body_too_large";
+      return respond({ error: "Request too large" }, 413);
     }
+    const anonBody: Record<string, unknown> =
+      anonRead.ok && anonRead.value && typeof anonRead.value === "object" ? anonRead.value as Record<string, unknown> : {};
     // The wire name stays "onboarding_plan": every installed client sends it,
     // and renaming it would 400 them. What it returns is the program.
     if (anonBody && anonBody.mode === "onboarding_plan") {
@@ -4929,14 +4947,20 @@ Deno.serve(async (req) => {
   // FREE_PARSE_LIMIT/day free — the handler does its own tier check). It
   // must therefore branch BEFORE the chat access gate below.
   // Coach chat parses the same body here and reuses it (body.messages).
-  let body: { messages?: { role: string; content: string }[] };
-  try {
-    body = await req.json();
-  } catch {
+  // Read through a byte cap (bodyLimit.ts), so one huge body cannot fill the
+  // worker before any check runs. Two photos fit (about 5.4 MB).
+  const bodyRead = await readJsonLimited(req);
+  if (!bodyRead.ok) {
+    trace.status = "bad_request";
+    trace.error_message = bodyRead.status === 413 ? "body_too_large" : "invalid JSON body";
+    return respond({ error: bodyRead.status === 413 ? "Request too large" : "Invalid JSON body" }, bodyRead.status);
+  }
+  if (!bodyRead.value || typeof bodyRead.value !== "object") {
     trace.status = "bad_request";
     trace.error_message = "invalid JSON body";
     return respond({ error: "Invalid JSON body" }, 400);
   }
+  const body = bodyRead.value as { messages?: { role: string; content: string }[] };
 
   if ((body as Record<string, unknown>).mode === "parse_meal") {
     return await handleParseMealRequest({

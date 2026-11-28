@@ -1269,7 +1269,7 @@ export default function DashboardScreen() {
               {/* Text */}
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.aiCoachTitle, { color: C.foreground }]}>Coach Drona</Text>
+                  <Text style={[styles.aiCoachTitle, { color: C.foreground }]}>Drona AI</Text>
                   <View style={[styles.newBadge, { backgroundColor: C.primaryMuted }]}>
                     <Text style={[styles.newBadgeText, { color: C.accentText }]}>{coachBadge}</Text>
                   </View>

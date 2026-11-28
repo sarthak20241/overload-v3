@@ -532,6 +532,18 @@ Deno.test("card: a label whose calories could not be read does not claim the lab
   assertEquals(l.confidence, "medium");
 });
 
+Deno.test("card: an unreadable label says where the numbers really came from", () => {
+  const read = labelRead([labelItem({ kcal: null })]);
+  // Quick mode: the model's own estimate, not a food-list row.
+  const [est] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 50, source: "estimate" })], read, []);
+  assertStringIncludes(est.assumption!, "my estimate");
+  assert(!est.assumption!.includes("food list"), est.assumption!);
+  assertStringIncludes(est.assumption!, "I assumed 1 serving");
+  // A catalog row: the food list.
+  const [cat] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 50, source: "catalog" })], read, []);
+  assertStringIncludes(cat.assumption!, "food list");
+});
+
 Deno.test("card: an unreadable label still says the serving was assumed", () => {
   // Per serving, no amount in the note: the words say "1 serving", so the card must too.
   const read = labelRead([labelItem({ kcal: null })]);
@@ -1006,4 +1018,104 @@ Deno.test("gemini: the fallback keeps to the one deadline", async () => {
   assert(res.ok, "Haiku answered after Gemini was cut");
   assertEquals(calls, 2);
   assert(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+});
+
+// ── Gemini's limits: ask first, switch to Haiku before a 429 ────────────────
+
+/** A gate that answers from a script and records what it was told. */
+function fakeGate(answer: () => Promise<{ ok: true; id: number | null } | { ok: false; reason: string }>) {
+  const log: { reserve: [string, number][]; finish: [number, number][]; limited: [string, number, string][] } = {
+    reserve: [], finish: [], limited: [],
+  };
+  return {
+    log,
+    gate: {
+      reserve: (model: string, tokens: number) => {
+        log.reserve.push([model, tokens]);
+        return answer();
+      },
+      finish: (id: number, tokens: number) => void log.finish.push([id, tokens]),
+      limited: (model: string, seconds: number, reason: string) => void log.limited.push([model, seconds, reason]),
+    },
+  };
+}
+const who = (sent: { host: string }[]) => sent.map((x) => x.host.includes("googleapis") ? "gemini" : "claude");
+
+Deno.test("gemini limits: near a limit, Gemini is never called and Haiku reads at once", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  for (const reason of ["rpm", "tpm", "rpd", "backoff"]) {
+    const net = twoServices(() => geminiAnswer(aRead), () => okRead());
+    const { gate, log } = fakeGate(() => Promise.resolve({ ok: false, reason }));
+    const res = await readMealPhoto({ ...mealDeps(net.fetchFn), geminiGate: gate }, g.images, g.note);
+    assert(res.ok);
+    assertEquals(res.model, "claude-haiku-5-5");
+    assertEquals(who(net.sent), ["claude"]);
+    assertEquals(log.reserve.length, 1);
+    assertEquals(log.reserve[0][0], "gemini-3.1-flash-lite");
+    // Said as a skip, not a failure: no Gemini tokens were spent.
+    assertEquals(res.fallback?.skipped, reason);
+    assertEquals(res.fallback?.usage, { input_tokens: 0, output_tokens: 0 });
+  }
+});
+
+Deno.test("gemini limits: room left, Gemini reads, and its real token count is sent back", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  const net = twoServices(() => geminiAnswer(aRead), () => okRead());
+  const { gate, log } = fakeGate(() => Promise.resolve({ ok: true, id: 41 }));
+  const res = await readMealPhoto({ ...mealDeps(net.fetchFn), geminiGate: gate }, g.images, g.note);
+  assert(res.ok);
+  assertEquals(res.model, "gemini-3.1-flash-lite");
+  assertEquals(who(net.sent), ["gemini"]);
+  assertEquals(log.finish, [[41, 1900]]);
+  assertEquals(log.limited, []);
+});
+
+Deno.test("gemini limits: a 429 tells the counter to stop Gemini for Google's wait, then Haiku reads", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  const body = JSON.stringify({
+    error: {
+      code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota",
+      details: [
+        { "@type": "type.googleapis.com/google.rpc.QuotaFailure", violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel-FreeTier" }] },
+        { "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "37s" },
+      ],
+    },
+  });
+  const net = twoServices(() => new Response(body, { status: 429 }), () => okRead());
+  const { gate, log } = fakeGate(() => Promise.resolve({ ok: true, id: 7 }));
+  const res = await readMealPhoto({ ...mealDeps(net.fetchFn), geminiGate: gate }, g.images, g.note);
+  assert(res.ok);
+  assertEquals(res.model, "claude-haiku-5-5");
+  assertEquals(log.limited, [["gemini-3.1-flash-lite", 37, "rpm"]]);
+  assertEquals(res.fallback?.skipped, undefined);
+});
+
+Deno.test("gemini limits: a busy Gemini (503) is not a quota, so nothing is stopped", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  const net = twoServices(() => new Response("busy", { status: 503 }), () => okRead());
+  const { gate, log } = fakeGate(() => Promise.resolve({ ok: true, id: 7 }));
+  const res = await readMealPhoto({ ...mealDeps(net.fetchFn), geminiGate: gate }, g.images, g.note);
+  assert(res.ok);
+  assertEquals(log.limited, []);
+});
+
+Deno.test("gemini limits: a broken or slow counter never blocks the read; Gemini is tried as before", async () => {
+  const g = readPhotoRequest(photoBody(), { mode: "on" });
+  assert(g.kind === "photo");
+  for (const answer of [
+    () => Promise.reject(new Error("db down")),
+    () => new Promise<never>(() => {}), // never answers
+  ]) {
+    const net = twoServices(() => geminiAnswer(aRead), () => okRead());
+    const { gate } = fakeGate(answer as () => Promise<never>);
+    const t0 = Date.now();
+    const res = await readMealPhoto({ ...mealDeps(net.fetchFn), geminiGate: gate, gateTimeoutMs: 50 }, g.images, g.note);
+    assert(res.ok);
+    assertEquals(res.model, "gemini-3.1-flash-lite");
+    assert(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
+  }
 });

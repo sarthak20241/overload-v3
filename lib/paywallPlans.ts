@@ -48,7 +48,7 @@ export const PERIOD_LABEL: Record<PaywallPeriod, string> = {
 };
 
 export const SIDE_LABEL: Record<PaywallSide, string> = {
-  drona: 'Drona coach',
+  drona: 'Drona AI',
   own_ai: 'Your own AI',
 };
 
@@ -107,7 +107,7 @@ export function sideFeatures(side: PaywallSide): Feature[] {
  */
 export function ctaLabel(side: PaywallSide, period: PaywallPeriod, trialDays: number): string {
   if (period === 'lifetime') return 'Buy once';
-  if (trialDays > 0) return side === 'drona' ? `Try Drona free for ${trialDays} days` : `Try free for ${trialDays} days`;
+  if (trialDays > 0) return side === 'drona' ? `Try Drona AI free for ${trialDays} days` : `Try free for ${trialDays} days`;
   return 'Continue';
 }
 

@@ -78,7 +78,7 @@ export function ParseSpeedSheet({
         >
           <Pressable>
             <View style={[s.handle, { backgroundColor: C.handle }]} />
-            <Text style={[s.title, { color: C.foreground }]}>How should Drona log?</Text>
+            <Text style={[s.title, { color: C.foreground }]}>How should Drona AI log?</Text>
 
             {OPTIONS.map((o) => {
               const locked = o.pro === true && !canUsePrecise;
@@ -153,7 +153,7 @@ export function ParseSpeedSheet({
                 trackColor={{ true: Colors.primary, false: C.border }}
                 thumbColor={Platform.OS === 'android' ? (autoLog ? Colors.primaryFg : '#f4f4f5') : undefined}
                 ios_backgroundColor={C.border}
-                accessibilityLabel="Just log it. Drona adds what you type straight to your diary."
+                accessibilityLabel="Just log it. Drona AI adds what you type straight to your diary."
               />
             </View>
           </Pressable>
