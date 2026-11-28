@@ -5,7 +5,9 @@
  * On the phone, through expo-speech (the system voice): free, nothing leaves
  * the phone, works offline. The text is the reply without its tables, charts
  * or markdown (lib/voiceSpeech.ts). A new question, turning it off, or
- * leaving the chat stops the voice. The choice is kept on this phone.
+ * leaving the chat stops the voice. A reply cut short by Stop, or one that
+ * ended in an error, is not read. The mic stops the voice before it records.
+ * The choice is kept on this phone.
  *
  * One line to mount: <ReadAloudToggle messages={messages} loading={loading} />.
  * Renders nothing on a build without expo-speech's native module (an older
@@ -36,19 +38,42 @@ function loadSpeech(): ExpoSpeech | null {
 
 const PREF_KEY = 'drona_read_aloud_v1';
 
+/** Stop any reply being read. The mic calls it before recording, so the
+ *  recording does not pick up Drona's voice. */
+export function stopSpeaking() {
+  const speech = loadSpeech();
+  if (speech) void speech.stop().catch(() => {});
+}
+
+// Set by a Stop tap: the reply that ends next was cut short, not finished,
+// so it is not read.
+let skipNext = false;
+export function skipNextReadAloud() {
+  skipNext = true;
+  stopSpeaking();
+}
+
 interface Msg {
   id: string;
   role: string;
   content: string;
 }
 
-export function ReadAloudToggle({ messages, loading, style }: { messages: Msg[]; loading: boolean; style?: ViewStyle }) {
-  const speech = loadSpeech();
-  if (!speech) return null;
-  return <ReadAloudLive speech={speech} messages={messages} loading={loading} style={style} />;
+interface ToggleProps {
+  messages: Msg[];
+  loading: boolean;
+  /** The turn ended in an error: its partial reply is not read. */
+  failed?: boolean;
+  style?: ViewStyle;
 }
 
-function ReadAloudLive({ speech, messages, loading, style }: { speech: ExpoSpeech; messages: Msg[]; loading: boolean; style?: ViewStyle }) {
+export function ReadAloudToggle(props: ToggleProps) {
+  const speech = loadSpeech();
+  if (!speech) return null;
+  return <ReadAloudLive speech={speech} {...props} />;
+}
+
+function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps & { speech: ExpoSpeech }) {
   const { C } = useTheme();
   const [on, setOn] = useState(false);
   const spokenId = useRef<string | null>(null);
@@ -67,14 +92,18 @@ function ReadAloudLive({ speech, messages, loading, style }: { speech: ExpoSpeec
       void speech.stop().catch(() => {});
       return;
     }
-    if (!finished || !on) return;
+    if (!finished) return;
+    // A reply cut short by Stop, or one that ended in an error, is not read.
+    const cut = skipNext || failed;
+    skipNext = false;
+    if (cut || !on) return;
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant' || spokenId.current === last.id) return;
     const text = speakableText(last.content);
     if (!text) return;
     spokenId.current = last.id;
     speech.speak(text);
-  }, [loading, on, messages]);
+  }, [loading, on, messages, failed]);
 
   const toggle = () => {
     haptics.tap();

@@ -42,6 +42,7 @@ import {
   voiceSupported,
 } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
+import { stopSpeaking } from '@/components/voice/ReadAloudToggle';
 
 type ExpoAudio = typeof import('expo-audio');
 
@@ -180,6 +181,8 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   const begin = useCallback(async () => {
     setP('starting');
     heldMsRef.current = 0;
+    // Drona reading a reply aloud would end up in the recording.
+    stopSpeaking();
     try {
       await audio.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await withinMs(recorder.prepareToRecordAsync(), START_BUDGET_MS);
@@ -268,8 +271,10 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
         onPress: async () => {
           try {
             const asked = await audio.requestRecordingPermissionsAsync();
-            if (asked.granted && !disabledRef.current) void begin();
-            else toast.show({ type: 'info', text: MIC_COPY.deniedToast, durationMs: 2500 });
+            if (!asked.granted) toast.show({ type: 'info', text: MIC_COPY.deniedToast, durationMs: 2500 });
+            // Granted, but a send started while the prompt was open: the
+            // mic stays off quietly; the next tap records.
+            else if (!disabledRef.current) void begin();
           } catch {
             toast.show({ type: 'error', text: "The mic didn't start. Try again, or type it." });
           }

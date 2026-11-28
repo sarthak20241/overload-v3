@@ -84,7 +84,7 @@ import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { MicButton } from '@/components/voice/MicButton';
-import { ReadAloudToggle } from '@/components/voice/ReadAloudToggle';
+import { ReadAloudToggle, skipNextReadAloud } from '@/components/voice/ReadAloudToggle';
 import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
 import {
@@ -1620,6 +1620,8 @@ function ChatScreen({
   // send is still well-formed.
   const handleStop = useCallback(() => {
     if (!loading) return;
+    // A reply cut short is not read aloud.
+    skipNextReadAloud();
     streamRef.current?.abort();
     streamRef.current = null;
     const shown = typewriterRef.current?.stop() ?? '';
@@ -2017,7 +2019,7 @@ function ChatScreen({
             clear, so it doesn't clutter an empty greeting. */}
         {!workoutContext && (
           <View style={s.headerActions}>
-            <ReadAloudToggle messages={messages} loading={loading} />
+            <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} />
             {/* Past chats: only once there is one to show. */}
             {conversations.length > 0 && (
               <TouchableOpacity
