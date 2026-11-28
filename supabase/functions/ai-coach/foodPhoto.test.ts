@@ -27,7 +27,7 @@ import {
   readPhotoRequest,
 } from "./foodPhoto.ts";
 import { readTypedWeight } from "./statedNumbers.ts";
-import { type ParseMealDeps, PHOTO_EXTRACT_NOTE, runParseMeal } from "./parseMeal.ts";
+import { EXTRACT_TOOL_FOR_TEST, FAST_EXTRACT_TOOL_FOR_TEST, type ParseMealDeps, PHOTO_EXTRACT_NOTE, runParseMeal } from "./parseMeal.ts";
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
@@ -828,6 +828,14 @@ Deno.test("final step: a typed meal's model call is exactly today's (no photo ru
   await runParseMeal(capturingDeps(seen), { ...PARSE_INPUT, text: "yogabar high protein oats" });
   assertEquals(seen.payload.messages[0].content, "yogabar high protein oats");
   assert(!systemText(seen.payload).includes("photo_read"), "no photo words in a typed meal's instructions");
+});
+
+Deno.test("the photo rule names the item's stated field, which both extract forms have", () => {
+  assertStringIncludes(PHOTO_EXTRACT_NOTE, "that item's stated field");
+  for (const tool of [EXTRACT_TOOL_FOR_TEST, FAST_EXTRACT_TOOL_FOR_TEST]) {
+    const props = (tool as any).input_schema.properties.items.items.properties;
+    assert(props.stated, `${(tool as any).name} has stated`);
+  }
 });
 
 Deno.test("the photo rule says who decides what (true to the code around it)", () => {

@@ -6698,8 +6698,8 @@ export const PHOTO_EXTRACT_NOTE =
   "food, as the quantity in g, or in typed_weight (per total) when the food has a count. An amount in the note " +
   "replaces the photo's. Log every food once: the vision model saw the note too, so the same food can be in both " +
   "parts. A food only in the note is logged from the note. A food only in the photo is logged as read. A food the " +
-  "note says was not eaten is left out. A nutrition panel in photo_read is the user's own label: copy it into " +
-  "stated as written.";
+  "note says was not eaten is left out. A nutrition panel in photo_read is the user's own label: copy its numbers " +
+  "into that item's stated field, as written.";
 
 /** On a turn that answers a waiting meal the user has already been asked once.
  *  Asking again is how a thread went round in circles until the user gave up

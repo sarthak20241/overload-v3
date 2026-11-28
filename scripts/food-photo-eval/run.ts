@@ -10,6 +10,7 @@
 //   SCALE=1 deno run -A ...     # send each photo's measured scale (a case's `rig`), as a LiDAR phone would
 //   NOTE=names deno run -A ...  # send a note naming the foods, no amounts (a case's `ingredients`)
 //   E2E=0 deno run -A ...       # read stage only
+//   MODELS=gemini-3.1-flash-lite deno run -A ...  # a Gemini model reads the photo (GEMINI_API_KEY)
 //
 // Two stages, as in the app. READ: the vision call (foodPhoto.ts
 // readFoodPhoto) and the words it makes (photoToText); graded on the photo
@@ -34,8 +35,11 @@
 // prints its cost.
 
 import {
+  buildPhotoPayload,
   FOOD_PHOTO_MODELS,
   markPhotoLines,
+  parsePhotoRead,
+  type PhotoReadResult,
   photoToText,
   type PhotoImage,
   type PhotoRead,
@@ -84,24 +88,116 @@ const e2e = Deno.env.get("E2E") !== "0";
 const pool = Math.max(1, Number(Deno.env.get("EVAL_CONCURRENCY") ?? 4) || 4);
 const cases: Case[] = (JSON.parse(await Deno.readTextFile(casesPath)) as Case[]).filter((c) => !only.length || only.includes(c.id));
 
-let apiKey = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
-if (!apiKey) {
-  // The main checkout's .env.local, never printed.
+/** A key from the env, else from the main checkout's .env.local. Never printed. */
+async function keyFor(name: string): Promise<string> {
+  const fromEnv = Deno.env.get(name) ?? "";
+  if (fromEnv) return fromEnv;
   try {
     const env = await Deno.readTextFile(`${here}../../../../../.env.local`).catch(() => Deno.readTextFile(`${here}../../.env.local`));
-    apiKey = env.match(/^ANTHROPIC_API_KEY=(.+)$/m)?.[1]?.trim() ?? "";
-  } catch { /* none */ }
+    return env.match(new RegExp(`^${name}=(.+)$`, "m"))?.[1]?.trim().replace(/^["']|["']$/g, "") ?? "";
+  } catch {
+    return "";
+  }
+}
+const apiKey = await keyFor("ANTHROPIC_API_KEY");
+const geminiKey = models.some((m) => m.startsWith("gemini")) ? await keyFor("GEMINI_API_KEY") : "";
+if (models.some((m) => m.startsWith("gemini")) && !geminiKey) {
+  console.error("A gemini model needs GEMINI_API_KEY (env, or .env.local).");
+  Deno.exit(1);
 }
 if (!apiKey) {
   console.error("Needs ANTHROPIC_API_KEY (env, or .env.local).");
   Deno.exit(1);
 }
 
-/** $ per million tokens (input, output), first-party API, 2026-11. */
+/** $ per million tokens (input, output), first-party API, 2026-11. Gemini:
+ *  ai.google.dev pricing page read 2026-11-28, standard tier; output includes
+ *  thinking tokens. 3.8 Flash doubles on 2027-01-01. */
 const PRICE: Record<string, [number, number]> = {
   "claude-haiku-5-5": [0.10, 0.50],
   "claude-sonnet-5-5": [2.00, 10.00],
+  "gemini-2.5-flash-lite": [0.10, 0.40],
+  "gemini-3.1-flash-lite": [0.25, 1.50],
+  "gemini-3.5-flash-lite": [0.30, 2.50],
+  "gemini-3.8-flash": [0.75, 3.75],
 };
+
+/**
+ * The same photo read on a Gemini model: the same instructions, the same
+ * images and labels, and the same JSON form (PHOTO_READ_SCHEMA as
+ * responseJsonSchema), so only the model differs. Eval only: the app reads
+ * photos with Claude. One try, no retry, like a single Claude try.
+ */
+async function readWithGemini(model: string, images: PhotoImage[], note: string): Promise<PhotoReadResult> {
+  const t0 = Date.now();
+  const usage = { input_tokens: 0, output_tokens: 0 };
+  const fail = (status: number, error: string): PhotoReadResult =>
+    ({ ok: false, error: error.replace(/[A-Za-z0-9+/=]{64,}/g, "[data]").slice(0, 200), status, usage, model, ms: Date.now() - t0, tries: 1 });
+  // deno-lint-ignore no-explicit-any
+  const claude = buildPhotoPayload(images, note, model) as any;
+  // deno-lint-ignore no-explicit-any
+  const parts = (claude.messages[0].content as any[]).map((c) =>
+    c.type === "image" ? { inline_data: { mime_type: c.source.media_type, data: c.source.data } } : { text: c.text }
+  );
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 180_000);
+  try {
+    // A rate limit (429) is waited out, up to 4 times: it says nothing about
+    // the model's reading, and a key on a low tier hits it in a long run.
+    let res!: Response;
+    for (let wait = 0; wait < 5; wait++) {
+      res = await callGemini();
+      if (res.status !== 429 || wait === 4) break;
+      await res.body?.cancel();
+      await new Promise((r) => setTimeout(r, 15_000 * (wait + 1)));
+    }
+    if (!res.ok) return fail(res.status, `gemini_http_${res.status}: ${await res.text()}`);
+    // deno-lint-ignore no-explicit-any
+    const data = (await res.json()) as any;
+    return parseGemini(data);
+  } catch (e) {
+    return fail((e as Error)?.name === "AbortError" ? 504 : 502, `gemini_threw: ${String(e)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  function callGemini(): Promise<Response> {
+    return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: claude.system }] },
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: claude.output_config.format.schema,
+          maxOutputTokens: 6000,
+        },
+      }),
+      signal: controller.signal,
+    });
+  }
+
+  // deno-lint-ignore no-explicit-any
+  function parseGemini(data: any): PhotoReadResult {
+    const u = data?.usageMetadata ?? {};
+    usage.input_tokens = Number(u.promptTokenCount) || 0;
+    usage.output_tokens = (Number(u.candidatesTokenCount) || 0) + (Number(u.thoughtsTokenCount) || 0);
+    const cand = data?.candidates?.[0];
+    if (cand?.finishReason !== "STOP") return fail(502, `gemini_stop_${String(cand?.finishReason).slice(0, 30)}`);
+    // deno-lint-ignore no-explicit-any
+    const text = ((cand?.content?.parts ?? []) as any[]).filter((p) => typeof p.text === "string" && !p.thought).map((p) => p.text).join("");
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return fail(502, "gemini_not_json");
+    }
+    const read = parsePhotoRead(json);
+    if (!read) return fail(502, "gemini_bad_shape");
+    return { ok: true, read, usage, model, ms: Date.now() - t0, tries: 1 };
+  }
+}
 
 // ── prepare a photo like the app ────────────────────────────────────────────
 
@@ -244,7 +340,9 @@ for (const model of models) {
       images.push(img);
     }
     for (let k = 0; k < repeat; k++) {
-      const res = await readFoodPhoto({ anthropicApiKey: apiKey, model, timeoutMs: 60_000, effort }, images, note);
+      const res = model.startsWith("gemini")
+        ? await readWithGemini(model, images, note)
+        : await readFoodPhoto({ anthropicApiKey: apiKey, model, timeoutMs: 60_000, effort }, images, note);
       calls++;
       inTok += res.usage.input_tokens;
       outTok += res.usage.output_tokens;
