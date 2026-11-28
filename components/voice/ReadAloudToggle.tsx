@@ -50,8 +50,21 @@ export function stopSpeaking() {
 // finished reply.
 const stoppedIds = new Set<string>();
 export function skipReadAloudFor(messageId: string | null | undefined) {
-  if (messageId) stoppedIds.add(messageId);
+  if (messageId) {
+    stoppedIds.add(messageId);
+    // A stopped reply that never finishes (the chat closed) is never deleted
+    // below; keep only the last 20 ids.
+    if (stoppedIds.size > 20) stoppedIds.delete(stoppedIds.values().next().value as string);
+  }
   stopSpeaking();
+}
+
+// True while the mic records (MicButton sets it). A reply that finishes then
+// is not read aloud, or Drona's voice would end up in the clip.
+let micActive = false;
+export function setMicActive(active: boolean) {
+  micActive = active;
+  if (active) stopSpeaking();
 }
 
 interface Msg {
@@ -99,6 +112,10 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant' || spokenId.current === last.id) return;
     if (stoppedIds.delete(last.id)) return;
+    if (micActive) {
+      spokenId.current = last.id; // not read later either: it was missed
+      return;
+    }
     const text = speakableText(last.content);
     if (!text) return;
     spokenId.current = last.id;

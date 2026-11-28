@@ -42,7 +42,7 @@ import {
   voiceSupported,
 } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
-import { stopSpeaking } from '@/components/voice/ReadAloudToggle';
+import { setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
 
 type ExpoAudio = typeof import('expo-audio');
 
@@ -143,6 +143,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       // Leaving the screen mid-clip: stop, drop the file, give the audio
       // session back. Nothing is uploaded.
       if (phaseRef.current === 'recording') {
+        setMicActive(false);
         const r = recorderRef.current;
         void r.stop().then(() => deleteClip(r.uri), () => {});
         releaseSession(audioRef.current);
@@ -199,6 +200,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
         return;
       }
       recorder.record();
+      setMicActive(true);
       haptics.tap();
       setP('recording');
     } catch {
@@ -220,6 +222,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       /* keep the polled length */
     }
     setP('sending');
+    setMicActive(false);
     haptics.tick();
     try {
       await recorder.stop();
@@ -228,6 +231,12 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     }
     releaseSession(audio);
     const uri = recorder.uri;
+    // The screen closed while the recorder stopped: nobody will see the
+    // text, so nothing is uploaded or paid for.
+    if (!mounted.current) {
+      deleteClip(uri);
+      return;
+    }
     if (!uri || clipMs < MIN_CLIP_MS) {
       deleteClip(uri);
       setP('idle');

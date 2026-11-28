@@ -179,7 +179,8 @@ function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
 }
 
 /** The words around the phone's own mic prompt. They must stay true: the
- *  clip goes to the speech service (OpenAI) to be written out; for a food
+ *  clip goes to the speech service (Google Gemini, or OpenAI) to be written
+ *  out, and a Devanagari transcript to Anthropic for Latin letters; for a food
  *  log, the names of foods the user logs go with it as spelling hints; a
  *  chat question's words are tidied by Drona's model (Anthropic) before
  *  they land in the box. Overload keeps neither the audio nor the words. */
