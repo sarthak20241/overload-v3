@@ -7,7 +7,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   FOOD_PHOTO_CAPABILITY,
   FOOD_PHOTO_FLAG,
-  FOOD_PHOTO_MIN_BUILD,
+  FOOD_PHOTO_FROM_VERSION,
   answersPhotoMeal,
   centerDistanceM,
   fitLongEdge,
@@ -49,8 +49,8 @@ Deno.test("size: never zero, never fractional", () => {
 
 // ── when the camera button shows ────────────────────────────────────────────
 
-// A dev build: no store build is allowed yet (FOOD_PHOTO_MIN_BUILD).
-const on = { flag: "on", os: "ios", build: "999", dev: true, signedIn: true, cardOnScreen: false };
+// A dev build.
+const on = { flag: "on", os: "ios", version: "1.0.0", dev: true, signedIn: true, cardOnScreen: false };
 
 Deno.test("button: needs the flag on", () => {
   assertEquals(FOOD_PHOTO_FLAG, "food-photo");
@@ -59,34 +59,33 @@ Deno.test("button: needs the flag on", () => {
   assert(!photoButtonShows({ ...on, flag: null }));
 });
 
-Deno.test("button: never on a binary whose camera prompt still says video is never uploaded", () => {
-  // The first store build with the new camera wording is not known yet: until
-  // it is set, no store build shows the button.
+Deno.test("button: from app version 1.0.6, the first binary whose camera prompt covers meal photos", () => {
+  // 1.0.5 and older still say "video is analysed on your phone and never
+  // uploaded"; a meal photo would break that, so they never show the button.
+  assertEquals(FOOD_PHOTO_FROM_VERSION, [1, 0, 6]);
   for (const os of ["ios", "android"] as const) {
-    const min = FOOD_PHOTO_MIN_BUILD[os];
-    if (min === null) {
-      assert(!photoCameraAllowed({ os, build: "99999", dev: false }), `${os}: no store build yet`);
-    } else {
-      assert(!photoCameraAllowed({ os, build: String(min - 1), dev: false }), `${os}: older build`);
-      assert(photoCameraAllowed({ os, build: String(min), dev: false }), `${os}: first build`);
-    }
+    assert(!photoCameraAllowed({ os, version: "1.0.5", dev: false }), `${os}: 1.0.5`);
+    assert(!photoCameraAllowed({ os, version: "0.9.9", dev: false }), `${os}: 0.9.9`);
+    assert(photoCameraAllowed({ os, version: "1.0.6", dev: false }), `${os}: 1.0.6`);
+    assert(photoCameraAllowed({ os, version: "1.0.10", dev: false }), `${os}: 1.0.10 is newer, not older`);
+    assert(photoCameraAllowed({ os, version: "1.1", dev: false }), `${os}: 1.1`);
+    assert(photoCameraAllowed({ os, version: "2.0.0", dev: false }), `${os}: 2.0.0`);
   }
-  assert(!photoCameraAllowed({ os: "web", build: null, dev: false }));
-  assert(!photoCameraAllowed({ os: "ios", build: null, dev: false }));
-  assert(!photoCameraAllowed({ os: "ios", build: "abc", dev: false }));
+  assert(!photoCameraAllowed({ os: "web", version: "9.9.9", dev: false }));
+  assert(!photoCameraAllowed({ os: "ios", version: null, dev: false }));
+  assert(!photoCameraAllowed({ os: "ios", version: "abc", dev: false }));
 });
 
 Deno.test("button: a dev build may use it to test", () => {
-  assert(photoCameraAllowed({ os: "ios", build: "1", dev: true }));
-  assert(!photoCameraAllowed({ os: "web", build: null, dev: true }));
+  assert(photoCameraAllowed({ os: "ios", version: "1.0.0", dev: true }));
+  assert(!photoCameraAllowed({ os: "web", version: null, dev: true }));
 });
 
-Deno.test("allowed: the camera screen and the hand-off need the flag and the build, as the button does", () => {
-  assert(photoLoggingAllowed({ flag: "on", os: "ios", build: "1", dev: true }));
-  assert(!photoLoggingAllowed({ flag: "off", os: "ios", build: "1", dev: true }));
-  assert(!photoLoggingAllowed({ flag: null, os: "ios", build: "1", dev: true }));
-  // A store build below the floor (here: none set) is never allowed.
-  assert(!photoLoggingAllowed({ flag: "on", os: "ios", build: "99999", dev: false }));
+Deno.test("allowed: the camera screen and the hand-off need the flag and the version, as the button does", () => {
+  assert(photoLoggingAllowed({ flag: "on", os: "ios", version: "1.0.6", dev: false }));
+  assert(!photoLoggingAllowed({ flag: "off", os: "ios", version: "1.0.6", dev: false }));
+  assert(!photoLoggingAllowed({ flag: null, os: "ios", version: "1.0.6", dev: false }));
+  assert(!photoLoggingAllowed({ flag: "on", os: "ios", version: "1.0.5", dev: false }));
 });
 
 Deno.test("button: signed in, and only with no card under review", () => {
