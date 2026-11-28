@@ -31,7 +31,7 @@
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Overload listens only while you tap the mic, to write out what you say for your food log or your question to Drona. The recording is sent to our speech service to be turned into text, and a question's words are tidied by our AI. Overload does not keep the recording.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Overload uses your camera to check your lifting form. Everything is analysed on your phone and your video is never uploaded."
+        "NSCameraUsageDescription": "Overload uses your camera to check your lifting form and to photograph meals you log. Form check video is analysed on your phone and never uploaded. Meal photos are sent to Drona to read the food."
       }
     },
     "android": {
