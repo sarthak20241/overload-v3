@@ -9,9 +9,9 @@
  * Three locks keep the button away from builds and users it is not for:
  *   1. the PostHog flag `food-photo` (variant "on"), so it can be turned off
  *      with no release;
- *   2. the binary: store builds before FOOD_PHOTO_MIN_BUILD still carry the old
- *      camera prompt ("your video is never uploaded"), which a meal photo
- *      would break, so they never show it;
+ *   2. the binary: app versions before FOOD_PHOTO_FROM_VERSION (1.0.6) still
+ *      carry the old camera prompt ("your video is never uploaded"), which a
+ *      meal photo would break, so they never show it;
  *   3. the server's own FOOD_PHOTO flag, which answers a photo with "type it"
  *      while off.
  *
@@ -24,13 +24,11 @@ export const FOOD_PHOTO_CAPABILITY = 'food_photo' as const;
 
 export const FOOD_PHOTO_FLAG = 'food-photo';
 
-// TODO(release): set both numbers in the release that ships the new
-// NSCameraUsageDescription, or photo logging stays dev-only.
-/** The first store build (iOS CFBundleVersion, Android versionCode) whose
- *  camera prompt covers meal photos. null: no such build yet, so no store
- *  build shows the button. Set both when that build is cut (app.json
- *  NSCameraUsageDescription changed in the same PR as this file). */
-export const FOOD_PHOTO_MIN_BUILD: { ios: number | null; android: number | null } = { ios: null, android: null };
+/** The first app version whose camera prompt (app.json
+ *  NSCameraUsageDescription) covers meal photos. Versions, not build numbers,
+ *  like lib/voiceInput VOICE_FROM_VERSION: every 1.0.6 build carries the new
+ *  prompt, whatever number the store gave it. */
+export const FOOD_PHOTO_FROM_VERSION = [1, 0, 6];
 
 /** Long edge in pixels. About 2,350 image tokens per photo at 4:3 (Claude's
  *  vision guide: larger images are scaled down server side anyway, so a
@@ -110,20 +108,26 @@ export function photoScaleFrom(
   return { distance_cm, long_cm: Math.round(Math.max(a, b)), short_cm: Math.round(Math.min(a, b)) };
 }
 
-/** This binary may use the camera for meal photos. */
-export function photoCameraAllowed(s: { os: string; build: string | null; dev: boolean }): boolean {
+/** This binary may use the camera for meal photos. `version` is the app's
+ *  own version (expo-application nativeApplicationVersion), "1.0.6". */
+export function photoCameraAllowed(s: { os: string; version: string | null; dev: boolean }): boolean {
   if (s.os !== 'ios' && s.os !== 'android') return false;
   if (s.dev) return true;
-  const min = FOOD_PHOTO_MIN_BUILD[s.os];
-  const n = s.build !== null && /^\d+$/.test(s.build.trim()) ? parseInt(s.build, 10) : null;
-  return min !== null && n !== null && n >= min;
+  if (!s.version || !/^\d+(\.\d+)*$/.test(s.version.trim())) return false;
+  const parts = s.version.trim().split('.').map((n) => parseInt(n, 10));
+  for (let i = 0; i < FOOD_PHOTO_FROM_VERSION.length; i++) {
+    const a = parts[i] ?? 0;
+    const b = FOOD_PHOTO_FROM_VERSION[i];
+    if (a !== b) return a > b;
+  }
+  return true;
 }
 
 /** Photo logging may run here: the flag is on and this binary's camera
  *  prompt covers meal photos. The camera screen checks it before it asks for
  *  the camera, and the food box before it sends a hand-off, so a deep link
  *  cannot reach either on a build the button would not show on. */
-export function photoLoggingAllowed(s: { flag: string | null; os: string; build: string | null; dev: boolean }): boolean {
+export function photoLoggingAllowed(s: { flag: string | null; os: string; version: string | null; dev: boolean }): boolean {
   return s.flag === 'on' && photoCameraAllowed(s);
 }
 
@@ -132,7 +136,7 @@ export function photoLoggingAllowed(s: { flag: string | null; os: string; build:
 export function photoButtonShows(s: {
   flag: string | null;
   os: string;
-  build: string | null;
+  version: string | null;
   dev: boolean;
   signedIn: boolean;
   cardOnScreen: boolean;

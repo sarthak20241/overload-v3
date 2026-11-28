@@ -2285,7 +2285,7 @@ export default function NutritionScreen() {
     // The files were only for the camera screen's thumbnails: the send (and
     // a Retry) use the base64 already in memory, so they go now.
     discardShots(p.images);
-    if (!photoLoggingAllowed({ flag: photoFlag, os: Platform.OS, build: Application.nativeBuildVersion, dev: __DEV__ })) {
+    if (!photoLoggingAllowed({ flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__ })) {
       // Said, not dropped in silence. A card or reply already on screen stays.
       setFlow((f) => (f.status === 'idle'
         ? { status: 'declined', raw: photoShownText(p.note), message: "Meal photos aren't on in this version yet. Type what you ate and I'll log it." }
@@ -2297,7 +2297,7 @@ export default function NutritionScreen() {
   const showPhoto = photoButtonShows({
     flag: photoFlag,
     os: Platform.OS,
-    build: Application.nativeBuildVersion,
+    version: Application.nativeApplicationVersion,
     dev: __DEV__,
     signedIn: !!isSignedIn,
     // A failed Add keeps its meal for Retry: that is a card on screen too.
