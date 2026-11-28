@@ -136,9 +136,11 @@ let drainInFlight: {
  * caller's `onStart` hears it, a joiner that comes in later at once.
  *
  * A drain older than DRAIN_JOIN_MS is not joined: if it hung, a later call
- * runs a fresh one instead of waiting on it until the app restarts.
+ * runs a fresh one instead of waiting on it until the app restarts. The
+ * trade-off: a save that is only slow, past this, could be saved twice. A
+ * real save is a few seconds even on a poor network, so a minute means hung.
  */
-export const DRAIN_JOIN_MS = 30_000;
+export const DRAIN_JOIN_MS = 60_000;
 
 export function drainOnce<T>(
   key: string | null,

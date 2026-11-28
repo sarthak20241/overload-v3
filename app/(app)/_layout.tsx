@@ -494,7 +494,7 @@ export default function AppLayout() {
           return resolveNeedsOnboarding(target).then(settle);
         })
         .catch(() => settle(false))
-        .finally(() => setDraining(null));
+        .finally(() => setDraining((d) => (d && d.account === target.clerkId ? null : d)));
       return () => {
         cancelled = true;
         clearTimeout(timeout);
@@ -502,7 +502,7 @@ export default function AppLayout() {
     }
     result
       .catch(() => settle(false))
-      .finally(() => setDraining(null));
+      .finally(() => setDraining((d) => (d && d.account === target.clerkId ? null : d)));
     return () => {
       cancelled = true;
       clearTimeout(timeout);
