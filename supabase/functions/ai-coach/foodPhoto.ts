@@ -859,6 +859,8 @@ export interface PhotoLine {
   assumption: string | null;
   confidence: Confidence;
   said_name?: string;
+  /** Where the line's numbers came from ("estimate" = the model's own). */
+  source?: string;
 }
 
 /** The card shows and sends back this many characters of a line's note. */
@@ -891,7 +893,10 @@ function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confid
   const it = t.item;
   if (it.label && it.label.kcal === null) {
     // No panel went to the parse (panelOf), so the numbers are not the label's.
-    const said = "I could not read the label's numbers, so these are from our food list.";
+    // Quick mode gives the model's own estimate; the other tiers a food row.
+    const said = line.source === "estimate"
+      ? "I could not read the label's numbers, so these are my estimate."
+      : "I could not read the label's numbers, so these are from our food list.";
     return { text: assumesOneServing(it) ? `${said} I assumed 1 serving.` : said, max: "medium" };
   }
   if (it.label) {

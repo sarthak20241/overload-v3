@@ -532,6 +532,18 @@ Deno.test("card: a label whose calories could not be read does not claim the lab
   assertEquals(l.confidence, "medium");
 });
 
+Deno.test("card: an unreadable label says where the numbers really came from", () => {
+  const read = labelRead([labelItem({ kcal: null })]);
+  // Quick mode: the model's own estimate, not a food-list row.
+  const [est] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 50, source: "estimate" })], read, []);
+  assertStringIncludes(est.assumption!, "my estimate");
+  assert(!est.assumption!.includes("food list"), est.assumption!);
+  assertStringIncludes(est.assumption!, "I assumed 1 serving");
+  // A catalog row: the food list.
+  const [cat] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 50, source: "catalog" })], read, []);
+  assertStringIncludes(cat.assumption!, "food list");
+});
+
 Deno.test("card: an unreadable label still says the serving was assumed", () => {
   // Per serving, no amount in the note: the words say "1 serving", so the card must too.
   const read = labelRead([labelItem({ kcal: null })]);

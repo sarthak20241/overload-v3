@@ -88,6 +88,7 @@ import {
   cardQuestionFellToParse,
 } from "./foodIntent.ts";
 import { parseFoodBuildRecipeMode } from "./recipe.ts";
+import { readJsonLimited } from "./bodyLimit.ts";
 import {
   type AssumedFat,
   foodPhotoModel,
@@ -4895,12 +4896,15 @@ Deno.serve(async (req) => {
     // without a JWT. Peek the body: consuming it here is safe because this
     // branch returns, so the signed-in path's later req.json() is never
     // reached for anonymous requests.
-    let anonBody: Record<string, unknown> = {};
-    try {
-      anonBody = (await req.json()) as Record<string, unknown>;
-    } catch {
-      /* fall through to 401 */
+    // Read through a byte cap (bodyLimit.ts): this runs before sign-in.
+    const anonRead = await readJsonLimited(req);
+    if (!anonRead.ok && anonRead.status === 413) {
+      trace.status = "bad_request";
+      trace.error_message = "body_too_large";
+      return respond({ error: "Request too large" }, 413);
     }
+    const anonBody: Record<string, unknown> =
+      anonRead.ok && anonRead.value && typeof anonRead.value === "object" ? anonRead.value as Record<string, unknown> : {};
     // The wire name stays "onboarding_plan": every installed client sends it,
     // and renaming it would 400 them. What it returns is the program.
     if (anonBody && anonBody.mode === "onboarding_plan") {
@@ -4929,14 +4933,20 @@ Deno.serve(async (req) => {
   // FREE_PARSE_LIMIT/day free — the handler does its own tier check). It
   // must therefore branch BEFORE the chat access gate below.
   // Coach chat parses the same body here and reuses it (body.messages).
-  let body: { messages?: { role: string; content: string }[] };
-  try {
-    body = await req.json();
-  } catch {
+  // Read through a byte cap (bodyLimit.ts), so one huge body cannot fill the
+  // worker before any check runs. Two photos fit (about 5.4 MB).
+  const bodyRead = await readJsonLimited(req);
+  if (!bodyRead.ok) {
+    trace.status = "bad_request";
+    trace.error_message = bodyRead.status === 413 ? "body_too_large" : "invalid JSON body";
+    return respond({ error: bodyRead.status === 413 ? "Request too large" : "Invalid JSON body" }, bodyRead.status);
+  }
+  if (!bodyRead.value || typeof bodyRead.value !== "object") {
     trace.status = "bad_request";
     trace.error_message = "invalid JSON body";
     return respond({ error: "Invalid JSON body" }, 400);
   }
+  const body = bodyRead.value as { messages?: { role: string; content: string }[] };
 
   if ((body as Record<string, unknown>).mode === "parse_meal") {
     return await handleParseMealRequest({

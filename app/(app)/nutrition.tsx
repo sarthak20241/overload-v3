@@ -1441,7 +1441,13 @@ export default function NutritionScreen() {
       // A photo that was never read leaves no turns at all.
       if (!photo) pushTurn('drona', capLine);
       if (prevReview) setFlow(stamp({ ...prevReview, notice: capLine, proposal: null }));
-      else setFlow({ status: 'declined', raw: photo ? photoShownText(t) : t, message: capLine });
+      // An answer to a photo meal's question keeps that meal and its photo
+      // mark, so the same answer sent after an upgrade is still never
+      // auto-logged. Every other capped send is as before.
+      else setFlow({
+        status: 'declined', raw: photo ? photoShownText(t) : t, message: capLine,
+        ...(fromPhotoAnswer && pendingMeal ? { pendingMeal, fromPhoto: true } : {}),
+      });
       router.push({ pathname: '/upgrade', params: { context: capUpgradeContext(res) } });
       return;
     }
