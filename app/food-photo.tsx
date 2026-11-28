@@ -223,7 +223,7 @@ export default function FoodPhotoScreen() {
               {!hasPermission
                 ? permissionBlocked
                   ? 'Camera access is off for Overload. Open Settings to switch it on, then come back.'
-                  : 'The photo goes to Drona to read the food. Nothing is saved to your gallery.'
+                  : 'The photo goes to Drona AI to read the food. Nothing is saved to your gallery.'
                 : 'You can still type what you ate in the food box.'}
             </Text>
             {!hasPermission && (
@@ -337,9 +337,9 @@ export default function FoodPhotoScreen() {
           onPress={send}
           style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
-          accessibilityLabel="Send to Drona"
+          accessibilityLabel="Send to Drona AI"
         >
-          <Text style={styles.primaryLabel}>Send to Drona</Text>
+          <Text style={styles.primaryLabel}>Send to Drona AI</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

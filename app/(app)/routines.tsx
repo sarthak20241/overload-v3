@@ -1411,7 +1411,7 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
       </View>
       <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No routines yet</Text>
       <Text style={[styles.emptySub, { color: C.textDim }]}>
-        Tell Coach Drona your goal and he'll build your first one. Or make one yourself.
+        Tell Drona AI your goal and he'll build your first one. Or make one yourself.
       </Text>
       <View style={styles.emptyBtnRow}>
         <TouchableOpacity
@@ -1425,7 +1425,7 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
           style={[styles.emptyBtnAI, { borderColor: C.primaryBorder, backgroundColor: C.primaryMuted }]}
         >
           <DronaMark size={13} color={C.accentText} state="static" />
-          <Text style={[styles.emptyBtnAIText, { color: C.accentText }]}>Build with Drona</Text>
+          <Text style={[styles.emptyBtnAIText, { color: C.accentText }]}>Build with Drona AI</Text>
         </TouchableOpacity>
       </View>
     </View>

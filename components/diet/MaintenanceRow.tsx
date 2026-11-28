@@ -86,7 +86,7 @@ export function MaintenanceRow() {
         onPress={() => { haptics.tick(); setOpen(true); }}
         accessibilityRole="button"
         accessibilityLabel={`${view.headline}. ${view.label}.${counted ? ` ${counted} in the last 4 weeks.` : ''}`}
-        accessibilityHint="Shows what Drona has learned about the calories you burn"
+        accessibilityHint="Shows what Drona AI has learned about the calories you burn"
       >
         <View style={[s.topLine, { paddingRight: chipRoom }]}>
           <Text style={[s.kcal, { color: C.foreground }]}>{view.kcal}</Text>

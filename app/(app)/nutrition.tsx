@@ -1565,9 +1565,9 @@ export default function NutritionScreen() {
       track('meal_auto_log_skipped', { reason: res.autoLogSkipped, tier, item_count: res.meal.items.length });
     }
     const skippedNotice = auto && res.autoLogSkipped === 'implausible'
-      ? 'One of these numbers looked off to Drona, so he left it for you to check before it goes in.'
+      ? 'One of these numbers looked off to Drona AI, so he left it for you to check before it goes in.'
       : auto && res.autoLogSkipped === 'write_error'
-      ? 'Drona could not write that to your diary. Check it and tap Add.'
+      ? 'Drona AI could not write that to your diary. Check it and tap Add.'
       : null;
     // The user's own section pick outranks a guess made from the follow-up
     // text alone; without a pick we take the server's.
@@ -2660,8 +2660,8 @@ export default function NutritionScreen() {
         {lostSends.map((p) => (
           <View key={p.client_id} style={s.lost}>
             <Feather name="alert-circle" size={12} color={C.textSecondary} style={{ marginTop: 2 }} />
-            <Text style={s.lostTxt} numberOfLines={2}>{`Drona didn't get: '${p.text}'`}</Text>
-            <Pressable onPress={() => onRetryLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry sending this to Drona">
+            <Text style={s.lostTxt} numberOfLines={2}>{`Drona AI didn't get: '${p.text}'`}</Text>
+            <Pressable onPress={() => onRetryLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry sending this to Drona AI">
               <Text style={s.lostAction}>Retry</Text>
             </Pressable>
             <Pressable onPress={() => void onForgetLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Forget this one">
@@ -2772,13 +2772,13 @@ export default function NutritionScreen() {
                     {dronaRef && (
                       <View style={s.dronaChip}>
                         <DronaMark size={9} color={`${C.accentText}99`} state="static" />
-                        <Text style={s.dronaChipTxt}>Added by Drona</Text>
+                        <Text style={s.dronaChipTxt}>Added by Drona AI</Text>
                         <Text style={s.dronaChipTxt}>·</Text>
                         <Pressable
                           onPress={() => { void onUndoRow(dronaRef); }}
                           hitSlop={8}
                           accessibilityRole="button"
-                          accessibilityLabel={`Undo ${e.food_name}, added by Drona`}
+                          accessibilityLabel={`Undo ${e.food_name}, added by Drona AI`}
                         >
                           <Text style={s.dronaChipUndo}>Undo</Text>
                         </Pressable>
@@ -2857,7 +2857,7 @@ export default function NutritionScreen() {
                   onPress={() => { haptics.tap(); setWaitOpen(true); }}
                   style={s.waitStripMain}
                   accessibilityRole="button"
-                  accessibilityLabel="Drona is working on your meal. Show it."
+                  accessibilityLabel="Drona AI is working on your meal. Show it."
                 >
                   <OrbLoader size="small" />
                   <Text style={s.waitStripTxt} numberOfLines={1}>
@@ -2898,7 +2898,7 @@ export default function NutritionScreen() {
               onChangeText={setText}
               // "Just log it" changes what send DOES, and the placeholder is the
               // honest always-visible signal of that: send now commits.
-              placeholder={autoLog ? 'Tell Drona what you ate, it goes straight in' : 'Tell Drona what you ate'}
+              placeholder={autoLog ? 'Tell Drona AI what you ate, it goes straight in' : 'Tell Drona AI what you ate'}
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
               onSubmitEditing={onSend}
@@ -2942,7 +2942,7 @@ export default function NutritionScreen() {
               // this bar as the place to log. Dimmed only while a parse runs.
               style={[s.send, { opacity: parseInFlight ? 0.4 : 1 }]}
               // Says what a tap does now: with nothing typed it only opens the field.
-              accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona'}
+              accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona AI'}
             >
               <Feather name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
             </Pressable>

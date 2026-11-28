@@ -985,7 +985,7 @@ export default function ProfileScreen() {
                           color: hasSubscription ? C.textMuted : C.accentText,
                         }]}
                       >
-                        {hasSubscription ? 'See your plan details' : coachAccess.connect ? 'Add Drona coach' : 'Upgrade to Pro'}
+                        {hasSubscription ? 'See your plan details' : coachAccess.connect ? 'Add Drona AI' : 'Upgrade to Pro'}
                       </Text>
                       <Feather
                         name="chevron-right"
@@ -1202,7 +1202,7 @@ export default function ProfileScreen() {
           <View style={styles.section}>
             <SectionLabel icon="zap">TRAINING PROFILE</SectionLabel>
             <Text style={[styles.coachHint, { color: C.textMuted }]}>
-              Choose all your training goals and keep at least one selected. Coach Drona uses these and your experience to tailor recommendations.
+              Choose all your training goals and keep at least one selected. Drona AI uses these and your experience to tailor recommendations.
             </Text>
 
             {/* Goals — horizontal scroll because 5 options */}
@@ -1363,7 +1363,7 @@ export default function ProfileScreen() {
                 activeOpacity={0.85}
                 onPress={() => { track('drona_inbox_opened', { from: 'profile' }); router.push({ pathname: '/(app)/from-drona', params: { from: 'profile' } } as any); }}
                 accessibilityRole="button"
-                accessibilityLabel="Open From Drona"
+                accessibilityLabel="Open From Drona AI"
                 style={[styles.infoCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
               >
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>

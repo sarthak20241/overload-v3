@@ -161,7 +161,7 @@ Deno.test('the pace card says gentle, balanced or aggressive against the recomme
 Deno.test('without a weight to pace, the list shows end dates only', () => {
   const today = new Date(2026, 10, 9);
   assertEquals(timelineDetail('12w', today), 'by Feb 1, 2027');
-  assertStringIncludes(timelineDetail('none', today), 'Drona sets the weeks');
+  assertStringIncludes(timelineDetail('none', today), 'Drona AI sets the weeks');
 });
 
 Deno.test('the pace goes to Drona with its end date; Drona-picks goes with none', () => {

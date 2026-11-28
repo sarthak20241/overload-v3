@@ -98,14 +98,14 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
               style={s.close}
               accessibilityRole="button"
               accessibilityLabel="Close"
-              accessibilityHint="Drona keeps working and tells you when it is ready"
+              accessibilityHint="Drona AI keeps working and tells you when it is ready"
             >
               <Feather name="x" size={16} color={C.textMuted} />
             </Pressable>
           </View>
 
           <View style={s.orb} pointerEvents="none">
-            <OrbLoader size={ORB} color={C.accentText} state={orbState} accessibilityLabel="Drona is working" />
+            <OrbLoader size={ORB} color={C.accentText} state={orbState} accessibilityLabel="Drona AI is working" />
           </View>
 
           {/* What, and the words it is about */}
@@ -146,7 +146,7 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
                 <Text style={[s.quietText, { color: C.mutedFg }]}>Cancel</Text>
               </Pressable>
             )}
-            <Pressable onPress={onClose} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close. Drona keeps working.">
+            <Pressable onPress={onClose} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close. Drona AI keeps working.">
               <Text style={[s.quietText, { color: C.foreground }]}>Close</Text>
             </Pressable>
           </View>

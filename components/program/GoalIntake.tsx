@@ -213,7 +213,7 @@ export function GoalIntake({
     switch (step) {
       case 'goal':
         return (
-          <Question title="What are you working toward?" sub="Pick all that apply. Drona plans the phases around them.">
+          <Question title="What are you working toward?" sub="Pick all that apply. Drona AI plans the phases around them.">
             <View style={st.list}>
               {GOAL_OPTIONS.map((o, i) => (
                 <OptionCard
@@ -380,7 +380,7 @@ export function GoalIntake({
           );
         }
         return (
-          <Question title="How long should this block run?" sub="Not sure? Let Drona pick a length that fits your goal.">
+          <Question title="How long should this block run?" sub="Not sure? Let Drona AI pick a length that fits your goal.">
             <View style={st.list}>
               {TIMELINE_CHOICES.map((t, i) => (
                 <OptionCard
@@ -415,7 +415,7 @@ export function GoalIntake({
         );
       case 'place':
         return (
-          <Question title="Where do you train?" sub="Drona picks exercises you can do there.">
+          <Question title="Where do you train?" sub="Drona AI picks exercises you can do there.">
             <View style={st.list}>
               {PLACE_OPTIONS.map((o, i) => (
                 <OptionCard key={o.value} index={i} compact icon={o.icon} title={PLACE_LABELS[o.value]} selected={a.place === o.value} onPress={() => pickAndNext({ place: o.value })} />
@@ -438,7 +438,7 @@ export function GoalIntake({
         );
       case 'review':
         return (
-          <Question title="Here's what you told me" sub="Tap a line to change it. Next, Drona lays out the phases and checks with you before building.">
+          <Question title="Here's what you told me" sub="Tap a line to change it. Next, Drona AI lays out the phases and checks with you before building.">
             <View style={[st.reviewCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
               {reviewRows(a).map((r, i) => (
                 <Pressable
@@ -472,7 +472,7 @@ export function GoalIntake({
           onPress={() => { track('goal_intake_skipped', { step }); onSkip(); }}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Skip the questions and chat with Drona"
+          accessibilityLabel="Skip the questions and chat with Drona AI"
         >
           <Text style={[st.skip, { color: C.mutedFg }]}>Just chat</Text>
         </TouchableOpacity>
@@ -513,7 +513,7 @@ export function GoalIntake({
       <View style={st.footer}>
         {step === 'review' ? (
           <PrimaryCta
-            label="Ask Drona to plan it"
+            label="Ask Drona AI to plan it"
             onPress={() => { track('goal_intake_sent', { goal: a.goal, timeline: a.timeline, days: a.days }); onDone(a); }}
           />
         ) : (

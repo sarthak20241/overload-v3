@@ -66,7 +66,7 @@ const DEFAULT_SLEEP_MINUTES = 480; // 8h, the prefill when we have no prior nigh
 
 // Band-specific next move; the line is tappable into Drona.
 function actionLine(band: ReadinessBand): { text: string; prompt: string } {
-  if (band === 'high') return { text: 'Good day to push. Tap to plan it with Drona.', prompt: 'My readiness is high today. How should I push my session, and is it worth chasing a top set?' };
+  if (band === 'high') return { text: 'Good day to push. Tap to plan it with Drona AI.', prompt: 'My readiness is high today. How should I push my session, and is it worth chasing a top set?' };
   if (band === 'moderate') return { text: 'Train as planned. Tap for a gut check.', prompt: 'My readiness is moderate today. Should I train as planned or adjust anything?' };
   return { text: 'Ease off today. Tap for a lighter version.', prompt: 'My readiness is low today. How should I lighten my session to protect recovery?' };
 }
@@ -619,12 +619,12 @@ export default function HealthScreen() {
               >
                 <Text style={[styles.statusText, { color: C.foreground }]}>
                   {status.kind === 'logged'
-                    ? 'Logged. Drona folded it into your readiness.'
+                    ? 'Logged. Drona AI folded it into your readiness.'
                     : status.kind === 'done'
                       ? (status.cardio ?? 0) > 0
                         ? `Brought in ${status.cardio === 1 ? '1 cardio session' : `${status.cardio} cardio sessions`} from ${HUB_LABEL}. They count toward this week.`
                         : (status.written ?? 0) > 0
-                        ? `Synced ${status.written} readings. Drona folded them into your readiness.`
+                        ? `Synced ${status.written} readings. Drona AI folded them into your readiness.`
                         : Platform.OS === 'ios' && !hasData
                           ? 'If you just allowed access, give it a moment. If nothing shows, check Apple Health, then Sharing, then Overload.'
                           : 'Connected. No new readings yet, so nothing to pull right now.'
@@ -856,7 +856,7 @@ function SignalCard({
         </View>
         <Pressable onPress={onAsk} hitSlop={8} style={[styles.askChip, { backgroundColor: C.muted }]}>
           <Feather name="message-circle" size={11} color={C.accentText} />
-          <Text style={[styles.askText, { color: C.accentText }]}>Ask Drona</Text>
+          <Text style={[styles.askText, { color: C.accentText }]}>Ask Drona AI</Text>
         </Pressable>
       </View>
 

@@ -366,7 +366,7 @@ function openAppSettings(): void {
  */
 function capMessage(res: FormNoteResult): string {
   if (res.kind === 'no_access') {
-    return 'Form checks come with Drona. Start a plan to have me watch your sets.';
+    return 'Form checks come with Drona AI. Start a plan to have me watch your sets.';
   }
   if (res.kind === 'cap' && res.scope === 'free') {
     return 'That is your form checks for today. Come back tomorrow, or go Pro for more.';

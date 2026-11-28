@@ -399,7 +399,7 @@ export default function GoalPlanScreen() {
   const confirmEnd = useCallback(() => {
     Alert.alert(
       'End this program?',
-      'Your daily goal stays exactly where it is now. Drona stops changing it, and the plan moves to your history.',
+      'Your daily goal stays exactly where it is now. Drona AI stops changing it, and the plan moves to your history.',
       [
         { text: 'Keep it', style: 'cancel' },
         {
@@ -431,7 +431,7 @@ export default function GoalPlanScreen() {
     Alert.alert('Goal & Plan', undefined, [
       // The objective lives here: the main screen shows only what the reference shows.
       ...(program?.objective?.trim() ? [{ text: 'About this goal', onPress: () => setAboutOpen(true) }] : []),
-      { text: dronaWaiting > 0 ? `From Drona · ${dronaWaiting} waiting` : 'From Drona', onPress: openFromDrona },
+      { text: dronaWaiting > 0 ? `From Drona AI · ${dronaWaiting} waiting` : 'From Drona AI', onPress: openFromDrona },
       ...(program ? [{ text: 'End this program', style: 'destructive' as const, onPress: confirmEnd }] : []),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
@@ -660,19 +660,19 @@ export default function GoalPlanScreen() {
             </View>
             <Text style={[T.cardTitle, { color: C.foreground, marginTop: S.xs }]}>No program yet</Text>
             <Text style={[T.body, { color: C.mutedFg, textAlign: 'center' }]}>
-              Tell Drona your goal and it will lay out a phased plan, week by week, and keep your targets in step with it.
+              Tell Drona AI your goal and it will lay out a phased plan, week by week, and keep your targets in step with it.
             </Text>
             <Pressable
               onPress={() => { haptics.tap(); setCoachOpen(true); }}
               style={({ pressed }) => [styles.primaryBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
               accessibilityRole="button"
-              accessibilityLabel="Build a program with Drona"
+              accessibilityLabel="Build a program with Drona AI"
             >
               <Text style={[T.rowTitle, { color: Colors.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
             </Pressable>
             {dronaWaiting > 0 && (
-              <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open From Drona">
-                <Text style={[T.meta, { color: C.mutedFg }]}>From Drona · {dronaWaiting} waiting</Text>
+              <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open From Drona AI">
+                <Text style={[T.meta, { color: C.mutedFg }]}>From Drona AI · {dronaWaiting} waiting</Text>
               </Pressable>
             )}
           </View>
@@ -708,7 +708,7 @@ export default function GoalPlanScreen() {
 
             {!hasMetrics && (
               <Text style={[T.meta, { color: C.textDim, textAlign: 'center', marginTop: S.xl, fontSize: 12, lineHeight: 16 }]}>
-                This program was built before phase metrics. Rebuild it with Drona to get a hero number and weekly status.
+                This program was built before phase metrics. Rebuild it with Drona AI to get a hero number and weekly status.
               </Text>
             )}
           </>
@@ -718,8 +718,8 @@ export default function GoalPlanScreen() {
       {/* The one action, pinned above the home indicator (FooterAction). */}
       {!loading && program && (
         <FooterAction
-          label={unbuilt ? (draftWaiting ? 'Review and save workouts' : "Build this phase's workouts") : 'Adjust with Drona'}
-          accessibilityLabel={unbuilt ? (draftWaiting ? "Review and save this phase's workouts" : "Build this phase's workouts") : 'Adjust this program with Drona'}
+          label={unbuilt ? (draftWaiting ? 'Review and save workouts' : "Build this phase's workouts") : 'Adjust with Drona AI'}
+          accessibilityLabel={unbuilt ? (draftWaiting ? "Review and save this phase's workouts" : "Build this phase's workouts") : 'Adjust this program with Drona AI'}
           onPress={gate('footer', () => {
             if (unbuilt && currentPhase) buildSplitFor(currentPhase, true);
             else { setBuildSeed(null); setBuildPhaseId(null); setCoachOpen(true); }

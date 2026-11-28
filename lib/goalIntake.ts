@@ -74,7 +74,7 @@ export const TIMELINE_LABELS: Record<IntakeTimeline, string> = {
   '8w': '8 weeks',
   '12w': '12 weeks',
   '16w': '16 weeks',
-  none: 'Let Drona pick',
+  none: 'Let Drona AI pick',
 };
 
 /** The weeks each choice stands for. 'none' has none: Drona picks. */
@@ -203,7 +203,7 @@ export function paceLine(rate: number, recommended: number): string {
 
 /** The second line under a timeline choice (no weight to pace): the end date. */
 export function timelineDetail(t: IntakeTimeline, today: Date): string {
-  if (t === 'none') return 'Drona sets the weeks from your goal';
+  if (t === 'none') return 'Drona AI sets the weeks from your goal';
   return `by ${shortDate(addDays(today, TIMELINE_WEEKS[t] * 7), today)}`;
 }
 
@@ -290,7 +290,7 @@ export function targetText(a: GoalIntakeAnswers): string {
 export function reviewRows(a: GoalIntakeAnswers, today: Date = new Date()): { step: IntakeStep; label: string; value: string }[] {
   const timeline = usesPace(a)
     ? paceText(a, today) ?? ''
-    : a.timeline === 'none' ? 'Drona picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+    : a.timeline === 'none' ? 'Drona AI picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
   return [
     { step: 'goal', label: 'Goal', value: goalText(a) },
     { step: 'target', label: 'Target', value: targetText(a) },
@@ -420,7 +420,7 @@ export function dronaLead(step: IntakeStep, a: GoalIntakeAnswers): string | null
 /** The short line the chat shows for the answers (the full message is sent). */
 export function goalIntakeSummary(a: GoalIntakeAnswers): string {
   return reviewRows(a)
-    .filter((r) => r.value && !(r.step === 'constraints' && r.value === 'Nothing') && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && r.value === 'Drona picks'))
+    .filter((r) => r.value && !(r.step === 'constraints' && r.value === 'Nothing') && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && r.value === 'Drona AI picks'))
     .map((r) => (r.step === 'days' ? `${a.days} days a week` : r.value))
     .join(' · ');
 }

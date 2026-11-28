@@ -322,7 +322,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                 activeOpacity={0.8}
               >
                 <Feather name="message-circle" size={14} color={C.accentText} />
-                <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Ask Drona</Text>
+                <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Ask Drona AI</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity

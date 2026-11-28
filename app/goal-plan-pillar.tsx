@@ -403,7 +403,7 @@ export default function GoalPlanPillarScreen() {
             </Text>
           )}
         </Section>
-        <Stagger index={5}><CoachNote label="Drona's tip" text={ph.training_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.training_directive} /></Stagger>
       </>
     );
   };
@@ -507,7 +507,7 @@ export default function GoalPlanPillarScreen() {
             {others.map((m, i) => metricRow(m, i, others.length))}
           </Section>
         )}
-        <Stagger index={5}><CoachNote label="Drona's tip" text={ph.diet_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.diet_directive} /></Stagger>
       </>
     );
   };
@@ -617,7 +617,7 @@ export default function GoalPlanPillarScreen() {
             {others.map((m, i) => metricRow(m, i, others.length))}
           </Section>
         )}
-        <Stagger index={5}><CoachNote label="Drona's tip" text={ph.readiness_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.readiness_directive} /></Stagger>
       </>
     );
   };
@@ -663,8 +663,8 @@ export default function GoalPlanPillarScreen() {
         const ask = pillar === 'train' ? 'my training' : pillar === 'eat' ? 'my food targets' : 'my recovery plan';
         return (
           <FooterAction
-            label={build ? "Build this phase's workouts" : 'Adjust with Drona'}
-            accessibilityLabel={build ? "Build this phase's workouts" : `Adjust ${ask} with Drona`}
+            label={build ? "Build this phase's workouts" : 'Adjust with Drona AI'}
+            accessibilityLabel={build ? "Build this phase's workouts" : `Adjust ${ask} with Drona AI`}
             onPress={() => {
               if (build) { buildSplitFor(phase); return; }
               track('program_pillar_adjust', { pillar, seq: phase.seq });

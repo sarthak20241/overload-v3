@@ -216,7 +216,7 @@ export function provenance(source: ParsedMealItem['source']): string | null {
     case 'off':
     case 'fatsecret':
     case 'web': return 'from label';
-    case 'estimate': return "Drona's estimate";
+    case 'estimate': return "Drona AI's estimate";
     case 'manual': return 'edited';
     case 'recipe': return 'built from parts';
     default: return null; // catalog
@@ -693,7 +693,7 @@ export function ParsedMealCard({
       {state === 'sent' && (
         <View style={s.dronaRow}>
           <View style={s.avatar}><DronaMark size={10} color={C.accentText} state="static" /></View>
-          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? 'Sent. Drona is adding it to your diary; give it a moment.'}</Text>
+          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? 'Sent. Drona AI is adding it to your diary; give it a moment.'}</Text>
           {onDismiss && (
             <Pressable onPress={onDismiss} hitSlop={10} style={s.dismiss} accessibilityLabel="Dismiss">
               <Feather name="x" size={15} color={C.textMuted} />
@@ -918,7 +918,7 @@ export function ParsedMealCard({
 
       {state === 'error' && (
         <View style={s.actions}>
-          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? 'Drona could not read that one.'}</Text>
+          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? 'Drona AI could not read that one.'}</Text>
           {onDismiss && (
             <Pressable onPress={onDismiss} hitSlop={8} style={s.discard}>
               <Text style={s.discardTxt}>Dismiss</Text>
@@ -1070,7 +1070,7 @@ function Analysing({ C, autoLogging, label }: { C: ReturnType<typeof useTheme>['
         </View>
       </View>
       <Animated.Text style={[s.dronaTxt, style]}>
-        {label ? `${label}...` : autoLogging ? 'Drona is adding that...' : 'Drona is reading that...'}
+        {label ? `${label}...` : autoLogging ? 'Drona AI is adding that...' : 'Drona AI is reading that...'}
       </Animated.Text>
     </View>
   );

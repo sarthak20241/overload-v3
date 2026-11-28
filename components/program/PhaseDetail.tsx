@@ -237,7 +237,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
       )}
 
       {line && (
-        <View style={styles.coachRow} accessibilityLabel={`Drona: ${line}`}>
+        <View style={styles.coachRow} accessibilityLabel={`Drona AI: ${line}`}>
           <View style={[styles.coachAv, { backgroundColor: Colors.primary }]}>
             <Feather name="navigation" size={10} color={Colors.primaryFg} />
           </View>

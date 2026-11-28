@@ -41,7 +41,7 @@ export function InboxBell({ cardsWaiting, onPress }: { cardsWaiting: number; onP
       onPress={onPress}
       hitSlop={6}
       accessibilityRole="button"
-      accessibilityLabel={count > 0 ? `From Drona, ${count} waiting` : 'From Drona'}
+      accessibilityLabel={count > 0 ? `From Drona AI, ${count} waiting` : 'From Drona AI'}
     >
       <Animated.View style={[s.bell, { backgroundColor: C.muted, borderColor: C.borderSubtle }, bump]}>
         <Feather name="bell" size={16} color={C.foreground} />
