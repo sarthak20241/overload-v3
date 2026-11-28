@@ -306,11 +306,13 @@ export default function AppLayout() {
   // A save that hangs must not hold the spinner for ever. If it is still
   // running after 20 s the gate decides anyway, and on a very slow network
   // the paywall can show before phase 1 (the old flash, now bounded).
+  // Keyed on the account, so a joiner's onStart does not restart the 20 s.
+  const drainingKey = draining ? draining.account ?? 'guest' : null;
   useEffect(() => {
-    if (!draining) return;
+    if (!drainingKey) return;
     const t = setTimeout(() => setDraining(null), 20_000);
     return () => clearTimeout(t);
-  }, [draining]);
+  }, [drainingKey]);
   // The gate only decides on a fresh server answer. The hook paints the last
   // saved access first, and right after a purchase, restore or code that saved
   // value still says 'free': deciding on it would send a new Pro straight
@@ -384,84 +386,84 @@ export default function AppLayout() {
     // (or the paywall), or run the first-run check. Part of the shared drain
     // below, so anyone who joins it hears back only after the route.
     const routeAfterDrain = async (drained: Awaited<ReturnType<typeof drainPendingOnboarding>>) => {
-        if (drained) {
-          const { dest, firstPhaseId } = drained;
-          // Always, even when this run was cancelled by a quick re-run right
-          // after sign-in (Clerk's user lands a beat later): the blob is gone
-          // now, so the re-run cannot set it, and without it the hard-paywall
-          // gate locks the new account on the Drona side and wins the race
-          // with the route chosen below. Keyed to this account only.
-          // A drain that finishes after another account signed in must not
-          // overwrite that account's mark.
-          if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
-          void flushNow();
-          // The own-AI path decides on a FRESH access answer, read before the
-          // first-run spinner lifts: right after sign-in the saved answer is
-          // still loading, and a returning payer would be shown a sale. Three
-          // seconds at most; with no answer they get the paywall, which is
-          // closable for a payer.
-          if (drained.connectFirst && isSignedIn) {
-            await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
-            // One tick, so the hook's new state has rendered into the ref.
-            await new Promise((r) => setTimeout(r, 0));
-          }
-          // No early return when the effect re-ran during that wait: the blob
-          // is already cleared, so this is the only chance to send them on.
-          // settle() ignores a cancelled run by itself, and the router is stable.
-          settle(false);
-          // The short "Use my own AI" path: they came for the connector, so
-          // the paywall opens on that side. Its success screen leads on to the
-          // connector setup. Guests and web have nothing to buy here.
-          const connectNext = connectFirstNext({
-            connectFirst: drained.connectFirst,
-            isSignedIn: !!isSignedIn,
-            os: Platform.OS,
-            // A brand-new account has no plan, so it gets the paywall. An
-            // older payer who signs in skips the sale.
-            hasConnector: accessHasPlan(coachAccessRef.current, 'either'),
-          });
-          if (connectNext?.to === 'connect-ai') {
-            router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any);
-            return;
-          }
-          if (connectNext?.to === 'paywall') {
-            router.replace({ pathname: '/upgrade', params: connectNext.params } as any);
-            return;
-          }
-          // Sign-up's next step is phase 1's workouts, not the dashboard:
-          // the Goal screen opens the build at once, the user reads the
-          // draft, talks it through with Drona if they like, and taps Save.
-          // The onboarding paywall comes after that sheet closes (then=upgrade
-          // on mobile), so the first thing they see is their plan, not a price.
-          if (isSignedIn && firstPhaseId && dest !== '/(app)/routines') {
-            router.replace({
-              pathname: '/goal-plan',
-              // The film tour plays on top while phase 1 builds; then=upgrade on mobile.
-              params: signupGoalPlanParams(Platform.OS),
-            } as any);
-            return;
-          }
-          // Paywall funnel (paywall-plan.md): a signed-in convert on iOS or
-          // Android gets the warm-up → reminder → paywall sequence right after
-          // their plan is saved; /upgrade routes to the reveal choice's
-          // destination when they finish or skip. Guests aren't sold to (no
-          // Clerk id for the RC webhook to attribute a purchase to).
-          if (isSignedIn && (Platform.OS === 'ios' || Platform.OS === 'android')) {
-            router.replace({
-              pathname: '/upgrade',
-              params: {
-                flow: 'onboarding',
-                ...(dest === '/(app)/routines' ? { dest: 'routines' } : {}),
-              },
-            });
-            return;
-          }
-          // Honor the reveal choice: "build my own routines" lands on the
-          // routines screen instead of the dashboard.
-          if (dest === '/(app)/routines') router.replace('/(app)/routines');
+      if (drained) {
+        const { dest, firstPhaseId } = drained;
+        // Always, even when this run was cancelled by a quick re-run right
+        // after sign-in (Clerk's user lands a beat later): the blob is gone
+        // now, so the re-run cannot set it, and without it the hard-paywall
+        // gate locks the new account on the Drona side and wins the race
+        // with the route chosen below. Keyed to this account only.
+        // A drain that finishes after another account signed in must not
+        // overwrite that account's mark.
+        if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
+        void flushNow();
+        // The own-AI path decides on a FRESH access answer, read before the
+        // first-run spinner lifts: right after sign-in the saved answer is
+        // still loading, and a returning payer would be shown a sale. Three
+        // seconds at most; with no answer they get the paywall, which is
+        // closable for a payer.
+        if (drained.connectFirst && isSignedIn) {
+          await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
+          // One tick, so the hook's new state has rendered into the ref.
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        // No early return when the effect re-ran during that wait: the blob
+        // is already cleared, so this is the only chance to send them on.
+        // settle() ignores a cancelled run by itself, and the router is stable.
+        settle(false);
+        // The short "Use my own AI" path: they came for the connector, so
+        // the paywall opens on that side. Its success screen leads on to the
+        // connector setup. Guests and web have nothing to buy here.
+        const connectNext = connectFirstNext({
+          connectFirst: drained.connectFirst,
+          isSignedIn: !!isSignedIn,
+          os: Platform.OS,
+          // A brand-new account has no plan, so it gets the paywall. An
+          // older payer who signs in skips the sale.
+          hasConnector: accessHasPlan(coachAccessRef.current, 'either'),
+        });
+        if (connectNext?.to === 'connect-ai') {
+          router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any);
           return;
         }
-        return resolveNeedsOnboarding(target).then(settle);
+        if (connectNext?.to === 'paywall') {
+          router.replace({ pathname: '/upgrade', params: connectNext.params } as any);
+          return;
+        }
+        // Sign-up's next step is phase 1's workouts, not the dashboard:
+        // the Goal screen opens the build at once, the user reads the
+        // draft, talks it through with Drona if they like, and taps Save.
+        // The onboarding paywall comes after that sheet closes (then=upgrade
+        // on mobile), so the first thing they see is their plan, not a price.
+        if (isSignedIn && firstPhaseId && dest !== '/(app)/routines') {
+          router.replace({
+            pathname: '/goal-plan',
+            // The film tour plays on top while phase 1 builds; then=upgrade on mobile.
+            params: signupGoalPlanParams(Platform.OS),
+          } as any);
+          return;
+        }
+        // Paywall funnel (paywall-plan.md): a signed-in convert on iOS or
+        // Android gets the warm-up → reminder → paywall sequence right after
+        // their plan is saved; /upgrade routes to the reveal choice's
+        // destination when they finish or skip. Guests aren't sold to (no
+        // Clerk id for the RC webhook to attribute a purchase to).
+        if (isSignedIn && (Platform.OS === 'ios' || Platform.OS === 'android')) {
+          router.replace({
+            pathname: '/upgrade',
+            params: {
+              flow: 'onboarding',
+              ...(dest === '/(app)/routines' ? { dest: 'routines' } : {}),
+            },
+          });
+          return;
+        }
+        // Honor the reveal choice: "build my own routines" lands on the
+        // routines screen instead of the dashboard.
+        if (dest === '/(app)/routines') router.replace('/(app)/routines');
+        return;
+      }
+      return resolveNeedsOnboarding(target).then(settle);
     };
     // One drain at a time per account: a re-run of this effect (or a fresh
     // mount of this layout) while one is saving joins it. Draining twice would
@@ -475,7 +477,7 @@ export default function AppLayout() {
       }),
       // Called once the drain finds a stashed sign-up (at once for a joiner
       // that comes in after that).
-      () => setDraining({ account: target.clerkId }),
+      () => setDraining((d) => (d && d.account === target.clerkId ? d : { account: target.clerkId })),
     );
     if (joined) {
       // Its spinner comes from onStart above (only once a sign-up was found).

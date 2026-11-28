@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { appGateStep, drainMarksAccount, drainOnce, HARD_PAYWALL_FROM, isHardPaywallAccount, markStoreDown, mustPay, resetDrainOnce, resetStoreDown, storeRecentlyDown } from './hardPaywall.ts';
+import { appGateStep, DRAIN_JOIN_MS, drainMarksAccount, drainOnce, HARD_PAYWALL_FROM, isHardPaywallAccount, markStoreDown, mustPay, resetDrainOnce, resetStoreDown, storeRecentlyDown } from './hardPaywall.ts';
 
 const NEW = new Date(HARD_PAYWALL_FROM + 60_000);
 const OLD = new Date(HARD_PAYWALL_FROM - 60_000);
@@ -156,4 +156,15 @@ Deno.test('a joiner hears back only after the first run has routed', async () =>
   finishSave('saved');
   await Promise.all([first.result, joinerDone]);
   assertEquals(order, ['routed', 'joiner lifts spinner']);
+});
+
+Deno.test('a drain that hung is not joined after 30 s: a later call saves again', async () => {
+  resetDrainOnce();
+  const t0 = 1_000_000;
+  drainOnce('user_A', () => new Promise<string>(() => {}), undefined, t0); // never settles
+  const soon = drainOnce('user_A', () => Promise.resolve('x'), undefined, t0 + DRAIN_JOIN_MS - 1);
+  assertEquals(soon.joined, true);
+  const late = drainOnce('user_A', () => Promise.resolve('retried'), undefined, t0 + DRAIN_JOIN_MS);
+  assertEquals(late.joined, false);
+  assertEquals(await late.result, 'retried');
 });

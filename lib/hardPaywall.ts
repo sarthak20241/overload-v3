@@ -119,6 +119,7 @@ export function appGateStep(o: {
 // One sign-up drain at a time (see drainOnce).
 let drainInFlight: {
   key: string | null;
+  at: number;
   promise: Promise<unknown>;
   started: boolean;
   onStart: Set<() => void>;
@@ -133,21 +134,27 @@ let drainInFlight: {
  *
  * `run` gets `started`, to call once a stashed sign-up is found. Every
  * caller's `onStart` hears it, a joiner that comes in later at once.
+ *
+ * A drain older than DRAIN_JOIN_MS is not joined: if it hung, a later call
+ * runs a fresh one instead of waiting on it until the app restarts.
  */
+export const DRAIN_JOIN_MS = 30_000;
+
 export function drainOnce<T>(
   key: string | null,
   run: (started: () => void) => Promise<T>,
   onStart?: () => void,
+  now = Date.now(),
 ): { joined: boolean; result: Promise<T> } {
   const cur = drainInFlight;
-  if (cur && cur.key === key) {
+  if (cur && cur.key === key && now - cur.at < DRAIN_JOIN_MS) {
     if (onStart) {
       if (cur.started) onStart();
       else cur.onStart.add(onStart);
     }
     return { joined: true, result: cur.promise as Promise<T> };
   }
-  const entry = { key, promise: null as unknown as Promise<T>, started: false, onStart: new Set<() => void>() };
+  const entry = { key, at: now, promise: null as unknown as Promise<T>, started: false, onStart: new Set<() => void>() };
   if (onStart) entry.onStart.add(onStart);
   const started = () => {
     if (entry.started) return;
