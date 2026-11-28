@@ -39,11 +39,18 @@ export function deleteClip(uri: string | null | undefined) {
   }
 }
 
-export async function transcribeClip(uri: string, purpose: 'food' | 'chat'): Promise<TranscribeOutcome> {
+/** `signal`: the caller cancels the upload (its screen closed). */
+export async function transcribeClip(
+  uri: string,
+  purpose: 'food' | 'chat',
+  signal?: AbortSignal,
+): Promise<TranscribeOutcome> {
   const token = await getSupabaseAccessToken();
   if (!token) return transcribeOutcome(401, null);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  const onCancel = () => controller.abort();
+  signal?.addEventListener('abort', onCancel, { once: true });
   const send = (t: string) => {
     const form = new FormData();
     // React Native's FormData takes a file as { uri, name, type }.
@@ -69,6 +76,7 @@ export async function transcribeClip(uri: string, purpose: 'food' | 'chat'): Pro
     return transcribeOutcome(0, null);
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', onCancel);
     deleteClip(uri);
   }
 }

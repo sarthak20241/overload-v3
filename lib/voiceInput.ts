@@ -126,6 +126,7 @@ export type TranscribeOutcome =
       | 'bad_audio'
       | 'rate_limited'
       | 'busy'
+      | 'signed_out'
       | 'no_access'
       | 'unavailable'
       | 'failed'
@@ -141,6 +142,8 @@ export function transcribeOutcome(status: number, body: Record<string, unknown> 
     return text ? { ok: true, text } : fail('nothing_heard');
   }
   if (status === 0) return fail('offline');
+  // No token, or one the server refused after the fresh-token retry.
+  if (status === 401) return fail('signed_out');
   if (error === 'too_short') return fail('nothing_heard');
   if (error === 'too_long') return fail('too_long');
   if (error === 'too_large') return fail('too_large');
@@ -164,6 +167,7 @@ const MESSAGES: Record<Exclude<TranscribeOutcome, { ok: true }>['kind'], string>
   bad_audio: "That recording didn't come through. Tap the mic and try again.",
   rate_limited: "That's a lot of talking for now. Try the mic again soon.",
   busy: 'Voice is busy right now. Try again in a minute, or type it.',
+  signed_out: 'Your sign-in ran out. Sign in again to use the mic, or type it.',
   no_access: "Voice comes with in-app AI, and your plan doesn't include it. You can still type.",
   unavailable: "Voice isn't switched on yet. Type it for now.",
   failed: "I couldn't make that out. Try again, or type it.",

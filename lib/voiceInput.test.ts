@@ -135,6 +135,8 @@ Deno.test("server answers: text, or the words to show", () => {
     [502, { error: "stt_failed", reason: "vendor_busy" }, "busy"],
     [500, null, "failed"],
     [0, null, "offline"],
+    [401, { error: "Unauthorized" }, "signed_out"],
+    [401, null, "signed_out"],
   ];
   for (const [status, body, kind] of cases) {
     const r = transcribeOutcome(status, body);

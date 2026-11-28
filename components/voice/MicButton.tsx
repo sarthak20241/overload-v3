@@ -127,6 +127,9 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
 
   // The unmount cleanup reads these through refs, so it acts on the
   // recorder in use at unmount, not the one from the first render.
+  // The upload in flight, cancelled if the screen closes: nobody is there to
+  // see the text, and a cancelled upload may spare the speech call.
+  const uploadRef = useRef<AbortController | null>(null);
   const recorderRef = useRef(recorder);
   recorderRef.current = recorder;
   const audioRef = useRef(audio);
@@ -136,6 +139,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     mounted.current = true;
     return () => {
       mounted.current = false;
+      uploadRef.current?.abort();
       // Leaving the screen mid-clip: stop, drop the file, give the audio
       // session back. Nothing is uploaded.
       if (phaseRef.current === 'recording') {
@@ -229,7 +233,10 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       setP('idle');
       return;
     }
-    const out = await transcribeClip(uri, purpose);
+    const upload = new AbortController();
+    uploadRef.current = upload;
+    const out = await transcribeClip(uri, purpose, upload.signal);
+    uploadRef.current = null;
     if (!mounted.current) return;
     setP('idle');
     if (out.ok) onTextRef.current(out.text);

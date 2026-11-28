@@ -45,11 +45,12 @@ export function stopSpeaking() {
   if (speech) void speech.stop().catch(() => {});
 }
 
-// Set by a Stop tap: the reply that ends next was cut short, not finished,
-// so it is not read.
-let skipNext = false;
-export function skipNextReadAloud() {
-  skipNext = true;
+// Replies cut short by a Stop tap, by id: they are not read. An id, not a
+// flag, so a Stop made while no toggle is mounted cannot silence a later,
+// finished reply.
+const stoppedIds = new Set<string>();
+export function skipReadAloudFor(messageId: string | null | undefined) {
+  if (messageId) stoppedIds.add(messageId);
   stopSpeaking();
 }
 
@@ -94,11 +95,10 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
     }
     if (!finished) return;
     // A reply cut short by Stop, or one that ended in an error, is not read.
-    const cut = skipNext || failed;
-    skipNext = false;
-    if (cut || !on) return;
+    if (failed || !on) return;
     const last = messages[messages.length - 1];
     if (!last || last.role !== 'assistant' || spokenId.current === last.id) return;
+    if (stoppedIds.delete(last.id)) return;
     const text = speakableText(last.content);
     if (!text) return;
     spokenId.current = last.id;
