@@ -174,6 +174,8 @@ deno test --allow-all supabase/functions/speak/ # talk mode's voice: Gemini TTS 
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/speak_rate_limit.check.ts # speak_rate_limit on PGlite: burst + day cap with a wait, own slots only, account delete (not in CI)
 deno test --allow-all supabase/functions/ai-coach/voiceTurn.test.ts # talk mode's spoken turns: plain streamed chat only, Haiku 5.5 at low effort, 2 or 3 sentences, cache prefix unchanged
 deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts # talk mode in the app: a streaming reply cut into sentences, the turn ends after 1.5 s quiet, copy
+deno test --allow-all --unstable-sloppy-imports lib/speakerCore.test.ts # Drona's streaming voice (talk mode + read-aloud): sentences in order while streaming, phone voice on a failed file, finished once, a late callback never touches the next reply
+deno test --allow-all lib/readAloud.test.ts # read-aloud reads only a reply seen arriving; never one already on screen; Stop/error/mic silence it once
 deno test --allow-all scripts/voice-eval/score.test.ts # engine comparison scoring: word error, food words spelled right, Latin letters
 # Speech engines on the owner's clips (Hinglish, food names). Dry run unless SPEND=1;
 # bills the engine's own key per audio minute, no Anthropic call. Clips stay in the git-ignored clips/.
