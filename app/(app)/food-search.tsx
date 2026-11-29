@@ -485,17 +485,22 @@ export default function FoodSearchScreen() {
               onChangeText={setQuery}
               placeholder={searchPlaceholder(tab, true)}
               placeholderTextColor={C.textSecondary}
-              style={s.searchInput}
+              style={s.aiInput}
               autoCorrect={false}
               autoCapitalize="none"
-              // The keyboard's return key is the send. Set from the start: iOS
-              // does not redraw the key while the keyboard is up.
+              // A meal is a sentence: the box wraps and grows (to five lines,
+              // then scrolls) so every word stays in view to edit.
+              multiline
+              // The keyboard's return key is the send, never a new line. Set
+              // from the start: iOS does not redraw the key while the keyboard
+              // is up.
               returnKeyType="send"
+              submitBehavior="submit"
               onSubmitEditing={() => logWithDrona('keyboard')}
               autoFocus
             />
             {query.length > 0 && !micBusy && (
-              <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear">
+              <Pressable onPress={() => setQuery('')} hitSlop={8} style={s.aiClear} accessibilityRole="button" accessibilityLabel="Clear">
                 <Feather name="x" size={16} color={C.textMuted} />
               </Pressable>
             )}
@@ -517,7 +522,7 @@ export default function FoodSearchScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
               >
-                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log with AI</Text>}
+                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log</Text>}
                 <Feather name="arrow-up" size={dronaOffer ? 14 : 17} color={C.background} />
               </Pressable>
             )}
@@ -764,8 +769,11 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     // Lime only on the field's hairline edge and its round button.
     ai: { marginHorizontal: Spacing.xl, marginTop: Spacing.xs, gap: 10 },
     aiEyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.accentText, marginLeft: 4, marginBottom: -2 },
-    aiField: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: Radius.xxl, paddingHorizontal: 10, height: 52, ...Shadow.card },
-    aiMark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    // Grows with the words. The mark and the button stay on the last line.
+    aiField: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, borderWidth: 1, borderRadius: Radius.xxl, paddingHorizontal: 10, paddingVertical: 9, minHeight: 52, ...Shadow.card },
+    aiInput: { flex: 1, fontSize: FontSize.lg, lineHeight: 22, color: C.foreground, padding: 0, paddingTop: 5, paddingBottom: 5, maxHeight: 120, textAlignVertical: 'top' },
+    aiClear: { height: 32, justifyContent: 'center' },
+    aiMark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
     aiSend: { height: 32, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
     aiSendRound: { width: 32 },
     aiSendWide: { paddingLeft: 12, paddingRight: 10 },
