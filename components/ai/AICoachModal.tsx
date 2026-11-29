@@ -105,6 +105,8 @@ import {
 } from '@/lib/workoutCoachEdit';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+// Keep in step with CoachBackScreen in lib/coachBack.ts (a copy there so its
+// Deno test needs no imports).
 type Screen = 'menu' | 'chat' | 'plan' | 'workout' | 'program';
 
 // Each sub-screen says whether Drona is working for it, so the sheet knows
@@ -5061,7 +5063,7 @@ export function CoachSheet({
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, accessAllowed, screen, showPaywall, workoutContext, activity.busy, deferHardwareBack, signupBuild]);
+  }, [visible, accessAllowed, screen, initialScreen, showPaywall, workoutContext, activity.busy, deferHardwareBack, signupBuild]);
 
   // Live-workout edit: hand the operations to the workout screen, then get out
   // of the way. Anything that actually landed is on the screen behind this

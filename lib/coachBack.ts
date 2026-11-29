@@ -11,6 +11,8 @@
  * Pure on purpose (no imports), so `deno test lib/coachBack.test.ts` reaches it.
  */
 
+// A copy of AICoachModal's Screen union (this file has no imports, so the
+// Deno test reaches it). Keep the two in step.
 export type CoachBackScreen = 'menu' | 'chat' | 'plan' | 'workout' | 'program';
 
 export function coachBackAction(input: {
