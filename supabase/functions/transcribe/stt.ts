@@ -365,6 +365,9 @@ export function withBackup(main: SttProvider, backup: SttProvider, cfg: { now?: 
         if (failed.reason === "vendor_busy") mainBusyUntil = now() + MAIN_BUSY_SKIP_MS;
       }
       if ((opts.voicedMs ?? 0) < BACKUP_MIN_VOICED_MS) return failed;
+      // When the backup fails too, its reason comes back, not the main one's:
+      // the handler gives the slot back only for a call nothing billed, and a
+      // backup timeout or empty answer may have billed the backup.
       const second = await backup.transcribe(clip, opts);
       return second.ok ? { ...second, backup: true } : second;
     },
