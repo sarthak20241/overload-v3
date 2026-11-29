@@ -2,9 +2,10 @@
 //
 // The app sends `voice: true` on a chat turn the user spoke in talk mode. That
 // turn runs on Haiku 5.5, not Sonnet 5.5, with a short-reply instruction, and
-// no drawn blocks (nothing on screen is read out). Measured 2026-11-29 from
-// list prices: about $0.003 a reply on Haiku against about $0.05 on Sonnet, for
-// the same ~25K-token context.
+// no drawn blocks (nothing on screen is read out). Measured live 2026-11-29
+// with Drona's real prompt: about $0.0004 a reply on Haiku with the ~24K-token
+// context read from cache (about $0.003 on a cold cache), against an
+// estimated $0.05 a reply on Sonnet.
 //
 // Only plain streamed chat. A build (force_tool) or any other mode (live
 // workout edits, refine, discuss) keeps Sonnet and its long budgets: those
