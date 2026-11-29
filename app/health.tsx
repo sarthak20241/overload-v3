@@ -164,6 +164,9 @@ export default function HealthScreen() {
   const [metrics, setMetrics] = useState<Set<ReadableMetric>>(new Set());
   const [deviceMetrics, setDeviceMetrics] = useState<Set<ReadableMetric>>(new Set());
   const [connStatus, setConnStatus] = useState<HealthConnectionStatus>('unknown');
+  // Both connection reads have settled. Until then "not connected" is a guess,
+  // and the connect card under the score would flash for a connected user.
+  const [connReady, setConnReady] = useState(false);
   // A type added after the user connected (workouts) that the hub has not asked about yet.
   const [needsAsk, setNeedsAsk] = useState(false);
   const [recentSleep, setRecentSleep] = useState<{ today: SleepEntry | null; yesterday: SleepEntry | null }>({ today: null, yesterday: null });
@@ -182,6 +185,7 @@ export default function HealthScreen() {
 
   const load = useCallback(async (fresh = false) => {
     if (!userId) {
+      setConnReady(true);
       setLoading(false);
       return;
     }
@@ -190,13 +194,14 @@ export default function HealthScreen() {
     // of those sections already renders nothing until its query lands, so the
     // score no longer waits on the slowest of six round-trips (the old Promise.all
     // meant one slow query held the whole screen on a spinner).
-    getHealthConnectionStatus(userId).then(setConnStatus).catch(() => {});
+    const statusRead = getHealthConnectionStatus(userId).then(setConnStatus).catch(() => {});
     needsHealthAuthorization().then(setNeedsAsk).catch(() => {});
     // A failed connected-metrics read must NOT flip a connected user back to the
     // first-run "Connect health" state, so only apply a successful result.
-    loadConnectedMetrics(supabase, userId)
+    const metricsRead = loadConnectedMetrics(supabase, userId)
       .then((c) => { setMetrics(c.metrics); setDeviceMetrics(c.deviceMetrics); })
       .catch(() => {});
+    Promise.all([statusRead, metricsRead]).then(() => setConnReady(true));
     // recentSleepReady (set on settle, success or failure) gates the ?log=1
     // auto-open below, since progressive load no longer holds `loading` for this.
     loadRecentSleep(supabase, userId)
@@ -462,7 +467,7 @@ export default function HealthScreen() {
 
             {/* CONNECT. Sits right under the hero, so a hand-logged score never
                 pushes it off the first screen. One line, one button. */}
-            {!connected && (
+            {connReady && !connected && (
               <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle, gap: Spacing.md }, Shadow.card]}>
                 <Text style={[styles.sectionTitle, { color: C.foreground }]}>
                   Connect {HUB_LABEL} for a sharper read
@@ -558,7 +563,7 @@ export default function HealthScreen() {
 
             {/* MANAGE. The connect card lives under the hero; this is for a hub
                 that is already connected. */}
-            {!connected ? null : needsAsk ? (
+            {connected && (needsAsk ? (
               // Connected before workouts were read: one tap shows the hub's
               // sheet with just the new switch. Never asked on its own.
               <>
@@ -598,7 +603,7 @@ export default function HealthScreen() {
                   </>
                 )}
               </Pressable>
-            )}
+            ))}
 
             {status.kind !== 'idle' && status.kind !== 'working' && (
               <View
