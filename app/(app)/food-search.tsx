@@ -280,7 +280,11 @@ export default function FoodSearchScreen() {
     Keyboard.dismiss();
     haptics.tick();
     track('food_search_ai_log', {
-      meal, query_len: text.length, from, tier: runningSpeed, result_count: results.length,
+      meal, query_len: text.length, from, tier: runningSpeed,
+      // Catalog rows on screen at the send. 0 unless the user opened the
+      // catalog (catalog_open), since typed words no longer search it; the
+      // user's own foods that matched are counted apart.
+      result_count: results.length, catalog_open: catalogOpen, yours_count: mine.length,
     });
     setPendingParse({ text, meal, day: getLogDate() });
     router.navigate('/nutrition');
