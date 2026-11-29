@@ -74,27 +74,51 @@ export const PHOTO_NOTE_MAX = 500;
  *  into the note, so the server gets plain text and needs no new field. */
 export const PHOTO_NOTE_CHIPS = ['Cooked in oil', 'Cooked in ghee', 'Cooked in butter', 'No oil', 'Ate half'] as const;
 
-/** True when the note already says this chip, in any letter case. */
+/** Two chips that cannot both be true. A tap on one takes the other out.
+ *  Ghee or butter with "No oil" is a real meal, so only this pair is here. */
+const PHOTO_NOTE_OPPOSITES: Record<string, string> = { 'Cooked in oil': 'No oil', 'No oil': 'Cooked in oil' };
+
+/** Where the chip's words stand alone in the note (between the start, the end
+ *  or punctuation), in any letter case. Not inside a longer phrase: "ate half
+ *  of it" is the user's own sentence, and a tap must never cut it. The match
+ *  runs on the note itself, so the cut is right for every letter. */
+function chipSpan(note: string, chip: string): { start: number; end: number } | null {
+  if (!chip) return null;
+  const words = chip.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`(^|[,.;!?\\n])(\\s*)${words}(?=\\s*($|[,.;!?\\n]))`, 'i').exec(note);
+  if (!m) return null;
+  const start = m.index + m[1].length + m[2].length;
+  return { start, end: start + chip.length };
+}
+
+/** True when the note already says this chip as its own piece. */
 export function noteHasChip(note: string, chip: string): boolean {
-  return chip.length > 0 && note.toLowerCase().includes(chip.toLowerCase());
+  return chipSpan(note, chip) !== null;
+}
+
+/** The note with the chip's words taken out and the rest left clean. */
+function withoutChip(note: string, chip: string): string {
+  const span = chipSpan(note, chip);
+  if (!span) return note;
+  const before = note.slice(0, span.start).replace(/[\s,;]+$/, '');
+  const after = note.slice(span.end).replace(/^[\s,;.!?]+/, '');
+  // The piece that now leads the note takes the capital the old first piece had.
+  if (!before) return /^[A-Z]/.test(note.trimStart()) ? `${after.charAt(0).toUpperCase()}${after.slice(1)}` : after;
+  if (!after) return before;
+  return /[.!?]$/.test(before) ? `${before} ${after}` : `${before}, ${after}`;
 }
 
 /** One tap on a chip: its words go after what is typed, a second tap takes
- *  them out again. Never writes past the note's limit. */
+ *  them out again. A chip's opposite leaves when the chip goes in. Never
+ *  writes past the note's limit. */
 export function toggleNoteChip(note: string, chip: string): string {
-  if (noteHasChip(note, chip)) {
-    const at = note.toLowerCase().indexOf(chip.toLowerCase());
-    const before = note.slice(0, at).replace(/[\s,]+$/, '');
-    const after = note.slice(at + chip.length).replace(/^[\s,]+/, '');
-    if (!before) return after;
-    if (!after) return before;
-    return /[.!?]$/.test(before) ? `${before} ${after}` : `${before}, ${after}`;
-  }
-  const typed = note.trim();
+  if (noteHasChip(note, chip)) return withoutChip(note, chip);
+  const opposite = PHOTO_NOTE_OPPOSITES[chip];
+  const typed = (opposite ? withoutChip(note, opposite) : note).trim();
   let next: string;
   if (!typed) next = chip;
   else if (/[.!?]$/.test(typed)) next = `${typed} ${chip}`;
-  else next = `${typed.replace(/,+$/, '')}, ${chip.charAt(0).toLowerCase()}${chip.slice(1)}`;
+  else next = `${typed.replace(/[,;]+$/, '')}, ${chip.charAt(0).toLowerCase()}${chip.slice(1)}`;
   return next.length > PHOTO_NOTE_MAX ? note : next;
 }
 

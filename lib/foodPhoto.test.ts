@@ -337,7 +337,10 @@ Deno.test("quick notes: a chip is lit when the note says it, in any letter case"
 Deno.test("quick notes: a second tap takes the chip out and leaves the rest clean", () => {
   assertEquals(toggleNoteChip("Cooked in ghee", "Cooked in ghee"), "");
   assertEquals(toggleNoteChip("paneer inside, cooked in ghee", "Cooked in ghee"), "paneer inside");
-  assertEquals(toggleNoteChip("Cooked in ghee, ate half", "Cooked in ghee"), "ate half");
+  // The piece that now leads the note takes the capital the old first piece had.
+  assertEquals(toggleNoteChip("Cooked in ghee, ate half", "Cooked in ghee"), "Ate half");
+  assertEquals(toggleNoteChip("cooked in ghee, ate half", "Cooked in ghee"), "ate half");
+  assertEquals(toggleNoteChip("Cooked in oil, cooked in ghee", "No oil"), "Cooked in ghee, no oil");
   assertEquals(toggleNoteChip("paneer, cooked in ghee, ate half", "Cooked in ghee"), "paneer, ate half");
 });
 
@@ -353,4 +356,31 @@ Deno.test("review photo: the frame follows the photo, between a tall 4:5 and a w
   assertEquals(photoFrameAspect(1568, 882), 4 / 3); // 16:9: never a thin strip
   assertEquals(photoFrameAspect(700, 1568), 0.8); // a long screenshot: never taller than the screen
   assertEquals(photoFrameAspect(0, 0), 0.8); // no size known
+});
+
+Deno.test("quick notes: a chip is lit only when its words stand alone, not inside a longer phrase", () => {
+  // "ate half of it" is the user's own sentence: the chip stays unlit, so a tap
+  // can never cut it down to "of it".
+  assert(!noteHasChip("ate half of it", "Ate half"));
+  assert(!noteHasChip("cooked in oily pan", "Cooked in oil"));
+  assert(!noteHasChip("I ate halfway", "Ate half"));
+  assertEquals(toggleNoteChip("ate half of it", "Ate half"), "ate half of it, ate half");
+  // Its own piece, whatever is around it.
+  assert(noteHasChip("paneer; ate half.", "Ate half"));
+  assert(noteHasChip("Two rotis. Ate half", "Ate half"));
+  assert(noteHasChip("paneer\nate half", "Ate half"));
+});
+
+Deno.test("quick notes: taking a chip out never touches the letters around it", () => {
+  // A letter whose lower-case form is longer ("\u0130") must not shift the cut.
+  assertEquals(toggleNoteChip("\u0130skender, cooked in ghee", "Cooked in ghee"), "\u0130skender");
+  assertEquals(toggleNoteChip("\u0130\u0130\u0130, ate half, rice", "Ate half"), "\u0130\u0130\u0130, rice");
+});
+
+Deno.test("quick notes: \"No oil\" and \"Cooked in oil\" are never both in the note", () => {
+  assertEquals(toggleNoteChip("Cooked in oil", "No oil"), "No oil");
+  assertEquals(toggleNoteChip("No oil", "Cooked in oil"), "Cooked in oil");
+  assertEquals(toggleNoteChip("paneer, cooked in oil, ate half", "No oil"), "paneer, ate half, no oil");
+  // Ghee or butter with no oil is a real meal: both stay.
+  assertEquals(toggleNoteChip("Cooked in ghee", "No oil"), "Cooked in ghee, no oil");
 });

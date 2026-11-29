@@ -216,6 +216,9 @@ export default function FoodPhotoScreen() {
   // shared hook makes the room and scrolls. On iOS the screen shrinks by
   // itself, and the note is the last thing on the page.
   const { kbHeight, scrollRef: reviewScroll, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
+  // The review step's header bar, measured, so the page starts right below it
+  // whatever the bar grows to. 0 until the first layout.
+  const [reviewBar, setReviewBar] = useState(0);
   const showNote = useCallback(() => {
     if (Platform.OS === 'android') scrollFocusedIntoView();
     else setTimeout(() => reviewScroll.current?.scrollToEnd({ animated: true }), 250);
@@ -355,7 +358,10 @@ export default function FoodPhotoScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* A solid bar: the photo scrolls under it when the keyboard is up. */}
-      <View style={[styles.header, { paddingTop: insets.top + Spacing.sm, paddingBottom: Spacing.sm, backgroundColor: C.background }]}>
+      <View
+        onLayout={(e) => setReviewBar(e.nativeEvent.layout.height)}
+        style={[styles.header, { paddingTop: insets.top + Spacing.sm, paddingBottom: Spacing.sm, backgroundColor: C.background }]}
+      >
         <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
           <Feather name="x" size={20} color={C.foreground} />
         </Pressable>
@@ -366,10 +372,10 @@ export default function FoodPhotoScreen() {
       <ScrollView
         ref={reviewScroll}
         {...scrollProps}
-        // Below the header, whatever the height of the phone's status bar.
+        // Below the header bar. Before the bar is measured: its known size.
         contentContainerStyle={[
           styles.reviewBody,
-          { paddingTop: insets.top + 56 },
+          { paddingTop: (reviewBar || insets.top + 48) + Spacing.sm },
           Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
         ]}
         keyboardShouldPersistTaps="handled"
