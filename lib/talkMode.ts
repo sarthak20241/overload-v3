@@ -100,10 +100,13 @@ export function nextSentences(buffer: string, final: boolean): { ready: string[]
   return { ready, rest: held };
 }
 
-/** A WAV's length from its byte count: 24 kHz 16-bit mono, as the speak
- *  function sends it (48,000 bytes a second after the 44-byte header). */
-export function wavSeconds(bytes: number): number {
-  return bytes > 44 ? (bytes - 44) / 48_000 : 0;
+/** A WAV's length, from its own header's byte rate (bytes 28-31): the speak
+ *  function passes Google's file through as it came, so the rate is read,
+ *  not assumed. 0 for anything too short to be a WAV. */
+export function wavSeconds(bytes: Uint8Array): number {
+  if (bytes.length <= 44) return 0;
+  const byteRate = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(28, true);
+  return byteRate > 0 ? (bytes.length - 44) / byteRate : 0;
 }
 
 /** How long a sentence may play before talk mode moves on without its

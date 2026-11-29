@@ -46,7 +46,7 @@ export async function speechFile(text: string, signal?: AbortSignal): Promise<{ 
     const file = new File(Paths.cache, `talk-${Date.now()}-${seq++}.wav`);
     file.create({ overwrite: true });
     file.write(bytes);
-    return { uri: file.uri, seconds: wavSeconds(bytes.length) };
+    return { uri: file.uri, seconds: wavSeconds(bytes) };
   } catch {
     return null;
   } finally {

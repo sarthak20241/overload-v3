@@ -87,9 +87,21 @@ Deno.test("copy: short, Drona's voice, says what the voice is", () => {
 });
 
 Deno.test("watchdog: a sentence that never says it finished moves on after its length and a margin", () => {
-  // 24 kHz 16-bit mono: 48,000 bytes a second after the 44-byte header.
-  assertEquals(wavSeconds(44 + 48_000 * 4), 4);
-  assertEquals(wavSeconds(10), 0);
+  // Read from the WAV's own header: rate x channels x bytes per sample.
+  const wav = (rate: number, channels: number, seconds: number) => {
+    const bps = rate * channels * 2;
+    const b = new Uint8Array(44 + bps * seconds);
+    const v = new DataView(b.buffer);
+    v.setUint16(22, channels, true);
+    v.setUint32(24, rate, true);
+    v.setUint32(28, bps, true);
+    v.setUint16(34, 16, true);
+    return b;
+  };
+  assertEquals(wavSeconds(wav(24000, 1, 4)), 4);
+  assertEquals(wavSeconds(wav(16000, 1, 3)), 3, "another rate");
+  assertEquals(wavSeconds(wav(48000, 2, 2)), 2, "stereo");
+  assertEquals(wavSeconds(new Uint8Array(10)), 0);
   assertEquals(playWatchdogMs({ audioSeconds: 4, chars: 60 }), 7000, "the sound's own length + 3 s");
   // The phone's voice: no file, so from the words (about 14 characters a second).
   const phone = playWatchdogMs({ chars: 140 });

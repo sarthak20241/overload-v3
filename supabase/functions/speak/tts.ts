@@ -31,7 +31,10 @@ export const MAX_SPEAK_CHARS = 400;
 export const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
 /** A clear, even prebuilt voice. TTS_VOICE picks another. */
 export const GEMINI_TTS_VOICE = "Kore";
-const TTS_TIMEOUT_MS = 15_000;
+/** Under the app's 9 s (lib/voiceTts.ts SPEAK_TIMEOUT_MS): the server gives
+ *  up on Google first, so a slow sentence is not paid for after the app has
+ *  already said it with the phone's voice. A sentence takes about 3 s. */
+const TTS_TIMEOUT_MS = 8_000;
 
 /** A WAV header on raw 16-bit mono PCM. */
 export function wavFromPcm(pcm: Uint8Array, rate: number): Uint8Array {
