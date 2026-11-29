@@ -50,7 +50,7 @@ import { setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
 type ExpoAudio = typeof import('expo-audio');
 
 let audioModule: ExpoAudio | null | undefined;
-function loadAudio(): ExpoAudio | null {
+export function loadAudio(): ExpoAudio | null {
   if (audioModule !== undefined) return audioModule;
   // Ask the native side first (null, not a throw, on a build without it):
   // Metro's dev runtime redboxes a failed module eval even inside try/catch.
@@ -65,7 +65,7 @@ function loadAudio(): ExpoAudio | null {
 
 /** Back to playback, and hand the session back so music the recording
  *  paused (Spotify, Apple Music) picks up again. */
-function releaseSession(audio: ExpoAudio) {
+export function releaseSession(audio: ExpoAudio) {
   void audio
     .setAudioModeAsync({ allowsRecording: false })
     .then(() => audio.setIsAudioActiveAsync(false))

@@ -78,3 +78,8 @@ verify_jwt = false
 # Clerk JWT, verified in the handler; the gateway would reject it.
 [functions.transcribe]
 verify_jwt = false
+
+# speak: talk mode's voice for Drona's spoken replies. The app sends a Clerk
+# JWT, verified in the handler; the gateway would reject it.
+[functions.speak]
+verify_jwt = false

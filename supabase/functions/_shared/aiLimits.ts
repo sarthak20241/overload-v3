@@ -44,6 +44,18 @@ export const VOICE_LIMITS = {
   paidDay: 200,
 } as const;
 
+/** Talk mode's spoken replies (the speak function): one slot per sentence.
+ *  A spoken reply is 2 or 3 sentences of about 4 seconds each, at about
+ *  $0.0135 a minute on gemini-3.8-flash-tts (doubles on 2027-01-01). A full
+ *  paid day is about 150 replies, about $0.40. A failed voice falls back to
+ *  the phone's own, so a cap never stops a talk. */
+export const SPEAK_LIMITS = {
+  burst: 60,
+  burstWindowSeconds: 300,
+  freeDay: 90,
+  paidDay: 450,
+} as const;
+
 export interface CooldownRule {
   /** At most this many requests in any `burstWindowSeconds`. */
   burst: number;

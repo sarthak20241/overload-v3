@@ -32,7 +32,7 @@ import { invalidateUserProgram } from '@/lib/screenCache';
 import { newClientId } from '@/lib/syncQueue';
 import { activityText } from '@/lib/activityGoals';
 import { metricsText } from '@/lib/phaseMetrics';
-import { track } from '@/lib/analytics';
+import { getFlagVariant, track } from '@/lib/analytics';
 import { Colors, Spacing, Radius, FontSize, FontWeight, mixHex } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser, hasClerkKey } from '@/hooks/useClerkUser';
@@ -91,7 +91,9 @@ import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
-import { MicButton } from '@/components/voice/MicButton';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { TalkMode } from '@/components/voice/TalkMode';
+import { TALK_COPY, TALK_MODE_FLAG, talkButtonShows } from '@/lib/talkMode';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
 import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
@@ -506,6 +508,9 @@ interface StreamingOptions {
   // A token straight from Clerk with the cache skipped. Called once, when the
   // server rejects `token` as expired (lib/authRetry.ts).
   freshToken?: () => Promise<string | null>;
+  // Talk mode: this turn was spoken and its reply is read aloud. The server
+  // answers it on Haiku in 2 or 3 sentences (ai-coach/voiceTurn.ts).
+  voice?: boolean;
 }
 
 // The stream's `freshToken`: a token straight from Clerk with the cache
@@ -620,6 +625,7 @@ function callAICoachStreaming(
           ...(options.clientMsgId ? { client_msg_id: options.clientMsgId } : {}),
           ...(options.openedByApp ? { opened_by_app: true } : {}),
           ...(options.phaseId ? { phase_id: options.phaseId } : {}),
+          ...(options.voice ? { voice: true } : {}),
         }),
         signal: controller.signal,
       });
@@ -1325,7 +1331,7 @@ function ChatScreen({
   // context starts the chat over as its first turn. The workout review adds
   // no turn: its recap already rides in the workout opener, so Drona's reply
   // just follows the review greeting.
-  const handleSend = useCallback(async (override?: string, opening?: ChatOpening) => {
+  const handleSend = useCallback(async (override?: string, opening?: ChatOpening, talk?: { voice: true }) => {
     const opens = !!opening;
     const topicMsg = opening?.kind === 'topic' ? opening.message : null;
     const text = topicMsg ? topicMsg.content : opens ? '' : (override ?? input).trim();
@@ -1617,9 +1623,35 @@ function ChatScreen({
       conversationId: workoutContext ? undefined : ensureActiveConversationId(userId),
       clientMsgId: workoutContext ? undefined : userMsg?.id,
       ...(opens ? { openedByApp: true } : {}),
+      ...(talk?.voice ? { voice: true } : {}),
       freshToken: freshTokenFrom(getToken),
     });
   }, [input, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId]);
+
+  // Talk mode (components/voice/TalkMode.tsx): hands-free turns. Each spoken
+  // turn lands in this chat as text; the talk screen is handed only the reply
+  // that started after it spoke, never the one before it.
+  const micAvailable = useMicAvailable();
+  // Shipped dark behind a PostHog flag (lib/talkMode TALK_MODE_FLAG).
+  const [talkFlag, setTalkFlag] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void getFlagVariant(TALK_MODE_FLAG, 'off').then((r) => { if (alive) setTalkFlag(r.variant); });
+    return () => { alive = false; };
+  }, []);
+  const talkShows = talkButtonShows({ flag: talkFlag, micAvailable, inWorkout: !!workoutContext });
+  const [talkOpen, setTalkOpen] = useState(false);
+  const [talkSent, setTalkSent] = useState(false);
+  const talkBeforeRef = useRef<string | null>(null);
+  const lastChatMsg = messages[messages.length - 1];
+  const talkReplyMsg =
+    talkOpen && talkSent && lastChatMsg?.role === 'assistant' && lastChatMsg.id !== talkBeforeRef.current ? lastChatMsg : null;
+  const onTalkUtterance = useCallback((text: string) => {
+    const before = [...messages].reverse().find((m) => m.role === 'assistant');
+    talkBeforeRef.current = before?.id ?? null;
+    setTalkSent(true);
+    void handleSend(text, undefined, { voice: true });
+  }, [messages, handleSend]);
 
   // Stop generating. Aborts the request (no more tokens billed), keeps whatever
   // the coach had already said, and drops the bubble if he had not started.
@@ -2337,6 +2369,22 @@ function ChatScreen({
             blurOnSubmit
           />
           <MicButton purpose="chat" size={36} disabled={loading} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
+          {talkShows && !input.trim() ? (
+            <TouchableOpacity
+              onPress={() => {
+                setTalkSent(false);
+                setTalkOpen(true);
+              }}
+              disabled={loading}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={TALK_COPY.buttonLabel}
+              style={[s.talkBtn, { borderColor: C.border, opacity: loading ? 0.4 : 1 }]}
+            >
+              <Feather name="headphones" size={13} color={C.foreground} />
+              <Text style={[s.talkBtnText, { color: C.foreground }]}>{TALK_COPY.button}</Text>
+            </TouchableOpacity>
+          ) : null}
           {loading ? (
             // Send becomes Stop while the coach is working, the way every chat
             // app does it: one control, one place.
@@ -2387,6 +2435,20 @@ function ChatScreen({
           />
         </Animated.View>
       </View>
+
+      {talkOpen ? (
+        <TalkMode
+          onClose={() => {
+            setTalkOpen(false);
+            setTalkSent(false);
+          }}
+          onUtterance={onTalkUtterance}
+          reply={talkReplyMsg?.content ?? ''}
+          replyDone={!!talkReplyMsg && !loading}
+          replyFailed={!!talkReplyMsg && !loading && turnFailed}
+          onCutIn={handleStop}
+        />
+      ) : null}
 
       {/* Past chats: an overlay over the whole chat, header included, so the
           thread underneath stays mounted and nothing is re-seeded. */}
@@ -6068,6 +6130,9 @@ const s = StyleSheet.create({
     maxHeight: 100,
     paddingVertical: 6,
   },
+  // Talk mode's door, next to the mic. Shown only while the box is empty.
+  talkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, marginRight: 6 },
+  talkBtnText: { fontSize: 13, fontWeight: '600' },
   sendBtn: {
     width: 36, height: 36, borderRadius: 18,
     alignItems: 'center', justifyContent: 'center',
