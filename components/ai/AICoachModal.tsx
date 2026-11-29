@@ -82,7 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
-import { claimPhaseSave, clearLeftoversFirst, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
+import { claimPhaseSave, clearLeftoversFirst, dropUnfinished, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -5241,8 +5241,13 @@ export function CoachSheet({
     const rows = workouts.map((w) => ({ id: newClientId(), user_id: clerkId, name: w.name, program_phase_id: phaseId ?? null }));
     const insertQ = withChangeSource(supabase, 'chat').from('routines').insert(rows);
     const { error } = await (claim?.signal ? insertQ.abortSignal(claim.signal) : insertQ);
-    // Aborted (or failed) after a newer save took the phase: that save reports.
-    if (error && claim && !claim.isLatest()) throw new SupersededSave();
+    // Aborted (or failed) after a newer save took the phase: that save
+    // reports. The abort may have come after the server took the insert, so
+    // take these rows back out in case they landed.
+    if (error && claim && !claim.isLatest()) {
+      await dropRoutines(rows.map((r) => r.id));
+      throw new SupersededSave();
+    }
     // Nothing saved: every routine is still to do.
     if (error) throw new RoutineBatchError(workouts.map((_, i) => i), false, error);
     // A newer save of this phase started while this insert was on its way: it
@@ -5274,18 +5279,17 @@ export function CoachSheet({
   // from the phase so they never count as its split. If both fail, they are
   // kept in leftoverRoutinesRef, and the next try clears them before writing
   // (clearLeftoversFirst). Never throws: the caller is already failing.
-  const dropRoutines = async (ids: string[]): Promise<boolean> => {
-    if (!supabase || ids.length === 0) return true;
-    const { error: delErr } = await withChangeSource(supabase, 'chat').from('routines').delete().in('id', ids);
-    if (!delErr) return true;
-    console.warn('[routine-save] could not remove unfinished routines:', delErr.message, delErr.code ?? '');
-    const { error: unlinkErr } = await supabase.from('routines').update({ program_phase_id: null }).in('id', ids);
-    if (!unlinkErr) return true;
-    console.warn('[routine-save] could not unlink unfinished routines either:', unlinkErr.message);
-    for (const id of ids) leftoverRoutinesRef.current.add(id);
-    track('coach_routines_cleanup_failed', { count: ids.length, error: scrubErrorMessage(unlinkErr.message ?? ''), error_code: unlinkErr.code ?? null });
-    return false;
-  };
+  const dropRoutines = (ids: string[]): Promise<boolean> => (supabase
+    ? dropUnfinished(ids, {
+      remove: async (x) => (await withChangeSource(supabase, 'chat').from('routines').delete().in('id', x)).error,
+      unlink: async (x) => (await supabase.from('routines').update({ program_phase_id: null }).in('id', x)).error,
+      leftovers: leftoverRoutinesRef.current,
+      onBothFailed: (count, err) => {
+        console.warn('[routine-save] could not remove or unlink unfinished routines:', err.message);
+        track('coach_routines_cleanup_failed', { count, error: scrubErrorMessage(err.message ?? ''), error_code: err.code ?? null });
+      },
+    })
+    : Promise.resolve(true));
 
   const handleSaveRoutine = (workout: GeneratedWorkout) => {
     if (inFlightRef.current) return;
@@ -5440,7 +5444,9 @@ export function CoachSheet({
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(
           `Couldn't save “${workouts[first]?.name}” (${first + 1}/${workouts.length})${err?.message ? ` — ${String(err.message).slice(0, 60)}` : ''}`,
-          { action: { label: 'Retry', onPress: () => handleSaveRoutines(remaining, unlinkDone, planKey) } },
+          // A newer save of the phase since this one failed: it owns the split
+          // now, and this Retry would add old routines to it.
+          { action: { label: 'Retry', onPress: () => { if (claim.isLatest()) handleSaveRoutines(remaining, unlinkDone, planKey); } } },
         );
       },
       track,

@@ -70,9 +70,9 @@ const defaultTimer = {
  */
 export function scrubErrorMessage(message: string): string {
   return message
-    .replace(/Failing row contains \(.*\)/g, 'Failing row contains (…)')
+    .replace(/Failing row contains \([\s\S]*\)/g, 'Failing row contains (…)')
     // Everything after `)=`: a value can hold brackets of its own, or none.
-    .replace(/\)=.*$/, ')=(…)')
+    .replace(/\)=[\s\S]*$/, ')=(…)')
     .replace(/value "[^"]*"/g, 'value "…"')
     // A quoted value opens after a space, bracket, = or colon; an
     // apostrophe inside a word (can't) is not one.
@@ -269,4 +269,30 @@ export async function clearLeftoversFirst(
   const ids = [...leftovers];
   if (!(await drop(ids))) throw new CleanupPendingError(ids.length);
   for (const id of ids) leftovers.delete(id);
+}
+
+/**
+ * Take back routines a failed save wrote: delete them (their exercise links
+ * cascade), else unlink them from the phase so they never count as its split.
+ * If both fail, the ids go to `leftovers` and `onBothFailed` reports it; the
+ * next try clears them first (clearLeftoversFirst). True when they are gone
+ * or unlinked. Never throws: the caller is already failing.
+ */
+export async function dropUnfinished(
+  ids: string[],
+  io: {
+    remove: (ids: string[]) => Promise<{ message?: string; code?: string } | null>;
+    unlink: (ids: string[]) => Promise<{ message?: string; code?: string } | null>;
+    leftovers: Set<string>;
+    onBothFailed: (count: number, err: { message?: string; code?: string }) => void;
+  },
+): Promise<boolean> {
+  if (ids.length === 0) return true;
+  const delErr = await io.remove(ids).catch((e) => e ?? { message: 'delete threw' });
+  if (!delErr) return true;
+  const unlinkErr = await io.unlink(ids).catch((e) => e ?? { message: 'unlink threw' });
+  if (!unlinkErr) return true;
+  for (const id of ids) io.leftovers.add(id);
+  io.onBothFailed(ids.length, unlinkErr);
+  return false;
 }

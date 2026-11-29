@@ -5,7 +5,7 @@
 // fails or never ends is reported to PostHog, never only shown in a toast.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { claimPhaseSave, CleanupPendingError, clearLeftoversFirst, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type RoutineSaveRun } from "./routineSave.ts";
+import { claimPhaseSave, CleanupPendingError, clearLeftoversFirst, dropUnfinished, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type RoutineSaveRun } from "./routineSave.ts";
 
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
@@ -188,6 +188,8 @@ Deno.test("the error sent to PostHog keeps the words and drops any row value", (
   );
   assertEquals(scrubErrorMessage("Key (name)=Push day already exists"), "Key (name)=(…)");
   assertEquals(scrubErrorMessage('value "Push day heavy" too long for type character varying(20)'), 'value "…" too long for type character varying(20)');
+  assertEquals(scrubErrorMessage("Key (name)=(Push\nday heavy) exists"), "Key (name)=(…)");
+  assertEquals(scrubErrorMessage("violates check Failing row contains (r1,\nPush day)."), "violates check Failing row contains (…).");
   assertEquals(scrubErrorMessage("No auth token available (offline?)"), "No auth token available (offline?)");
   assertEquals(scrubErrorMessage("can't reach the server, it doesn't answer"), "can't reach the server, it doesn't answer");
   assertEquals(scrubErrorMessage("x".repeat(200)).length, 120);
@@ -297,4 +299,58 @@ Deno.test("both cleanups fail, then Retry: no second B is written, and A is left
   assertEquals(await runRoutineSave(second.run), "saved");
   assertEquals(db.routines, ["A-1", "B-2"]);
   assertEquals(db.linked, ["A-1", "B-2"]);
+});
+
+Deno.test("the real cleanup: delete and unlink both fail, the ids are kept and reported, and the next try is blocked until they clear", async () => {
+  const db = { routines: ["A-1", "B-1"], linked: ["A-1", "B-1"] };
+  const leftovers = new Set<string>();
+  const reported: number[] = [];
+  let dbDown = true;
+  const io = {
+    remove: async (ids: string[]) => {
+      if (dbDown) return { message: "delete failed", code: "500" };
+      db.routines = db.routines.filter((r) => !ids.includes(r));
+      db.linked = db.linked.filter((r) => !ids.includes(r));
+      return null;
+    },
+    unlink: async (_ids: string[]) => (dbDown ? { message: "update failed" } : null),
+    leftovers,
+    onBothFailed: (count: number) => { reported.push(count); },
+  };
+  const drop = (ids: string[]) => dropUnfinished(ids, io);
+  // The save's B half-linked: both cleanups fail.
+  assertEquals(await drop(["B-1"]), false);
+  assertEquals([...leftovers], ["B-1"]);
+  assertEquals(reported, [1]);
+  // Retry while the database is still down: stopped before any write.
+  let wrote = 0;
+  const retry = () => setup({ unlink: null, isRetry: true, count: 1, insert: async () => {
+    await clearLeftoversFirst(leftovers, drop);
+    db.routines.push("B-2");
+    db.linked.push("B-2");
+    wrote += 1;
+  } });
+  assertEquals(await runRoutineSave(retry().run), "failed");
+  assertEquals(wrote, 0);
+  assertEquals(db.linked, ["A-1", "B-1"]);
+  // The database is back: the half B goes, one whole B comes, A stays.
+  dbDown = false;
+  assertEquals(await runRoutineSave(retry().run), "saved");
+  assertEquals(wrote, 1);
+  assertEquals(db.linked, ["A-1", "B-2"]);
+  assertEquals(leftovers.size, 0);
+});
+
+Deno.test("the delete fails but the unlink works: cleared, nothing kept, nothing reported", async () => {
+  const leftovers = new Set<string>();
+  let reported = 0;
+  const ok = await dropUnfinished(["B-1"], {
+    remove: async () => ({ message: "x" }),
+    unlink: async () => null,
+    leftovers,
+    onBothFailed: () => { reported += 1; },
+  });
+  assertEquals(ok, true);
+  assertEquals(leftovers.size, 0);
+  assertEquals(reported, 0);
 });
