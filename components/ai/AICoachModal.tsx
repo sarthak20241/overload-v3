@@ -5335,13 +5335,6 @@ export function CoachSheet({
     // A fresh save of a changed plan after a failure: what the failed try
     // saved goes too (cleared before this save writes), not left as copies.
     for (const id of staleSavedIds(failedSaveRef.current, workouts, isRetry)) leftoverRoutinesRef.current.add(id);
-    const runId = ++saveRunRef.current;
-    const release = () => {
-      if (saveRunRef.current !== runId || lockUntilHiddenRef.current) return;
-      inFlightRef.current = false;
-      if (signupSave) setPlanSaving(false);
-    };
-    track('coach_routines_saved', { count: workouts.length, linked_to_phase: !!linkRoutinesToPhaseId, is_retry: isRetry });
     // Capture the phase BEFORE handleClose(): closing tells the Goal & Plan
     // screen to reset its buildPhaseId, and reading the prop after that is a
     // staleness question we should not have to reason about.
@@ -5350,7 +5343,15 @@ export function CoachSheet({
     // on "Saving..." until the routines are on the server (lib/routineSave.ts).
     // Only while the sheet shows: a Retry from the toast after the sheet has
     // closed (a stalled save that failed later) has no sheet to wait in.
-    const signupSave = !!signupBuild && !!phaseId && visibleRef.current;
+    const sheetShown = visibleRef.current;
+    const signupSave = !!signupBuild && !!phaseId && sheetShown;
+    const runId = ++saveRunRef.current;
+    const release = () => {
+      if (saveRunRef.current !== runId || lockUntilHiddenRef.current) return;
+      inFlightRef.current = false;
+      if (signupSave) setPlanSaving(false);
+    };
+    track('coach_routines_saved', { count: workouts.length, linked_to_phase: !!linkRoutinesToPhaseId, is_retry: isRetry });
     if (signupSave) setPlanSaving(true);
     else toast.info(workouts.length > 1 ? `Saving ${workouts.length} routines…` : `Saving “${workouts[0]?.name}”…`);
     void runRoutineSave({
@@ -5358,7 +5359,9 @@ export function CoachSheet({
       phaseId: phaseId ?? null,
       isRetry,
       signup: signupSave,
-      close: handleClose,
+      // A sheet that is already gone (a Retry from the toast) is not closed
+      // again: its opener's onClose has run once already.
+      close: sheetShown ? handleClose : () => {},
       // "Rebuild split" REPLACES a phase's split, so clear the phase's
       // previous routines first. Without this, the old routines keep their
       // program_phase_id and every rebuild stacks another full set under the
@@ -5416,10 +5419,22 @@ export function CoachSheet({
           failedSaveRef.current = null;
           // Held while the sheet shows; its hide lets go (lockUntilHiddenRef).
           lockUntilHiddenRef.current = holdLockUntilHidden(signupSave, visibleRef.current);
+          // A backstop in case the sheet is ever kept on screen after close():
+          // the save has landed, so Continue must not stay on "Saving..." for good.
+          if (lockUntilHiddenRef.current) {
+            setTimeout(() => {
+              if (!lockUntilHiddenRef.current || saveRunRef.current !== runId) return;
+              lockUntilHiddenRef.current = false;
+              inFlightRef.current = false;
+              setPlanSaving(false);
+            }, 5000);
+          }
         }
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
-        // The draft has done its job: the phase's workouts are real now.
-        if (phaseId) {
+        // The draft has done its job: the phase's workouts are real now. Not
+        // when a newer save of the phase has started: its draft may be the
+        // only copy left if that save fails.
+        if (phaseId && claim.isLatest()) {
           void clearPhaseDraft(phaseId);
           track('phase_draft_saved', { workouts: workouts.length });
         }
