@@ -5,7 +5,7 @@
 // fails or never ends is reported to PostHog, never only shown in a toast.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { claimPhaseSave, CleanupPendingError, clearLeftoversFirst, dropUnfinished, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type RoutineSaveRun } from "./routineSave.ts";
+import { claimPhaseSave, CleanupPendingError, clearLeftoversFirst, dropUnfinished, staleSavedIds, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type RoutineSaveRun } from "./routineSave.ts";
 
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
@@ -353,4 +353,19 @@ Deno.test("the delete fails but the unlink works: cleared, nothing kept, nothing
   assertEquals(ok, true);
   assertEquals(leftovers.size, 0);
   assertEquals(reported, 0);
+});
+
+Deno.test("a changed plan after a failure takes back what the failed try saved; a resume keeps it", () => {
+  const plan = ["A", "B", "C"];
+  const failed = { workouts: plan, remaining: ["B", "C"], unlinkDone: true, savedIds: ["a-1"] };
+  // The user changed the plan with Drona: a fresh save, and A's old row goes.
+  const changed = ["A", "B", "D"];
+  const fresh = resumeFailedSave(failed, changed, false);
+  assertEquals(staleSavedIds(failed, fresh.workouts, fresh.isRetry), ["a-1"]);
+  // Continue on the same plan resumes: A's row is part of what it finishes.
+  const resumed = resumeFailedSave(failed, plan, false);
+  assertEquals(staleSavedIds(failed, resumed.workouts, resumed.isRetry), []);
+  // The toast's Retry resumes too.
+  assertEquals(staleSavedIds(failed, ["B", "C"], true), []);
+  assertEquals(staleSavedIds(null, changed, false), []);
 });

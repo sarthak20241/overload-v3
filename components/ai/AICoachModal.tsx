@@ -82,7 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
-import { claimPhaseSave, clearLeftoversFirst, dropUnfinished, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
+import { claimPhaseSave, clearLeftoversFirst, dropUnfinished, staleSavedIds, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -4760,7 +4760,7 @@ function RefineChatScreen({
  * saved; if so, every routine exists and the failed ones are missing links.
  */
 class RoutineBatchError extends Error {
-  constructor(readonly failed: number[], readonly someSaved: boolean, readonly cause: unknown) {
+  constructor(readonly failed: number[], readonly someSaved: boolean, readonly cause: unknown, readonly savedIds: string[] = []) {
     super((cause as { message?: string } | null)?.message ?? 'Failed to create routine');
   }
   get code(): string | undefined {
@@ -4928,6 +4928,8 @@ export function CoachSheet({
   visibleRef.current = visible;
   // A sign-up save that landed keeps Continue locked until the sheet has
   // closed: during the close a second tap would start a whole second save.
+  // Only the [visible] effect below lets go of it, so it relies on close()
+  // hiding the sheet: coachSessions.close always does (lib/coachSessions).
   const lockUntilHiddenRef = useRef(false);
   // A closed sheet has no plan on screen to resume, and no Continue to guard.
   useEffect(() => {
@@ -5266,11 +5268,13 @@ export function CoachSheet({
     if (phaseId && clerkId) invalidateUserProgram(clerkId);
     const failedAt = linked.flatMap((r, i) => (r.status === 'rejected' ? [i] : []));
     if (failedAt.length > 0) {
-      // A routine whose exercises did not all link is taken back out, so a
-      // Retry (or Continue) writes it again whole instead of leaving a second,
-      // half-empty copy under the phase.
+      // A routine whose exercises did not all link is deleted, or at worst
+      // unlinked from the phase (then it stays in Routines, half empty), so a
+      // Retry (or Continue) writes it again whole and the phase never holds a
+      // second, half-empty copy.
       await dropRoutines(failedAt.map((i) => rows[i].id));
-      throw new RoutineBatchError(failedAt, failedAt.length < workouts.length, (linked[failedAt[0]] as PromiseRejectedResult).reason);
+      const savedIds = rows.filter((_, i) => !failedAt.includes(i)).map((r) => r.id);
+      throw new RoutineBatchError(failedAt, savedIds.length > 0, (linked[failedAt[0]] as PromiseRejectedResult).reason, savedIds);
     }
   };
 
@@ -5328,6 +5332,9 @@ export function CoachSheet({
     // the save does: skip the unlink, because it already went through. A
     // Continue after a failure on the same plan resumes too (resumeFailedSave).
     const { workouts, isRetry } = resumeFailedSave(failedSaveRef.current, planWorkouts, retry);
+    // A fresh save of a changed plan after a failure: what the failed try
+    // saved goes too (cleared before this save writes), not left as copies.
+    for (const id of staleSavedIds(failedSaveRef.current, workouts, isRetry)) leftoverRoutinesRef.current.add(id);
     const runId = ++saveRunRef.current;
     const release = () => {
       if (saveRunRef.current !== runId || lockUntilHiddenRef.current) return;
@@ -5439,7 +5446,11 @@ export function CoachSheet({
         const planKey = failedPlanKey(planKeyGiven, failedSaveRef.current, workouts, planWorkouts, retry);
         // Only while the plan is on screen: a late failure after a stall closed
         // the sheet has no Continue to resume.
-        if (signupSave && visibleRef.current) failedSaveRef.current = { workouts: planKey, remaining, unlinkDone };
+        const savedIds = [
+          ...(planKey === failedSaveRef.current?.workouts ? failedSaveRef.current.savedIds ?? [] : []),
+          ...(err instanceof RoutineBatchError ? err.savedIds : []),
+        ];
+        if (signupSave && visibleRef.current) failedSaveRef.current = { workouts: planKey, remaining, unlinkDone, savedIds };
         // Refresh to surface whatever did save before the failure.
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(

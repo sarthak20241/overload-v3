@@ -161,7 +161,13 @@ export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'fa
 }
 
 /** A failed save, kept so Continue on the same plan picks up where it stopped. */
-export type FailedSave<W> = { workouts: readonly W[]; remaining: W[]; unlinkDone: boolean };
+export type FailedSave<W> = {
+  workouts: readonly W[];
+  remaining: W[];
+  unlinkDone: boolean;
+  /** Routines this plan's earlier tries did save whole. */
+  savedIds?: string[];
+};
 
 /**
  * What a save tap should write. After a failed sign-up save the sheet stays
@@ -295,4 +301,16 @@ export async function dropUnfinished(
   for (const id of ids) io.leftovers.add(id);
   io.onBothFailed(ids.length, unlinkErr);
   return false;
+}
+
+/**
+ * Routines an earlier, failed try saved whole that a fresh save must take back
+ * out. A fresh save after a failure (the plan changed with Drona or a swap
+ * since) unlinks the phase's routines and writes the new plan whole; the ones
+ * the failed try saved would then sit in Routines as unlinked copies. A
+ * resumed save keeps them: they are part of the plan it finishes.
+ */
+export function staleSavedIds<W>(failed: FailedSave<W> | null, workouts: W[], isRetry: boolean): string[] {
+  if (!failed || isRetry || failed.workouts === workouts) return [];
+  return failed.savedIds ?? [];
 }
