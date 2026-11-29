@@ -64,11 +64,13 @@ const defaultTimer = {
 /**
  * The error's words, short, with any values cut out. They come from
  * supabase-js, PostgREST, Postgres or our fetch wrapper; Postgres can quote a
- * row's value (`Key (name)=(Push day)`, `syntax for type uuid: "x"`), and a
+ * row's value (`Key (name)=(Push day)`, `Failing row contains (…)`,
+ * `syntax for type uuid: "x"`), and a
  * routine name must not reach PostHog.
  */
 export function scrubErrorMessage(message: string): string {
   return message
+    .replace(/Failing row contains \(.*\)/g, 'Failing row contains (…)')
     .replace(/\(([^()]*)\)=\(([^()]*)\)/g, '($1)=(…)')
     .replace(/'[^']*'/g, "'…'")
     .replace(/: "[^"]*"/g, ': "…"')

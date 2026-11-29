@@ -4926,8 +4926,19 @@ export function CoachSheet({
   // closed over: that render may be from before the sheet closed.
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  // A closed sheet has no plan on screen to resume.
-  useEffect(() => { if (!visible) failedSaveRef.current = null; }, [visible]);
+  // A sign-up save that landed keeps Continue locked until the sheet has
+  // closed: during the close a second tap would start a whole second save.
+  const lockUntilHiddenRef = useRef(false);
+  // A closed sheet has no plan on screen to resume, and no Continue to guard.
+  useEffect(() => {
+    if (visible) return;
+    failedSaveRef.current = null;
+    if (lockUntilHiddenRef.current) {
+      lockUntilHiddenRef.current = false;
+      inFlightRef.current = false;
+      setPlanSaving(false);
+    }
+  }, [visible]);
   // Which save owns inFlightRef / planSaving. A stalled save lets go of them;
   // when it settles later, it must not clear them under a newer save.
   const saveRunRef = useRef(0);
@@ -5275,7 +5286,7 @@ export function CoachSheet({
     const { workouts, isRetry } = resumeFailedSave(failedSaveRef.current, planWorkouts, retry);
     const runId = ++saveRunRef.current;
     const release = () => {
-      if (saveRunRef.current !== runId) return;
+      if (saveRunRef.current !== runId || lockUntilHiddenRef.current) return;
       inFlightRef.current = false;
       if (signupSave) setPlanSaving(false);
     };
@@ -5341,7 +5352,11 @@ export function CoachSheet({
       onStalled: release,
       onSaved: () => {
         // A stalled save landing late must not wipe a newer save's failure.
-        if (saveRunRef.current === runId) failedSaveRef.current = null;
+        if (saveRunRef.current === runId) {
+          failedSaveRef.current = null;
+          // Released when the sheet has gone (see lockUntilHiddenRef).
+          if (signupSave) lockUntilHiddenRef.current = true;
+        }
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
         // The draft has done its job: the phase's workouts are real now.
         if (phaseId) {

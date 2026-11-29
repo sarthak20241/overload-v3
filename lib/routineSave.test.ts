@@ -178,6 +178,10 @@ Deno.test("the error sent to PostHog keeps the words and drops any row value", (
   );
   assertEquals(scrubErrorMessage('invalid input syntax for type uuid: "Leg day"'), 'invalid input syntax for type uuid: "…"');
   assertEquals(scrubErrorMessage("value 'Upper A' is not allowed"), "value '…' is not allowed");
+  assertEquals(
+    scrubErrorMessage('new row for relation "routines" violates check constraint "x" Failing row contains (r1, user_1, Push day, null).'),
+    'new row for relation "routines" violates check constraint "x" Failing row contains (…).',
+  );
   assertEquals(scrubErrorMessage("No auth token available (offline?)"), "No auth token available (offline?)");
   assertEquals(scrubErrorMessage("x".repeat(200)).length, 120);
 });
