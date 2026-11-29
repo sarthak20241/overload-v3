@@ -10,7 +10,7 @@
 // - the copy is short and in Drona's voice, with no em dashes
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { nextSentences, playWatchdogMs, TALK_COPY, TALK_MODE_FLAG, talkButtonShows, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep, wavSeconds } from "./talkMode.ts";
+import { MIC_FAILS_BEFORE_CLOSE, nextSentences, playWatchdogMs, REPLY_START_TIMEOUT_MS, TALK_COPY, TALK_MODE_FLAG, talkButtonShows, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep, wavSeconds } from "./talkMode.ts";
 
 Deno.test("sentences: only finished ones are ready while the reply streams; the rest waits", () => {
   const a = nextSentences("Nice work on bench today. You hit 80", false);
@@ -106,4 +106,17 @@ Deno.test("flag: the Talk button shows only when the flag is on and the mic is t
   assertFalse(talkButtonShows({ flag: null, micAvailable: true, inWorkout: false }), "not loaded yet: hidden");
   assertFalse(talkButtonShows({ flag: "on", micAvailable: false, inWorkout: false }));
   assertFalse(talkButtonShows({ flag: "on", micAvailable: true, inWorkout: true }), "not in the live-workout chat");
+});
+
+Deno.test("sentences: an ordinal or etc. at the end still ends the sentence", () => {
+  assertEquals(nextSentences("Rest on the 1st of the month. Then go", false).ready, ["Rest on the 1st of the month."]);
+  assertEquals(nextSentences("Eggs, paneer, dal, etc. Then rest", false).ready, ["Eggs, paneer, dal, etc."]);
+});
+
+Deno.test("never stuck: a reply that never starts, and a mic that keeps failing", () => {
+  // A send the chat refused (a gate, a paywall) or a dead network.
+  assert(REPLY_START_TIMEOUT_MS >= 15_000 && REPLY_START_TIMEOUT_MS <= 30_000);
+  // Two mic failures in a row close talk mode with a message.
+  assertEquals(MIC_FAILS_BEFORE_CLOSE, 2);
+  assert(TALK_COPY.micFailed.length > 0 && !TALK_COPY.micFailed.includes("\u2014"));
 });

@@ -22,7 +22,9 @@ export const TALK_MAX_SENTENCE_CHARS = 380;
  *  voice call per sentence costs a round trip, and a lone word sounds cut. */
 const MIN_PIECE_CHARS = 12;
 
-const ABBREVIATIONS = new Set(['dr', 'mr', 'mrs', 'ms', 'st', 'vs', 'e.g', 'i.e', 'etc', 'approx']);
+// Not st or etc: "the 1st." and "and so on, etc." end sentences far more
+// often in a coach's reply than "St." starts a name.
+const ABBREVIATIONS = new Set(['dr', 'mr', 'mrs', 'ms', 'vs', 'e.g', 'i.e', 'approx']);
 
 /** Raw pieces that end on a sentence end or a line end, and what is left. */
 function cut(raw: string): { pieces: string[]; rest: string } {
@@ -113,6 +115,13 @@ export function playWatchdogMs(p: { audioSeconds?: number; chars: number }): num
   return Math.round((p.chars / 14) * 1000) + 4000;
 }
 
+/** A sent turn whose reply has not started by now (a send the chat refused,
+ *  a dead network) goes back to listening with a message. */
+export const REPLY_START_TIMEOUT_MS = 20_000;
+
+/** The mic failing to start this many times in a row closes talk mode. */
+export const MIC_FAILS_BEFORE_CLOSE = 2;
+
 // ── When the user has finished speaking ────────────────────────────────────
 
 export const VAD = {
@@ -179,6 +188,7 @@ export const TALK_COPY = {
   speaking: 'Tap to cut in',
   noSpeech: "I didn't catch that. Go ahead.",
   failed: "That one didn't go through. Say it again.",
+  micFailed: "The mic didn't start. Try the mic button, or type it.",
   end: 'End',
   privacy: "Google writes out what you say and reads Drona AI's replies aloud.",
 } as const;

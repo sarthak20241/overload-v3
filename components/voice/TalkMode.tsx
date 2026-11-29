@@ -30,7 +30,8 @@ import { haptics } from '@/lib/haptics';
 import { levelFromMetering, MIC_COPY, micStep, VOICE_POLL_MS, VOICE_RECORDING, voicedAfter } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
 import { deleteSpeech, speechFile } from '@/lib/voiceTts';
-import { nextSentences, playWatchdogMs, TALK_COPY, vadStart, vadStep, type VadState } from '@/lib/talkMode';
+import { MIC_FAILS_BEFORE_CLOSE, nextSentences, playWatchdogMs, REPLY_START_TIMEOUT_MS, TALK_COPY, vadStart, vadStep, type VadState } from '@/lib/talkMode';
+import { useToast } from '@/components/ui/Toast';
 import { loadAudio, releaseSession } from '@/components/voice/MicButton';
 import { loadSpeech, setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
 
@@ -63,7 +64,15 @@ interface Queued {
 
 function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onCutIn, audio }: Props & { audio: ExpoAudio }) {
   const { C } = useTheme();
+  const toast = useToast();
   const insets = useSafeAreaInsets();
+  // The latest handlers, so the meter's timer is not rebuilt on every
+  // streamed word (the chat's callbacks change as messages do).
+  const onUtteranceRef = useRef(onUtterance);
+  onUtteranceRef.current = onUtterance;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const micFails = useRef(0);
   const recorder = audio.useAudioRecorder(VOICE_RECORDING as unknown as Parameters<ExpoAudio['useAudioRecorder']>[0]);
   const [phase, setPhase] = useState<Phase>('starting');
   const [hint, setHint] = useState<string | null>(null);
@@ -138,14 +147,24 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
       await recorder.prepareToRecordAsync();
       if (!alive.current || turn !== turnRef.current) return;
       recorder.record();
+      micFails.current = 0;
       haptics.tap();
       setP('listening');
     } catch {
-      if (!alive.current) return;
+      if (!alive.current || turn !== turnRef.current) return;
+      // Never a loop of failures: try once more, then close with a message.
+      micFails.current += 1;
+      if (micFails.current >= MIC_FAILS_BEFORE_CLOSE) {
+        toast.show({ type: 'error', text: TALK_COPY.micFailed, durationMs: 4000 });
+        onCloseRef.current();
+        return;
+      }
       setHint(TALK_COPY.failed);
-      setP('listening');
+      setTimeout(() => {
+        if (alive.current && turn === turnRef.current) void listen();
+      }, 800);
     }
-  }, [audio, recorder, stopVoice]);
+  }, [audio, recorder, stopVoice, toast]);
 
   const finishTurn = useCallback(async (verdict: 'done' | 'no_speech') => {
     const turn = turnRef.current;
@@ -174,8 +193,16 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
     bufferRef.current = '';
     awaitingReply.current = true;
     setP('thinking');
-    onUtterance(out.text.trim());
-  }, [listen, onUtterance, recorder, stopRecorder]);
+    onUtteranceRef.current(out.text.trim());
+    // A send the chat refused, or a reply that never comes: listen again.
+    setTimeout(() => {
+      if (alive.current && turn === turnRef.current && phaseRef.current === 'thinking' && seenRef.current === 0) {
+        awaitingReply.current = false;
+        setHint(TALK_COPY.failed);
+        void listen();
+      }
+    }, REPLY_START_TIMEOUT_MS);
+  }, [listen, recorder, stopRecorder]);
 
   // The meter, while listening: the level ring and the end of the turn.
   useEffect(() => {
