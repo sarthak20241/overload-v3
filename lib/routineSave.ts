@@ -61,12 +61,25 @@ const defaultTimer = {
   clear: (id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>),
 };
 
-/** The error's own words, short. Never user text: these come from supabase-js, Postgres or our fetch wrapper. */
+/**
+ * The error's words, short, with any values cut out. They come from
+ * supabase-js, PostgREST, Postgres or our fetch wrapper; Postgres can quote a
+ * row's value (`Key (name)=(Push day)`, `syntax for type uuid: "x"`), and a
+ * routine name must not reach PostHog.
+ */
+export function scrubErrorMessage(message: string): string {
+  return message
+    .replace(/\(([^()]*)\)=\(([^()]*)\)/g, '($1)=(…)')
+    .replace(/'[^']*'/g, "'…'")
+    .replace(/: "[^"]*"/g, ': "…"')
+    .slice(0, 120);
+}
+
 function errorProps(err: unknown): RoutineSaveProps {
   const e = err as { message?: unknown; code?: unknown; name?: unknown } | null;
   const message = typeof e?.message === 'string' ? e.message : String(err);
   return {
-    error: message.slice(0, 120),
+    error: scrubErrorMessage(message),
     error_code: typeof e?.code === 'string' && e.code ? e.code : null,
     error_name: typeof e?.name === 'string' ? e.name : null,
   };

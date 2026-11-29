@@ -4922,6 +4922,8 @@ export function CoachSheet({
   // The last failed sign-up save, so Continue on the same plan resumes it
   // instead of writing the routines that did save a second time.
   const failedSaveRef = useRef<FailedSave<GeneratedWorkout> | null>(null);
+  // A closed sheet has no plan on screen to resume.
+  useEffect(() => { if (!visible) failedSaveRef.current = null; }, [visible]);
   // Which save owns inFlightRef / planSaving. A stalled save lets go of them;
   // when it settles later, it must not clear them under a newer save.
   const saveRunRef = useRef(0);
@@ -5280,7 +5282,9 @@ export function CoachSheet({
     const phaseId = linkRoutinesToPhaseId;
     // Sign-up: closing the sheet opens the paywall, so the sheet stays open
     // on "Saving..." until the routines are on the server (lib/routineSave.ts).
-    const signupSave = !!signupBuild && !!phaseId;
+    // Only while the sheet shows: a Retry from the toast after the sheet has
+    // closed (a stalled save that failed later) has no sheet to wait in.
+    const signupSave = !!signupBuild && !!phaseId && visible;
     if (signupSave) setPlanSaving(true);
     else toast.info(workouts.length > 1 ? `Saving ${workouts.length} routines…` : `Saving “${workouts[0]?.name}”…`);
     void runRoutineSave({
@@ -5324,7 +5328,12 @@ export function CoachSheet({
         }
         : null,
       insert: () => insertRoutinesToBackend(workouts, phaseId),
-      // The sheet has closed; do not hold its buttons on a save that may never end.
+      // The sheet has closed; do not hold its buttons on a save that may never
+      // end. Accepted trade-off: the stalled request may still land, so a save
+      // started after this one can run beside it. Nothing on screen starts one
+      // (the sheet is closed, and no toast offers Retry until it fails); a new
+      // build's save unlinks the phase's earlier routines first, so the phase
+      // never holds two splits. At worst an unlinked copy stays in Routines.
       onStalled: release,
       onSaved: () => {
         // A stalled save landing late must not wipe a newer save's failure.
@@ -5352,10 +5361,12 @@ export function CoachSheet({
           err?.code ?? '',
         );
         const remaining = failed.map((i) => workouts[i]);
-        // Keyed to the plan on screen: a Retry or resumed save keeps the
-        // plan it came from, so Continue on that plan still resumes.
-        const plan = (retry || workouts !== planWorkouts) && failedSaveRef.current ? failedSaveRef.current.workouts : planWorkouts;
-        if (signupSave) failedSaveRef.current = { workouts: plan, remaining, unlinkDone };
+        // Keyed to the plan on screen. A Retry or a resumed Continue saved a
+        // subset of that plan, so it keeps the key of the failure it resumed;
+        // a fresh save is keyed to the plan it was given.
+        const resumed = retry || workouts !== planWorkouts;
+        const planKey = resumed ? failedSaveRef.current?.workouts ?? planWorkouts : planWorkouts;
+        if (signupSave) failedSaveRef.current = { workouts: planKey, remaining, unlinkDone };
         // Refresh to surface whatever did save before the failure.
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(

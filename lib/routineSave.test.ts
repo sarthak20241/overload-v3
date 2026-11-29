@@ -5,7 +5,7 @@
 // fails or never ends is reported to PostHog, never only shown in a toast.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { resumeFailedSave, runRoutineSave, type RoutineSaveRun } from "./routineSave.ts";
+import { resumeFailedSave, runRoutineSave, scrubErrorMessage, type RoutineSaveRun } from "./routineSave.ts";
 
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
@@ -169,4 +169,15 @@ Deno.test("a failure handler that throws still resolves as failed, after the fai
   });
   assertEquals(await runRoutineSave(run), "failed");
   assertEquals(events.map((e) => e.event), ["coach_routines_save_failed"]);
+});
+
+Deno.test("the error sent to PostHog keeps the words and drops any row value", () => {
+  assertEquals(
+    scrubErrorMessage('duplicate key value violates unique constraint "routines_pkey" Key (name)=(Push day)'),
+    'duplicate key value violates unique constraint "routines_pkey" Key (name)=(…)',
+  );
+  assertEquals(scrubErrorMessage('invalid input syntax for type uuid: "Leg day"'), 'invalid input syntax for type uuid: "…"');
+  assertEquals(scrubErrorMessage("value 'Upper A' is not allowed"), "value '…' is not allowed");
+  assertEquals(scrubErrorMessage("No auth token available (offline?)"), "No auth token available (offline?)");
+  assertEquals(scrubErrorMessage("x".repeat(200)).length, 120);
 });
