@@ -5347,7 +5347,7 @@ export function CoachSheet({
       // Retry passes unlinkDone as isRetry: a failure INSIDE the unlink must
       // retry as a fresh attempt (unlink again), because nothing has saved
       // yet, whereas a failure in the save loop must NOT unlink again.
-      unlink: phaseId && !isRetry && supabase
+      unlink: !!phaseId && !isRetry && supabase
         ? async () => {
           // .select() so we get the affected rows back: supabase-js RESOLVES
           // with { error } instead of throwing, so a bare try/catch here would
