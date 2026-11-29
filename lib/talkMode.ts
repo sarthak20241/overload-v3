@@ -157,6 +157,16 @@ export function vadStep(
   return { state, verdict: 'listening' };
 }
 
+// ── Who sees it ────────────────────────────────────────────────────────────
+
+/** PostHog flag. Talk mode ships dark: "on" for the owner first, then wider.
+ *  Anything else, or a flag that has not loaded, keeps the button hidden. */
+export const TALK_MODE_FLAG = 'talk-mode';
+
+export function talkButtonShows(p: { flag: string | null; micAvailable: boolean; inWorkout: boolean }): boolean {
+  return p.flag === 'on' && p.micAvailable && !p.inWorkout;
+}
+
 // ── Words on screen ────────────────────────────────────────────────────────
 
 export const TALK_COPY = {

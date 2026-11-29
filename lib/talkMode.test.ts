@@ -10,7 +10,7 @@
 // - the copy is short and in Drona's voice, with no em dashes
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { nextSentences, playWatchdogMs, TALK_COPY, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep, wavSeconds } from "./talkMode.ts";
+import { nextSentences, playWatchdogMs, TALK_COPY, TALK_MODE_FLAG, talkButtonShows, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep, wavSeconds } from "./talkMode.ts";
 
 Deno.test("sentences: only finished ones are ready while the reply streams; the rest waits", () => {
   const a = nextSentences("Nice work on bench today. You hit 80", false);
@@ -95,4 +95,15 @@ Deno.test("watchdog: a sentence that never says it finished moves on after its l
   const phone = playWatchdogMs({ chars: 140 });
   assert(phone >= 10_000 && phone <= 14_000, `${phone}`);
   assert(playWatchdogMs({ chars: 0 }) >= 3000);
+});
+
+// Shipped dark: the Talk button shows only where the PostHog flag talk-mode
+// says "on" (the owner first), so the code can ride a normal build or OTA.
+Deno.test("flag: the Talk button shows only when the flag is on and the mic is there", () => {
+  assertEquals(TALK_MODE_FLAG, "talk-mode");
+  assert(talkButtonShows({ flag: "on", micAvailable: true, inWorkout: false }));
+  assertFalse(talkButtonShows({ flag: "off", micAvailable: true, inWorkout: false }));
+  assertFalse(talkButtonShows({ flag: null, micAvailable: true, inWorkout: false }), "not loaded yet: hidden");
+  assertFalse(talkButtonShows({ flag: "on", micAvailable: false, inWorkout: false }));
+  assertFalse(talkButtonShows({ flag: "on", micAvailable: true, inWorkout: true }), "not in the live-workout chat");
 });
