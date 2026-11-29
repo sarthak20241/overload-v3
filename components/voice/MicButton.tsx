@@ -44,6 +44,7 @@ import {
   voiceSupported,
 } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
+import { busyNotice } from '@/lib/foodBoxRow';
 import { setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
 
 type ExpoAudio = typeof import('expo-audio');
@@ -138,11 +139,12 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   const onBusyRef = useRef(onBusyChange);
   onBusyRef.current = onBusyChange;
   const setP = (p: Phase) => {
-    const was = phaseRef.current !== 'idle';
+    const notice = busyNotice(phaseRef.current, p, mounted.current);
     phaseRef.current = p;
     if (mounted.current) setPhase(p);
-    // Told on unmount too (below), so the screen never keeps a stale "busy".
-    if (was !== (p !== 'idle')) onBusyRef.current?.(p !== 'idle');
+    // Only while on screen (busyNotice); the unmount cleanup below clears a
+    // clip in progress, so the screen never keeps a stale "busy".
+    if (notice !== null) onBusyRef.current?.(notice);
   };
 
   // The unmount cleanup reads these through refs, so it acts on the

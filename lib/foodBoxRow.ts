@@ -23,3 +23,17 @@ export function roundSlot(s: {
   if (s.micBusy) return 'mic';
   return s.hasText ? 'send' : 'mic';
 }
+
+/**
+ * What the mic tells the screen when its phase changes: true or false when
+ * "busy" flips, null when there is nothing to tell. A mic that is no longer
+ * on screen tells nothing: its late 'starting' (the permission check came
+ * back after the user typed and the mic was swapped for send) would leave the
+ * box holding a mic with no send. Its unmount cleanup clears a real clip.
+ */
+export function busyNotice(from: string, to: string, mounted: boolean): boolean | null {
+  if (!mounted) return null;
+  const was = from !== 'idle';
+  const now = to !== 'idle';
+  return was === now ? null : now;
+}

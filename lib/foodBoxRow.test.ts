@@ -5,7 +5,7 @@
 // mic while the box is empty and the send arrow once there is text.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { roundSlot } from "./foodBoxRow.ts";
+import { busyNotice, roundSlot } from "./foodBoxRow.ts";
 
 const base = { hasText: false, micAvailable: true, micBusy: false };
 
@@ -30,4 +30,21 @@ Deno.test("a clip in progress keeps the mic, so typing never cuts a recording", 
 
 Deno.test("a busy flag with no mic is ignored", () => {
   assertEquals(roundSlot({ hasText: true, micAvailable: false, micBusy: true }), "send");
+});
+
+// ── what the mic tells the screen ───────────────────────────────────────────
+
+Deno.test("mic busy notice: told only when busy flips", () => {
+  assertEquals(busyNotice("idle", "starting", true), true);
+  assertEquals(busyNotice("starting", "recording", true), null);
+  assertEquals(busyNotice("recording", "sending", true), null);
+  assertEquals(busyNotice("sending", "idle", true), false);
+  assertEquals(busyNotice("idle", "idle", true), null);
+});
+
+Deno.test("mic busy notice: a mic that is gone from the screen tells nothing", () => {
+  // Typed while the permission check ran: the mic was swapped for send, and
+  // its late 'starting' must not leave the box stuck on a mic with no send.
+  assertEquals(busyNotice("idle", "starting", false), null);
+  assertEquals(busyNotice("starting", "idle", false), null);
 });
