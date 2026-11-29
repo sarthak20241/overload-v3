@@ -171,8 +171,10 @@ export function vadStep(
 
 // ── Who sees it ────────────────────────────────────────────────────────────
 
-/** PostHog flag, "on" for everyone since 2026-11-29. "off" is the kill
- *  switch. */
+/** PostHog flag (multivariate, id 1143684), "on" for everyone since
+ *  2026-11-29. The kill switch is its "off" variant at 100%, which reads as
+ *  "off". Do not switch the flag itself off: PostHog then sends no variant,
+ *  which reads as TALK_MODE_FLAG_FALLBACK, and the button stays. */
 export const TALK_MODE_FLAG = 'talk-mode';
 
 /** What the button reads when PostHog has not sent the flag: on. The app

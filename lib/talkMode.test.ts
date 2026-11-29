@@ -138,4 +138,8 @@ Deno.test("never stuck: a reply that never starts, and a mic that keeps failing"
 // button; only an explicit "off" hides it: the kill switch.
 Deno.test("flag: not loaded means on; only an explicit off hides it", () => {
   assertEquals(TALK_MODE_FLAG_FALLBACK, "on");
+  // The kill switch is the "off" variant at 100%: it reads as "off" and hides.
+  assertFalse(talkButtonShows({ flag: "off", micAvailable: true, inWorkout: false }));
+  // A flag PostHog has not sent reads as the fallback and shows.
+  assert(talkButtonShows({ flag: TALK_MODE_FLAG_FALLBACK, micAvailable: true, inWorkout: false }));
 });

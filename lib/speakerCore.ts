@@ -78,6 +78,8 @@ export function createSentenceSpeaker(deps: {
   let player: ReturnType<SpeakerAudio['createAudioPlayer']> | null = null;
   let watchdog: ReturnType<typeof setTimeout> | null = null;
   let finishedSent = false;
+  // The phone's voice was used for this reply (so a reset stops it).
+  let usedSpeech = false;
 
   const silence = () => {
     if (watchdog) clearTimeout(watchdog);
@@ -94,7 +96,8 @@ export function createSentenceSpeaker(deps: {
         /* already gone */
       }
     }
-    if (deps.speech) void deps.speech.stop().catch(() => {});
+    if (usedSpeech && deps.speech) void deps.speech.stop().catch(() => {});
+    usedSpeech = false;
     for (const q of queue) void q.file.then((f) => deps.deleteFile(f?.uri));
     queue = [];
     playing = false;
@@ -159,11 +162,15 @@ export function createSentenceSpeaker(deps: {
     }
     // The phone's own voice for this sentence.
     if (!deps.speech) return next();
+    usedSpeech = true;
     deps.speech.speak(item.text, { onDone: next, onStopped: next, onError: next });
   };
 
   const self = {
     feed(text: string, isDone: boolean) {
+      // Back in the live set if a remount disposed it: the mic's
+      // stopAllSpeakers() must always reach a speaker that talks.
+      live.add(self);
       // The typewriter only grows the text; if it ever shrinks, nothing is
       // said twice.
       if (text.length < seen) seen = text.length;

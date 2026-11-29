@@ -9,7 +9,7 @@
 // a late callback from a reset reply never touches the next one.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { createSentenceSpeaker, type SpeakerAudio, type SpeakerSpeech } from "./speakerCore.ts";
+import { createSentenceSpeaker, stopAllSpeakers, type SpeakerAudio, type SpeakerSpeech } from "./speakerCore.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 async function settle() {
@@ -113,5 +113,17 @@ Deno.test("speaker: reset silences the player and drops what was queued", async 
   assert(!s.busy());
   await settle();
   assertEquals(f.players.length, 1, "nothing queued plays after the reset");
+  s.dispose();
+});
+
+Deno.test("speaker: one disposed and used again (a remount) is still stopped by stopAllSpeakers", async () => {
+  const f = fakes();
+  const s = createSentenceSpeaker({ ...f });
+  s.dispose();
+  s.feed("Back after a remount, still talking.", true);
+  await settle();
+  assertEquals(f.players.length, 1);
+  stopAllSpeakers();
+  assert(f.players[0].removed, "the mic's stop reaches it");
   s.dispose();
 });
