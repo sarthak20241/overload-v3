@@ -105,6 +105,8 @@ import {
   type PaywallPeriod,
   type PaywallSide,
 } from '@/lib/paywallPlans';
+import { connectFirstAfterPurchase } from '@/lib/aiConnect';
+import { setConnectNudge } from '@/lib/connectNudge';
 import { ExampleCard, Features, PAYWALL_LIME, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
 import { useToast } from '@/components/ui/Toast';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -114,10 +116,8 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { DronaHeroOrb } from '@/components/coach/DronaHeroOrb';
 import { invalidateCoachAccess, useCoachAccess } from '@/hooks/useCoachAccess';
 import { prefetchDashboard } from '@/lib/dashboardData';
-import {
-  requestNotificationPermission,
-  scheduleTrialReminder,
-} from '@/lib/notifications';
+import { scheduleTrialReminder } from '@/lib/notifications';
+import { requestPushPermission } from '@/lib/pushRegistration';
 import {
   ensureIdentity,
   getCoachOfferings,
@@ -701,10 +701,12 @@ export default function UpgradeScreen() {
   const advanceFromReminder = useCallback(async () => {
     // The promise needs the permission. Denial is fine: the screen never
     // claimed the OS can't say no, and Apple emails trial reminders anyway.
-    const granted = await requestNotificationPermission();
+    // The yes also saves the push token: this screen sits outside (app), where
+    // the on-open saver (PushSync) lives, so nothing else would save it here.
+    const granted = await requestPushPermission(user?.id);
     track('paywall_step_advanced', { from: 'reminder', to: 'paywall', notifications_granted: granted, context });
     setStep('paywall');
-  }, [context]);
+  }, [context, user?.id]);
 
   const ctaLabel = paywallCta(side, period, selectedTrial);
   const selectedPrice = sidePrices[period] ?? null;
@@ -754,7 +756,7 @@ export default function UpgradeScreen() {
               <DronaHeroOrb style={u.trustOrb} />
               <View style={[u.quoteBubble, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[u.quoteText, { color: C.foreground }]}>
-                  I'm Drona, your coach. I'll make your plan, check on you,
+                  I'm Drona AI, your coach. I'll make your plan, check on you,
                   and change the plan when life gets busy.
                 </Text>
               </View>
@@ -1116,9 +1118,10 @@ export default function UpgradeScreen() {
             </Animated.View>
           </View>
           <Animated.View entering={FadeInDown.delay(440).duration(400)} style={u.footer}>
-            {outcome && isConnectPlan(outcome.plan) ? (
-              // A Connect buyer came for the connector: set it up now, while
-              // they want to. The setup screen closes to the dashboard.
+            {connectFirstAfterPurchase({ boughtConnect: !!outcome && isConnectPlan(outcome.plan), context }) ? (
+              // A Connect buyer, or anyone who came in for the connector (Pro
+              // includes it): set it up now, while they want to. The setup
+              // screen closes to the dashboard.
               <>
                 <PressableScale
                   onPress={() => { track('paywall_success_cta', { destination: 'connect_ai' }); router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any); }}
@@ -1129,7 +1132,14 @@ export default function UpgradeScreen() {
                   <Text style={u.ctaText}>Connect your AI</Text>
                 </PressableScale>
                 <TouchableOpacity
-                  onPress={() => { track('paywall_success_cta', { destination: fromCap ? 'back' : 'dashboard', skipped_connect: true }); (fromCap ? finish : goToDashboard)(); }}
+                  onPress={async () => {
+                    track('paywall_success_cta', { destination: fromCap ? 'back' : 'dashboard', skipped_connect: true });
+                    // The dashboard keeps a small "Connect your AI" card until
+                    // they do it or close it. Saved before leaving, so the
+                    // dashboard's first read already sees it.
+                    if (user?.id) await setConnectNudge(user.id, 'later');
+                    (fromCap ? finish : goToDashboard)();
+                  }}
                   accessibilityRole="button"
                   style={u.successLater}
                 >
@@ -1342,16 +1352,16 @@ const u = StyleSheet.create({
   // Two-sided paywall (2026-11-12).
   pwTitle: {
     fontFamily: FontFamily.onboardingHeading,
-    fontSize: 24,
-    lineHeight: 29,
+    fontSize: 22,
+    lineHeight: 27,
     letterSpacing: -0.5,
     marginTop: 0,
-    marginBottom: 14,
+    marginBottom: 12,
   },
-  pwSub: { fontSize: 13, textAlign: 'center', marginTop: 7, marginBottom: 11, fontFamily: FontFamily.onboardingBody },
-  pwGap: { height: 12 },
-  pwPrices: { marginBottom: 12 },
-  pwPriceLine: { fontSize: 12, textAlign: 'center', marginTop: 8, fontFamily: FontFamily.onboardingBody },
+  pwSub: { fontSize: 12, textAlign: 'center', marginTop: 6, marginBottom: 10, fontFamily: FontFamily.onboardingBody },
+  pwGap: { height: 10 },
+  pwPrices: { marginBottom: 10 },
+  pwPriceLine: { fontSize: 11, textAlign: 'center', marginTop: 6, fontFamily: FontFamily.onboardingBody },
   hero: {
     fontFamily: FontFamily.display,
     fontSize: 28,
@@ -1427,7 +1437,7 @@ const u = StyleSheet.create({
   trayShadow: {
     marginHorizontal: 12,
     marginBottom: 6,
-    borderRadius: 28,
+    borderRadius: 24,
     shadowColor: '#000',
     shadowOpacity: 0.6,
     shadowRadius: 18,
@@ -1436,11 +1446,11 @@ const u = StyleSheet.create({
   },
   trayShadowLight: { shadowOpacity: 0.12 },
   tray: {
-    borderRadius: 28,
+    borderRadius: 24,
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingTop: 14,
-    paddingBottom: 12,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 10,
     overflow: 'hidden',
   },
   successLater: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
@@ -1451,10 +1461,11 @@ const u = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     backgroundColor: Colors.primary,
-    height: 56,
+    minHeight: 48,
+    paddingVertical: 12,
     borderRadius: Radius.full,
   },
-  ctaText: { fontSize: 17, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+  ctaText: { fontSize: 15, fontWeight: FontWeight.bold, color: Colors.primaryFg },
   ctaNote: {
     fontSize: FontSize.sm,
     lineHeight: 18,

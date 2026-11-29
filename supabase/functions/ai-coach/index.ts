@@ -88,6 +88,23 @@ import {
   cardQuestionFellToParse,
 } from "./foodIntent.ts";
 import { parseFoodBuildRecipeMode } from "./recipe.ts";
+import { readJsonLimited } from "./bodyLimit.ts";
+import { dbGeminiGate, geminiLimits } from "./geminiBudget.ts";
+import {
+  type AssumedFat,
+  foodPhotoModel,
+  type HiddenName,
+  markPhotoLines,
+  parseFoodPhotoMode,
+  photoDecline,
+  photoDronaLine,
+  type PhotoRead,
+  photoRefusal,
+  photoToText,
+  photoTraceView,
+  readMealPhoto,
+  readPhotoRequest,
+} from "./foodPhoto.ts";
 import { type CardLine, cardMayBeCut, cardOriginsOf, readFoodContext, readPreviousItems, type FoodConversationContext, type PendingFoodMeal } from "./foodContext.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import { type FoodAgentOutcome, historyMessages, runFoodAgent } from "./foodAgent.ts";
@@ -143,6 +160,7 @@ import type { PreciseCacheRow } from "./preciseCache.ts";
 import { preciseAliasStore } from "./preciseAlias.ts";
 import { voyageRerank } from "./rerank.ts";
 import { runGeneratePlan, type TextCaller } from "./generatePlan.ts";
+import { sessionCap } from "./sessionTime.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
@@ -152,8 +170,10 @@ import type { MatchCandidate, MatchItem } from "./preciseMatch.ts";
 import {
   type AnonIntake,
   ANON_GOAL_LABEL,
+  buildAnonPhaseMessage,
   buildAnonProgramMessage,
   sanitizeAnonIntake,
+  sanitizeAnonPhase,
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
 import {
@@ -347,6 +367,31 @@ function readTimezone(userClient: SupabaseClient): Promise<string | null> {
  *  rides on the later-mode agent (FOOD_AGENT_LATER, FOOD_FIRST_GATE). off
  *  (default): the agent has no build_recipe, exactly as today. */
 const FOOD_BUILD_RECIPE = parseFoodBuildRecipeMode(Deno.env.get("FOOD_BUILD_RECIPE"));
+
+/** Photo food logging (foodPhoto.ts): a parse_meal request may carry one or
+ *  two photos and a note. One vision call reads them into foods and weights,
+ *  and the words it makes go through the normal parse. off (default): a
+ *  request with images gets a plain "type it" reply and costs nothing; a
+ *  request without images is exactly today's either way. */
+const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
+/** The photo read's model, switched by measurement (scripts/food-photo-eval).
+ *  Default Gemini 3.1 Flash-Lite; Haiku reads when Gemini fails, and when
+ *  GEMINI_API_KEY is not set. */
+const FOOD_PHOTO_MODEL = foodPhotoModel(Deno.env.get("FOOD_PHOTO_MODEL"));
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? null;
+/** Gemini's limits we hold ourselves to (geminiBudget.ts): the free tier's
+ *  15 RPM / 250K TPM / 500 RPD at 80% unless GEMINI_RPM, GEMINI_TPM,
+ *  GEMINI_RPD or GEMINI_LIMIT_SHARE say otherwise. Near one, Haiku reads. */
+const GEMINI_LIMITS = geminiLimits({
+  GEMINI_RPM: Deno.env.get("GEMINI_RPM"),
+  GEMINI_TPM: Deno.env.get("GEMINI_TPM"),
+  GEMINI_RPD: Deno.env.get("GEMINI_RPD"),
+  GEMINI_LIMIT_SHARE: Deno.env.get("GEMINI_LIMIT_SHARE"),
+});
+// Per try; a broken read is tried once more, then the normal parse runs.
+// 20 s each keeps the worst case (two tries, then the parse) well inside the
+// edge function's wall clock. A normal read takes 4 to 7 s.
+const FOOD_PHOTO_TIMEOUT_MS = Math.min(Math.max(envInt("FOOD_PHOTO_TIMEOUT_MS", 20_000), 5_000), 30_000);
 
 /** Precise food box, warm memory (foodWarmMemory.ts, plan sections 4 and 6):
  *  the later-mode agent (FOOD_AGENT_LATER, FOOD_FIRST_GATE) gets recall_food
@@ -2037,8 +2082,10 @@ async function handleFanoutPlan(args: {
   system: unknown[];
   userMessage: string;
   stream: boolean;
+  /** sessionTime.ts sessionCap for this build; null = no limit. */
+  sessionMinutes: number | null;
 }): Promise<Response> {
-  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream } = args;
+  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes } = args;
 
   // Split the pre-LLM overhead so we stop inferring it. `catalog_ms` isolates
   // the exercise-catalog fetch (a DB round trip, cold on a fresh isolate);
@@ -2067,6 +2114,7 @@ async function handleFanoutPlan(args: {
       ...(trace.spans ?? {}),
       pipeline_shape: "fanout",
       calls: result.calls,
+      session_minutes: sessionMinutes,
       catalog_ms: catalogMs,
       pre_llm_ms: preLlmMs,
       stages: result.stages,
@@ -2107,6 +2155,7 @@ async function handleFanoutPlan(args: {
           catalog,
           system,
           model: MODEL,
+          sessionMinutes,
           // Progressive reveal: the skeleton already carries every exercise
           // name, so the client can render the full plan structure at ~5s and
           // fill in prescriptions as each day lands, instead of showing
@@ -2154,7 +2203,7 @@ async function handleFanoutPlan(args: {
   // Non-streaming: what PR #66's onboarding build moment uses.
   try {
     const result = await runGeneratePlan(userMessage, {
-      call: makeTextCaller(), catalog, system, model: MODEL,
+      call: makeTextCaller(), catalog, system, model: MODEL, sessionMinutes,
     });
     finish(result);
     if (!result.plan) {
@@ -3164,6 +3213,8 @@ function supabaseAutoLogStore(userClient: SupabaseClient, admin: SupabaseClient,
  *  in handleParseMealRequest (stream asked for, Fast asked for, Fast on). One
  *  place, so a refused row and a served row read `streamed` the same way. */
 function wouldStream(body: Record<string, unknown>): boolean {
+  // A photo is never streamed: its rows are known only after the read.
+  if (Array.isArray(body.images) && body.images.length > 0) return false;
   return body.stream === true && body.speed === "fast" && PARSE_FAST_MODE !== "off";
 }
 
@@ -3277,14 +3328,29 @@ async function handleParseMealRequest(args: {
     return args.respond(b, status);
   };
 
-  const text = typeof body.text === "string" ? body.text.trim() : "";
-  if (!text) {
+  // `let`: a photo request's text becomes the words its photo read makes
+  // (below, after the slot), and everything from there on reads those.
+  let text = typeof body.text === "string" ? body.text.trim() : "";
+  // Photos (FOOD_PHOTO). Checked before any slot is spent: no images is
+  // today's request; a refused photo costs the user nothing.
+  const photoGate = readPhotoRequest(body, { mode: FOOD_PHOTO });
+  const photoStop = photoRefusal(photoGate, {
+    cardLines: Array.isArray(body.previous_items) ? body.previous_items.length : 0,
+  });
+  if (photoStop) {
+    trace.status = photoStop.status >= 400 ? "bad_request" : "success";
+    trace.error_message = photoStop.status >= 400 ? `parse_photo_refused:${String(photoStop.body.error)}` : "parse_photo_unavailable";
+    return respond(photoStop.body, photoStop.status);
+  }
+  const photoReq = photoGate.kind === "photo" ? photoGate : null;
+  if (!text && !photoReq) {
     trace.status = "bad_request";
     trace.error_message = "parse_meal requires non-empty text";
     return respond({ error: trace.error_message }, 400);
   }
   trace.model = PARSE_MEAL_MODEL;
-  trace.last_user_message_preview = preview(text);
+  // A photo's preview says so; the image itself is never on a trace.
+  trace.last_user_message_preview = preview(photoReq ? `[photo x${photoReq.images.length}] ${text}`.trim() : text);
   FULL_USER_TEXT.set(trace, text);
   trace.message_count = 1;
 
@@ -3384,6 +3450,78 @@ async function handleParseMealRequest(args: {
     }
   }
 
+  // The photo read: ONE vision call, after the slot (it is a parse like any
+  // other, under the same caps and cooldown). Its words replace the note as
+  // this message's text; the note went into the read as ground truth.
+  let photoMark: { read: PhotoRead; assumed: AssumedFat[]; ask: HiddenName[]; forParse: { note: string; read: string[] } } | null = null;
+  if (photoReq) {
+    const photoRes = await readMealPhoto(
+      // One 30 s deadline for everything: Gemini's share, then the fallback's
+      // tries (FOOD_PHOTO_TIMEOUT_MS each, capped).
+      {
+        anthropicApiKey: ANTHROPIC_API_KEY!, geminiApiKey: GEMINI_API_KEY,
+        model: FOOD_PHOTO_MODEL, timeoutMs: FOOD_PHOTO_TIMEOUT_MS, budgetMs: 30_000,
+        // One shared count of Gemini's limits: near one, Haiku reads at once.
+        geminiGate: dbGeminiGate((fn, args) => admin.rpc(fn, args), GEMINI_LIMITS),
+      },
+      photoReq.images,
+      photoReq.note,
+    );
+    // A Gemini try that failed before the fallback answered is billed too.
+    // One skipped for its limits was never sent, so there is nothing to bill.
+    if (photoRes.fallback && !photoRes.fallback.skipped) {
+      void logTokenUsage(admin, {
+        pipeline: "parse_meal_photo",
+        provider: photoRes.fallback.from.startsWith("gemini") ? "google" : "anthropic",
+        model: photoRes.fallback.from,
+        input_tokens: photoRes.fallback.usage.input_tokens,
+        output_tokens: photoRes.fallback.usage.output_tokens,
+        status: "error",
+        error_message: photoRes.fallback.error,
+        metadata: { user_id: userId, request_id: requestId, fell_back_to: photoRes.model },
+      });
+    }
+    fbTrace.step({ src: "edge", tool: "food_photo", result: photoTraceView(photoReq.images, photoRes) });
+    void logTokenUsage(admin, {
+      pipeline: "parse_meal_photo",
+      provider: photoRes.model.startsWith("gemini") ? "google" : "anthropic",
+      // The model that answered: the fallback's when Gemini failed.
+      model: photoRes.model,
+      input_tokens: photoRes.usage.input_tokens,
+      output_tokens: photoRes.usage.output_tokens,
+      latency_ms: photoRes.ms,
+      status: photoRes.ok ? "success" : "error",
+      ...(photoRes.ok ? {} : { error_message: photoRes.error }),
+      metadata: {
+        user_id: userId,
+        request_id: requestId,
+        images: photoReq.images.length,
+        image_bytes: photoReq.images.map((i) => i.bytes),
+        has_note: photoReq.note.length > 0,
+        tries: photoRes.tries,
+        ...(photoRes.fallback ? { fallback_from: photoRes.fallback.from } : {}),
+        ...(photoRes.fallback?.skipped ? { gemini_skipped: photoRes.fallback.skipped } : {}),
+        kind: photoRes.ok ? photoRes.read.kind : null,
+        items: photoRes.ok ? photoRes.read.items.length : null,
+      },
+    });
+    if (!photoRes.ok) {
+      trace.status = "anthropic_error";
+      trace.error_message = photoRes.error;
+      return respond({ error: "photo_read_failed", message: "I could not read that photo. Try again, or type what you ate." }, 502);
+    }
+    const said = photoDecline(photoRes.read);
+    const made = said ? null : photoToText(photoRes.read, photoReq.note);
+    if (said || !made?.text) {
+      trace.status = "success";
+      trace.response_preview = preview(said ?? "photo_no_text");
+      return respond({ parsed: null, declined: { message: said ?? photoDecline({ ...photoRes.read, items: [] })! }, proposal: null }, 200);
+    }
+    text = made.text.slice(0, USER_TEXT_MAX_CHARS);
+    FULL_USER_TEXT.set(trace, text);
+    photoMark = { read: photoRes.read, assumed: made.assumed, ask: made.ask, forParse: made.forParse };
+  }
+
   // Context: recents + targets + today's totals, all non-fatal on failure.
   const rawHour = body.local_hour;
   const localHour = typeof rawHour === "number" && Number.isFinite(rawHour) ? rawHour : null;
@@ -3447,7 +3585,8 @@ async function handleParseMealRequest(args: {
   // sticky toggle says, and auto-writing a correction would log lines the
   // review card was still holding back.
   const auto = readAutoLogRequest(body, localDate);
-  const autoLogArmed = auto.autoLog && previousItems.length === 0;
+  // Never for a photo: its portions are a read the user should see first.
+  const autoLogArmed = auto.autoLog && previousItems.length === 0 && !photoMark;
   fbRequest = readRequestView(body, { recentTurns, pendingMeal: baseFoodContext.pendingMeal }, {
     text, mealHint, localDate, localHour, streamed: wouldStream(body),
     autoLog: auto.autoLog, clientId: auto.clientId, canCreate: clientSupportsFoodCreate(body),
@@ -4208,6 +4347,9 @@ async function handleParseMealRequest(args: {
           pendingMeal,
           recentTurns,
           variantChips: clientSupportsVariantSwap(body),
+          // A photo meal: the final call gets the vision read and the user's
+          // note apart, so the note names the foods (PHOTO_EXTRACT_NOTE).
+          ...(photoMark ? { photo: photoMark.forParse } : {}),
         },
       );
     };
@@ -4244,6 +4386,18 @@ async function handleParseMealRequest(args: {
     })();
     if (autoLogArmed) keepAlive(work);
     const { result, autoRes, outcome, firstParse } = await work;
+
+    // A photo meal's lines say what they are (a weight read from the photo,
+    // an assumed fat, a label's numbers) and Drona says the portions are a
+    // read and asks one question. Before the thread write and the response,
+    // so both carry the marked card.
+    if (photoMark && outcome.action === "log" && result.parsed) {
+      result.parsed = {
+        ...result.parsed,
+        items: markPhotoLines(result.parsed.items, photoMark.read, photoMark.assumed),
+        drona_line: photoDronaLine(result.parsed.drona_line, photoMark.read, photoMark.assumed, photoMark.ask),
+      };
+    }
 
     trace.status = "success";
     trace.input_tokens = result.usage.input_tokens || null;
@@ -4325,6 +4479,9 @@ async function handleParseMealRequest(args: {
         saved_suggestions: result.saved_suggestions ?? [],
         // Just log it: `logged` when the diary was written, else why not.
         ...(autoRes?.extra ?? {}),
+        // The words the photo read made, so the app sends them back as this
+        // card's text and "the rice was one cup" corrects it like typed food.
+        ...(photoMark ? { photo_text: text } : {}),
         usage: result.usage,
         tool_calls: result.tool_calls,
       };
@@ -4557,6 +4714,144 @@ async function handleAnonOnboardingProgram(args: {
   return respond({ program: { name: "generate_program", input: toolUse.input } }, 200);
 }
 
+// ── Anonymous phase 1 workouts (flag phase1-build-timing = before_signup) ───
+// The app may ask for phase 1's workouts while the visitor reads their
+// program, before there is an account (lib/phasePrebuild.ts), so the week is
+// ready the moment they sign up. Same guards as the program route above:
+// structured input only (the brief is built here), its own rate limit
+// (reserve_anon_phase_slot, 20261128140000), and no writes but the counter.
+// The slot is reserved BEFORE the model runs, so a burst from one device
+// cannot all pass the check; a failed build gives it back. device_id and the
+// IP can be faked, so those caps only stop an honest phone that loops: the
+// global cap (500 a day) and this switch bound the real worst case.
+// ANON_PHASE_BUILD=off turns the route off without a deploy; the app then
+// builds after sign-up as before.
+const ANON_PHASE_BUILD_ENABLED = Deno.env.get("ANON_PHASE_BUILD") !== "off";
+
+async function handleAnonPhaseBuild(args: {
+  admin: any;
+  body: Record<string, unknown>;
+  req: Request;
+  trace: CoachTrace;
+  startedAtMs: number;
+  respond: (body: unknown, status: number) => Promise<Response>;
+}): Promise<Response> {
+  const { admin, body, req, trace, startedAtMs, respond } = args;
+  trace.mode = "onboarding_phase1";
+  if (!ANON_PHASE_BUILD_ENABLED) {
+    trace.status = "unauthorized";
+    trace.error_message = "anon_phase_build_off";
+    return respond({ error: "disabled" }, 403);
+  }
+
+  const deviceId = typeof body.device_id === "string" ? body.device_id.trim().slice(0, 128) : "";
+  if (!deviceId) return respond({ error: "device_id required" }, 400);
+  const intake = body.intake;
+  if (!intake || typeof intake !== "object") return respond({ error: "intake required" }, 400);
+  const phase = sanitizeAnonPhase(body.phase);
+  if (!phase) return respond({ error: "phase required" }, 400);
+
+  // No IP known: null, so the IP caps are skipped rather than every such
+  // request sharing one "unknown" bucket (the device and global caps hold).
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || null;
+  trace.user_id = `anon:${deviceId.slice(0, 12)}`;
+  trace.spans = { anon: true, prebuild: true };
+
+  // The brief is built BEFORE a slot is reserved: nothing that can throw sits
+  // between the reservation and the try below, so no row is left pending.
+  const sane = sanitizeAnonIntake(intake as AnonIntake);
+  // The limit from the session step, else a time written in the preferences
+  // ("Home, 20 minutes"). None known: no limit, like a signed-in account with
+  // none (the brief's 45-60 line is guidance for the model, not a cap).
+  const capMinutes = sessionCap({ profileMinutes: sane.sessionMinutes, preferences: sane.routinePrefs });
+  const message = buildAnonPhaseMessage(sane, phase, capMinutes);
+  const { system } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_plan" });
+
+  // Fail closed, like the program route: the app builds after sign-up instead.
+  const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_phase_slot", {
+    p_device_id: deviceId,
+    p_ip: ip,
+  });
+  if (gateErr) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_phase_quota_err: ${gateErr.message}`.slice(0, 200);
+    return respond({ error: "rate_check_failed" }, 429);
+  }
+  const row = Array.isArray(gate) ? gate[0] : gate;
+  if (!row?.allowed) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_phase_limit: ${row?.reason ?? "unknown"}`;
+    return respond({ error: "rate_limited", reason: row?.reason ?? "unknown" }, 429);
+  }
+  const slotId = row.slot_id as number | null;
+  // A build that never reached the model gives its slot back. Once the model
+  // has run, the row stays (the global cap counts every paid run) and is
+  // marked ok or failed: a failed one no longer counts against the phone.
+  const release = async () => {
+    if (slotId == null) return;
+    const { error } = await admin.rpc("release_anon_phase_slot", { p_slot_id: slotId });
+    if (error) console.log("[ai-coach] anon phase slot release failed:", error.message);
+  };
+  const finish = async (ok: boolean) => {
+    if (slotId == null) return;
+    const { error } = await admin.rpc("finish_anon_phase_slot", { p_slot_id: slotId, p_ok: ok });
+    if (error) console.log("[ai-coach] anon phase slot finish failed:", error.message);
+  };
+
+  let result: Awaited<ReturnType<typeof runGeneratePlan>>;
+  let modelStarted = false;
+  try {
+    const catalog = await loadExerciseCatalog(admin);
+    modelStarted = true;
+    result = await runGeneratePlan(message, {
+      call: makeTextCaller(),
+      catalog,
+      system: system as unknown[],
+      model: MODEL,
+      // Passed straight through: the brief is never re-read for a limit.
+      sessionMinutes: capMinutes,
+    });
+  } catch (e) {
+    if (!modelStarted) await release();
+    else await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = `anon_phase_threw: ${String(e)}`.slice(0, 200);
+    return respond({ error: "no_plan" }, 502);
+  }
+
+  trace.tool_calls.push("generate_plan");
+  trace.input_tokens = result.usage.input_tokens || null;
+  trace.output_tokens = result.usage.output_tokens || null;
+  trace.cache_read_input_tokens = result.usage.cache_read_input_tokens || null;
+  trace.cache_creation_input_tokens = result.usage.cache_creation_input_tokens || null;
+  trace.spans = { ...trace.spans, pipeline_shape: "fanout", calls: result.calls, stages: result.stages };
+  void logTokenUsage(admin, {
+    pipeline: "coach",
+    provider: "anthropic",
+    model: MODEL,
+    input_tokens: result.usage.input_tokens,
+    output_tokens: result.usage.output_tokens,
+    cache_read_tokens: result.usage.cache_read_input_tokens,
+    cache_creation_tokens: result.usage.cache_creation_input_tokens,
+    latency_ms: Date.now() - startedAtMs,
+    status: result.plan ? "success" : "error",
+    error_message: result.error?.slice(0, 200),
+    metadata: { mode: "onboarding_phase1", anon: true, calls: result.calls },
+  });
+
+  if (!result.plan) {
+    await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = (result.error ?? "anon: no plan").slice(0, 200);
+    return respond({ error: "no_plan" }, 502);
+  }
+
+  await finish(true);
+  trace.status = "success";
+  trace.response_preview = preview(result.plan.rationale ?? null);
+  return respond({ plan: { name: "generate_plan", input: result.plan } }, 200);
+}
+
 // The food box module runs on this function's own settings (foodBar.ts). Here,
 // after every constant it reads is set.
 configureFoodBar({
@@ -4615,16 +4910,23 @@ Deno.serve(async (req) => {
     // without a JWT. Peek the body: consuming it here is safe because this
     // branch returns, so the signed-in path's later req.json() is never
     // reached for anonymous requests.
-    let anonBody: Record<string, unknown> = {};
-    try {
-      anonBody = (await req.json()) as Record<string, unknown>;
-    } catch {
-      /* fall through to 401 */
+    // Read through a byte cap (bodyLimit.ts): this runs before sign-in.
+    const anonRead = await readJsonLimited(req);
+    if (!anonRead.ok && anonRead.status === 413) {
+      trace.status = "bad_request";
+      trace.error_message = "body_too_large";
+      return respond({ error: "Request too large" }, 413);
     }
+    const anonBody: Record<string, unknown> =
+      anonRead.ok && anonRead.value && typeof anonRead.value === "object" ? anonRead.value as Record<string, unknown> : {};
     // The wire name stays "onboarding_plan": every installed client sends it,
     // and renaming it would 400 them. What it returns is the program.
     if (anonBody && anonBody.mode === "onboarding_plan") {
       return handleAnonOnboardingProgram({ admin, body: anonBody, req, trace, startedAtMs, respond });
+    }
+    // Phase 1's workouts before sign-up (flag phase1-build-timing).
+    if (anonBody && anonBody.mode === "onboarding_phase1") {
+      return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
     trace.status = "unauthorized";
     trace.error_message = auth.reason;
@@ -4645,14 +4947,20 @@ Deno.serve(async (req) => {
   // FREE_PARSE_LIMIT/day free — the handler does its own tier check). It
   // must therefore branch BEFORE the chat access gate below.
   // Coach chat parses the same body here and reuses it (body.messages).
-  let body: { messages?: { role: string; content: string }[] };
-  try {
-    body = await req.json();
-  } catch {
+  // Read through a byte cap (bodyLimit.ts), so one huge body cannot fill the
+  // worker before any check runs. Two photos fit (about 5.4 MB).
+  const bodyRead = await readJsonLimited(req);
+  if (!bodyRead.ok) {
+    trace.status = "bad_request";
+    trace.error_message = bodyRead.status === 413 ? "body_too_large" : "invalid JSON body";
+    return respond({ error: bodyRead.status === 413 ? "Request too large" : "Invalid JSON body" }, bodyRead.status);
+  }
+  if (!bodyRead.value || typeof bodyRead.value !== "object") {
     trace.status = "bad_request";
     trace.error_message = "invalid JSON body";
     return respond({ error: "Invalid JSON body" }, 400);
   }
+  const body = bodyRead.value as { messages?: { role: string; content: string }[] };
 
   if ((body as Record<string, unknown>).mode === "parse_meal") {
     return await handleParseMealRequest({
@@ -4926,6 +5234,21 @@ Deno.serve(async (req) => {
     console.log("[ai-coach] exercise-notes fetch threw:", String(e));
   }
 
+  // Session length for this turn: user_profiles.session_minutes (onboarding
+  // asks it), else a time written in training_preferences. A plan build holds
+  // every session to it (sessionTime.ts); chat sees it as
+  // user_context.session_minutes. Read on its own so a database without the
+  // column (app before migration) changes nothing else in 4c.
+  // Started here and awaited inside 4c, so it runs beside the notes read and
+  // adds no round trip of its own.
+  let profileSessionMinutes: number | null = null;
+  let profilePreferences: string | null = null;
+  const sessionMinutesRead = Promise.resolve(
+    userClient.from("user_profiles").select("session_minutes").maybeSingle(),
+  ).then(({ data, error }) =>
+    !error && data && typeof data.session_minutes === "number" ? data.session_minutes : null
+  ).catch(() => null); // no column yet: fall back to the free text
+
   // 4c. Standing profile notes set at onboarding: injury_notes = physical /
   // medical things to train around, training_preferences = how they like to
   // train (equipment, favourite/avoided lifts, session length), and goals =
@@ -4966,6 +5289,7 @@ Deno.serve(async (req) => {
         if (goals.length) ctx.goals = goals;
         trace.has_user_context = true;
       }
+      profilePreferences = prefs || null;
       // The user's date, so "yesterday" and "on Monday" mean their days. Date
       // and weekday only: a clock time here would change the cached
       // user_context block every minute. Only set when we KNOW the zone; a
@@ -4979,6 +5303,14 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     console.log("[ai-coach] profile-notes fetch threw:", String(e));
+  }
+  profileSessionMinutes = await sessionMinutesRead;
+  {
+    const minutes = sessionCap({ profileMinutes: profileSessionMinutes, preferences: profilePreferences });
+    if (minutes != null) {
+      if (!userContext || typeof userContext !== "object") userContext = {};
+      (userContext as Record<string, unknown>).session_minutes = minutes;
+    }
   }
 
   // 4d. Fuel days (0139). Two reads, both best effort like 4c: a database
@@ -5430,6 +5762,11 @@ Deno.serve(async (req) => {
       admin, trace, userId, startedAtMs, respond,
       system: system as unknown[],
       userMessage: lastUser?.content ?? "",
+      sessionMinutes: sessionCap({
+        profileMinutes: profileSessionMinutes,
+        preferences: profilePreferences,
+        request: typeof lastUser?.content === "string" ? lastUser.content : null,
+      }),
       stream: (body as { stream?: unknown }).stream === true,
       userClient,
     });

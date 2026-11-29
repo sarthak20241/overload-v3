@@ -27,7 +27,7 @@ Deno.test('Your own AI sells only Connect plans', () => {
 });
 
 Deno.test('a trial is promised only when the store gives one', () => {
-  assertEquals(ctaLabel('drona', 'annual', 7), 'Try Drona free for 7 days');
+  assertEquals(ctaLabel('drona', 'annual', 7), 'Try Drona AI free for 7 days');
   assertEquals(ctaLabel('drona', 'annual', 0), 'Continue');
   assertEquals(ctaLabel('own_ai', 'monthly', 7), 'Try free for 7 days');
   assertEquals(ctaLabel('own_ai', 'lifetime', 7), 'Buy once');

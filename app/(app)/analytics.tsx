@@ -1786,7 +1786,7 @@ export default function AnalyticsScreen() {
                     <Feather name="star" size={15} color={C.accentText} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.aiTitle, { color: C.foreground }]}>Insights from Coach Drona</Text>
+                    <Text style={[styles.aiTitle, { color: C.foreground }]}>Insights from Drona AI</Text>
                   </View>
                   {aiLoading ? (
                     <OrbLoader color={C.accentText} size="small" />

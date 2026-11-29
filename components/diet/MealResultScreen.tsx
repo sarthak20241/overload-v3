@@ -357,7 +357,7 @@ export function MealResultScreen(props: Props) {
           </Pressable>
           <View style={s.headMid}>
             <View style={s.orb}>
-              <OrbLoader size={28} color={C.accentText} state={orbState} accessibilityLabel={updating ?? 'Drona'} />
+              <OrbLoader size={28} color={C.accentText} state={orbState} accessibilityLabel={updating ?? 'Drona AI'} />
             </View>
             <Text style={s.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
           </View>
@@ -545,7 +545,7 @@ export function MealResultScreen(props: Props) {
               style={s.fixInput}
               value={fix}
               onChangeText={setFix}
-              placeholder="Tell Drona what to change"
+              placeholder="Tell Drona AI what to change"
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
               onSubmitEditing={sendFix}
@@ -559,7 +559,7 @@ export function MealResultScreen(props: Props) {
               hitSlop={8}
               style={[s.fixSend, { opacity: !fix.trim() || busy ? 0.35 : 1 }]}
               accessibilityRole="button"
-              accessibilityLabel="Send the change to Drona"
+              accessibilityLabel="Send the change to Drona AI"
             >
               <Feather name="arrow-up" size={14} color={C.background} />
             </Pressable>

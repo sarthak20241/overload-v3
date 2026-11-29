@@ -38,7 +38,7 @@ const WHERE: Record<CoachTopicSource, string> = {
   drona_card: 'a card from you ("Talk it through")',
   readiness: "today's readiness line on the Health screen",
   metric: 'one of their health numbers on the Health screen',
-  routine_preview: 'the Ask Drona button on a session preview',
+  routine_preview: 'the Ask Drona AI button on a session preview',
 };
 
 /** Marks the hidden turn. The chat UI keys off the message flag, not this text. */

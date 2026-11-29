@@ -440,9 +440,9 @@ export function PendingBlock({ what }: { what: keyof typeof PENDING_LABEL }) {
 }
 
 const BROKEN_LABEL = {
-  chart: "Drona's chart didn't come through.",
-  stats: "Drona's numbers didn't come through.",
-  progress: "Drona's progress bars didn't come through.",
+  chart: "Drona AI's chart didn't come through.",
+  stats: "Drona AI's numbers didn't come through.",
+  progress: "Drona AI's progress bars didn't come through.",
 };
 
 function BrokenBlock({ what }: { what: keyof typeof BROKEN_LABEL }) {

@@ -312,7 +312,7 @@ export function CoachTip({ text }: { text: string | null | undefined }) {
   const { C } = useTheme();
   if (!text) return null;
   return (
-    <View style={styles.tip} accessibilityLabel={`Drona: ${text}`}>
+    <View style={styles.tip} accessibilityLabel={`Drona AI: ${text}`}>
       <View style={[styles.tipBar, { backgroundColor: Colors.primary }]} />
       <Text style={[T.body, { color: C.foreground, flex: 1 }]}>{text}</Text>
     </View>

@@ -68,6 +68,7 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { fetchDashboardData } from '@/lib/dashboardData';
 import { consumeCoachOpen } from '@/lib/coachLaunch';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
+import { ConnectNudgeCard } from '@/components/ConnectNudgeCard';
 
 const ROUTINE_COLORS = Colors.routineColors;
 
@@ -1207,6 +1208,16 @@ export default function DashboardScreen() {
           </View>
         </View>
 
+        {/* After "Do it later" on the paywall: the ChatGPT / Claude setup,
+            until they open their AI from it or close the card. */}
+        {!isGuestSession && user?.id ? (
+          <ConnectNudgeCard
+            containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}
+            userId={user.id}
+            hasConnector={coachAccess.state === 'paid' || coachAccess.state === 'trialing' || coachAccess.connect === true}
+          />
+        ) : null}
+
         {/* First-week checklist: where food logging, the AI modes, the phases
             and the weight log live. Gone once done, hidden, or after 3 weeks.
             Switched off for now (START_GUIDE_ENABLED in lib/startGuide). */}
@@ -1258,7 +1269,7 @@ export default function DashboardScreen() {
               {/* Text */}
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.aiCoachTitle, { color: C.foreground }]}>Coach Drona</Text>
+                  <Text style={[styles.aiCoachTitle, { color: C.foreground }]}>Drona AI</Text>
                   <View style={[styles.newBadge, { backgroundColor: C.primaryMuted }]}>
                     <Text style={[styles.newBadgeText, { color: C.accentText }]}>{coachBadge}</Text>
                   </View>

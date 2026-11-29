@@ -29,8 +29,9 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
+        "NSMicrophoneUsageDescription": "Overload listens only while you tap the mic, to write out what you say for your food log or your question to Drona. The recording is sent to our speech service to be turned into text, and a question's words are tidied by our AI. Overload does not keep the recording.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Overload uses your camera to check your lifting form. Everything is analysed on your phone and your video is never uploaded."
+        "NSCameraUsageDescription": "Overload uses your camera to check your lifting form and to photograph meals you log. Form check video is analysed on your phone and never uploaded. Meal photos are sent to Drona to read the food."
       }
     },
     "android": {
@@ -39,6 +40,7 @@
         "backgroundColor": "#0a0a0a"
       },
       "package": "com.overload.tracker",
+      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
@@ -48,14 +50,16 @@
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_DISTANCE",
+        "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA"
       ],
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -102,18 +106,12 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false
+          "microphonePermission": "Overload listens only while you tap the mic, to write out what you say for your food log or your question to Drona. The recording is sent to our speech service to be turned into text, and a question's words are tidied by our AI. Overload does not keep the recording.",
+          "recordAudioAndroid": true
         }
       ],
-      "./plugins/withoutApsEnvironment",
       "./plugins/withMedia3Pin",
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Overload needs your videos so it can check the form on a set you already filmed. The video is analysed on your phone and never uploaded."
-        }
-      ],
+      "./plugins/withOptionalPortrait",
       "react-native-fast-tflite",
       "expo-localization"
     ],

@@ -56,7 +56,7 @@ export function PastChatsList({
             <Feather name="message-circle" size={24} color={C.textMuted} />
             <Text style={[s.emptyTitle, { color: C.foreground }]}>Nothing here yet</Text>
             <Text style={[s.emptySub, { color: C.textSecondary }]}>
-              Every chat with Coach Drona lands here once you send a message.
+              Every chat with Drona AI lands here once you send a message.
             </Text>
           </View>
         }
@@ -100,7 +100,7 @@ export function PastChatsList({
         icon="trash-2"
         iconColor={C.dangerText}
         title="Delete this chat?"
-        message="Coach Drona keeps what he learned about you. Only these messages go."
+        message="Drona AI keeps what it learned about you. Only these messages go."
         buttons={[
           { text: 'Keep it', onPress: () => setPendingDelete(null) },
           {

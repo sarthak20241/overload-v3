@@ -506,9 +506,9 @@ export function NutritionGoalSheet({
                   }}
                   hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel="Change my whole plan with Drona"
+                  accessibilityLabel="Change my whole plan with Drona AI"
                 >
-                  <Text style={[s.dronaLink, { color: C.accentText }]}>Change my whole plan with Drona ›</Text>
+                  <Text style={[s.dronaLink, { color: C.accentText }]}>Change my whole plan with Drona AI ›</Text>
                 </Pressable>
               )}
             </View>

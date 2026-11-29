@@ -1,0 +1,109 @@
+// deno test --allow-all lib/pushAsk.test.ts
+//
+// When the app asks for push permission (not on first open: after a food log
+// on a second day), and where a tapped push lands.
+
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { ASK_COPY, askDecision, askThenSave, noteFoodDay, pushRoute, REASK_AFTER_DAYS } from "./pushAsk.ts";
+
+const NOW = "2026-11-20T10:00:00Z";
+
+Deno.test("food days: distinct, newest kept, at most 14", () => {
+  let d: string[] = [];
+  d = noteFoodDay(d, "2026-11-01");
+  d = noteFoodDay(d, "2026-11-01");
+  assertEquals(d, ["2026-11-01"]);
+  for (let i = 2; i <= 20; i++) d = noteFoodDay(d, `2026-11-${String(i).padStart(2, "0")}`);
+  assertEquals(d.length, 14);
+  assertEquals(d[d.length - 1], "2026-11-20");
+  assert(!d.includes("2026-11-01"));
+});
+
+Deno.test("first day of logging: wait (never on first open, never on day one)", () => {
+  assertEquals(askDecision({ days: ["2026-11-20"], askedAt: null, perm: "undetermined", now: NOW }), "wait");
+  assertEquals(askDecision({ days: [], askedAt: null, perm: "undetermined", now: NOW }), "wait");
+});
+
+Deno.test("a log on a second day: ask", () => {
+  assertEquals(askDecision({ days: ["2026-11-19", "2026-11-20"], askedAt: null, perm: "undetermined", now: NOW }), "ask");
+});
+
+Deno.test("already granted (trial reminder, Drona build): just save the token", () => {
+  assertEquals(askDecision({ days: [], askedAt: null, perm: "granted", now: NOW }), "sync");
+});
+
+Deno.test("denied, blocked, or no native module: never ask", () => {
+  for (const perm of ["denied", "missing"] as const) {
+    assertEquals(askDecision({ days: ["2026-11-19", "2026-11-20"], askedAt: null, perm, now: NOW }), "never");
+  }
+});
+
+Deno.test("said Not now: ask again only after the wait", () => {
+  const days = ["2026-11-19", "2026-11-20"];
+  assertEquals(askDecision({ days, askedAt: "2026-11-10T10:00:00Z", perm: "undetermined", now: NOW }), "wait");
+  const longAgo = new Date(Date.parse(NOW) - (REASK_AFTER_DAYS + 1) * 86_400_000).toISOString();
+  assertEquals(askDecision({ days, askedAt: longAgo, perm: "undetermined", now: NOW }), "ask");
+});
+
+Deno.test("tap: a food lapse push opens Nutrition; anything else is not ours", () => {
+  assertEquals(pushRoute({ type: "food_lapse", screen: "nutrition" }), "/nutrition");
+  assertEquals(pushRoute({ type: "ready", target: "x" }), null);
+  // Our own message (drona-push send): the screen it names, home when unknown.
+  assertEquals(pushRoute({ type: "drona", screen: "nutrition" }), "/nutrition");
+  assertEquals(pushRoute({ type: "drona", screen: "home" }), "/");
+  assertEquals(pushRoute({ type: "drona", screen: "somewhere-else" }), "/");
+  assertEquals(pushRoute({ type: "drona" }), "/");
+  assertEquals(pushRoute({}), null);
+});
+
+Deno.test("ask copy: coach voice, short, no dashes, no numbers", () => {
+  for (const s of [ASK_COPY.title, ASK_COPY.body, ASK_COPY.yes, ASK_COPY.no]) {
+    assert(!s.includes("—") && !s.includes("–"), s);
+    assert(!/\d/.test(s), s);
+  }
+  assert(ASK_COPY.body.length <= 140);
+});
+
+// A yes to the OS prompt saves the token at once, wherever the ask is. The
+// saver that runs on app open (PushSync) lives in app/(app)/_layout.tsx, and
+// sign-up's plan screen and paywall sit outside that group: a yes there was
+// never saved for anyone who left before the dashboard.
+Deno.test("a yes saves the token at once; a no saves nothing", async () => {
+  let saves = 0;
+  assertEquals(await askThenSave(async () => true, async () => { saves++; }), true);
+  assertEquals(saves, 1);
+  assertEquals(await askThenSave(async () => false, async () => { saves++; }), false);
+  assertEquals(saves, 1);
+});
+
+Deno.test("the ask never waits on the save, and a failed save is not an error", async () => {
+  let release = () => {};
+  const slow = new Promise<void>((r) => { release = r; });
+  assertEquals(await askThenSave(async () => true, () => slow), true); // returns before the save ends
+  release();
+  assertEquals(await askThenSave(async () => true, () => Promise.reject(new Error("offline"))), true);
+  // A save that throws before it returns a promise still never fails the ask.
+  assertEquals(await askThenSave(async () => true, () => { throw new Error("no module"); }), true);
+});
+
+Deno.test("no code asks for notification permission without saving the token", async () => {
+  // The wrapper itself, and the one place that uses it.
+  const allowed = new Set(["lib/notifications.ts", "lib/pushRegistration.ts"]);
+  const offenders: string[] = [];
+  const walk = async (dir: string) => {
+    for await (const e of Deno.readDir(dir)) {
+      const path = `${dir}/${e.name}`;
+      if (e.isDirectory) await walk(path);
+      else if (/\.tsx?$/.test(e.name) && !e.name.includes(".test.")) {
+        if (/\brequestNotificationPermission\s*\(/.test(await Deno.readTextFile(path))) offenders.push(path);
+      }
+    }
+  };
+  const root = new URL("..", import.meta.url).pathname;
+  for (const dir of ["app", "components", "hooks", "lib"]) await walk(`${root}${dir}`);
+  assertEquals(
+    offenders.map((p) => p.slice(root.length)).filter((p) => !allowed.has(p)),
+    [],
+    "use requestPushPermission from lib/pushRegistration.ts",
+  );
+});

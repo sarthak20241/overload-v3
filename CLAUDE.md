@@ -88,6 +88,13 @@ deno test --allow-all supabase/functions/session-refresh/   # who may get a sign
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
+deno test --allow-all supabase/functions/drona-push/ # server push run: claim before send, one push per food lapse, dead tokens dropped
+# Our own push to chosen accounts (or "all": true). Secret = private.runtime_config
+# drona_push_cron_secret. One copy per person per campaign; dry_run first.
+# curl -X POST https://<ref>.supabase.co/functions/v1/drona-push -H "x-cron-secret: $SECRET" -H 'Content-Type: application/json' \
+#   -d '{"mode":"send","campaign":"nov-checkin","title":"Drona here","body":"...","user_ids":["user_..."],"screen":"nutrition","dry_run":true}'
+deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
 deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/tiers.test.ts
 deno test --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/readiness.test.ts
@@ -95,6 +102,7 @@ deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
 deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy; a new account counts as signed_up
 deno test --allow-all lib/installReferrer.test.ts # Android install source from Play's referrer (sent once as install_attributed)
 deno test --allow-all lib/authEventOnce.test.ts  # a Google/Apple sign-in is reported once, by sso-callback or runSSO
+deno test --allow-all lib/authResume.test.ts   # email sign-up: the code step comes back after an app restart; auth_failed detail
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/directFetchRetry.test-import-map.json lib/directFetchRetry.test.ts  # Today pick + weekly card retry an expired token once
 deno test --allow-all lib/authRetry.test.ts    # expired Clerk token: one retry with a fresh one
 deno test --allow-all lib/purchaseErrors.test.ts # a pending store payment is not a failure; failures keep the store's reason
@@ -123,6 +131,7 @@ deno test --allow-all --unstable-sloppy-imports lib/planExercise.test.ts # Drona
 deno test --allow-all --unstable-sloppy-imports lib/routineTargets.test.ts # "45s" / "5km" -> routine time + distance targets
 deno test --allow-all --unstable-sloppy-imports lib/exerciseSwaps.test.ts # swap list for one exercise: same exact muscle first, then the group; done-before and well-known lead a tier
 deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: Today preview hand-over, in-workout swap before the first logged set, back to the plan
+deno test --allow-all --unstable-sloppy-imports lib/exerciseOrder.test.ts # live workout pill drag: new order, flags follow, a drop never breaks a superset
 deno test --allow-all lib/maintenance.test.ts   # the Nutrition screen's maintenance row and sheet
 deno test --allow-all lib/foodPatterns.test.ts  # usual foods per meal, and when each meal is offered
 deno test --allow-all --unstable-sloppy-imports lib/yourFoods.test.ts # manual search: foods you logged before come first
@@ -139,9 +148,33 @@ deno test --allow-all lib/foodThread.test.ts    # food box thread ids + card ver
 deno test --allow-all supabase/functions/ai-coach/foodThreads.test.ts # thread store: stable line ids, one conditional write, restore
 deno test --allow-all supabase/functions/ai-coach/foodAgentLater.test.ts # step 2: later messages to the agent, one-line edits in a fixed order, no line lost
 deno test --allow-all supabase/functions/ai-coach/recipe.test.ts # step 5: build_recipe, parts summed in code, an assumed oil asked about once (FOOD_BUILD_RECIPE)
+deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photos (FOOD_PHOTO): size/type caps, flag off = today, label vs plate, the note beats the picture, one assumed fat, never a 0 for an unread label field, the final call gets the note and the read apart, a depth-sensor scale rides with its image, Gemini reads with Haiku as the fallback
+deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
+deno test --allow-all supabase/functions/ai-coach/geminiBudget.test.ts # Gemini's limits (free tier 15 RPM / 250K TPM / 500 RPD, 80% kept; GEMINI_RPM/TPM/RPD/LIMIT_SHARE): near one, Haiku reads; a 429 sets Google's wait
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/gemini_budget.check.ts # the shared Gemini counter on PGlite: counted before the call, day = midnight Pacific, a 429 wait stops all calls (not in CI)
+deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map
+# Photo-read model comparison (FOOD_PHOTO_MODEL), API credit. Smoke cases only in
+# the repo; the weighed set lives outside it: CASES=<path>/cases.json. MODELS=, ONLY=, REPEAT=, EFFORT=, OUT=.
+# SCALE=1 sends each photo's measured scale (as a LiDAR phone would); NOTE=names sends a note
+# naming the foods; E2E=0 skips the Quick end-to-end calories. MODELS=gemini-3.1-flash-lite (the default) runs the
+# server's own read with the Haiku fallback (needs GEMINI_API_KEY); FALLBACK=0 measures Gemini alone.
+deno run -A scripts/food-photo-eval/run.ts
+# The weighed set: 40 Nutrition5k dishes (CC BY 4.0), downloaded outside the repo (N= for more).
+deno run -A scripts/food-photo-eval/nutrition5k.ts
+CASES=~/.config/overload/food-photos/nutrition5k/cases.json deno run -A scripts/food-photo-eval/run.ts
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_threads.check.ts # the food_threads migration on PGlite (real Postgres, downloads it; not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_card_lines_recipe.check.ts # food_card_lines.recipe: a dish keeps its parts in the thread store (PGlite; not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/exercise_swap_tags.check.ts # exercises.target_muscle + swap_pattern: catalog names tagged, muscle_group untouched (PGlite; not in CI)
+deno test --allow-all lib/appPermissions.test.ts # no photo-library prompt or storage permission: no screen picks from the gallery; the mic declared with an honest iOS string
+deno test --allow-all supabase/functions/transcribe/ # voice input: clip length read from the file (longest reading, bytes-per-second ceiling), body read with a byte limit, one engine interface (fake, OpenAI, Gemini), Devanagari written in Latin letters, cleanup never adds words, auth and caps before any paid call, no transcript in logs
+deno test --allow-all lib/voiceInput.test.ts   # voice in the app: text goes after what is typed, mic ask + Settings, mic only on a 1.0.6+ binary, read-aloud text
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/voice_rate_limit.check.ts # voice_rate_limit on PGlite: burst + day cap with a wait, own slots only, slot given back by the service role only, 5 refunds a day, account delete (not in CI)
+deno test --allow-all scripts/voice-eval/score.test.ts # engine comparison scoring: word error, food words spelled right, Latin letters
+# Speech engines on the owner's clips (Hinglish, food names). Dry run unless SPEND=1;
+# bills the engine's own key per audio minute, no Anthropic call. Clips stay in the git-ignored clips/.
+deno run -A scripts/voice-eval/run.ts           # SPEND=1 GEMINI_API_KEY=... OPENAI_API_KEY=...  ENGINES=gemini,openai,fake  ONLY=id  STT_LANGUAGES=en-IN  TRANSLITERATE=1 (Haiku on Devanagari, bills ANTHROPIC_API_KEY)  GAP_MS=9000 (free-tier keys 429)
+# Voice on a simulator with no key and no deploy: the real handler with a fake engine on :8790.
+deno run -A scripts/voice-eval/dev-server.ts    # then Metro with EXPO_PUBLIC_VOICE_DEV=1 EXPO_PUBLIC_VOICE_URL=http://localhost:8790
 deno test --allow-all lib/reviewPrompt.test.ts # store rating ask: a PR kept in the saved workout, 3+ workouts over 3+ days, every 90 days at most
 deno test --no-check --unstable-sloppy-imports lib/loggedEntryEdit.test.ts  # editing a logged food; empty meal cleanup on a move
 deno test --allow-all lib/questionPin.test.ts  # Drona chat: a reply types in under its question at the top
@@ -157,13 +190,20 @@ deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest 
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
 deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only) and what's-new tours per OTA (how to add one: top of lib/spotlight.ts)
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
-deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free
+deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
+deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
+deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
+deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
+deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
 deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one
 deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude connect screen: which step is lit, a failed copy still moves on, card link = copied link
 deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect product is never sold as Pro
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referral_codes.check.ts # referral + campaign codes on PGlite: both get a month, no cap, no own code, old-app rules kept (not in CI)
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs
+deno test --allow-all lib/sessionLength.test.ts   # onboarding session length: saved number survives a coach form build
+deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session time limit: "20 minutes" in free text or profile, every built session trimmed to it
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it
 deno test --allow-all supabase/functions/ai-coach/regionRules.test.ts # FOOD_REGION_RULES: each region gets only its block, no rule lost, off = today
 deno test --allow-all supabase/functions/ai-coach/typedWeight.test.ts # "2 slices (~50 g)": the typed weight sets the line's grams in every tier; no label chain on the user's own data

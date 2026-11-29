@@ -13,6 +13,7 @@
  * offline) with the Supabase `foods` table (the 7.4k USDA catalog), deduped by name.
  */
 import type { FoodThreadSend } from './foodThread';
+import { FOOD_PHOTO_CAPABILITY, type PhotoScale } from './foodPhoto';
 import { persistLoggedEntryEdit } from './loggedEntryEdit';
 import { COPIED_FROM, isFoodOrigin, ORIGIN_COLS, originColumns, parseRecipe, type CopiedFrom, type FoodOrigin, type RecipePart } from './foodOrigin';
 import { missingColumn, withoutColumns } from './missingColumn';
@@ -29,6 +30,7 @@ import { isMeasurementUnit } from '@/lib/units';
 import { fixWeightLabel } from '@/lib/servingSize';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { track } from '@/lib/analytics';
+import { noteFoodLogged } from '@/lib/pushRegistration';
 import { normalizeFuelDays, type FuelDay } from '@/lib/fuelDays';
 import { targetsForDay, type DayTargetRow, type TargetHistoryRow } from '@/lib/targetHistory';
 import { readSwapOptions, type SwapOption } from '@/lib/variantSwap';
@@ -831,7 +833,9 @@ export type AutoLogSkipped = 'declined' | 'implausible' | 'write_error';
 /** What this build's food bar can render, sent with every parse. A list rather
  *  than a boolean so the next capability (improvise, challenge) is one more
  *  string, not a second flag the server has to learn to read. */
-export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap'] as const;
+// 'food_photo' (lib/foodPhoto): this build can send meal photos. The server
+// reads it only on a request that carries `images`.
+export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap', FOOD_PHOTO_CAPABILITY] as const;
 
 /** Turns of a food conversation the app keeps and sends, and characters per
  *  turn. Mirrors FOOD_TURNS_KEPT / FOOD_TURN_CHARS in the ai-coach function's
@@ -865,6 +869,10 @@ export type ParseMealResult =
     autoLogSkipped?: AutoLogSkipped | null;
     /** Saved meals to offer as a one-tap swap. Empty from an older server. */
     savedSuggestions?: SavedSuggestion[];
+    /** A photo meal: the words the photo read made ("grilled chicken (~150 g)").
+     *  The card keeps them as its text, so a follow-up corrects them like
+     *  typed food. */
+    photoText?: string;
   }
   // "Just log it" only: the request left and no answer came back (a dropped
   // stream). The server keeps working without us, so this is NOT retried
@@ -1030,7 +1038,7 @@ function toParseResult(data: any): ParseMealResult {
   }
   const parsed = data?.parsed;
   if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-    return { kind: 'error', message: 'Drona could not read that one. Give it another shot.' };
+    return { kind: 'error', message: 'Drona AI could not read that one. Give it another shot.' };
   }
   const mealType: MealType =
     parsed.meal_type === 'breakfast' || parsed.meal_type === 'lunch' ||
@@ -1072,6 +1080,7 @@ function toParseResult(data: any): ParseMealResult {
           : []
       ))
       : [],
+    ...(typeof data?.photo_text === 'string' && data.photo_text.trim() ? { photoText: data.photo_text.trim().slice(0, 2000) } : {}),
   };
 }
 
@@ -1108,7 +1117,7 @@ function autoLogFields(auto: { clientId: string; logDate: string } | null | unde
  *  pending list settles it on the next look at the diary. */
 const sentResult = (): ParseMealResult => ({
   kind: 'sent',
-  message: 'Sent. Drona is adding it to your diary; give it a moment.',
+  message: 'Sent. Drona AI is adding it to your diary; give it a moment.',
 });
 
 /**
@@ -1337,10 +1346,14 @@ export async function parseMeal(
      *  server keeps a durable copy under it when FOOD_THREADS is on or shadow,
      *  and ignores it otherwise. */
     thread?: FoodThreadSend | null;
+    /** Meal photos (lib/foodPhoto), resized and JPEG encoded. `text` is then
+     *  the user's note and may be empty. Only the food box sends these. */
+    images?: { media_type: 'image/jpeg'; data: string; scale?: PhotoScale }[] | null;
   },
 ): Promise<ParseMealResult> {
   const text = args.text.trim();
-  if (!text) return { kind: 'error', message: 'Type what you ate first.' };
+  const images = args.images && args.images.length > 0 ? args.images : null;
+  if (!text && !images) return { kind: 'error', message: 'Type what you ate first.' };
 
   const now = new Date();
   const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -1356,8 +1369,10 @@ export async function parseMeal(
       region: FunctionRegion.UsEast1,
       body: {
         mode: 'parse_meal',
-        ...(args.canCreate ? { supports: FOOD_BAR_CAPABILITIES } : {}),
+        // A caller that can't draw a save card claims only what it sends.
+        ...(args.canCreate ? { supports: FOOD_BAR_CAPABILITIES } : images ? { supports: [FOOD_PHOTO_CAPABILITY] } : {}),
         text,
+        ...(images ? { images: images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) } : {}),
         local_hour: now.getHours(),
         local_date: localDate,
         // Tier rides its OWN field: `mode` is the dispatch value and reading the
@@ -1499,6 +1514,7 @@ export async function logParsedMeal(
     }
     done.push(r.ref);
   }
+  noteFoodLogged();
   track('meal_logged', {
     method: via,
     item_count: meal.items.length,
@@ -2159,6 +2175,7 @@ export async function logSavedMeal(
     ({ error } = await supabase.from('meal_entries').insert(withoutColumns(rows, ORIGIN_COLS)));
   }
   if (!error) {
+    noteFoodLogged();
     track('meal_logged', {
       method: 'saved',
       item_count: rows.length,
@@ -2331,6 +2348,7 @@ export async function logFood(
     position: count ?? 0,
   });
   if (!error) {
+    noteFoodLogged();
     track('meal_logged', { method: 'search', item_count: 1, kcal: r0(n.kcal), meal_type: mealType });
   }
   return { error: error?.message };
@@ -2459,6 +2477,7 @@ export async function logQuickAdd(
     if (createdMeal) await deleteMealIfEmpty(supabase, mealId);
     return { error: error.message };
   }
+  noteFoodLogged();
   track('meal_logged', {
     method: 'quick_add',
     item_count: 1,

@@ -219,7 +219,7 @@ function GateBody({
         >
           <Feather name="x" size={16} color={C.foreground} />
         </TouchableOpacity>
-        <Text style={[s.title, { color: C.foreground }]}>Coach Drona</Text>
+        <Text style={[s.title, { color: C.foreground }]}>Drona AI</Text>
         <View style={{ width: 32 }} />
       </View>
 
@@ -243,7 +243,7 @@ function GateBody({
               <Feather name="wifi-off" size={28} color={C.foreground} />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Couldn't reach Coach Drona
+              Couldn't reach Drona AI
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
               Coach needs a connection. Check your network and try again.
@@ -276,10 +276,10 @@ function GateBody({
               <Feather name="user" size={28} color={C.foreground} />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Sign in to meet Coach Drona
+              Sign in to meet Drona AI
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
-              Drona learns from your training history. Sign in to start a 7-day free trial.
+              Drona AI learns from your training history. Sign in to start a 7-day free trial.
             </Text>
             {onRequestSignIn ? (
               <>
@@ -312,7 +312,7 @@ function GateBody({
               <DronaMark size={28} color={C.accentText} state="idle" />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Try Coach Drona free for 7 days
+              Try Drona AI free for 7 days
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
               Unlimited plan generation, workout templates, and one-on-one chat with the

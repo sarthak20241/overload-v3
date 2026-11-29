@@ -77,12 +77,15 @@ export type AnalyticsEvent =
   | 'onboarding_back'
   | 'onboarding_skipped'
   | 'onboarding_path_chosen'
+  // The session-length step's Custom card opened its minutes wheel (lib/sessionLength.ts).
+  | 'onboarding_session_custom_opened'
   | 'onboarding_plan_generated'
   | 'onboarding_plan_failed'
   | 'onboarding_completed'
   | 'onboarding_pending_drained'
   // ── Auth ─────────────────────────────────────────────────────────────────
   | 'signup_started'
+  | 'signup_resumed'
   | 'signed_up'
   | 'signed_in'
   // Where the person came from: Play install referrer (Android, once per
@@ -120,6 +123,7 @@ export type AnalyticsEvent =
   | 'custom_exercise_created'
   | 'exercise_note_saved'
   | 'superset_created'
+  | 'exercise_reordered'
   | 'superset_broken'
   | 'workout_paused'
   | 'workout_resumed'
@@ -153,6 +157,10 @@ export type AnalyticsEvent =
   // Swap an exercise in the Today session preview, for this session only.
   | 'today_swap_opened'
   | 'today_exercise_swapped'
+  // A built plan's exercise swapped before it is saved (Phase 1 workouts, lib/planSwap.ts).
+  | 'plan_swap_opened'
+  | 'plan_exercise_swapped'
+  | 'plan_swap_undone'
   | 'today_swap_undone'
   // Swap an exercise in a running workout, before its first logged set.
   | 'workout_exercise_swapped'
@@ -187,6 +195,9 @@ export type AnalyticsEvent =
   | 'meal_undone'
   | 'meal_parse_started'
   | 'meal_parse_failed'
+  // Photo food logging (lib/foodPhoto): the camera opened, and photos sent.
+  | 'meal_photo_opened'
+  | 'meal_photo_sent'
   | 'meal_auto_log_skipped'
   | 'parse_proposal_accepted'
   | 'parse_proposal_edited'
@@ -285,6 +296,16 @@ export type AnalyticsEvent =
   | 'signup_tour_shown'
   | 'signup_tour_scene'
   | 'signup_tour_done'
+  // The paywall after sign-up's phase 1 build (lib/postBuildPaywall.ts).
+  | 'post_build_paywall_armed'
+  | 'post_build_paywall_opened'
+  // Sign-up's built phase 1: Back or the button opened Drona to change it (lib/signupBuild.ts).
+  | 'signup_plan_refine_opened'
+  // Phase 1 built before sign-up (flag phase1-build-timing, lib/phasePrebuild.ts).
+  | 'phase_prebuild_started'
+  | 'phase_prebuild_done'
+  | 'phase_prebuild_used'
+  | 'phase_prebuild_missed'
   // Spotlight intro + first-visit hints (components/spotlight/).
   | 'spotlight_shown'
   | 'spotlight_done'
@@ -307,6 +328,10 @@ export type AnalyticsEvent =
   | 'units_changed'
   | 'profile_field_changed'
   | 'notification_permission_result'
+  // Server push (lib/pushRegistration.ts): Drona's soft ask, its answer, a tapped push.
+  | 'push_ask_shown'
+  | 'push_ask_answered'
+  | 'push_opened'
   | 'offline_banner_shown'
   // ── Money ────────────────────────────────────────────────────────────────
   | 'limit_reached'
@@ -337,6 +362,8 @@ export type AnalyticsEvent =
   | 'paywall_store_down'
   | 'paywall_success_cta'
   | 'paywall_more_opened'
+  | 'connect_nudge_tapped'
+  | 'connect_nudge_dismissed'
   | 'paywall_side_switched'
   | 'paywall_side_unavailable'
   | 'paywall_period_selected'

@@ -48,6 +48,12 @@ verify_jwt = false
 [functions.drona-cards]
 verify_jwt = false
 
+# drona-push: only pg_cron calls it, with x-cron-secret (checked in the
+# handler against the database). Not a Supabase JWT, so the gateway must not
+# check one.
+[functions.drona-push]
+verify_jwt = false
+
 # RevenueCat sends its own shared secret in the Authorization header, NOT a
 # Supabase JWT, and the function checks that secret itself at the top of the
 # handler. With the default verify_jwt = true the gateway rejects every
@@ -66,4 +72,9 @@ verify_jwt = false
 # in the handler (auth.ts). The gateway would reject it, and it must also let
 # the unauthenticated GET of .well-known/oauth-protected-resource through.
 [functions.mcp]
+verify_jwt = false
+
+# transcribe: voice input for the food box and Drona chat. The app sends a
+# Clerk JWT, verified in the handler; the gateway would reject it.
+[functions.transcribe]
 verify_jwt = false
