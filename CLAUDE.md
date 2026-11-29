@@ -198,6 +198,7 @@ deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll 
 deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
+deno test --allow-all lib/routineSave.test.ts    # coach split save: sign-up's Continue closes into the paywall only once saved; failed + stalled saves go to PostHog
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
 deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
