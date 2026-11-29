@@ -152,7 +152,7 @@ deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photo
 deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
 deno test --allow-all supabase/functions/ai-coach/geminiBudget.test.ts # Gemini's limits (free tier 15 RPM / 250K TPM / 500 RPD, 80% kept; GEMINI_RPM/TPM/RPD/LIMIT_SHARE): near one, Haiku reads; a 429 sets Google's wait
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/gemini_budget.check.ts # the shared Gemini counter on PGlite: counted before the call, day = midnight Pacific, a 429 wait stops all calls (not in CI)
-deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map
+deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map; a gallery pick is one image, re-encoded so it arrives upright
 # Photo-read model comparison (FOOD_PHOTO_MODEL), API credit. Smoke cases only in
 # the repo; the weighed set lives outside it: CASES=<path>/cases.json. MODELS=, ONLY=, REPEAT=, EFFORT=, OUT=.
 # SCALE=1 sends each photo's measured scale (as a LiDAR phone would); NOTE=names sends a note
@@ -165,7 +165,7 @@ CASES=~/.config/overload/food-photos/nutrition5k/cases.json deno run -A scripts/
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_threads.check.ts # the food_threads migration on PGlite (real Postgres, downloads it; not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_card_lines_recipe.check.ts # food_card_lines.recipe: a dish keeps its parts in the thread store (PGlite; not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/exercise_swap_tags.check.ts # exercises.target_muscle + swap_pattern: catalog names tagged, muscle_group untouched (PGlite; not in CI)
-deno test --allow-all lib/appPermissions.test.ts # no photo-library prompt or storage permission: no screen picks from the gallery; the mic declared with an honest iOS string
+deno test --allow-all lib/appPermissions.test.ts # no photo-library prompt or storage permission: a gallery photo comes through the phone's own picker (expo-image-picker with NO config plugin, which would block the camera and mic); the mic declared with an honest iOS string
 deno test --allow-all supabase/functions/transcribe/ # voice input: clip length read from the file (longest reading, bytes-per-second ceiling), body read with a byte limit, one engine interface (fake, OpenAI, Gemini), Devanagari written in Latin letters, cleanup never adds words, auth and caps before any paid call, no transcript in logs, Flash-Lite backup when the main engine is busy (only on a clip the app heard a voice in)
 deno test --allow-all lib/voiceInput.test.ts   # voice in the app: text goes after what is typed, mic ask + Settings, mic only on a 1.0.6+ binary, read-aloud text, voiced time sent with the clip
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/voice_rate_limit.check.ts # voice_rate_limit on PGlite: burst + day cap with a wait, own slots only, slot given back by the service role only, 5 refunds a day, account delete (not in CI)
