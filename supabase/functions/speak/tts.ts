@@ -29,8 +29,11 @@ export type TtsResult =
 export const MAX_SPEAK_CHARS = 400;
 
 export const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
-/** A clear, even prebuilt voice. TTS_VOICE picks another. */
-export const GEMINI_TTS_VOICE = "Kore";
+/** Drona's voice: a calm, clear male prebuilt voice, the owner's pick from
+ *  four samples (2026-11-29). TTS_VOICE picks another without a code change.
+ *  Google's 3.8 TTS takes no style hint: it reads one out loud, and refuses
+ *  a system instruction, so the voice name is the only control. */
+export const GEMINI_TTS_VOICE = "Iapetus";
 /** Under the app's 9 s (lib/voiceTts.ts SPEAK_TIMEOUT_MS): the server gives
  *  up on Google first, so a slow sentence is not paid for after the app has
  *  already said it with the phone's voice. A sentence takes about 3 s. */
