@@ -34,6 +34,7 @@ import { useToast } from '@/components/ui/Toast';
 import { haptics } from '@/lib/haptics';
 import {
   levelFromMetering,
+  voicedAfter,
   MAX_CLIP_MS,
   MIC_COPY,
   micStep,
@@ -159,6 +160,8 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   // the poll, so recording does not re-render the button ten times a second.
   const level = useSharedValue(0);
   const heldMsRef = useRef(0);
+  // How long the meter read a voice-loud level (sent with the clip).
+  const voicedMsRef = useRef(0);
   const finishRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     if (phase !== 'recording') {
@@ -169,6 +172,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       try {
         const st = recorder.getStatus();
         level.value = withTiming(levelFromMetering(st.metering), { duration: 120 });
+        voicedMsRef.current = voicedAfter(voicedMsRef.current, st.metering, 100);
         heldMsRef.current = st.durationMillis ?? 0;
       } catch {
         /* a status read that fails leaves the ring still */
@@ -186,6 +190,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   const begin = useCallback(async () => {
     setP('starting');
     heldMsRef.current = 0;
+    voicedMsRef.current = 0;
     // Drona reading a reply aloud would end up in the recording.
     stopSpeaking();
     try {
@@ -244,7 +249,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     }
     const upload = new AbortController();
     uploadRef.current = upload;
-    const out = await transcribeClip(uri, purpose, upload.signal);
+    const out = await transcribeClip(uri, purpose, upload.signal, voicedMsRef.current);
     uploadRef.current = null;
     if (!mounted.current) return;
     setP('idle');

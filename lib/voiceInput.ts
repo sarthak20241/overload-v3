@@ -115,6 +115,17 @@ export function levelFromMetering(db: number | undefined): number {
   return Math.max(0, Math.min(1, (db + 55) / 55));
 }
 
+/** The level a voice reaches at the phone (dBFS). Room noise sits near -55;
+ *  speech is -30 to -10. */
+export const VOICED_DB = -40;
+
+/** Time the mic has heard a voice-loud level, one meter poll at a time. Sent
+ *  with the clip: the server's backup engine (Flash-Lite) makes words up on a
+ *  clip with no voice, so it only hears clips with enough of this. */
+export function voicedAfter(totalMs: number, db: number | undefined, stepMs: number): number {
+  return typeof db === 'number' && Number.isFinite(db) && db >= VOICED_DB ? totalMs + stepMs : totalMs;
+}
+
 export type TranscribeOutcome =
   | { ok: true; text: string }
   | {

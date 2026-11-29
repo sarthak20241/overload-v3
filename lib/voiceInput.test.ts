@@ -17,6 +17,8 @@ import {
   MIC_COPY,
   micStep,
   transcribeOutcome,
+  VOICED_DB,
+  voicedAfter,
   VOICE_FROM_VERSION,
   VOICE_RECORDING,
   voiceSupported,
@@ -169,6 +171,18 @@ Deno.test("meter: quiet is 0, loud is 1, missing is 0", () => {
   assertEquals(levelFromMetering(0), 1);
   const mid = levelFromMetering(-30);
   assert(mid > 0.3 && mid < 0.8, `${mid}`);
+});
+
+// The server's backup engine (Flash-Lite) makes up words on a clip with no
+// voice in it, so the app sends how long the mic heard a voice-loud level,
+// and the backup only hears clips with enough of it.
+Deno.test("voiced time: only polls at a voice-loud level count, room noise and silence do not", () => {
+  assertEquals(VOICED_DB, -40);
+  let ms = 0;
+  for (const db of [-160, -55, -47, undefined, Number.NaN, -41]) ms = voicedAfter(ms, db, 100);
+  assertEquals(ms, 0, "silence, room noise and missing readings add nothing");
+  for (const db of [-40, -30, -12, 0]) ms = voicedAfter(ms, db, 100);
+  assertEquals(ms, 400);
 });
 
 Deno.test("read aloud: markdown and Drona's blocks are not read out", () => {

@@ -150,6 +150,11 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
   }
   const purpose: VoicePurpose = purposeRaw;
   ev.purpose = purpose;
+  // The app's voiced time (ms the meter heard a voice-loud level). Only the
+  // backup engine reads it; anything that is not a number is none.
+  const voicedRaw = Number(form.get("voiced_ms") ?? NaN);
+  const voicedMs = Number.isFinite(voicedRaw) && voicedRaw >= 0 ? Math.min(Math.floor(voicedRaw), 60_000) : undefined;
+  if (voicedMs !== undefined) ev.voiced_ms = voicedMs;
   const file = form.get("audio");
   if (!(file instanceof File)) return done("bad_request", json({ error: "bad_request", detail: "audio file missing" }, 400));
 
@@ -201,7 +206,7 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
   try {
     heard = await provider.transcribe(
       { bytes, format: audio.format, seconds: audio.seconds },
-      { purpose, vocabulary, context: contextFor(purpose) },
+      { purpose, vocabulary, context: contextFor(purpose), voicedMs },
     );
   } catch {
     heard = { ok: false, reason: "vendor_error" };
