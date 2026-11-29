@@ -10,7 +10,7 @@
 // - the copy is short and in Drona's voice, with no em dashes
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { nextSentences, TALK_COPY, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep } from "./talkMode.ts";
+import { nextSentences, playWatchdogMs, TALK_COPY, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep, wavSeconds } from "./talkMode.ts";
 
 Deno.test("sentences: only finished ones are ready while the reply streams; the rest waits", () => {
   const a = nextSentences("Nice work on bench today. You hit 80", false);
@@ -84,4 +84,15 @@ Deno.test("copy: short, Drona's voice, says what the voice is", () => {
     assert(v.length <= 140, v);
   }
   assert(/Google/.test(TALK_COPY.privacy), "the privacy line names who makes the voice");
+});
+
+Deno.test("watchdog: a sentence that never says it finished moves on after its length and a margin", () => {
+  // 24 kHz 16-bit mono: 48,000 bytes a second after the 44-byte header.
+  assertEquals(wavSeconds(44 + 48_000 * 4), 4);
+  assertEquals(wavSeconds(10), 0);
+  assertEquals(playWatchdogMs({ audioSeconds: 4, chars: 60 }), 7000, "the sound's own length + 3 s");
+  // The phone's voice: no file, so from the words (about 14 characters a second).
+  const phone = playWatchdogMs({ chars: 140 });
+  assert(phone >= 10_000 && phone <= 14_000, `${phone}`);
+  assert(playWatchdogMs({ chars: 0 }) >= 3000);
 });

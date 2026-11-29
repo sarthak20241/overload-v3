@@ -11,6 +11,7 @@
 import { File, Paths } from 'expo-file-system';
 import { sendWithFreshTokenRetry } from '@/lib/authRetry';
 import { getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
+import { wavSeconds } from '@/lib/talkMode';
 
 // expo/fetch reads the body as bytes natively (React Native's fetch would
 // go through a Blob).
@@ -22,7 +23,7 @@ const SPEAK_TIMEOUT_MS = 9000;
 
 let seq = 0;
 
-export async function speechFile(text: string, signal?: AbortSignal): Promise<string | null> {
+export async function speechFile(text: string, signal?: AbortSignal): Promise<{ uri: string; seconds: number } | null> {
   if (signal?.aborted) return null;
   const token = await getSupabaseAccessToken();
   if (!token) return null;
@@ -45,7 +46,7 @@ export async function speechFile(text: string, signal?: AbortSignal): Promise<st
     const file = new File(Paths.cache, `talk-${Date.now()}-${seq++}.wav`);
     file.create({ overwrite: true });
     file.write(bytes);
-    return file.uri;
+    return { uri: file.uri, seconds: wavSeconds(bytes.length) };
   } catch {
     return null;
   } finally {

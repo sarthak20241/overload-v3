@@ -8,7 +8,8 @@
 //
 // Order, cheapest refusal first, nothing paid before it is allowed:
 //   method -> declared size -> Clerk JWT -> engine set up -> access ->
-//   body (read with a byte limit) -> the text -> rate-limit slot -> voice.
+//   body (read with a byte limit) -> the text -> Google's 429 wait ->
+//   rate-limit slot -> voice.
 //
 // Privacy: the text is held in memory for this request only. It is never
 // written to storage or a log: `log` gets sizes, timings and statuses only.
@@ -127,6 +128,9 @@ export async function handleSpeak(req: Request, deps: SpeakDeps): Promise<Respon
   if (text.length > MAX_SPEAK_CHARS) {
     return done("bad_request", json({ error: "bad_request", detail: "text too long", max_chars: MAX_SPEAK_CHARS }, 400));
   }
+
+  // Google said wait: say busy now, with no slot spent and no call made.
+  if (provider.busy?.()) return done("tts_busy", json({ error: "busy" }, 503));
 
   const slot = await deps.reserve(authHeader!, state === "free");
   if ("error" in slot) return done("rate_limit_failed", json({ error: "Rate limit check failed" }, 500));

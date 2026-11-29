@@ -13,6 +13,9 @@
 export interface TtsProvider {
   name: string;
   speak(text: string): Promise<TtsResult>;
+  /** True while Google's last 429 wait runs: the handler answers 503 before
+   *  it takes a slot, and no call goes out. */
+  busy?(): boolean;
 }
 
 export type TtsFailure = "timeout" | "vendor_busy" | "vendor_error" | "vendor_bad_reply";
@@ -59,6 +62,29 @@ function unbase64(s: string): Uint8Array {
   return out;
 }
 
+/** How long Google asked us to stay away after a 429: its RetryInfo delay,
+ *  else a Retry-After header, else 10 s; never more than a minute (a day-cap
+ *  429 is tried again once a minute, not shut for the day). Per function
+ *  instance, so no shared state.
+ *
+ *  This is deliberately apart from the shared Gemini counter (geminiBudget,
+ *  meal photos): Google's limits are per model, and the voice model's do not
+ *  touch gemini-3.1-flash-lite's. */
+export function retryWaitMs(body: string, retryAfter: string | null): number {
+  let ms: number | null = null;
+  try {
+    const details = (JSON.parse(body) as { error?: { details?: { retryDelay?: unknown }[] } })?.error?.details ?? [];
+    for (const d of details) {
+      const m = typeof d?.retryDelay === "string" ? /^(\d+(?:\.\d+)?)s$/.exec(d.retryDelay) : null;
+      if (m) ms = Math.round(Number(m[1]) * 1000);
+    }
+  } catch {
+    /* not JSON */
+  }
+  if (ms === null && retryAfter && /^\d+$/.test(retryAfter.trim())) ms = Number(retryAfter.trim()) * 1000;
+  return Math.min(ms ?? 10_000, 60_000);
+}
+
 const isWav = (b: Uint8Array) =>
   b.length > 44 && String.fromCharCode(b[0], b[1], b[2], b[3]) === "RIFF" && String.fromCharCode(b[8], b[9], b[10], b[11]) === "WAVE";
 
@@ -68,13 +94,18 @@ export function geminiTtsProvider(cfg: {
   model?: string;
   voice?: string;
   timeoutMs?: number;
+  now?: () => number;
 }): TtsProvider {
   const fetchFn = cfg.fetchFn ?? fetch;
   const model = cfg.model ?? GEMINI_TTS_MODEL;
   const voice = cfg.voice ?? GEMINI_TTS_VOICE;
+  const now = cfg.now ?? Date.now;
+  let busyUntil = 0;
   return {
     name: "gemini",
+    busy: () => now() < busyUntil,
     async speak(text) {
+      if (now() < busyUntil) return { ok: false, reason: "vendor_busy" };
       try {
         const res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: "POST",
@@ -90,8 +121,13 @@ export function geminiTtsProvider(cfg: {
         });
         if (!res.ok) {
           // Never log the body: it can echo the request.
+          if (res.status === 429) {
+            const body = await res.text().catch(() => "");
+            busyUntil = now() + retryWaitMs(body, res.headers.get("retry-after"));
+            return { ok: false, reason: "vendor_busy" };
+          }
           await res.body?.cancel().catch(() => {});
-          return { ok: false, reason: res.status === 429 ? "vendor_busy" : "vendor_error" };
+          return { ok: false, reason: "vendor_error" };
         }
         const data = await res.json() as {
           candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] } }[];

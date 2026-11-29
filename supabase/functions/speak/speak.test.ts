@@ -11,7 +11,7 @@
 //   never the text in the logs
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { geminiTtsProvider, MAX_SPEAK_CHARS, type TtsProvider, wavFromPcm } from "./tts.ts";
+import { geminiTtsProvider, MAX_SPEAK_CHARS, retryWaitMs, type TtsProvider, wavFromPcm } from "./tts.ts";
 import { handleSpeak, type SpeakDeps } from "./handler.ts";
 
 const enc = new TextEncoder();
@@ -70,6 +70,35 @@ Deno.test("tts: failures come back as reasons, never as sound", async () => {
   );
   const throws = geminiTtsProvider({ apiKey: "k", fetchFn: (() => Promise.reject(new Error("dns"))) as unknown as typeof fetch });
   assertEquals(await t(throws), { ok: false, reason: "vendor_error" });
+});
+
+Deno.test("tts: after a 429 the voice is busy for Google's wait (60 s at most), with no call", async () => {
+  let now = 1_000_000;
+  let calls = 0;
+  const p = geminiTtsProvider({
+    apiKey: "k",
+    now: () => now,
+    fetchFn: (async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: "20s" }] } }), { status: 429 });
+    }) as unknown as typeof fetch,
+  });
+  assertFalse(p.busy!());
+  assertEquals(await p.speak("hi"), { ok: false, reason: "vendor_busy" });
+  assert(p.busy!(), "busy right after the 429");
+  assertEquals(await p.speak("hi"), { ok: false, reason: "vendor_busy" });
+  assertEquals(calls, 1, "no second call while busy");
+  now += 21_000;
+  assertFalse(p.busy!(), "free once Google's wait is over");
+});
+
+Deno.test("tts: Google's wait is read from the 429, capped, with a floor", () => {
+  const body = (d: string) => JSON.stringify({ error: { details: [{ "@type": "type.googleapis.com/google.rpc.RetryInfo", retryDelay: d }] } });
+  assertEquals(retryWaitMs(body("20s"), null), 20_000);
+  assertEquals(retryWaitMs(body("12.5s"), null), 12_500);
+  assertEquals(retryWaitMs(body("3600s"), null), 60_000, "capped at a minute");
+  assertEquals(retryWaitMs("not json", "7"), 7_000, "Retry-After header");
+  assertEquals(retryWaitMs("not json", null), 10_000, "no hint: 10 s");
 });
 
 Deno.test("wav header: 24 kHz 16-bit mono, sizes right", () => {
@@ -187,6 +216,13 @@ Deno.test("handler: the rate limit says how long to wait, and the voice is not c
   assertEquals(res.status, 429);
   assertEquals((await res.json()).retry_after_seconds, 42);
   assertEquals(d.spoken.length, 0);
+});
+
+Deno.test("handler: while the voice is busy, a 503 comes back before a slot is taken", async () => {
+  const d = deps({ provider: { name: "fake", busy: () => true, speak: async () => ({ ok: true, audio: wavFromPcm(pcm, 24000), model: "fake" }) } });
+  const res = await handleSpeak(request({ text: "hi" }), d);
+  assertEquals(res.status, 503);
+  assertEquals(d.reserved, 0, "no slot spent on a call that never happens");
 });
 
 Deno.test("handler: a busy voice is a 503 the app answers with the phone's voice; other failures 502", async () => {

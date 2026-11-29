@@ -93,9 +93,24 @@ export function nextSentences(buffer: string, final: boolean): { ready: string[]
   if (acc) {
     if (final) ready.push(...split(acc));
     // Too short to send alone while more is coming: back with the rest.
-    else held = `${accRaw} ${held}`.trim() ? `${accRaw}${held ? ` ${held}` : ''}` : '';
+    else held = held ? `${accRaw} ${held}` : accRaw;
   }
   return { ready, rest: held };
+}
+
+/** A WAV's length from its byte count: 24 kHz 16-bit mono, as the speak
+ *  function sends it (48,000 bytes a second after the 44-byte header). */
+export function wavSeconds(bytes: number): number {
+  return bytes > 44 ? (bytes - 44) / 48_000 : 0;
+}
+
+/** How long a sentence may play before talk mode moves on without its
+ *  "finished" (a call, Siri or a route change can swallow it): its own
+ *  length and 3 s, or from the words for the phone's voice (about 14
+ *  characters a second) and 4 s. */
+export function playWatchdogMs(p: { audioSeconds?: number; chars: number }): number {
+  if (p.audioSeconds && p.audioSeconds > 0) return Math.round(p.audioSeconds * 1000) + 3000;
+  return Math.round((p.chars / 14) * 1000) + 4000;
 }
 
 // ── When the user has finished speaking ────────────────────────────────────

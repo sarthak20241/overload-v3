@@ -30,7 +30,7 @@ import { haptics } from '@/lib/haptics';
 import { levelFromMetering, MIC_COPY, micStep, VOICE_POLL_MS, VOICE_RECORDING, voicedAfter } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
 import { deleteSpeech, speechFile } from '@/lib/voiceTts';
-import { nextSentences, TALK_COPY, vadStart, vadStep, type VadState } from '@/lib/talkMode';
+import { nextSentences, playWatchdogMs, TALK_COPY, vadStart, vadStep, type VadState } from '@/lib/talkMode';
 import { loadAudio, releaseSession } from '@/components/voice/MicButton';
 import { loadSpeech, setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
 
@@ -58,7 +58,7 @@ export function TalkMode(props: Props) {
 
 interface Queued {
   text: string;
-  file: Promise<string | null>;
+  file: Promise<{ uri: string; seconds: number } | null>;
 }
 
 function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onCutIn, audio }: Props & { audio: ExpoAudio }) {
@@ -89,6 +89,8 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
   const playingRef = useRef(false);
   const playerRef = useRef<ReturnType<ExpoAudio['createAudioPlayer']> | null>(null);
   const awaitingReply = useRef(false);
+  // Moves on when a sentence never says it finished (playWatchdogMs).
+  const watchdogRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const replyDoneRef = useRef(replyDone);
   replyDoneRef.current = replyDone;
 
@@ -96,6 +98,8 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
   const pulse = useSharedValue(1);
 
   const stopVoice = useCallback(() => {
+    if (watchdogRef.current) clearTimeout(watchdogRef.current);
+    watchdogRef.current = null;
     speakAbort.current?.abort();
     speakAbort.current = null;
     const p = playerRef.current;
@@ -109,7 +113,7 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
       }
     }
     stopSpeaking();
-    for (const q of queueRef.current) void q.file.then(deleteSpeech);
+    for (const q of queueRef.current) void q.file.then((f) => deleteSpeech(f?.uri));
     queueRef.current = [];
     playingRef.current = false;
   }, []);
@@ -220,22 +224,35 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
     }
     playingRef.current = true;
     setP('speaking');
-    const uri = await item.file;
+    const got = await item.file;
+    const uri = got?.uri ?? null;
     if (!alive.current || turn !== turnRef.current) {
       deleteSpeech(uri);
       return;
     }
+    // Once per sentence, from whichever comes first: its "finished", an
+    // error, a stop, or the watchdog.
+    let moved = false;
+    let cleanup = () => {};
     const next = () => {
+      if (moved) return;
+      moved = true;
+      if (watchdogRef.current) clearTimeout(watchdogRef.current);
+      watchdogRef.current = null;
+      cleanup();
       playingRef.current = false;
       if (alive.current && turn === turnRef.current) void playNext();
     };
+    watchdogRef.current = setTimeout(next, playWatchdogMs({ audioSeconds: got?.seconds, chars: item.text.length }));
     if (uri) {
       try {
         await audio.setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
         const player = audio.createAudioPlayer({ uri });
         playerRef.current = player;
         const sub = player.addListener('playbackStatusUpdate', (st: { didJustFinish?: boolean }) => {
-          if (!st.didJustFinish) return;
+          if (st.didJustFinish) next();
+        });
+        cleanup = () => {
           sub.remove();
           try {
             player.remove();
@@ -244,8 +261,7 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
           }
           if (playerRef.current === player) playerRef.current = null;
           deleteSpeech(uri);
-          next();
-        });
+        };
         player.play();
         return;
       } catch {
@@ -255,7 +271,9 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
     // The phone's own voice for this sentence.
     const speech = loadSpeech();
     if (!speech) return next();
-    speech.speak(item.text, { onDone: next, onStopped: () => { playingRef.current = false; }, onError: next });
+    // A stop from anywhere moves on too: next() does nothing once a cut-in
+    // or End has started a new turn.
+    speech.speak(item.text, { onDone: next, onStopped: next, onError: next });
   }, [audio, listen]);
 
   // The reply as it streams: cut finished sentences off and start their voice.
