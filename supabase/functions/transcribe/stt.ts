@@ -3,7 +3,9 @@
 //
 // Two engines today: Google `gemini-3.5-transcribe` (the default when its key
 // is set; free tier, $0.003 a minute paid) and OpenAI `gpt-transcribe`
-// ($0.0045 a minute). Prices from their pricing pages, 2026-11-28.
+// ($0.0045 a minute). Prices from their pricing pages, 2026-11-28. Behind
+// Gemini sits `gemini-3.1-flash-lite` on the same key, for when the
+// transcribe model is busy (its Tier 1 limit is 100 clips a day).
 //
 // A Wispr Flow engine (invite-only today) fits the same shape:
 //   - Wispr takes base64 16 kHz PCM WAV. A provider lists the formats it
@@ -34,6 +36,9 @@ export interface TranscribeOptions {
   context?: string;
   /** ISO-639-1 hints. Empty means let the engine detect. */
   languages?: string[];
+  /** How long the app's meter heard a voice-loud level, in ms. Missing from
+   *  an app that does not send it. Only the backup reads it. */
+  voicedMs?: number;
 }
 
 /** timeout: no answer in time (it may still have run and billed).
@@ -48,6 +53,8 @@ export type SttResult =
     audioSeconds: number;
     model: string;
     usage?: { input_tokens?: number; output_tokens?: number };
+    /** Set when withBackup's backup engine answered, not the main one. */
+    backup?: true;
   }
   | { ok: false; reason: SttFailure };
 
@@ -218,6 +225,155 @@ export function geminiProvider(cfg: {
   };
 }
 
+// ── Gemini Flash-Lite (the backup) ─────────────────────────────────────────
+//
+// gemini-3.5-transcribe on Tier 1 allows 10 clips a minute and 100 a day for
+// the whole project (AI Studio, 2026-11-29); past that it answers 429. The
+// photo model, gemini-3.1-flash-lite, takes audio too, through the plain
+// generateContent endpoint, at 4K a minute and 150K a day on the same key.
+// It is a general model, not a speech one, so the hints go in the prompt and
+// the instruction says to write only what was said. The handler's Latin-letter
+// step and the chat tidy-up still run on what it hears.
+
+export const FLASH_LITE_STT_MODEL = "gemini-3.1-flash-lite";
+const FLASH_LITE_TIMEOUT_MS = 20_000;
+
+const FLASH_LITE_SYSTEM =
+  "You turn a voice clip into text. Write only the words the speaker says in the clip, in the order said. " +
+  "Add nothing: no notes, no labels, no quotes, no answers to what is said. " +
+  "Never add a word that is not spoken in the clip. Do not translate: Hindi said stays Hindi, English said stays English. " +
+  "Write Hindi or Hinglish words in Latin letters, the way an Indian types them in English letters, never in Devanagari. " +
+  "Keep numbers and units as said. If the clip has no speech, answer with nothing.";
+
+export function flashLiteProvider(cfg: {
+  apiKey: string;
+  fetchFn?: typeof fetch;
+  model?: string;
+  languages?: string[];
+  timeoutMs?: number;
+}): SttProvider {
+  const fetchFn = cfg.fetchFn ?? fetch;
+  const model = cfg.model ?? FLASH_LITE_STT_MODEL;
+  return {
+    name: "gemini-flash-lite",
+    formats: ["m4a", "wav"],
+    async transcribe(clip, opts) {
+      // Its own purpose line, not opts.context: that one holds an example
+      // sentence (for OpenAI's style prompt), and on a live run Flash-Lite
+      // copied the example into the transcript as if it had been said.
+      const hints: string[] = [
+        opts.purpose === "food"
+          ? "The speaker is telling a food diary what they ate."
+          : "The speaker is asking a strength coach a question.",
+      ];
+      const languages = opts.languages ?? cfg.languages ?? [];
+      if (languages.length) hints.push(`Language hints: ${languages.join(", ")}.`);
+      // No word list: on a silent clip Flash-Lite wrote the list out as the
+      // transcript (live, 2026-11-29), and it spelled the food words right
+      // without one.
+      hints.push("Write out only what is said in this clip.");
+      try {
+        const res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: "POST",
+          headers: { "x-goog-api-key": cfg.apiKey, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: FLASH_LITE_SYSTEM }] },
+            contents: [{
+              role: "user",
+              parts: [
+                { inline_data: { mime_type: GEMINI_MIME[clip.format], data: base64(clip.bytes) } },
+                { text: hints.join("\n") },
+              ],
+            }],
+            // A minute of speech is well under 400 words.
+            generationConfig: { temperature: 0, maxOutputTokens: 1024 },
+          }),
+          signal: AbortSignal.timeout(cfg.timeoutMs ?? FLASH_LITE_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          await res.body?.cancel().catch(() => {});
+          return { ok: false, reason: res.status === 429 ? "vendor_busy" : "vendor_error" };
+        }
+        const data = await res.json() as {
+          candidates?: { finishReason?: string; content?: { parts?: { text?: unknown; thought?: unknown }[] } }[];
+          usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+        };
+        const cand = data?.candidates?.[0];
+        const text = (cand?.content?.parts ?? [])
+          .filter((x) => typeof x.text === "string" && !x.thought)
+          .map((x) => x.text as string)
+          .join("")
+          .trim();
+        if (cand?.finishReason !== "STOP" || !text) return { ok: false, reason: "vendor_bad_reply" };
+        const u = data.usageMetadata;
+        return {
+          ok: true,
+          text,
+          audioSeconds: clip.seconds,
+          model,
+          ...(u
+            ? { usage: { input_tokens: u.promptTokenCount, output_tokens: (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) } }
+            : {}),
+        };
+      } catch (e) {
+        const name = (e as Error)?.name;
+        return { ok: false, reason: name === "TimeoutError" || name === "AbortError" ? "timeout" : "vendor_error" };
+      }
+    },
+  };
+}
+
+// ── Backup ─────────────────────────────────────────────────────────────────
+
+/** How long the main engine is skipped after it says it is busy. A 429 is
+ *  quick and unbilled, but once the day's 100 are gone every call would pay
+ *  that round trip first. A per-minute 429 and the day cap are treated the
+ *  same: a minute is what the per-minute limit needs anyway, and after the
+ *  day cap the main engine is tried again once a minute. Per function
+ *  instance, so no shared state. */
+const MAIN_BUSY_SKIP_MS = 60_000;
+
+/** The least voiced time (from the app) a clip needs before the backup hears
+ *  it. Flash-Lite writes a made-up sentence for a clip with no voice (live,
+ *  2026-11-29: "I had a bowl of oatmeal..." on 3 s of silence), where the
+ *  main engine answers with nothing. An app that sends no voiced time gets no
+ *  backup, as before it existed. The number comes from the app, so this is a
+ *  quality guard, not a trust boundary: a modified app can send any number
+ *  and only gets worse text on its own silent clips (auth and the caps are
+ *  checked before this). The -40 dBFS level is a phone-mic estimate; a very
+ *  quiet speaker may read under it and gets no backup, only "busy". */
+export const BACKUP_MIN_VOICED_MS = 300;
+
+/** The main engine, and the backup when the main one is busy (429) or
+ *  refused the call (a refused call returned no output, which is why the
+ *  handler also gives its slot back; Google bills the tokens of a call that
+ *  answered). Not after a timeout (the main call may have run and
+ *  billed, and the upload has no time left for a second one), not after a
+ *  reply with no text (it answered), and never for a clip the app heard no
+ *  voice in (BACKUP_MIN_VOICED_MS). The name stays the main engine's. */
+export function withBackup(main: SttProvider, backup: SttProvider, cfg: { now?: () => number } = {}): SttProvider {
+  const now = cfg.now ?? Date.now;
+  let mainBusyUntil = 0;
+  return {
+    name: main.name,
+    formats: main.formats.filter((f) => backup.formats.includes(f)),
+    async transcribe(clip, opts) {
+      let failed: SttResult = { ok: false, reason: "vendor_busy" };
+      if (now() >= mainBusyUntil) {
+        failed = await main.transcribe(clip, opts);
+        if (failed.ok || (failed.reason !== "vendor_busy" && failed.reason !== "vendor_error")) return failed;
+        if (failed.reason === "vendor_busy") mainBusyUntil = now() + MAIN_BUSY_SKIP_MS;
+      }
+      if ((opts.voicedMs ?? 0) < BACKUP_MIN_VOICED_MS) return failed;
+      // When the backup fails too, its reason comes back, not the main one's:
+      // the handler gives the slot back only for a call nothing billed, and a
+      // backup timeout or empty answer may have billed the backup.
+      const second = await backup.transcribe(clip, opts);
+      return second.ok ? { ...second, backup: true } : second;
+    },
+  };
+}
+
 // ── Fake (tests and the local dev server only) ─────────────────────────────
 
 export interface FakeProvider extends SttProvider {
@@ -244,8 +400,10 @@ export function fakeProvider(cfg: { text?: string | ((clip: AudioClip, opts: Tra
 // ── Choice ─────────────────────────────────────────────────────────────────
 
 /** The engine for this deploy, from its secrets. STT_PROVIDER picks one;
- *  without it, Gemini when GEMINI_API_KEY is set, else OpenAI. Null when the
- *  chosen engine has no key, which the handler answers with 503. */
+ *  without it, Gemini when GEMINI_API_KEY is set, else OpenAI. Gemini gets
+ *  Flash-Lite as its backup (STT_BACKUP=off drops it, STT_BACKUP_MODEL picks
+ *  another model). Null when the chosen engine has no key, which the handler
+ *  answers with 503. */
 export function pickProvider(env: Record<string, string | undefined>, fetchFn?: typeof fetch): SttProvider | null {
   const chosen = env.STT_PROVIDER?.trim().toLowerCase();
   const which = chosen || (env.GEMINI_API_KEY?.trim() ? "gemini" : "openai");
@@ -253,13 +411,12 @@ export function pickProvider(env: Record<string, string | undefined>, fetchFn?: 
   if (which === "gemini") {
     const apiKey = env.GEMINI_API_KEY?.trim();
     if (!apiKey) return null;
-    return geminiProvider({
-      apiKey,
-      fetchFn,
-      model: env.STT_MODEL?.trim() || GEMINI_STT_MODEL,
-      // BCP-47 as Google takes it: en-IN, hi-IN.
-      languages: rawLanguages.filter((s) => /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(s)),
-    });
+    // BCP-47 as Google takes it: en-IN, hi-IN.
+    const languages = rawLanguages.filter((s) => /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(s));
+    const main = geminiProvider({ apiKey, fetchFn, model: env.STT_MODEL?.trim() || GEMINI_STT_MODEL, languages });
+    // Flash-Lite behind it on the same key, unless STT_BACKUP=off.
+    if (env.STT_BACKUP?.trim().toLowerCase() === "off") return main;
+    return withBackup(main, flashLiteProvider({ apiKey, fetchFn, model: env.STT_BACKUP_MODEL?.trim() || FLASH_LITE_STT_MODEL, languages }));
   }
   if (which === "openai") {
     const apiKey = env.OPENAI_API_KEY?.trim();

@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo, createContext
 import {
   View, Text, TouchableOpacity, StyleSheet, BackHandler, Pressable,
   TextInput, ScrollView, FlatList, Keyboard, Platform,
-  Linking,
+  Linking, ActivityIndicator,
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
@@ -32,7 +32,7 @@ import { invalidateUserProgram } from '@/lib/screenCache';
 import { newClientId } from '@/lib/syncQueue';
 import { activityText } from '@/lib/activityGoals';
 import { metricsText } from '@/lib/phaseMetrics';
-import { track } from '@/lib/analytics';
+import { getFlagVariant, track } from '@/lib/analytics';
 import { Colors, Spacing, Radius, FontSize, FontWeight, mixHex } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser, hasClerkKey } from '@/hooks/useClerkUser';
@@ -82,6 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
+import { claimPhaseSave, clearLeftoversFirst, dropUnfinished, staleSavedIds, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -91,7 +92,9 @@ import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
-import { MicButton } from '@/components/voice/MicButton';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { TalkMode } from '@/components/voice/TalkMode';
+import { TALK_COPY, TALK_MODE_FLAG, talkButtonShows } from '@/lib/talkMode';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
 import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
@@ -509,6 +512,9 @@ interface StreamingOptions {
   // A token straight from Clerk with the cache skipped. Called once, when the
   // server rejects `token` as expired (lib/authRetry.ts).
   freshToken?: () => Promise<string | null>;
+  // Talk mode: this turn was spoken and its reply is read aloud. The server
+  // answers it on Haiku in 2 or 3 sentences (ai-coach/voiceTurn.ts).
+  voice?: boolean;
 }
 
 // The stream's `freshToken`: a token straight from Clerk with the cache
@@ -623,6 +629,7 @@ function callAICoachStreaming(
           ...(options.clientMsgId ? { client_msg_id: options.clientMsgId } : {}),
           ...(options.openedByApp ? { opened_by_app: true } : {}),
           ...(options.phaseId ? { phase_id: options.phaseId } : {}),
+          ...(options.voice ? { voice: true } : {}),
         }),
         signal: controller.signal,
       });
@@ -1328,7 +1335,7 @@ function ChatScreen({
   // context starts the chat over as its first turn. The workout review adds
   // no turn: its recap already rides in the workout opener, so Drona's reply
   // just follows the review greeting.
-  const handleSend = useCallback(async (override?: string, opening?: ChatOpening) => {
+  const handleSend = useCallback(async (override?: string, opening?: ChatOpening, talk?: { voice: true }) => {
     const opens = !!opening;
     const topicMsg = opening?.kind === 'topic' ? opening.message : null;
     const text = topicMsg ? topicMsg.content : opens ? '' : (override ?? input).trim();
@@ -1620,9 +1627,35 @@ function ChatScreen({
       conversationId: workoutContext ? undefined : ensureActiveConversationId(userId),
       clientMsgId: workoutContext ? undefined : userMsg?.id,
       ...(opens ? { openedByApp: true } : {}),
+      ...(talk?.voice ? { voice: true } : {}),
       freshToken: freshTokenFrom(getToken),
     });
   }, [input, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId]);
+
+  // Talk mode (components/voice/TalkMode.tsx): hands-free turns. Each spoken
+  // turn lands in this chat as text; the talk screen is handed only the reply
+  // that started after it spoke, never the one before it.
+  const micAvailable = useMicAvailable();
+  // Shipped dark behind a PostHog flag (lib/talkMode TALK_MODE_FLAG).
+  const [talkFlag, setTalkFlag] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void getFlagVariant(TALK_MODE_FLAG, 'off').then((r) => { if (alive) setTalkFlag(r.variant); });
+    return () => { alive = false; };
+  }, []);
+  const talkShows = talkButtonShows({ flag: talkFlag, micAvailable, inWorkout: !!workoutContext });
+  const [talkOpen, setTalkOpen] = useState(false);
+  const [talkSent, setTalkSent] = useState(false);
+  const talkBeforeRef = useRef<string | null>(null);
+  const lastChatMsg = messages[messages.length - 1];
+  const talkReplyMsg =
+    talkOpen && talkSent && lastChatMsg?.role === 'assistant' && lastChatMsg.id !== talkBeforeRef.current ? lastChatMsg : null;
+  const onTalkUtterance = useCallback((text: string) => {
+    const before = [...messages].reverse().find((m) => m.role === 'assistant');
+    talkBeforeRef.current = before?.id ?? null;
+    setTalkSent(true);
+    void handleSend(text, undefined, { voice: true });
+  }, [messages, handleSend]);
 
   // Stop generating. Aborts the request (no more tokens billed), keeps whatever
   // the coach had already said, and drops the bubble if he had not started.
@@ -2340,6 +2373,22 @@ function ChatScreen({
             blurOnSubmit
           />
           <MicButton purpose="chat" size={36} disabled={loading} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
+          {talkShows && !input.trim() ? (
+            <TouchableOpacity
+              onPress={() => {
+                setTalkSent(false);
+                setTalkOpen(true);
+              }}
+              disabled={loading}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={TALK_COPY.buttonLabel}
+              style={[s.talkBtn, { borderColor: C.border, opacity: loading ? 0.4 : 1 }]}
+            >
+              <Feather name="headphones" size={13} color={C.foreground} />
+              <Text style={[s.talkBtnText, { color: C.foreground }]}>{TALK_COPY.button}</Text>
+            </TouchableOpacity>
+          ) : null}
           {loading ? (
             // Send becomes Stop while the coach is working, the way every chat
             // app does it: one control, one place.
@@ -2390,6 +2439,20 @@ function ChatScreen({
           />
         </Animated.View>
       </View>
+
+      {talkOpen ? (
+        <TalkMode
+          onClose={() => {
+            setTalkOpen(false);
+            setTalkSent(false);
+          }}
+          onUtterance={onTalkUtterance}
+          reply={talkReplyMsg?.content ?? ''}
+          replyDone={!!talkReplyMsg && !loading}
+          replyFailed={!!talkReplyMsg && !loading && turnFailed}
+          onCutIn={handleStop}
+        />
+      ) : null}
 
       {/* Past chats: an overlay over the whole chat, header included, so the
           thread underneath stays mounted and nothing is re-seeded. */}
@@ -2686,6 +2749,7 @@ function GeneratePlanScreen({
   phaseNumber,
   autoStart,
   signup,
+  saving,
   backRef,
 }: {
   onBack: () => void;
@@ -2709,6 +2773,8 @@ function GeneratePlanScreen({
   // Sign-up's phase 1 build (lib/signupBuild.ts): no way into the coach menu.
   // Back on the plan opens Drona to change it, and Continue saves it.
   signup?: boolean;
+  // Sign-up's Continue is saving: both buttons wait, Continue says so.
+  saving?: boolean;
   // Filled with this screen's Back, so the sheet's Android back does the same.
   backRef?: React.MutableRefObject<(() => void) | null>;
 }) {
@@ -3064,6 +3130,8 @@ function GeneratePlanScreen({
 
   // Sign-up: Back never reaches the coach menu (lib/signupBuild.ts).
   const signupBack = () => {
+    // Saving: the sheet closes by itself once the routines land.
+    if (saving) return;
     const step = signupPlanBack({ hasPlan: !!result, refineOpen: showRefineChat, building: loading || refining, swapOpen: !!swapping });
     if (step === 'close_swap') setSwapping(null);
     else if (step === 'open_refine') { track('signup_plan_refine_opened', { from: 'back' }); openRefine(); }
@@ -3185,7 +3253,8 @@ function GeneratePlanScreen({
               if (phaseId) { onBack(); return; }
               setResult(null); setShowRefineChat(false); conversationRef.current = [];
             }}
-            style={[s.backBtn, { backgroundColor: C.muted }]}
+            disabled={saving}
+            style={[s.backBtn, { backgroundColor: C.muted }, saving && { opacity: 0.4 }]}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={signup ? 'Change these with Drona AI' : 'Back'}
@@ -3228,7 +3297,7 @@ function GeneratePlanScreen({
               showRationale={false}
               animated
               delayMs={(wi + 1) * 80}
-              onSwapExercise={swapCatalog.available && !refining ? (ei) => openPlanSwap(wi, ei) : undefined}
+              onSwapExercise={swapCatalog.available && !refining && !saving ? (ei) => openPlanSwap(wi, ei) : undefined}
             />
           ))}
 
@@ -3250,19 +3319,21 @@ function GeneratePlanScreen({
         <View style={[s.refineWrap, { backgroundColor: C.background, borderColor: C.borderSubtle }]}>
           <TouchableOpacity
             onPress={() => { if (signup) track('signup_plan_refine_opened', { from: 'button' }); openRefine(); }}
-            disabled={refining}
-            style={[s.secondaryBtn, { backgroundColor: C.muted }, refining && { opacity: 0.6 }]}
+            disabled={refining || saving}
+            style={[s.secondaryBtn, { backgroundColor: C.muted }, (refining || saving) && { opacity: 0.6 }]}
           >
             <Feather name="message-circle" size={14} color={C.mutedFg} />
             <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{signup ? 'Change something with Drona AI' : phaseId ? 'Talk it through with Drona AI' : 'Refine with AI'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutines(result.workouts)}
-            disabled={refining}
-            style={[s.primaryBtn, refining && { opacity: 0.6 }]}
+            disabled={refining || saving}
+            style={[s.primaryBtn, (refining || saving) && { opacity: 0.6 }]}
           >
-            <Feather name="check" size={16} color={Colors.primaryFg} />
-            <Text style={s.primaryBtnText}>{signup ? 'Continue' : phaseId ? (phaseNumber ? `Save phase ${phaseNumber} workouts` : 'Save these workouts') : 'Save All Routines'}</Text>
+            {saving
+              ? <ActivityIndicator size="small" color={Colors.primaryFg} />
+              : <Feather name="check" size={16} color={Colors.primaryFg} />}
+            <Text style={s.primaryBtnText}>{saving ? 'Saving your workouts…' : signup ? 'Continue' : phaseId ? (phaseNumber ? `Save phase ${phaseNumber} workouts` : 'Save these workouts') : 'Save All Routines'}</Text>
           </TouchableOpacity>
           {signup ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
@@ -4754,7 +4825,7 @@ function RefineChatScreen({
  * saved; if so, every routine exists and the failed ones are missing links.
  */
 class RoutineBatchError extends Error {
-  constructor(readonly failed: number[], readonly someSaved: boolean, readonly cause: unknown) {
+  constructor(readonly failed: number[], readonly someSaved: boolean, readonly cause: unknown, readonly savedIds: string[] = []) {
     super((cause as { message?: string } | null)?.message ?? 'Failed to create routine');
   }
   get code(): string | undefined {
@@ -4910,6 +4981,36 @@ export function CoachSheet({
   // visible-button block goes away fast, but the close animation leaves a tiny
   // window where a second tap could fire before React re-renders.
   const inFlightRef = useRef(false);
+  // Sign-up's Continue: the plan shows "Saving..." until the routines land
+  // (lib/routineSave.ts), and only then does the sheet close into the paywall.
+  const [planSaving, setPlanSaving] = useState(false);
+  // The last failed sign-up save, so Continue on the same plan resumes it
+  // instead of writing the routines that did save a second time.
+  const failedSaveRef = useRef<FailedSave<GeneratedWorkout> | null>(null);
+  // Read when a save starts or fails, never from the render a toast's Retry
+  // closed over: that render may be from before the sheet closed.
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  // A sign-up save that landed keeps Continue locked until the sheet has
+  // closed: during the close a second tap would start a whole second save.
+  // Only the [visible] effect below lets go of it, so it relies on close()
+  // hiding the sheet: coachSessions.close always does (lib/coachSessions).
+  const lockUntilHiddenRef = useRef(false);
+  // A closed sheet has no plan on screen to resume, and no Continue to guard.
+  useEffect(() => {
+    if (visible) return;
+    failedSaveRef.current = null;
+    if (lockUntilHiddenRef.current) {
+      lockUntilHiddenRef.current = false;
+      inFlightRef.current = false;
+      setPlanSaving(false);
+    }
+  }, [visible]);
+  // Which save owns inFlightRef / planSaving. A stalled save lets go of them;
+  // when it settles later, it must not clear them under a newer save.
+  const saveRunRef = useRef(0);
+  // Routines a failed save could neither remove nor unlink (dropRoutines).
+  const leftoverRoutinesRef = useRef(new Set<string>());
 
   // Keyboard avoidance for the modal sheet. A transparent <Modal> does NOT
   // resize when the keyboard appears — on iOS the modal never resizes, and on
@@ -5047,7 +5148,7 @@ export function CoachSheet({
       // Sign-up's build: the plan screen decides, and never the menu.
       // While Drona is working (a refine reply streaming), back waits: leaving
       // the chat would abort the reply and lose that conversation.
-      if (signupBuild && accessAllowed && screen === 'plan') { if (!activity.busy) planBackRef.current?.(); return true; }
+      if (signupBuild && accessAllowed && screen === 'plan') { if (!activity.busy && !planSaving) planBackRef.current?.(); return true; }
       // A plan's exercise swap list is open: back returns to the plan.
       if (accessAllowed && screen === 'plan' && planBackRef.current) { planBackRef.current(); return true; }
       // Gate or menu owns the modal → close it entirely (nothing to lose).
@@ -5063,7 +5164,7 @@ export function CoachSheet({
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, accessAllowed, screen, initialScreen, showPaywall, workoutContext, activity.busy, deferHardwareBack, signupBuild]);
+  }, [visible, accessAllowed, screen, initialScreen, showPaywall, workoutContext, activity.busy, deferHardwareBack, signupBuild, planSaving]);
 
   // Live-workout edit: hand the operations to the workout screen, then get out
   // of the way. Anything that actually landed is on the screen behind this
@@ -5161,7 +5262,7 @@ export function CoachSheet({
   // no reply order has to be trusted), then all their exercises link side by
   // side. A split used to save one routine after another, each waiting on the
   // last. Throws a RoutineBatchError naming which routines did not save fully.
-  const insertRoutinesToBackend = async (workouts: GeneratedWorkout[], phaseId = linkRoutinesToPhaseId) => {
+  const insertRoutinesToBackend = async (workouts: GeneratedWorkout[], phaseId = linkRoutinesToPhaseId, claim?: PhaseClaim) => {
     const clerkId = user?.id;
     if (!isSupabaseConfigured || !clerkId) {
       for (const workout of workouts) {
@@ -5212,9 +5313,24 @@ export function CoachSheet({
     // together. (It was split out once for PostgREST schema-cache lag on a
     // then-new column; program_phase_id has been live since migration 0096.)
     const rows = workouts.map((w) => ({ id: newClientId(), user_id: clerkId, name: w.name, program_phase_id: phaseId ?? null }));
-    const { error } = await withChangeSource(supabase, 'chat').from('routines').insert(rows);
+    const insertQ = withChangeSource(supabase, 'chat').from('routines').insert(rows);
+    const { error } = await (claim?.signal ? insertQ.abortSignal(claim.signal) : insertQ);
+    // Aborted (or failed) after a newer save took the phase: that save
+    // reports. The abort may have come after the server took the insert, so
+    // take these rows back out in case they landed.
+    if (error && claim && !claim.isLatest()) {
+      await dropRoutines(rows.map((r) => r.id));
+      throw new SupersededSave();
+    }
     // Nothing saved: every routine is still to do.
     if (error) throw new RoutineBatchError(workouts.map((_, i) => i), false, error);
+    // A newer save of this phase started while this insert was on its way: it
+    // has cleared (or will clear) the phase for its own split. Take these rows
+    // back out, or the phase would hold two splits (lib/routineSave.ts).
+    if (claim && !claim.isLatest()) {
+      await dropRoutines(rows.map((r) => r.id));
+      throw new SupersededSave();
+    }
     // A routine linked to a phase changes what the Goal & Plan screens show.
     if (phaseId && clerkId) invalidateUserProgram(clerkId);
     // allSettled, not all: every link write has finished before the Goal &
@@ -5224,9 +5340,32 @@ export function CoachSheet({
     if (phaseId && clerkId) invalidateUserProgram(clerkId);
     const failedAt = linked.flatMap((r, i) => (r.status === 'rejected' ? [i] : []));
     if (failedAt.length > 0) {
-      throw new RoutineBatchError(failedAt, true, (linked[failedAt[0]] as PromiseRejectedResult).reason);
+      // A routine whose exercises did not all link is deleted, or at worst
+      // unlinked from the phase (then it stays in Routines, half empty), so a
+      // Retry (or Continue) writes it again whole and the phase never holds a
+      // second, half-empty copy.
+      await dropRoutines(failedAt.map((i) => rows[i].id));
+      const savedIds = rows.filter((_, i) => !failedAt.includes(i)).map((r) => r.id);
+      throw new RoutineBatchError(failedAt, savedIds.length > 0, (linked[failedAt[0]] as PromiseRejectedResult).reason, savedIds);
     }
   };
+
+  // Rows this save wrote and then gave up on. Deleted (routine_exercises
+  // cascades on delete, schema.sql); if the delete fails, at least unlinked
+  // from the phase so they never count as its split. If both fail, they are
+  // kept in leftoverRoutinesRef, and the next try clears them before writing
+  // (clearLeftoversFirst). Never throws: the caller is already failing.
+  const dropRoutines = (ids: string[]): Promise<boolean> => (supabase
+    ? dropUnfinished(ids, {
+      remove: async (x) => (await withChangeSource(supabase, 'chat').from('routines').delete().in('id', x)).error,
+      unlink: async (x) => (await supabase.from('routines').update({ program_phase_id: null }).in('id', x)).error,
+      leftovers: leftoverRoutinesRef.current,
+      onBothFailed: (count, err) => {
+        console.warn('[routine-save] could not remove or unlink unfinished routines:', err.message);
+        track('coach_routines_cleanup_failed', { count, error: scrubErrorMessage(err.message ?? ''), error_code: err.code ?? null });
+      },
+    })
+    : Promise.resolve(true));
 
   const handleSaveRoutine = (workout: GeneratedWorkout) => {
     if (inFlightRef.current) return;
@@ -5255,44 +5394,74 @@ export function CoachSheet({
       });
   };
 
-  const handleSaveRoutines = (workouts: GeneratedWorkout[], isRetry = false) => {
+  const handleSaveRoutines = (planWorkouts: GeneratedWorkout[], retry = false, planKeyGiven?: readonly GeneratedWorkout[]) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
-    track('coach_routines_saved', { count: workouts.length, linked_to_phase: !!linkRoutinesToPhaseId, is_retry: isRetry });
+    // This save now owns the phase: an older save still on its way backs out,
+    // and its requests not yet sent are aborted.
+    const claim: PhaseClaim = linkRoutinesToPhaseId ? claimPhaseSave(linkRoutinesToPhaseId) : { isLatest: () => true };
+    // `retry` is how this call was made (the toast's Retry); `isRetry` is what
+    // the save does: skip the unlink, because it already went through. A
+    // Continue after a failure on the same plan resumes too (resumeFailedSave).
+    const { workouts, isRetry } = resumeFailedSave(failedSaveRef.current, planWorkouts, retry);
+    // A fresh save of a changed plan after a failure: what the failed try
+    // saved goes too (cleared before this save writes), not left as copies.
+    for (const id of staleSavedIds(failedSaveRef.current, workouts, isRetry)) leftoverRoutinesRef.current.add(id);
     // Capture the phase BEFORE handleClose(): closing tells the Goal & Plan
     // screen to reset its buildPhaseId, and reading the prop after that is a
     // staleness question we should not have to reason about.
     const phaseId = linkRoutinesToPhaseId;
-    handleClose();
-    (async () => {
-      // Set only once the unlink has succeeded (or was not needed). Retry
-      // passes this as isRetry: a failure INSIDE the unlink must retry as a
-      // fresh attempt (unlink again), because nothing has saved yet, whereas
-      // a failure in the save loop must NOT unlink again, because the earlier
-      // items are already saved and linked. Keying isRetry off "was the batch
-      // ever attempted" made an unlink failure skip the unlink forever.
-      let unlinkDone = false;
-      try {
-        // "Rebuild split" REPLACES a phase's split, so clear the phase's
-        // previous routines first. Without this, the old routines keep their
-        // program_phase_id and every rebuild stacks another full set under the
-        // phase on the Goal & Plan screen.
-        //
-        // Unlink rather than delete: the routines stay in the Routines tab and
-        // any workout history pointing at them stays intact. They just stop
-        // claiming to be this phase's current split.
-        //
-        // Skipped on Retry — the earlier items of this batch already saved AND
-        // linked, so unlinking here would strip the work that just succeeded.
-        if (phaseId && !isRetry && supabase) {
+    // Sign-up: closing the sheet opens the paywall, so the sheet stays open
+    // on "Saving..." until the routines are on the server (lib/routineSave.ts).
+    // Only while the sheet shows: a Retry from the toast after the sheet has
+    // closed (a stalled save that failed later) has no sheet to wait in.
+    const sheetShown = visibleRef.current;
+    const signupSave = !!signupBuild && !!phaseId && sheetShown;
+    const runId = ++saveRunRef.current;
+    const release = () => {
+      if (saveRunRef.current !== runId || lockUntilHiddenRef.current) return;
+      inFlightRef.current = false;
+      if (signupSave) setPlanSaving(false);
+    };
+    track('coach_routines_saved', { count: workouts.length, linked_to_phase: !!linkRoutinesToPhaseId, is_retry: isRetry });
+    if (signupSave) setPlanSaving(true);
+    else toast.info(workouts.length > 1 ? `Saving ${workouts.length} routines…` : `Saving “${workouts[0]?.name}”…`);
+    void runRoutineSave({
+      count: workouts.length,
+      phaseId: phaseId ?? null,
+      isRetry,
+      signup: signupSave,
+      // A sheet that is already gone (a Retry from the toast) is not closed
+      // again: its opener's onClose has run once already.
+      close: sheetShown ? handleClose : () => {},
+      // "Rebuild split" REPLACES a phase's split, so clear the phase's
+      // previous routines first. Without this, the old routines keep their
+      // program_phase_id and every rebuild stacks another full set under the
+      // phase on the Goal & Plan screen.
+      //
+      // Unlink rather than delete: the routines stay in the Routines tab and
+      // any workout history pointing at them stays intact. They just stop
+      // claiming to be this phase's current split.
+      //
+      // Skipped on Retry — the earlier items of this batch already saved AND
+      // linked, so unlinking here would strip the work that just succeeded.
+      // Retry passes unlinkDone as isRetry: a failure INSIDE the unlink must
+      // retry as a fresh attempt (unlink again), because nothing has saved
+      // yet, whereas a failure in the save loop must NOT unlink again.
+      unlink: !!phaseId && !isRetry && supabase
+        ? async () => {
           // .select() so we get the affected rows back: supabase-js RESOLVES
           // with { error } instead of throwing, so a bare try/catch here would
           // swallow a failed unlink and silently leave the duplicates behind.
-          const { data: cleared, error: unlinkErr } = await supabase
+          if (!claim.isLatest()) throw new SupersededSave();
+          const unlinkQ = supabase
             .from('routines')
             .update({ program_phase_id: null })
             .eq('program_phase_id', phaseId)
             .select('id');
+          const { data: cleared, error: unlinkErr } = await (claim.signal ? unlinkQ.abortSignal(claim.signal) : unlinkQ);
+          // Aborted because a newer save took the phase: it reports for both.
+          if (unlinkErr && !claim.isLatest()) throw new SupersededSave();
           if (unlinkErr) {
             // Surface it: continuing would stack a second full split under the
             // phase, which is exactly the bug this unlink exists to prevent.
@@ -5302,17 +5471,48 @@ export function CoachSheet({
           console.log(`[routine-save] cleared ${cleared?.length ?? 0} prior routine(s) from phase ${phaseId}`);
           if (user?.id) invalidateUserProgram(user.id);
         }
-        unlinkDone = true;
-        toast.info(workouts.length > 1 ? `Saving ${workouts.length} routines…` : `Saving “${workouts[0]?.name}”…`);
-        await insertRoutinesToBackend(workouts, phaseId);
+        : null,
+      insert: async () => {
+        if (!claim.isLatest()) throw new SupersededSave();
+        // Never a second copy beside rows an earlier try could not clear.
+        await clearLeftoversFirst(leftoverRoutinesRef.current, dropRoutines);
+        await insertRoutinesToBackend(workouts, phaseId, claim);
+      },
+      // The sheet has closed; do not hold its buttons on a save that may never
+      // end. A save started after this one owns the phase (claimPhaseSave):
+      // this one backs out before its insert, or takes its rows back out once
+      // the insert lands. Left open: a request already on the wire when the
+      // newer save starts (its signal aborts only what has not left yet).
+      // Only sign-up waits in the sheet; other saves closed it at the start.
+      onStalled: signupSave ? release : undefined,
+      onSaved: () => {
+        // A stalled save landing late must not wipe a newer save's failure.
+        if (saveRunRef.current === runId) {
+          failedSaveRef.current = null;
+          // Held while the sheet shows; its hide lets go (lockUntilHiddenRef).
+          lockUntilHiddenRef.current = holdLockUntilHidden(signupSave, visibleRef.current);
+          // A backstop in case the sheet is ever kept on screen after close():
+          // the save has landed, so Continue must not stay on "Saving..." for good.
+          if (lockUntilHiddenRef.current) {
+            setTimeout(() => {
+              if (!lockUntilHiddenRef.current || saveRunRef.current !== runId) return;
+              lockUntilHiddenRef.current = false;
+              inFlightRef.current = false;
+              setPlanSaving(false);
+            }, 5000);
+          }
+        }
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
-        // The draft has done its job: the phase's workouts are real now.
-        if (phaseId) {
+        // The draft has done its job: the phase's workouts are real now. Not
+        // when a newer save of the phase has started: its draft may be the
+        // only copy left if that save fails.
+        if (phaseId && claim.isLatest()) {
           void clearPhaseDraft(phaseId);
           track('phase_draft_saved', { workouts: workouts.length });
         }
         onRoutineCreated?.();
-      } catch (err: any) {
+      },
+      onFailed: (err: any, unlinkDone) => {
         // Log the real failure — a swallowed error here made "couldn't save"
         // undiagnosable, and a transport-level throw on attempt 1 once left
         // this toast on screen while the Retry quietly succeeded behind it.
@@ -5327,16 +5527,28 @@ export function CoachSheet({
           err?.code ?? '',
         );
         const remaining = failed.map((i) => workouts[i]);
+        // Keyed to the plan on screen. A Retry or a resumed Continue saved a
+        // subset of that plan, so it keeps the key of the failure it resumed;
+        // a fresh save is keyed to the plan it was given.
+        const planKey = failedPlanKey(planKeyGiven, failedSaveRef.current, workouts, planWorkouts, retry);
+        // Only while the plan is on screen: a late failure after a stall closed
+        // the sheet has no Continue to resume.
+        const savedIds = [
+          ...(planKey === failedSaveRef.current?.workouts ? failedSaveRef.current.savedIds ?? [] : []),
+          ...(err instanceof RoutineBatchError ? err.savedIds : []),
+        ];
+        if (signupSave && visibleRef.current) failedSaveRef.current = { workouts: planKey, remaining, unlinkDone, savedIds };
         // Refresh to surface whatever did save before the failure.
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(
           `Couldn't save “${workouts[first]?.name}” (${first + 1}/${workouts.length})${err?.message ? ` — ${String(err.message).slice(0, 60)}` : ''}`,
-          { action: { label: 'Retry', onPress: () => handleSaveRoutines(remaining, unlinkDone) } },
+          // A newer save of the phase since this one failed: it owns the split
+          // now, and this Retry would add old routines to it.
+          { action: { label: 'Retry', onPress: () => { if (claim.isLatest()) handleSaveRoutines(remaining, unlinkDone, planKey); } } },
         );
-      } finally {
-        inFlightRef.current = false;
-      }
-    })();
+      },
+      track,
+    }).finally(release);
   };
 
   // Apply a coach-designed program: persist it + its phases and point the
@@ -5576,6 +5788,7 @@ export function CoachSheet({
                   // plan to show), never the menu.
                   onBack={signupBuild ? handleClose : goBack}
                   signup={signupBuild}
+                  saving={planSaving}
                   backRef={planBackRef}
                   onSaveRoutines={handleSaveRoutines}
                   seed={planSeed}
@@ -6078,6 +6291,9 @@ const s = StyleSheet.create({
     maxHeight: 100,
     paddingVertical: 6,
   },
+  // Talk mode's door, next to the mic. Shown only while the box is empty.
+  talkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, marginRight: 6 },
+  talkBtnText: { fontSize: 13, fontWeight: '600' },
   sendBtn: {
     width: 36, height: 36, borderRadius: 18,
     alignItems: 'center', justifyContent: 'center',

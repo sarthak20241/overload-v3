@@ -95,6 +95,10 @@ export type AnalyticsEvent =
   | 'signup_resumed'
   | 'signed_up'
   | 'signed_in'
+  // Where the person came from: Play install referrer (Android, once per
+  // install, lib/installSource.ts) and the onboarding question (both stores).
+  | 'install_attributed'
+  | 'acquisition_source_answered'
   | 'signed_out'
   | 'auth_failed'
   // Silent re-sign-in before Clerk's 7-day session end (SessionRefreshGate).
@@ -274,6 +278,11 @@ export type AnalyticsEvent =
   | 'coach_targets_applied'
   | 'coach_targets_dismissed'
   | 'coach_routines_saved'
+  // That save failed, or was still running after 15 s (lib/routineSave.ts).
+  | 'coach_routines_save_failed'
+  | 'coach_routines_save_stalled'
+  // Routines a failed save wrote could be neither removed nor unlinked.
+  | 'coach_routines_cleanup_failed'
   | 'coach_program_applied'
   | 'insight_tapped'
   | 'insight_dismissed'
@@ -430,6 +439,20 @@ export function setUserProps(props: AnalyticsProps): void {
   try {
     const cleaned = clean(props);
     if (cleaned) posthog?.capture('$set', { $set: cleaned });
+  } catch {}
+}
+
+/**
+ * Person properties that keep their FIRST value (where someone came from).
+ * Often called before sign-up. The client runs in personProfiles
+ * 'identified_only', where a raw `$set_once` capture from an anonymous visitor
+ * never reaches a person. setPersonProperties creates the profile first, and
+ * PostHog merges it into the account on identify.
+ */
+export function setUserPropsOnce(props: AnalyticsProps): void {
+  try {
+    const cleaned = clean(props);
+    if (cleaned) posthog?.setPersonProperties(undefined, cleaned, false);
   } catch {}
 }
 

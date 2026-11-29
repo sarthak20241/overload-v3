@@ -99,7 +99,9 @@ deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/tiers.test.ts
 deno test --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/readiness.test.ts
 deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
-deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy
+deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy; a new account counts as signed_up
+deno test --allow-all lib/installReferrer.test.ts # Android install source from Play's referrer (sent once as install_attributed)
+deno test --allow-all lib/authEventOnce.test.ts  # a Google/Apple sign-in is reported once, by sso-callback or runSSO
 deno test --allow-all lib/authResume.test.ts   # email sign-up: the code step comes back after an app restart; auth_failed detail
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/directFetchRetry.test-import-map.json lib/directFetchRetry.test.ts  # Today pick + weekly card retry an expired token once
 deno test --allow-all lib/authRetry.test.ts    # expired Clerk token: one retry with a fresh one
@@ -140,6 +142,7 @@ deno test --allow-all lib/calorieBars.test.ts  # Analytics calorie bars: each da
 deno test --allow-all lib/pendingEntries.test.ts # an added suggestion or copy shows at once, swapped for the saved row
 deno test --allow-all lib/pendingParse.test.ts  # food search "Log it with Drona": handed to Nutrition once, with its meal and day
 deno test --allow-all lib/foodBarCard.test.ts   # food box: a save card sits beside the meal card, never replaces it
+deno test --allow-all lib/foodBoxRow.test.ts    # food box row: one round button, mic while empty and send with text; a clip in progress keeps the mic
 deno test --allow-all lib/foodCardBack.test.ts  # food card return arrow: back one message, the card before it, 10 steps kept
 deno test --allow-all supabase/functions/ai-coach/foodFirstGate.test.ts # first message: plain -> parse, else the agent with the running parse
 deno test --allow-all lib/foodThread.test.ts    # food box thread ids + card versions, counted the way the server counts
@@ -150,7 +153,7 @@ deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photo
 deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
 deno test --allow-all supabase/functions/ai-coach/geminiBudget.test.ts # Gemini's limits (free tier 15 RPM / 250K TPM / 500 RPD, 80% kept; GEMINI_RPM/TPM/RPD/LIMIT_SHARE): near one, Haiku reads; a 429 sets Google's wait
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/gemini_budget.check.ts # the shared Gemini counter on PGlite: counted before the call, day = midnight Pacific, a 429 wait stops all calls (not in CI)
-deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map
+deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map; a gallery pick is one image, re-encoded so it arrives upright
 # Photo-read model comparison (FOOD_PHOTO_MODEL), API credit. Smoke cases only in
 # the repo; the weighed set lives outside it: CASES=<path>/cases.json. MODELS=, ONLY=, REPEAT=, EFFORT=, OUT=.
 # SCALE=1 sends each photo's measured scale (as a LiDAR phone would); NOTE=names sends a note
@@ -163,10 +166,14 @@ CASES=~/.config/overload/food-photos/nutrition5k/cases.json deno run -A scripts/
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_threads.check.ts # the food_threads migration on PGlite (real Postgres, downloads it; not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_card_lines_recipe.check.ts # food_card_lines.recipe: a dish keeps its parts in the thread store (PGlite; not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/exercise_swap_tags.check.ts # exercises.target_muscle + swap_pattern: catalog names tagged, muscle_group untouched (PGlite; not in CI)
-deno test --allow-all lib/appPermissions.test.ts # no photo-library prompt or storage permission: no screen picks from the gallery; the mic declared with an honest iOS string
-deno test --allow-all supabase/functions/transcribe/ # voice input: clip length read from the file (longest reading, bytes-per-second ceiling), body read with a byte limit, one engine interface (fake, OpenAI, Gemini), Devanagari written in Latin letters, cleanup never adds words, auth and caps before any paid call, no transcript in logs
-deno test --allow-all lib/voiceInput.test.ts   # voice in the app: text goes after what is typed, mic ask + Settings, mic only on a 1.0.6+ binary, read-aloud text
+deno test --allow-all lib/appPermissions.test.ts # no photo-library prompt or storage permission: a gallery photo comes through the phone's own picker (expo-image-picker with NO config plugin, which would block the camera and mic); the mic declared with an honest iOS string
+deno test --allow-all supabase/functions/transcribe/ # voice input: clip length read from the file (longest reading, bytes-per-second ceiling), body read with a byte limit, one engine interface (fake, OpenAI, Gemini), Devanagari written in Latin letters, cleanup never adds words, auth and caps before any paid call, no transcript in logs, Flash-Lite backup when the main engine is busy (only on a clip the app heard a voice in)
+deno test --allow-all lib/voiceInput.test.ts   # voice in the app: text goes after what is typed, mic ask + Settings, mic only on a 1.0.6+ binary, read-aloud text, voiced time sent with the clip
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/voice_rate_limit.check.ts # voice_rate_limit on PGlite: burst + day cap with a wait, own slots only, slot given back by the service role only, 5 refunds a day, account delete (not in CI)
+deno test --allow-all supabase/functions/speak/ # talk mode's voice: Gemini TTS request shape, a WAV back (raw PCM gets a header), auth and access before the text, the text before a slot, never the text in logs
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/speak_rate_limit.check.ts # speak_rate_limit on PGlite: burst + day cap with a wait, own slots only, account delete (not in CI)
+deno test --allow-all supabase/functions/ai-coach/voiceTurn.test.ts # talk mode's spoken turns: plain streamed chat only, Haiku 5.5 at low effort, 2 or 3 sentences, cache prefix unchanged
+deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts # talk mode in the app: a streaming reply cut into sentences, the turn ends after 1.5 s quiet, copy
 deno test --allow-all scripts/voice-eval/score.test.ts # engine comparison scoring: word error, food words spelled right, Latin letters
 # Speech engines on the owner's clips (Hinglish, food names). Dry run unless SPEND=1;
 # bills the engine's own key per audio minute, no Anthropic call. Clips stay in the git-ignored clips/.
@@ -192,6 +199,7 @@ deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll 
 deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
+deno test --allow-all lib/routineSave.test.ts    # coach split save: sign-up's Continue closes into the paywall only once saved; failed + stalled saves go to PostHog
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
 deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)

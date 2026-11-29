@@ -5,6 +5,7 @@
 //   SPEND=1 OPENAI_API_KEY=sk-... deno run -A scripts/voice-eval/run.ts
 //   ENGINES=gemini SPEND=1 GEMINI_API_KEY=... deno run -A scripts/voice-eval/run.ts   # free on a free-tier key
 //   ENGINES=openai,fake ONLY=dal-1,poha-2 SPEND=1 deno run -A scripts/voice-eval/run.ts
+//   ENGINES=gemini,flashlite SPEND=1 GEMINI_API_KEY=... deno run -A scripts/voice-eval/run.ts   # main engine vs its backup
 //   STT_LANGUAGES=en,hi SPEND=1 ... deno run -A scripts/voice-eval/run.ts   # language hints, as the function's secret
 //   TRANSLITERATE=1 ANTHROPIC_API_KEY=... ...            # the Latin-letter step on Devanagari, as production (bills Anthropic, API key)
 //   GAP_MS=8000 ...                                      # pause between calls (free-tier keys 429 after a few a minute)
@@ -21,14 +22,15 @@
 // paid or free on a free-tier key, on 2026-11-28). Nothing is sent
 // without SPEND=1; the dry run prints what the run would cost first.
 //
-// Engines: `gemini` and `openai` (the function's providers, unchanged) and `fake` (a
+// Engines: `gemini`, `flashlite` (its backup, same key) and `openai` (the function's
+// providers, unchanged) and `fake` (a
 // floor that echoes nothing, to check the harness). Deepgram Nova-3, Sarvam
 // Saaras v3 and Groq whisper-large-v3-turbo go in as SttProvider objects in
 // supabase/functions/transcribe/stt.ts once their request shapes are checked
 // against their live docs, then show up here by name.
 
 import { inspectAudio } from "../../supabase/functions/transcribe/audio.ts";
-import { fakeProvider, geminiProvider, openAiProvider, type SttProvider } from "../../supabase/functions/transcribe/stt.ts";
+import { fakeProvider, flashLiteProvider, geminiProvider, openAiProvider, type SttProvider } from "../../supabase/functions/transcribe/stt.ts";
 import { buildVocabulary, contextFor } from "../../supabase/functions/transcribe/vocabulary.ts";
 import { haikuTransliterate, latinTranscript } from "../../supabase/functions/transcribe/cleanup.ts";
 import { costUsd, scoreClip } from "./score.ts";
@@ -106,6 +108,15 @@ function engine(name: string): SttProvider | null {
       return null;
     }
     return geminiProvider({ apiKey, languages });
+  }
+  // The function's backup when gemini-3.5-transcribe is busy, on the same key.
+  if (name === "flashlite") {
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!apiKey) {
+      console.log("flashlite: GEMINI_API_KEY is not set, skipped");
+      return null;
+    }
+    return flashLiteProvider({ apiKey, languages });
   }
   console.log(`${name}: no provider written yet, skipped`);
   return null;

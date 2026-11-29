@@ -25,7 +25,7 @@ import { speakableText } from '@/lib/voiceSpeech';
 type ExpoSpeech = typeof import('expo-speech');
 
 let speechModule: ExpoSpeech | null | undefined;
-function loadSpeech(): ExpoSpeech | null {
+export function loadSpeech(): ExpoSpeech | null {
   if (speechModule !== undefined) return speechModule;
   if (!requireOptionalNativeModule('ExpoSpeech')) return (speechModule = null);
   try {

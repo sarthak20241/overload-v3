@@ -39,11 +39,13 @@ export function deleteClip(uri: string | null | undefined) {
   }
 }
 
-/** `signal`: the caller cancels the upload (its screen closed). */
+/** `signal`: the caller cancels the upload (its screen closed).
+ *  `voicedMs`: how long the meter heard a voice-loud level (voicedAfter). */
 export async function transcribeClip(
   uri: string,
   purpose: 'food' | 'chat',
   signal?: AbortSignal,
+  voicedMs?: number,
 ): Promise<TranscribeOutcome> {
   // Cancelled before it began (its screen closed): no upload at all.
   if (signal?.aborted) {
@@ -61,6 +63,7 @@ export async function transcribeClip(
     // React Native's FormData takes a file as { uri, name, type }.
     form.append('audio', { uri, name: `clip.${VOICE_FORMAT}`, type: 'audio/mp4' } as unknown as Blob);
     form.append('purpose', purpose);
+    if (typeof voicedMs === 'number') form.append('voiced_ms', String(Math.round(voicedMs)));
     return fetch(endpoint(), {
       method: 'POST',
       headers: { Authorization: `Bearer ${t}`, 'x-region': 'us-east-1' },

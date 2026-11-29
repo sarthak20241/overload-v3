@@ -1,9 +1,8 @@
-// The app never reads the photo library: Drona Eyes films live with the camera
-// (VisionCamera), and the upload path in lib/form/videoFrames.ts has no picker.
-// expo-image-picker was installed for that upload path and never wired up, but
-// its config plugin still put a photo-library prompt into Info.plist and
-// READ/WRITE_EXTERNAL_STORAGE into the Android manifest. Both stores flag a
-// permission no screen uses, so this pins it out until a screen needs it.
+// The app never asks for the photo library. Drona Eyes films live with the
+// camera (VisionCamera), and a meal photo from the gallery comes through the
+// phone's own picker, which hands over only the one photo the user chose and
+// needs no permission. Both stores flag a permission no screen uses, so the
+// library prompt and the storage permissions stay pinned out.
 //
 // Run: deno test --allow-all lib/appPermissions.test.ts
 
@@ -18,9 +17,21 @@ const pluginNames: string[] = (expo.plugins ?? []).map((p: unknown) =>
   Array.isArray(p) ? String(p[0]) : String(p)
 );
 
-Deno.test("no photo-library picker package or plugin", () => {
-  assertEquals(pkg.dependencies?.["expo-image-picker"], undefined);
-  assert(!pluginNames.includes("expo-image-picker"), "expo-image-picker plugin is still in app.json");
+// The meal-photo camera screen can pick ONE photo with the phone's own picker
+// (expo-image-picker: PHPicker on iOS, the Photo Picker on Android). Neither
+// needs a permission, so the package is in but its config plugin stays OUT:
+// the plugin writes a photo-library prompt into Info.plist, and with its
+// options set to false it BLOCKS the camera and mic that form check, meal
+// photos and voice need.
+Deno.test("the photo picker is installed without its config plugin", () => {
+  assert(typeof pkg.dependencies?.["expo-image-picker"] === "string", "expo-image-picker is not installed");
+  assert(!pluginNames.includes("expo-image-picker"), "expo-image-picker plugin is in app.json");
+});
+
+Deno.test("Android: the camera and mic are never blocked", () => {
+  const blocked: string[] = expo.android?.blockedPermissions ?? [];
+  assert(!blocked.includes("android.permission.CAMERA"), "CAMERA is blocked");
+  assert(!blocked.includes("android.permission.RECORD_AUDIO"), "RECORD_AUDIO is blocked");
 });
 
 Deno.test("iOS: no photo-library usage strings", () => {
@@ -52,7 +63,7 @@ Deno.test("Android: storage permissions are blocked", () => {
 
 // Photo food logging (lib/foodPhoto.ts) sends meal photos to Drona, so the
 // camera prompt must say so and must not promise that nothing is uploaded.
-// Gallery pick is left out on purpose: the picker package is pinned out above.
+// A gallery pick uses the phone's own picker, which needs no prompt (above).
 Deno.test("the camera prompt covers meal photos and does not promise nothing leaves the phone", () => {
   const s = String(expo.ios?.infoPlist?.NSCameraUsageDescription ?? "");
   assert(/meal/i.test(s), "the prompt names meal photos");
