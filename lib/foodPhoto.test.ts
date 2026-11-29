@@ -8,6 +8,8 @@ import {
   FOOD_PHOTO_CAPABILITY,
   FOOD_PHOTO_FLAG,
   FOOD_PHOTO_FROM_VERSION,
+  PHOTO_PICK_QUALITY,
+  pickedPhoto,
   answersPhotoMeal,
   centerDistanceM,
   fitLongEdge,
@@ -267,4 +269,30 @@ Deno.test("photo origin: the whole chain, photo -> question -> failed answer -> 
   flow = { status: "declined", fromPhoto: staysPhotoMeal({ photo: false, answersPhoto: answers, asksAgain: true }) };
   // 4. the next answer is still about the photo meal, so it is not auto-logged.
   assert(answersPhotoMeal(flow, true));
+});
+
+// ── gallery pick ────────────────────────────────────────────────────────────
+
+Deno.test("gallery: the picker re-encodes (quality under 1), so a sideways photo arrives upright", () => {
+  // At quality 1 the Android picker hands the file over as it is, with its
+  // rotation only in an EXIF flag that our decoder (BitmapFactory) ignores.
+  assert(PHOTO_PICK_QUALITY < 1);
+  assert(PHOTO_PICK_QUALITY >= 0.9, "a first pass this light loses nothing we keep");
+});
+
+Deno.test("gallery: one picked image becomes a file to prepare", () => {
+  const r = { canceled: false, assets: [{ uri: "file:///cache/a.jpg", type: "image", width: 3000, height: 4000 }] };
+  assertEquals(pickedPhoto(r), { uri: "file:///cache/a.jpg" });
+  // An image with no type given (older Android) is still an image.
+  assertEquals(pickedPhoto({ canceled: false, assets: [{ uri: "file:///cache/b.jpg" }] }), { uri: "file:///cache/b.jpg" });
+});
+
+Deno.test("gallery: a cancel, an empty pick, a video or junk is nothing", () => {
+  assertEquals(pickedPhoto({ canceled: true, assets: null }), null);
+  assertEquals(pickedPhoto({ canceled: false, assets: [] }), null);
+  assertEquals(pickedPhoto({ canceled: false, assets: [{ uri: "file:///cache/v.mp4", type: "video" }] }), null);
+  assertEquals(pickedPhoto({ canceled: false, assets: [{ uri: "" }] }), null);
+  assertEquals(pickedPhoto({ canceled: false, assets: [{ uri: 42 }] }), null);
+  assertEquals(pickedPhoto(null), null);
+  assertEquals(pickedPhoto("nope"), null);
 });

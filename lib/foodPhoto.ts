@@ -36,6 +36,27 @@ export const FOOD_PHOTO_FROM_VERSION = [1, 0, 6];
 export const PHOTO_LONG_EDGE = 1568;
 /** One JPEG pass at this quality (0 to 100). */
 export const PHOTO_JPEG_QUALITY = 80;
+
+/** The quality the gallery picker is asked for (0 to 1). Just under 1 on
+ *  purpose: below 1 the Android picker decodes and re-encodes the photo with
+ *  its rotation drawn into the pixels. At 1 it hands the file over as it is,
+ *  rotated only by an EXIF flag that our own decoder ignores, and a sideways
+ *  photo is read worse. Our one real JPEG pass (PHOTO_JPEG_QUALITY) follows. */
+export const PHOTO_PICK_QUALITY = 0.95;
+
+/** The one image out of a gallery picker's answer, or null: a cancel, an
+ *  empty pick, a video, or anything that is not a file to read. Takes the
+ *  answer as unknown, so a picker that changes shape is a "nothing", not a
+ *  crash. */
+export function pickedPhoto(result: unknown): { uri: string } | null {
+  if (!result || typeof result !== 'object') return null;
+  const r = result as { canceled?: unknown; assets?: unknown };
+  if (r.canceled === true || !Array.isArray(r.assets) || r.assets.length === 0) return null;
+  const a = r.assets[0] as { uri?: unknown; type?: unknown } | null;
+  if (!a || typeof a.uri !== 'string' || a.uri.length === 0) return null;
+  if (a.type !== undefined && a.type !== null && a.type !== 'image') return null;
+  return { uri: a.uri };
+}
 export const PHOTO_MAX_IMAGES = 2;
 
 /** The size to resize a photo to, or null for an empty one. Never enlarges. */
@@ -159,6 +180,8 @@ export interface PhotoShot {
   height: number;
   /** Measured by a depth sensor, when the phone has one. */
   scale?: PhotoScale;
+  /** Chosen from the gallery, not taken now (for analytics only). */
+  picked?: true;
 }
 
 export interface PendingPhoto {

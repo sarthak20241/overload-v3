@@ -7,6 +7,10 @@
  * see (oil, ghee, how much was eaten). The note is the biggest single lever on
  * accuracy, so the review step asks for it without making it required.
  *
+ * A photo already on the phone works too: the gallery button beside the
+ * shutter opens the phone's own picker (no permission), and the chosen photo
+ * lands on the same review step. It shows only on a binary with the picker.
+ *
  * Send leaves the photos for /nutrition (setPendingPhoto) and goes back; the
  * food box runs the parse there, so the wait, the card and corrections are the
  * ones typed food already has.
@@ -40,7 +44,7 @@ import { getFlagVariant, track } from '@/lib/analytics';
 import {
   FOOD_PHOTO_FLAG, PHOTO_MAX_IMAGES, photoLoggingAllowed, setPendingPhoto, type PendingPhotoMeal, type PhotoShot,
 } from '@/lib/foodPhoto';
-import { discardShots, preparePhoto } from '@/lib/foodPhotoCapture';
+import { canPickPhoto, discardShots, pickPhoto, preparePhoto } from '@/lib/foodPhotoCapture';
 
 type Step = 'camera' | 'review';
 
@@ -145,6 +149,31 @@ export default function FoodPhotoScreen() {
     }
   }, [busy, photoOutput]);
 
+  // A photo from the gallery: the phone's own picker, which needs no
+  // permission, so it works even with the camera refused. Only on a binary
+  // that has the picker (an OTA can reach one that does not).
+  const canPick = useMemo(() => canPickPhoto(), []);
+  const choosePhoto = useCallback(async () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const shot = await pickPhoto();
+      // Closed without choosing: nothing happened.
+      if (!shot) return;
+      if (!mountedRef.current || sentRef.current || shotsRef.current.length >= PHOTO_MAX_IMAGES) {
+        discardShots([shot]);
+        return;
+      }
+      setShots((prev) => [...prev, shot]);
+      setStep('review');
+    } catch {
+      setProblem('I could not open that photo. Try another one, or take it now.');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy]);
+
   // By the photo's own file, from the live list (shotsRef): a second tap on
   // the same X finds nothing, and never removes the photo beside it.
   const retake = useCallback((uri: string) => {
@@ -165,6 +194,8 @@ export default function FoodPhotoScreen() {
       images: shots.length, has_note: note.trim().length > 0, note_chars: note.trim().length,
       // How often a phone really measures the scale (LiDAR).
       with_scale: shots.filter((x) => !!x.scale).length,
+      // How many came from the gallery, not the camera.
+      picked: shots.filter((x) => !!x.picked).length,
     });
     setPendingPhoto({ images: shots, note, meal, day }, Date.now(), discardShots);
     sentRef.current = true;
@@ -234,6 +265,13 @@ export default function FoodPhotoScreen() {
                 <Text style={styles.primaryLabel}>{permissionBlocked ? 'Open Settings' : 'Allow camera'}</Text>
               </Pressable>
             )}
+            {/* With no camera, a photo already on the phone still works. */}
+            {canPick && (
+              <Pressable onPress={() => void choosePhoto()} disabled={busy} hitSlop={8} accessibilityRole="button">
+                <Text style={styles.link}>Choose a photo from your gallery</Text>
+              </Pressable>
+            )}
+            {problem && <Text style={styles.problem}>{problem}</Text>}
           </View>
         )}
 
@@ -253,15 +291,34 @@ export default function FoodPhotoScreen() {
                 : 'From above, with the whole plate in frame. A fork or your hand beside it helps me judge size.'}
             </Text>
             {problem && <Text style={styles.problem}>{problem}</Text>}
-            <Pressable
-              onPress={() => void takePhoto()}
-              disabled={busy}
-              style={({ pressed }) => [styles.shutter, (pressed || busy) && { opacity: 0.7 }]}
-              accessibilityRole="button"
-              accessibilityLabel="Take the photo"
-            >
-              {busy ? <ActivityIndicator color="#000" /> : <View style={styles.shutterInner} />}
-            </Pressable>
+            {/* The gallery sits beside the shutter, as in a phone's own
+                camera. The empty box on the right keeps the shutter centred. */}
+            <View style={styles.shutterRow}>
+              {canPick ? (
+                <Pressable
+                  onPress={() => void choosePhoto()}
+                  disabled={busy}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.sideBtn, styles.galleryBtn, (pressed || busy) && { opacity: 0.6 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose a photo from your gallery"
+                >
+                  <Feather name="image" size={20} color="#fff" />
+                </Pressable>
+              ) : (
+                <View style={styles.sideBtn} />
+              )}
+              <Pressable
+                onPress={() => void takePhoto()}
+                disabled={busy}
+                style={({ pressed }) => [styles.shutter, (pressed || busy) && { opacity: 0.7 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Take the photo"
+              >
+                {busy ? <ActivityIndicator color="#000" /> : <View style={styles.shutterInner} />}
+              </Pressable>
+              <View style={styles.sideBtn} />
+            </View>
             {shots.length > 0 && (
               <Pressable onPress={() => setStep('review')} hitSlop={8}>
                 <Text style={styles.link}>Skip the second angle</Text>
@@ -387,6 +444,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shutterInner: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#fff' },
+  shutterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.xl },
+  sideBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  galleryBtn: { backgroundColor: 'rgba(255,255,255,0.18)' },
   link: { color: '#fff', fontSize: FontSize.sm, textDecorationLine: 'underline' },
   reviewBody: { paddingTop: 96, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.md },
   thumbs: { flexDirection: 'row', gap: Spacing.md },
