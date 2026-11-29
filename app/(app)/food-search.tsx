@@ -52,6 +52,7 @@ import { FOOD_PHOTO_FLAG, photoButtonShows } from '@/lib/foodPhoto';
 import { roundSlot } from '@/lib/foodBoxRow';
 import { insertTranscript } from '@/lib/voiceInput';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { DronaMark } from '@/components/coach/DronaMark';
 import { getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { getAutoLog } from '@/lib/autoLog';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
@@ -470,7 +471,14 @@ export default function FoodSearchScreen() {
         // one round mic-or-send button): a user learns one control. No card
         // around it: a box inside a box read as heavy.
         <View style={s.ai}>
+          {/* Says whose box this is before a letter is typed. */}
+          <Text style={s.aiEyebrow}>Log with Drona AI</Text>
           <View style={[s.aiField, { backgroundColor: C.inputBg, borderColor: C.primaryBorder }]}>
+            {/* Drona's face where a search box has its magnifier: the same
+                mark as his line on the Nutrition screen. */}
+            <View style={[s.aiMark, { backgroundColor: C.primarySubtle }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <DronaMark size={12} color={C.accentText} state="static" />
+            </View>
             <TextInput
               ref={inputRef}
               value={query}
@@ -503,11 +511,14 @@ export default function FoodSearchScreen() {
               <Pressable
                 onPress={() => (dronaOffer ? logWithDrona('row') : inputRef.current?.focus())}
                 hitSlop={8}
-                style={[s.aiSend, { backgroundColor: C.accentText }]}
+                // With words in the box the button says what it does: this is
+                // the AI log, not a search of the rows below.
+                style={[s.aiSend, dronaOffer ? s.aiSendWide : s.aiSendRound, { backgroundColor: C.accentText }]}
                 accessibilityRole="button"
                 accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
               >
-                <Feather name="arrow-up" size={17} color={C.background} />
+                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log with AI</Text>}
+                <Feather name="arrow-up" size={dronaOffer ? 14 : 17} color={C.background} />
               </Pressable>
             )}
           </View>
@@ -752,8 +763,13 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     // Drona's box: the food box's field, one quiet line, the photo row.
     // Lime only on the field's hairline edge and its round button.
     ai: { marginHorizontal: Spacing.xl, marginTop: Spacing.xs, gap: 10 },
-    aiField: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: Radius.xxl, paddingLeft: Spacing.lg, paddingRight: 10, height: 52, ...Shadow.card },
-    aiSend: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    aiEyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.accentText, marginLeft: 4, marginBottom: -2 },
+    aiField: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: Radius.xxl, paddingHorizontal: 10, height: 52, ...Shadow.card },
+    aiMark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    aiSend: { height: 32, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+    aiSendRound: { width: 32 },
+    aiSendWide: { paddingLeft: 12, paddingRight: 10 },
+    aiSendTxt: { fontSize: 13, fontWeight: FontWeight.bold },
     aiFoot: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     aiSub: { fontSize: FontSize.sm, lineHeight: 17, color: C.textMuted, marginHorizontal: 4 },
     snap: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radius.xl, paddingHorizontal: Spacing.md, paddingVertical: 10 },
