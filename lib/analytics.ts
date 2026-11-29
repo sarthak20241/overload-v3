@@ -220,12 +220,7 @@ export type AnalyticsEvent =
   // The food search's "Log it with Drona" row (or the keyboard's send): the
   // typed words go to the Nutrition food box instead of a catalog row. Against
   // food_picked, this is how often a manual search becomes an AI log.
-  // From PR #437 typed words no longer search the catalog, so result_count
-  // (catalog rows on screen at the send) is 0 unless catalog_open is true.
-  // Do not compare it across that change without that filter.
   | 'food_search_ai_log'
-  // The user asked for the catalog rows for the typed words.
-  | 'food_search_catalog_opened'
   // Drona built a food or meal out of what the user said. Two events, not one:
   // the gap between them is how many proposals get dismissed, which is the only
   // read we have on whether the cards are worth showing.

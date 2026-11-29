@@ -6,7 +6,6 @@ import { assertEquals } from "jsr:@std/assert@1";
 import {
   dronaLogText,
   PENDING_PARSE_MAX_AGE_MS,
-  searchRows,
   searchPlaceholder,
   setPendingParse,
   takePendingParse,
@@ -68,16 +67,4 @@ Deno.test("the search box asks for the meal when Drona can take it", () => {
   assertEquals(searchPlaceholder("all", false), "Search foods");
   // My Meals never sends to Drona.
   assertEquals(searchPlaceholder("meals", true), "Search for a meal");
-});
-
-Deno.test("typed words do not search the catalog until the user asks", () => {
-  // Nothing typed: the recent foods.
-  assertEquals(searchRows({ hasQuery: false, canAskDrona: true, catalogOpen: false }), "recents");
-  // Typing in Drona's box: only the user's own foods match. No catalog rows,
-  // so the list does not read as "pick one of these".
-  assertEquals(searchRows({ hasQuery: true, canAskDrona: true, catalogOpen: false }), "yours");
-  // The user tapped "Search the catalog": now the catalog rows show.
-  assertEquals(searchRows({ hasQuery: true, canAskDrona: true, catalogOpen: true }), "catalog");
-  // A guest has no Drona box: typing searches the catalog, as before.
-  assertEquals(searchRows({ hasQuery: true, canAskDrona: false, catalogOpen: false }), "catalog");
 });

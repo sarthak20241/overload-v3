@@ -47,7 +47,7 @@ import {
 import { defaultServing, resolveBaseAmount, searchFoods, type MealType } from '@/lib/foods';
 import { matchYourFoods, mergeYourFoods, portionText, type YourFood } from '@/lib/yourFoods';
 import { haptics } from '@/lib/haptics';
-import { dronaLogText, searchPlaceholder, searchRows, setPendingParse } from '@/lib/pendingParse';
+import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
 import { FOOD_PHOTO_FLAG, photoButtonShows } from '@/lib/foodPhoto';
 import { roundSlot } from '@/lib/foodBoxRow';
 import { insertTranscript } from '@/lib/voiceInput';
@@ -112,7 +112,6 @@ export default function FoodSearchScreen() {
     useCallback(() => {
       setMeal(getLogMeal());
       setQuery('');
-      setCatalogOpen(false);
       setTab('all'); // retained Tabs screen: reset to the catalog every reopen (deterministic)
       if (supabase) listSavedMeals(supabase).then(setSavedMeals).catch(() => {});
       refreshYourFoods();
@@ -145,18 +144,9 @@ export default function FoodSearchScreen() {
     return () => { on = false; };
   }, [supabase]);
 
-  // Drona's box is up: signed in (a guest's parse would 401) on the All tab.
-  const canAskDrona = !!isSignedIn && tab === 'all';
-  // The catalog rows for the typed words, shown only once the user asks
-  // (lib/pendingParse searchRows). Cleared with the words and on each reopen.
-  const [catalogOpen, setCatalogOpen] = useState(false);
-  const rows = searchRows({ hasQuery: query.trim().length > 0, canAskDrona, catalogOpen });
-  useEffect(() => { if (!query.trim()) setCatalogOpen(false); }, [query]);
-
   useEffect(() => {
     const qq = query.trim();
-    // No catalog read for words meant for Drona: nothing would show them.
-    if (!qq || rows !== 'catalog') { setResults([]); setSearching(false); return; }
+    if (!qq) { setResults([]); setSearching(false); return; }
     setSearching(true);
     let cancelled = false;
     const t = setTimeout(async () => {
@@ -179,7 +169,7 @@ export default function FoodSearchScreen() {
       }
     }, 140);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [query, supabase, rows]);
+  }, [query, supabase]);
 
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
@@ -187,9 +177,11 @@ export default function FoodSearchScreen() {
   // The user's own foods match on the device at once, ahead of the catalog,
   // which arrives after the debounce and drops the copies shown here.
   const mine = useMemo(() => matchYourFoods(yourFoods, query), [yourFoods, query]);
-  const data = rows === 'recents' ? recents : rows === 'yours' ? mine : mergeYourFoods(mine, results);
-  // What the Drona box would send, or null: guests, the My Meals tab, and a
-  // query too short to be a meal.
+  const data = showingRecents ? recents : mergeYourFoods(mine, results);
+  // What the Drona row would send, or null when it is hidden: guests (parse
+  // needs a session, so it would 401), the My Meals tab, and a query too short
+  // to be a meal. A single food name still gets the row; picking is the user's.
+  const canAskDrona = !!isSignedIn && tab === 'all';
   const dronaOffer = canAskDrona ? dronaLogText(query) : null;
   const inputRef = useRef<TextInput>(null);
 
@@ -280,11 +272,7 @@ export default function FoodSearchScreen() {
     Keyboard.dismiss();
     haptics.tick();
     track('food_search_ai_log', {
-      meal, query_len: text.length, from, tier: runningSpeed,
-      // Catalog rows on screen at the send. 0 unless the user opened the
-      // catalog (catalog_open), since typed words no longer search it; the
-      // user's own foods that matched are counted apart.
-      result_count: results.length, catalog_open: catalogOpen, yours_count: mine.length,
+      meal, query_len: text.length, from, tier: runningSpeed, result_count: results.length,
     });
     setPendingParse({ text, meal, day: getLogDate() });
     router.navigate('/nutrition');
@@ -410,7 +398,19 @@ export default function FoodSearchScreen() {
     const f = grams / 100;
     const kc = item.kcal * f;
     const key = keyOf(item, index);
+    // Under Drona's box, with words typed, "Log" is the one bright control:
+    // the rows' plus buttons go quiet so the list reads as the second way.
+    const quiet = canAskDrona && !showingRecents;
+    // The user's own foods come first (mergeYourFoods); the catalog rows
+    // after them get their own label.
+    const catalogStarts = quiet && mine.length > 0 && index === mine.length;
     return (
+      <>
+      {catalogStarts && (
+        <View style={s.listHead}>
+          <Text style={s.listHeadTxt}>From the catalog</Text>
+        </View>
+      )}
       <Pressable style={s.row} onPress={() => openDetail(item)} android_ripple={{ color: C.surfaceHover }}>
         <View style={{ flex: 1, paddingRight: Spacing.md }}>
           <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
@@ -432,13 +432,16 @@ export default function FoodSearchScreen() {
         <Pressable
           onPress={() => quickAdd(item, key)}
           hitSlop={10}
-          style={[s.addBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
+          style={[s.addBtn, quiet
+            ? { borderColor: C.border, backgroundColor: 'transparent' }
+            : { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
         >
           {busyKey === key
-            ? <OrbLoader size="small" color={C.accentText} />
-            : <Feather name="plus" size={18} color={C.accentText} />}
+            ? <OrbLoader size="small" color={quiet ? C.textSecondary : C.accentText} />
+            : <Feather name="plus" size={18} color={quiet ? C.textSecondary : C.accentText} />}
         </Pressable>
       </Pressable>
+      </>
     );
   };
 
@@ -689,28 +692,14 @@ export default function FoodSearchScreen() {
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingBottom: insets.bottom + 80, flexGrow: 1 }}
         ItemSeparatorComponent={() => <View style={[s.sep, { backgroundColor: C.borderSubtle }]} />}
-        // The rows are the second way, and say so.
-        ListHeaderComponent={canAskDrona && !showingRecents && data.length > 0 ? (
+        // The catalog rows are the second way, and say so.
+        ListHeaderComponent={dronaOffer && data.length > 0 ? (
           <View style={s.listHead}>
-            <Text style={s.listHeadTxt}>{rows === 'yours' ? 'Or pick one of your foods' : 'Or pick one food'}</Text>
+            <Text style={s.listHeadTxt}>{mine.length > 0 ? 'Or pick one of your foods' : 'Or pick from the catalog'}</Text>
           </View>
         ) : null}
-        // The way into the catalog for the typed words: one quiet row, so the
-        // catalog is a tap away but never the first thing the list offers.
-        ListFooterComponent={rows === 'yours' ? (
-          <Pressable
-            onPress={() => { haptics.tick(); track('food_search_catalog_opened', { meal, query_length: query.trim().length, yours_count: mine.length }); setCatalogOpen(true); }}
-            style={({ pressed }) => [s.catRow, { borderTopColor: C.borderSubtle }, data.length === 0 && { borderTopWidth: 0 }, pressed && { opacity: 0.7 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`Search the food catalog for ${query.trim()}`}
-          >
-            <Feather name="search" size={15} color={C.textMuted} />
-            <Text style={s.catTxt} numberOfLines={1}>Search the catalog for “{query.trim()}”</Text>
-            <Feather name="chevron-right" size={16} color={C.textDim} />
-          </Pressable>
-        ) : null}
         ListEmptyComponent={
-          rows === 'yours' ? null : searching ? (
+          searching ? (
             <OrbLoader state="searching" style={{ marginTop: 40 }} color={C.textMuted} />
           ) : (
             <View style={s.empty}>
@@ -774,8 +763,6 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     createRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.xl, paddingVertical: 16 },
     createIcon: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
     createTxt: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.accentText },
-    catRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: Spacing.xl, paddingVertical: 16, borderTopWidth: 1 },
-    catTxt: { flex: 1, fontSize: FontSize.base, color: C.textSecondary },
     quickLink: { marginTop: Spacing.md, paddingVertical: 6 },
     quickLinkTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: C.accentText },
 
