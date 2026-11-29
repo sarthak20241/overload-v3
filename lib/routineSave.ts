@@ -117,7 +117,13 @@ export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'fa
       ms: Date.now() - startedAt,
       ...errorProps(err),
     });
-    run.onFailed(err, unlinkDone);
+    // The failure is already reported. Its toast throwing must not turn this
+    // into an unhandled rejection for a caller that only adds .finally().
+    try {
+      run.onFailed(err, unlinkDone);
+    } catch (e) {
+      console.warn('[routine-save] failure handler threw:', (e as Error)?.message ?? e);
+    }
     return 'failed';
   }
   timer.clear(stallTimer);

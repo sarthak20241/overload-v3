@@ -5327,7 +5327,8 @@ export function CoachSheet({
       // The sheet has closed; do not hold its buttons on a save that may never end.
       onStalled: release,
       onSaved: () => {
-        failedSaveRef.current = null;
+        // A stalled save landing late must not wipe a newer save's failure.
+        if (saveRunRef.current === runId) failedSaveRef.current = null;
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
         // The draft has done its job: the phase's workouts are real now.
         if (phaseId) {

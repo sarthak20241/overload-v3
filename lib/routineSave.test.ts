@@ -161,3 +161,12 @@ Deno.test("a stalled save that fails later is reported as failed and stalled, wi
   assertEquals(log.filter((l) => l === "close").length, 1);
   assertEquals(log.at(-1), "failed(unlinkDone=true)");
 });
+
+Deno.test("a failure handler that throws still resolves as failed, after the failure is reported", async () => {
+  const { run, events } = setup({
+    insert: () => Promise.reject(new Error("x")),
+    onFailed: () => { throw new Error("toast broke"); },
+  });
+  assertEquals(await runRoutineSave(run), "failed");
+  assertEquals(events.map((e) => e.event), ["coach_routines_save_failed"]);
+});
