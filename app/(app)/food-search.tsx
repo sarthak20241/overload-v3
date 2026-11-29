@@ -187,11 +187,13 @@ export default function FoodSearchScreen() {
   // camera, and one round button that is the mic while empty and send with
   // text. Same gates as there, so neither shows where it could not work.
   const [photoFlag, setPhotoFlag] = useState<string | null>(null);
+  // Only a signed-in user can see the camera, so a guest never asks for the flag.
   useEffect(() => {
+    if (!isSignedIn) return;
     let alive = true;
     void getFlagVariant(FOOD_PHOTO_FLAG, 'off').then((r) => { if (alive) setPhotoFlag(r.variant); });
     return () => { alive = false; };
-  }, []);
+  }, [isSignedIn]);
   const showPhoto = canAskDrona && photoButtonShows({
     flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__,
     signedIn: !!isSignedIn, cardOnScreen: false,
@@ -554,6 +556,9 @@ export default function FoodSearchScreen() {
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
+            // A guest's All tab opens ready to type, as before. My Meals is a
+            // list to pick from, so it does not raise the keyboard.
+            autoFocus={tab === 'all'}
           />
           {query.length > 0 && (
             <Pressable onPress={() => setQuery('')} hitSlop={8}>
