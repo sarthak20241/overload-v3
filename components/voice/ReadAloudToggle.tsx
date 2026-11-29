@@ -1,13 +1,15 @@
 /**
  * "Read Drona's replies aloud": a header button that turns it on or off,
- * and while on, speaks each reply once it has finished arriving.
+ * and while on, speaks each reply as it arrives, a sentence at a time.
  *
- * On the phone, through expo-speech (the system voice): free, nothing leaves
- * the phone, works offline. The text is the reply without its tables, charts
- * or markdown (lib/voiceSpeech.ts). A new question, turning it off, or
- * leaving the chat stops the voice. A reply cut short by Stop, or one that
- * ended in an error, is not read. The mic stops the voice before it records.
- * The choice is kept on this phone.
+ * Drona's voice is Google's (the speak function, components/voice/
+ * sentenceSpeaker.ts), so it starts about a sentence after Drona starts
+ * writing. Any sentence whose voice fails is said with the phone's own
+ * (expo-speech), so a reply is never cut. The text is the reply without its
+ * tables, charts or markdown (lib/voiceSpeech.ts, via lib/talkMode). A new
+ * question, turning it off, or leaving the chat stops the voice. A reply cut
+ * short by Stop, or one that ended in an error, is not read on. The mic
+ * stops the voice before it records. The choice is kept on this phone.
  *
  * One line to mount: <ReadAloudToggle messages={messages} loading={loading} />.
  * Renders nothing on a build without expo-speech's native module (an older
@@ -20,9 +22,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
-import { speakableText } from '@/lib/voiceSpeech';
+import { createSentenceSpeaker, stopAllSpeakers } from '@/components/voice/sentenceSpeaker';
 
 type ExpoSpeech = typeof import('expo-speech');
+type ExpoAudio = typeof import('expo-audio');
+
+// expo-audio plays Google's voice; on a build without it, every sentence
+// goes to the phone's voice. Asked of the native side first, as MicButton does.
+let audioModule: ExpoAudio | null | undefined;
+function loadAudio(): ExpoAudio | null {
+  if (audioModule !== undefined) return audioModule;
+  if (!requireOptionalNativeModule('ExpoAudio')) return (audioModule = null);
+  try {
+    audioModule = require('expo-audio') as ExpoAudio;
+  } catch {
+    audioModule = null;
+  }
+  return audioModule;
+}
 
 let speechModule: ExpoSpeech | null | undefined;
 export function loadSpeech(): ExpoSpeech | null {
@@ -43,6 +60,7 @@ const PREF_KEY = 'drona_read_aloud_v1';
 export function stopSpeaking() {
   const speech = loadSpeech();
   if (speech) void speech.stop().catch(() => {});
+  stopAllSpeakers();
 }
 
 // Replies cut short by a Stop tap, by id: they are not read. An id, not a
@@ -58,6 +76,9 @@ export function skipReadAloudFor(messageId: string | null | undefined) {
   }
   stopSpeaking();
 }
+
+// Replies not read because the mic was on when they came in.
+const skipped = new Set<string>();
 
 // True while the mic records (MicButton sets it). A reply that finishes then
 // is not read aloud, or Drona's voice would end up in the clip.
@@ -90,36 +111,41 @@ export function ReadAloudToggle(props: ToggleProps) {
 function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps & { speech: ExpoSpeech }) {
   const { C } = useTheme();
   const [on, setOn] = useState(false);
+  // The reply being read (or skipped), by id.
   const spokenId = useRef<string | null>(null);
-  const wasLoading = useRef(loading);
+  // Google's voice, a sentence at a time while the reply still streams
+  // (sentenceSpeaker); the phone's voice for any sentence that fails.
+  const speakerRef = useRef<ReturnType<typeof createSentenceSpeaker> | null>(null);
+  if (!speakerRef.current) speakerRef.current = createSentenceSpeaker({ audio: loadAudio(), speech });
 
   useEffect(() => {
     AsyncStorage.getItem(PREF_KEY).then((v) => setOn(v === '1'), () => {});
-    return () => void speech.stop().catch(() => {});
+    return () => speakerRef.current?.dispose();
   }, []);
 
   useEffect(() => {
-    const finished = wasLoading.current && !loading;
-    wasLoading.current = loading;
-    // A new question: stop reading the old answer.
-    if (loading) {
-      void speech.stop().catch(() => {});
-      return;
-    }
-    if (!finished) return;
-    // A reply cut short by Stop, or one that ended in an error, is not read.
-    if (failed || !on) return;
+    const speaker = speakerRef.current!;
     const last = messages[messages.length - 1];
-    if (!last || last.role !== 'assistant' || spokenId.current === last.id) return;
-    if (stoppedIds.delete(last.id)) return;
-    if (micActive) {
-      spokenId.current = last.id; // not read later either: it was missed
+    if (!on || !last || last.role !== 'assistant') return;
+    // A new reply: stop the old one and start on this one.
+    if (spokenId.current !== last.id) {
+      speaker.reset();
+      spokenId.current = last.id;
+      // Started while the mic records (Drona's voice would end up in the
+      // clip): this reply is not read, now or later.
+      if (micActive) skipped.add(last.id);
+    }
+    // Cut short by Stop, ended in an error, or missed while the mic was on.
+    if (stoppedIds.has(last.id) || skipped.has(last.id) || (failed && !loading)) {
+      speaker.reset();
       return;
     }
-    const text = speakableText(last.content);
-    if (!text) return;
-    spokenId.current = last.id;
-    speech.speak(text);
+    if (micActive) {
+      skipped.add(last.id);
+      speaker.reset();
+      return;
+    }
+    speaker.feed(last.content, !loading);
   }, [loading, on, messages, failed]);
 
   const toggle = () => {
@@ -127,7 +153,7 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
     const next = !on;
     setOn(next);
     void AsyncStorage.setItem(PREF_KEY, next ? '1' : '0').catch(() => {});
-    if (!next) void speech.stop().catch(() => {});
+    if (!next) speakerRef.current?.reset();
     // Turning it on does not read the reply already on screen: it reads the
     // next one. Marking the current one keeps a re-render from reading it.
     const last = messages[messages.length - 1];

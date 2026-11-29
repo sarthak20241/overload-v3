@@ -10,7 +10,7 @@
 // - the copy is short and in Drona's voice, with no em dashes
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { MIC_FAILS_BEFORE_CLOSE, nextSentences, playWatchdogMs, REPLY_START_TIMEOUT_MS, TALK_COPY, TALK_MODE_FLAG, talkButtonShows, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep, wavSeconds } from "./talkMode.ts";
+import { MIC_FAILS_BEFORE_CLOSE, nextSentences, playWatchdogMs, REPLY_START_TIMEOUT_MS, TALK_COPY, TALK_MODE_FLAG, TALK_MODE_FLAG_FALLBACK, talkButtonShows, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep, wavSeconds } from "./talkMode.ts";
 
 Deno.test("sentences: only finished ones are ready while the reply streams; the rest waits", () => {
   const a = nextSentences("Nice work on bench today. You hit 80", false);
@@ -131,4 +131,11 @@ Deno.test("never stuck: a reply that never starts, and a mic that keeps failing"
   // Two mic failures in a row close talk mode with a message.
   assertEquals(MIC_FAILS_BEFORE_CLOSE, 2);
   assert(TALK_COPY.micFailed.length > 0 && !TALK_COPY.micFailed.includes("\u2014"));
+});
+
+// Live for everyone since 2026-11-29. A flag PostHog has not sent yet (the
+// app read its flags before talk-mode existed, once a session) shows the
+// button; only an explicit "off" hides it: the kill switch.
+Deno.test("flag: not loaded means on; only an explicit off hides it", () => {
+  assertEquals(TALK_MODE_FLAG_FALLBACK, "on");
 });

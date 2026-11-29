@@ -171,9 +171,14 @@ export function vadStep(
 
 // ── Who sees it ────────────────────────────────────────────────────────────
 
-/** PostHog flag. Talk mode ships dark: "on" for the owner first, then wider.
- *  Anything else, or a flag that has not loaded, keeps the button hidden. */
+/** PostHog flag, "on" for everyone since 2026-11-29. "off" is the kill
+ *  switch. */
 export const TALK_MODE_FLAG = 'talk-mode';
+
+/** What the button reads when PostHog has not sent the flag: on. The app
+ *  reads its flags once a session, so a session started before talk-mode
+ *  existed never sees it. Only an explicit "off" hides the button. */
+export const TALK_MODE_FLAG_FALLBACK = 'on';
 
 export function talkButtonShows(p: { flag: string | null; micAvailable: boolean; inWorkout: boolean }): boolean {
   return p.flag === 'on' && p.micAvailable && !p.inWorkout;

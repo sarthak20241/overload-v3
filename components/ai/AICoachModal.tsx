@@ -94,7 +94,7 @@ import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { TalkMode } from '@/components/voice/TalkMode';
-import { TALK_COPY, TALK_MODE_FLAG, talkButtonShows } from '@/lib/talkMode';
+import { TALK_COPY, TALK_MODE_FLAG, TALK_MODE_FLAG_FALLBACK, talkButtonShows } from '@/lib/talkMode';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
 import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
@@ -1637,7 +1637,7 @@ function ChatScreen({
   const [talkFlag, setTalkFlag] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void getFlagVariant(TALK_MODE_FLAG, 'off').then((r) => { if (alive) setTalkFlag(r.variant); });
+    void getFlagVariant(TALK_MODE_FLAG, TALK_MODE_FLAG_FALLBACK).then((r) => { if (alive) setTalkFlag(r.variant); });
     return () => { alive = false; };
   }, []);
   const talkShows = talkButtonShows({ flag: talkFlag, micAvailable, inWorkout: !!workoutContext });
