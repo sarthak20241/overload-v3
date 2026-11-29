@@ -5,7 +5,7 @@
 // fails or never ends is reported to PostHog, never only shown in a toast.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { resumeFailedSave, runRoutineSave, scrubErrorMessage, type RoutineSaveRun } from "./routineSave.ts";
+import { holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, type RoutineSaveRun } from "./routineSave.ts";
 
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
@@ -183,5 +183,15 @@ Deno.test("the error sent to PostHog keeps the words and drops any row value", (
     'new row for relation "routines" violates check constraint "x" Failing row contains (…).',
   );
   assertEquals(scrubErrorMessage("No auth token available (offline?)"), "No auth token available (offline?)");
+  assertEquals(scrubErrorMessage("can't reach the server, it doesn't answer"), "can't reach the server, it doesn't answer");
   assertEquals(scrubErrorMessage("x".repeat(200)).length, 120);
+});
+
+Deno.test("a landed sign-up save holds Continue's lock only while the sheet still shows", () => {
+  // Shown: the sheet's hide lets go of the lock, so no tap lands mid-close.
+  assertEquals(holdLockUntilHidden(true, true), true);
+  // Already hidden (a stall closed it): no hide is coming, so let go now,
+  // or a reopened sheet's Continue would do nothing for good.
+  assertEquals(holdLockUntilHidden(true, false), false);
+  assertEquals(holdLockUntilHidden(false, true), false);
 });

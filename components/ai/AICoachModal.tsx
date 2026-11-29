@@ -82,7 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
-import { resumeFailedSave, runRoutineSave, type FailedSave } from '@/lib/routineSave';
+import { holdLockUntilHidden, resumeFailedSave, runRoutineSave, type FailedSave } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -5355,7 +5355,8 @@ export function CoachSheet({
         if (saveRunRef.current === runId) {
           failedSaveRef.current = null;
           // Released when the sheet has gone (see lockUntilHiddenRef).
-          if (signupSave) lockUntilHiddenRef.current = true;
+          // Not when the sheet has already gone: nothing would release it.
+          lockUntilHiddenRef.current = holdLockUntilHidden(signupSave, visibleRef.current);
         }
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
         // The draft has done its job: the phase's workouts are real now.

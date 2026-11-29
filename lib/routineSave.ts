@@ -72,7 +72,9 @@ export function scrubErrorMessage(message: string): string {
   return message
     .replace(/Failing row contains \(.*\)/g, 'Failing row contains (…)')
     .replace(/\(([^()]*)\)=\(([^()]*)\)/g, '($1)=(…)')
-    .replace(/'[^']*'/g, "'…'")
+    // A quoted value opens after a space, bracket, = or colon; an
+    // apostrophe inside a word (can't) is not one.
+    .replace(/(^|[\s(=:])'[^']*'/g, "$1'…'")
     .replace(/: "[^"]*"/g, ': "…"')
     .slice(0, 120);
 }
@@ -172,4 +174,14 @@ export function resumeFailedSave<W>(
 ): { workouts: W[]; isRetry: boolean } {
   if (isRetry || !failed || failed.workouts !== workouts) return { workouts, isRetry };
   return { workouts: failed.remaining, isRetry: failed.unlinkDone };
+}
+
+/**
+ * After a sign-up save lands, hold Continue's lock until the sheet has gone?
+ * Only while the sheet still shows: the sheet's hide is what lets go of it.
+ * A sheet already hidden (a stall closed it first) would never hide again,
+ * so the lock would stay for good and a reopened sheet's Continue do nothing.
+ */
+export function holdLockUntilHidden(signupSave: boolean, sheetVisible: boolean): boolean {
+  return signupSave && sheetVisible;
 }
