@@ -61,6 +61,13 @@ export const posthog = KEY
       // gym basement. Keep the session id stable across a cold start so the
       // funnel doesn't split a single visit into two.
       enablePersistSessionIdAcrossRestart: true,
+      // Batch size for uploads. @posthog/react-native-plugin passes it to the
+      // native SDK on iOS and Android (config.flushAt), which also batches
+      // replay frames by it, and a batch that is not full yet is lost when the
+      // app is killed. One simulator kill test each: ~12 s of video lost at the
+      // default of 20, ~7 s at 5. Events stay on the phone and arrive on the
+      // next launch either way. Cost: about 4x more, smaller uploads.
+      flushAt: 5,
     })
   : null;
 
