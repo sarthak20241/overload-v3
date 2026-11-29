@@ -59,6 +59,69 @@ export function pickedPhoto(result: unknown): { uri: string } | null {
 }
 export const PHOTO_MAX_IMAGES = 2;
 
+/** The shape of the big photo on the review step (width / height): the photo's
+ *  own shape, kept between a tall 4:5 and a wide 4:3 so the note stays on screen. */
+export function photoFrameAspect(width: number, height: number): number {
+  if (!(width > 0) || !(height > 0)) return 0.8;
+  return Math.min(4 / 3, Math.max(0.8, width / height));
+}
+
+/** The longest note the photo screen takes. */
+export const PHOTO_NOTE_MAX = 500;
+
+/** One-tap notes under the photo: the things a picture hides and that move the
+ *  numbers most (the cooking fat, how much was eaten). A tap writes the words
+ *  into the note, so the server gets plain text and needs no new field. */
+export const PHOTO_NOTE_CHIPS = ['Cooked in oil', 'Cooked in ghee', 'Cooked in butter', 'No oil', 'Ate half'] as const;
+
+/** Two chips that cannot both be true. A tap on one takes the other out.
+ *  Ghee or butter with "No oil" is a real meal, so only this pair is here. */
+const PHOTO_NOTE_OPPOSITES: Record<string, string> = { 'Cooked in oil': 'No oil', 'No oil': 'Cooked in oil' };
+
+/** Where the chip's words stand alone in the note (between the start, the end
+ *  or punctuation), in any letter case. Not inside a longer phrase: "ate half
+ *  of it" is the user's own sentence, and a tap must never cut it. The match
+ *  runs on the note itself, so the cut is right for every letter. */
+function chipSpan(note: string, chip: string): { start: number; end: number } | null {
+  if (!chip) return null;
+  const words = chip.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = new RegExp(`(^|[,.;!?\\n])(\\s*)${words}(?=\\s*($|[,.;!?\\n]))`, 'i').exec(note);
+  if (!m) return null;
+  const start = m.index + m[1].length + m[2].length;
+  return { start, end: start + chip.length };
+}
+
+/** True when the note already says this chip as its own piece. */
+export function noteHasChip(note: string, chip: string): boolean {
+  return chipSpan(note, chip) !== null;
+}
+
+/** The note with the chip's words taken out and the rest left clean. */
+function withoutChip(note: string, chip: string): string {
+  const span = chipSpan(note, chip);
+  if (!span) return note;
+  const before = note.slice(0, span.start).replace(/[\s,;]+$/, '');
+  const after = note.slice(span.end).replace(/^[\s,;.!?]+/, '');
+  // The piece that now leads the note takes the capital the old first piece had.
+  if (!before) return /^[A-Z]/.test(note.trimStart()) ? `${after.charAt(0).toUpperCase()}${after.slice(1)}` : after;
+  if (!after) return before;
+  return /[.!?]$/.test(before) ? `${before} ${after}` : `${before}, ${after}`;
+}
+
+/** One tap on a chip: its words go after what is typed, a second tap takes
+ *  them out again. A chip's opposite leaves when the chip goes in. Never
+ *  writes past the note's limit. */
+export function toggleNoteChip(note: string, chip: string): string {
+  if (noteHasChip(note, chip)) return withoutChip(note, chip);
+  const opposite = PHOTO_NOTE_OPPOSITES[chip];
+  const typed = (opposite ? withoutChip(note, opposite) : note).trim();
+  let next: string;
+  if (!typed) next = chip;
+  else if (/[.!?]$/.test(typed)) next = `${typed} ${chip}`;
+  else next = `${typed.replace(/[,;]+$/, '')}, ${chip.charAt(0).toLowerCase()}${chip.slice(1)}`;
+  return next.length > PHOTO_NOTE_MAX ? note : next;
+}
+
 /** The size to resize a photo to, or null for an empty one. Never enlarges. */
 export function fitLongEdge(width: number, height: number): { width: number; height: number } | null {
   if (!(width > 0) || !(height > 0)) return null;

@@ -38,11 +38,13 @@ import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 're
 
 import { useTheme } from '@/hooks/useTheme';
 import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { haptics } from '@/lib/haptics';
 import * as Application from 'expo-application';
 import { getFlagVariant, track } from '@/lib/analytics';
 import {
-  FOOD_PHOTO_FLAG, PHOTO_MAX_IMAGES, photoLoggingAllowed, setPendingPhoto, type PendingPhotoMeal, type PhotoShot,
+  FOOD_PHOTO_FLAG, PHOTO_MAX_IMAGES, PHOTO_NOTE_CHIPS, PHOTO_NOTE_MAX, noteHasChip, photoFrameAspect, photoLoggingAllowed,
+  setPendingPhoto, toggleNoteChip, type PendingPhotoMeal, type PhotoShot,
 } from '@/lib/foodPhoto';
 import { canPickPhoto, discardShots, pickPhoto, preparePhoto } from '@/lib/foodPhotoCapture';
 
@@ -204,6 +206,24 @@ export default function FoodPhotoScreen() {
 
   const close = useCallback(() => router.back(), []);
 
+  // One tap on a quick note writes it into the box; a second tap takes it out.
+  const tapChip = useCallback((chip: string) => {
+    haptics.tap();
+    setNote((prev) => toggleNoteChip(prev, chip));
+  }, []);
+  // The note sits under a tall photo: bring it above the keyboard on focus.
+  // Android does not resize the window for the keyboard (edge-to-edge), so the
+  // shared hook makes the room and scrolls. On iOS the screen shrinks by
+  // itself, and the note is the last thing on the page.
+  const { kbHeight, scrollRef: reviewScroll, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
+  // The review step's header bar, measured, so the page starts right below it
+  // whatever the bar grows to. 0 until the first layout.
+  const [reviewBar, setReviewBar] = useState(0);
+  const showNote = useCallback(() => {
+    if (Platform.OS === 'android') scrollFocusedIntoView();
+    else setTimeout(() => reviewScroll.current?.scrollToEnd({ animated: true }), 250);
+  }, [scrollFocusedIntoView, reviewScroll]);
+
   // The camera runs only while the app is in front.
   const [appActive, setAppActive] = useState(AppState.currentState === 'active');
   useEffect(() => {
@@ -337,7 +357,11 @@ export default function FoodPhotoScreen() {
       style={[styles.root, { backgroundColor: C.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
+      {/* A solid bar: the photo scrolls under it when the keyboard is up. */}
+      <View
+        onLayout={(e) => setReviewBar(e.nativeEvent.layout.height)}
+        style={[styles.header, { paddingTop: insets.top + Spacing.sm, paddingBottom: Spacing.sm, backgroundColor: C.background }]}
+      >
         <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
           <Feather name="x" size={20} color={C.foreground} />
         </Pressable>
@@ -345,51 +369,95 @@ export default function FoodPhotoScreen() {
         <View style={styles.closeBtn} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.reviewBody} keyboardShouldPersistTaps="handled">
-        <View style={styles.thumbs}>
+      <ScrollView
+        ref={reviewScroll}
+        {...scrollProps}
+        // Below the header bar. Before the bar is measured: its known size.
+        contentContainerStyle={[
+          styles.reviewBody,
+          { paddingTop: (reviewBar || insets.top + 48) + Spacing.sm },
+          Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* One photo is the page: big, in its own shape. Two sit side by side. */}
+        <View style={styles.photos}>
           {shots.map((s, i) => (
-            <View key={s.uri} style={[styles.thumbWrap, { backgroundColor: C.card }]}>
-              <Image source={{ uri: s.uri }} style={styles.thumb} resizeMode="cover" />
+            <View
+              key={s.uri}
+              style={[
+                styles.photo,
+                { backgroundColor: C.card, aspectRatio: shots.length > 1 ? 3 / 4 : photoFrameAspect(s.width, s.height) },
+              ]}
+            >
+              <Image source={{ uri: s.uri }} style={styles.photoImg} resizeMode="cover" />
               <Pressable
                 onPress={() => retake(s.uri)}
                 hitSlop={8}
-                style={styles.thumbX}
+                style={styles.photoX}
                 accessibilityRole="button"
                 accessibilityLabel={`Remove photo ${i + 1}`}
               >
-                <Feather name="x" size={12} color="#fff" />
+                <Feather name="x" size={14} color="#fff" />
               </Pressable>
+              {shots.length < PHOTO_MAX_IMAGES && (
+                <Pressable
+                  onPress={() => setStep('camera')}
+                  hitSlop={8}
+                  style={({ pressed }) => [styles.addAngle, pressed && { opacity: 0.7 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Add a side angle"
+                >
+                  <Feather name="plus" size={14} color="#fff" />
+                  <Text style={styles.addAngleText}>Side angle</Text>
+                </Pressable>
+              )}
             </View>
           ))}
-          {shots.length < PHOTO_MAX_IMAGES && (
-            <Pressable
-              onPress={() => setStep('camera')}
-              style={[styles.thumbWrap, styles.addAngle, { borderColor: C.border }]}
-              accessibilityRole="button"
-              accessibilityLabel="Add a second angle"
-            >
-              <Feather name="plus" size={16} color={C.textSecondary} />
-              <Text style={[styles.addAngleText, { color: C.textSecondary }]}>Another angle</Text>
-            </Pressable>
-          )}
         </View>
 
         <Text style={[styles.noteLabel, { color: C.foreground }]}>Anything I can't see?</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.chipStrip}
+          contentContainerStyle={styles.chips}
+        >
+          {PHOTO_NOTE_CHIPS.map((chip) => {
+            const on = noteHasChip(note, chip);
+            return (
+              <Pressable
+                key={chip}
+                onPress={() => tapChip(chip)}
+                style={({ pressed }) => [
+                  styles.chip,
+                  { borderColor: on ? C.foreground : C.border, backgroundColor: on ? C.foreground : 'transparent' },
+                  pressed && { opacity: 0.7 },
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={chip}
+              >
+                <Text style={[styles.chipText, { color: on ? C.background : C.foreground }]}>{chip}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
         <TextInput
-          style={[styles.noteInput, { color: C.foreground, backgroundColor: C.inputBg, borderColor: C.borderSubtle }]}
+          style={[styles.noteInput, { color: C.foreground, backgroundColor: C.inputBg }]}
           value={note}
           onChangeText={setNote}
-          placeholder="Oil or ghee, what's inside, how much you ate"
+          onFocus={showNote}
+          placeholder="Or tell me: a weight, a count, what's inside"
           placeholderTextColor={C.textDim}
           multiline
-          maxLength={500}
+          maxLength={PHOTO_NOTE_MAX}
         />
-        <Text style={[styles.noteHint, { color: C.textMuted }]}>
-          A weight or a count beats my eye. "Cooked in 1 tbsp ghee" or "ate half" changes the numbers more than a better photo.
-        </Text>
       </ScrollView>
 
-      <View style={[styles.reviewFoot, { paddingBottom: insets.bottom + Spacing.lg, borderTopColor: C.borderSubtle }]}>
+      <View style={[styles.reviewFoot, { paddingBottom: insets.bottom + Spacing.lg }]}>
         <Pressable
           onPress={send}
           style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
@@ -448,35 +516,51 @@ const styles = StyleSheet.create({
   sideBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   galleryBtn: { backgroundColor: 'rgba(255,255,255,0.18)' },
   link: { color: '#fff', fontSize: FontSize.sm, textDecorationLine: 'underline' },
-  reviewBody: { paddingTop: 96, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.md },
-  thumbs: { flexDirection: 'row', gap: Spacing.md },
-  thumbWrap: { flex: 1, aspectRatio: 3 / 4, borderRadius: Radius.lg, overflow: 'hidden' },
-  thumb: { width: '100%', height: '100%' },
-  thumbX: {
+  reviewBody: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg, gap: Spacing.md },
+  photos: { flexDirection: 'row', gap: Spacing.sm },
+  photo: { flex: 1, borderRadius: Radius.xl, overflow: 'hidden' },
+  photoImg: { width: '100%', height: '100%' },
+  photoX: {
     position: 'absolute',
-    top: Spacing.sm,
-    right: Spacing.sm,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    top: Spacing.md,
+    right: Spacing.md,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addAngle: { borderWidth: 1, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: Spacing.xs },
-  addAngleText: { fontSize: FontSize.sm },
-  noteLabel: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, marginTop: Spacing.sm },
-  noteInput: {
-    minHeight: 72,
-    borderRadius: Radius.md,
-    borderWidth: 1,
+  // On the photo itself, so the page has no empty box asking for a second one.
+  addAngle: {
+    position: 'absolute',
+    left: Spacing.md,
+    bottom: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 34,
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
+    borderRadius: Radius.full,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  addAngleText: { color: '#fff', fontSize: FontSize.md, fontWeight: FontWeight.semibold },
+  noteLabel: { fontSize: FontSize.xl, fontWeight: FontWeight.semibold, letterSpacing: -0.2, marginTop: Spacing.sm },
+  // The strip runs to the screen edges, so a cut-off chip says "there are more".
+  chipStrip: { marginHorizontal: -Spacing.lg, flexGrow: 0 },
+  chips: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
+  chip: { height: 34, paddingHorizontal: 14, borderRadius: Radius.full, borderWidth: 1, justifyContent: 'center' },
+  chipText: { fontSize: FontSize.md, fontWeight: FontWeight.medium },
+  noteInput: {
+    minHeight: 48,
+    borderRadius: Radius.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: 14,
+    paddingBottom: 14,
     fontSize: FontSize.base,
     textAlignVertical: 'top',
   },
-  noteHint: { fontSize: FontSize.sm, lineHeight: 18 },
-  reviewFoot: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
+  reviewFoot: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm },
   primaryBtn: {
     backgroundColor: Colors.primary,
     borderRadius: Radius.lg,

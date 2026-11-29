@@ -153,7 +153,7 @@ deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photo
 deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
 deno test --allow-all supabase/functions/ai-coach/geminiBudget.test.ts # Gemini's limits (free tier 15 RPM / 250K TPM / 500 RPD, 80% kept; GEMINI_RPM/TPM/RPD/LIMIT_SHARE): near one, Haiku reads; a 429 sets Google's wait
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/gemini_budget.check.ts # the shared Gemini counter on PGlite: counted before the call, day = midnight Pacific, a 429 wait stops all calls (not in CI)
-deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map; a gallery pick is one image, re-encoded so it arrives upright
+deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map; a gallery pick is one image, re-encoded so it arrives upright; the review step's quick notes (a tap writes into the note, a second tap takes it out) and the big photo's shape
 # Photo-read model comparison (FOOD_PHOTO_MODEL), API credit. Smoke cases only in
 # the repo; the weighed set lives outside it: CASES=<path>/cases.json. MODELS=, ONLY=, REPEAT=, EFFORT=, OUT=.
 # SCALE=1 sends each photo's measured scale (as a LiDAR phone would); NOTE=names sends a note
