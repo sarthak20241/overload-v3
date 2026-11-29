@@ -103,7 +103,8 @@ import { CopyMealSheet } from '@/components/diet/CopyMealSheet';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { learnPatterns, mealsToSuggest, copyableFromDay, withPreviousDay, type FoodSuggestion, type HistoryEntry } from '@/lib/foodPatterns';
 import { useFoodHistory, useDayMealLines, relogLines, lineAsItem } from '@/lib/foodPatternsData';
-import { MicButton } from '@/components/voice/MicButton';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { roundSlot } from '@/lib/foodBoxRow';
 import { insertTranscript } from '@/lib/voiceInput';
 
 /** The AI-logging flow state driving the bar + the ParsedMealCard above it.
@@ -2303,6 +2304,10 @@ export default function NutritionScreen() {
     // A failed Add keeps its meal for Retry: that is a card on screen too.
     cardOnScreen: flow.status === 'review' || (flow.status === 'error' && !!flow.meal) || parseInFlight,
   });
+  // The row's one round button: mic or send (lib/foodBoxRow).
+  const micAvailable = useMicAvailable();
+  const [micBusy, setMicBusy] = useState(false);
+  const rowSlot = roundSlot({ hasText: text.trim().length > 0, micAvailable, micBusy });
   const openPhoto = useCallback(() => {
     track('meal_photo_opened', {});
     Keyboard.dismiss();
@@ -2891,9 +2896,8 @@ export default function NutritionScreen() {
 
         {isSignedIn ? (
           <View ref={foodBoxTarget} collapsable={false} style={s.input} onLayout={(e) => setInputRowH(e.nativeEvent.layout.height)}>
-            <Pressable onPress={() => openSearch(mealForNow())} hitSlop={8} style={s.iconBox}>
-              <Feather name="search" size={16} color={C.textSecondary} />
-            </Pressable>
+            {/* No search icon here: each meal's "Add to ..." row opens search.
+                The row keeps to three controls (lib/foodBoxRow). */}
             {showPhoto && (
               <Pressable onPress={openPhoto} hitSlop={8} style={s.iconBox} accessibilityRole="button" accessibilityLabel="Log a meal photo">
                 <Feather name="camera" size={16} color={C.textSecondary} />
@@ -2941,20 +2945,31 @@ export default function NutritionScreen() {
                 color={runningSpeed === 'quick' ? C.textSecondary : C.accentText}
               />
             </Pressable>
-            <MicButton purpose="food" disabled={parseInFlight} onText={(t) => setText((prev) => insertTranscript(prev, t))} />
-            <Pressable
-              // Bright while empty, so a tap must do something: open the field.
-              onPress={() => (text.trim() ? onSend() : inputRef.current?.focus())}
-              hitSlop={8}
-              disabled={parseInFlight}
-              // Full strength while empty too: the send circle is what marks
-              // this bar as the place to log. Dimmed only while a parse runs.
-              style={[s.send, { opacity: parseInFlight ? 0.4 : 1 }]}
-              // Says what a tap does now: with nothing typed it only opens the field.
-              accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona AI'}
-            >
-              <Feather name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
-            </Pressable>
+            {/* One round button: the mic while the box is empty, send once
+                there is text (roundSlot). A clip in progress keeps the mic. */}
+            {rowSlot === 'mic' ? (
+              <MicButton
+                purpose="food"
+                disabled={parseInFlight}
+                fill={C.accentText}
+                onBusyChange={setMicBusy}
+                onText={(t) => setText((prev) => insertTranscript(prev, t))}
+              />
+            ) : (
+              <Pressable
+                // Bright while empty, so a tap must do something: open the field.
+                onPress={() => (text.trim() ? onSend() : inputRef.current?.focus())}
+                hitSlop={8}
+                disabled={parseInFlight}
+                // Full strength while empty too: the send circle is what marks
+                // this bar as the place to log. Dimmed only while a parse runs.
+                style={[s.send, { opacity: parseInFlight ? 0.4 : 1 }]}
+                // Says what a tap does now: with nothing typed it only opens the field.
+                accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona AI'}
+              >
+                <Feather name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
+              </Pressable>
+            )}
           </View>
         ) : (
           <Pressable style={s.input} onPress={() => openSearch(mealForNow())}>

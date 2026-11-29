@@ -99,21 +99,34 @@ interface Props {
   size?: number;
   iconColor?: string;
   style?: ViewStyle;
+  /** Drawn as a filled circle in this colour while idle: the food box's one
+   *  round button (lib/foodBoxRow). While it records, the fill gives way to
+   *  the red stop square and level ring. */
+  fill?: string;
+  /** True from the tap until the text is back (starting, recording,
+   *  sending). The food box keeps the mic mounted while this holds. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
-export function MicButton(props: Props) {
+/** This build, account and plan have the mic: MicButton would render. For a
+ *  screen that lays its row out differently with and without it. */
+export function useMicAvailable(): boolean {
   const { isSignedIn } = useClerkUser();
   const { access } = useCoachAccess();
   const hasAi = access.state === 'paid' || access.state === 'trialing' || access.state === 'free';
-  if (!BINARY_HAS_MIC || !isSignedIn || !hasAi || access.aiBlocked) return null;
-  const audio = loadAudio();
+  return BINARY_HAS_MIC && !!isSignedIn && hasAi && !access.aiBlocked && !!loadAudio();
+}
+
+export function MicButton(props: Props) {
+  const available = useMicAvailable();
+  const audio = available ? loadAudio() : null;
   if (!audio) return null;
   return <MicButtonLive {...props} audio={audio} />;
 }
 
 type Phase = 'idle' | 'starting' | 'recording' | 'sending';
 
-function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style, audio }: Props & { audio: ExpoAudio }) {
+function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style, fill, onBusyChange, audio }: Props & { audio: ExpoAudio }) {
   const { C } = useTheme();
   const toast = useToast();
   const recorder = audio.useAudioRecorder(VOICE_RECORDING as unknown as Parameters<ExpoAudio['useAudioRecorder']>[0]);
@@ -122,9 +135,14 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   const mounted = useRef(true);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
+  const onBusyRef = useRef(onBusyChange);
+  onBusyRef.current = onBusyChange;
   const setP = (p: Phase) => {
+    const was = phaseRef.current !== 'idle';
     phaseRef.current = p;
     if (mounted.current) setPhase(p);
+    // Told on unmount too (below), so the screen never keeps a stale "busy".
+    if (was !== (p !== 'idle')) onBusyRef.current?.(p !== 'idle');
   };
 
   // The unmount cleanup reads these through refs, so it acts on the
@@ -141,6 +159,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (phaseRef.current !== 'idle') onBusyRef.current?.(false);
       uploadRef.current?.abort();
       // Leaving the screen mid-clip: stop, drop the file, give the audio
       // session back. Nothing is uploaded.
@@ -308,7 +327,9 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   }, [audio, begin, finish]);
 
   const recording = phase === 'recording';
-  const tint = iconColor ?? C.textSecondary;
+  // Filled (the food box's round button): the fill shows until it records.
+  const filled = !!fill && !recording;
+  const tint = filled ? C.background : iconColor ?? C.textSecondary;
   return (
     <Pressable
       onPress={onPress}
@@ -319,7 +340,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
         recording ? 'Stop and write it out' : phase === 'sending' ? 'Writing out what you said' : phase === 'starting' ? 'Starting the mic' : 'Talk instead of typing'
       }
       accessibilityState={{ busy: phase === 'sending' || phase === 'starting', disabled: !!disabled && !recording }}
-      style={[{ width: size, height: size, opacity: disabled && !recording ? 0.4 : 1 }, s.wrap, style]}
+      style={[{ width: size, height: size, opacity: disabled && !recording ? 0.4 : 1 }, filled && { borderRadius: size / 2, backgroundColor: fill }, s.wrap, style]}
     >
       <Animated.View
         pointerEvents="none"
