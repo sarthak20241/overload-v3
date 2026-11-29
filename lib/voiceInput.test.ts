@@ -19,6 +19,7 @@ import {
   transcribeOutcome,
   VOICED_DB,
   voicedAfter,
+  VOICE_POLL_MS,
   VOICE_FROM_VERSION,
   VOICE_RECORDING,
   voiceSupported,
@@ -183,6 +184,8 @@ Deno.test("voiced time: only polls at a voice-loud level count, room noise and s
   assertEquals(ms, 0, "silence, room noise and missing readings add nothing");
   for (const db of [-40, -30, -12, 0]) ms = voicedAfter(ms, db, 100);
   assertEquals(ms, 400);
+  // The mic button polls the meter at this step and adds the same step.
+  assertEquals(VOICE_POLL_MS, 100);
 });
 
 Deno.test("read aloud: markdown and Drona's blocks are not read out", () => {

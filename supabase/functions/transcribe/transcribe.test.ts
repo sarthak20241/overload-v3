@@ -446,6 +446,20 @@ Deno.test("backup: never hears a clip the app did not hear a voice in (Flash-Lit
   const backup = fakeProvider({ text: "teen ande" });
   const out = await withBackup(fakeProvider({ fail: "vendor_busy" }), backup).transcribe(clip, { purpose: "food", vocabulary: [], voicedMs: 300 });
   assertEquals(out.ok && out.text, "teen ande");
+  // So the log can count how often the backup answers.
+  assertEquals(out.ok && out.backup, true);
+  const fromMain = await withBackup(fakeProvider({ text: "x" }), fakeProvider({ text: "y" })).transcribe(clip, { purpose: "food", vocabulary: [] });
+  assertEquals(fromMain.ok && fromMain.backup, undefined);
+});
+
+Deno.test("handler: a clip the backup heard is logged as such", async () => {
+  const d = deps({ provider: withBackup(fakeProvider({ fail: "vendor_busy" }), fakeProvider({ text: "teen ande" })) as ReturnType<typeof fakeProvider> });
+  const r = await call(request({ bytes: m4a(3), voicedMs: "900" }), d);
+  assertEquals(r.status, 200);
+  assertEquals(d.logs.at(-1)?.backup_used, true);
+  const plain = deps();
+  await call(request({ bytes: m4a(3) }), plain);
+  assertEquals(plain.logs.at(-1)?.backup_used, undefined);
 });
 
 Deno.test("backup: when both fail, the backup's reason comes back", async () => {

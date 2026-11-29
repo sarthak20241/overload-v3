@@ -224,6 +224,7 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
     return done("stt_failed", json({ error: "stt_failed", reason: heard.reason }, 502));
   }
   ev.model = heard.model;
+  if (heard.backup) ev.backup_used = true;
   ev.chars = heard.text.length;
 
   let text = heard.text.trim();

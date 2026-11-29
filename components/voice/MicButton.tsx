@@ -35,6 +35,7 @@ import { haptics } from '@/lib/haptics';
 import {
   levelFromMetering,
   voicedAfter,
+  VOICE_POLL_MS,
   MAX_CLIP_MS,
   MIC_COPY,
   micStep,
@@ -172,14 +173,14 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       try {
         const st = recorder.getStatus();
         level.value = withTiming(levelFromMetering(st.metering), { duration: 120 });
-        voicedMsRef.current = voicedAfter(voicedMsRef.current, st.metering, 100);
+        voicedMsRef.current = voicedAfter(voicedMsRef.current, st.metering, VOICE_POLL_MS);
         heldMsRef.current = st.durationMillis ?? 0;
       } catch {
         /* a status read that fails leaves the ring still */
       }
       // A minute is the cap: stop and write out what is there.
       if (heldMsRef.current >= MAX_CLIP_MS) void finishRef.current();
-    }, 100);
+    }, VOICE_POLL_MS);
     return () => clearInterval(t);
   }, [phase]);
   const ringStyle = useAnimatedStyle(() => ({

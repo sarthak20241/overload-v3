@@ -119,6 +119,10 @@ export function levelFromMetering(db: number | undefined): number {
  *  speech is -30 to -10. */
 export const VOICED_DB = -40;
 
+/** How often the mic button reads the recorder (level ring, minute cap and
+ *  voiced time). */
+export const VOICE_POLL_MS = 100;
+
 /** Time the mic has heard a voice-loud level, one meter poll at a time. Sent
  *  with the clip: the server's backup engine (Flash-Lite) makes words up on a
  *  clip with no voice, so it only hears clips with enough of this. */

@@ -53,6 +53,8 @@ export type SttResult =
     audioSeconds: number;
     model: string;
     usage?: { input_tokens?: number; output_tokens?: number };
+    /** Set when withBackup's backup engine answered, not the main one. */
+    backup?: true;
   }
   | { ok: false; reason: SttFailure };
 
@@ -325,18 +327,27 @@ export function flashLiteProvider(cfg: {
 
 /** How long the main engine is skipped after it says it is busy. A 429 is
  *  quick and unbilled, but once the day's 100 are gone every call would pay
- *  that round trip first. Per function instance, so no shared state. */
+ *  that round trip first. A per-minute 429 and the day cap are treated the
+ *  same: a minute is what the per-minute limit needs anyway, and after the
+ *  day cap the main engine is tried again once a minute. Per function
+ *  instance, so no shared state. */
 const MAIN_BUSY_SKIP_MS = 60_000;
 
 /** The least voiced time (from the app) a clip needs before the backup hears
  *  it. Flash-Lite writes a made-up sentence for a clip with no voice (live,
  *  2026-11-29: "I had a bowl of oatmeal..." on 3 s of silence), where the
  *  main engine answers with nothing. An app that sends no voiced time gets no
- *  backup, as before it existed. */
+ *  backup, as before it existed. The number comes from the app, so this is a
+ *  quality guard, not a trust boundary: a modified app can send any number
+ *  and only gets worse text on its own silent clips (auth and the caps are
+ *  checked before this). The -40 dBFS level is a phone-mic estimate; a very
+ *  quiet speaker may read under it and gets no backup, only "busy". */
 export const BACKUP_MIN_VOICED_MS = 300;
 
 /** The main engine, and the backup when the main one is busy (429) or
- *  refused the call. Not after a timeout (the main call may have run and
+ *  refused the call (a refused call returned no output, which is why the
+ *  handler also gives its slot back; Google bills the tokens of a call that
+ *  answered). Not after a timeout (the main call may have run and
  *  billed, and the upload has no time left for a second one), not after a
  *  reply with no text (it answered), and never for a clip the app heard no
  *  voice in (BACKUP_MIN_VOICED_MS). The name stays the main engine's. */
@@ -354,7 +365,8 @@ export function withBackup(main: SttProvider, backup: SttProvider, cfg: { now?: 
         if (failed.reason === "vendor_busy") mainBusyUntil = now() + MAIN_BUSY_SKIP_MS;
       }
       if ((opts.voicedMs ?? 0) < BACKUP_MIN_VOICED_MS) return failed;
-      return backup.transcribe(clip, opts);
+      const second = await backup.transcribe(clip, opts);
+      return second.ok ? { ...second, backup: true } : second;
     },
   };
 }
