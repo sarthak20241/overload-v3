@@ -1,0 +1,87 @@
+// Talk mode in Drona chat: the rules with no phone, no mic and no network.
+//
+//   deno test --allow-all lib/talkMode.test.ts
+//
+// What it pins:
+// - a streaming reply is cut into sentences the voice can say while the rest
+//   is still coming, never mid-number, never past the server's 400 chars
+// - the turn ends on its own after the user stops talking, and a tap with no
+//   speech goes back to listening without sending anything
+// - the copy is short and in Drona's voice, with no em dashes
+
+import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
+import { nextSentences, TALK_COPY, TALK_MAX_SENTENCE_CHARS, VAD, vadStart, vadStep } from "./talkMode.ts";
+
+Deno.test("sentences: only finished ones are ready while the reply streams; the rest waits", () => {
+  const a = nextSentences("Nice work on bench today. You hit 80", false);
+  assertEquals(a.ready, ["Nice work on bench today."]);
+  assertEquals(a.rest, "You hit 80");
+  const b = nextSentences(a.rest + " kilos for 8. Keep it", false);
+  assertEquals(b.ready, ["You hit 80 kilos for 8."]);
+  // The reply is done: what is left is said too.
+  // A full stop is added to the last piece: the voice reads it as an end.
+  assertEquals(nextSentences(b.rest + " up on Thursday", true).ready, ["Keep it up on Thursday."]);
+});
+
+Deno.test("sentences: a decimal, a title or a short word does not end one", () => {
+  assertEquals(nextSentences("Eat 2.5 rotis tonight. Then rest", false).ready, ["Eat 2.5 rotis tonight."]);
+  assertEquals(nextSentences("Ask Dr. Rao about it. Then rest", false).ready, ["Ask Dr. Rao about it."]);
+  // "Yes." alone is too short to send on its own: it rides with the next one.
+  assertEquals(nextSentences("Yes. That works for your knee. Go", false).ready, ["Yes. That works for your knee."]);
+  assertEquals(nextSentences("Great! Is that okay? Sure", false).ready, ["Great! Is that okay?"]);
+});
+
+Deno.test("sentences: markdown is read as words, never as symbols", () => {
+  const r = nextSentences("**Nice work** on [bench](https://x.y) today. ", false);
+  assertEquals(r.ready, ["Nice work on bench today."]);
+  assertEquals(nextSentences("- Two eggs\n- One roti\n", true).ready, ["Two eggs. One roti."]);
+});
+
+Deno.test("sentences: a long one is cut at a comma, then at a space, under the server's cap", () => {
+  const long = ("This is a long run on line with lots of words, ".repeat(12) + "and it ends here.");
+  const r = nextSentences(long, true);
+  assert(r.ready.length >= 2);
+  for (const s of r.ready) assert(s.length <= TALK_MAX_SENTENCE_CHARS, `${s.length}`);
+  assertEquals(r.ready.join(" ").replace(/\s+/g, " "), long.trim().replace(/\s+/g, " "));
+  assert(TALK_MAX_SENTENCE_CHARS <= 400, "the speak function refuses more");
+});
+
+Deno.test("sentences: nothing to say gives nothing", () => {
+  assertEquals(nextSentences("", true), { ready: [], rest: "" });
+  assertEquals(nextSentences("   ", false).ready, []);
+});
+
+Deno.test("turn end: speech, then a quiet stretch, ends the turn", () => {
+  let s = vadStart();
+  for (let i = 0; i < 5; i++) s = vadStep(s, -60, 100).state; // room noise before speaking
+  for (let i = 0; i < 8; i++) s = vadStep(s, -25, 100).state; // 800 ms of speech
+  let out = vadStep(s, -60, 100);
+  for (let i = 0; i < 10 && out.verdict === "listening"; i++) out = vadStep(out.state, -60, 100);
+  assertEquals(out.verdict, "listening", "a short pause keeps listening");
+  for (let i = 0; i < 10 && out.verdict === "listening"; i++) out = vadStep(out.state, -60, 100);
+  assertEquals(out.verdict, "done");
+  assert(out.state.voicedMs >= VAD.minVoicedMs);
+});
+
+Deno.test("turn end: no speech at all for a while is no_speech, not a send", () => {
+  let out = vadStep(vadStart(), -60, 100);
+  while (out.verdict === "listening") out = vadStep(out.state, -60, 100);
+  assertEquals(out.verdict, "no_speech");
+  assertEquals(out.state.elapsedMs, VAD.noSpeechMs);
+});
+
+Deno.test("turn end: a minute is the cap, as for the mic", () => {
+  let out = vadStep(vadStart(), -20, 100);
+  while (out.verdict === "listening") out = vadStep(out.state, -20, 100);
+  assertEquals(out.verdict, "done");
+  assertEquals(out.state.elapsedMs, VAD.maxMs);
+  assert(VAD.maxMs <= 60_000);
+});
+
+Deno.test("copy: short, Drona's voice, says what the voice is", () => {
+  for (const v of Object.values(TALK_COPY)) {
+    assertFalse(v.includes("—"), v);
+    assert(v.length <= 140, v);
+  }
+  assert(/Google/.test(TALK_COPY.privacy), "the privacy line names who makes the voice");
+});

@@ -1,0 +1,159 @@
+/**
+ * Talk mode in Drona chat: hands-free, back and forth.
+ *
+ * The loop (components/voice/TalkMode.tsx): listen, and stop by itself when
+ * the user goes quiet; write it out (the transcribe function); send it as a
+ * spoken chat turn (`voice: true`: Haiku, 2 or 3 sentences); say the reply a
+ * sentence at a time while the rest still streams in (the speak function,
+ * Google's voice, or the phone's own when that fails); listen again.
+ *
+ * This file is the part with rules and no phone: where a streaming reply is
+ * cut into sentences, when a turn has ended, and the words on screen. No
+ * imports beyond the read-aloud text cleaner, so Deno tests it
+ * (lib/talkMode.test.ts).
+ */
+import { speakableText } from './voiceSpeech';
+
+/** The speak function takes at most 400 characters; a little under, so a
+ *  cleaned sentence never lands over it. */
+export const TALK_MAX_SENTENCE_CHARS = 380;
+
+/** A piece shorter than this ("Yes.", "Great!") goes with the next one: one
+ *  voice call per sentence costs a round trip, and a lone word sounds cut. */
+const MIN_PIECE_CHARS = 12;
+
+const ABBREVIATIONS = new Set(['dr', 'mr', 'mrs', 'ms', 'st', 'vs', 'e.g', 'i.e', 'etc', 'approx']);
+
+/** Raw pieces that end on a sentence end or a line end, and what is left. */
+function cut(raw: string): { pieces: string[]; rest: string } {
+  const pieces: string[] = [];
+  let start = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '\n') {
+      pieces.push(raw.slice(start, i));
+      start = i + 1;
+      continue;
+    }
+    if (c !== '.' && c !== '!' && c !== '?') continue;
+    const next = raw[i + 1];
+    // Only a mark followed by a space ends a sentence: 2.5 and x.y do not,
+    // and a mark at the very end may still be "2." of "2.5".
+    if (next === undefined || !/\s/.test(next)) continue;
+    if (c === '.') {
+      const word = /([A-Za-z.]+)$/.exec(raw.slice(start, i))?.[1]?.toLowerCase();
+      if (word && ABBREVIATIONS.has(word)) continue;
+    }
+    pieces.push(raw.slice(start, i + 1));
+    start = i + 1;
+  }
+  return { pieces, rest: raw.slice(start).replace(/^\s+/, "") };
+}
+
+/** A long sentence cut at a comma, else a space, under the cap. */
+function split(sentence: string): string[] {
+  const out: string[] = [];
+  let s = sentence;
+  while (s.length > TALK_MAX_SENTENCE_CHARS) {
+    const head = s.slice(0, TALK_MAX_SENTENCE_CHARS);
+    let at = head.lastIndexOf(', ');
+    if (at > 0) at += 1;
+    else at = head.lastIndexOf(' ');
+    if (at <= 0) at = TALK_MAX_SENTENCE_CHARS;
+    out.push(s.slice(0, at).trim());
+    s = s.slice(at).trim();
+  }
+  if (s) out.push(s);
+  return out;
+}
+
+/**
+ * The sentences in `buffer` the voice can say now, and the text to keep for
+ * later. While the reply streams (`final` false) only finished sentences are
+ * ready, and a short last one waits for its neighbour; at the end, the rest
+ * is said too. Markdown is cleaned to words (voiceSpeech.ts).
+ */
+export function nextSentences(buffer: string, final: boolean): { ready: string[]; rest: string } {
+  const { pieces, rest } = cut(buffer);
+  const raws = final && rest.trim() ? [...pieces, rest] : pieces;
+  let held = final ? '' : rest;
+  const ready: string[] = [];
+  let acc = '';
+  let accRaw = '';
+  for (const raw of raws) {
+    const clean = speakableText(raw, Number.MAX_SAFE_INTEGER);
+    accRaw += (accRaw ? ' ' : '') + raw;
+    if (!clean) continue;
+    acc = acc ? `${acc} ${clean}` : clean;
+    if (acc.length < MIN_PIECE_CHARS) continue;
+    ready.push(...split(acc));
+    acc = '';
+    accRaw = '';
+  }
+  if (acc) {
+    if (final) ready.push(...split(acc));
+    // Too short to send alone while more is coming: back with the rest.
+    else held = `${accRaw} ${held}`.trim() ? `${accRaw}${held ? ` ${held}` : ''}` : '';
+  }
+  return { ready, rest: held };
+}
+
+// ── When the user has finished speaking ────────────────────────────────────
+
+export const VAD = {
+  /** The meter level a voice reaches at the phone (lib/voiceInput VOICED_DB). */
+  voicedDb: -40,
+  /** At least this much speech before a quiet stretch can end the turn. */
+  minVoicedMs: 300,
+  /** This long quiet after speech ends the turn. */
+  endQuietMs: 1500,
+  /** No speech at all by now: nothing is sent, listen again. */
+  noSpeechMs: 8000,
+  /** The mic's own cap. */
+  maxMs: 60_000,
+} as const;
+
+export interface VadState {
+  elapsedMs: number;
+  voicedMs: number;
+  quietMs: number;
+}
+
+export function vadStart(): VadState {
+  return { elapsedMs: 0, voicedMs: 0, quietMs: 0 };
+}
+
+/** One meter poll (dBFS, -160 silent to 0 loud). */
+export function vadStep(
+  s: VadState,
+  db: number | undefined,
+  stepMs: number,
+): { state: VadState; verdict: 'listening' | 'done' | 'no_speech' } {
+  const loud = typeof db === 'number' && Number.isFinite(db) && db >= VAD.voicedDb;
+  const state: VadState = {
+    elapsedMs: s.elapsedMs + stepMs,
+    voicedMs: s.voicedMs + (loud ? stepMs : 0),
+    quietMs: loud ? 0 : s.quietMs + stepMs,
+  };
+  const spoke = state.voicedMs >= VAD.minVoicedMs;
+  if (state.elapsedMs >= VAD.maxMs) return { state, verdict: spoke ? 'done' : 'no_speech' };
+  if (spoke && state.quietMs >= VAD.endQuietMs) return { state, verdict: 'done' };
+  if (!spoke && state.elapsedMs >= VAD.noSpeechMs) return { state, verdict: 'no_speech' };
+  return { state, verdict: 'listening' };
+}
+
+// ── Words on screen ────────────────────────────────────────────────────────
+
+export const TALK_COPY = {
+  button: 'Talk',
+  buttonLabel: 'Talk with Drona AI, hands-free',
+  starting: 'Getting the mic ready',
+  listening: "I'm listening",
+  hearing: 'Got it, one sec',
+  thinking: 'Thinking',
+  speaking: 'Tap to cut in',
+  noSpeech: "I didn't catch that. Go ahead.",
+  failed: "That one didn't go through. Say it again.",
+  end: 'End',
+  privacy: "Google writes out what you say and reads Drona AI's replies aloud.",
+} as const;

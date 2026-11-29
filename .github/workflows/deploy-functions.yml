@@ -127,7 +127,9 @@ jobs:
           deno test --allow-all supabase/functions/revenuecat-webhook/
           deno test --allow-all supabase/functions/session-refresh/
           deno test --allow-all supabase/functions/transcribe/
+          deno test --allow-all supabase/functions/speak/
           deno test --allow-all lib/voiceInput.test.ts
+          deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts
           deno test --allow-all lib/sessionRefresh.test.ts
           # Pins ai-coach's claimsAction (the grader imports it): a change there can fail this.
           deno test --allow-all scripts/food-box-eval/grade.test.ts

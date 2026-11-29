@@ -26,6 +26,7 @@ import {
 } from "./memory.ts";
 import { envInt } from "../_shared/envInt.ts";
 import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
+import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
 import { AI_LIMITS } from "../_shared/aiLimits.ts";
 import { aiBlocked, connectRefusal } from "../_shared/connectAccess.ts";
 import { cooldownBody, reserveProSlot } from "../_shared/aiCooldown.ts";
@@ -1759,6 +1760,8 @@ async function runStreamingToolLoop(
   forceTool: string | null,
   maxTokens: number,
   held: HeldSections | null = null,
+  // Talk mode's spoken turns run on Haiku (voiceTurn.ts); everything else on MODEL.
+  model: string = MODEL,
 ): Promise<StreamingLoopResult> {
   // Per-iteration wall clock, recorded in spans.stream_iterations. The whole
   // reason the program-chat report was hard to diagnose is that a turn's only
@@ -1804,13 +1807,13 @@ async function runStreamingToolLoop(
           "anthropic-version": "2023-06-01",
         },
         body: JSON.stringify({
-          model: MODEL,
+          model,
           max_tokens: maxTokens,
           system,
           tools,
           messages: conversation,
           stream: true,
-          ...SONNET_SETTINGS,
+          ...modelSettings(model),
         }),
         signal: streamAbort.signal,
       });
@@ -5701,7 +5704,11 @@ Deno.serve(async (req) => {
   // The client says which drawn blocks it can show (ui: ["blocks_v1"]). An
   // older app sends nothing and keeps getting plain markdown.
   const clientUi = (body as { ui?: unknown }).ui;
-  const richReplies = Array.isArray(clientUi) && clientUi.includes("blocks_v1");
+  // Talk mode: a spoken turn gets Haiku, a short-reply instruction and no
+  // drawn blocks (voiceTurn.ts). Nothing on screen is read out.
+  const voiceTurn = isVoiceTurn(body, mode, forceTool);
+  const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
+  const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
   // Chat sends the short summary; the held sections answer coach_get_user_details.
   // userContext itself stays whole for everything after this point.
   const leanContext = LEAN_CHAT_CONTEXT && mode === "chat";
@@ -5736,7 +5743,9 @@ Deno.serve(async (req) => {
       },
     ] as typeof system;
   }
-  trace.model = MODEL;
+  // After every cached block, so the prompt-cache prefix is unchanged.
+  if (voiceTurn) system = withVoiceBlock(system) as typeof system;
+  trace.model = turnModel;
   // Record the resolved mode on EVERY turn. This was previously assigned only
   // in handleFanoutPlan ("generate_plan") and the onboarding path
   // ("onboarding_plan"), so chat, live_workout and all six discuss/refine
@@ -5810,6 +5819,8 @@ Deno.serve(async (req) => {
         : forceTool === 'generate_workout' || mode === 'refine_workout' || mode === 'discuss_workout'
           || mode === 'live_workout'
           ? GENERATE_WORKOUT_MAX_TOKENS
+          : voiceTurn
+          ? VOICE_MAX_TOKENS
           : CHAT_MAX_TOKENS;
 
     // Headers flush as soon as we return; body fills asynchronously.
@@ -5840,7 +5851,7 @@ Deno.serve(async (req) => {
                 ? 'programming'
                 : 'thinking';
         sse.write("status", { phase: statusPhase });
-        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld);
+        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel);
 
         // Citations: same regex as non-streaming path
         const refs = new Set<number>();
@@ -5870,7 +5881,7 @@ Deno.serve(async (req) => {
         void logTokenUsage(admin, {
           pipeline: "coach",
           provider: "anthropic",
-          model: MODEL,
+          model: turnModel,
           input_tokens: result.totalInput,
           output_tokens: result.totalOutput,
           cache_read_tokens: result.totalCacheRead,
@@ -5882,6 +5893,7 @@ Deno.serve(async (req) => {
             // Use the resolved mode so refine sessions show as 'refine_*'
             // instead of bucketed under 'chat'. Helps cost-page breakdowns.
             mode,
+            voice: voiceTurn,
             message_count: incomingMessages.length,
             tool_calls: trace.tool_calls,
             citation_count: citations.length,
@@ -5920,11 +5932,11 @@ Deno.serve(async (req) => {
         void logTokenUsage(admin, {
           pipeline: "coach",
           provider: "anthropic",
-          model: MODEL,
+          model: turnModel,
           latency_ms: Date.now() - startedAtMs,
           status: "error",
           error_message: `stream_threw: ${String(e)}`.slice(0, 200),
-          metadata: { user_id: userId, mode, stream: true },
+          metadata: { user_id: userId, mode, stream: true, voice: voiceTurn },
         });
       } finally {
         if (heartbeat) clearInterval(heartbeat);
