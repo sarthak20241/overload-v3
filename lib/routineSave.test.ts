@@ -182,6 +182,10 @@ Deno.test("the error sent to PostHog keeps the words and drops any row value", (
     scrubErrorMessage('new row for relation "routines" violates check constraint "x" Failing row contains (r1, user_1, Push day, null).'),
     'new row for relation "routines" violates check constraint "x" Failing row contains (…).',
   );
+  assertEquals(
+    scrubErrorMessage("duplicate key value Key (user_id, name)=(user_1, Push (heavy)) already exists."),
+    "duplicate key value Key (user_id, name)=(…)",
+  );
   assertEquals(scrubErrorMessage("No auth token available (offline?)"), "No auth token available (offline?)");
   assertEquals(scrubErrorMessage("can't reach the server, it doesn't answer"), "can't reach the server, it doesn't answer");
   assertEquals(scrubErrorMessage("x".repeat(200)).length, 120);

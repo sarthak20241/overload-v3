@@ -71,7 +71,8 @@ const defaultTimer = {
 export function scrubErrorMessage(message: string): string {
   return message
     .replace(/Failing row contains \(.*\)/g, 'Failing row contains (…)')
-    .replace(/\(([^()]*)\)=\(([^()]*)\)/g, '($1)=(…)')
+    // Everything after `)=(`: a value can hold brackets of its own.
+    .replace(/\)=\(.*$/, ')=(…)')
     // A quoted value opens after a space, bracket, = or colon; an
     // apostrophe inside a word (can't) is not one.
     .replace(/(^|[\s(=:])'[^']*'/g, "$1'…'")

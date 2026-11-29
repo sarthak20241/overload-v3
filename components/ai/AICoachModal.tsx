@@ -5354,8 +5354,7 @@ export function CoachSheet({
         // A stalled save landing late must not wipe a newer save's failure.
         if (saveRunRef.current === runId) {
           failedSaveRef.current = null;
-          // Released when the sheet has gone (see lockUntilHiddenRef).
-          // Not when the sheet has already gone: nothing would release it.
+          // Held while the sheet shows; its hide lets go (lockUntilHiddenRef).
           lockUntilHiddenRef.current = holdLockUntilHidden(signupSave, visibleRef.current);
         }
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
