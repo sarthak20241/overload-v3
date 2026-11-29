@@ -59,6 +59,45 @@ export function pickedPhoto(result: unknown): { uri: string } | null {
 }
 export const PHOTO_MAX_IMAGES = 2;
 
+/** The shape of the big photo on the review step (width / height): the photo's
+ *  own shape, kept between a tall 4:5 and a wide 4:3 so the note stays on screen. */
+export function photoFrameAspect(width: number, height: number): number {
+  if (!(width > 0) || !(height > 0)) return 0.8;
+  return Math.min(4 / 3, Math.max(0.8, width / height));
+}
+
+/** The longest note the photo screen takes. */
+export const PHOTO_NOTE_MAX = 500;
+
+/** One-tap notes under the photo: the things a picture hides and that move the
+ *  numbers most (the cooking fat, how much was eaten). A tap writes the words
+ *  into the note, so the server gets plain text and needs no new field. */
+export const PHOTO_NOTE_CHIPS = ['Cooked in oil', 'Cooked in ghee', 'Cooked in butter', 'No oil', 'Ate half'] as const;
+
+/** True when the note already says this chip, in any letter case. */
+export function noteHasChip(note: string, chip: string): boolean {
+  return chip.length > 0 && note.toLowerCase().includes(chip.toLowerCase());
+}
+
+/** One tap on a chip: its words go after what is typed, a second tap takes
+ *  them out again. Never writes past the note's limit. */
+export function toggleNoteChip(note: string, chip: string): string {
+  if (noteHasChip(note, chip)) {
+    const at = note.toLowerCase().indexOf(chip.toLowerCase());
+    const before = note.slice(0, at).replace(/[\s,]+$/, '');
+    const after = note.slice(at + chip.length).replace(/^[\s,]+/, '');
+    if (!before) return after;
+    if (!after) return before;
+    return /[.!?]$/.test(before) ? `${before} ${after}` : `${before}, ${after}`;
+  }
+  const typed = note.trim();
+  let next: string;
+  if (!typed) next = chip;
+  else if (/[.!?]$/.test(typed)) next = `${typed} ${chip}`;
+  else next = `${typed.replace(/,+$/, '')}, ${chip.charAt(0).toLowerCase()}${chip.slice(1)}`;
+  return next.length > PHOTO_NOTE_MAX ? note : next;
+}
+
 /** The size to resize a photo to, or null for an empty one. Never enlarges. */
 export function fitLongEdge(width: number, height: number): { width: number; height: number } | null {
   if (!(width > 0) || !(height > 0)) return null;
