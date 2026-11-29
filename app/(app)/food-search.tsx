@@ -530,7 +530,12 @@ export default function FoodSearchScreen() {
                 hitSlop={8}
                 // With words in the box the button says what it does: this is
                 // the AI log, not a search of the rows below.
-                style={[s.aiSend, dronaOffer ? s.aiSendWide : s.aiSendRound, { backgroundColor: C.accentText }]}
+                style={[
+                  s.aiSend, dronaOffer ? s.aiSendWide : s.aiSendRound, { backgroundColor: C.accentText },
+                  // One letter is not yet a meal to send: dimmed, so it does
+                  // not read as a send that does nothing.
+                  query.trim().length > 0 && !dronaOffer && { opacity: 0.4 },
+                ]}
                 accessibilityRole="button"
                 accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
               >
