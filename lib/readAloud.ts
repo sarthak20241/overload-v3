@@ -5,7 +5,7 @@
  * streams (components/voice/ReadAloudToggle feeds it to the streaming voice).
  * A reply already on screen is never read: the chat opening, a saved chat
  * loading, or read-aloud being turned on. Stop, an error or the mic silence a
- * reply once, and it stays silent.
+ * reply once, and it stays silent. A new question stops the old voice.
  *
  * No imports, so Deno tests it (lib/readAloud.test.ts).
  */
@@ -35,15 +35,29 @@ function skip(st: ReadAloudState, id: string) {
 export function readAloudStep(
   st: ReadAloudState,
   p: { on: boolean; loading: boolean; lastId: string; lastRole: string; failed: boolean; micActive: boolean; stopped: boolean },
-): 'feed' | 'reset' | 'none' {
-  if (!p.on || p.lastRole !== 'assistant') return 'none';
+): 'restart' | 'feed' | 'reset' | 'none' {
+  if (!p.on) return 'none';
+  if (p.lastRole !== 'assistant') {
+    // The user asked again while Drona's voice may still play: stop it, once.
+    if (p.lastRole === 'user' && st.liveId !== null) {
+      st.liveId = null;
+      return 'reset';
+    }
+    return 'none';
+  }
   if (st.skipped.has(p.lastId)) return 'none';
-  // A reply counts only once it is seen arriving.
-  if (p.loading && st.liveId !== p.lastId) st.liveId = p.lastId;
+  // A reply counts only once it is seen arriving. A new one starts the
+  // voice clean ('restart': reset, then feed), so nothing of the last reply
+  // plays on or mixes into it.
+  let fresh = false;
+  if (p.loading && st.liveId !== p.lastId) {
+    st.liveId = p.lastId;
+    fresh = true;
+  }
   if (st.liveId !== p.lastId) return 'none';
   if (p.stopped || p.micActive || (p.failed && !p.loading)) {
     skip(st, p.lastId);
     return 'reset';
   }
-  return 'feed';
+  return fresh ? 'restart' : 'feed';
 }

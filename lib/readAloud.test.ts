@@ -19,7 +19,8 @@ Deno.test("read-aloud: the reply on screen when the chat opens is not read", () 
 Deno.test("read-aloud: a new reply is read as it streams, and once more when done", () => {
   const st = readAloudStart();
   readAloudStep(st, { ...base, loading: false, lastId: "old" });
-  assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "new" }), "feed");
+  // A new reply starts clean: the voice is reset, then fed.
+  assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "new" }), "restart");
   assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "new" }), "feed");
   assertEquals(readAloudStep(st, { ...base, loading: false, lastId: "new" }), "feed");
 });
@@ -28,7 +29,18 @@ Deno.test("read-aloud: turning it on mid-reply leaves that reply; the next is re
   const st = readAloudStart();
   readAloudTurnedOn(st, "streaming");
   assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "streaming" }), "none");
-  assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "next" }), "feed");
+  assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "next" }), "restart");
+});
+
+Deno.test("read-aloud: a new question while Drona still talks stops the old voice and starts the new reply clean", () => {
+  const st = readAloudStart();
+  assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "first" }), "restart");
+  assertEquals(readAloudStep(st, { ...base, loading: false, lastId: "first" }), "feed");
+  // The user asks again: their own message is last while Drona's voice plays.
+  assertEquals(readAloudStep(st, { ...base, lastRole: "user", loading: true, lastId: "q2" }), "reset");
+  assertEquals(readAloudStep(st, { ...base, lastRole: "user", loading: true, lastId: "q2" }), "none", "once");
+  assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "second" }), "restart");
+  assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "second" }), "feed");
 });
 
 Deno.test("read-aloud: off, or not Drona's turn, reads nothing", () => {
@@ -40,7 +52,7 @@ Deno.test("read-aloud: off, or not Drona's turn, reads nothing", () => {
 Deno.test("read-aloud: Stop, an error or the mic silences the reply once, not on every update", () => {
   for (const cut of [{ stopped: true }, { failed: true, loading: false }, { micActive: true }]) {
     const st = readAloudStart();
-    assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "r" }), "feed");
+    assertEquals(readAloudStep(st, { ...base, loading: true, lastId: "r" }), "restart");
     const input = { ...base, loading: true, lastId: "r", ...cut };
     assertEquals(readAloudStep(st, input), "reset", JSON.stringify(cut));
     assertEquals(readAloudStep(st, input), "none", "reset once per reply");

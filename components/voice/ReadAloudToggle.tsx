@@ -139,8 +139,8 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
       micActive,
       stopped: stoppedIds.has(last.id),
     });
-    if (step === 'reset') speakerRef.current?.reset();
-    else if (step === 'feed') speakerRef.current?.feed(last.content, !loading);
+    if (step === 'reset' || step === 'restart') speakerRef.current?.reset();
+    if (step === 'feed' || step === 'restart') speakerRef.current?.feed(last.content, !loading);
   }, [loading, on, messages, failed]);
 
   const toggle = () => {
