@@ -1,0 +1,114 @@
+// Run with: deno test --allow-all lib/routineSave.test.ts
+//
+// Sign-up's phase 1 Continue: the paywall opens when the sheet closes, so the
+// sheet must not close before the routines are on the server. A save that
+// fails or never ends is reported to PostHog, never only shown in a toast.
+
+import { assertEquals } from "jsr:@std/assert@1";
+import { runRoutineSave, type RoutineSaveRun } from "./routineSave.ts";
+
+function deferred<T = void>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+const never = () => new Promise<void>(() => {});
+const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/** A run with a log of what happened, in order, and a hand-cranked stall timer. */
+function setup(over: Partial<RoutineSaveRun> = {}) {
+  const log: string[] = [];
+  const events: { event: string; props: Record<string, string | number | boolean | null> }[] = [];
+  let fireStall: (() => void) | null = null;
+  const run: RoutineSaveRun = {
+    count: 3,
+    phaseId: "phase-1",
+    isRetry: false,
+    signup: true,
+    close: () => log.push("close"),
+    unlink: async () => { log.push("unlink"); },
+    insert: async () => { log.push("insert"); },
+    onSaved: () => log.push("saved"),
+    onFailed: (_e, unlinkDone) => log.push(`failed(unlinkDone=${unlinkDone})`),
+    track: (event, props) => { events.push({ event, props }); log.push(event); },
+    stallMs: 15000,
+    timer: {
+      set: (fn) => { fireStall = fn; return 1; },
+      clear: () => { fireStall = null; },
+    },
+    ...over,
+  };
+  return { run, log, events, stall: () => fireStall?.() };
+}
+
+Deno.test("sign-up: the sheet closes (and the paywall opens) only after the routines are saved", async () => {
+  const insert = deferred();
+  const { run, log } = setup({ insert: () => { log.push("insert"); return insert.promise; } });
+  const done = runRoutineSave(run);
+  await tick();
+  assertEquals(log, ["unlink", "insert"]); // still saving: the sheet is open
+  insert.resolve();
+  assertEquals(await done, "saved");
+  assertEquals(log, ["unlink", "insert", "saved", "close"]);
+});
+
+Deno.test("sign-up: a failed save keeps the sheet open and sends coach_routines_save_failed with the step", async () => {
+  const err = Object.assign(new Error("No auth token available (offline?)"), { code: "" });
+  const { run, log, events } = setup({ unlink: () => Promise.reject(err) });
+  assertEquals(await runRoutineSave(run), "failed");
+  assertEquals(log.includes("close"), false);
+  assertEquals(log.at(-1), "failed(unlinkDone=false)");
+  const failed = events.find((e) => e.event === "coach_routines_save_failed");
+  assertEquals(failed?.props.step, "unlink");
+  assertEquals(failed?.props.signup, true);
+  assertEquals(failed?.props.linked_to_phase, true);
+  assertEquals(failed?.props.error, "No auth token available (offline?)");
+});
+
+Deno.test("an insert failure names the insert step, and a retry may skip the unlink", async () => {
+  const { run, log, events } = setup({ insert: () => Promise.reject(new Error("boom")) });
+  assertEquals(await runRoutineSave(run), "failed");
+  assertEquals(events.find((e) => e.event === "coach_routines_save_failed")?.props.step, "insert");
+  assertEquals(log.at(-1), "failed(unlinkDone=true)");
+});
+
+Deno.test("a save that never finishes is reported, and sign-up moves on instead of waiting forever", async () => {
+  const { run, log, events, stall } = setup({ unlink: () => { log.push("unlink"); return never(); } });
+  void runRoutineSave(run);
+  await tick();
+  assertEquals(log, ["unlink"]);
+  stall();
+  const stalled = events.find((e) => e.event === "coach_routines_save_stalled");
+  assertEquals(stalled?.props.step, "unlink");
+  assertEquals(stalled?.props.after_ms, 15000);
+  // The user is not stuck on a spinner: the sheet closes, the save keeps going.
+  assertEquals(log.filter((l) => l === "close").length, 1);
+});
+
+Deno.test("a stalled save that lands later still counts as saved and closes nothing twice", async () => {
+  const insert = deferred();
+  const { run, log, stall } = setup({ insert: () => { log.push("insert"); return insert.promise; } });
+  const done = runRoutineSave(run);
+  await tick();
+  stall();
+  insert.resolve();
+  assertEquals(await done, "saved");
+  assertEquals(log.filter((l) => l === "close").length, 1);
+  assertEquals(log.includes("saved"), true);
+});
+
+Deno.test("a save that lands in time sends no stall and no failure", async () => {
+  const { run, events } = setup();
+  assertEquals(await runRoutineSave(run), "saved");
+  assertEquals(events, []);
+});
+
+Deno.test("outside sign-up the sheet still closes at once, and a failure is still reported", async () => {
+  const { run, log, events } = setup({ signup: false, phaseId: null, unlink: null, insert: () => Promise.reject(new Error("x")) });
+  assertEquals(await runRoutineSave(run), "failed");
+  assertEquals(log[0], "close");
+  assertEquals(events.map((e) => e.event), ["coach_routines_save_failed"]);
+  assertEquals(events[0].props.linked_to_phase, false);
+});

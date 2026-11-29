@@ -1,0 +1,124 @@
+/**
+ * Saving a built split from the coach sheet (AICoachModal handleSaveRoutines).
+ *
+ * Sign-up's phase 1 Continue used to close the sheet first and save after.
+ * Closing the sheet opens the post-build paywall (app/goal-plan.tsx), so the
+ * save then ran behind it, and its only report on failure was a toast. On
+ * 2026-11-29 a new user's save sent nothing to the server (no PATCH or POST to
+ * routines in the edge logs, no phase_draft_saved, no error event); she saw
+ * the paywall, and the dashboard asked her to build phase 1 again.
+ *
+ * So, for sign-up, the sheet stays open on "Saving..." until the routines are
+ * on the server, and only then closes into the paywall. A failure keeps the
+ * sheet open with Retry. Every save, sign-up or not, reports a failure
+ * (coach_routines_save_failed) and a save still running after `stallMs`
+ * (coach_routines_save_stalled). A stalled sign-up save closes the sheet
+ * anyway, so nobody waits on a spinner for ever; the save keeps going and the
+ * phase draft is still on the device if it never lands.
+ *
+ * No imports, so Deno can test it directly (lib/routineSave.test.ts).
+ */
+
+export type RoutineSaveStep = 'unlink' | 'insert';
+
+export type RoutineSaveEvent = 'coach_routines_save_failed' | 'coach_routines_save_stalled';
+
+/** The same shape as lib/analytics.ts AnalyticsProps. */
+export type RoutineSaveProps = Record<string, string | number | boolean | null>;
+
+/** Longer than any save seen in the field (7.5 s, 30 days to 2026-11-29),
+ *  and longer than the 10 s a request may wait on Clerk for a token. */
+export const ROUTINE_SAVE_STALL_MS = 15000;
+
+export type RoutineSaveRun = {
+  /** How many routines this save writes. */
+  count: number;
+  /** The phase the routines are linked to, if any. */
+  phaseId: string | null;
+  isRetry: boolean;
+  /** Sign-up's phase 1 build: closing the sheet opens the paywall, so save first. */
+  signup: boolean;
+  /** Closes the sheet (the opener's onClose runs). Called at most once. */
+  close: () => void;
+  /** Clears the phase's previous split; null when there is none to clear. */
+  unlink: (() => Promise<void>) | null;
+  /** Writes the routines. */
+  insert: () => Promise<void>;
+  /** The save landed: toasts, draft cleared, screens refreshed. */
+  onSaved: () => void;
+  /** The save failed: the toast with Retry. `unlinkDone` says whether a retry may skip the unlink. */
+  onFailed: (err: unknown, unlinkDone: boolean) => void;
+  track: (event: RoutineSaveEvent, props: RoutineSaveProps) => void;
+  stallMs?: number;
+  /** Injected in tests; setTimeout/clearTimeout in the app. */
+  timer?: { set: (fn: () => void, ms: number) => unknown; clear: (id: unknown) => void };
+};
+
+const defaultTimer = {
+  set: (fn: () => void, ms: number): unknown => setTimeout(fn, ms),
+  clear: (id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>),
+};
+
+/** The error's own words, short. Never user text: these come from supabase-js, Postgres or our fetch wrapper. */
+function errorProps(err: unknown): RoutineSaveProps {
+  const e = err as { message?: unknown; code?: unknown; name?: unknown } | null;
+  const message = typeof e?.message === 'string' ? e.message : String(err);
+  return {
+    error: message.slice(0, 120),
+    error_code: typeof e?.code === 'string' && e.code ? e.code : null,
+    error_name: typeof e?.name === 'string' ? e.name : null,
+  };
+}
+
+export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'failed'> {
+  const timer = run.timer ?? defaultTimer;
+  const stallMs = run.stallMs ?? ROUTINE_SAVE_STALL_MS;
+  const startedAt = Date.now();
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    run.close();
+  };
+  const base = () => ({
+    count: run.count,
+    linked_to_phase: !!run.phaseId,
+    signup: run.signup,
+    is_retry: run.isRetry,
+  });
+
+  // Outside sign-up nothing follows the close, so the sheet goes at once, as
+  // it always did, and the toasts tell the rest.
+  if (!run.signup) close();
+
+  let step: RoutineSaveStep = 'unlink';
+  let stalled = false;
+  const stallTimer = timer.set(() => {
+    stalled = true;
+    run.track('coach_routines_save_stalled', { ...base(), step, after_ms: stallMs });
+    close();
+  }, stallMs);
+
+  let unlinkDone = false;
+  try {
+    if (run.unlink) await run.unlink();
+    unlinkDone = true;
+    step = 'insert';
+    await run.insert();
+    timer.clear(stallTimer);
+    run.onSaved();
+    close();
+    return 'saved';
+  } catch (err) {
+    timer.clear(stallTimer);
+    run.track('coach_routines_save_failed', {
+      ...base(),
+      step,
+      stalled,
+      ms: Date.now() - startedAt,
+      ...errorProps(err),
+    });
+    run.onFailed(err, unlinkDone);
+    return 'failed';
+  }
+}
