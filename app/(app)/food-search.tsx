@@ -540,6 +540,7 @@ export default function FoodSearchScreen() {
                   query.trim().length > 0 && !dronaOffer && { opacity: 0.4 },
                 ]}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: query.trim().length > 0 && !dronaOffer }}
                 accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
               >
                 {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log</Text>}
