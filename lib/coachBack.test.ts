@@ -29,3 +29,9 @@ Deno.test('while Drona works, Back closes and the store keeps the sheet', () => 
 Deno.test('chat inside a workout has no menu to go back to', () => {
   assertEquals(coachBackAction({ ...base, workoutChat: true, openedOn: 'menu', screen: 'chat' }), 'close');
 });
+
+Deno.test('a sheet that moved off its opening screen goes back to the menu, not out', () => {
+  // No in-sheet jump exists today (only the menu calls setScreen), but if one
+  // is added (chat -> plan), Back must not drop the user out of the sheet.
+  assertEquals(coachBackAction({ ...base, openedOn: 'chat', screen: 'plan' }), 'menu');
+});

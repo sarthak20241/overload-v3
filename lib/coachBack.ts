@@ -26,6 +26,8 @@ export function coachBackAction(input: {
   workoutChat: boolean;
 }): 'close' | 'menu' {
   if (input.busy || input.workoutChat || input.screen === 'menu') return 'close';
-  // Opened on this screen by a page button: the menu was never part of the trip.
-  return input.openedOn === 'menu' ? 'menu' : 'close';
+  // Still on the screen a page button opened: the menu was never part of the
+  // trip, so Back goes back to the page. Anywhere else (reached from the menu,
+  // or a later in-sheet jump) steps back to the menu.
+  return input.screen === input.openedOn ? 'close' : 'menu';
 }
