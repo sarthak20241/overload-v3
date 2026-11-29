@@ -4922,6 +4922,10 @@ export function CoachSheet({
   // The last failed sign-up save, so Continue on the same plan resumes it
   // instead of writing the routines that did save a second time.
   const failedSaveRef = useRef<FailedSave<GeneratedWorkout> | null>(null);
+  // Read when a save starts or fails, never from the render a toast's Retry
+  // closed over: that render may be from before the sheet closed.
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   // A closed sheet has no plan on screen to resume.
   useEffect(() => { if (!visible) failedSaveRef.current = null; }, [visible]);
   // Which save owns inFlightRef / planSaving. A stalled save lets go of them;
@@ -5284,7 +5288,7 @@ export function CoachSheet({
     // on "Saving..." until the routines are on the server (lib/routineSave.ts).
     // Only while the sheet shows: a Retry from the toast after the sheet has
     // closed (a stalled save that failed later) has no sheet to wait in.
-    const signupSave = !!signupBuild && !!phaseId && visible;
+    const signupSave = !!signupBuild && !!phaseId && visibleRef.current;
     if (signupSave) setPlanSaving(true);
     else toast.info(workouts.length > 1 ? `Saving ${workouts.length} routines…` : `Saving “${workouts[0]?.name}”…`);
     void runRoutineSave({
@@ -5366,7 +5370,9 @@ export function CoachSheet({
         // a fresh save is keyed to the plan it was given.
         const resumed = retry || workouts !== planWorkouts;
         const planKey = resumed ? failedSaveRef.current?.workouts ?? planWorkouts : planWorkouts;
-        if (signupSave) failedSaveRef.current = { workouts: planKey, remaining, unlinkDone };
+        // Only while the plan is on screen: a late failure after a stall closed
+        // the sheet has no Continue to resume.
+        if (signupSave && visibleRef.current) failedSaveRef.current = { workouts: planKey, remaining, unlinkDone };
         // Refresh to surface whatever did save before the failure.
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(
