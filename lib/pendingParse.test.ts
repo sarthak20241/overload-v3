@@ -4,7 +4,6 @@
 
 import { assertEquals } from "jsr:@std/assert@1";
 import {
-  dronaBoxHint,
   dronaLogText,
   PENDING_PARSE_MAX_AGE_MS,
   searchPlaceholder,
@@ -68,11 +67,4 @@ Deno.test("the search box asks for the meal when Drona can take it", () => {
   assertEquals(searchPlaceholder("all", false), "Search foods");
   // My Meals never sends to Drona.
   assertEquals(searchPlaceholder("meals", true), "Search for a meal");
-});
-
-Deno.test("the line under the box names only the ways this phone has", () => {
-  assertEquals(dronaBoxHint({ photo: true, mic: true }), "Type it, say it or snap a photo.");
-  assertEquals(dronaBoxHint({ photo: false, mic: true }), "Type it or say it.");
-  assertEquals(dronaBoxHint({ photo: true, mic: false }), "Type it or snap a photo.");
-  assertEquals(dronaBoxHint({ photo: false, mic: false }), "Type your whole meal in one go.");
 });

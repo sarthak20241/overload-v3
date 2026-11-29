@@ -69,13 +69,3 @@ export function searchPlaceholder(tab: 'all' | 'meals', canAskDrona: boolean): s
   if (tab === 'meals') return 'Search for a meal';
   return canAskDrona ? 'What did you eat?' : 'Search foods';
 }
-
-/** The quiet line under Drona's box before anything is typed. It names only
- *  the ways in that this phone and plan have: a "say it" with no mic on the
- *  row would send the user looking for a button that is not there. */
-export function dronaBoxHint(has: { photo: boolean; mic: boolean }): string {
-  if (has.photo && has.mic) return 'Type it, say it or snap a photo.';
-  if (has.mic) return 'Type it or say it.';
-  if (has.photo) return 'Type it or snap a photo.';
-  return 'Type your whole meal in one go.';
-}

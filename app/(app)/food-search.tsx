@@ -8,9 +8,10 @@
  * you here for multi-add; tapping the row opens the full food detail to choose a
  * portion. Calm/mature system: Inter, tabular figures, lime only on the action.
  *
- * Signed in, the screen leads with Drona: the box asks for the meal, a card
- * under it says to type the whole meal, and the recents and catalog rows are
- * labelled as the second way ("Or pick ..."). Users were opening this screen
+ * Signed in, the screen leads with Drona: the search bar is his box (the
+ * Nutrition food box's field and round mic-or-send button), a "Snap your
+ * meal" row sits under it where photos are on, and the recents and catalog
+ * rows are labelled as the second way ("Or pick ..."). Users were opening this screen
  * from "Add to breakfast" and searching the catalog one food at a time.
  *
  * Signed in, anything typed also gets a "Log it with Drona" row pinned above
@@ -46,7 +47,7 @@ import {
 import { defaultServing, resolveBaseAmount, searchFoods, type MealType } from '@/lib/foods';
 import { matchYourFoods, mergeYourFoods, portionText, type YourFood } from '@/lib/yourFoods';
 import { haptics } from '@/lib/haptics';
-import { dronaBoxHint, dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
+import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
 import { FOOD_PHOTO_FLAG, photoButtonShows } from '@/lib/foodPhoto';
 import { roundSlot } from '@/lib/foodBoxRow';
 import { insertTranscript } from '@/lib/voiceInput';
@@ -183,9 +184,9 @@ export default function FoodSearchScreen() {
   const dronaOffer = canAskDrona ? dronaLogText(query) : null;
   const inputRef = useRef<TextInput>(null);
 
-  // Drona's box carries the Nutrition food box's row (lib/foodBoxRow): the
-  // camera, and one round button that is the mic while empty and send with
-  // text. Same gates as there, so neither shows where it could not work.
+  // Drona's box carries the Nutrition food box's round button (lib/foodBoxRow):
+  // the mic while empty, send with text. The camera is a row of its own under
+  // the field. Same gates as there, so neither shows where it could not work.
   const [photoFlag, setPhotoFlag] = useState<string | null>(null);
   // Only a signed-in user can see the camera, so a guest never asks for the flag.
   useEffect(() => {
@@ -458,24 +459,18 @@ export default function FoodSearchScreen() {
       )}
 
       {canAskDrona ? (
-        // Drona's box: the search bar and the "Log with Drona AI" card are one
-        // thing, so the first place a user types IS the AI log. The same row
-        // as the Nutrition food box: camera, words, one round mic-or-send.
-        <View style={[s.aiCard, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
-          <Text style={s.aiEyebrow}>Log with Drona AI</Text>
-          <View style={[s.aiField, { backgroundColor: C.inputBg, borderColor: C.border }]}>
-            {/* A photo starts a meal, so the camera gives way once there are words. */}
-            {showPhoto && !query && (
-              <Pressable onPress={openPhoto} hitSlop={8} style={s.aiIcon} accessibilityRole="button" accessibilityLabel="Log a meal photo">
-                <Feather name="camera" size={16} color={C.textSecondary} />
-              </Pressable>
-            )}
+        // Drona's box. The search bar IS the AI log here, so it takes the same
+        // shape as the Nutrition food box (one field, a hairline accent edge,
+        // one round mic-or-send button): a user learns one control. No card
+        // around it: a box inside a box read as heavy.
+        <View style={s.ai}>
+          <View style={[s.aiField, { backgroundColor: C.inputBg, borderColor: C.primaryBorder }]}>
             <TextInput
               ref={inputRef}
               value={query}
               onChangeText={setQuery}
               placeholder={searchPlaceholder(tab, true)}
-              placeholderTextColor={C.textDim}
+              placeholderTextColor={C.textSecondary}
               style={s.searchInput}
               autoCorrect={false}
               autoCapitalize="none"
@@ -493,6 +488,7 @@ export default function FoodSearchScreen() {
             {rowSlot === 'mic' ? (
               <MicButton
                 purpose="food"
+                size={32}
                 fill={C.accentText}
                 onBusyChange={setMicBusy}
                 onText={(t) => setQuery((prev) => insertTranscript(prev, t))}
@@ -505,13 +501,13 @@ export default function FoodSearchScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
               >
-                <Feather name="arrow-up" size={16} color={C.background} />
+                <Feather name="arrow-up" size={17} color={C.background} />
               </Pressable>
             )}
           </View>
           {dronaOffer ? (
-            // Quick / Precise, right under the words they apply to. A quiet
-            // track with the picked side lifted.
+            // Quick / Precise, right under the words they apply to, with the
+            // picked mode's one line beside it.
             <View style={s.aiFoot}>
               <View style={[s.modeTrack, { borderColor: C.border }]} accessibilityRole="radiogroup">
                 {SPEEDS.map((m) => {
@@ -536,12 +532,34 @@ export default function FoodSearchScreen() {
                   );
                 })}
               </View>
-              {/* Beside the switch there is room for a few words only; each
-                  mode's own line is in its accessibility label. */}
-              {autoLog && <Text style={[s.aiSub, { flex: 1 }]} numberOfLines={1}>Goes straight in.</Text>}
+              <Text style={[s.aiSub, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
+                {autoLog ? 'Goes straight into your diary.' : PARSE_SPEED_COPY[runningSpeed].sub}
+              </Text>
             </View>
           ) : (
-            <Text style={s.aiSub}>{dronaBoxHint({ photo: showPhoto, mic: micAvailable })}</Text>
+            <>
+              <Text style={s.aiSub}>Type the whole meal. Drona AI works out the calories.</Text>
+              {/* The photo way in, said in words: an icon alone was easy to
+                  miss. Only where meal photos are on; gone once there are
+                  words, since a photo starts a meal. */}
+              {showPhoto && (
+                <Pressable
+                  onPress={openPhoto}
+                  style={({ pressed }) => [s.snap, { backgroundColor: C.card, borderColor: C.borderSubtle }, pressed && { opacity: 0.8 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Snap your meal. Take a photo and Drona AI reads the food."
+                >
+                  <View style={[s.snapIcon, { backgroundColor: C.muted }]}>
+                    <Feather name="camera" size={15} color={C.foreground} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.snapTitle}>Snap your meal</Text>
+                    <Text style={s.snapSub}>Take a photo. Drona AI reads the food.</Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color={C.textDim} />
+                </Pressable>
+              )}
+            </>
           )}
         </View>
       ) : (
@@ -725,18 +743,17 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     emptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: C.textSecondary, marginTop: 4 },
     emptySub: { fontSize: FontSize.sm, color: C.textMuted, textAlign: 'center', lineHeight: 19 },
 
-    // Drona's box: one bordered card holding the eyebrow, the field and one
-    // quiet line. Lime only on the eyebrow and the round button.
-    aiCard: {
-      marginHorizontal: Spacing.xl, marginTop: Spacing.xs,
-      padding: Spacing.md, paddingTop: 10, borderWidth: 1, borderRadius: Radius.xl, gap: 8,
-    },
-    aiEyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.accentText, marginLeft: 2 },
-    aiField: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: Radius.lg, paddingLeft: Spacing.md, paddingRight: 8, height: 46 },
-    aiIcon: { height: 28, justifyContent: 'center', alignItems: 'center' },
-    aiSend: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-    aiFoot: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    aiSub: { fontSize: FontSize.sm, color: C.textMuted, marginLeft: 2 },
+    // Drona's box: the food box's field, one quiet line, the photo row.
+    // Lime only on the field's hairline edge and its round button.
+    ai: { marginHorizontal: Spacing.xl, marginTop: Spacing.xs, gap: 10 },
+    aiField: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: Radius.xxl, paddingLeft: Spacing.lg, paddingRight: 10, height: 52, ...Shadow.card },
+    aiSend: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    aiFoot: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    aiSub: { fontSize: FontSize.sm, lineHeight: 17, color: C.textMuted, marginHorizontal: 4 },
+    snap: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radius.xl, paddingHorizontal: Spacing.md, paddingVertical: 10 },
+    snapIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+    snapTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: C.foreground },
+    snapSub: { fontSize: FontSize.sm, color: C.textMuted, marginTop: 2 },
     modeTrack: { flexDirection: 'row', alignSelf: 'flex-start', padding: 2, borderWidth: 1, borderRadius: Radius.full },
     modeSeg: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 26, borderRadius: Radius.full },
     modeTxt: { fontSize: 12, fontWeight: FontWeight.semibold },
