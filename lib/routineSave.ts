@@ -71,8 +71,9 @@ const defaultTimer = {
 export function scrubErrorMessage(message: string): string {
   return message
     .replace(/Failing row contains \(.*\)/g, 'Failing row contains (…)')
-    // Everything after `)=(`: a value can hold brackets of its own.
-    .replace(/\)=\(.*$/, ')=(…)')
+    // Everything after `)=`: a value can hold brackets of its own, or none.
+    .replace(/\)=.*$/, ')=(…)')
+    .replace(/value "[^"]*"/g, 'value "…"')
     // A quoted value opens after a space, bracket, = or colon; an
     // apostrophe inside a word (can't) is not one.
     .replace(/(^|[\s(=:])'[^']*'/g, "$1'…'")
@@ -202,17 +203,31 @@ export class SupersededSave extends Error {
   }
 }
 
-const phaseSaveGen = new Map<string, number>();
+export type PhaseClaim = {
+  /** Is this still the newest save of the phase? */
+  isLatest: () => boolean;
+  /**
+   * Aborted the moment a newer save claims the phase. Requests carry it, so a
+   * write still waiting to leave the phone (on a slow token, say) never
+   * reaches the database once a newer save owns the phase.
+   */
+  signal?: AbortSignal;
+};
+
+const phaseSaves = new Map<string, { gen: number; abort: AbortController }>();
 
 /**
- * Claim the phase for a save. Returns "is this still the newest save of the
- * phase?". A save checks it before its insert and again once the insert has
- * landed, and backs out (SupersededSave) when a newer one has started.
+ * Claim the phase for a save. The previous claim's signal is aborted, and its
+ * isLatest() turns false: it checks before each write and once its insert has
+ * landed, and backs out (SupersededSave) when a newer save has started.
  */
-export function claimPhaseSave(phaseId: string): () => boolean {
-  const gen = (phaseSaveGen.get(phaseId) ?? 0) + 1;
-  phaseSaveGen.set(phaseId, gen);
-  return () => phaseSaveGen.get(phaseId) === gen;
+export function claimPhaseSave(phaseId: string): PhaseClaim {
+  const prev = phaseSaves.get(phaseId);
+  prev?.abort.abort();
+  const gen = (prev?.gen ?? 0) + 1;
+  const abort = new AbortController();
+  phaseSaves.set(phaseId, { gen, abort });
+  return { isLatest: () => phaseSaves.get(phaseId)?.gen === gen, signal: abort.signal };
 }
 
 /**

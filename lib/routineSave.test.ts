@@ -186,6 +186,8 @@ Deno.test("the error sent to PostHog keeps the words and drops any row value", (
     scrubErrorMessage("duplicate key value Key (user_id, name)=(user_1, Push (heavy)) already exists."),
     "duplicate key value Key (user_id, name)=(…)",
   );
+  assertEquals(scrubErrorMessage("Key (name)=Push day already exists"), "Key (name)=(…)");
+  assertEquals(scrubErrorMessage('value "Push day heavy" too long for type character varying(20)'), 'value "…" too long for type character varying(20)');
   assertEquals(scrubErrorMessage("No auth token available (offline?)"), "No auth token available (offline?)");
   assertEquals(scrubErrorMessage("can't reach the server, it doesn't answer"), "can't reach the server, it doesn't answer");
   assertEquals(scrubErrorMessage("x".repeat(200)).length, 120);
@@ -213,15 +215,19 @@ Deno.test("a Retry after a failed unlink keeps the plan on screen as its key, so
   assertEquals(failedPlanKey(undefined, null, plan, plan, false) === plan, true);
 });
 
-Deno.test("only the newest save of a phase may insert; an older one backs out", () => {
+Deno.test("only the newest save of a phase may write; an older one backs out and its requests abort", () => {
   const first = claimPhaseSave("phase-x");
-  assertEquals(first(), true);
+  assertEquals(first.isLatest(), true);
+  assertEquals(first.signal?.aborted, false);
   const second = claimPhaseSave("phase-x");
-  assertEquals(first(), false);
-  assertEquals(second(), true);
+  assertEquals(first.isLatest(), false);
+  // A request of the first save still waiting to leave never goes out.
+  assertEquals(first.signal?.aborted, true);
+  assertEquals(second.isLatest(), true);
+  assertEquals(second.signal?.aborted, false);
   // Another phase is its own line.
-  assertEquals(claimPhaseSave("phase-y")(), true);
-  assertEquals(second(), true);
+  assertEquals(claimPhaseSave("phase-y").isLatest(), true);
+  assertEquals(second.isLatest(), true);
 });
 
 Deno.test("a save that backs out for a newer one is neither a failure nor a success", async () => {
@@ -256,4 +262,39 @@ Deno.test("a blocked cleanup fails the save with its own words, and Retry is off
   assertEquals(await runRoutineSave(run), "failed");
   assertEquals(events[0].props.error_name, "CleanupPendingError");
   assertEquals(log.at(-1), "failed(unlinkDone=true)");
+});
+
+Deno.test("both cleanups fail, then Retry: no second B is written, and A is left alone", async () => {
+  // The database: A saved whole; B half-linked and could not be removed or unlinked.
+  const db = { routines: ["A-1", "B-1"], linked: ["A-1", "B-1"] };
+  const leftovers = new Set(["B-1"]);
+  let dropWorks = false;
+  const drop = async (ids: string[]) => {
+    if (!dropWorks) return false;
+    db.routines = db.routines.filter((r) => !ids.includes(r));
+    db.linked = db.linked.filter((r) => !ids.includes(r));
+    return true;
+  };
+  // The Retry (or Continue) writes only B, after the leftovers are cleared.
+  const retry = () => setup({
+    unlink: null,
+    isRetry: true,
+    count: 1,
+    insert: async () => {
+      await clearLeftoversFirst(leftovers, drop);
+      db.routines.push("B-2");
+      db.linked.push("B-2");
+    },
+  });
+  // Cleanup still fails: the Retry stops before writing.
+  const first = retry();
+  assertEquals(await runRoutineSave(first.run), "failed");
+  assertEquals(db.routines, ["A-1", "B-1"]);
+  assertEquals(first.events[0].props.error_name, "CleanupPendingError");
+  // Cleanup works now: the half B goes, a whole B comes, A never moved.
+  dropWorks = true;
+  const second = retry();
+  assertEquals(await runRoutineSave(second.run), "saved");
+  assertEquals(db.routines, ["A-1", "B-2"]);
+  assertEquals(db.linked, ["A-1", "B-2"]);
 });

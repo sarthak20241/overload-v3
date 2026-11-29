@@ -82,7 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
-import { claimPhaseSave, clearLeftoversFirst, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave } from '@/lib/routineSave';
+import { claimPhaseSave, clearLeftoversFirst, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -5188,7 +5188,7 @@ export function CoachSheet({
   // no reply order has to be trusted), then all their exercises link side by
   // side. A split used to save one routine after another, each waiting on the
   // last. Throws a RoutineBatchError naming which routines did not save fully.
-  const insertRoutinesToBackend = async (workouts: GeneratedWorkout[], phaseId = linkRoutinesToPhaseId, isLatest?: () => boolean) => {
+  const insertRoutinesToBackend = async (workouts: GeneratedWorkout[], phaseId = linkRoutinesToPhaseId, claim?: PhaseClaim) => {
     const clerkId = user?.id;
     if (!isSupabaseConfigured || !clerkId) {
       for (const workout of workouts) {
@@ -5239,13 +5239,16 @@ export function CoachSheet({
     // together. (It was split out once for PostgREST schema-cache lag on a
     // then-new column; program_phase_id has been live since migration 0096.)
     const rows = workouts.map((w) => ({ id: newClientId(), user_id: clerkId, name: w.name, program_phase_id: phaseId ?? null }));
-    const { error } = await withChangeSource(supabase, 'chat').from('routines').insert(rows);
+    const insertQ = withChangeSource(supabase, 'chat').from('routines').insert(rows);
+    const { error } = await (claim?.signal ? insertQ.abortSignal(claim.signal) : insertQ);
+    // Aborted (or failed) after a newer save took the phase: that save reports.
+    if (error && claim && !claim.isLatest()) throw new SupersededSave();
     // Nothing saved: every routine is still to do.
     if (error) throw new RoutineBatchError(workouts.map((_, i) => i), false, error);
     // A newer save of this phase started while this insert was on its way: it
     // has cleared (or will clear) the phase for its own split. Take these rows
     // back out, or the phase would hold two splits (lib/routineSave.ts).
-    if (isLatest && !isLatest()) {
+    if (claim && !claim.isLatest()) {
       await dropRoutines(rows.map((r) => r.id));
       throw new SupersededSave();
     }
@@ -5314,8 +5317,12 @@ export function CoachSheet({
   const handleSaveRoutines = (planWorkouts: GeneratedWorkout[], retry = false, planKeyGiven?: readonly GeneratedWorkout[]) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
-    // This save now owns the phase: an older save still on its way backs out.
-    const isLatest = linkRoutinesToPhaseId ? claimPhaseSave(linkRoutinesToPhaseId) : () => true;
+    // This save now owns the phase: an older save still on its way backs out,
+    // and its requests not yet sent are aborted.
+    const claim: PhaseClaim = linkRoutinesToPhaseId ? claimPhaseSave(linkRoutinesToPhaseId) : { isLatest: () => true };
+    // `retry` is how this call was made (the toast's Retry); `isRetry` is what
+    // the save does: skip the unlink, because it already went through. A
+    // Continue after a failure on the same plan resumes too (resumeFailedSave).
     const { workouts, isRetry } = resumeFailedSave(failedSaveRef.current, planWorkouts, retry);
     const runId = ++saveRunRef.current;
     const release = () => {
@@ -5360,11 +5367,15 @@ export function CoachSheet({
           // .select() so we get the affected rows back: supabase-js RESOLVES
           // with { error } instead of throwing, so a bare try/catch here would
           // swallow a failed unlink and silently leave the duplicates behind.
-          const { data: cleared, error: unlinkErr } = await supabase
+          if (!claim.isLatest()) throw new SupersededSave();
+          const unlinkQ = supabase
             .from('routines')
             .update({ program_phase_id: null })
             .eq('program_phase_id', phaseId)
             .select('id');
+          const { data: cleared, error: unlinkErr } = await (claim.signal ? unlinkQ.abortSignal(claim.signal) : unlinkQ);
+          // Aborted because a newer save took the phase: it reports for both.
+          if (unlinkErr && !claim.isLatest()) throw new SupersededSave();
           if (unlinkErr) {
             // Surface it: continuing would stack a second full split under the
             // phase, which is exactly the bug this unlink exists to prevent.
@@ -5376,17 +5387,18 @@ export function CoachSheet({
         }
         : null,
       insert: async () => {
-        if (!isLatest()) throw new SupersededSave();
+        if (!claim.isLatest()) throw new SupersededSave();
         // Never a second copy beside rows an earlier try could not clear.
         await clearLeftoversFirst(leftoverRoutinesRef.current, dropRoutines);
-        await insertRoutinesToBackend(workouts, phaseId, isLatest);
+        await insertRoutinesToBackend(workouts, phaseId, claim);
       },
       // The sheet has closed; do not hold its buttons on a save that may never
       // end. A save started after this one owns the phase (claimPhaseSave):
       // this one backs out before its insert, or takes its rows back out once
       // the insert lands. Left open: a request already on the wire when the
-      // newer save starts, whose answer never comes back.
-      onStalled: release,
+      // newer save starts (its signal aborts only what has not left yet).
+      // Only sign-up waits in the sheet; other saves closed it at the start.
+      onStalled: signupSave ? release : undefined,
       onSaved: () => {
         // A stalled save landing late must not wipe a newer save's failure.
         if (saveRunRef.current === runId) {
