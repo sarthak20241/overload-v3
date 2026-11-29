@@ -146,3 +146,18 @@ Deno.test("a changed plan after a failure, or the toast's own Retry, is taken as
   assertEquals(resumeFailedSave(failed, ["C"], true), { workouts: ["C"], isRetry: true });
   assertEquals(resumeFailedSave(null, plan, false), { workouts: plan, isRetry: false });
 });
+
+Deno.test("a stalled save that fails later is reported as failed and stalled, with Retry, and closes nothing twice", async () => {
+  const insert = deferred();
+  const { run, log, events, stall } = setup({ insert: () => { log.push("insert"); return insert.promise; } });
+  const done = runRoutineSave(run);
+  await tick();
+  stall();
+  insert.reject(new Error("Network request failed"));
+  assertEquals(await done, "failed");
+  const failed = events.find((e) => e.event === "coach_routines_save_failed");
+  assertEquals(failed?.props.stalled, true);
+  assertEquals(failed?.props.step, "insert");
+  assertEquals(log.filter((l) => l === "close").length, 1);
+  assertEquals(log.at(-1), "failed(unlinkDone=true)");
+});

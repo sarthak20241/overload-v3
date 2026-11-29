@@ -3188,7 +3188,8 @@ function GeneratePlanScreen({
               if (phaseId) { onBack(); return; }
               setResult(null); setShowRefineChat(false); conversationRef.current = [];
             }}
-            style={[s.backBtn, { backgroundColor: C.muted }]}
+            disabled={saving}
+            style={[s.backBtn, { backgroundColor: C.muted }, saving && { opacity: 0.4 }]}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={signup ? 'Change these with Drona AI' : 'Back'}
@@ -4921,6 +4922,9 @@ export function CoachSheet({
   // The last failed sign-up save, so Continue on the same plan resumes it
   // instead of writing the routines that did save a second time.
   const failedSaveRef = useRef<FailedSave<GeneratedWorkout> | null>(null);
+  // Which save owns inFlightRef / planSaving. A stalled save lets go of them;
+  // when it settles later, it must not clear them under a newer save.
+  const saveRunRef = useRef(0);
 
   // Keyboard avoidance for the modal sheet. A transparent <Modal> does NOT
   // resize when the keyboard appears — on iOS the modal never resizes, and on
@@ -5263,6 +5267,12 @@ export function CoachSheet({
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     const { workouts, isRetry } = resumeFailedSave(failedSaveRef.current, planWorkouts, retry);
+    const runId = ++saveRunRef.current;
+    const release = () => {
+      if (saveRunRef.current !== runId) return;
+      inFlightRef.current = false;
+      if (signupSave) setPlanSaving(false);
+    };
     track('coach_routines_saved', { count: workouts.length, linked_to_phase: !!linkRoutinesToPhaseId, is_retry: isRetry });
     // Capture the phase BEFORE handleClose(): closing tells the Goal & Plan
     // screen to reset its buildPhaseId, and reading the prop after that is a
@@ -5314,11 +5324,8 @@ export function CoachSheet({
         }
         : null,
       insert: () => insertRoutinesToBackend(workouts, phaseId),
-      onStalled: () => {
-        // The sheet has closed; do not hold its buttons on a save that may never end.
-        inFlightRef.current = false;
-        if (signupSave) setPlanSaving(false);
-      },
+      // The sheet has closed; do not hold its buttons on a save that may never end.
+      onStalled: release,
       onSaved: () => {
         failedSaveRef.current = null;
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
@@ -5356,10 +5363,7 @@ export function CoachSheet({
         );
       },
       track,
-    }).finally(() => {
-      inFlightRef.current = false;
-      if (signupSave) setPlanSaving(false);
-    });
+    }).finally(release);
   };
 
   // Apply a coach-designed program: persist it + its phases and point the
