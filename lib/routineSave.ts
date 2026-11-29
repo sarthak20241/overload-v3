@@ -48,6 +48,8 @@ export type RoutineSaveRun = {
   onSaved: () => void;
   /** The save failed: the toast with Retry. `unlinkDone` says whether a retry may skip the unlink. */
   onFailed: (err: unknown, unlinkDone: boolean) => void;
+  /** Still running after `stallMs`: the sheet has closed, so let go of its "Saving..." state. */
+  onStalled?: () => void;
   track: (event: RoutineSaveEvent, props: RoutineSaveProps) => void;
   stallMs?: number;
   /** Injected in tests; setTimeout/clearTimeout in the app. */
@@ -97,6 +99,7 @@ export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'fa
     stalled = true;
     run.track('coach_routines_save_stalled', { ...base(), step, after_ms: stallMs });
     close();
+    run.onStalled?.();
   }, stallMs);
 
   let unlinkDone = false;
@@ -105,10 +108,6 @@ export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'fa
     unlinkDone = true;
     step = 'insert';
     await run.insert();
-    timer.clear(stallTimer);
-    run.onSaved();
-    close();
-    return 'saved';
   } catch (err) {
     timer.clear(stallTimer);
     run.track('coach_routines_save_failed', {
@@ -121,4 +120,35 @@ export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'fa
     run.onFailed(err, unlinkDone);
     return 'failed';
   }
+  timer.clear(stallTimer);
+  // The routines are on the server. What follows (toasts, the draft clear, a
+  // screen refresh) throwing must not read as a failed save, nor keep a
+  // sign-up user on the sheet.
+  try {
+    run.onSaved();
+  } catch (err) {
+    console.warn('[routine-save] after-save step threw:', (err as Error)?.message ?? err);
+  }
+  close();
+  return 'saved';
+}
+
+/** A failed save, kept so Continue on the same plan picks up where it stopped. */
+export type FailedSave<W> = { workouts: readonly W[]; remaining: W[]; unlinkDone: boolean };
+
+/**
+ * What a save tap should write. After a failed sign-up save the sheet stays
+ * open and Continue works again. On the same plan, it must resume like the
+ * toast's Retry: only the routines that did not save, and no second unlink
+ * once the unlink went through. Otherwise the routines that did save would be
+ * written twice. A different plan (the user changed it with Drona since) is a
+ * fresh save.
+ */
+export function resumeFailedSave<W>(
+  failed: FailedSave<W> | null,
+  workouts: W[],
+  isRetry: boolean,
+): { workouts: W[]; isRetry: boolean } {
+  if (isRetry || !failed || failed.workouts !== workouts) return { workouts, isRetry };
+  return { workouts: failed.remaining, isRetry: failed.unlinkDone };
 }

@@ -5,7 +5,7 @@
 // fails or never ends is reported to PostHog, never only shown in a toast.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { runRoutineSave, type RoutineSaveRun } from "./routineSave.ts";
+import { resumeFailedSave, runRoutineSave, type RoutineSaveRun } from "./routineSave.ts";
 
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
@@ -111,4 +111,38 @@ Deno.test("outside sign-up the sheet still closes at once, and a failure is stil
   assertEquals(log[0], "close");
   assertEquals(events.map((e) => e.event), ["coach_routines_save_failed"]);
   assertEquals(events[0].props.linked_to_phase, false);
+});
+
+Deno.test("an after-save step that throws is still a saved save: no failure event, and the sheet closes", async () => {
+  const { run, log, events } = setup({ onSaved: () => { log.push("saved"); throw new Error("refresh broke"); } });
+  assertEquals(await runRoutineSave(run), "saved");
+  assertEquals(events, []);
+  assertEquals(log.at(-1), "close");
+});
+
+Deno.test("a stall lets go of the sheet's saving state, so a later save is not blocked", async () => {
+  let released = 0;
+  const { run, stall } = setup({ unlink: never, onStalled: () => { released += 1; } });
+  void runRoutineSave(run);
+  await tick();
+  stall();
+  assertEquals(released, 1);
+});
+
+Deno.test("Continue after a failed save on the same plan resumes like Retry, never a second full save", () => {
+  const plan = ["A", "B", "C"];
+  // The insert landed, B and C's exercises did not: only B and C, no unlink.
+  const failed = { workouts: plan, remaining: ["B", "C"], unlinkDone: true };
+  assertEquals(resumeFailedSave(failed, plan, false), { workouts: ["B", "C"], isRetry: true });
+  // The unlink itself failed: everything again, unlink again.
+  assertEquals(resumeFailedSave({ workouts: plan, remaining: plan, unlinkDone: false }, plan, false), { workouts: plan, isRetry: false });
+});
+
+Deno.test("a changed plan after a failure, or the toast's own Retry, is taken as it is", () => {
+  const plan = ["A", "B", "C"];
+  const failed = { workouts: plan, remaining: ["B", "C"], unlinkDone: true };
+  const changed = ["A", "B", "D"];
+  assertEquals(resumeFailedSave(failed, changed, false), { workouts: changed, isRetry: false });
+  assertEquals(resumeFailedSave(failed, ["C"], true), { workouts: ["C"], isRetry: true });
+  assertEquals(resumeFailedSave(null, plan, false), { workouts: plan, isRetry: false });
 });

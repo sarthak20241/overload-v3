@@ -82,7 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
-import { runRoutineSave } from '@/lib/routineSave';
+import { resumeFailedSave, runRoutineSave, type FailedSave } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -3065,6 +3065,8 @@ function GeneratePlanScreen({
 
   // Sign-up: Back never reaches the coach menu (lib/signupBuild.ts).
   const signupBack = () => {
+    // Saving: the sheet closes by itself once the routines land.
+    if (saving) return;
     const step = signupPlanBack({ hasPlan: !!result, refineOpen: showRefineChat, building: loading || refining, swapOpen: !!swapping });
     if (step === 'close_swap') setSwapping(null);
     else if (step === 'open_refine') { track('signup_plan_refine_opened', { from: 'back' }); openRefine(); }
@@ -3229,7 +3231,7 @@ function GeneratePlanScreen({
               showRationale={false}
               animated
               delayMs={(wi + 1) * 80}
-              onSwapExercise={swapCatalog.available && !refining ? (ei) => openPlanSwap(wi, ei) : undefined}
+              onSwapExercise={swapCatalog.available && !refining && !saving ? (ei) => openPlanSwap(wi, ei) : undefined}
             />
           ))}
 
@@ -3260,7 +3262,7 @@ function GeneratePlanScreen({
           <TouchableOpacity
             onPress={() => onSaveRoutines(result.workouts)}
             disabled={refining || saving}
-            style={[s.primaryBtn, refining && { opacity: 0.6 }]}
+            style={[s.primaryBtn, (refining || saving) && { opacity: 0.6 }]}
           >
             {saving
               ? <ActivityIndicator size="small" color={Colors.primaryFg} />
@@ -4916,6 +4918,9 @@ export function CoachSheet({
   // Sign-up's Continue: the plan shows "Saving..." until the routines land
   // (lib/routineSave.ts), and only then does the sheet close into the paywall.
   const [planSaving, setPlanSaving] = useState(false);
+  // The last failed sign-up save, so Continue on the same plan resumes it
+  // instead of writing the routines that did save a second time.
+  const failedSaveRef = useRef<FailedSave<GeneratedWorkout> | null>(null);
 
   // Keyboard avoidance for the modal sheet. A transparent <Modal> does NOT
   // resize when the keyboard appears — on iOS the modal never resizes, and on
@@ -5254,9 +5259,10 @@ export function CoachSheet({
       });
   };
 
-  const handleSaveRoutines = (workouts: GeneratedWorkout[], isRetry = false) => {
+  const handleSaveRoutines = (planWorkouts: GeneratedWorkout[], retry = false) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    const { workouts, isRetry } = resumeFailedSave(failedSaveRef.current, planWorkouts, retry);
     track('coach_routines_saved', { count: workouts.length, linked_to_phase: !!linkRoutinesToPhaseId, is_retry: isRetry });
     // Capture the phase BEFORE handleClose(): closing tells the Goal & Plan
     // screen to reset its buildPhaseId, and reading the prop after that is a
@@ -5308,7 +5314,13 @@ export function CoachSheet({
         }
         : null,
       insert: () => insertRoutinesToBackend(workouts, phaseId),
+      onStalled: () => {
+        // The sheet has closed; do not hold its buttons on a save that may never end.
+        inFlightRef.current = false;
+        if (signupSave) setPlanSaving(false);
+      },
       onSaved: () => {
+        failedSaveRef.current = null;
         toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
         // The draft has done its job: the phase's workouts are real now.
         if (phaseId) {
@@ -5332,6 +5344,10 @@ export function CoachSheet({
           err?.code ?? '',
         );
         const remaining = failed.map((i) => workouts[i]);
+        // Keyed to the plan on screen: a Retry or resumed save keeps the
+        // plan it came from, so Continue on that plan still resumes.
+        const plan = (retry || workouts !== planWorkouts) && failedSaveRef.current ? failedSaveRef.current.workouts : planWorkouts;
+        if (signupSave) failedSaveRef.current = { workouts: plan, remaining, unlinkDone };
         // Refresh to surface whatever did save before the failure.
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(
