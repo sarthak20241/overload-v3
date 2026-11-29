@@ -188,13 +188,19 @@ export default function FoodSearchScreen() {
   // the mic while empty, send with text. The camera is a row of its own under
   // the field. Same gates as there, so neither shows where it could not work.
   const [photoFlag, setPhotoFlag] = useState<string | null>(null);
-  // Only a signed-in user can see the camera, so a guest never asks for the flag.
-  useEffect(() => {
-    if (!isSignedIn) return;
-    let alive = true;
-    void getFlagVariant(FOOD_PHOTO_FLAG, 'off').then((r) => { if (alive) setPhotoFlag(r.variant); });
-    return () => { alive = false; };
-  }, [isSignedIn]);
+  // Only a signed-in user can see the camera, so a guest never asks for the
+  // flag. Read on every focus, not once: this is a retained Tabs screen, and
+  // a first read that timed out (it falls back to 'off') would hide the
+  // "Snap your meal" row until the app restarts. The last value stays on
+  // screen while the new read runs, so the row does not blink.
+  useFocusEffect(
+    useCallback(() => {
+      if (!isSignedIn) return;
+      let alive = true;
+      void getFlagVariant(FOOD_PHOTO_FLAG, 'off').then((r) => { if (alive) setPhotoFlag(r.variant); });
+      return () => { alive = false; };
+    }, [isSignedIn]),
+  );
   const showPhoto = canAskDrona && photoButtonShows({
     flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__,
     signedIn: !!isSignedIn, cardOnScreen: false,
