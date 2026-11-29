@@ -82,7 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
-import { holdLockUntilHidden, resumeFailedSave, runRoutineSave, type FailedSave } from '@/lib/routineSave';
+import { claimPhaseSave, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, SupersededSave, type FailedSave } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -5186,7 +5186,7 @@ export function CoachSheet({
   // no reply order has to be trusted), then all their exercises link side by
   // side. A split used to save one routine after another, each waiting on the
   // last. Throws a RoutineBatchError naming which routines did not save fully.
-  const insertRoutinesToBackend = async (workouts: GeneratedWorkout[], phaseId = linkRoutinesToPhaseId) => {
+  const insertRoutinesToBackend = async (workouts: GeneratedWorkout[], phaseId = linkRoutinesToPhaseId, isLatest?: () => boolean) => {
     const clerkId = user?.id;
     if (!isSupabaseConfigured || !clerkId) {
       for (const workout of workouts) {
@@ -5240,6 +5240,13 @@ export function CoachSheet({
     const { error } = await withChangeSource(supabase, 'chat').from('routines').insert(rows);
     // Nothing saved: every routine is still to do.
     if (error) throw new RoutineBatchError(workouts.map((_, i) => i), false, error);
+    // A newer save of this phase started while this insert was on its way: it
+    // has cleared (or will clear) the phase for its own split. Take these rows
+    // back out, or the phase would hold two splits (lib/routineSave.ts).
+    if (isLatest && !isLatest()) {
+      await dropRoutines(rows.map((r) => r.id));
+      throw new SupersededSave();
+    }
     // A routine linked to a phase changes what the Goal & Plan screens show.
     if (phaseId && clerkId) invalidateUserProgram(clerkId);
     // allSettled, not all: every link write has finished before the Goal &
@@ -5249,8 +5256,24 @@ export function CoachSheet({
     if (phaseId && clerkId) invalidateUserProgram(clerkId);
     const failedAt = linked.flatMap((r, i) => (r.status === 'rejected' ? [i] : []));
     if (failedAt.length > 0) {
-      throw new RoutineBatchError(failedAt, true, (linked[failedAt[0]] as PromiseRejectedResult).reason);
+      // A routine whose exercises did not all link is taken back out, so a
+      // Retry (or Continue) writes it again whole instead of leaving a second,
+      // half-empty copy under the phase.
+      await dropRoutines(failedAt.map((i) => rows[i].id));
+      throw new RoutineBatchError(failedAt, failedAt.length < workouts.length, (linked[failedAt[0]] as PromiseRejectedResult).reason);
     }
+  };
+
+  // Rows this save wrote and then gave up on. Deleted (their exercise links go
+  // with them); if the delete fails, at least unlinked from the phase so they
+  // never count as its split. Never throws: the caller is already failing.
+  const dropRoutines = async (ids: string[]) => {
+    if (!supabase || ids.length === 0) return;
+    const { error: delErr } = await withChangeSource(supabase, 'chat').from('routines').delete().in('id', ids);
+    if (!delErr) return;
+    console.warn('[routine-save] could not remove unfinished routines:', delErr.message, delErr.code ?? '');
+    const { error: unlinkErr } = await supabase.from('routines').update({ program_phase_id: null }).in('id', ids);
+    if (unlinkErr) console.warn('[routine-save] could not unlink unfinished routines either:', unlinkErr.message);
   };
 
   const handleSaveRoutine = (workout: GeneratedWorkout) => {
@@ -5280,9 +5303,11 @@ export function CoachSheet({
       });
   };
 
-  const handleSaveRoutines = (planWorkouts: GeneratedWorkout[], retry = false) => {
+  const handleSaveRoutines = (planWorkouts: GeneratedWorkout[], retry = false, planKeyGiven?: readonly GeneratedWorkout[]) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    // This save now owns the phase: an older save still on its way backs out.
+    const isLatest = linkRoutinesToPhaseId ? claimPhaseSave(linkRoutinesToPhaseId) : () => true;
     const { workouts, isRetry } = resumeFailedSave(failedSaveRef.current, planWorkouts, retry);
     const runId = ++saveRunRef.current;
     const release = () => {
@@ -5342,13 +5367,15 @@ export function CoachSheet({
           if (user?.id) invalidateUserProgram(user.id);
         }
         : null,
-      insert: () => insertRoutinesToBackend(workouts, phaseId),
+      insert: async () => {
+        if (!isLatest()) throw new SupersededSave();
+        await insertRoutinesToBackend(workouts, phaseId, isLatest);
+      },
       // The sheet has closed; do not hold its buttons on a save that may never
-      // end. Accepted trade-off: the stalled request may still land, so a save
-      // started after this one can run beside it. Nothing on screen starts one
-      // (the sheet is closed, and no toast offers Retry until it fails); a new
-      // build's save unlinks the phase's earlier routines first, so the phase
-      // never holds two splits. At worst an unlinked copy stays in Routines.
+      // end. A save started after this one owns the phase (claimPhaseSave):
+      // this one backs out before its insert, or takes its rows back out once
+      // the insert lands. Left open: a request already on the wire when the
+      // newer save starts, whose answer never comes back.
       onStalled: release,
       onSaved: () => {
         // A stalled save landing late must not wipe a newer save's failure.
@@ -5383,8 +5410,7 @@ export function CoachSheet({
         // Keyed to the plan on screen. A Retry or a resumed Continue saved a
         // subset of that plan, so it keeps the key of the failure it resumed;
         // a fresh save is keyed to the plan it was given.
-        const resumed = retry || workouts !== planWorkouts;
-        const planKey = resumed ? failedSaveRef.current?.workouts ?? planWorkouts : planWorkouts;
+        const planKey = failedPlanKey(planKeyGiven, failedSaveRef.current, workouts, planWorkouts, retry);
         // Only while the plan is on screen: a late failure after a stall closed
         // the sheet has no Continue to resume.
         if (signupSave && visibleRef.current) failedSaveRef.current = { workouts: planKey, remaining, unlinkDone };
@@ -5392,7 +5418,7 @@ export function CoachSheet({
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(
           `Couldn't save “${workouts[first]?.name}” (${first + 1}/${workouts.length})${err?.message ? ` — ${String(err.message).slice(0, 60)}` : ''}`,
-          { action: { label: 'Retry', onPress: () => handleSaveRoutines(remaining, unlinkDone) } },
+          { action: { label: 'Retry', onPress: () => handleSaveRoutines(remaining, unlinkDone, planKey) } },
         );
       },
       track,

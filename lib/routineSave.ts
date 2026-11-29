@@ -90,7 +90,7 @@ function errorProps(err: unknown): RoutineSaveProps {
   };
 }
 
-export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'failed'> {
+export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'failed' | 'superseded'> {
   const timer = run.timer ?? defaultTimer;
   const stallMs = run.stallMs ?? ROUTINE_SAVE_STALL_MS;
   const startedAt = Date.now();
@@ -128,6 +128,8 @@ export async function runRoutineSave(run: RoutineSaveRun): Promise<'saved' | 'fa
     await run.insert();
   } catch (err) {
     timer.clear(stallTimer);
+    // A newer save of the same phase took over: it reports for both.
+    if (err instanceof SupersededSave) return 'superseded';
     run.track('coach_routines_save_failed', {
       ...base(),
       step,
@@ -185,4 +187,47 @@ export function resumeFailedSave<W>(
  */
 export function holdLockUntilHidden(signupSave: boolean, sheetVisible: boolean): boolean {
   return signupSave && sheetVisible;
+}
+
+/**
+ * A newer save of the same phase started while this one was still running
+ * (it stalled, the sheet closed, the user built and saved again). This save
+ * must not link its routines to the phase after the newer one cleared it, or
+ * the phase would hold two splits.
+ */
+export class SupersededSave extends Error {
+  constructor() {
+    super('A newer save of this phase took over');
+    this.name = 'SupersededSave';
+  }
+}
+
+const phaseSaveGen = new Map<string, number>();
+
+/**
+ * Claim the phase for a save. Returns "is this still the newest save of the
+ * phase?". A save checks it before its insert and again once the insert has
+ * landed, and backs out (SupersededSave) when a newer one has started.
+ */
+export function claimPhaseSave(phaseId: string): () => boolean {
+  const gen = (phaseSaveGen.get(phaseId) ?? 0) + 1;
+  phaseSaveGen.set(phaseId, gen);
+  return () => phaseSaveGen.get(phaseId) === gen;
+}
+
+/**
+ * The plan a failure record is keyed to. A Retry or a resumed Continue saves
+ * a subset of the plan on screen, so it keeps the key it was handed (or the
+ * one of the failure it resumes); only a fresh save is keyed to its own list.
+ */
+export function failedPlanKey<W>(
+  given: readonly W[] | undefined,
+  previous: FailedSave<W> | null,
+  workouts: W[],
+  planWorkouts: W[],
+  retry: boolean,
+): readonly W[] {
+  if (given) return given;
+  const resumed = retry || workouts !== planWorkouts;
+  return resumed ? previous?.workouts ?? planWorkouts : planWorkouts;
 }

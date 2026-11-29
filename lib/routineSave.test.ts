@@ -5,7 +5,7 @@
 // fails or never ends is reported to PostHog, never only shown in a toast.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, type RoutineSaveRun } from "./routineSave.ts";
+import { claimPhaseSave, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type RoutineSaveRun } from "./routineSave.ts";
 
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
@@ -198,4 +198,35 @@ Deno.test("a landed sign-up save holds Continue's lock only while the sheet stil
   // or a reopened sheet's Continue would do nothing for good.
   assertEquals(holdLockUntilHidden(true, false), false);
   assertEquals(holdLockUntilHidden(false, true), false);
+});
+
+Deno.test("a Retry after a failed unlink keeps the plan on screen as its key, so Continue still resumes", () => {
+  const plan = ["A", "B", "C"];
+  // The unlink failed: the toast's Retry gets every routine, as a new list.
+  const retryList = [...plan];
+  const key = failedPlanKey(plan, null, retryList, retryList, false);
+  assertEquals(key === plan, true);
+  // That Retry failed too, in B's exercises: Continue on the plan resumes it.
+  const failed = { workouts: key, remaining: ["B"], unlinkDone: true };
+  assertEquals(resumeFailedSave(failed, plan, false), { workouts: ["B"], isRetry: true });
+  // A fresh save is keyed to its own list.
+  assertEquals(failedPlanKey(undefined, null, plan, plan, false) === plan, true);
+});
+
+Deno.test("only the newest save of a phase may insert; an older one backs out", () => {
+  const first = claimPhaseSave("phase-x");
+  assertEquals(first(), true);
+  const second = claimPhaseSave("phase-x");
+  assertEquals(first(), false);
+  assertEquals(second(), true);
+  // Another phase is its own line.
+  assertEquals(claimPhaseSave("phase-y")(), true);
+  assertEquals(second(), true);
+});
+
+Deno.test("a save that backs out for a newer one is neither a failure nor a success", async () => {
+  const { run, log, events } = setup({ insert: () => Promise.reject(new SupersededSave()) });
+  assertEquals(await runRoutineSave(run), "superseded");
+  assertEquals(events, []);
+  assertEquals(log.some((l) => l.startsWith("failed") || l === "saved"), false);
 });
