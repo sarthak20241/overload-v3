@@ -16,7 +16,7 @@
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
 import { inspectAudio, MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, MAX_BYTES_PER_SECOND, MAX_M4A_BYTES, MIN_AUDIO_SECONDS } from "./audio.ts";
-import { fakeProvider, geminiProvider, openAiProvider, pickProvider, type SttProvider } from "./stt.ts";
+import { fakeProvider, flashLiteProvider, geminiProvider, openAiProvider, pickProvider, type SttProvider, withBackup } from "./stt.ts";
 import { buildVocabulary, INDIAN_FOODS, sanitizeTerm } from "./vocabulary.ts";
 import { cleanTranscript, keepsOnlySaidWords, latinTranscript } from "./cleanup.ts";
 import { handleTranscribe, type TranscribeDeps } from "./handler.ts";
@@ -338,6 +338,158 @@ Deno.test("provider: chosen by STT_PROVIDER, else Gemini when its key is set, el
   assertEquals(pickProvider({ STT_PROVIDER: "fake" }), null);
 });
 
+// ── backup engine (Flash-Lite) ────────────────────────────────────────────
+//
+// gemini-3.5-transcribe on Tier 1 allows 10 clips a minute and 100 a day for
+// the whole project (AI Studio, 2026-11-29). Past that Google answers 429, so
+// a busy or refused transcribe call is heard again by gemini-3.1-flash-lite
+// (4K a minute, 150K a day) with the same key.
+
+const flashReply = (text: string, extra: Record<string, unknown> = {}) =>
+  new Response(JSON.stringify({
+    candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }],
+    usageMetadata: { promptTokenCount: 120, candidatesTokenCount: 9 },
+    ...extra,
+  }));
+
+Deno.test("provider: Flash-Lite gets a generateContent request with the audio inline and the hints in the prompt", async () => {
+  let seen: { url: string; headers: Headers; body: Record<string, any> } | null = null;
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    seen = { url, headers: new Headers(init.headers), body: JSON.parse(String(init.body)) };
+    return flashReply("do roti aur dal makhani\n");
+  }) as unknown as typeof fetch;
+  const p = flashLiteProvider({ apiKey: "g-test", fetchFn, languages: ["en-IN", "hi-IN"] });
+  assertEquals(p.name, "gemini-flash-lite");
+  // The shared context holds an example sentence (for OpenAI's style prompt);
+  // Flash-Lite copied it into the transcript on a live run, so it never gets it.
+  const out = await p.transcribe(clip, { purpose: "food", vocabulary: ["roti", "dal makhani"], context: "as said: do roti aur ek katori dal, 200 gram paneer." });
+  assertEquals(out, { ok: true, text: "do roti aur dal makhani", audioSeconds: 3, model: "gemini-3.1-flash-lite", usage: { input_tokens: 120, output_tokens: 9 } });
+  const s = seen as unknown as { url: string; headers: Headers; body: Record<string, any> };
+  assertEquals(s.url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent");
+  assertEquals(s.headers.get("x-goog-api-key"), "g-test");
+  const parts = s.body.contents[0].parts;
+  const audioPart = parts.find((x: any) => x.inline_data);
+  assertEquals(audioPart.inline_data.mime_type, "audio/m4a");
+  assertEquals(atob(audioPart.inline_data.data).length, clip.bytes.length);
+  const prompt = parts.filter((x: any) => typeof x.text === "string").map((x: any) => x.text).join(" ");
+  // No word list: on a silent clip Flash-Lite wrote the list out as speech.
+  assert(!prompt.includes("dal makhani"), "the vocabulary never reaches Flash-Lite");
+  assert(prompt.includes("en-IN"), "the language hint rides in the prompt");
+  assert(!prompt.includes("katori dal") && !prompt.includes("200 gram"), "no example sentence reaches Flash-Lite");
+  assert(/food/i.test(prompt), "the purpose rides in the prompt");
+  const sys = s.body.systemInstruction.parts[0].text as string;
+  assert(/only the words/i.test(sys), "asks for the words only");
+  assert(/Latin letters/i.test(sys), "asks for Hindi in Latin letters");
+  assertEquals(s.body.generationConfig.temperature, 0);
+});
+
+Deno.test("provider: Flash-Lite failures come back as reasons, never as text", async () => {
+  const reply = (status: number, body: unknown) =>
+    flashLiteProvider({ apiKey: "k", fetchFn: (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch });
+  const t = (p: SttProvider) => p.transcribe(clip, { purpose: "food", vocabulary: [] });
+  assertEquals(await t(reply(429, {})), { ok: false, reason: "vendor_busy" });
+  assertEquals(await t(reply(500, {})), { ok: false, reason: "vendor_error" });
+  assertEquals(await t(reply(200, { candidates: [{ finishReason: "SAFETY", content: { parts: [{ text: "x" }] } }] })), { ok: false, reason: "vendor_bad_reply" });
+  assertEquals(await t(reply(200, { candidates: [{ finishReason: "STOP", content: { parts: [] } }] })), { ok: false, reason: "vendor_bad_reply" });
+  // A thought part is never the transcript.
+  assertEquals(await t(reply(200, { candidates: [{ finishReason: "STOP", content: { parts: [{ text: "hmm", thought: true }] } }] })), { ok: false, reason: "vendor_bad_reply" });
+  const throws = flashLiteProvider({ apiKey: "k", fetchFn: (() => Promise.reject(new Error("dns"))) as unknown as typeof fetch });
+  assertEquals(await t(throws), { ok: false, reason: "vendor_error" });
+});
+
+Deno.test("backup: used only when the main engine is busy or refused, never after a timeout or a reply", async () => {
+  const opts = { purpose: "food" as const, vocabulary: [], voicedMs: 1500 };
+  for (const [fail, used] of [["vendor_busy", true], ["vendor_error", true], ["timeout", false], ["vendor_bad_reply", false]] as const) {
+    const main = fakeProvider({ fail });
+    const backup = fakeProvider({ text: "from backup" });
+    const out = await withBackup(main, backup).transcribe(clip, opts);
+    assertEquals(backup.calls.length, used ? 1 : 0, fail);
+    assertEquals(out.ok, used, fail);
+  }
+  const main = fakeProvider({ text: "from main" });
+  const backup = fakeProvider({ text: "from backup" });
+  const out = await withBackup(main, backup).transcribe(clip, opts);
+  assertEquals(out.ok && out.text, "from main");
+  assertEquals(backup.calls.length, 0);
+});
+
+Deno.test("backup: after a busy answer the main engine is skipped for a minute, then tried again", async () => {
+  let now = 1_000_000;
+  const main = fakeProvider({ fail: "vendor_busy" });
+  const backup = fakeProvider({ text: "b" });
+  const p = withBackup(main, backup, { now: () => now });
+  const opts = { purpose: "food" as const, vocabulary: [], voicedMs: 1500 };
+  await p.transcribe(clip, opts);
+  await p.transcribe(clip, opts);
+  assertEquals(main.calls.length, 1, "skipped while busy");
+  assertEquals(backup.calls.length, 2);
+  now += 61_000;
+  await p.transcribe(clip, opts);
+  assertEquals(main.calls.length, 2, "tried again after the minute");
+});
+
+Deno.test("backup: never hears a clip the app did not hear a voice in (Flash-Lite makes words up on silence)", async () => {
+  // Live 2026-11-29: on 3 s of silence Flash-Lite wrote "I had a bowl of
+  // oatmeal with some berries..."; the main engine answered with nothing.
+  let now = 1_000_000;
+  for (const voicedMs of [undefined, 0, 299]) {
+    const main = fakeProvider({ fail: "vendor_busy" });
+    const backup = fakeProvider({ text: "I had a bowl of oatmeal" });
+    const p = withBackup(main, backup, { now: () => now });
+    const opts = { purpose: "food" as const, vocabulary: [], voicedMs };
+    assertEquals(await p.transcribe(clip, opts), { ok: false, reason: "vendor_busy" }, String(voicedMs));
+    // While the main engine is skipped, a quiet clip still gets no backup.
+    assertEquals(await p.transcribe(clip, opts), { ok: false, reason: "vendor_busy" }, String(voicedMs));
+    assertEquals(backup.calls.length, 0, String(voicedMs));
+    now += 1;
+  }
+  const backup = fakeProvider({ text: "teen ande" });
+  const out = await withBackup(fakeProvider({ fail: "vendor_busy" }), backup).transcribe(clip, { purpose: "food", vocabulary: [], voicedMs: 300 });
+  assertEquals(out.ok && out.text, "teen ande");
+  // So the log can count how often the backup answers.
+  assertEquals(out.ok && out.backup, true);
+  const fromMain = await withBackup(fakeProvider({ text: "x" }), fakeProvider({ text: "y" })).transcribe(clip, { purpose: "food", vocabulary: [] });
+  assertEquals(fromMain.ok && fromMain.backup, undefined);
+});
+
+Deno.test("handler: a clip the backup heard is logged as such", async () => {
+  const d = deps({ provider: withBackup(fakeProvider({ fail: "vendor_busy" }), fakeProvider({ text: "teen ande" })) as ReturnType<typeof fakeProvider> });
+  const r = await call(request({ bytes: m4a(3), voicedMs: "900" }), d);
+  assertEquals(r.status, 200);
+  assertEquals(d.logs.at(-1)?.backup_used, true);
+  const plain = deps();
+  await call(request({ bytes: m4a(3) }), plain);
+  assertEquals(plain.logs.at(-1)?.backup_used, undefined);
+});
+
+Deno.test("backup: when both fail, the backup's reason comes back", async () => {
+  const out = await withBackup(fakeProvider({ fail: "vendor_busy" }), fakeProvider({ fail: "timeout" }))
+    .transcribe(clip, { purpose: "food", vocabulary: [], voicedMs: 1500 });
+  assertEquals(out, { ok: false, reason: "timeout" });
+});
+
+Deno.test("backup: Gemini from env gets Flash-Lite behind it with the same key; STT_BACKUP=off and OpenAI get none", async () => {
+  const urls: string[] = [];
+  const keys: string[] = [];
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    urls.push(url);
+    keys.push(new Headers(init.headers).get("x-goog-api-key") ?? "");
+    if (url.endsWith("/interactions")) return new Response("{}", { status: 429 });
+    return flashReply("teen ande");
+  }) as unknown as typeof fetch;
+  const p = pickProvider({ GEMINI_API_KEY: "g" }, fetchFn)!;
+  assertEquals(p.name, "gemini");
+  const out = await p.transcribe(clip, { purpose: "food", vocabulary: [], voicedMs: 1500 });
+  assertEquals(out.ok && out.model, "gemini-3.1-flash-lite");
+  assertEquals(urls.length, 2);
+  assertEquals(keys, ["g", "g"]);
+  const off = pickProvider({ GEMINI_API_KEY: "g", STT_BACKUP: "off" }, fetchFn)!;
+  assertEquals(await off.transcribe(clip, { purpose: "food", vocabulary: [], voicedMs: 1500 }), { ok: false, reason: "vendor_busy" });
+  const custom = pickProvider({ GEMINI_API_KEY: "g", STT_BACKUP_MODEL: "gemini-3.5-flash" }, fetchFn)!;
+  const c = await custom.transcribe(clip, { purpose: "food", vocabulary: [], voicedMs: 1500 });
+  assertEquals(c.ok && c.model, "gemini-3.5-flash");
+});
+
 // ── vocabulary ─────────────────────────────────────────────────────────────
 
 Deno.test("vocabulary: user foods first, then the Indian list, deduped, capped, vendor-safe", () => {
@@ -468,10 +620,11 @@ function deps(over: Partial<TranscribeDeps> = {}): TestDeps {
   return d as TestDeps;
 }
 
-function request(opts: { auth?: string | null; bytes?: Uint8Array; purpose?: string; method?: string; filename?: string } = {}): Request {
+function request(opts: { auth?: string | null; bytes?: Uint8Array; purpose?: string; method?: string; filename?: string; voicedMs?: string } = {}): Request {
   const form = new FormData();
   if (opts.bytes !== undefined) form.append("audio", new File([opts.bytes as Uint8Array<ArrayBuffer>], opts.filename ?? "clip.m4a", { type: "audio/mp4" }));
   form.append("purpose", opts.purpose ?? "food");
+  if (opts.voicedMs !== undefined) form.append("voiced_ms", opts.voicedMs);
   const headers: Record<string, string> = {};
   if (opts.auth !== null) headers.Authorization = opts.auth ?? "Bearer good";
   return new Request("http://local/transcribe", { method: opts.method ?? "POST", body: opts.method === "GET" ? undefined : form, headers });
@@ -735,6 +888,15 @@ Deno.test("handler: a slot is given back when the engine fails before billing, n
   // A refund that fails does not turn a 502 into something else.
   const broken = deps({ provider: fakeProvider({ fail: "vendor_error" }), release: () => Promise.reject(new Error("db")) });
   assertEquals((await call(request({ bytes: m4a(3) }), broken)).status, 502);
+});
+
+Deno.test("handler: the app's voiced time reaches the engine; missing or junk is none", async () => {
+  for (const [sent, seen] of [["1200", 1200], [undefined, undefined], ["abc", undefined], ["-5", undefined], ["99999999", 60000], ["12.7", 12]] as const) {
+    const d = deps();
+    const r = await call(request({ bytes: m4a(3), voicedMs: sent }), d);
+    assertEquals(r.status, 200, String(sent));
+    assertEquals(d.provider.calls[0].opts.voicedMs, seen, String(sent));
+  }
 });
 
 Deno.test("handler: only POST", async () => {
