@@ -281,6 +281,8 @@ export type AnalyticsEvent =
   // That save failed, or was still running after 15 s (lib/routineSave.ts).
   | 'coach_routines_save_failed'
   | 'coach_routines_save_stalled'
+  // Routines a failed save wrote could be neither removed nor unlinked.
+  | 'coach_routines_cleanup_failed'
   | 'coach_program_applied'
   | 'insight_tapped'
   | 'insight_dismissed'

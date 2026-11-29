@@ -231,3 +231,27 @@ export function failedPlanKey<W>(
   const resumed = retry || workouts !== planWorkouts;
   return resumed ? previous?.workouts ?? planWorkouts : planWorkouts;
 }
+
+/** An earlier attempt left routines it could neither remove nor unlink. */
+export class CleanupPendingError extends Error {
+  constructor(count: number) {
+    super(`Could not clear ${count} unfinished routine(s) from the last try`);
+    this.name = 'CleanupPendingError';
+  }
+}
+
+/**
+ * Before a Retry or Continue writes routines again: clear the rows an earlier
+ * attempt left half-linked and could not take back out. If they still cannot
+ * be cleared, stop here (CleanupPendingError) rather than write a second copy
+ * beside them. `drop` says whether it removed or unlinked them.
+ */
+export async function clearLeftoversFirst(
+  leftovers: Set<string>,
+  drop: (ids: string[]) => Promise<boolean>,
+): Promise<void> {
+  if (leftovers.size === 0) return;
+  const ids = [...leftovers];
+  if (!(await drop(ids))) throw new CleanupPendingError(ids.length);
+  for (const id of ids) leftovers.delete(id);
+}

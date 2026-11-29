@@ -82,7 +82,7 @@ import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
 import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDraft';
-import { claimPhaseSave, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, SupersededSave, type FailedSave } from '@/lib/routineSave';
+import { claimPhaseSave, clearLeftoversFirst, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
@@ -4942,6 +4942,8 @@ export function CoachSheet({
   // Which save owns inFlightRef / planSaving. A stalled save lets go of them;
   // when it settles later, it must not clear them under a newer save.
   const saveRunRef = useRef(0);
+  // Routines a failed save could neither remove nor unlink (dropRoutines).
+  const leftoverRoutinesRef = useRef(new Set<string>());
 
   // Keyboard avoidance for the modal sheet. A transparent <Modal> does NOT
   // resize when the keyboard appears — on iOS the modal never resizes, and on
@@ -5264,16 +5266,22 @@ export function CoachSheet({
     }
   };
 
-  // Rows this save wrote and then gave up on. Deleted (their exercise links go
-  // with them); if the delete fails, at least unlinked from the phase so they
-  // never count as its split. Never throws: the caller is already failing.
-  const dropRoutines = async (ids: string[]) => {
-    if (!supabase || ids.length === 0) return;
+  // Rows this save wrote and then gave up on. Deleted (routine_exercises
+  // cascades on delete, schema.sql); if the delete fails, at least unlinked
+  // from the phase so they never count as its split. If both fail, they are
+  // kept in leftoverRoutinesRef, and the next try clears them before writing
+  // (clearLeftoversFirst). Never throws: the caller is already failing.
+  const dropRoutines = async (ids: string[]): Promise<boolean> => {
+    if (!supabase || ids.length === 0) return true;
     const { error: delErr } = await withChangeSource(supabase, 'chat').from('routines').delete().in('id', ids);
-    if (!delErr) return;
+    if (!delErr) return true;
     console.warn('[routine-save] could not remove unfinished routines:', delErr.message, delErr.code ?? '');
     const { error: unlinkErr } = await supabase.from('routines').update({ program_phase_id: null }).in('id', ids);
-    if (unlinkErr) console.warn('[routine-save] could not unlink unfinished routines either:', unlinkErr.message);
+    if (!unlinkErr) return true;
+    console.warn('[routine-save] could not unlink unfinished routines either:', unlinkErr.message);
+    for (const id of ids) leftoverRoutinesRef.current.add(id);
+    track('coach_routines_cleanup_failed', { count: ids.length, error: scrubErrorMessage(unlinkErr.message ?? ''), error_code: unlinkErr.code ?? null });
+    return false;
   };
 
   const handleSaveRoutine = (workout: GeneratedWorkout) => {
@@ -5369,6 +5377,8 @@ export function CoachSheet({
         : null,
       insert: async () => {
         if (!isLatest()) throw new SupersededSave();
+        // Never a second copy beside rows an earlier try could not clear.
+        await clearLeftoversFirst(leftoverRoutinesRef.current, dropRoutines);
         await insertRoutinesToBackend(workouts, phaseId, isLatest);
       },
       // The sheet has closed; do not hold its buttons on a save that may never

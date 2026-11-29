@@ -5,7 +5,7 @@
 // fails or never ends is reported to PostHog, never only shown in a toast.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { claimPhaseSave, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type RoutineSaveRun } from "./routineSave.ts";
+import { claimPhaseSave, CleanupPendingError, clearLeftoversFirst, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type RoutineSaveRun } from "./routineSave.ts";
 
 function deferred<T = void>() {
   let resolve!: (v: T) => void;
@@ -229,4 +229,31 @@ Deno.test("a save that backs out for a newer one is neither a failure nor a succ
   assertEquals(await runRoutineSave(run), "superseded");
   assertEquals(events, []);
   assertEquals(log.some((l) => l.startsWith("failed") || l === "saved"), false);
+});
+
+Deno.test("rows a failed save could not clear block the next write until they are cleared", async () => {
+  const leftovers = new Set(["b-old"]);
+  // The cleanup fails again: stop, so no second B is written beside the old one.
+  let threw = false;
+  try {
+    await clearLeftoversFirst(leftovers, async () => false);
+  } catch (e) {
+    threw = e instanceof CleanupPendingError;
+  }
+  assertEquals(threw, true);
+  assertEquals([...leftovers], ["b-old"]);
+  // The cleanup works: the leftovers are gone and the write may go on.
+  const dropped: string[][] = [];
+  await clearLeftoversFirst(leftovers, async (ids) => { dropped.push(ids); return true; });
+  assertEquals(dropped, [["b-old"]]);
+  assertEquals(leftovers.size, 0);
+  // Nothing left over: no cleanup call at all.
+  await clearLeftoversFirst(leftovers, async () => { throw new Error("should not run"); });
+});
+
+Deno.test("a blocked cleanup fails the save with its own words, and Retry is offered", async () => {
+  const { run, log, events } = setup({ insert: () => Promise.reject(new CleanupPendingError(1)) });
+  assertEquals(await runRoutineSave(run), "failed");
+  assertEquals(events[0].props.error_name, "CleanupPendingError");
+  assertEquals(log.at(-1), "failed(unlinkDone=true)");
 });
