@@ -69,3 +69,13 @@ export function searchPlaceholder(tab: 'all' | 'meals', canAskDrona: boolean): s
   if (tab === 'meals') return 'Search for a meal';
   return canAskDrona ? 'What did you eat?' : 'Search foods';
 }
+
+/** Which rows the food search list holds. In Drona's box the typed words are
+ *  a meal for Drona, not a catalog query: live catalog rows under the box
+ *  made the screen read as "pick one of these", so they wait until the user
+ *  asks for them. The user's own foods still match as they type. A guest has
+ *  no Drona box, so a guest's typing searches the catalog as before. */
+export function searchRows(s: { hasQuery: boolean; canAskDrona: boolean; catalogOpen: boolean }): 'recents' | 'yours' | 'catalog' {
+  if (!s.hasQuery) return 'recents';
+  return !s.canAskDrona || s.catalogOpen ? 'catalog' : 'yours';
+}
