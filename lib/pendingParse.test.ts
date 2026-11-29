@@ -4,8 +4,10 @@
 
 import { assertEquals } from "jsr:@std/assert@1";
 import {
+  dronaBoxHint,
   dronaLogText,
   PENDING_PARSE_MAX_AGE_MS,
+  searchPlaceholder,
   setPendingParse,
   takePendingParse,
 } from "./pendingParse.ts";
@@ -56,4 +58,21 @@ Deno.test("the stored day is a copy, so a later change to the caller's date does
   setPendingParse({ text: "banana", meal: "snack", day: d }, T0);
   d.setDate(d.getDate() + 3);
   assertEquals(takePendingParse(T0)?.day.getTime(), DAY.getTime());
+});
+
+Deno.test("the search box asks for the meal when Drona can take it", () => {
+  // Signed in on the All tab: the box is Drona's first, the catalog second.
+  // Short: the camera and mic sit in the same row.
+  assertEquals(searchPlaceholder("all", true), "What did you eat?");
+  // A guest's parse would be refused, so the box stays a plain search.
+  assertEquals(searchPlaceholder("all", false), "Search foods");
+  // My Meals never sends to Drona.
+  assertEquals(searchPlaceholder("meals", true), "Search for a meal");
+});
+
+Deno.test("the line under the box names only the ways this phone has", () => {
+  assertEquals(dronaBoxHint({ photo: true, mic: true }), "Type it, say it or snap a photo.");
+  assertEquals(dronaBoxHint({ photo: false, mic: true }), "Type it or say it.");
+  assertEquals(dronaBoxHint({ photo: true, mic: false }), "Type it or snap a photo.");
+  assertEquals(dronaBoxHint({ photo: false, mic: false }), "Type your whole meal in one go.");
 });
