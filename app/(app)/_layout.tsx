@@ -19,6 +19,7 @@ import { getGuestRoutines } from '@/lib/guestStore';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { mergePendingRoutines } from '@/lib/routineQueue';
 import { BottomNav, TAB_SWITCH_MS } from '@/components/ui/BottomNav';
+import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { PushSync } from '@/components/push/PushSync';
@@ -164,7 +165,12 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
     };
   }, [visible, user?.id]);
 
+  // First time the sheet is open: light the Blank Workout button (lib/spotlight).
+  const blankTarget = useSpotlightTarget('blank_workout');
+  const blankTipUsed = useSpotlightTour('blank_workout', visible && render);
+
   const startRoutine = (routine: Routine) => {
+    blankTipUsed();
     track('workout_start_selected', { kind: 'routine', exercise_count: (routine as any).routine_exercises?.length ?? 0 });
     markWorkoutSource('start_modal');
     onClose();
@@ -172,6 +178,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   };
 
   const startBlank = () => {
+    blankTipUsed();
     track('workout_start_selected', { kind: 'blank' });
     markWorkoutSource('start_modal_blank');
     onClose();
@@ -207,6 +214,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
 
             <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg }}>
               <TouchableOpacity
+                ref={blankTarget}
                 onPress={startBlank}
                 style={[styles.blankBtn, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}
                 activeOpacity={0.7}

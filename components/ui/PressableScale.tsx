@@ -1,4 +1,5 @@
-import { Pressable, PressableProps, StyleProp, ViewStyle, GestureResponderEvent } from 'react-native';
+import type { Ref } from 'react';
+import { Pressable, PressableProps, StyleProp, View, ViewStyle, GestureResponderEvent } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 import { haptics, type HapticKind } from '@/lib/haptics';
 
@@ -10,6 +11,8 @@ interface Props extends Omit<PressableProps, 'style'> {
   // Which haptic to fire on press; pass false to stay silent.
   haptic?: HapticKind | false;
   style?: StyleProp<ViewStyle>;
+  /** The pressable's own view (a spotlight target measures it). */
+  ref?: Ref<View>;
 }
 
 // A drop-in for TouchableOpacity that scales down on press (Reanimated) and
@@ -22,6 +25,7 @@ export function PressableScale({
   onPress,
   style,
   children,
+  ref,
   ...rest
 }: Props) {
   const scale = useSharedValue(1);
@@ -29,6 +33,7 @@ export function PressableScale({
 
   return (
     <AnimatedPressable
+      ref={ref}
       onPressIn={(e: GestureResponderEvent) => {
         scale.value = withTiming(scaleTo, { duration: 80, easing: Easing.out(Easing.quad) });
         onPressIn?.(e);

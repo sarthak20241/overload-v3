@@ -14,7 +14,7 @@
  * A first goal skips the question: there is nothing to go back to. A bigger
  * change to the plan is Drona's job, through the "whole plan" link.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { View, Text, TextInput, ScrollView, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -76,10 +76,12 @@ interface Props {
   /** The weekdays that get more on top of this goal. Shown as a door to FuelDaysSheet. */
   fuelDays?: FuelDay[];
   onOpenFuelDays?: () => void;
+  /** Spotlight target for the Fuel days row (lib/spotlight fuel_days). */
+  fuelRowRef?: RefObject<View | null>;
 }
 
 export function NutritionGoalSheet({
-  open, initial, lasting, day, onClose, onSaved, fuelDays, onOpenFuelDays, firstGoal, onOpenDronaPlan,
+  open, initial, lasting, day, onClose, onSaved, fuelDays, onOpenFuelDays, firstGoal, onOpenDronaPlan, fuelRowRef,
 }: Props) {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
@@ -454,6 +456,7 @@ export function NutritionGoalSheet({
             {/* This is the ordinary day. Harder days get more on top. */}
             {onOpenFuelDays && (
               <Pressable
+                ref={fuelRowRef}
                 onPress={onOpenFuelDays}
                 style={[s.fuelRow, { borderColor: C.borderSubtle }]}
                 accessibilityRole="button"

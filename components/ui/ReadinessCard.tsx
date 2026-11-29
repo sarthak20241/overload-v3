@@ -14,7 +14,7 @@
  *               health hub is pitched inside the hub, not here: the dashboard
  *               never leads with "Connect health".
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type RefObject } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
@@ -81,7 +81,7 @@ function rowStatus(c: ReadinessContributor): string {
   }
 }
 
-export function ReadinessCard() {
+export function ReadinessCard({ targetRef }: { targetRef?: RefObject<View | null> } = {}) {
   const { C } = useTheme();
   const router = useRouter();
   const supabase = useSupabaseClient();
@@ -142,6 +142,7 @@ export function ReadinessCard() {
 
   return (
     <Pressable
+      ref={targetRef}
       onPress={() => {
         track('readiness_card_tapped', { destination: hasScore || failed ? 'hub' : 'sleep_log', has_score: !!hasScore });
         router.push(hasScore || failed ? '/health' : { pathname: '/health', params: { log: '1' } });

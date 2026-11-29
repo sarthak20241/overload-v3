@@ -8,6 +8,9 @@ import {
   canStart,
   countsAsSeen,
   dataLoaded,
+  FOOD_EXAMPLE,
+  GUIDE_RELEASE,
+  isGuideExample,
   mergeSeen,
   holeFor,
   nextStep,
@@ -75,17 +78,91 @@ Deno.test("account age in days", () => {
   assertEquals(accountAgeDays(5_000, 1_000), 0, "a clock behind the server reads as brand new");
 });
 
-Deno.test("the intro is three dashboard stops; the food guide is two; other hints one", () => {
+Deno.test("the intro is three dashboard stops; the old hints are one stop each", () => {
   assertEquals(TOURS.intro.kind, "intro");
   assertEquals(TOURS.intro.steps.map((s) => s.target), ["today_card", "log_food", "goal_button"]);
-  // Owner, 2026-11-18: the food page shows both log modes on the first visit.
-  assertEquals(TOURS.food_box.kind, "hint");
-  assertEquals(TOURS.food_box.steps.map((s) => s.target), ["food_box", "log_mode"]);
-  for (const id of ["workout_set", "goal_plan", "set_types"] as const) {
+  for (const id of ["workout_set", "goal_plan", "set_types", "food_box"] as const) {
     assertEquals(TOURS[id].kind, "hint");
     assertEquals(TOURS[id].steps.length, 1);
   }
-  assert(!("food_modes" in TOURS), "Quick/Precise is no longer a separate later hint");
+  // Owner, 2026-11-18: every new user learns both log modes. The box itself
+  // is now taught by the food guide, so this hint is the chip alone, after it.
+  assertEquals(TOURS.food_box.steps.map((s) => s.target), ["log_mode"]);
+  assertEquals(TOURS.food_box.after, "food_log");
+});
+
+Deno.test("the food guide is an example meal end to end: fill the box, send, check, add", () => {
+  assertEquals(FOOD_EXAMPLE, "2 eggs, toast and a coffee");
+  assertEquals(TOURS.food_log.steps.map((s) => s.target), ["food_box", "food_send"]);
+  assertEquals(TOURS.food_log.steps[0].action, "example", "the first tip fills the box");
+  assertEquals(tipControls(TOURS.food_log, 0), { progress: "1/2", showSkip: true, cta: "Try it" });
+  assertEquals(tipControls(TOURS.food_log, 1), { progress: "2/2", showSkip: false, cta: "Got it" });
+  // The meal card and its Add button: the first meal read after the box guide.
+  assertEquals(TOURS.meal_check.steps.map((s) => s.target), ["meal_lines", "meal_add"]);
+  assertEquals(TOURS.meal_check.after, "food_log");
+});
+
+Deno.test("only the guide's own example is an example: it is never saved", () => {
+  assert(isGuideExample(FOOD_EXAMPLE));
+  assert(isGuideExample("  2 Eggs, toast and a coffee "), "spaces and capitals do not matter");
+  assert(!isGuideExample("2 eggs, toast and a coffee and a banana"), "the user changed it: a real meal");
+  assert(!isGuideExample(""));
+  assert(!isGuideExample(null));
+});
+
+Deno.test("workouts: start, blank, and both swaps each have a guide on the real control", () => {
+  assertEquals(TOURS.start_workout.steps.map((s) => s.target), ["start_button"]);
+  assertEquals(TOURS.blank_workout.steps.map((s) => s.target), ["blank_workout"]);
+  assertEquals(TOURS.today_swap.steps.map((s) => s.target), ["preview_swap", "preview_start"]);
+  assertEquals(TOURS.workout_swap.steps.map((s) => s.target), ["live_swap"]);
+  for (const id of ["start_workout", "blank_workout", "today_swap", "workout_swap"] as const) {
+    assertEquals(TOURS[id].kind, "hint", "the lit control stays live");
+  }
+});
+
+Deno.test("fuel and readiness: two dashboard tiles, then fuel days on the goal sheet", () => {
+  assertEquals(TOURS.fuel_readiness.steps.map((s) => s.target), ["fuel_tile", "readiness_tile"]);
+  // Taps anywhere move on, so a tap on a tile does not leave the dashboard.
+  assertEquals(TOURS.fuel_readiness.kind, "intro");
+  assertEquals(TOURS.fuel_readiness.after, "start_workout", "one dashboard lesson per visit");
+  assertEquals(TOURS.fuel_days.steps.map((s) => s.target), ["fuel_days_row"]);
+});
+
+const GUIDES = ["food_log", "meal_check", "start_workout", "blank_workout", "today_swap", "workout_swap", "fuel_readiness", "fuel_days"] as const;
+
+Deno.test("the new guides go to old accounts once (owner, 2026-11-29) and to new ones", () => {
+  const on = Date.parse(`${GUIDE_RELEASE}T00:00:00Z`);
+  for (const id of GUIDES) {
+    const t = TOURS[id];
+    assertEquals(t.release?.on, GUIDE_RELEASE, id);
+    assert(t.newAccounts, `${id}: new accounts too`);
+    // What must be seen first, for the cases that are about the dates.
+    const prior = t.after ? [t.after] : [];
+    // An old account: no intro needed, 30 days from the release.
+    assert(canStart(t, { seen: new Set(prior), active: null, createdAtMs: on - 400 * DAY, nowMs: on + DAY }), `${id}: old account`);
+    assert(!canStart(t, { seen: new Set(prior), active: null, createdAtMs: on - 400 * DAY, nowMs: on + 31 * DAY }), `${id}: window closed`);
+    assert(!canStart(t, { seen: new Set(prior), active: null, createdAtMs: on - 400 * DAY, nowMs: on - 1 }), `${id}: not before the release`);
+    assert(!canStart(t, { seen: new Set([...prior, id]), active: null, createdAtMs: on - 400 * DAY, nowMs: on + DAY }), `${id}: once`);
+    // A new account: the beginner rules (after the intro, first 14 days).
+    const born = on + 40 * DAY;
+    assert(canStart(t, { seen: new Set(["intro", ...prior]), active: null, createdAtMs: born, nowMs: born + DAY }), `${id}: new account`);
+    assert(!canStart(t, { seen: new Set(prior), active: null, createdAtMs: born, nowMs: born + DAY }), `${id}: waits for the intro`);
+    assert(!canStart(t, { seen: new Set(["intro", ...prior]), active: null, createdAtMs: born, nowMs: born + 15 * DAY }), `${id}: past 14 days`);
+  }
+});
+
+Deno.test("a guide with `after` waits for it on old accounts too", () => {
+  const on = Date.parse(`${GUIDE_RELEASE}T00:00:00Z`);
+  const old = { active: null, createdAtMs: on - 400 * DAY, nowMs: on + DAY };
+  assert(!canStart(TOURS.meal_check, { seen: new Set(), ...old }), "the box guide comes first");
+  assert(canStart(TOURS.meal_check, { seen: new Set(["food_log"]), ...old }));
+  assert(!canStart(TOURS.fuel_readiness, { seen: new Set(), ...old }));
+});
+
+Deno.test("a plain release tour still skips accounts made after it", () => {
+  const plain: SpotlightTour = { ...TOURS.fuel_days, newAccounts: undefined };
+  const on = Date.parse(`${GUIDE_RELEASE}T00:00:00Z`);
+  assert(!canStart(plain, { seen: new Set(["intro"]), active: null, createdAtMs: on + DAY, nowMs: on + 2 * DAY }));
 });
 
 Deno.test("copy: short, curly apostrophes, no em dashes", () => {
@@ -154,8 +231,11 @@ Deno.test("a tour waits for the seen list and the account date, then tries again
 });
 
 Deno.test("hints wait for the intro to end first", () => {
-  assert(!canStart(TOURS.food_box, { seen: new Set(), active: null, ...fresh }), "intro not done yet");
-  assert(canStart(TOURS.food_box, { seen: new Set(["intro"]), active: null, ...fresh }), "intro finished or skipped");
+  assert(!canStart(TOURS.goal_plan, { seen: new Set(), active: null, ...fresh }), "intro not done yet");
+  assert(canStart(TOURS.goal_plan, { seen: new Set(["intro"]), active: null, ...fresh }), "intro finished or skipped");
+  // The Quick/Precise chip also waits for the food guide.
+  assert(!canStart(TOURS.food_box, { seen: new Set(["intro"]), active: null, ...fresh }));
+  assert(canStart(TOURS.food_box, { seen: new Set(["intro", "food_log"]), active: null, ...fresh }));
 });
 
 Deno.test("a control's window position is moved into the overlay's own space", () => {
@@ -186,13 +266,13 @@ Deno.test("every tip shows its step count; Skip on every step but the intro's la
   assertEquals(tipControls(TOURS.intro, 2), { progress: "3/3", showSkip: false, cta: "Got it" });
   // A one-step page guide: the user can still skip it.
   assertEquals(tipControls(TOURS.goal_plan, 0), { progress: "1/1", showSkip: true, cta: "Got it" });
-  // The food guide: 1/2 then 2/2.
-  assertEquals(tipControls(TOURS.food_box, 0), { progress: "1/2", showSkip: true, cta: "Next" });
-  assertEquals(tipControls(TOURS.food_box, 1), { progress: "2/2", showSkip: false, cta: "Got it" });
+  // A two-step page guide: 1/2 then 2/2.
+  assertEquals(tipControls(TOURS.today_swap, 0), { progress: "1/2", showSkip: true, cta: "Next" });
+  assertEquals(tipControls(TOURS.today_swap, 1), { progress: "2/2", showSkip: false, cta: "Got it" });
 });
 
 Deno.test("using step 1 of a two-step guide pauses it for step 2; it is not done yet", () => {
-  assert(!countsAsSeen("used_step"), "the food guide still owes its Quick/Precise step");
+  assert(!countsAsSeen("used_step"), "the food guide still owes its send step");
   assert(countsAsSeen("used"), "using the last step finishes it");
 });
 

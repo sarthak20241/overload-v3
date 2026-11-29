@@ -496,6 +496,14 @@ export default function ActiveWorkoutScreen() {
     !loading && !!currentEx && !!exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] && !overlayOpen
       && loggedInWorkout === 0,
   );
+  // Before the exercise starts: the swap button (it works until the first
+  // logged set). The first-set hint above takes over once it starts.
+  const liveSwapTarget = useSpotlightTarget('live_swap');
+  const swapHintUsed = useSpotlightTour(
+    'workout_swap',
+    !loading && !!currentEx && swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx])
+      && !exerciseStarted[currentIdx] && !overlayOpen,
+  );
   // Once a set is logged in this exercise, light the set number (warm-up,
   // drop set, failure).
   const setTypeTarget = useSpotlightTarget('set_type');
@@ -3389,7 +3397,8 @@ export default function ActiveWorkoutScreen() {
               </View>
               {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
                 <TouchableOpacity
-                  onPress={() => { haptics.selection(); setShowSwapSheet(true); }}
+                  ref={liveSwapTarget}
+                  onPress={() => { swapHintUsed(); haptics.selection(); setShowSwapSheet(true); }}
                   style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
                   hitSlop={8}
                   accessibilityRole="button"

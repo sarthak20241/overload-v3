@@ -111,13 +111,16 @@ interface Props {
   onCorrect: (text: string) => void;
   /** Put the words back in the food box to change and send again. */
   onEditWords?: () => void;
+  /** Spotlight targets (lib/spotlight meal_check): the food lines, the Add button. */
+  linesRef?: React.RefObject<View | null>;
+  addRef?: React.RefObject<View | null>;
 }
 
 export function MealResultScreen(props: Props) {
   const {
     open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, saved, adding, checkingIndex, updating,
     onClose, onDiscard, onAdd, onMealTypeChange, onMoveGroup, onPickDay, onEditItem, onRemoveItem, onSwapItem,
-    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onEditWords,
+    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onEditWords, linesRef, addRef,
   } = props;
   const { C } = useTheme();
   const s = makeStyles(C);
@@ -474,6 +477,7 @@ export function MealResultScreen(props: Props) {
 
           <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
             {/* 4. The foods */}
+            <View ref={linesRef} collapsable={false}>
             <View style={s.listHead}>
               <Text style={s.eyebrow}>Foods</Text>
               <Text style={s.listCount}>
@@ -502,6 +506,7 @@ export function MealResultScreen(props: Props) {
                 ];
               })
               : items.map((it, i) => renderRow(it, i, i > 0))}
+            </View>
 
             {/* 5. Where it goes: one compact row */}
             <View style={s.placeRow}>
@@ -574,6 +579,7 @@ export function MealResultScreen(props: Props) {
                 <Text style={s.discardTxt}>Discard</Text>
               </Pressable>
               <Pressable
+                ref={addRef}
                 onPress={onAdd}
                 disabled={frozen}
                 style={({ pressed }) => [s.primary, { opacity: frozen ? 0.5 : pressed ? 0.85 : 1 }]}

@@ -73,6 +73,10 @@ interface Ctx {
   end: (id: SpotlightTourId, how: SpotlightEnd) => void;
   /** The seen list and the account date are in: screens may try their tour. */
   loaded: boolean;
+  /** What a tip's own button does on the screen (a step with `action`). */
+  setAction: (id: SpotlightTourId, fn: (() => void) | null) => void;
+  /** Counts each pause of a tour ('used_step'), so its screen tries the next step. */
+  resumes: Partial<Record<SpotlightTourId, number>>;
 }
 
 const SpotlightContext = createContext<Ctx | null>(null);
@@ -111,6 +115,11 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   const accountGen = useRef(0);
   /** A paused hint's next step (see 'used_step'). */
   const resumeAt = useRef<Partial<Record<SpotlightTourId, number>>>({});
+  const [resumes, setResumes] = useState<Partial<Record<SpotlightTourId, number>>>({});
+  const actions = useRef(new Map<SpotlightTourId, () => void>());
+  const setAction = useCallback((id: SpotlightTourId, fn: (() => void) | null) => {
+    if (fn) actions.current.set(id, fn); else actions.current.delete(id);
+  }, []);
   // onLayout reports a fresh object every time: keep the old one when nothing
   // moved, so an unchanged frame never re-measures the lit step.
   const setScreenIfChanged = useCallback((f: OverlayFrame) => {
@@ -212,7 +221,12 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     // and resume at the next step on the next try (the keyboard closing).
     const n = nextStep(a.index, TOURS[id].steps.length);
     const how: SpotlightEnd = how0 === 'used' && n !== 'done' ? 'used_step' : how0;
-    if (how === 'used_step' && n !== 'done') resumeAt.current[id] = n;
+    if (how === 'used_step' && n !== 'done') {
+      resumeAt.current[id] = n;
+      // The screen tries again for the next step (it may need no keyboard
+      // or `ready` change to get there: "Try it" only fills the box).
+      setResumes((r) => ({ ...r, [id]: (r[id] ?? 0) + 1 }));
+    }
     activeRef.current = null;
     setActive(null);
     setRemeasuring(false);
@@ -232,6 +246,15 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     activeRef.current = b;
     setActive(b);
   }, [end, findStep]);
+
+  // A tip's own button ("Try it"): the screen does it, and that counts as
+  // using the step, so the guide pauses and comes back on the next one.
+  const runAction = useCallback(() => {
+    const a = activeRef.current;
+    if (!a) return;
+    actions.current.get(a.id)?.();
+    end(a.id, 'used');
+  }, [end]);
 
   // Stable, so the overlay's back-button and keyboard listeners subscribe once.
   const endActive = useCallback((how: SpotlightEnd) => {
@@ -261,7 +284,10 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
 
-  const value = useMemo<Ctx>(() => ({ register, start, end, loaded }), [register, start, end, loaded]);
+  const value = useMemo<Ctx>(
+    () => ({ register, start, end, loaded, setAction, resumes }),
+    [register, start, end, loaded, setAction, resumes],
+  );
 
   return (
     <SpotlightContext.Provider value={value}>
@@ -274,6 +300,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
           onScreenSize={setScreenIfChanged}
           remeasuring={remeasuring}
           onNext={next}
+          onAction={runAction}
           onEnd={endActive}
         />
       </Portal>
@@ -306,10 +333,20 @@ export function useSpotlightTarget(target: SpotlightTargetId, own?: React.RefObj
  * drawn and nothing else owns the screen). Returns `done`, for the screen to
  * call when the user uses the lit control. Leaving the screen ends it.
  */
-export function useSpotlightTour(id: SpotlightTourId, ready: boolean) {
+export function useSpotlightTour(id: SpotlightTourId, ready: boolean, opts?: { onAction?: () => void }) {
   const ctx = useContext(SpotlightContext);
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
+  // The newest handler, without re-registering on every render.
+  const actionRef = useRef(opts?.onAction);
+  actionRef.current = opts?.onAction;
+  const hasAction = !!opts?.onAction;
+  useEffect(() => {
+    const c = ctxRef.current;
+    if (!c || !hasAction) return;
+    c.setAction(id, () => actionRef.current?.());
+    return () => c.setAction(id, null);
+  }, [id, hasAction]);
   const [focused, setFocused] = useState(false);
   // Read after the async measure in start(): the screen may have gone by then.
   const wantedRef = useRef(false);
@@ -328,6 +365,8 @@ export function useSpotlightTour(id: SpotlightTourId, ready: boolean) {
   // ctx is read through the ref, so a new context value (Clerk settling)
   // never restarts the settle timer; only `loaded` turning true does.
   const loaded = ctx?.loaded ?? false;
+  // This tour paused after a step the user did: try for its next step.
+  const resumed = ctx?.resumes[id] ?? 0;
   const keyboardUp = useKeyboardUp();
   useEffect(() => {
     const c = ctxRef.current;
@@ -360,7 +399,19 @@ export function useSpotlightTour(id: SpotlightTourId, ready: boolean) {
       });
     }, SETTLE_MS);
     return () => { clearTimeout(t); if (retry) clearTimeout(retry); };
-  }, [focused, ready, loaded, keyboardUp, id]);
+  }, [focused, ready, loaded, keyboardUp, id, resumed]);
 
+  return useCallback(() => ctxRef.current?.end(id, 'used'), [id]);
+}
+
+/**
+ * For a lit control that lives outside the screen that asked for the tour
+ * (the tab bar's Start button, lit from the dashboard): call the returned
+ * function when the user uses it.
+ */
+export function useSpotlightDone(id: SpotlightTourId) {
+  const ctx = useContext(SpotlightContext);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
   return useCallback(() => ctxRef.current?.end(id, 'used'), [id]);
 }

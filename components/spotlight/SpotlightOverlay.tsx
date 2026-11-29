@@ -67,6 +67,8 @@ interface Props {
   /** The frame changed and the hole is being measured again: no touch panels. */
   remeasuring?: boolean;
   onNext: () => void;
+  /** The tip's own button on a step with `action` ("Try it"). */
+  onAction: () => void;
   onEnd: (how: SpotlightEnd) => void;
 }
 
@@ -75,7 +77,7 @@ interface Shown { tour: SpotlightTour; index: number; hole: Hole }
 /** The overlay's size, and its top-left corner in window coordinates. */
 export interface OverlayFrame { w: number; h: number; ox: number; oy: number }
 
-export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEnd, remeasuring }: Props) {
+export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAction, onEnd, remeasuring }: Props) {
   const reduce = useReducedMotion();
   const { mode, C } = useTheme();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -226,6 +228,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEn
   const press = (fn: () => void) => () => { haptics.tap(); fn(); };
   const finish = () => {
     if (!tip) return;
+    if (tip.step.action) return onAction();
     if (tip.last) { haptics.success(); onEnd('finished'); } else onNext();
   };
 

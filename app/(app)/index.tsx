@@ -1132,16 +1132,21 @@ export default function DashboardScreen() {
   const todayTarget = useSpotlightTarget('today_card');
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
-  useSpotlightTour(
-    'intro',
-    showLogButton
-      && todaySuggestion.kind !== 'preparing'
-      && !popupShowing
-      && !splitPromptShowing
-      && !aiCoachOpen
-      && !workoutActive
-      && !doneSheetOpen,
-  );
+  const dashClear = showLogButton
+    && todaySuggestion.kind !== 'preparing'
+    && !popupShowing
+    && !splitPromptShowing
+    && !aiCoachOpen
+    && !workoutActive
+    && !doneSheetOpen;
+  useSpotlightTour('intro', dashClear);
+  // On later visits, one at a time (lib/spotlight): the tab bar's Start
+  // button (its target is in BottomNav), then the Fuel and Readiness tiles.
+  // Not while the session preview sheet is up: it has its own guide.
+  const fuelTarget = useSpotlightTarget('fuel_tile');
+  const readinessTarget = useSpotlightTarget('readiness_tile');
+  useSpotlightTour('start_workout', dashClear && !detailRoutine);
+  useSpotlightTour('fuel_readiness', dashClear && !detailRoutine);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
@@ -1313,6 +1318,7 @@ export default function DashboardScreen() {
               The ring + bars fill on first appear and tween the delta when a food is
               logged. Replaces the Volume card (volume still lives in Analytics). */}
           <PressableScale
+            ref={fuelTarget}
             haptic="tap"
             onPress={() => router.push('/nutrition' as any)}
             style={[styles.statCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
@@ -1349,7 +1355,7 @@ export default function DashboardScreen() {
           </PressableScale>
 
           {/* Readiness card (muscle breakdown moved to Analytics). */}
-          <ReadinessCard />
+          <ReadinessCard targetRef={readinessTarget} />
         </View>
 
         {/* Steps today and cardio this week vs the phase's movement goals.

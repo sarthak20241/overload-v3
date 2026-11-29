@@ -322,6 +322,8 @@ export type AnalyticsEvent =
   | 'spotlight_shown'
   | 'spotlight_done'
   | 'spotlight_missed'
+  // The food guide's example meal: filled, sent, Add tapped (never saved).
+  | 'food_guide_example'
   // The dashboard's floating log-food button (components/home/HomeLogButton.tsx).
   | 'home_log_food_tapped'
   | 'program_phase_advanced'

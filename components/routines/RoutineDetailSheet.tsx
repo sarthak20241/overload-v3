@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
   View,
   Text,
@@ -105,6 +106,11 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
     setSwapping(null);
   }, [routine?.id]);
   const catalogById = useMemo(() => new Map(swapCatalog.exercises.map((e) => [e.id, e])), [swapCatalog.exercises]);
+  // The swap guide (lib/spotlight today_swap): the first exercise's swap
+  // button, then Start. It waits while the swap list is open.
+  const swapTarget = useSpotlightTarget('preview_swap');
+  const startTarget = useSpotlightTarget('preview_start');
+  const swapTipUsed = useSpotlightTour('today_swap', !!routine && canSwap && !swapping);
 
   // <Portal> has no onRequestClose (unlike RN <Modal>), so wire the Android
   // hardware back button to dismiss the sheet while it's open. On the swap
@@ -129,6 +135,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   const swapCount = sortedExercises.filter((re) => swaps[slotKey(re)]).length;
   const swapSlot = swapping ? sortedExercises.find((re) => slotKey(re) === swapping) ?? null : null;
   const openSwap = (re: RoutineExerciseRaw) => {
+    swapTipUsed();
     track('today_swap_opened', { routine_id: routine.id, swapped_already: !!swaps[slotKey(re)] });
     setSwapping(slotKey(re));
   };
@@ -289,6 +296,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                     ) : null}
                     {canSwap ? (
                       <TouchableOpacity
+                        ref={re === sortedExercises[0] ? swapTarget : undefined}
                         onPress={() => openSwap(re)}
                         style={[s.swapBtn, { backgroundColor: swapped ? C.primaryMuted : C.closeBtn }]}
                         hitSlop={8}
@@ -326,7 +334,8 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
-              onPress={() => onStartWorkout(canSwap ? swaps : {})}
+              ref={startTarget}
+              onPress={() => { swapTipUsed(); onStartWorkout(canSwap ? swaps : {}); }}
               style={s.startWorkoutBtn}
               activeOpacity={0.8}
             >

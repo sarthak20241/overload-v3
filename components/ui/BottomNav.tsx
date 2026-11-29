@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
 import { haptics } from '@/lib/haptics';
+import { useSpotlightDone, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { useEffect, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
@@ -161,8 +162,12 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
     router.push(`/workout/${workout.routineId}` as any);
   };
 
+  // The dashboard's "Start any workout" tip lights this button (lib/spotlight).
+  const startTarget = useSpotlightTarget('start_button');
+  const startTipUsed = useSpotlightDone('start_workout');
   const handleCenterPress = () => {
     if (!workout.isActive) {
+      startTipUsed();
       onOpenModal?.();
     } else if (isOnWorkout) {
       workout.togglePause();
@@ -313,7 +318,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
         <NavButton icon="grid" label="Routines" active={isActive('/(app)/routines')} onPress={() => router.navigate('/(app)/routines' as any)} />
 
         {/* Center play button */}
-        <View style={styles.centerBtnWrap}>
+        <View ref={startTarget} collapsable={false} style={styles.centerBtnWrap}>
           <TouchableOpacity
             onPress={handleCenterPress}
             style={[
