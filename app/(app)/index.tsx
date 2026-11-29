@@ -25,6 +25,7 @@ import { NextPhaseCard } from '@/components/program/NextPhaseCard';
 import { StartGuideCard } from '@/components/home/StartGuideCard';
 import { HomeLogButton, HOME_LOG_BUTTON_ROOM } from '@/components/home/HomeLogButton';
 import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { dashboardIntroReady } from '@/lib/spotlight';
 import { START_GUIDE_ENABLED, type StartStepId } from '@/lib/startGuide';
 import { readPhaseDraft } from '@/lib/phaseDraft';
 import { hasCompletedOnboarding } from '@/lib/onboarding';
@@ -1128,19 +1129,21 @@ export default function DashboardScreen() {
   const showLogButton = !isGuestSession && !!user?.id;
 
   // The spotlight intro: today's workout, log food, Goal. Once per new account,
-  // when the dashboard is clear (lib/spotlight.ts).
+  // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
   const todayTarget = useSpotlightTarget('today_card');
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
   useSpotlightTour(
     'intro',
-    showLogButton
-      && todaySuggestion.kind !== 'preparing'
-      && !popupShowing
-      && !splitPromptShowing
-      && !aiCoachOpen
-      && !workoutActive
-      && !doneSheetOpen,
+    dashboardIntroReady({
+      canLog: showLogButton,
+      todayPreparing: todaySuggestion.kind === 'preparing',
+      popup: popupShowing,
+      buildPrompt: splitPromptShowing,
+      coachOpen: aiCoachOpen,
+      doneSheetOpen,
+      workoutMinimized: workoutActive,
+    }),
   );
 
   return (

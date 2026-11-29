@@ -8,8 +8,8 @@
  *    there (today's workout, log food, Goal). A tap anywhere moves on.
  *  - hints: one stop, the first time the user reaches that screen for real
  *    (the first set of a workout, the food box, the Goal screen's phase). The
- *    lit control stays live, so the user does the real thing. Hints wait
- *    until the intro has ended.
+ *    lit control stays live, so the user does the real thing. Hints do not
+ *    wait for the intro (it may never get a clear dashboard).
  *
  * Release tours ("what's new"), for an OTA that adds or moves something: one
  * or more stops on the screen where it lives, shown once to accounts made
@@ -132,8 +132,8 @@ export const TOURS: Record<SpotlightTourId, SpotlightTour> = { ...ONBOARDING_TOU
 
 /**
  * Whether a tour may start now. Always: one at a time, each once. Then
- * onboarding tours: new accounts only (see SPOTLIGHT_FROM), and hints after
- * the intro. Release tours: accounts from before the release, in its window.
+ * onboarding tours: new accounts only (see SPOTLIGHT_FROM), a follow-up after
+ * its hint. Release tours: accounts from before the release, in its window.
  * `demo` (dev only) skips the date rules but keeps the order.
  */
 export function canStart(
@@ -159,9 +159,11 @@ export function canStart(
     return o.nowMs >= on && o.nowMs <= on + (tour.release.days ?? RELEASE_TOUR_DAYS) * DAY_MS;
   }
 
-  // A hint waits until the intro has ended (finished or skipped), and a
-  // follow-up until the hint before it has.
-  if (tour.id !== 'intro' && !o.seen.has('intro')) return false;
+  // A follow-up waits until the hint before it has ended. A hint does NOT
+  // wait for the dashboard intro: it lives on its own screen, and an intro a
+  // popup or the build prompt kept off the dashboard used to cost every hint
+  // (only 2 of 23 sign-ups in late November saw any). `active` above still
+  // keeps them one at a time.
   if (tour.after && !o.seen.has(tour.after)) return false;
   if (o.demo) return true;
   // Unknown date: the account is not loaded yet, so wait.
@@ -297,4 +299,27 @@ export function mergeSeen(storedRaw: string | null | undefined, mine: ReadonlySe
   const all = parseSeen(storedRaw);
   for (const id of mine) if (Object.prototype.hasOwnProperty.call(TOURS, id)) all.add(id as SpotlightTourId);
   return [...all];
+}
+
+/**
+ * Whether the dashboard is clear for the intro. It waits while anything sits
+ * on top (Drona's popup, the build prompt, the coach sheet, the done sheet)
+ * and tries again when that goes. A minimized workout does not count: its
+ * mini bar only hides the log button, and the intro skips a stop whose
+ * control is not on screen. It used to wait, and a user who left a workout
+ * open never got the intro at all.
+ */
+export function dashboardIntroReady(s: {
+  /** A signed-in user (the intro's log stop and the tours need one). */
+  canLog: boolean;
+  /** Today's card is still loading: its stop has nothing to light yet. */
+  todayPreparing: boolean;
+  popup: boolean;
+  buildPrompt: boolean;
+  coachOpen: boolean;
+  doneSheetOpen: boolean;
+  /** A workout running in the mini bar. Allowed (see above). */
+  workoutMinimized: boolean;
+}): boolean {
+  return s.canLog && !s.todayPreparing && !s.popup && !s.buildPrompt && !s.coachOpen && !s.doneSheetOpen;
 }
