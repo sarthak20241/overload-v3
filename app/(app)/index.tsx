@@ -1133,22 +1133,45 @@ export default function DashboardScreen() {
   const todayTarget = useSpotlightTarget('today_card');
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
-  useSpotlightTour(
-    'intro',
-    dashboardIntroReady({
-      canLog: showLogButton,
-      todayPreparing: todaySuggestion.kind === 'preparing',
-      popup: popupShowing,
-      buildPrompt: splitPromptShowing,
-      coachOpen: aiCoachOpen,
-      doneSheetOpen,
-      workoutMinimized: workoutActive,
-    }),
-  );
+  const introReady = dashboardIntroReady({
+    canLog: showLogButton,
+    todayPreparing: todaySuggestion.kind === 'preparing',
+    popup: popupShowing,
+    buildPrompt: splitPromptShowing,
+    coachOpen: aiCoachOpen,
+    doneSheetOpen,
+    workoutMinimized: workoutActive,
+  });
+  useSpotlightTour('intro', introReady);
+  // On later visits, one at a time (lib/spotlight): the tab bar's Start
+  // button (its target is in BottomNav), then the Fuel and Readiness tiles.
+  // Not while the session preview sheet is up (it has its own guide), nor
+  // over a minimized workout (its bar covers the Start button's job).
+  // Before the tiles are measured, the dashboard scrolls so the whole stats
+  // grid is in view: to the top when the grid fits there (most phones), else
+  // far enough down (a small screen, or extra cards above the grid). A
+  // dashboard left scrolled down still gets the guide.
+  const dashScrollRef = useRef<ScrollView>(null);
+  const dashViewH = useRef(0);
+  const statsGridBox = useRef<{ y: number; height: number } | null>(null);
+  const showStatsGrid = useCallback(() => {
+    const g = statsGridBox.current;
+    // Room kept free at the bottom for the floating tab bar.
+    const fits = !g || !dashViewH.current || g.y + g.height <= dashViewH.current - 110;
+    // 200: room above the grid for the tip card.
+    dashScrollRef.current?.scrollTo({ y: fits ? 0 : Math.max(0, g.y - 200), animated: false });
+  }, []);
+  const fuelTarget = useSpotlightTarget('fuel_tile', undefined, showStatsGrid);
+  const readinessTarget = useSpotlightTarget('readiness_tile', undefined, showStatsGrid);
+  const guidesReady = introReady && !workoutActive && !detailRoutine;
+  useSpotlightTour('start_workout', guidesReady);
+  useSpotlightTour('fuel_readiness', guidesReady);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
       <ScrollView
+        ref={dashScrollRef}
+        onLayout={(e) => { dashViewH.current = e.nativeEvent.layout.height; }}
         showsVerticalScrollIndicator={false}
         // Room under the last card for the floating log button.
         contentContainerStyle={{ paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }}
@@ -1310,12 +1333,18 @@ export default function DashboardScreen() {
         </View>
 
         {/* Stats grid */}
-        <View style={styles.statsGrid}>
+        <View
+          style={styles.statsGrid}
+          // A direct child of the ScrollView, so layout.y is its scroll
+          // position (showStatsGrid). Keep it that way, or measure instead.
+          onLayout={(e) => { statsGridBox.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }; }}
+        >
           {/* FUEL — one ink calorie ring (kcal LEFT) + three baseline-aligned P/C/F
               bars (the decided encoding; NOT concentric rings). Taps to the diary.
               The ring + bars fill on first appear and tween the delta when a food is
               logged. Replaces the Volume card (volume still lives in Analytics). */}
           <PressableScale
+            ref={fuelTarget}
             haptic="tap"
             onPress={() => router.push('/nutrition' as any)}
             style={[styles.statCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
@@ -1352,7 +1381,7 @@ export default function DashboardScreen() {
           </PressableScale>
 
           {/* Readiness card (muscle breakdown moved to Analytics). */}
-          <ReadinessCard />
+          <ReadinessCard targetRef={readinessTarget} />
         </View>
 
         {/* Steps today and cardio this week vs the phase's movement goals.

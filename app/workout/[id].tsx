@@ -42,7 +42,7 @@ import {
   flushExerciseNotes,
   refreshExerciseNotesFromServer,
 } from '@/lib/exerciseNotes';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { useSync } from '@/components/SyncProvider';
 import type { ActiveWorkoutExercise, ActiveSet, SetType } from '@/lib/types';
 import { groupWithPartners, dissolveGroupAt, normalizeSupersetGroups } from '@/lib/supersets';
@@ -495,6 +495,17 @@ export default function ActiveWorkoutScreen() {
     // that starts it must re-trigger the try.
     !loading && !!currentEx && !!exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] && !overlayOpen
       && loggedInWorkout === 0,
+  );
+  // Before the exercise starts: the swap button (it works until the first
+  // logged set). The first-set hint above takes over once it starts.
+  // The header scrolls with the page: back to the top before it is measured.
+  const liveSwapTarget = useSpotlightTarget('live_swap', undefined, () => mainScrollRef.current?.scrollTo({ y: 0, animated: false }));
+  // Shown or not: someone who opens the swap list does not need the tip.
+  const swapHintUsed = useSpotlightComplete('workout_swap');
+  useSpotlightTour(
+    'workout_swap',
+    !loading && !!currentEx && swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx])
+      && !exerciseStarted[currentIdx] && !overlayOpen,
   );
   // Once a set is logged in this exercise, light the set number (warm-up,
   // drop set, failure).
@@ -3389,7 +3400,9 @@ export default function ActiveWorkoutScreen() {
               </View>
               {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
                 <TouchableOpacity
-                  onPress={() => { haptics.selection(); setShowSwapSheet(true); }}
+                  // Only the page on screen: every exercise page draws this header.
+                  ref={interactive ? liveSwapTarget : undefined}
+                  onPress={() => { swapHintUsed(); haptics.selection(); setShowSwapSheet(true); }}
                   style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
                   hitSlop={8}
                   accessibilityRole="button"

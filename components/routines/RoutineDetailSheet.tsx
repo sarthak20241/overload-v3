@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
   View,
   Text,
@@ -105,6 +106,16 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
     setSwapping(null);
   }, [routine?.id]);
   const catalogById = useMemo(() => new Map(swapCatalog.exercises.map((e) => [e.id, e])), [swapCatalog.exercises]);
+  // The swap guide (lib/spotlight today_swap): the first exercise's swap
+  // button, then Start. It waits while the swap list is open.
+  // The first row scrolls with the list: back to the top before it is measured.
+  const listRef = useRef<ScrollView>(null);
+  const swapTarget = useSpotlightTarget('preview_swap', undefined, () => listRef.current?.scrollTo({ y: 0, animated: false }));
+  const startTarget = useSpotlightTarget('preview_start');
+  const swapTipUsed = useSpotlightTour('today_swap', !!routine && canSwap && !swapping);
+  // Start ends the guide for good, on either step: no "Then start" on the
+  // next preview for someone who has already started. Only once it showed.
+  const swapGuideDone = useSpotlightComplete('today_swap', { onlyIfShown: true });
 
   // <Portal> has no onRequestClose (unlike RN <Modal>), so wire the Android
   // hardware back button to dismiss the sheet while it's open. On the swap
@@ -129,6 +140,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   const swapCount = sortedExercises.filter((re) => swaps[slotKey(re)]).length;
   const swapSlot = swapping ? sortedExercises.find((re) => slotKey(re) === swapping) ?? null : null;
   const openSwap = (re: RoutineExerciseRaw) => {
+    swapTipUsed();
     track('today_swap_opened', { routine_id: routine.id, swapped_already: !!swaps[slotKey(re)] });
     setSwapping(slotKey(re));
   };
@@ -219,6 +231,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
           </View>
 
           <ScrollView
+            ref={listRef}
             style={{ flexShrink: 1, flexGrow: 1 }}
             contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
             showsVerticalScrollIndicator
@@ -289,6 +302,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                     ) : null}
                     {canSwap ? (
                       <TouchableOpacity
+                        ref={re === sortedExercises[0] ? swapTarget : undefined}
                         onPress={() => openSwap(re)}
                         style={[s.swapBtn, { backgroundColor: swapped ? C.primaryMuted : C.closeBtn }]}
                         hitSlop={8}
@@ -326,7 +340,8 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
-              onPress={() => onStartWorkout(canSwap ? swaps : {})}
+              ref={startTarget}
+              onPress={() => { swapGuideDone(); onStartWorkout(canSwap ? swaps : {}); }}
               style={s.startWorkoutBtn}
               activeOpacity={0.8}
             >

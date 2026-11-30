@@ -288,3 +288,17 @@ Deno.test("an unchanged key keeps its restore", () => {
   assertEquals(settleRestoredKey("k", "k"), "k");
   assertEquals(settleRestoredKey("k", "k2"), null);
 });
+
+Deno.test("the food guide's example flag comes back with the waiting meal", () => {
+  // nutrition.tsx stores `guideExample: true` beside the flow, so the
+  // example is still never saved after a restart.
+  const flow = {
+    status: "review" as const, raw: "2 eggs, toast and a coffee", mealType: "breakfast",
+    meal: { items: [{ food_id: null, food_name: "eggs", quantity: 2, serving_label: "piece", grams: 100, kcal: 156, protein_g: 12, carb_g: 1, fat_g: 11, source: "ai" }] },
+    guideExample: true,
+  };
+  const back = unpackReady<typeof flow>(packReady(flow, 1_000), 2_000);
+  assertEquals(back?.guideExample, true);
+  const plain = unpackReady<typeof flow>(packReady({ ...flow, guideExample: undefined }, 1_000), 2_000);
+  assertEquals(plain?.guideExample, undefined);
+});

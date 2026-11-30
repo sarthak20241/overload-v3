@@ -34,7 +34,8 @@ import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import {
   Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow,
 } from '@/constants/theme';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { FOOD_EXAMPLE, isGuideExample } from '@/lib/spotlight';
 import { MacroRing } from '@/components/ui/MacroRing';
 import { MacroBar } from '@/components/diet/MacroBar';
 import { ParsedMealCard, type ParseCardState } from '@/components/diet/ParsedMealCard';
@@ -556,6 +557,15 @@ export default function NutritionScreen() {
   const [resultOpen, setResultOpen] = useState(false);
   // The food box hint's target (its readiness check sits below every sheet's state).
   const foodBoxTarget = useSpotlightTarget('food_box');
+  const foodSendTarget = useSpotlightTarget('food_send');
+  const mealLinesTarget = useSpotlightTarget('meal_lines');
+  const mealAddTarget = useSpotlightTarget('meal_add');
+  // The food guide put its example in the box ("Try it"). While the words
+  // stay the example, that meal is never saved (see onAdd).
+  const exampleFilledRef = useRef(false);
+  const exampleCardRef = useRef(false);
+  // No card left: whatever opens next (a usual food, a copy) is the user's own.
+  useEffect(() => { if (flow.status === 'idle') exampleCardRef.current = false; }, [flow.status]);
   const [resultDayOpen, setResultDayOpen] = useState(false);
   const waitOpenRef = useRef(false);
   waitOpenRef.current = waitOpen;
@@ -725,7 +735,11 @@ export default function NutritionScreen() {
         // behind 15 g. New results are fixed on arrival (toParsedItem); this is
         // the one way in that skips it, and - / + steps the stored amount.
         const items = back.meal.items.map((it) => ({ ...it, ...fixWeightLabel(it.quantity, it.serving_label, it.grams) }));
-        const fixed = { ...back, meal: { ...back.meal, items } };
+        // The food guide's example stays an example across a restart.
+        const { guideExample, ...rest } = back as typeof back & { guideExample?: boolean };
+        const fixed = { ...rest, meal: { ...back.meal, items } };
+        // The ref is set here, not in the updater (updaters stay pure).
+        if (flowRef.current.status === 'idle') exampleCardRef.current = guideExample === true;
         setFlow((f) => (f.status === 'idle' ? fixed : f));
       })
       .catch(() => {})
@@ -739,7 +753,7 @@ export default function NutritionScreen() {
     if (!readyKey) return;
     // The back chain stays in memory: a card back from a restart starts its
     // undo from there.
-    if (step.kind === 'save') AsyncStorage.setItem(readyKey, packReady({ ...step.flow, before: undefined })).catch(() => {});
+    if (step.kind === 'save') AsyncStorage.setItem(readyKey, packReady({ ...step.flow, before: undefined, ...(exampleCardRef.current ? { guideExample: true } : {}) })).catch(() => {});
     else if (step.kind === 'clear') AsyncStorage.removeItem(readyKey).catch(() => {});
   }, [flow, readyKey, restoredKey, adding]);
 
@@ -904,8 +918,26 @@ export default function NutritionScreen() {
     || waitOpen || speedSheetOpen || savedListOpen || copyMeal !== null;
   // Not when a card sent the user here to type (focus=ai): the keyboard is coming up.
   const hintReady = !!isSignedIn && focus !== 'ai' && flow.status === 'idle' && !sheetUp;
-  // The food guide: 1/2 the box, 2/2 the Quick / Precise chip.
+  // The food guide (lib/spotlight): the box with an example ("Try it" fills
+  // it), then send. Later, alone: the Quick / Precise chip.
+  useSpotlightTour('food_log', hintReady, {
+    onAction: () => {
+      // Never over a draft: the user's own words stay, and the guide moves
+      // on to the send step with them.
+      if (text.trim()) return;
+      exampleFilledRef.current = true;
+      setText(FOOD_EXAMPLE);
+      track('food_guide_example', { step: 'filled' });
+    },
+  });
+  // Any send ends the food guide, on either step, while it is paused, or
+  // before it ever showed: the user has done what it teaches.
+  const foodLogDone = useSpotlightComplete('food_log');
   const foodGuideUsed = useSpotlightTour('food_box', hintReady);
+  // The Fuel days row on the goal sheet, the first time the sheet is open.
+  useSpotlightTour('fuel_days', !!isSignedIn && goalOpen && !fuelOpen);
+  // Shown or not: they opened Fuel days.
+  const fuelDaysUsed = useSpotlightComplete('fuel_days');
   const [relogBusy, setRelogBusy] = useState<string | null>(null);
   // The copy sheet's guard. State lags a render, so two quick taps could both
   // read "not busy" and copy twice; a ref is set before the first await.
@@ -1195,9 +1227,19 @@ export default function NutritionScreen() {
     /** Meal photos from app/food-photo (lib/foodPhoto). `raw` is then the
      *  user's note and may be empty. A photo always starts a new card. */
     photo?: { images: PhotoShot[]; retried?: boolean },
+    /** The food guide's example meal: reviewed, never auto-logged or saved. */
+    example?: boolean,
   ) => {
     const t = raw.trim();
     if ((!t && !photo) || !supabase) return;
+    // Only the guide's example, sent as filled, is an example. Any other
+    // send makes the card the user's own, a correction typed on the
+    // example's card too ("and a banana"): that meal is saved on Add.
+    // Line edits (- / +, a line's portion) keep it an example: the guide's
+    // own tip says to try them.
+    // A retry of the example's own failed read is still the example.
+    const isExample = !!example
+      || (exampleCardRef.current && flowRef.current.status === 'error' && isGuideExample(t));
     // "2 eggs for tomorrow": the message names its own day. Go there first, so
     // the diary on screen, the card's Add and a "Just log it" write all land on
     // it, and send the parser the food without the date. A retry keeps the day
@@ -1212,6 +1254,8 @@ export default function NutritionScreen() {
     }
     // Only a day ("for tomorrow"): moving there was the whole ask.
     if (!sendText && !photo) return;
+    // Set only once the send really starts (not on a call that stopped above).
+    exampleCardRef.current = isExample;
     setSavedReview(false);
     setCardMinimized(false);
     saveArrivedRef.current = null;
@@ -1261,7 +1305,7 @@ export default function NutritionScreen() {
     // It cleared `pending` above, so the two rules do not fight.
     // Never for a photo: its portions are a read the user checks first.
     const auto = retry
-      ?? (!pending && !photo && !fromPhotoAnswer && autoLogRef.current
+      ?? (!pending && !photo && !fromPhotoAnswer && !isExample && autoLogRef.current
         ? { clientId: newAutoLogClientId(), logDate: ymd(logDay) }
         : null);
     if (auto) {
@@ -1651,6 +1695,13 @@ export default function NutritionScreen() {
    *  are pure client state: nothing is written until Add, so a correction just
    *  patches the reviewed meal in place. */
   const [editIndex, setEditIndex] = useState<number | null>(null);
+  // The meal on the result screen: its lines, then Add. Waits while any
+  // sheet is over the result (the line editor, the day picker, save).
+  useSpotlightTour(
+    'meal_check',
+    !!isSignedIn && resultOpen && flow.status === 'review' && !adding
+      && editIndex === null && !resultDayOpen && !saveItems && !waitOpen,
+  );
   /** Index of the line a user-initiated web check is running on (I14). */
   /** The double-check in flight, or null.
    *
@@ -1904,9 +1955,15 @@ export default function NutritionScreen() {
     // Guest fallback: no JWT means parse_meal would 401, so route to the
     // manual picker exactly as the old bar did.
     if (!isSignedIn) { openSearch(mealForNow()); return; }
+    foodLogDone();
     setText('');
-    void runParse(t);
-  }, [text, isSignedIn, flow.status, runParse]);
+    // The guide's example, sent as it was filled: a card to look at, never
+    // a diary write (not even with "Just log it" on).
+    const example = exampleFilledRef.current && isGuideExample(t);
+    exampleFilledRef.current = false;
+    if (example) track('food_guide_example', { step: 'sent' });
+    void runParse(t, undefined, undefined, undefined, example);
+  }, [text, isSignedIn, flow.status, runParse, foodLogDone]);
 
   const onMealTypeChange = useCallback((m: MealType) => {
     editCountRef.current += 1;
@@ -1980,6 +2037,17 @@ export default function NutritionScreen() {
 
   const onAdd = useCallback(async () => {
     if (flow.status !== 'review' || !supabase || addingRef.current) return;
+    // The food guide's example: the user has seen the whole path, and this
+    // meal was never theirs. Close the card and say so; nothing is written.
+    if (exampleCardRef.current) {
+      exampleCardRef.current = false;
+      track('food_guide_example', { step: 'add_not_saved' });
+      haptics.success();
+      clearCard();
+      // Long enough to read: it explains why the diary did not change.
+      toast.success('That was an example, so I did not save it. Now log your own.', { durationMs: 4500 });
+      return;
+    }
     const review = flow;
     addingRef.current = true;
     setAdding(true);
@@ -2370,6 +2438,9 @@ export default function NutritionScreen() {
   const editWordsBlocked = parseInFlight || adding || flow.status === 'sent' || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
   const editWords = () => {
     if (flow.status === 'idle') return;
+    // The example's words go back to the box: sent again unchanged, they are
+    // still the example (onSend checks the text).
+    if (exampleCardRef.current) exampleFilledRef.current = true;
     // A card a follow-up moved on: one step back. The card goes back to how
     // it was before that message, and only that message returns to the box.
     // Local edits made since that message go with it (lib/foodCardBack).
@@ -2407,6 +2478,17 @@ export default function NutritionScreen() {
   const closeWait = () => { track('meal_wait_closed', { status: flow.status }); setWaitOpen(false); };
   const closeResult = () => setResultOpen(false);
 
+  /** Save this meal for later. Not the food guide's example: it is never
+   *  kept, as a diary line or as a saved meal. */
+  const openSave = () => {
+    if (flow.status !== 'review') return;
+    if (exampleCardRef.current) {
+      track('food_guide_example', { step: 'save_not_saved' });
+      toast.info('This one is an example. Save your own meals here.', { durationMs: 4500 });
+      return;
+    }
+    setSaveItems(flow.meal.items);
+  };
   /** The inline card above the food box: a decline, an error, a "Just log
    *  it" send still settling, and a reviewed meal folded to its one-line
    *  strip while it waits (the meal itself opens full screen). */
@@ -2443,7 +2525,7 @@ export default function NutritionScreen() {
         onSwapItem={flow.status === 'review' && checkingIndex === null ? onSwapItem : undefined}
         saved={flow.status === 'review' && savedReview}
         onAdd={flow.status === 'review' ? onAdd : undefined}
-        onSave={flow.status === 'review' ? () => setSaveItems(flow.meal.items) : undefined}
+        onSave={flow.status === 'review' ? openSave : undefined}
         onRetry={flow.status === 'error' ? onRetry : undefined}
         onDismiss={onDismiss}
         // Editing the words starts this meal over: a send while a card is
@@ -2957,6 +3039,7 @@ export default function NutritionScreen() {
               />
             ) : (
               <Pressable
+                ref={foodSendTarget}
                 // Bright while empty, so a tap must do something: open the field.
                 onPress={() => (text.trim() ? onSend() : inputRef.current?.focus())}
                 hitSlop={8}
@@ -3017,7 +3100,7 @@ export default function NutritionScreen() {
           router.push({ pathname: '/goal-plan', params: { drona: 'calories', kcal: String(kcal) } } as any);
         }}
         // Guests have no profile to save fuel days to, so no door to the sheet.
-        onOpenFuelDays={isSignedIn ? () => { setGoalOpen(false); setFuelOpen(true); } : undefined}
+        onOpenFuelDays={isSignedIn ? () => { fuelDaysUsed(); setGoalOpen(false); setFuelOpen(true); } : undefined}
       />
 
       {/* Fuel days: more on the weekdays the user works hardest. */}
@@ -3061,9 +3144,11 @@ export default function NutritionScreen() {
         onStepAmount={onStepAmount}
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
-        onSave={() => { if (flow.status === 'review') setSaveItems(flow.meal.items); }}
+        onSave={openSave}
         onCorrect={(t) => { void runParse(t); }}
         onEditWords={editWordsBlocked ? undefined : editWords}
+        linesRef={mealLinesTarget}
+        addRef={mealAddTarget}
       />
       {/* After the result: portal order is paint order, so a follow-up
           typed on the result shows its wait card on top. */}

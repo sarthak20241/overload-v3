@@ -19,6 +19,7 @@ import { View, Text, TextInput, ScrollView, Pressable, TouchableOpacity, StyleSh
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -81,6 +82,10 @@ interface Props {
 export function NutritionGoalSheet({
   open, initial, lasting, day, onClose, onSaved, fuelDays, onOpenFuelDays, firstGoal, onOpenDronaPlan,
 }: Props) {
+  // The Fuel days row is the last thing in the list, under the fold on most
+  // phones. Its guide (lib/spotlight fuel_days) scrolls it into view first.
+  const listRef = useRef<ScrollView>(null);
+  const fuelRowRef = useSpotlightTarget('fuel_days_row', undefined, () => listRef.current?.scrollToEnd({ animated: false }));
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
@@ -423,7 +428,7 @@ export function NutritionGoalSheet({
             </TouchableOpacity>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+          <ScrollView ref={listRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             {FIELDS.map((f) => (
               <View key={f.key} style={[s.row, { borderColor: C.borderSubtle }]}>
                 <View style={[s.dot, { backgroundColor: f.color(C) }]} />
@@ -454,6 +459,7 @@ export function NutritionGoalSheet({
             {/* This is the ordinary day. Harder days get more on top. */}
             {onOpenFuelDays && (
               <Pressable
+                ref={fuelRowRef}
                 onPress={onOpenFuelDays}
                 style={[s.fuelRow, { borderColor: C.borderSubtle }]}
                 accessibilityRole="button"
