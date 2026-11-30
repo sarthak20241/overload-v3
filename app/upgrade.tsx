@@ -508,7 +508,12 @@ export default function UpgradeScreen() {
       const mono = performance.now();
       const startedAt = typeof data?.started_at === 'string' ? data.started_at : null;
       const serverAt = typeof data?.server_now === 'string' ? data.server_now : null;
-      if (error || !startedAt || !serverAt) return; // no clock: regular prices
+      if (error || !startedAt || !serverAt) {
+        // No clock: regular prices. Asking again later is safe (the server
+        // keeps the first start time), so a flaky first call can retry.
+        quickAsked.current = false;
+        return;
+      }
       setQuickReply({ startedAt, serverNow: serverAt, mono });
       setMonoNow(mono);
       const left = quickOfferLeft(startedAt, Date.parse(serverAt));
@@ -523,7 +528,11 @@ export default function UpgradeScreen() {
     const t = setInterval(() => {
       const mono = performance.now();
       setMonoNow(mono);
-      if (quickLeftAt(mono) === 0) track('quick_offer_ended', { context, source });
+      // The offer's real time left, not quickLeftAt: a purchase mid-countdown
+      // (access turning on) is not the offer running out.
+      if (quickReply && quickOfferLeft(quickReply.startedAt, serverNow(quickReply.serverNow, quickReply.mono, mono)) === 0) {
+        track('quick_offer_ended', { context, source });
+      }
     }, 1000);
     return () => clearInterval(t);
   }, [quickRunning, quickReply, hasAccess, context, source]);
