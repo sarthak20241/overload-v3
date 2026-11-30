@@ -1335,6 +1335,8 @@ export default function DashboardScreen() {
         {/* Stats grid */}
         <View
           style={styles.statsGrid}
+          // A direct child of the ScrollView, so layout.y is its scroll
+          // position (showStatsGrid). Keep it that way, or measure instead.
           onLayout={(e) => { statsGridBox.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }; }}
         >
           {/* FUEL — one ink calorie ring (kcal LEFT) + three baseline-aligned P/C/F
