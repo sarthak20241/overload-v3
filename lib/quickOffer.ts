@@ -17,11 +17,21 @@ export const QUICK_OFFER_MS = 30 * 60 * 1000;
 /** The RevenueCat offering that holds the offer's monthly and yearly. */
 export const QUICK_OFFERING_ID = 'quick_offer';
 
-/** Milliseconds left of the offer, 0 when it is over or never started. Never
- *  more than 30 minutes, even with a phone clock behind the server's. */
+/**
+ * The server's time now: its time at the reply plus the monotonic time
+ * passed since (`performance.now()`), so the phone's date setting is never
+ * read. NaN when the reply had no time.
+ */
+export function serverNow(serverNowAtReply: string | null | undefined, monoAtReply: number, monoNow: number): number {
+  const t = serverNowAtReply ? Date.parse(serverNowAtReply) : NaN;
+  return Number.isFinite(t) ? t + Math.max(0, monoNow - monoAtReply) : NaN;
+}
+
+/** Milliseconds left of the offer at `now` (the server's time, from
+ *  serverNow), 0 when it is over, never started, or the time is unknown. */
 export function quickOfferLeft(startedAt: string | null | undefined, now: number): number {
   const start = startedAt ? Date.parse(startedAt) : NaN;
-  if (!Number.isFinite(start)) return 0;
+  if (!Number.isFinite(start) || !Number.isFinite(now)) return 0;
   return Math.min(QUICK_OFFER_MS, Math.max(0, start + QUICK_OFFER_MS - now));
 }
 
@@ -31,11 +41,13 @@ export function countdown(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+const MONTHLY_IDS = new Set(['$rc_monthly', 'monthly', 'quick_monthly']);
+const ANNUAL_IDS = new Set(['$rc_annual', 'annual', 'quick_annual']);
+
 /** Which Pro period an offer package is. A Connect product is never sold here. */
 export function quickPeriod(pkg: PackageLike): 'monthly' | 'annual' | null {
   if (String(pkg.product?.identifier ?? '').startsWith('overload_connect_')) return null;
-  const id = pkg.identifier.toLowerCase();
-  if (pkg.packageType === 'MONTHLY' || id.includes('monthly')) return 'monthly';
-  if (pkg.packageType === 'ANNUAL' || id.includes('annual')) return 'annual';
+  if (pkg.packageType === 'MONTHLY' || MONTHLY_IDS.has(pkg.identifier)) return 'monthly';
+  if (pkg.packageType === 'ANNUAL' || ANNUAL_IDS.has(pkg.identifier)) return 'annual';
   return null;
 }

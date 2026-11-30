@@ -107,7 +107,7 @@ import {
   type PaywallSide,
   type StorePrice,
 } from '@/lib/paywallPlans';
-import { countdown, QUICK_OFFER_MS, quickOfferLeft } from '@/lib/quickOffer';
+import { countdown, QUICK_OFFER_MS, quickOfferLeft, serverNow } from '@/lib/quickOffer';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
 import { ExampleCard, Features, PAYWALL_LIME, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
@@ -211,8 +211,10 @@ export default function UpgradeScreen() {
   // The 30-minute offer (lib/quickOffer.ts): its own Pro packages, the
   // server's start time for this account, and a clock tick for the countdown.
   const [quickPackages, setQuickPackages] = useState<Partial<Record<'monthly' | 'annual', RevenueCatPackage>>>({});
-  const [quickStartedAt, setQuickStartedAt] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // The server's start time and its clock at the reply, plus the monotonic
+  // time of that reply: the countdown never reads the phone's date.
+  const [quickReply, setQuickReply] = useState<{ startedAt: string; serverNow: string; mono: number } | null>(null);
+  const [monoNow, setMonoNow] = useState(() => performance.now());
   // Two sides (Drona = Pro, Your own AI = Connect) and a period. The plan
   // sold is derived from both (lib/paywallPlans.ts). Yearly is preselected.
   const [side, setSide] = useState<PaywallSide>(() => initialSide(typeof params.context === 'string' ? params.context : null));
@@ -227,7 +229,9 @@ export default function UpgradeScreen() {
   const buyingConnect = plannedKey ? isConnectPlan(plannedKey) : false;
   // The offer is for Pro (the Drona side), for an account that has not paid,
   // while its 30 minutes last. Then the regular packages, for good.
-  const quickLeft = hasAccess ? 0 : quickOfferLeft(quickStartedAt, nowMs);
+  const quickLeftAt = (mono: number) =>
+    hasAccess || !quickReply ? 0 : quickOfferLeft(quickReply.startedAt, serverNow(quickReply.serverNow, quickReply.mono, mono));
+  const quickLeft = quickLeftAt(monoNow);
   const quickLive = side === 'drona' && quickLeft > 0;
   const packageFor = (key: PlanKey | null): RevenueCatPackage | undefined => {
     if (!key) return undefined;
@@ -499,26 +503,40 @@ export default function UpgradeScreen() {
     quickAsked.current = true;
     void (async () => {
       const { data, error } = await supabase.rpc('start_quick_offer');
-      if (error || typeof data !== 'string') return; // no clock: regular prices
-      setQuickStartedAt(data);
-      const left = quickOfferLeft(data, Date.now());
+      const mono = performance.now();
+      const startedAt = typeof data?.started_at === 'string' ? data.started_at : null;
+      const serverAt = typeof data?.server_now === 'string' ? data.server_now : null;
+      if (error || !startedAt || !serverAt) return; // no clock: regular prices
+      setQuickReply({ startedAt, serverNow: serverAt, mono });
+      setMonoNow(mono);
+      const left = quickOfferLeft(startedAt, Date.parse(serverAt));
       track('quick_offer_shown', { left_s: Math.round(left / 1000), first: left > QUICK_OFFER_MS - 5000, context, source });
     })();
   }, [step, hasQuick, user?.id, accessKnown, hasAccess, supabase, context, source]);
-  // One tick a second while the offer runs; one event when it ends on screen.
+  // One tick a second while the offer runs. quick_offer_ended fires from the
+  // tick that reaches 0, so it means "ended on screen", never "screen closed".
   const quickRunning = quickLeft > 0;
   useEffect(() => {
     if (!quickRunning) return;
-    const t = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => {
-      clearInterval(t);
-      if (quickOfferLeft(quickStartedAt, Date.now()) === 0) track('quick_offer_ended', { context, source });
-    };
-  }, [quickRunning, quickStartedAt, context, source]);
+    const t = setInterval(() => {
+      const mono = performance.now();
+      setMonoNow(mono);
+      if (quickLeftAt(mono) === 0) track('quick_offer_ended', { context, source });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [quickRunning, quickReply, context, source]);
 
   const handlePurchase = useCallback(async () => {
     const plan = plannedKey;
     const pkg = packageFor(plan);
+    // The offer is checked again at the tap, not from the last tick: a tap
+    // after its 30 minutes never sells the offer price.
+    const regular = plan ? packages[plan] : undefined;
+    if (pkg && pkg !== regular && quickLeftAt(performance.now()) === 0) {
+      setMonoNow(performance.now());
+      toast.error('The offer just ended. Prices are back to regular.');
+      return;
+    }
     if (!plan || !pkg) {
       toast.error('Plan unavailable. Try again.');
       return;
@@ -659,7 +677,7 @@ export default function UpgradeScreen() {
       setPurchasing(false);
       setVerifying(false);
     }
-  }, [packages, quickPackages, quickLive, plannedKey, buyingConnect, side, period, layout, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
+  }, [packages, quickPackages, quickLive, quickReply, hasAccess, plannedKey, buyingConnect, side, period, layout, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
 
   const handleRestore = useCallback(async () => {
     if (restoring) return;

@@ -131,7 +131,7 @@ Deno.test('yearly shows its per-month price and how much it saves on monthly', (
 Deno.test('a price is struck only when the store has a real discount offer', () => {
   const monthlyOffer = {
     ...monthly,
-    intro: { price: 4.99, priceString: '$4.99', periodUnit: 'MONTH', periodNumberOfUnits: 1, cycles: 1 },
+    introPrice: { price: 4.99, priceString: '$4.99', periodUnit: 'MONTH', periodNumberOfUnits: 1, cycles: 1 },
   };
   assertEquals(priceBox('monthly', { monthly: monthlyOffer }, 'en-US'), {
     main: '$4.99',
@@ -141,7 +141,7 @@ Deno.test('a price is struck only when the store has a real discount offer', () 
   });
   const annualOffer = {
     ...annual,
-    intro: { price: 39.99, priceString: '$39.99', periodUnit: 'YEAR', periodNumberOfUnits: 1, cycles: 1 },
+    introPrice: { price: 39.99, priceString: '$39.99', periodUnit: 'YEAR', periodNumberOfUnits: 1, cycles: 1 },
   };
   assertEquals(priceBox('annual', { annual: annualOffer, monthly }, 'en-US'), {
     main: '$39.99',
@@ -152,7 +152,7 @@ Deno.test('a price is struck only when the store has a real discount offer', () 
   // A free trial is not a discount: nothing struck.
   const trial = {
     ...annual,
-    intro: { price: 0, priceString: '$0.00', periodUnit: 'DAY', periodNumberOfUnits: 7, cycles: 1 },
+    introPrice: { price: 0, priceString: '$0.00', periodUnit: 'DAY', periodNumberOfUnits: 7, cycles: 1 },
   };
   assertEquals(priceBox('annual', { annual: trial, monthly }, 'en-US')?.struck, null);
   assertEquals(storeOffer(trial), null);
@@ -193,4 +193,17 @@ Deno.test('the 30-minute offer strikes the regular price and still shows yearly 
     note: '₹208.25/mo',
     tag: 'SAVE 53%',
   });
+});
+
+Deno.test('a real RevenueCat product (introPrice field) reaches the offer rules', () => {
+  // The shape lib/revenuecat.ts RevenueCatPackage.product has, as the app passes it.
+  const product = {
+    identifier: 'overload_monthly',
+    priceString: '$9.99',
+    price: 9.99,
+    currencyCode: 'USD',
+    introPrice: { price: 4.99, priceString: '$4.99', cycles: 1, period: 'P1M', periodUnit: 'MONTH', periodNumberOfUnits: 1 },
+  };
+  assertEquals(storeOffer(product), { price: '$4.99', span: 'first month' });
+  assertEquals(priceBox('monthly', { monthly: product }, 'en-US')?.struck, '$9.99');
 });

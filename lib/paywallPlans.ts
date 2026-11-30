@@ -192,8 +192,9 @@ export interface StorePrice {
   /** The regular price this one replaces, during the 30-minute offer
    *  (lib/quickOffer.ts). Struck only when it is higher. */
   was?: { price: number; priceString: string } | null;
-  /** The store's introductory offer. A price of 0 is a free trial. */
-  intro?: {
+  /** The store's introductory offer (RevenueCat's field name, so a store
+   *  product passes in as is). A price of 0 is a free trial. */
+  introPrice?: {
     price: number;
     priceString: string;
     periodUnit: string;
@@ -218,7 +219,7 @@ export interface StoreOffer {
  * discount, and a day or week offer is not shown as one.
  */
 export function storeOffer(p: StorePrice | null | undefined): StoreOffer | null {
-  const i = p?.intro;
+  const i = p?.introPrice;
   if (!p || !i || !(i.price > 0) || !(i.price < p.price)) return null;
   const unit = String(i.periodUnit).toUpperCase();
   const perCycle = unit === 'YEAR' ? 12 * i.periodNumberOfUnits : unit === 'MONTH' ? i.periodNumberOfUnits : 0;

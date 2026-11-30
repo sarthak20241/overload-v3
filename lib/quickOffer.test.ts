@@ -1,6 +1,6 @@
 // deno test --allow-all lib/quickOffer.test.ts
 import { assertEquals } from 'jsr:@std/assert';
-import { countdown, QUICK_OFFER_MS, quickOfferLeft, quickPeriod } from './quickOffer.ts';
+import { countdown, QUICK_OFFER_MS, quickOfferLeft, quickPeriod, serverNow } from './quickOffer.ts';
 
 Deno.test('the offer lasts 30 minutes from the server start time, then never again', () => {
   const start = '2026-11-30T10:00:00.000Z';
@@ -13,8 +13,18 @@ Deno.test('the offer lasts 30 minutes from the server start time, then never aga
   // No start time (no sign-in, server error): no offer.
   assertEquals(quickOfferLeft(null, t0), 0);
   assertEquals(quickOfferLeft('not a date', t0), 0);
-  // A phone clock behind the server never makes it longer than 30 minutes.
-  assertEquals(quickOfferLeft(start, t0 - 10 * 60_000), QUICK_OFFER_MS);
+});
+
+Deno.test('time comes from the server plus a monotonic clock, never the phone date', () => {
+  // The server said 10:05 when the reply came, at monotonic 1000 ms.
+  const reply = '2026-11-30T10:05:00.000Z';
+  const now = serverNow(reply, 1000, 1000 + 26 * 60_000);
+  assertEquals(new Date(now).toISOString(), '2026-11-30T10:31:00.000Z');
+  // Started at 10:00: one minute after 10:30 the offer is over, whatever the
+  // phone's own date says (it is not read at all).
+  assertEquals(quickOfferLeft('2026-11-30T10:00:00.000Z', now), 0);
+  assertEquals(quickOfferLeft('2026-11-30T10:00:00.000Z', serverNow(reply, 1000, 1000)), 25 * 60_000);
+  assertEquals(serverNow('nope', 0, 0), NaN);
 });
 
 Deno.test('countdown reads as minutes and seconds', () => {
@@ -30,4 +40,6 @@ Deno.test('offer packages map to Pro monthly or yearly; a Connect product never 
   assertEquals(quickPeriod({ identifier: 'quick_annual', packageType: 'CUSTOM', product: { identifier: 'x' } }), 'annual');
   assertEquals(quickPeriod({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_connect_annual' } }), null);
   assertEquals(quickPeriod({ identifier: '$rc_lifetime', packageType: 'LIFETIME', product: { identifier: 'y' } }), null);
+  // Only exact package ids or the store types count, not any id with the word in it.
+  assertEquals(quickPeriod({ identifier: 'not_monthly_really', packageType: 'CUSTOM', product: { identifier: 'z' } }), null);
 });

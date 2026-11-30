@@ -11,7 +11,9 @@
 -- RLS on with no policies: only start_quick_offer (security definer) touches
 -- the table, and it can only insert a row for the caller, never change one.
 --
--- Account delete: a trigger on user_profiles, as speak_rate_limit has.
+-- Account delete: a trigger on user_profiles, as speak_rate_limit has. So a
+-- deleted and re-made account starts a new clock: deleting a person's data
+-- comes first, and the store's own trial rules still apply to that buyer.
 
 create table if not exists public.quick_offer_starts (
   user_id    text primary key,

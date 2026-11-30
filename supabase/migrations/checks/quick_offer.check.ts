@@ -11,7 +11,10 @@
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
 
-const SQL = await Deno.readTextFile(new URL("../20261130120000_quick_offer.sql", import.meta.url));
+// Both files, in order: the table, then the function that also returns the
+// server's time (20261130130000).
+const SQL1 = await Deno.readTextFile(new URL("../20261130120000_quick_offer.sql", import.meta.url));
+const SQL2 = await Deno.readTextFile(new URL("../20261130130000_quick_offer_server_now.sql", import.meta.url));
 
 async function db() {
   const pg = new PGlite();
@@ -25,13 +28,15 @@ async function db() {
     create table public.user_profiles (clerk_user_id text primary key);
     insert into user_profiles values ('u1'), ('u2');
   `);
-  await pg.exec(SQL);
-  await pg.exec(SQL); // re-runnable
+  await pg.exec(SQL1);
+  await pg.exec(SQL2);
+  await pg.exec(SQL2); // re-runnable (file 1 ran once, as on the live database)
   const q = async <T = Record<string, any>>(s: string, p: unknown[] = []) => (await pg.query<T>(s, p)).rows;
   const as = async (uid: string | null) =>
     await pg.exec(`select set_config('request.jwt.claims', '${uid ? JSON.stringify({ sub: uid }) : "{}"}', false)`);
-  const start = async () => (await q<{ t: string | null }>(`select start_quick_offer() as t`))[0].t;
-  return { pg, q, as, start };
+  const reply = async () => (await q<{ r: { started_at: string; server_now: string } | null }>(`select start_quick_offer() as r`))[0].r;
+  const start = async () => (await reply())?.started_at ?? null;
+  return { pg, q, as, start, reply };
 }
 
 Deno.test("no sign-in: no clock", async () => {
@@ -74,4 +79,13 @@ Deno.test("account delete takes the row", async () => {
   await start();
   await q(`delete from user_profiles where clerk_user_id = 'u1'`);
   assertEquals((await q(`select count(*)::int n from quick_offer_starts`))[0].n, 0);
+});
+
+Deno.test("the reply carries the server's time, so the app never counts on the phone clock", async () => {
+  const { as, reply } = await db();
+  await as("u1");
+  const r = await reply();
+  assert(r && r.server_now, "server_now returned");
+  assert(Math.abs(new Date(r.server_now).getTime() - Date.now()) < 60_000, "it is the database's now()");
+  assert(new Date(r.server_now).getTime() >= new Date(r.started_at).getTime());
 });
