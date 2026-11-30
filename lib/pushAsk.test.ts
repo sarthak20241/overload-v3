@@ -51,6 +51,8 @@ Deno.test("tap: a food lapse push opens Nutrition; anything else is not ours", (
   // Our own message (drona-push send): the screen it names, home when unknown.
   assertEquals(pushRoute({ type: "drona", screen: "nutrition" }), "/nutrition");
   assertEquals(pushRoute({ type: "drona", screen: "home" }), "/");
+  // A Connect buyer who never finished: the push opens the ChatGPT/Claude setup.
+  assertEquals(pushRoute({ type: "drona", screen: "connect" }), "/connect-ai");
   assertEquals(pushRoute({ type: "drona", screen: "somewhere-else" }), "/");
   assertEquals(pushRoute({ type: "drona" }), "/");
   assertEquals(pushRoute({}), null);

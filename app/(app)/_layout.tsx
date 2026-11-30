@@ -23,6 +23,7 @@ import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/co
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { PushSync } from '@/components/push/PushSync';
+import { ConnectOnLaunch } from '@/components/push/ConnectOnLaunch';
 import { Portal } from '@/components/ui/Portal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -674,6 +675,7 @@ export default function AppLayout() {
       {!hideWorkoutChrome && <ResumeWorkoutPrompt />}
       <OfflineBanner />
       {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
+      {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
     </>
   );
 }

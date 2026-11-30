@@ -9,7 +9,7 @@
 //
 //   send  same secret: our own message (manual.ts). Body:
 //         {"mode":"send","campaign":"nov-checkin","title":"...","body":"...",
-//          "user_ids":["user_..."] | "all":true, "screen":"home"|"nutrition",
+//          "user_ids":["user_..."] | "all":true, "screen":"home"|"nutrition"|"connect",
 //          "respect_quiet_hours":true, "dry_run":false}
 //         One copy per person per campaign: run it again later (same campaign)
 //         to reach the people quiet hours skipped.

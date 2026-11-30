@@ -51,11 +51,16 @@ export async function askThenSave(ask: () => Promise<boolean>, save: () => Promi
 /**
  * The screen a tapped server push opens, or null when the push is not one of
  * these. 'drona' is our own message (drona-push mode "send"): it names a
- * screen, and an unknown one lands on home.
+ * screen, and an unknown one lands on home. 'connect' is the ChatGPT/Claude
+ * setup, for a Connect buyer who never finished it.
  */
-export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/' | null {
+export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/connect-ai' | '/' | null {
   if (data.type === 'food_lapse') return '/nutrition';
-  if (data.type === 'drona') return data.screen === 'nutrition' ? '/nutrition' : '/';
+  if (data.type === 'drona') {
+    if (data.screen === 'nutrition') return '/nutrition';
+    if (data.screen === 'connect') return '/connect-ai';
+    return '/';
+  }
   return null;
 }
 

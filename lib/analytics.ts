@@ -377,6 +377,8 @@ export type AnalyticsEvent =
   | 'paywall_success_cta'
   | 'paywall_more_opened'
   | 'connect_nudge_tapped'
+  // We flagged the account by hand; the app opened the setup on launch.
+  | 'connect_opened_on_launch'
   | 'connect_nudge_dismissed'
   | 'paywall_side_switched'
   | 'paywall_side_unavailable'
