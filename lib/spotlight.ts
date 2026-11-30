@@ -8,8 +8,8 @@
  *    there (today's workout, log food, Goal). A tap anywhere moves on.
  *  - hints: one stop, the first time the user reaches that screen for real
  *    (the first set of a workout, the food box, the Goal screen's phase). The
- *    lit control stays live, so the user does the real thing. Hints wait
- *    until the intro has ended.
+ *    lit control stays live, so the user does the real thing. Hints do not
+ *    wait for the intro (it may never get a clear dashboard).
  *
  * Release tours ("what's new"), for an OTA that adds or moves something: one
  * or more stops on the screen where it lives, shown once to accounts made
@@ -25,7 +25,7 @@
  * Guides for everyone (owner, 2026-11-29: users did not find the main flows):
  * a tour with `release` and `newAccounts` goes to accounts from before the
  * release once, inside its window, AND to newer accounts under the beginner
- * rules. They teach the food example (box, send, card, Add), starting a
+ * rules (their first 14 days only; like every hint, no wait for the intro). They teach the food example (box, send, card, Add), starting a
  * workout, the blank workout, both swaps, and fuel and readiness.
  *
  * Pure on purpose (no imports) so `deno test` reaches it.
@@ -80,7 +80,7 @@ export interface SpotlightTour {
   release?: { on: string; days?: number };
   /**
    * With `release`: accounts made after the release get it too, under the
-   * beginner rules (after the intro, first 14 days). A guide for everyone.
+   * beginner rules (their first 14 days). A guide for everyone.
    */
   newAccounts?: boolean;
 }
@@ -253,8 +253,8 @@ export const TOURS: Record<SpotlightTourId, SpotlightTour> = { ...ONBOARDING_TOU
 
 /**
  * Whether a tour may start now. Always: one at a time, each once. Then
- * onboarding tours: new accounts only (see SPOTLIGHT_FROM), and hints after
- * the intro. Release tours: accounts from before the release, in its window.
+ * onboarding tours: new accounts only (see SPOTLIGHT_FROM), a follow-up after
+ * its hint. Release tours: accounts from before the release, in its window.
  * `demo` (dev only) skips the date rules but keeps the order.
  */
 export function canStart(
@@ -286,8 +286,11 @@ export function canStart(
     if (!tour.newAccounts) return false;
   }
 
-  // A hint waits until the intro has ended (finished or skipped).
-  if (tour.id !== 'intro' && !o.seen.has('intro')) return false;
+  // A hint does NOT wait for the dashboard intro: it lives on its own
+  // screen, and an intro a popup or the build prompt kept off the dashboard
+  // used to cost every hint (only 2 of 23 sign-ups in late November saw
+  // any). `active` above still keeps them one at a time, and `after` (at the
+  // top) keeps a follow-up behind the tour before it.
   if (o.demo) return true;
   // Unknown date: the account is not loaded yet, so wait.
   if (o.createdAtMs == null || !Number.isFinite(o.createdAtMs)) return false;
@@ -422,4 +425,27 @@ export function mergeSeen(storedRaw: string | null | undefined, mine: ReadonlySe
   const all = parseSeen(storedRaw);
   for (const id of mine) if (Object.prototype.hasOwnProperty.call(TOURS, id)) all.add(id as SpotlightTourId);
   return [...all];
+}
+
+/**
+ * Whether the dashboard is clear for the intro. It waits while anything sits
+ * on top (Drona's popup, the build prompt, the coach sheet, the done sheet)
+ * and tries again when that goes. A minimized workout does not count: its
+ * mini bar only hides the log button, and the intro skips a stop whose
+ * control is not on screen. It used to wait, and a user who left a workout
+ * open never got the intro at all.
+ */
+export function dashboardIntroReady(s: {
+  /** A signed-in user (the intro's log stop and the tours need one). */
+  canLog: boolean;
+  /** Today's card is still loading: its stop has nothing to light yet. */
+  todayPreparing: boolean;
+  popup: boolean;
+  buildPrompt: boolean;
+  coachOpen: boolean;
+  doneSheetOpen: boolean;
+  /** A workout running in the mini bar. Allowed (see above). */
+  workoutMinimized: boolean;
+}): boolean {
+  return s.canLog && !s.todayPreparing && !s.popup && !s.buildPrompt && !s.coachOpen && !s.doneSheetOpen;
 }

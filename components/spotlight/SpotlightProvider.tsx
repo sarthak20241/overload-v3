@@ -5,8 +5,8 @@
  *
  * A screen marks a control with `useSpotlightTarget('food_box')` (a ref for a
  * plain View) and asks for its tour with `useSpotlightTour('food_box', ready)`.
- * Hints wait until the dashboard intro has ended, so the intro always comes first
- * (an account that never sees the intro on the dashboard gets no hints).
+ * Hints do not wait for the dashboard intro: each shows on its own screen, one
+ * tour at a time (lib/spotlight.ts canStart).
  * A hint whose lit control opens another screen must call the returned `done()`
  * first (goal-plan's phase card does), or leaving reads as 'left' and the hint
  * shows again.
@@ -416,8 +416,7 @@ export function useSpotlightTour(id: SpotlightTourId, ready: boolean, opts?: { o
     // flip, so the user gets one lesson at a time.
     if (!loaded) return;
     // One retry: the control may not be laid out yet (a slow list, the
-    // overlay's size not in). Hints wait on the intro, so a lost intro
-    // would cost them too.
+    // overlay's size not in).
     let retry: ReturnType<typeof setTimeout> | undefined;
     const tryStart = () => ctxRef.current?.start(id, () => wantedRef.current) ?? Promise.resolve<StartResult>('blocked');
     const t = setTimeout(() => {

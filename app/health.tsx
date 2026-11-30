@@ -58,6 +58,8 @@ import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/O
 
 const HUB: HealthHub = Platform.OS === 'ios' ? 'healthkit' : 'health_connect';
 const HUB_LABEL = Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect';
+// The brands a hub carries, minus the hub's own name (the button says that).
+const WEARABLES = `${sourcesForHub(HUB).map((s) => s.name).filter((n) => n !== HUB_LABEL).slice(0, 4).join(', ')} and more`;
 const CHART_W = Math.round(Dimensions.get('window').width - Spacing.xl * 2 - Spacing.lg * 2);
 // Recovery signals (HRV/RHR/sleep) live in the hero's contributor bars, told once.
 // "Your signals" carries only activity/body, the stuff not already in the score.
@@ -162,6 +164,9 @@ export default function HealthScreen() {
   const [metrics, setMetrics] = useState<Set<ReadableMetric>>(new Set());
   const [deviceMetrics, setDeviceMetrics] = useState<Set<ReadableMetric>>(new Set());
   const [connStatus, setConnStatus] = useState<HealthConnectionStatus>('unknown');
+  // Both connection reads have settled. Until then "not connected" is a guess,
+  // and the connect card under the score would flash for a connected user.
+  const [connReady, setConnReady] = useState(false);
   // A type added after the user connected (workouts) that the hub has not asked about yet.
   const [needsAsk, setNeedsAsk] = useState(false);
   const [recentSleep, setRecentSleep] = useState<{ today: SleepEntry | null; yesterday: SleepEntry | null }>({ today: null, yesterday: null });
@@ -180,6 +185,7 @@ export default function HealthScreen() {
 
   const load = useCallback(async (fresh = false) => {
     if (!userId) {
+      setConnReady(true);
       setLoading(false);
       return;
     }
@@ -188,13 +194,14 @@ export default function HealthScreen() {
     // of those sections already renders nothing until its query lands, so the
     // score no longer waits on the slowest of six round-trips (the old Promise.all
     // meant one slow query held the whole screen on a spinner).
-    getHealthConnectionStatus(userId).then(setConnStatus).catch(() => {});
+    const statusRead = getHealthConnectionStatus(userId).then(setConnStatus).catch(() => {});
     needsHealthAuthorization().then(setNeedsAsk).catch(() => {});
     // A failed connected-metrics read must NOT flip a connected user back to the
     // first-run "Connect health" state, so only apply a successful result.
-    loadConnectedMetrics(supabase, userId)
+    const metricsRead = loadConnectedMetrics(supabase, userId)
       .then((c) => { setMetrics(c.metrics); setDeviceMetrics(c.deviceMetrics); })
       .catch(() => {});
+    Promise.all([statusRead, metricsRead]).then(() => setConnReady(true));
     // recentSleepReady (set on settle, success or failure) gates the ?log=1
     // auto-open below, since progressive load no longer holds `loading` for this.
     loadRecentSleep(supabase, userId)
@@ -348,7 +355,6 @@ export default function HealthScreen() {
   const hasScore = result?.score != null && result.band != null;
   const connected = connStatus === 'granted' || deviceMetrics.size > 0;
   const hasData = metrics.size > 0;
-  const anyPresence = connected || hasData;
   const working = status.kind === 'working';
 
   const contributors = result?.contributors ?? [];
@@ -446,7 +452,7 @@ export default function HealthScreen() {
                   </ReadinessRing>
                   <Text style={[styles.emptyTitle, { color: C.foreground }]}>Log last night</Text>
                   <Text style={[styles.emptySub, { color: C.textMuted }]}>
-                    Sleep is the one signal readiness needs. Takes ten seconds, no wearable required.
+                    Takes ten seconds. No wearable needed.
                   </Text>
                   <Pressable
                     onPress={openSleepSheet}
@@ -455,14 +461,36 @@ export default function HealthScreen() {
                     <Feather name="moon" size={IconSize.md} color={Colors.primaryFg} />
                     <Text style={[styles.ctaText, { color: Colors.primaryFg }]}>Log last night</Text>
                   </Pressable>
-                  {connected && !deviceMetrics.has('sleep_minutes') && (
-                    <Text style={[styles.emptySub, { color: C.textMuted }]}>
-                      Have a tracker? Wear it to bed and sleep syncs on its own.
-                    </Text>
-                  )}
                 </View>
               )}
             </View>
+
+            {/* CONNECT. Sits right under the hero, so a hand-logged score never
+                pushes it off the first screen. One line, one button. */}
+            {connReady && !connected && (
+              <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle, gap: Spacing.md }, Shadow.card]}>
+                <Text style={[styles.sectionTitle, { color: C.foreground }]}>
+                  Connect {HUB_LABEL} for a sharper read
+                </Text>
+                <Pressable
+                  onPress={() => runSync(true)}
+                  disabled={working}
+                  style={({ pressed }) => [styles.ghost, { borderColor: C.border }, (pressed || working) && { opacity: 0.7 }]}
+                >
+                  {working ? (
+                    <OrbLoader color={C.foreground} />
+                  ) : (
+                    <>
+                      <Feather name="link" size={IconSize.md} color={C.foreground} />
+                      <Text style={[styles.ghostText, { color: C.foreground }]}>Connect {HUB_LABEL}</Text>
+                    </>
+                  )}
+                </Pressable>
+                <Text style={[styles.caption, { color: C.textMuted, marginTop: 0, textAlign: 'center' }]}>
+                  Works with {WEARABLES}.
+                </Text>
+              </View>
+            )}
 
             {/* SHARPEN THE READ — honest, unpushy: what would tighten the score */}
             {hasScore && (
@@ -499,7 +527,7 @@ export default function HealthScreen() {
                   />
                 </View>
                 <Text style={[styles.caption, { color: C.textMuted, marginTop: Spacing.sm }]}>
-                  Dashes mark the low and high zones. Measured against your own baseline.
+                  Dashes mark the low and high zones.
                 </Text>
               </View>
             )}
@@ -526,49 +554,21 @@ export default function HealthScreen() {
             )}
 
             {/* Compact, honest connection line. */}
-            {anyPresence && (
+            {deviceMetrics.size > 0 && (
               <View style={styles.connLine}>
-                <View style={[styles.statusDot, { backgroundColor: deviceMetrics.size > 0 ? Colors.success : C.textMuted }]} />
-                <Text style={[styles.connText, { color: C.textMuted }]}>
-                  {deviceMetrics.size > 0
-                    ? `Syncing from ${HUB_LABEL}.`
-                    : 'Logged by hand. Connect a wearable any time and it syncs on its own.'}
-                </Text>
+                <View style={[styles.statusDot, { backgroundColor: Colors.success }]} />
+                <Text style={[styles.connText, { color: C.textMuted }]}>Syncing from {HUB_LABEL}.</Text>
               </View>
             )}
 
-            {/* MANAGE / CONNECT. Connecting a hub is the enhancement, not the ask:
-                readiness already runs on hand-logged sleep, so the connect block
-                only appears here (never on the dashboard) and sells what it adds. */}
-            {!connected ? (
-              <>
-                <Text style={[styles.worksWith, { color: C.textMuted }]}>
-                  Want a sharper read? Connect {HUB_LABEL} and sleep, heart rate, steps and cardio workouts sync on their own.
-                </Text>
-                <Pressable
-                  onPress={() => runSync(true)}
-                  disabled={working}
-                  style={({ pressed }) => [styles.ghost, { borderColor: C.border }, (pressed || working) && { opacity: 0.7 }]}
-                >
-                  {working ? (
-                    <OrbLoader color={C.foreground} />
-                  ) : (
-                    <>
-                      <Feather name="link" size={IconSize.md} color={C.foreground} />
-                      <Text style={[styles.ghostText, { color: C.foreground }]}>Connect {HUB_LABEL}</Text>
-                    </>
-                  )}
-                </Pressable>
-                <Text style={[styles.worksWith, { color: C.textMuted }]}>
-                  Works with {sourcesForHub(HUB).map((s) => s.name).join(', ')}.
-                </Text>
-              </>
-            ) : needsAsk ? (
+            {/* MANAGE. The connect card lives under the hero; this is for a hub
+                that is already connected. */}
+            {connected && (needsAsk ? (
               // Connected before workouts were read: one tap shows the hub's
               // sheet with just the new switch. Never asked on its own.
               <>
                 <Text style={[styles.worksWith, { color: C.textMuted }]}>
-                  Runs, rides and swims from {HUB_LABEL} can count toward your cardio. Allow workouts and they land in History on their own.
+                  Allow workouts and your runs, rides and swims land in History.
                 </Text>
                 <Pressable
                   onPress={() => {
@@ -603,7 +603,7 @@ export default function HealthScreen() {
                   </>
                 )}
               </Pressable>
-            )}
+            ))}
 
             {status.kind !== 'idle' && status.kind !== 'working' && (
               <View
@@ -637,7 +637,7 @@ export default function HealthScreen() {
           </>
         )}
 
-        <MedicalDisclaimer style={{ marginTop: Spacing.xl }} />
+        <MedicalDisclaimer variant="line" style={{ marginTop: Spacing.xl }} />
       </ScrollView>
 
       <SleepLogSheet
@@ -757,23 +757,23 @@ function SharpenSection({
       label: 'Resting heart rate',
       state: rhrState,
       note: rhrState === 'active' ? 'Reading your recovery.'
-        : rhrState === 'building' ? 'Coming in. A few more days and it joins your score.'
-        : 'Add a heart rate wearable and I can read recovery, not just rest.',
+        : rhrState === 'building' ? 'Coming in. A few more days.'
+        : 'Needs a heart rate wearable.',
     },
     {
       icon: 'wind',
       label: 'HRV',
       state: hrvState,
       note: hrvState === 'active' ? 'Tuning how recovered you are.'
-        : hrvState === 'building' ? 'Coming in. A few more days and it joins your score.'
-        : 'HRV needs a tracker worn overnight (watch, ring, or band).',
+        : hrvState === 'building' ? 'Coming in. A few more days.'
+        : 'Needs a tracker worn overnight.',
     },
-    { icon: 'activity', label: 'Training load', state: 'active', note: 'Already tracked from your workouts.' },
+    { icon: 'activity', label: 'Training load', state: 'active', note: 'From your workouts.' },
     {
       icon: 'pie-chart',
       label: 'Nutrition',
       state: dietContrib ? 'active' : 'missing',
-      note: dietContrib ? dietContrib.note : 'Log your food and I factor your fueling into recovery.',
+      note: dietContrib ? dietContrib.note : 'Log food to add it.',
     },
   ];
 

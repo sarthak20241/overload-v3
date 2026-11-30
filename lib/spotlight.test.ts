@@ -7,6 +7,7 @@ import {
   accountAgeDays,
   canStart,
   countsAsSeen,
+  dashboardIntroReady,
   dataLoaded,
   FOOD_EXAMPLE,
   GUIDE_RELEASE,
@@ -50,7 +51,8 @@ Deno.test("only accounts made after the tours shipped get them, for 14 days", ()
 Deno.test("the dev demo skips the date rules, never the order", () => {
   const demo = { createdAtMs: null, nowMs: 0, demo: true };
   assert(canStart(TOURS.intro, { seen: new Set(), active: null, ...demo }));
-  assert(!canStart(TOURS.food_box, { seen: new Set(), active: null, ...demo }), "hints still wait for the intro");
+  assert(canStart(TOURS.goal_plan, { seen: new Set(), active: null, ...demo }), "a tip does not wait for the intro");
+  assert(!canStart(TOURS.food_box, { seen: new Set(), active: null, ...demo }), "a follow-up still waits for its guide");
 });
 
 Deno.test("a release tour goes to accounts from before the release, for its window", () => {
@@ -143,10 +145,10 @@ Deno.test("the new guides go to old accounts once (owner, 2026-11-29) and to new
     assert(!canStart(t, { seen: new Set(prior), active: null, createdAtMs: on - 400 * DAY, nowMs: on + 31 * DAY }), `${id}: window closed`);
     assert(!canStart(t, { seen: new Set(prior), active: null, createdAtMs: on - 400 * DAY, nowMs: on - 1 }), `${id}: not before the release`);
     assert(!canStart(t, { seen: new Set([...prior, id]), active: null, createdAtMs: on - 400 * DAY, nowMs: on + DAY }), `${id}: once`);
-    // A new account: the beginner rules (after the intro, first 14 days).
+    // A new account: the beginner rules (first 14 days).
     const born = on + 40 * DAY;
     assert(canStart(t, { seen: new Set(["intro", ...prior]), active: null, createdAtMs: born, nowMs: born + DAY }), `${id}: new account`);
-    assert(!canStart(t, { seen: new Set(prior), active: null, createdAtMs: born, nowMs: born + DAY }), `${id}: waits for the intro`);
+    assert(canStart(t, { seen: new Set(prior), active: null, createdAtMs: born, nowMs: born + DAY }), `${id}: does not wait for the intro`);
     assert(!canStart(t, { seen: new Set(["intro", ...prior]), active: null, createdAtMs: born, nowMs: born + 15 * DAY }), `${id}: past 14 days`);
   }
 });
@@ -230,12 +232,35 @@ Deno.test("a tour waits for the seen list and the account date, then tries again
   assert(dataLoaded({ seenLoaded: true, createdAtMs: null, demo: true }), "the dev demo needs no date");
 });
 
-Deno.test("hints wait for the intro to end first", () => {
-  assert(!canStart(TOURS.goal_plan, { seen: new Set(), active: null, ...fresh }), "intro not done yet");
-  assert(canStart(TOURS.goal_plan, { seen: new Set(["intro"]), active: null, ...fresh }), "intro finished or skipped");
-  // The Quick/Precise chip also waits for the food guide.
+Deno.test("a tip shows on its own screen even if the dashboard intro never ran", () => {
+  // A new user (2026-11-29) never got the intro: a popup, the build prompt,
+  // then a minimized workout held the dashboard. Every tip waited on it, so
+  // she got none. Only 2 of 23 sign-ups that week saw any spotlight.
+  for (const id of ["goal_plan", "workout_set", "set_types"] as const) {
+    assert(canStart(TOURS[id], { seen: new Set(), active: null, ...fresh }), id);
+  }
+  assert(canStart(TOURS.goal_plan, { seen: new Set(["intro"]), active: null, ...fresh }), "intro done: still fine");
+  assert(!canStart(TOURS.goal_plan, { seen: new Set(), active: "intro", ...fresh }), "never over the intro itself");
+  // The Quick/Precise chip waits for the food guide only, never for the intro.
   assert(!canStart(TOURS.food_box, { seen: new Set(["intro"]), active: null, ...fresh }));
-  assert(canStart(TOURS.food_box, { seen: new Set(["intro", "food_log"]), active: null, ...fresh }));
+  assert(canStart(TOURS.food_box, { seen: new Set(["food_log"]), active: null, ...fresh }));
+});
+
+Deno.test("the dashboard intro waits for popups and sheets, not for a minimized workout", () => {
+  const clear = {
+    canLog: true, todayPreparing: false, popup: false, buildPrompt: false,
+    coachOpen: false, doneSheetOpen: false, workoutMinimized: false,
+  };
+  assert(dashboardIntroReady(clear));
+  // The workout's mini bar hides the log button; the intro skips that stop
+  // and still shows today's workout and the Goal button.
+  assert(dashboardIntroReady({ ...clear, workoutMinimized: true }), "a minimized workout");
+  assert(!dashboardIntroReady({ ...clear, popup: true }), "Drona's popup");
+  assert(!dashboardIntroReady({ ...clear, buildPrompt: true }), "the build prompt");
+  assert(!dashboardIntroReady({ ...clear, coachOpen: true }), "the coach sheet");
+  assert(!dashboardIntroReady({ ...clear, doneSheetOpen: true }), "the done sheet");
+  assert(!dashboardIntroReady({ ...clear, todayPreparing: true }), "today's card still loading");
+  assert(!dashboardIntroReady({ ...clear, canLog: false }), "a guest");
 });
 
 Deno.test("a control's window position is moved into the overlay's own space", () => {
@@ -257,7 +282,7 @@ Deno.test("set types does not wait for the first-set hint (a user may log before
   assertEquals(TOURS.set_types.after, undefined);
   const intro = new Set<string>(["intro"]);
   assert(canStart(TOURS.set_types, { seen: intro, active: null, ...fresh }), "first-set hint never shown: still teach set types");
-  assert(!canStart(TOURS.set_types, { seen: new Set(["workout_set"]), active: null, ...fresh }), "the intro still comes first");
+  assert(canStart(TOURS.set_types, { seen: new Set(["workout_set"]), active: null, ...fresh }), "no intro needed");
 });
 
 Deno.test("every tip shows its step count; Skip on every step but the intro's last", () => {

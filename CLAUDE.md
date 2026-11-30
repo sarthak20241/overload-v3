@@ -187,6 +187,7 @@ deno test --no-check --unstable-sloppy-imports lib/loggedEntryEdit.test.ts  # ed
 deno test --allow-all lib/questionPin.test.ts  # Drona chat: a reply types in under its question at the top
 deno test --allow-all lib/orbTheme.test.ts     # loading orb: which way a tinted orb fades
 deno test --allow-all lib/coachSessions.test.ts # coach sheets kept while Drona works: when kept, brought back, dropped
+deno test --allow-all lib/coachBack.test.ts      # coach sheet Back: the menu only when the sheet opened on it; a page button gets its page back
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/readyInbox.test.ts # what waits behind the dashboard bell
 deno test --allow-all lib/backgroundHolds.test.ts # iOS background time: shared task, a hung hold lets go by itself
 deno test --allow-all lib/healthCardio.test.ts  # watch runs -> cardio workouts: cardio types only, long enough, never twice

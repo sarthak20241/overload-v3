@@ -25,6 +25,7 @@ import { NextPhaseCard } from '@/components/program/NextPhaseCard';
 import { StartGuideCard } from '@/components/home/StartGuideCard';
 import { HomeLogButton, HOME_LOG_BUTTON_ROOM } from '@/components/home/HomeLogButton';
 import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { dashboardIntroReady } from '@/lib/spotlight';
 import { START_GUIDE_ENABLED, type StartStepId } from '@/lib/startGuide';
 import { readPhaseDraft } from '@/lib/phaseDraft';
 import { hasCompletedOnboarding } from '@/lib/onboarding';
@@ -1128,29 +1129,33 @@ export default function DashboardScreen() {
   const showLogButton = !isGuestSession && !!user?.id;
 
   // The spotlight intro: today's workout, log food, Goal. Once per new account,
-  // when the dashboard is clear (lib/spotlight.ts).
+  // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
   const todayTarget = useSpotlightTarget('today_card');
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
-  const dashClear = showLogButton
-    && todaySuggestion.kind !== 'preparing'
-    && !popupShowing
-    && !splitPromptShowing
-    && !aiCoachOpen
-    && !workoutActive
-    && !doneSheetOpen;
-  useSpotlightTour('intro', dashClear);
+  const introReady = dashboardIntroReady({
+    canLog: showLogButton,
+    todayPreparing: todaySuggestion.kind === 'preparing',
+    popup: popupShowing,
+    buildPrompt: splitPromptShowing,
+    coachOpen: aiCoachOpen,
+    doneSheetOpen,
+    workoutMinimized: workoutActive,
+  });
+  useSpotlightTour('intro', introReady);
   // On later visits, one at a time (lib/spotlight): the tab bar's Start
   // button (its target is in BottomNav), then the Fuel and Readiness tiles.
-  // Not while the session preview sheet is up: it has its own guide.
+  // Not while the session preview sheet is up (it has its own guide), nor
+  // over a minimized workout (its bar covers the Start button's job).
   // The tiles sit near the top: back to the top before they are measured,
   // so a dashboard left scrolled down still gets the guide.
   const dashScrollRef = useRef<ScrollView>(null);
   const toTop = useCallback(() => dashScrollRef.current?.scrollTo({ y: 0, animated: false }), []);
   const fuelTarget = useSpotlightTarget('fuel_tile', undefined, toTop);
   const readinessTarget = useSpotlightTarget('readiness_tile', undefined, toTop);
-  useSpotlightTour('start_workout', dashClear && !detailRoutine);
-  useSpotlightTour('fuel_readiness', dashClear && !detailRoutine);
+  const guidesReady = introReady && !workoutActive && !detailRoutine;
+  useSpotlightTour('start_workout', guidesReady);
+  useSpotlightTour('fuel_readiness', guidesReady);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>

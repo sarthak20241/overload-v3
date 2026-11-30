@@ -922,6 +922,9 @@ export default function NutritionScreen() {
   // it), then send. Later, alone: the Quick / Precise chip.
   useSpotlightTour('food_log', hintReady, {
     onAction: () => {
+      // Never over a draft: the user's own words stay, and the guide moves
+      // on to the send step with them.
+      if (text.trim()) return;
       exampleFilledRef.current = true;
       setText(FOOD_EXAMPLE);
       track('food_guide_example', { step: 'filled' });
@@ -2472,9 +2475,6 @@ export default function NutritionScreen() {
   const closeWait = () => { track('meal_wait_closed', { status: flow.status }); setWaitOpen(false); };
   const closeResult = () => setResultOpen(false);
 
-  /** The inline card above the food box: a decline, an error, a "Just log
-   *  it" send still settling, and a reviewed meal folded to its one-line
-   *  strip while it waits (the meal itself opens full screen). */
   /** Save this meal for later. Not the food guide's example: it is never
    *  kept, as a diary line or as a saved meal. */
   const openSave = () => {
@@ -2486,6 +2486,9 @@ export default function NutritionScreen() {
     }
     setSaveItems(flow.meal.items);
   };
+  /** The inline card above the food box: a decline, an error, a "Just log
+   *  it" send still settling, and a reviewed meal folded to its one-line
+   *  strip while it waits (the meal itself opens full screen). */
   const renderParseCard = (extra: Partial<React.ComponentProps<typeof ParsedMealCard>>) => {
     if (flow.status === 'idle') return null;
     return (
