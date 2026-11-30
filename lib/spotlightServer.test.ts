@@ -8,6 +8,7 @@ import { canStart, SPOTLIGHT_BODY_MAX, SPOTLIGHT_FROM_MS, SPOTLIGHT_TITLE_MAX, T
 import {
   parseServerGuide,
   pendingFor,
+  blockingGuide,
   requestIdsFor,
   screenOfTour,
   serverGoesFirst,
@@ -140,4 +141,12 @@ Deno.test("two requests for the same guide: answering it ends both", () => {
   assertEquals(requestIdsFor([a, b, c], "intro"), ["a", "b"]);
   assertEquals(requestIdsFor([a, b, c], "food_log"), ["c"]);
   assertEquals(requestIdsFor([a, b, c], "goal_plan"), []);
+});
+
+Deno.test("blockingGuide names the one server guide holding a screen back", () => {
+  const home = ok({ id: "a", custom: { screen: "home", steps: [{ target: "today_card", title: "A", body: "A." }] } });
+  const food = ok({ id: "b", tour_id: "food_log" });
+  assertEquals(blockingGuide([home, food], new Set(), TOURS.fuel_readiness), "server:a");
+  assertEquals(blockingGuide([home, food], new Set(), TOURS.food_box), "food_log");
+  assertEquals(blockingGuide([home, food], new Set(["server:a"]), TOURS.fuel_readiness), null, "released or ended: no hold");
 });

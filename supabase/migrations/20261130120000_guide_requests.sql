@@ -63,7 +63,9 @@ as $$
      and g.done_at is null
      and g.expires_at > now()
    order by g.created_at
-   limit 10;
+   -- Room for rows an older build skips (they stay pending), so they never
+   -- crowd out a newer row it can show.
+   limit 50;
 $$;
 
 create or replace function public.guide_request_shown(p_id uuid)

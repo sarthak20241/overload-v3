@@ -137,13 +137,19 @@ export function screenOfTour(tour: SpotlightTour): GuideScreen | null {
  * screen never holds back the food screen's.
  */
 export function serverGoesFirst(guides: readonly ServerGuide[], ended: ReadonlySet<string>, tour: SpotlightTour): boolean {
+  return blockingGuide(guides, ended, tour) != null;
+}
+
+/** The server guide holding this guide back (see serverGoesFirst), or null. */
+export function blockingGuide(guides: readonly ServerGuide[], ended: ReadonlySet<string>, tour: SpotlightTour): string | null {
   const mine = screenOfTour(tour);
-  if (!mine) return false;
-  return guides.some((g) => {
-    if (ended.has(g.tourId) || g.tourId === tour.id) return false;
+  if (!mine) return null;
+  for (const g of guides) {
+    if (ended.has(g.tourId) || g.tourId === tour.id) continue;
     const screen = g.kind === 'custom' ? g.screen : screenOfTour(TOURS[g.tourId]);
-    return screen === mine;
-  });
+    if (screen === mine) return g.tourId;
+  }
+  return null;
 }
 
 /**

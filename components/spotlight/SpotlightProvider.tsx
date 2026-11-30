@@ -51,7 +51,7 @@ import {
   type SpotlightTour,
   type SpotlightTourId,
 } from '@/lib/spotlight';
-import { pendingFor, requestIdsFor, serverGoesFirst, type GuideScreen, type ServerGuide } from '@/lib/spotlightServer';
+import { blockingGuide, pendingFor, requestIdsFor, type GuideScreen, type ServerGuide } from '@/lib/spotlightServer';
 import { SpotlightOverlay, type OverlayFrame } from './SpotlightOverlay';
 
 /** Under the sign-up film (100), over every sheet. */
@@ -156,7 +156,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   const serverMisses = useRef(new Map<string, number>());
   /** Server guides that stopped holding back the screens' own this session. */
   const serverReleased = useRef(new Set<string>());
-  const heldBack = useRef(0);
+  const heldBack = useRef(new Map<string, number>());
   const [serverTick, setServerTick] = useState(0);
   const serverOf = useCallback((id: AnyTourId): ServerGuide | null => {
     if (serverEnded.current.has(id)) return null;
@@ -191,7 +191,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     serverEnded.current = new Set();
     serverMisses.current = new Map();
     serverReleased.current = new Set();
-    heldBack.current = 0;
+    heldBack.current = new Map();
     activeRef.current = null;
     setSeen(null);
     setActive(null);
@@ -269,15 +269,15 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     // when that ends (serverTick).
     if (!req) {
       const waitingOn = new Set([...serverEnded.current, ...serverReleased.current]);
-      if (serverGoesFirst(server.current.guides, waitingOn, tour)) {
+      const holder = blockingGuide(server.current.guides, waitingOn, tour);
+      if (holder) {
         // A guide we asked for whose screen never gets ready (the intro on a
         // dashboard that always has a popup) must not hold the screen's own
-        // guides for its whole life: after a few holds it lets them go this
-        // session. It stays pending on the server.
-        heldBack.current += 1;
-        if (heldBack.current >= SERVER_MAX_HOLDS) {
-          for (const g of server.current.guides) serverReleased.current.add(g.tourId);
-        }
+        // guides for its whole life: after a few holds that guide lets them
+        // go this session. It stays pending on the server.
+        const n = (heldBack.current.get(holder) ?? 0) + 1;
+        heldBack.current.set(holder, n);
+        if (n >= SERVER_MAX_HOLDS) serverReleased.current.add(holder);
         return 'blocked';
       }
     }

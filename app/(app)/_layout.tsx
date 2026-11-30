@@ -677,7 +677,9 @@ export default function AppLayout() {
       <OfflineBanner />
       {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
       {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
-      {isSignedIn && user?.id ? <ServerGuides /> : null}
+      {/* Keyed on the account: a switch starts a fresh load, and an old
+          account's late answer never lands. */}
+      {isSignedIn && user?.id ? <ServerGuides key={user.id} /> : null}
     </>
   );
 }
