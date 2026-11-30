@@ -2,6 +2,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   AI_APPS,
+  browserUrl,
   CONNECT_STEPS,
   connectFirstAfterPurchase,
   MCP_HOST,
@@ -66,7 +67,6 @@ Deno.test('step 2 says what to type: the name Overload and the link as the URL',
     const fields = SHORT_STEPS[a.id][1].fields ?? [];
     assertEquals(fields.map((f) => f.label), ['Name', 'URL'], a.id);
     assertEquals(fields[0].value, 'Overload', a.id);
-    assert(/custom connector/i.test(SHORT_STEPS[a.id][1].detail), a.id);
     // The long steps say the same name.
     assert(CONNECT_STEPS[a.id][1].includes('Overload'), a.id);
   }
@@ -87,4 +87,30 @@ Deno.test('the dashboard card shows only after Do it later, while the plan lasts
   assertEquals(showConnectNudge('done', true), false);
   assertEquals(showConnectNudge('dismissed', true), false);
   assertEquals(showConnectNudge(null, true), false);
+});
+
+Deno.test("ChatGPT's steps use its own words: Plugins, +, Add custom MCP server, Create, Allow", () => {
+  const long = CONNECT_STEPS.chatgpt.join(' ');
+  const short = SHORT_STEPS.chatgpt.flatMap((s) => [s.title, s.detail]).join(' ');
+  for (const text of [long, short]) {
+    assert(text.includes('Plugins'), text);
+    assert(text.includes('Add custom MCP server'), text);
+    assert(text.includes('Create'), text);
+    assert(text.includes('Allow'), text);
+    // Old words ChatGPT no longer shows.
+    assert(!/custom connector|developer mode|Settings, then Apps/i.test(text), text);
+  }
+  assert(long.includes('+'), long);
+  assert(long.includes('OAuth') && long.includes('I understand'), long);
+});
+
+Deno.test("Claude's steps still say Add custom connector", () => {
+  assert(SHORT_STEPS.claude[1].detail.includes('Add custom connector'));
+});
+
+Deno.test('Open goes to the website in the phone browser, never the ChatGPT or Claude app', () => {
+  // Both sites list /plugins and /customize paths as app links; this fragment
+  // is the one both apple-app-site-association files exclude.
+  assertEquals(browserUrl('chatgpt'), 'https://chatgpt.com/plugins#no_universal_links');
+  assertEquals(browserUrl('claude'), 'https://claude.ai/customize/connectors#no_universal_links');
 });
