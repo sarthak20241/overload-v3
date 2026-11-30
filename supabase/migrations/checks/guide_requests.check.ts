@@ -77,6 +77,10 @@ Deno.test("a row is a built-in guide or our own, never both or neither; at most 
   await assertRejects(() => add("u1", null, { screen: "home", steps: [] }));
   await assertRejects(() => add("u1", null, { screen: "home", steps: Array(6).fill(STEPS.steps[0]) }));
   await assertRejects(() => add("nobody", "intro"), Error, "foreign key");
+  // A JSON null or a non-object is not a guide, nor is an empty tour id.
+  await assertRejects(() => add("u1", null, "null"));
+  await assertRejects(() => add("u1", null, ["x"]));
+  await assertRejects(() => add("u1", ""));
 });
 
 Deno.test("account delete takes the rows with it", async () => {

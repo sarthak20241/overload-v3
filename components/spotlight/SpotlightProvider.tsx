@@ -62,6 +62,8 @@ const SETTLE_MS = 750;
 const SERVER_MAX_MISSES = 4;
 /** Normal guides held back before the server's guides let them go this session. */
 const SERVER_MAX_HOLDS = 6;
+/** Holds closer together than this are one visit. */
+const HOLD_COUNT_GAP_MS = 5_000;
 /** After a target's `reveal` (a scroll without animation), before measuring. */
 const REVEAL_MS = 120;
 /**
@@ -156,7 +158,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   const serverMisses = useRef(new Map<string, number>());
   /** Server guides that stopped holding back the screens' own this session. */
   const serverReleased = useRef(new Set<string>());
-  const heldBack = useRef(new Map<string, number>());
+  const heldBack = useRef(new Map<string, { n: number; at: number }>());
   const [serverTick, setServerTick] = useState(0);
   const serverOf = useCallback((id: AnyTourId): ServerGuide | null => {
     if (serverEnded.current.has(id)) return null;
@@ -275,9 +277,16 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
         // dashboard that always has a popup) must not hold the screen's own
         // guides for its whole life: after a few holds that guide lets them
         // go this session. It stays pending on the server.
-        const n = (heldBack.current.get(holder) ?? 0) + 1;
-        heldBack.current.set(holder, n);
-        if (n >= SERVER_MAX_HOLDS) serverReleased.current.add(holder);
+        // Counted once per few seconds: one visit re-tries start() on every
+        // keyboard, resume and refresh change, and those are not new visits.
+        const h = heldBack.current.get(holder) ?? { n: 0, at: 0 };
+        const now = Date.now();
+        if (now - h.at >= HOLD_COUNT_GAP_MS) {
+          h.n += 1;
+          h.at = now;
+          heldBack.current.set(holder, h);
+          if (h.n >= SERVER_MAX_HOLDS) serverReleased.current.add(holder);
+        }
         return 'blocked';
       }
     }
