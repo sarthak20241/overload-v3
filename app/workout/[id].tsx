@@ -42,7 +42,7 @@ import {
   flushExerciseNotes,
   refreshExerciseNotesFromServer,
 } from '@/lib/exerciseNotes';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { useSync } from '@/components/SyncProvider';
 import type { ActiveWorkoutExercise, ActiveSet, SetType } from '@/lib/types';
 import { groupWithPartners, dissolveGroupAt, normalizeSupersetGroups } from '@/lib/supersets';
@@ -500,7 +500,9 @@ export default function ActiveWorkoutScreen() {
   // logged set). The first-set hint above takes over once it starts.
   // The header scrolls with the page: back to the top before it is measured.
   const liveSwapTarget = useSpotlightTarget('live_swap', undefined, () => mainScrollRef.current?.scrollTo({ y: 0, animated: false }));
-  const swapHintUsed = useSpotlightTour(
+  // Shown or not: someone who opens the swap list does not need the tip.
+  const swapHintUsed = useSpotlightComplete('workout_swap');
+  useSpotlightTour(
     'workout_swap',
     !loading && !!currentEx && swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx])
       && !exerciseStarted[currentIdx] && !overlayOpen,

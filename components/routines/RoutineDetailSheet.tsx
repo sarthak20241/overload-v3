@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
   View,
   Text,
@@ -113,6 +113,9 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   const swapTarget = useSpotlightTarget('preview_swap', undefined, () => listRef.current?.scrollTo({ y: 0, animated: false }));
   const startTarget = useSpotlightTarget('preview_start');
   const swapTipUsed = useSpotlightTour('today_swap', !!routine && canSwap && !swapping);
+  // Start ends the guide for good, on either step: no "Then start" on the
+  // next preview for someone who has already started. Only once it showed.
+  const swapGuideDone = useSpotlightComplete('today_swap', { onlyIfShown: true });
 
   // <Portal> has no onRequestClose (unlike RN <Modal>), so wire the Android
   // hardware back button to dismiss the sheet while it's open. On the swap
@@ -338,7 +341,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
             ) : null}
             <TouchableOpacity
               ref={startTarget}
-              onPress={() => { swapTipUsed(); onStartWorkout(canSwap ? swaps : {}); }}
+              onPress={() => { swapGuideDone(); onStartWorkout(canSwap ? swaps : {}); }}
               style={s.startWorkoutBtn}
               activeOpacity={0.8}
             >

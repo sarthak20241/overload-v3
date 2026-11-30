@@ -12,7 +12,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
 import { haptics } from '@/lib/haptics';
-import { useSpotlightDone, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
+import { useSpotlightComplete, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { useEffect, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
@@ -164,7 +164,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
 
   // The dashboard's "Start any workout" tip lights this button (lib/spotlight).
   const startTarget = useSpotlightTarget('start_button');
-  const startTipUsed = useSpotlightDone('start_workout');
+  // Shown or not: someone who taps Start does not need the tip later.
+  const startTipUsed = useSpotlightComplete('start_workout');
   const handleCenterPress = () => {
     if (!workout.isActive) {
       startTipUsed();

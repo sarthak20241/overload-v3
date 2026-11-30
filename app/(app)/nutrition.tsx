@@ -935,7 +935,9 @@ export default function NutritionScreen() {
   const foodLogDone = useSpotlightComplete('food_log');
   const foodGuideUsed = useSpotlightTour('food_box', hintReady);
   // The Fuel days row on the goal sheet, the first time the sheet is open.
-  const fuelDaysUsed = useSpotlightTour('fuel_days', !!isSignedIn && goalOpen && !fuelOpen);
+  useSpotlightTour('fuel_days', !!isSignedIn && goalOpen && !fuelOpen);
+  // Shown or not: they opened Fuel days.
+  const fuelDaysUsed = useSpotlightComplete('fuel_days');
   const [relogBusy, setRelogBusy] = useState<string | null>(null);
   // The copy sheet's guard. State lags a render, so two quick taps could both
   // read "not busy" and copy twice; a ref is set before the first await.

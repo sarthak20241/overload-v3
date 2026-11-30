@@ -80,7 +80,7 @@ interface Ctx {
    * The user did what the whole guide teaches (sent a meal), on any step,
    * while it was paused, or before it ever showed: it is over.
    */
-  complete: (id: SpotlightTourId) => void;
+  complete: (id: SpotlightTourId, onlyIfShown?: boolean) => void;
   /** What a tip's own button does on the screen (a step with `action`). */
   setAction: (id: SpotlightTourId, fn: (() => void) | null) => void;
   /** Counts each pause of a tour ('used_step'), so its screen tries the next step. */
@@ -188,7 +188,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   /** The lit hole for step `from` or the first later step whose control is on screen. */
-  const findStep = useCallback(async (id: SpotlightTourId, from: number): Promise<{ index: number; hole: Hole } | null> => {
+  const findStep = useCallback(async (id: SpotlightTourId, from: number, reveal = true): Promise<{ index: number; hole: Hole } | null> => {
     const steps = TOURS[id].steps;
     const sc = screenRef.current;
     if (!sc) return null;
@@ -197,7 +197,8 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
       // A control inside a scroll view measures as "on screen" even when the
       // view clips it, and the hole would light whatever is drawn there. Its
       // owner scrolls it into view first.
-      if (t?.reveal) {
+      // Not on a re-measure of a lit step: the screen would jump under the tip.
+      if (reveal && t?.reveal) {
         t.reveal();
         await new Promise((r) => setTimeout(r, REVEAL_MS));
       }
@@ -263,11 +264,14 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     setActive(b);
   }, [end, findStep]);
 
-  const complete = useCallback((id: SpotlightTourId) => {
+  const complete = useCallback((id: SpotlightTourId, onlyIfShown?: boolean) => {
     if (activeRef.current?.id === id) return end(id, 'finished');
     // Paused after an earlier step: without this it would come back for its
     // next step ("Now send it") after the user has already sent.
     const paused = resumeAt.current[id] != null;
+    // `onlyIfShown`: the action does not prove the user knows what the guide
+    // teaches (Start on a session preview says nothing about swapping).
+    if (!paused && onlyIfShown) return;
     delete resumeAt.current[id];
     // Never shown: seen all the same. Someone who already does the thing
     // (logs food every day) does not need the guide that teaches it.
@@ -298,7 +302,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     let live = true;
     // The old hole's touch panels must not catch taps meant for the moved control.
     setRemeasuring(true);
-    findStep(a.id, a.index).then((found) => {
+    findStep(a.id, a.index, false).then((found) => {
       if (live) setRemeasuring(false);
       if (!live || activeRef.current !== a) return;
       if (!found || found.index !== a.index) return end(a.id, 'interrupted');
@@ -444,11 +448,12 @@ export function useSpotlightTour(id: SpotlightTourId, ready: boolean, opts?: { o
  * (the tab bar's Start button, lit from the dashboard): call the returned
  * function when the user uses it.
  */
-export function useSpotlightComplete(id: SpotlightTourId) {
+export function useSpotlightComplete(id: SpotlightTourId, opts?: { onlyIfShown?: boolean }) {
   const ctx = useContext(SpotlightContext);
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
-  return useCallback(() => ctxRef.current?.complete(id), [id]);
+  const onlyIfShown = !!opts?.onlyIfShown;
+  return useCallback(() => ctxRef.current?.complete(id, onlyIfShown), [id, onlyIfShown]);
 }
 
 /**
