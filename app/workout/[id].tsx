@@ -498,7 +498,8 @@ export default function ActiveWorkoutScreen() {
   );
   // Before the exercise starts: the swap button (it works until the first
   // logged set). The first-set hint above takes over once it starts.
-  const liveSwapTarget = useSpotlightTarget('live_swap');
+  // The header scrolls with the page: back to the top before it is measured.
+  const liveSwapTarget = useSpotlightTarget('live_swap', undefined, () => mainScrollRef.current?.scrollTo({ y: 0, animated: false }));
   const swapHintUsed = useSpotlightTour(
     'workout_swap',
     !loading && !!currentEx && swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx])

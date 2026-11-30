@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
   View,
@@ -108,7 +108,9 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   const catalogById = useMemo(() => new Map(swapCatalog.exercises.map((e) => [e.id, e])), [swapCatalog.exercises]);
   // The swap guide (lib/spotlight today_swap): the first exercise's swap
   // button, then Start. It waits while the swap list is open.
-  const swapTarget = useSpotlightTarget('preview_swap');
+  // The first row scrolls with the list: back to the top before it is measured.
+  const listRef = useRef<ScrollView>(null);
+  const swapTarget = useSpotlightTarget('preview_swap', undefined, () => listRef.current?.scrollTo({ y: 0, animated: false }));
   const startTarget = useSpotlightTarget('preview_start');
   const swapTipUsed = useSpotlightTour('today_swap', !!routine && canSwap && !swapping);
 
@@ -226,6 +228,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
           </View>
 
           <ScrollView
+            ref={listRef}
             style={{ flexShrink: 1, flexGrow: 1 }}
             contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
             showsVerticalScrollIndicator

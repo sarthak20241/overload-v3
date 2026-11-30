@@ -1232,7 +1232,10 @@ export default function NutritionScreen() {
     // example's card too ("and a banana"): that meal is saved on Add.
     // Line edits (- / +, a line's portion) keep it an example: the guide's
     // own tip says to try them.
-    exampleCardRef.current = !!example;
+    // A retry of the example's own failed read is still the example.
+    const isExample = !!example
+      || (exampleCardRef.current && flowRef.current.status === 'error' && isGuideExample(t));
+    exampleCardRef.current = isExample;
     // "2 eggs for tomorrow": the message names its own day. Go there first, so
     // the diary on screen, the card's Add and a "Just log it" write all land on
     // it, and send the parser the food without the date. A retry keeps the day
@@ -1296,7 +1299,7 @@ export default function NutritionScreen() {
     // It cleared `pending` above, so the two rules do not fight.
     // Never for a photo: its portions are a read the user checks first.
     const auto = retry
-      ?? (!pending && !photo && !fromPhotoAnswer && !example && autoLogRef.current
+      ?? (!pending && !photo && !fromPhotoAnswer && !isExample && autoLogRef.current
         ? { clientId: newAutoLogClientId(), logDate: ymd(logDay) }
         : null);
     if (auto) {
@@ -2429,6 +2432,9 @@ export default function NutritionScreen() {
   const editWordsBlocked = parseInFlight || adding || flow.status === 'sent' || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
   const editWords = () => {
     if (flow.status === 'idle') return;
+    // The example's words go back to the box: sent again unchanged, they are
+    // still the example (onSend checks the text).
+    if (exampleCardRef.current) exampleFilledRef.current = true;
     // A card a follow-up moved on: one step back. The card goes back to how
     // it was before that message, and only that message returns to the box.
     // Local edits made since that message go with it (lib/foodCardBack).

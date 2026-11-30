@@ -1143,14 +1143,19 @@ export default function DashboardScreen() {
   // On later visits, one at a time (lib/spotlight): the tab bar's Start
   // button (its target is in BottomNav), then the Fuel and Readiness tiles.
   // Not while the session preview sheet is up: it has its own guide.
-  const fuelTarget = useSpotlightTarget('fuel_tile');
-  const readinessTarget = useSpotlightTarget('readiness_tile');
+  // The tiles sit near the top: back to the top before they are measured,
+  // so a dashboard left scrolled down still gets the guide.
+  const dashScrollRef = useRef<ScrollView>(null);
+  const toTop = useCallback(() => dashScrollRef.current?.scrollTo({ y: 0, animated: false }), []);
+  const fuelTarget = useSpotlightTarget('fuel_tile', undefined, toTop);
+  const readinessTarget = useSpotlightTarget('readiness_tile', undefined, toTop);
   useSpotlightTour('start_workout', dashClear && !detailRoutine);
   useSpotlightTour('fuel_readiness', dashClear && !detailRoutine);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
       <ScrollView
+        ref={dashScrollRef}
         showsVerticalScrollIndicator={false}
         // Room under the last card for the floating log button.
         contentContainerStyle={{ paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }}
