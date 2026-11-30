@@ -94,6 +94,8 @@ deno test --allow-all supabase/functions/drona-push/ # server push run: claim be
 # curl -X POST https://<ref>.supabase.co/functions/v1/drona-push -H "x-cron-secret: $SECRET" -H 'Content-Type: application/json' \
 #   -d '{"mode":"send","campaign":"nov-checkin","title":"Drona here","body":"...","user_ids":["user_..."],"screen":"nutrition","dry_run":true}'
 deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition
+deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
 deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/tiers.test.ts

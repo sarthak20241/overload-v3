@@ -30,7 +30,9 @@ export const MANUAL_FROM_HOUR = 9;
 export const MANUAL_UNTIL_HOUR = 21;
 const MAX_USERS = 1000;
 /** Where a tap lands. The app maps these in lib/pushAsk.ts (pushRoute). */
-export const SCREENS = ["home", "nutrition"] as const;
+// "connect" opens the ChatGPT/Claude setup (app/connect-ai.tsx). An app from
+// before it knows only home and nutrition, so it lands on home.
+export const SCREENS = ["home", "nutrition", "connect"] as const;
 export type Screen = typeof SCREENS[number];
 
 export type SendRequest = {

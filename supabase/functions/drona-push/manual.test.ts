@@ -29,6 +29,12 @@ Deno.test("request: needs a campaign id, a title, a body, and users or 'all'", (
   }
 });
 
+Deno.test("request: screen can be connect (the ChatGPT/Claude setup)", () => {
+  const r = parseSendRequest({ campaign: "camp", title: "t", body: "b", all: true, screen: "connect" });
+  assert("req" in r);
+  assertEquals(r.req.screen, "connect");
+});
+
 Deno.test("request: screen defaults to home; quiet hours default on", () => {
   const r = parseSendRequest({ campaign: "camp", title: "t", body: "b", all: true });
   assert("req" in r);
