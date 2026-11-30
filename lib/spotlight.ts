@@ -25,8 +25,9 @@
  * Guides for everyone (owner, 2026-11-29: users did not find the main flows):
  * a tour with `release` and `newAccounts` goes to accounts from before the
  * release once, inside its window, AND to newer accounts under the beginner
- * rules (their first 14 days only; like every hint, no wait for the intro). They teach the food example (box, send, card, Add), starting a
- * workout, the blank workout, both swaps, and fuel and readiness.
+ * rules (their first 14 days only; like every hint, no wait for the intro).
+ * They teach the food example (box, send, card, Add), starting a workout,
+ * the blank workout, both swaps, and fuel and readiness.
  *
  * Pure on purpose (no imports) so `deno test` reaches it.
  *

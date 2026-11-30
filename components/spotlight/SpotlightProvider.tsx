@@ -77,8 +77,8 @@ interface Ctx {
   /** The seen list and the account date are in: screens may try their tour. */
   loaded: boolean;
   /**
-   * The user did what the whole guide teaches (sent a meal), on any step or
-   * while it was paused: it is over. A guide never shown stays unseen.
+   * The user did what the whole guide teaches (sent a meal), on any step,
+   * while it was paused, or before it ever showed: it is over.
    */
   complete: (id: SpotlightTourId) => void;
   /** What a tip's own button does on the screen (a step with `action`). */
@@ -267,10 +267,12 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     if (activeRef.current?.id === id) return end(id, 'finished');
     // Paused after an earlier step: without this it would come back for its
     // next step ("Now send it") after the user has already sent.
-    if (resumeAt.current[id] == null) return;
+    const paused = resumeAt.current[id] != null;
     delete resumeAt.current[id];
-    markSeen(id);
-    track('spotlight_done', { tour: id, how: 'finished', step: TOURS[id].steps.length, of: TOURS[id].steps.length });
+    // Never shown: seen all the same. Someone who already does the thing
+    // (logs food every day) does not need the guide that teaches it.
+    if (!seenRef.current?.has(id)) markSeen(id);
+    if (paused) track('spotlight_done', { tour: id, how: 'finished', step: TOURS[id].steps.length, of: TOURS[id].steps.length });
   }, [end, markSeen]);
 
   // A tip's own button ("Try it"): the screen does it, and that counts as

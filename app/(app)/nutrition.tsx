@@ -930,8 +930,8 @@ export default function NutritionScreen() {
       track('food_guide_example', { step: 'filled' });
     },
   });
-  // Any send ends the food guide, on either step or while it is paused: the
-  // user has done what it teaches.
+  // Any send ends the food guide, on either step, while it is paused, or
+  // before it ever showed: the user has done what it teaches.
   const foodLogDone = useSpotlightComplete('food_log');
   const foodGuideUsed = useSpotlightTour('food_box', hintReady);
   // The Fuel days row on the goal sheet, the first time the sheet is open.
@@ -1238,7 +1238,6 @@ export default function NutritionScreen() {
     // A retry of the example's own failed read is still the example.
     const isExample = !!example
       || (exampleCardRef.current && flowRef.current.status === 'error' && isGuideExample(t));
-    exampleCardRef.current = isExample;
     // "2 eggs for tomorrow": the message names its own day. Go there first, so
     // the diary on screen, the card's Add and a "Just log it" write all land on
     // it, and send the parser the food without the date. A retry keeps the day
@@ -1253,6 +1252,8 @@ export default function NutritionScreen() {
     }
     // Only a day ("for tomorrow"): moving there was the whole ask.
     if (!sendText && !photo) return;
+    // Set only once the send really starts (not on a call that stopped above).
+    exampleCardRef.current = isExample;
     setSavedReview(false);
     setCardMinimized(false);
     saveArrivedRef.current = null;
