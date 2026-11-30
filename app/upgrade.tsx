@@ -499,7 +499,9 @@ export default function UpgradeScreen() {
   const accessKnown = coachAccess.state !== 'unknown' && coachAccess.state !== 'unauthenticated';
   const quickAsked = useRef(false);
   useEffect(() => {
-    if (quickAsked.current || step !== 'paywall' || !hasQuick || !user?.id || !accessKnown || hasAccess) return;
+    // Only on the Drona side, where the offer is shown: opening "Your own AI"
+    // first never uses up the 30 minutes.
+    if (quickAsked.current || step !== 'paywall' || side !== 'drona' || !hasQuick || !user?.id || !accessKnown || hasAccess) return;
     quickAsked.current = true;
     void (async () => {
       const { data, error } = await supabase.rpc('start_quick_offer');
@@ -512,7 +514,7 @@ export default function UpgradeScreen() {
       const left = quickOfferLeft(startedAt, Date.parse(serverAt));
       track('quick_offer_shown', { left_s: Math.round(left / 1000), first: left > QUICK_OFFER_MS - 5000, context, source });
     })();
-  }, [step, hasQuick, user?.id, accessKnown, hasAccess, supabase, context, source]);
+  }, [step, side, hasQuick, user?.id, accessKnown, hasAccess, supabase, context, source]);
   // One tick a second while the offer runs. quick_offer_ended fires from the
   // tick that reaches 0, so it means "ended on screen", never "screen closed".
   const quickRunning = quickLeft > 0;
@@ -524,7 +526,7 @@ export default function UpgradeScreen() {
       if (quickLeftAt(mono) === 0) track('quick_offer_ended', { context, source });
     }, 1000);
     return () => clearInterval(t);
-  }, [quickRunning, quickReply, context, source]);
+  }, [quickRunning, quickReply, hasAccess, context, source]);
 
   const handlePurchase = useCallback(async () => {
     const plan = plannedKey;
