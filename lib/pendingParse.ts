@@ -60,3 +60,12 @@ export function takePendingParse(now: number = Date.now()): PendingParse | null 
   if (!p || now - p.at > PENDING_PARSE_MAX_AGE_MS) return null;
   return p;
 }
+
+/** What the food search box asks for. Where Drona can take the words (signed
+ *  in, on the All tab) the box asks for the meal, so typing a sentence is the
+ *  first thing a user tries; the catalog rows under it stay one tap away. A
+ *  guest's parse would be refused, so a guest keeps the plain search words. */
+export function searchPlaceholder(tab: 'all' | 'meals', canAskDrona: boolean): string {
+  if (tab === 'meals') return 'Search for a meal';
+  return canAskDrona ? 'What did you eat?' : 'Search foods';
+}

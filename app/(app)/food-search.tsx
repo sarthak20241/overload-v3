@@ -8,6 +8,12 @@
  * you here for multi-add; tapping the row opens the full food detail to choose a
  * portion. Calm/mature system: Inter, tabular figures, lime only on the action.
  *
+ * Signed in, the screen leads with Drona: the search bar is his box (the
+ * Nutrition food box's field and round mic-or-send button), a "Snap your
+ * meal" row sits under it where photos are on, and the recents and catalog
+ * rows are labelled as the second way ("Or pick ..."). Users were opening this screen
+ * from "Add to breakfast" and searching the catalog one food at a time.
+ *
  * Signed in, anything typed also gets a "Log it with Drona" row pinned above
  * the results (the keyboard's send does the same): the sentence goes to the
  * Nutrition food box with this meal and day (lib/pendingParse), so a user who
@@ -21,26 +27,32 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, Pressable, FlatList, StyleSheet, Keyboard,
+  View, Text, TextInput, Pressable, FlatList, StyleSheet, Keyboard, Platform,
 } from 'react-native';
+import * as Application from 'expo-application';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
-import { track } from '@/lib/analytics';
+import { getFlagVariant, track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import {
-  searchCatalog, recentFoods, loadYourFoods, logFood, getLogMeal, setLogMeal, getLogDate, setQuickAddSeed,
+  searchCatalog, recentFoods, loadYourFoods, logFood, getLogMeal, setLogMeal, getLogDate, setQuickAddSeed, ymd,
   listSavedMeals, logSavedMeal, setBuilderMeal,
   type PickerFood, type SavedMeal,
 } from '@/lib/dietData';
 import { defaultServing, resolveBaseAmount, searchFoods, type MealType } from '@/lib/foods';
 import { matchYourFoods, mergeYourFoods, portionText, type YourFood } from '@/lib/yourFoods';
 import { haptics } from '@/lib/haptics';
-import { dronaLogText, setPendingParse } from '@/lib/pendingParse';
+import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
+import { FOOD_PHOTO_FLAG, photoButtonShows } from '@/lib/foodPhoto';
+import { roundSlot } from '@/lib/foodBoxRow';
+import { insertTranscript } from '@/lib/voiceInput';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { DronaMark } from '@/components/coach/DronaMark';
 import { getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { getAutoLog } from '@/lib/autoLog';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
@@ -169,7 +181,46 @@ export default function FoodSearchScreen() {
   // What the Drona row would send, or null when it is hidden: guests (parse
   // needs a session, so it would 401), the My Meals tab, and a query too short
   // to be a meal. A single food name still gets the row; picking is the user's.
-  const dronaOffer = isSignedIn && tab === 'all' ? dronaLogText(query) : null;
+  const canAskDrona = !!isSignedIn && tab === 'all';
+  const dronaOffer = canAskDrona ? dronaLogText(query) : null;
+  const inputRef = useRef<TextInput>(null);
+
+  // Drona's box carries the Nutrition food box's round button (lib/foodBoxRow):
+  // the mic while empty, send with text. The camera is a row of its own under
+  // the field. Same gates as there, so neither shows where it could not work.
+  const [photoFlag, setPhotoFlag] = useState<string | null>(null);
+  // Only a signed-in user can see the camera, so a guest never asks for the
+  // flag. Read on every focus, not once: this is a retained Tabs screen, and
+  // a first read that timed out (it falls back to 'off') would hide the
+  // "Snap your meal" row until the app restarts. The last value stays on
+  // screen while the new read runs, so the row does not blink.
+  useFocusEffect(
+    useCallback(() => {
+      if (!isSignedIn) return;
+      let alive = true;
+      void getFlagVariant(FOOD_PHOTO_FLAG, 'off').then((r) => { if (alive) setPhotoFlag(r.variant); });
+      return () => { alive = false; };
+    }, [isSignedIn]),
+  );
+  const showPhoto = canAskDrona && photoButtonShows({
+    flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__,
+    signedIn: !!isSignedIn, cardOnScreen: false,
+  });
+  const micAvailable = useMicAvailable();
+  const [micBusy, setMicBusy] = useState(false);
+  const rowSlot = canAskDrona
+    ? roundSlot({ hasText: query.trim().length > 0, micAvailable, micBusy })
+    : 'send';
+  // The camera screen hands its photos to Nutrition and goes back one screen,
+  // so Nutrition goes under it first: Send (or Cancel) lands on the diary,
+  // where the meal card shows, with this meal and day.
+  function openPhoto() {
+    track('meal_photo_opened', { from: 'food_search' });
+    Keyboard.dismiss();
+    setLogMeal(meal);
+    router.navigate('/nutrition');
+    router.push({ pathname: '/food-photo', params: { meal, day: ymd(getLogDate()) } });
+  }
 
   const keyOf = (f: PickerFood, i: number) => `${f.id ?? f.name}-${i}`;
 
@@ -347,7 +398,19 @@ export default function FoodSearchScreen() {
     const f = grams / 100;
     const kc = item.kcal * f;
     const key = keyOf(item, index);
+    // Under Drona's box, with words typed, "Log" is the one bright control:
+    // the rows' plus buttons go quiet so the list reads as the second way.
+    const quiet = canAskDrona && !showingRecents;
+    // The user's own foods come first (mergeYourFoods); the catalog rows
+    // after them get their own label.
+    const catalogStarts = quiet && mine.length > 0 && index === mine.length;
     return (
+      <>
+      {catalogStarts && (
+        <View style={s.listHead}>
+          <Text style={s.listHeadTxt}>From the catalog</Text>
+        </View>
+      )}
       <Pressable style={s.row} onPress={() => openDetail(item)} android_ripple={{ color: C.surfaceHover }}>
         <View style={{ flex: 1, paddingRight: Spacing.md }}>
           <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
@@ -369,13 +432,16 @@ export default function FoodSearchScreen() {
         <Pressable
           onPress={() => quickAdd(item, key)}
           hitSlop={10}
-          style={[s.addBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
+          style={[s.addBtn, quiet
+            ? { borderColor: C.border, backgroundColor: 'transparent' }
+            : { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
         >
           {busyKey === key
-            ? <OrbLoader size="small" color={C.accentText} />
-            : <Feather name="plus" size={18} color={C.accentText} />}
+            ? <OrbLoader size="small" color={quiet ? C.textSecondary : C.accentText} />
+            : <Feather name="plus" size={18} color={quiet ? C.textSecondary : C.accentText} />}
         </Pressable>
       </Pressable>
+      </>
     );
   };
 
@@ -414,29 +480,154 @@ export default function FoodSearchScreen() {
         </Animated.View>
       )}
 
-      {/* Search bar */}
-      <View style={[s.search, { backgroundColor: C.inputBg, borderColor: C.border }]}>
-        <Feather name="search" size={16} color={C.textMuted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder={tab === 'meals' ? 'Search for a meal' : 'Search foods'}
-          placeholderTextColor={C.textDim}
-          style={s.searchInput}
-          autoCorrect={false}
-          autoCapitalize="none"
-          // With the Drona row up, the keyboard's return key is its send: a
-          // typed sentence goes in without reaching for the row.
-          returnKeyType={dronaOffer ? 'send' : 'search'}
-          onSubmitEditing={() => logWithDrona('keyboard')}
-          autoFocus={tab === 'all'}
-        />
-        {query.length > 0 && (
-          <Pressable onPress={() => setQuery('')} hitSlop={8}>
-            <Feather name="x" size={16} color={C.textMuted} />
-          </Pressable>
-        )}
-      </View>
+      {canAskDrona ? (
+        // Drona's box. The search bar IS the AI log here, so it takes the same
+        // shape as the Nutrition food box (one field, a hairline accent edge,
+        // one round mic-or-send button): a user learns one control. No card
+        // around it: a box inside a box read as heavy.
+        <View style={s.ai}>
+          {/* Says whose box this is before a letter is typed. */}
+          <Text style={s.aiEyebrow}>Log with Drona AI</Text>
+          <View style={[s.aiField, { backgroundColor: C.inputBg, borderColor: C.primaryBorder }]}>
+            {/* Drona's face where a search box has its magnifier: the same
+                mark as his line on the Nutrition screen. */}
+            <View style={[s.aiMark, { backgroundColor: C.primarySubtle }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <DronaMark size={12} color={C.accentText} state="static" />
+            </View>
+            <TextInput
+              ref={inputRef}
+              value={query}
+              onChangeText={setQuery}
+              placeholder={searchPlaceholder(tab, true)}
+              placeholderTextColor={C.textSecondary}
+              style={s.aiInput}
+              autoCorrect={false}
+              autoCapitalize="none"
+              // A meal is a sentence: the box wraps and grows (to five lines,
+              // then scrolls) so every word stays in view to edit.
+              multiline
+              // The keyboard's return key is the send, never a new line. Set
+              // from the start: iOS does not redraw the key while the keyboard
+              // is up.
+              returnKeyType="send"
+              submitBehavior="submit"
+              onSubmitEditing={() => logWithDrona('keyboard')}
+              autoFocus
+            />
+            {query.length > 0 && !micBusy && (
+              <Pressable onPress={() => setQuery('')} hitSlop={8} style={s.aiClear} accessibilityRole="button" accessibilityLabel="Clear">
+                <Feather name="x" size={16} color={C.textMuted} />
+              </Pressable>
+            )}
+            {rowSlot === 'mic' ? (
+              <MicButton
+                purpose="food"
+                size={32}
+                fill={C.accentText}
+                onBusyChange={setMicBusy}
+                onText={(t) => setQuery((prev) => insertTranscript(prev, t))}
+              />
+            ) : (
+              <Pressable
+                onPress={() => (dronaOffer ? logWithDrona('row') : inputRef.current?.focus())}
+                hitSlop={8}
+                // With words in the box the button says what it does: this is
+                // the AI log, not a search of the rows below.
+                style={[
+                  s.aiSend, dronaOffer ? s.aiSendWide : s.aiSendRound, { backgroundColor: C.accentText },
+                  // One letter is not yet a meal to send: dimmed, so it does
+                  // not read as a send that does nothing.
+                  query.trim().length > 0 && !dronaOffer && { opacity: 0.4 },
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: query.trim().length > 0 && !dronaOffer }}
+                accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
+              >
+                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log</Text>}
+                <Feather name="arrow-up" size={dronaOffer ? 14 : 17} color={C.background} />
+              </Pressable>
+            )}
+          </View>
+          {dronaOffer ? (
+            // Quick / Precise, right under the words they apply to, with the
+            // picked mode's one line beside it.
+            <View style={s.aiFoot}>
+              <View style={[s.modeTrack, { borderColor: C.border }]} accessibilityRole="radiogroup">
+                {SPEEDS.map((m) => {
+                  const locked = m.key === 'precise' && !canUsePrecise;
+                  const on = m.key === runningSpeed;
+                  const copy = PARSE_SPEED_COPY[m.key];
+                  return (
+                    <Pressable
+                      key={m.key}
+                      onPress={() => pickSpeed(m.key)}
+                      hitSlop={{ top: 8, bottom: 8 }}
+                      style={[s.modeSeg, on && { backgroundColor: C.muted }]}
+                      accessibilityRole={locked ? 'button' : 'radio'}
+                      accessibilityState={locked ? undefined : { selected: on }}
+                      accessibilityLabel={locked ? `${copy.title}. ${copy.sub} Overload Pro.` : `${copy.title}. ${copy.sub}`}
+                      accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
+                    >
+                      <Feather name={locked ? 'lock' : m.icon} size={11} color={on ? C.accentText : C.textMuted} />
+                      <Text style={[s.modeTxt, { color: on ? C.foreground : C.textMuted }]}>{copy.title}</Text>
+                      {locked && <Text style={[s.modePro, { color: C.accentText }]}>PRO</Text>}
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={[s.aiSub, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
+                {autoLog ? 'Goes straight into your diary.' : PARSE_SPEED_COPY[runningSpeed].sub}
+              </Text>
+            </View>
+          ) : (
+            <>
+              <Text style={s.aiSub}>Type the whole meal. Drona AI works out the calories.</Text>
+              {/* The photo way in, said in words: an icon alone was easy to
+                  miss. Only where meal photos are on; gone once there are
+                  words, since a photo starts a meal. */}
+              {showPhoto && (
+                <Pressable
+                  onPress={openPhoto}
+                  style={({ pressed }) => [s.snap, { backgroundColor: C.card, borderColor: C.borderSubtle }, pressed && { opacity: 0.8 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Snap your meal. Take a photo and Drona AI reads the food."
+                >
+                  <View style={[s.snapIcon, { backgroundColor: C.muted }]}>
+                    <Feather name="camera" size={15} color={C.foreground} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.snapTitle}>Snap your meal</Text>
+                    <Text style={s.snapSub}>Take a photo. Drona AI reads the food.</Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color={C.textDim} />
+                </Pressable>
+              )}
+            </>
+          )}
+        </View>
+      ) : (
+        <View style={[s.search, { backgroundColor: C.inputBg, borderColor: C.border }]}>
+          <Feather name="search" size={16} color={C.textMuted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={searchPlaceholder(tab, false)}
+            placeholderTextColor={C.textDim}
+            style={s.searchInput}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            // A guest's All tab opens ready to type, as before. My Meals is a
+            // list to pick from, so it does not raise the keyboard.
+            autoFocus={tab === 'all'}
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery('')} hitSlop={8}>
+              <Feather name="x" size={16} color={C.textMuted} />
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {/* Tabs — All / My Meals / Quick add (MFP model, plus the escape hatch). */}
       <View style={s.tabs}>
@@ -487,9 +678,10 @@ export default function FoodSearchScreen() {
         />
       ) : (
         <>
-      {showingRecents && (
+      {/* "Or pick ..." with nothing under it to pick would be a dead label. */}
+      {showingRecents && (data.length > 0 || !canAskDrona) && (
         <View style={s.listHead}>
-          <Text style={s.listHeadTxt}>Recent</Text>
+          <Text style={s.listHeadTxt}>{canAskDrona ? 'Or pick a recent food' : 'Recent'}</Text>
         </View>
       )}
 
@@ -501,71 +693,11 @@ export default function FoodSearchScreen() {
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingBottom: insets.bottom + 80, flexGrow: 1 }}
         ItemSeparatorComponent={() => <View style={[s.sep, { backgroundColor: C.borderSubtle }]} />}
-        // Pinned above the catalog rows, never instead of them: the whole
-        // sentence to Drona, or one row from the list below. A list header, so
-        // it stays put while the results under it repaint and scrolls with them.
-        ListHeaderComponent={dronaOffer ? (
-          // A card, not a list row: it is the one place on this screen that
-          // hands the whole sentence to Drona, so it reads as his and sits
-          // apart from the catalog rows under it.
-          <Pressable
-            onPress={() => logWithDrona('row')}
-            style={({ pressed }) => [
-              s.aiCard,
-              { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle },
-              pressed && { opacity: 0.8 },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.`}
-          >
-            <View style={s.aiBody}>
-              <Text style={s.aiEyebrow}>Log with Drona AI</Text>
-              <Text style={s.aiTitle} numberOfLines={2}>“{dronaOffer}”</Text>
-              {/* Quick / Precise, right under the words they apply to. A
-                  quiet track with the picked side lifted. */}
-              <View style={[s.modeTrack, { borderColor: C.border }]} accessibilityRole="radiogroup">
-                {SPEEDS.map((m) => {
-                  const locked = m.key === 'precise' && !canUsePrecise;
-                  const on = m.key === runningSpeed;
-                  const copy = PARSE_SPEED_COPY[m.key];
-                  return (
-                    <Pressable
-                      key={m.key}
-                      onPress={() => pickSpeed(m.key)}
-                      hitSlop={{ top: 8, bottom: 8 }}
-                      style={[s.modeSeg, on && { backgroundColor: C.muted }]}
-                      accessibilityRole={locked ? 'button' : 'radio'}
-                      accessibilityState={locked ? undefined : { selected: on }}
-                      accessibilityLabel={locked ? `${copy.title}. ${copy.sub} Overload Pro.` : `${copy.title}. ${copy.sub}`}
-                      accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
-                    >
-                      <Feather
-                        name={locked ? 'lock' : m.icon}
-                        size={11}
-                        color={on ? C.accentText : C.textMuted}
-                      />
-                      <Text style={[s.modeTxt, { color: on ? C.foreground : C.textMuted }]}>{copy.title}</Text>
-                      {locked && <Text style={[s.modePro, { color: C.accentText }]}>PRO</Text>}
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Text style={s.aiSub} numberOfLines={1}>
-                {autoLog ? 'Goes straight into your diary.' : PARSE_SPEED_COPY[runningSpeed].sub}
-              </Text>
-            </View>
-            {/* A send button: an up arrow in the same theme colors as the
-                Nutrition food box's send (lime in dark, deep green in light).
-                The card says what a tap does, so the icon is hidden from
-                screen readers. */}
-            <View
-              style={[s.aiSend, { backgroundColor: C.accentText }]}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-            >
-              <Feather name="arrow-up" size={20} color={C.background} />
-            </View>
-          </Pressable>
+        // The catalog rows are the second way, and say so.
+        ListHeaderComponent={dronaOffer && data.length > 0 ? (
+          <View style={s.listHead}>
+            <Text style={s.listHeadTxt}>{mine.length > 0 ? 'Or pick one of your foods' : 'Or pick from the catalog'}</Text>
+          </View>
         ) : null}
         ListEmptyComponent={
           searching ? (
@@ -578,11 +710,13 @@ export default function FoodSearchScreen() {
               </Text>
               <Text style={s.emptySub}>
                 {showingRecents
-                  ? 'Search the catalog to log your first food. It’ll show up here next time.'
+                  ? canAskDrona
+                    ? 'Foods you log show up here, one tap to add again.'
+                    : 'Search the catalog to log your first food. It’ll show up here next time.'
                   // The Drona row above is the AI way in, so this screen never
                   // shows two different Drona buttons at once.
                   : dronaOffer
-                  ? 'Not in the catalog. Log it with Drona AI above and it will work it out.'
+                  ? 'Not in the catalog. Send it to Drona AI above and it will work it out.'
                   : 'Not in the catalog yet.'}
               </Text>
               {!showingRecents && (
@@ -652,22 +786,29 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     emptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: C.textSecondary, marginTop: 4 },
     emptySub: { fontSize: FontSize.sm, color: C.textMuted, textAlign: 'center', lineHeight: 19 },
 
-    // Same rhythm as a food row (34pt tile, title, meta line, 34pt control) so
-    // it reads as the first choice in the list. Lime only on the send circle.
-    aiCard: {
-      flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
-      marginHorizontal: Spacing.xl, marginTop: Spacing.md, marginBottom: Spacing.sm,
-      padding: Spacing.lg, borderWidth: 1, borderRadius: Radius.xl,
-    },
-    aiBody: { flex: 1 },
-    aiEyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.accentText },
-    aiTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.snug, color: C.foreground, marginTop: 4, lineHeight: 22 },
-    aiSub: { fontSize: FontSize.sm, color: C.textMuted, marginTop: 8 },
-    modeTrack: { flexDirection: 'row', alignSelf: 'flex-start', marginTop: 10, padding: 2, borderWidth: 1, borderRadius: Radius.full },
+    // Drona's box: the food box's field, one quiet line, the photo row.
+    // Lime only on the field's hairline edge and its round button.
+    ai: { marginHorizontal: Spacing.xl, marginTop: Spacing.xs, gap: 10 },
+    aiEyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.accentText, marginLeft: 4, marginBottom: -2 },
+    // Grows with the words. The mark and the button stay on the last line.
+    aiField: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, borderWidth: 1, borderRadius: Radius.xxl, paddingHorizontal: 10, paddingVertical: 9, minHeight: 52, ...Shadow.card },
+    aiInput: { flex: 1, fontSize: FontSize.lg, lineHeight: 22, color: C.foreground, padding: 0, paddingTop: 5, paddingBottom: 5, maxHeight: 120, textAlignVertical: 'top' },
+    aiClear: { height: 32, justifyContent: 'center' },
+    aiMark: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+    aiSend: { height: 32, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+    aiSendRound: { width: 32 },
+    aiSendWide: { paddingLeft: 12, paddingRight: 10 },
+    aiSendTxt: { fontSize: 13, fontWeight: FontWeight.bold },
+    aiFoot: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    aiSub: { fontSize: FontSize.sm, lineHeight: 17, color: C.textMuted, marginHorizontal: 4 },
+    snap: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radius.xl, paddingHorizontal: Spacing.md, paddingVertical: 10 },
+    snapIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+    snapTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: C.foreground },
+    snapSub: { fontSize: FontSize.sm, color: C.textMuted, marginTop: 2 },
+    modeTrack: { flexDirection: 'row', alignSelf: 'flex-start', padding: 2, borderWidth: 1, borderRadius: Radius.full },
     modeSeg: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 26, borderRadius: Radius.full },
     modeTxt: { fontSize: 12, fontWeight: FontWeight.semibold },
     modePro: { fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: LetterSpacing.eyebrow },
-    aiSend: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 
     toast: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: Colors.primary, paddingHorizontal: Spacing.lg, paddingVertical: 10, borderRadius: Radius.full, ...Shadow.elevated },
     toastTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: Colors.primaryFg },
