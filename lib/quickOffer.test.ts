@@ -1,6 +1,6 @@
 // deno test --allow-all lib/quickOffer.test.ts
 import { assertEquals } from 'jsr:@std/assert';
-import { countdown, QUICK_OFFER_MS, quickOfferLeft, quickPeriod, serverNow } from './quickOffer.ts';
+import { countdown, parseTime, QUICK_OFFER_MS, quickOfferLeft, quickPeriod, serverNow } from './quickOffer.ts';
 
 Deno.test('the offer lasts 30 minutes from the server start time, then never again', () => {
   const start = '2026-11-30T10:00:00.000Z';
@@ -46,4 +46,14 @@ Deno.test('offer packages map to Pro monthly or yearly; a Connect product never 
   assertEquals(quickPeriod({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_monthly_quick:monthly' } }), 'monthly');
   // Only exact package ids or the store types count, not any id with the word in it.
   assertEquals(quickPeriod({ identifier: 'not_monthly_really', packageType: 'CUSTOM', product: { identifier: 'z' } }), null);
+});
+
+Deno.test('Postgres times with microseconds parse the same on every engine', () => {
+  // jsonb_build_object writes timestamptz like this; some engines reject 6 digits.
+  assertEquals(parseTime('2026-11-30T12:00:00.123456+00:00'), Date.UTC(2026, 10, 30, 12, 0, 0, 123));
+  assertEquals(parseTime('2026-11-30T12:00:00+00:00'), Date.UTC(2026, 10, 30, 12, 0, 0, 0));
+  assertEquals(parseTime('2026-11-30T12:00:00.5Z'), Date.UTC(2026, 10, 30, 12, 0, 0, 500));
+  assertEquals(parseTime('nope'), NaN);
+  assertEquals(serverNow('2026-11-30T12:00:00.999999+00:00', 0, 1), Date.UTC(2026, 10, 30, 12, 0, 0, 999) + 1);
+  assertEquals(quickOfferLeft('2026-11-30T12:00:00.000001+00:00', Date.UTC(2026, 10, 30, 12, 10)), 20 * 60_000);
 });

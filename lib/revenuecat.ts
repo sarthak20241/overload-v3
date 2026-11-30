@@ -280,6 +280,26 @@ export async function logOutRevenueCat(): Promise<void> {
  * module loaded AND `Purchases.configure()` has been called (which the
  * RevenueCatBridge does at app boot).
  */
+/**
+ * Apple's answer per product: can this buyer get its intro price? RevenueCat
+ * INTRO_ELIGIBILITY_STATUS (0 unknown, 1 not eligible, 2 eligible, 3 none).
+ * Empty on failure or with no SDK, which reads as "unknown": the regular
+ * price shows (lib/paywallPlans.ts introForBuyer).
+ */
+export async function introEligibility(productIds: string[]): Promise<Record<string, number>> {
+  const P = loadPurchases();
+  if (!P || productIds.length === 0 || typeof P.checkTrialOrIntroductoryPriceEligibility !== 'function') return {};
+  try {
+    const res = await P.checkTrialOrIntroductoryPriceEligibility(productIds);
+    const out: Record<string, number> = {};
+    for (const [id, v] of Object.entries(res ?? {})) out[id] = Number((v as any)?.status ?? 0);
+    return out;
+  } catch (e) {
+    console.warn('[revenuecat] intro eligibility failed:', e);
+    return {};
+  }
+}
+
 export function isPurchasesAvailable(): boolean {
   const P = loadPurchases();
   if (!P) return false;

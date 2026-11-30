@@ -206,6 +206,21 @@ export interface StorePrice {
   } | null;
 }
 
+/**
+ * The product as this buyer may see it. A paid store discount shows on
+ * iPhone only when Apple says this buyer can get it (RevenueCat
+ * INTRO_ELIGIBILITY_STATUS 2); unknown or not eligible shows the regular
+ * price, as RevenueCat advises. Android always answers "unknown", and Play
+ * lists only offers the buyer can get, so there the store's offer stands.
+ * A free trial (price 0) is left as it is: the trial words have their own
+ * rule (lib/revenuecat.ts freeTrialDays).
+ */
+export function introForBuyer<T extends StorePrice>(p: T, status: number | null | undefined, platform: 'ios' | 'android'): T {
+  const i = p.introPrice;
+  if (!i || !(i.price > 0) || platform !== 'ios' || status === 2) return p;
+  return { ...p, introPrice: null };
+}
+
 /** A paid discount the store gives on the first period(s). */
 export interface StoreOffer {
   /** What is paid now, the store's string. */

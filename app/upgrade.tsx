@@ -98,6 +98,7 @@ import {
   layoutFromFlag,
   PAYWALL_LAYOUT_FLAG,
   planFor,
+  introForBuyer,
   priceLine,
   storeOffer,
   SIDE_PERIODS,
@@ -108,7 +109,7 @@ import {
   type PaywallSide,
   type StorePrice,
 } from '@/lib/paywallPlans';
-import { countdown, QUICK_OFFER_MS, quickOfferLeft, serverNow } from '@/lib/quickOffer';
+import { countdown, parseTime, QUICK_OFFER_MS, quickOfferLeft, serverNow } from '@/lib/quickOffer';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
 import { ExampleCard, Features, PAYWALL_LIME, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
@@ -125,6 +126,7 @@ import { requestPushPermission } from '@/lib/pushRegistration';
 import {
   ensureIdentity,
   getCoachOfferings,
+  introEligibility,
   isPurchasesAvailable,
   purchaseCoachPackage,
   restorePurchases,
@@ -212,6 +214,9 @@ export default function UpgradeScreen() {
   // The 30-minute offer (lib/quickOffer.ts): its own Pro packages, the
   // server's start time for this account, and a clock tick for the countdown.
   const [quickPackages, setQuickPackages] = useState<Partial<Record<'monthly' | 'annual', RevenueCatPackage>>>({});
+  // Apple's intro-price eligibility per product id (iPhone only; see
+  // lib/paywallPlans.ts introForBuyer). Empty = unknown = regular price.
+  const [introStatus, setIntroStatus] = useState<Record<string, number>>({});
   // The server's start time and its clock at the reply, plus the monotonic
   // time of that reply: the countdown never reads the phone's date.
   const [quickReply, setQuickReply] = useState<{ startedAt: string; serverNow: string; mono: number } | null>(null);
@@ -254,9 +259,10 @@ export default function UpgradeScreen() {
       sideTrials[p] = p === 'lifetime' ? 0 : freeTrialDays(pkg);
       // During the offer the regular price rides along, to be struck.
       const regular = key ? packages[key] : undefined;
+      const mine = introForBuyer(pkg.product, introStatus[pkg.product.identifier], Platform.OS === 'ios' ? 'ios' : 'android');
       sideStore[p] = regular && regular !== pkg && regular.product.currencyCode === pkg.product.currencyCode
-        ? { ...pkg.product, was: { price: regular.product.price, priceString: regular.product.priceString } }
-        : pkg.product;
+        ? { ...mine, was: { price: regular.product.price, priceString: regular.product.priceString } }
+        : mine;
     }
   }
   const selectedOffer = period === 'lifetime' ? null : storeOffer(sideStore[period]);
@@ -366,6 +372,12 @@ export default function UpgradeScreen() {
         if (cancelled) return;
         setPackages(offerings?.byPlan ?? {});
         setQuickPackages(offerings?.quick ?? {});
+        // Only products with a paid store discount need Apple's answer.
+        if (Platform.OS === 'ios') {
+          const all = [...Object.values(offerings?.byPlan ?? {}), ...Object.values(offerings?.quick ?? {})];
+          const ids = all.filter((p) => (p?.product?.introPrice?.price ?? 0) > 0).map((p) => p!.product.identifier);
+          if (ids.length) void introEligibility(ids).then((st) => { if (!cancelled) setIntroStatus(st); });
+        }
       } catch (e) {
         if (!cancelled) console.warn('[upgrade] load failed:', e);
       } finally {
@@ -506,35 +518,38 @@ export default function UpgradeScreen() {
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setQuickWake((n) => n + 1); });
     return () => sub.remove();
   }, []);
-  const quickAsked = useRef(false); // a call in flight
+  // A call in flight. State, not a ref, so its end re-runs the effect and a
+  // wake that came during the call is not lost.
+  const [quickBusy, setQuickBusy] = useState(false);
   const quickAnchoredWake = useRef(-1); // the wake the current reply belongs to
   const quickShownTracked = useRef(false);
   useEffect(() => {
     // Only on the Drona side, where the offer is shown: opening "Your own AI"
     // first never uses up the 30 minutes.
-    if (quickAsked.current || step !== 'paywall' || side !== 'drona' || !hasQuick || !user?.id || !accessKnown || hasAccess) return;
+    if (quickBusy || step !== 'paywall' || side !== 'drona' || !hasQuick || !user?.id || !accessKnown || hasAccess) return;
     if (quickAnchoredWake.current === quickWake) return; // already anchored since the last wake
-    quickAsked.current = true;
+    setQuickBusy(true);
     const wake = quickWake;
     void (async () => {
       const { data, error } = await supabase.rpc('start_quick_offer');
       const mono = performance.now();
       const startedAt = typeof data?.started_at === 'string' ? data.started_at : null;
       const serverAt = typeof data?.server_now === 'string' ? data.server_now : null;
-      quickAsked.current = false;
-      // No clock: regular prices until the next wake asks again (safe: the
-      // server keeps the first start time).
-      if (error || !startedAt || !serverAt) return;
+      // This wake is answered either way. No clock means regular prices until
+      // the next wake asks again (safe: the server keeps the first start time),
+      // never a loop of calls.
       quickAnchoredWake.current = wake;
+      setQuickBusy(false);
+      if (error || !startedAt || !serverAt) return;
       setQuickReply({ startedAt, serverNow: serverAt, mono });
       setMonoNow(mono);
       if (!quickShownTracked.current) {
         quickShownTracked.current = true;
-        const left = quickOfferLeft(startedAt, Date.parse(serverAt));
+        const left = quickOfferLeft(startedAt, parseTime(serverAt));
         track('quick_offer_shown', { left_s: Math.round(left / 1000), first: left > QUICK_OFFER_MS - 5000, context, source });
       }
     })();
-  }, [step, side, hasQuick, user?.id, accessKnown, hasAccess, quickWake, supabase, context, source]);
+  }, [step, side, hasQuick, user?.id, accessKnown, hasAccess, quickWake, quickBusy, supabase, context, source]);
   // One tick a second while the offer runs. quick_offer_ended fires from the
   // tick that reaches 0, so it means "ended on screen", never "screen closed".
   const quickRunning = quickLeft > 0;

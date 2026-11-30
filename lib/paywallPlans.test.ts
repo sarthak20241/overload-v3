@@ -8,6 +8,7 @@ import {
   initialSide,
   layoutFromFlag,
   planFor,
+  introForBuyer,
   priceBox,
   priceLine,
   storeOffer,
@@ -219,4 +220,22 @@ Deno.test('a discount paid over several months says the price is per month', () 
   assertEquals(priceBox('monthly', { monthly: threeMonths }, 'en-US')?.note, 'a month, first 3 months');
   // One payment: the wording stays as it was.
   assertEquals(storeOffer({ ...threeMonths, introPrice: { ...threeMonths.introPrice, cycles: 1, periodNumberOfUnits: 3 } }), { price: '$4.99', span: 'first 3 months' });
+});
+
+Deno.test('a paid store discount shows on iPhone only for a buyer Apple says can get it', () => {
+  const paid = {
+    price: 9.99, priceString: '$9.99', currencyCode: 'USD',
+    introPrice: { price: 4.99, priceString: '$4.99', periodUnit: 'MONTH', periodNumberOfUnits: 1, cycles: 1 },
+  };
+  // RevenueCat INTRO_ELIGIBILITY_STATUS: 0 unknown, 1 ineligible, 2 eligible.
+  assertEquals(introForBuyer(paid, 2, 'ios').introPrice?.price, 4.99);
+  assertEquals(introForBuyer(paid, 1, 'ios').introPrice, null);
+  assertEquals(introForBuyer(paid, 0, 'ios').introPrice, null);
+  assertEquals(introForBuyer(paid, undefined, 'ios').introPrice, null);
+  assertEquals(storeOffer(introForBuyer(paid, 0, 'ios')), null);
+  // Android always answers "unknown"; Play itself lists only offers the buyer can get.
+  assertEquals(introForBuyer(paid, 0, 'android').introPrice?.price, 4.99);
+  // A free trial is left as it is (the trial words have their own rule).
+  const trial = { ...paid, introPrice: { ...paid.introPrice, price: 0, priceString: '$0.00' } };
+  assertEquals(introForBuyer(trial, 1, 'ios').introPrice?.price, 0);
 });

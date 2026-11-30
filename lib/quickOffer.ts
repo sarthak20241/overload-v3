@@ -18,19 +18,29 @@ export const QUICK_OFFER_MS = 30 * 60 * 1000;
 export const QUICK_OFFERING_ID = 'quick_offer';
 
 /**
+ * An ISO time from Postgres ("2026-11-30T12:00:00.123456+00:00") as epoch
+ * ms. The fraction is cut to milliseconds first: not every JS engine reads
+ * six digits, and a NaN here would silently hide the offer. NaN when unreadable.
+ */
+export function parseTime(iso: string | null | undefined): number {
+  if (!iso) return NaN;
+  return Date.parse(iso.replace(/(\.\d{3})\d+/, '$1'));
+}
+
+/**
  * The server's time now: its time at the reply plus the monotonic time
  * passed since (`performance.now()`), so the phone's date setting is never
  * read. NaN when the reply had no time.
  */
 export function serverNow(serverNowAtReply: string | null | undefined, monoAtReply: number, monoNow: number): number {
-  const t = serverNowAtReply ? Date.parse(serverNowAtReply) : NaN;
+  const t = parseTime(serverNowAtReply);
   return Number.isFinite(t) ? t + Math.max(0, monoNow - monoAtReply) : NaN;
 }
 
 /** Milliseconds left of the offer at `now` (the server's time, from
  *  serverNow), 0 when it is over, never started, or the time is unknown. */
 export function quickOfferLeft(startedAt: string | null | undefined, now: number): number {
-  const start = startedAt ? Date.parse(startedAt) : NaN;
+  const start = parseTime(startedAt);
   if (!Number.isFinite(start) || !Number.isFinite(now)) return 0;
   return Math.min(QUICK_OFFER_MS, Math.max(0, start + QUICK_OFFER_MS - now));
 }
