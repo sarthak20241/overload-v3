@@ -31,7 +31,9 @@ export function ConnectOnLaunch() {
         if (busy.current || !canOpenConnectFrom(pathRef.current)) return;
         busy.current = true;
         try {
-          if (await takeConnectOpen(supabase) && canOpenConnectFrom(pathRef.current)) {
+          // No second path check here: the server already cleared the flag,
+          // so skipping now would lose the open for good.
+          if (await takeConnectOpen(supabase)) {
             track('connect_opened_on_launch');
             router.push('/connect-ai' as any);
           }
