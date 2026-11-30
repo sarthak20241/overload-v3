@@ -156,7 +156,7 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     kind: 'hint',
     ...FOR_ALL,
     steps: [
-      { target: 'blank_workout', shape: 'card', title: 'No plan today?', body: 'Start blank. Add exercises as you train.' },
+      { target: 'blank_workout', shape: 'card', title: 'No plan today?', body: 'Start blank and add any exercise. I track every set.' },
     ],
   },
   // Today's session preview: swap for this session only, then start.

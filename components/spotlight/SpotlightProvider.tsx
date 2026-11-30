@@ -49,6 +49,8 @@ import { SpotlightOverlay, type OverlayFrame } from './SpotlightOverlay';
 const SPOTLIGHT_LAYER = 90;
 /** Wait for the screen's own entrance animations before measuring. */
 const SETTLE_MS = 750;
+/** After a target's `reveal` (a scroll without animation), before measuring. */
+const REVEAL_MS = 120;
 /**
  * Dev builds only: EXPO_PUBLIC_SPOTLIGHT_DEMO=1 shows every tour on any
  * account, once per app launch, and stores nothing. For working on the tours.
@@ -67,7 +69,8 @@ interface Active {
 type StartResult = 'shown' | 'blocked' | 'missed';
 
 interface Ctx {
-  register: (target: SpotlightTargetId, ref: React.RefObject<View | null>) => () => void;
+  /** `reveal` brings the control into view first (a row down a scrolling sheet). */
+  register: (target: SpotlightTargetId, ref: React.RefObject<View | null>, reveal?: () => void) => () => void;
   /** `stillWanted` is checked after measuring: the screen may have gone. */
   start: (id: SpotlightTourId, stillWanted?: () => boolean) => Promise<StartResult>;
   end: (id: SpotlightTourId, how: SpotlightEnd) => void;
@@ -102,7 +105,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   const createdAtRef = useRef(createdAtMs);
   createdAtRef.current = createdAtMs;
 
-  const targets = useRef(new Map<SpotlightTargetId, React.RefObject<View | null>>());
+  const targets = useRef(new Map<SpotlightTargetId, { ref: React.RefObject<View | null>; reveal?: () => void }>());
   const [seen, setSeen] = useState<Set<SpotlightTourId> | null>(null);
   const seenRef = useRef<Set<SpotlightTourId> | null>(null);
   const [active, setActive] = useState<Active | null>(null);
@@ -151,10 +154,10 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     return () => { live = false; };
   }, [userId]);
 
-  const register = useCallback((target: SpotlightTargetId, ref: React.RefObject<View | null>) => {
-    targets.current.set(target, ref);
+  const register = useCallback((target: SpotlightTargetId, ref: React.RefObject<View | null>, reveal?: () => void) => {
+    targets.current.set(target, { ref, reveal });
     return () => {
-      if (targets.current.get(target) === ref) targets.current.delete(target);
+      if (targets.current.get(target)?.ref === ref) targets.current.delete(target);
     };
   }, []);
 
@@ -185,7 +188,15 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     const sc = screenRef.current;
     if (!sc) return null;
     for (let i = from; i < steps.length; i++) {
-      const measured = await measure(targets.current.get(steps[i].target));
+      const t = targets.current.get(steps[i].target);
+      // A control inside a scroll view measures as "on screen" even when the
+      // view clips it, and the hole would light whatever is drawn there. Its
+      // owner scrolls it into view first.
+      if (t?.reveal) {
+        t.reveal();
+        await new Promise((r) => setTimeout(r, REVEAL_MS));
+      }
+      const measured = await measure(t?.ref);
       const rect = measured ? toOverlay(measured, { x: sc.ox, y: sc.oy }) : null;
       if (onScreen(rect, sc.w, sc.h)) return { index: i, hole: holeFor(rect!, steps[i].shape) };
     }
@@ -320,11 +331,19 @@ function useKeyboardUp(): boolean {
 }
 
 /** Mark a control as a spotlight target. Pass the screen's own ref if it has one. */
-export function useSpotlightTarget(target: SpotlightTargetId, own?: React.RefObject<View | null>) {
+export function useSpotlightTarget(target: SpotlightTargetId, own?: React.RefObject<View | null>, reveal?: () => void) {
   const ctx = useContext(SpotlightContext);
+  const register = ctx?.register;
   const mine = useRef<View>(null);
   const ref = own ?? mine;
-  useEffect(() => ctx?.register(target, ref), [ctx, target, ref]);
+  // The newest reveal, without re-registering on every render.
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  const hasReveal = !!reveal;
+  useEffect(
+    () => register?.(target, ref, hasReveal ? () => revealRef.current?.() : undefined),
+    [register, target, ref, hasReveal],
+  );
   return ref;
 }
 

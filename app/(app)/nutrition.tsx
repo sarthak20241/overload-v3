@@ -560,7 +560,6 @@ export default function NutritionScreen() {
   const foodSendTarget = useSpotlightTarget('food_send');
   const mealLinesTarget = useSpotlightTarget('meal_lines');
   const mealAddTarget = useSpotlightTarget('meal_add');
-  const fuelRowTarget = useSpotlightTarget('fuel_days_row');
   // The food guide put its example in the box ("Try it"). While the words
   // stay the example, that meal is never saved (see onAdd).
   const exampleFilledRef = useRef(false);
@@ -2034,7 +2033,8 @@ export default function NutritionScreen() {
       track('food_guide_example', { step: 'add_not_saved' });
       haptics.success();
       clearCard();
-      toast.success('That was an example, so I did not save it. Now log your own.');
+      // Long enough to read: it explains why the diary did not change.
+      toast.success('That was an example, so I did not save it. Now log your own.', { durationMs: 4500 });
       return;
     }
     const review = flow;
@@ -3076,7 +3076,6 @@ export default function NutritionScreen() {
         }}
         // Guests have no profile to save fuel days to, so no door to the sheet.
         onOpenFuelDays={isSignedIn ? () => { fuelDaysUsed(); setGoalOpen(false); setFuelOpen(true); } : undefined}
-        fuelRowRef={fuelRowTarget}
       />
 
       {/* Fuel days: more on the weekdays the user works hardest. */}

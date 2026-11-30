@@ -195,7 +195,7 @@ deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coac
 deno test --allow-all lib/sheetText.test.ts     # text boxes in Portal sheets: late owner values never put old text back (Android letter drops)
 deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest update before onboarding, 5 s cap, never reloads an open app
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
-deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only) and what's-new tours per OTA (how to add one: top of lib/spotlight.ts)
+deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only), what's-new tours per OTA, and the guides for everyone (food example that is never saved, start/blank/swap, fuel and readiness); how to add one: top of lib/spotlight.ts
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
 deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap

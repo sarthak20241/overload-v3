@@ -3397,7 +3397,8 @@ export default function ActiveWorkoutScreen() {
               </View>
               {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
                 <TouchableOpacity
-                  ref={liveSwapTarget}
+                  // Only the page on screen: every exercise page draws this header.
+                  ref={interactive ? liveSwapTarget : undefined}
                   onPress={() => { swapHintUsed(); haptics.selection(); setShowSwapSheet(true); }}
                   style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
                   hitSlop={8}

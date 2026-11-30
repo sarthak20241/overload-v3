@@ -14,7 +14,8 @@
  * A first goal skips the question: there is nothing to go back to. A bigger
  * change to the plan is Drona's job, through the "whole plan" link.
  */
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { View, Text, TextInput, ScrollView, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -76,13 +77,15 @@ interface Props {
   /** The weekdays that get more on top of this goal. Shown as a door to FuelDaysSheet. */
   fuelDays?: FuelDay[];
   onOpenFuelDays?: () => void;
-  /** Spotlight target for the Fuel days row (lib/spotlight fuel_days). */
-  fuelRowRef?: RefObject<View | null>;
 }
 
 export function NutritionGoalSheet({
-  open, initial, lasting, day, onClose, onSaved, fuelDays, onOpenFuelDays, firstGoal, onOpenDronaPlan, fuelRowRef,
+  open, initial, lasting, day, onClose, onSaved, fuelDays, onOpenFuelDays, firstGoal, onOpenDronaPlan,
 }: Props) {
+  // The Fuel days row is the last thing in the list, under the fold on most
+  // phones. Its guide (lib/spotlight fuel_days) scrolls it into view first.
+  const listRef = useRef<ScrollView>(null);
+  const fuelRowRef = useSpotlightTarget('fuel_days_row', undefined, () => listRef.current?.scrollToEnd({ animated: false }));
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
@@ -425,7 +428,7 @@ export function NutritionGoalSheet({
             </TouchableOpacity>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+          <ScrollView ref={listRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             {FIELDS.map((f) => (
               <View key={f.key} style={[s.row, { borderColor: C.borderSubtle }]}>
                 <View style={[s.dot, { backgroundColor: f.color(C) }]} />
