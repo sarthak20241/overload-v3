@@ -52,6 +52,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActionSheetIOS,
   Alert,
+  AppState,
   BackHandler,
   Linking,
   Platform,
@@ -497,29 +498,43 @@ export default function UpgradeScreen() {
   // in the store, so an empty offering never uses up anyone's 30 minutes.
   const hasQuick = !!(quickPackages.monthly || quickPackages.annual);
   const accessKnown = coachAccess.state !== 'unknown' && coachAccess.state !== 'unauthenticated';
-  const quickAsked = useRef(false);
+  // The server is asked again each time the app comes back to the front: the
+  // monotonic clock may pause while the phone sleeps, so this re-anchors the
+  // countdown to the server's time; it is also the retry after a failed ask.
+  const [quickWake, setQuickWake] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setQuickWake((n) => n + 1); });
+    return () => sub.remove();
+  }, []);
+  const quickAsked = useRef(false); // a call in flight
+  const quickAnchoredWake = useRef(-1); // the wake the current reply belongs to
+  const quickShownTracked = useRef(false);
   useEffect(() => {
     // Only on the Drona side, where the offer is shown: opening "Your own AI"
     // first never uses up the 30 minutes.
     if (quickAsked.current || step !== 'paywall' || side !== 'drona' || !hasQuick || !user?.id || !accessKnown || hasAccess) return;
+    if (quickAnchoredWake.current === quickWake) return; // already anchored since the last wake
     quickAsked.current = true;
+    const wake = quickWake;
     void (async () => {
       const { data, error } = await supabase.rpc('start_quick_offer');
       const mono = performance.now();
       const startedAt = typeof data?.started_at === 'string' ? data.started_at : null;
       const serverAt = typeof data?.server_now === 'string' ? data.server_now : null;
-      if (error || !startedAt || !serverAt) {
-        // No clock: regular prices. Asking again later is safe (the server
-        // keeps the first start time), so a flaky first call can retry.
-        quickAsked.current = false;
-        return;
-      }
+      quickAsked.current = false;
+      // No clock: regular prices until the next wake asks again (safe: the
+      // server keeps the first start time).
+      if (error || !startedAt || !serverAt) return;
+      quickAnchoredWake.current = wake;
       setQuickReply({ startedAt, serverNow: serverAt, mono });
       setMonoNow(mono);
-      const left = quickOfferLeft(startedAt, Date.parse(serverAt));
-      track('quick_offer_shown', { left_s: Math.round(left / 1000), first: left > QUICK_OFFER_MS - 5000, context, source });
+      if (!quickShownTracked.current) {
+        quickShownTracked.current = true;
+        const left = quickOfferLeft(startedAt, Date.parse(serverAt));
+        track('quick_offer_shown', { left_s: Math.round(left / 1000), first: left > QUICK_OFFER_MS - 5000, context, source });
+      }
     })();
-  }, [step, side, hasQuick, user?.id, accessKnown, hasAccess, supabase, context, source]);
+  }, [step, side, hasQuick, user?.id, accessKnown, hasAccess, quickWake, supabase, context, source]);
   // One tick a second while the offer runs. quick_offer_ended fires from the
   // tick that reaches 0, so it means "ended on screen", never "screen closed".
   const quickRunning = quickLeft > 0;

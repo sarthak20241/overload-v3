@@ -40,6 +40,10 @@ Deno.test('offer packages map to Pro monthly or yearly; a Connect product never 
   assertEquals(quickPeriod({ identifier: 'quick_annual', packageType: 'CUSTOM', product: { identifier: 'x' } }), 'annual');
   assertEquals(quickPeriod({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_connect_annual' } }), null);
   assertEquals(quickPeriod({ identifier: '$rc_lifetime', packageType: 'LIFETIME', product: { identifier: 'y' } }), null);
+  // Play's Connect ids ("overload_connect:monthly") are never Pro either.
+  assertEquals(quickPeriod({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_connect:monthly' } }), null);
+  assertEquals(quickPeriod({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_connect_annual:annual' } }), null);
+  assertEquals(quickPeriod({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_monthly_quick:monthly' } }), 'monthly');
   // Only exact package ids or the store types count, not any id with the word in it.
   assertEquals(quickPeriod({ identifier: 'not_monthly_really', packageType: 'CUSTOM', product: { identifier: 'z' } }), null);
 });

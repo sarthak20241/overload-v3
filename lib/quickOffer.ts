@@ -46,7 +46,9 @@ const ANNUAL_IDS = new Set(['$rc_annual', 'annual', 'quick_annual']);
 
 /** Which Pro period an offer package is. A Connect product is never sold here. */
 export function quickPeriod(pkg: PackageLike): 'monthly' | 'annual' | null {
-  if (String(pkg.product?.identifier ?? '').startsWith('overload_connect_')) return null;
+  // Apple "overload_connect_monthly", Play "overload_connect:monthly" or
+  // "overload_connect_annual:annual": the id before ":" starts with it.
+  if (String(pkg.product?.identifier ?? '').split(':')[0].startsWith('overload_connect')) return null;
   if (pkg.packageType === 'MONTHLY' || MONTHLY_IDS.has(pkg.identifier)) return 'monthly';
   if (pkg.packageType === 'ANNUAL' || ANNUAL_IDS.has(pkg.identifier)) return 'annual';
   return null;

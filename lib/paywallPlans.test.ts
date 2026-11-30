@@ -207,3 +207,16 @@ Deno.test('a real RevenueCat product (introPrice field) reaches the offer rules'
   assertEquals(storeOffer(product), { price: '$4.99', span: 'first month' });
   assertEquals(priceBox('monthly', { monthly: product }, 'en-US')?.struck, '$9.99');
 });
+
+Deno.test('a discount paid over several months says the price is per month', () => {
+  const threeMonths = {
+    price: 9.99, priceString: '$9.99', currencyCode: 'USD',
+    introPrice: { price: 4.99, priceString: '$4.99', periodUnit: 'MONTH', periodNumberOfUnits: 1, cycles: 3 },
+  };
+  const offer = storeOffer(threeMonths);
+  assertEquals(offer, { price: '$4.99', span: 'first 3 months', each: 'month' });
+  assertEquals(priceLine('monthly', '$9.99', 0, offer), '$4.99 a month for the first 3 months, then $9.99 a month. Cancel any time.');
+  assertEquals(priceBox('monthly', { monthly: threeMonths }, 'en-US')?.note, 'a month, first 3 months');
+  // One payment: the wording stays as it was.
+  assertEquals(storeOffer({ ...threeMonths, introPrice: { ...threeMonths.introPrice, cycles: 1, periodNumberOfUnits: 3 } }), { price: '$4.99', span: 'first 3 months' });
+});

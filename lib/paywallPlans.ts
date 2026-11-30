@@ -121,7 +121,10 @@ export function priceLine(
 ): string {
   if (period === 'lifetime') return `${price} one time. Yours forever.`;
   const unit = period === 'annual' ? 'a year' : 'a month';
-  if (offer) return `${offer.price} for the ${offer.span}, then ${price} ${unit}. Cancel any time.`;
+  if (offer) {
+    const now = offer.each ? `${offer.price} a ${offer.each} for the ${offer.span}` : `${offer.price} for the ${offer.span}`;
+    return `${now}, then ${price} ${unit}. Cancel any time.`;
+  }
   return trialDays > 0 ? `Then ${price} ${unit}. Cancel any time.` : `${price} ${unit}. Cancel any time.`;
 }
 
@@ -209,6 +212,9 @@ export interface StoreOffer {
   price: string;
   /** "first month", "first 3 months", "first year". */
   span: string;
+  /** Set when the discount is paid more than once ("a month" for 3 months):
+   *  the price is per this period. Absent for a single payment. */
+  each?: 'month' | 'year';
 }
 
 /**
@@ -226,6 +232,13 @@ export function storeOffer(p: StorePrice | null | undefined): StoreOffer | null 
   const months = perCycle * Math.max(1, i.cycles || 1);
   if (months <= 0) return null;
   const span = months === 12 ? 'first year' : months === 1 ? 'first month' : `first ${months} months`;
+  if ((i.cycles || 1) > 1) {
+    // Paid once per cycle: say how often. A cycle of one month or one year
+    // has a word; any other length is not shown as an offer.
+    const each = perCycle === 1 ? 'month' : perCycle === 12 ? 'year' : null;
+    if (!each) return null;
+    return { price: i.priceString, span, each };
+  }
   return { price: i.priceString, span };
 }
 
@@ -263,7 +276,10 @@ export function priceBox(
   if (!p) return null;
   if (period === 'lifetime') return { main: p.priceString, struck: null, note: null, tag: null };
   const offer = storeOffer(p);
-  if (offer) return { main: offer.price, struck: p.priceString, note: offer.span, tag: 'LIMITED TIME' };
+  if (offer) {
+    const note = offer.each ? `a ${offer.each}, ${offer.span}` : offer.span;
+    return { main: offer.price, struck: p.priceString, note, tag: 'LIMITED TIME' };
+  }
   // The 30-minute offer: the regular price struck, the countdown above the
   // boxes says it is limited. Yearly still shows why it is the cheap one.
   const struck = p.was && p.was.price > p.price ? p.was.priceString : null;
