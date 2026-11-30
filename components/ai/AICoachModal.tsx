@@ -98,6 +98,7 @@ import { TALK_COPY, TALK_MODE_FLAG, TALK_MODE_FLAG_FALLBACK, talkButtonShows } f
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
 import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
+import { coachBackAction } from '@/lib/coachBack';
 import {
   describeCoachEditOp,
   parseCoachWorkoutEdit,
@@ -107,6 +108,8 @@ import {
 } from '@/lib/workoutCoachEdit';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
+// Keep in step with CoachBackScreen in lib/coachBack.ts (a copy there so its
+// Deno test needs no imports).
 type Screen = 'menu' | 'chat' | 'plan' | 'workout' | 'program';
 
 // Each sub-screen says whether Drona is working for it, so the sheet knows
@@ -5081,10 +5084,18 @@ export function CoachSheet({
   // The plan screen's own Back on sign-up's build, for Android back.
   const planBackRef = useRef<(() => void) | null>(null);
 
-  // Back to the menu would unmount the screen Drona is working for and abort
-  // it. While busy, back closes the sheet instead, and the store keeps it.
-  const goMenu = () => {
-    if (activity.busy) handleClose();
+  // Back from a screen (lib/coachBack.ts). The menu only when the sheet
+  // opened on it: a page button that opened this screen gets its page back.
+  // While busy, back closes the sheet (leaving would abort Drona's work), and
+  // the store keeps it.
+  const goBack = () => {
+    const to = coachBackAction({
+      openedOn: initialScreen,
+      screen,
+      busy: activity.busy,
+      workoutChat: screen === 'chat' && !!workoutContext,
+    });
+    if (to === 'close') handleClose();
     else setScreen('menu');
   };
 
@@ -5127,9 +5138,8 @@ export function CoachSheet({
 
   // <Portal> has no onRequestClose, so route the Android hardware back button.
   // Mirror the on-screen affordances instead of always closing the whole
-  // sheet: from chat/plan/workout the visible back arrow returns to the menu,
-  // so hardware back should too — otherwise Android back throws away the
-  // user's in-progress form or conversation. Re-subscribes when the relevant
+  // sheet: hardware back goes where the visible back arrow goes (goBack: the
+  // menu if the sheet opened on it, else close). Re-subscribes when the relevant
   // state changes so the handler never acts on a stale screen.
   useEffect(() => {
     if (!visible) return;
@@ -5148,13 +5158,13 @@ export function CoachSheet({
       // Chat opened from an active workout has no menu to return to — its
       // back arrow closes, so match that.
       if (screen === 'chat' && workoutContext) { handleClose(); return true; }
-      // chat / plan / workout → step back to the menu (or close, while busy).
-      goMenu();
+      // chat / plan / workout / program → what the on-screen Back does.
+      goBack();
       return true;
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, accessAllowed, screen, showPaywall, workoutContext, activity.busy, deferHardwareBack, signupBuild, planSaving]);
+  }, [visible, accessAllowed, screen, initialScreen, showPaywall, workoutContext, activity.busy, deferHardwareBack, signupBuild, planSaving]);
 
   // Live-workout edit: hand the operations to the workout screen, then get out
   // of the way. Anything that actually landed is on the screen behind this
@@ -5755,9 +5765,9 @@ export function CoachSheet({
               )}
               {screen === 'chat' && (
                 <ChatScreen
-                  // In workout mode the back arrow closes the sheet (no menu
-                  // detour mid-workout); otherwise it returns to the menu.
-                  onBack={workoutContext ? handleClose : goMenu}
+                  // In workout mode, or when a page button opened the chat,
+                  // the back arrow closes the sheet (goBack).
+                  onBack={goBack}
                   onSaveRoutine={(name) => handleSaveRoutine({ name, exercises: [] })}
                   topic={initialTopic && !usedTopics.has(initialTopic) ? initialTopic : undefined}
                   onTopicOpened={markTopicUsed}
@@ -5776,7 +5786,7 @@ export function CoachSheet({
                 <GeneratePlanScreen
                   // Sign-up: the plan's Back closes the sheet (only with no
                   // plan to show), never the menu.
-                  onBack={signupBuild ? handleClose : goMenu}
+                  onBack={signupBuild ? handleClose : goBack}
                   signup={signupBuild}
                   saving={planSaving}
                   backRef={planBackRef}
@@ -5792,7 +5802,7 @@ export function CoachSheet({
               )}
               {screen === 'workout' && (
                 <GenerateWorkoutScreen
-                  onBack={goMenu}
+                  onBack={goBack}
                   onSaveRoutine={handleSaveRoutine}
                   onRequestUpgrade={(kind) =>
                     handleRequestUpgrade(kind === 'pro' ? 'pro_feature' : 'cap_chat')
@@ -5801,7 +5811,7 @@ export function CoachSheet({
               )}
               {screen === 'program' && (
                 <GenerateProgramScreen
-                  onBack={goMenu}
+                  onBack={goBack}
                   onApply={handleSaveProgram}
                   initialDraft={programDraft}
                   existing={programExisting}
