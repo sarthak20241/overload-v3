@@ -275,12 +275,6 @@ export async function logOutRevenueCat(): Promise<void> {
 }
 
 /**
- * Quick "can we attempt a purchase?" check used by the UI to swap real
- * buttons for an Expo-Go-friendly message. Returns true only if the native
- * module loaded AND `Purchases.configure()` has been called (which the
- * RevenueCatBridge does at app boot).
- */
-/**
  * Apple's answer per product: can this buyer get its intro price? RevenueCat
  * INTRO_ELIGIBILITY_STATUS (0 unknown, 1 not eligible, 2 eligible, 3 none).
  * Empty on failure or with no SDK, which reads as "unknown": the regular
@@ -300,6 +294,12 @@ export async function introEligibility(productIds: string[]): Promise<Record<str
   }
 }
 
+/**
+ * Quick "can we attempt a purchase?" check used by the UI to swap real
+ * buttons for an Expo-Go-friendly message. Returns true only if the native
+ * module loaded AND `Purchases.configure()` has been called (which the
+ * RevenueCatBridge does at app boot).
+ */
 export function isPurchasesAvailable(): boolean {
   const P = loadPurchases();
   if (!P) return false;

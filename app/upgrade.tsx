@@ -540,7 +540,10 @@ export default function UpgradeScreen() {
       // never a loop of calls.
       quickAnchoredWake.current = wake;
       setQuickBusy(false);
-      if (error || !startedAt || !serverAt) return;
+      if (error || !startedAt || !serverAt) {
+        console.warn('[upgrade] offer clock unavailable:', error?.message ?? 'bad reply');
+        return;
+      }
       setQuickReply({ startedAt, serverNow: serverAt, mono });
       setMonoNow(mono);
       if (!quickShownTracked.current) {
