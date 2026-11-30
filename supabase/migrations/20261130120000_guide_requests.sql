@@ -1,0 +1,114 @@
+-- Guides we start from the server, for one person (lib/spotlightServer.ts).
+--
+-- Show a guide the app already has again (even if seen, even on an old account):
+--   insert into guide_requests (user_id, tour_id, note)
+--   values ('user_...', 'intro', 'skipped the tour on day 1');
+-- Or our own words on one screen's real controls:
+--   insert into guide_requests (user_id, custom, note) values ('user_...',
+--     '{"screen":"home","steps":[
+--        {"target":"today_card","title":"Your workout is here","body":"Tap it, then tap Start."},
+--        {"target":"log_food","title":"Log your meals","body":"Type what you ate, like 2 roti and dal."}]}',
+--     'never finished a workout');
+-- tour_id: any id in lib/spotlight.ts TOURS (intro, food_log, start_workout, ...).
+-- custom.screen: home | nutrition | workout | goal_plan; targets per screen
+-- in lib/spotlightServer.ts SCREEN_TARGETS. Title <= 28 chars, body <= 64.
+-- The app checks the rest and skips a row it cannot show (it stays pending).
+--
+-- The app reads its own pending rows with pending_guide_requests() on each
+-- open, marks one shown with guide_request_shown(id), and ended with
+-- finish_guide_request(id, how) when the user answers it. Leaving the screen
+-- keeps it for the next visit. A row stops after expires_at (14 days).
+-- Read what happened:
+--   select user_id, tour_id, shown_at, done_at, done_how from guide_requests order by created_at desc;
+--
+-- The app has no table rights: everything goes through the three functions.
+-- Account delete: rows go with user_profiles (on delete cascade).
+
+create table if not exists public.guide_requests (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     text not null references public.user_profiles (clerk_user_id) on delete cascade,
+  tour_id     text,
+  custom      jsonb,
+  note        text,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null default now() + interval '14 days',
+  shown_at    timestamptz,
+  done_at     timestamptz,
+  done_how    text,
+  constraint guide_requests_one_kind check ((tour_id is null) <> (custom is null)),
+  constraint guide_requests_custom_steps check (
+    custom is null
+    or (jsonb_typeof(custom -> 'steps') = 'array' and jsonb_array_length(custom -> 'steps') between 1 and 5)
+  )
+);
+
+create index if not exists guide_requests_pending
+  on public.guide_requests (user_id, created_at) where done_at is null;
+
+alter table public.guide_requests enable row level security;
+-- Supabase grants every new public table to the app roles: take that back.
+revoke all on public.guide_requests from public, anon, authenticated;
+
+create or replace function public.pending_guide_requests()
+returns table (id uuid, tour_id text, custom jsonb)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select g.id, g.tour_id, g.custom
+    from guide_requests g
+   where g.user_id = nullif(auth.jwt() ->> 'sub', '')
+     and g.done_at is null
+     and g.expires_at > now()
+   order by g.created_at
+   limit 10;
+$$;
+
+create or replace function public.guide_request_shown(p_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := nullif(auth.jwt() ->> 'sub', '');
+  v_hit boolean;
+begin
+  if v_uid is null then return false; end if;
+  update guide_requests set shown_at = now()
+   where id = p_id and user_id = v_uid and shown_at is null
+  returning true into v_hit;
+  return coalesce(v_hit, false);
+end;
+$$;
+
+-- how: finished | skipped | used | outside | done_already (the user did the
+-- thing first). Ends it once; a second call changes nothing. A row an app
+-- cannot show (an older build, a guide it does not know) is never ended: a
+-- newer build may show it.
+create or replace function public.finish_guide_request(p_id uuid, p_how text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := nullif(auth.jwt() ->> 'sub', '');
+  v_hit boolean;
+begin
+  if v_uid is null then return false; end if;
+  update guide_requests
+     set done_at = now(), done_how = left(coalesce(p_how, ''), 40)
+   where id = p_id and user_id = v_uid and done_at is null
+  returning true into v_hit;
+  return coalesce(v_hit, false);
+end;
+$$;
+
+revoke all on function public.pending_guide_requests() from public, anon;
+revoke all on function public.guide_request_shown(uuid) from public, anon;
+revoke all on function public.finish_guide_request(uuid, text) from public, anon;
+grant execute on function public.pending_guide_requests() to authenticated, service_role;
+grant execute on function public.guide_request_shown(uuid) to authenticated, service_role;
+grant execute on function public.finish_guide_request(uuid, text) to authenticated, service_role;

@@ -175,9 +175,14 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
 
   // A hint ends once the user types in the lit box.
   const isHint = shown?.tour.kind === 'hint';
+  // A tap-anywhere tour (the intro, a guide we sent from the server) never
+  // sits over a keyboard the screen opened under it: it steps aside and comes
+  // back on the next visit.
   useEffect(() => {
-    if (!lit || !isHint) return;
-    const sub = Keyboard.addListener('keyboardDidShow', () => onEnd('used'));
+    if (!lit) return;
+    // The keyboard came up while the tour was opening.
+    if (!isHint && Keyboard.isVisible()) { onEnd('interrupted'); return; }
+    const sub = Keyboard.addListener('keyboardDidShow', () => onEnd(isHint ? 'used' : 'interrupted'));
     return () => sub.remove();
   }, [lit, isHint, onEnd]);
 

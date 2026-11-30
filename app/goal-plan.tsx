@@ -45,7 +45,7 @@ import {
   phaseProgress,
 } from '@/lib/phaseMetrics';
 import { loadMetricSeries, type MetricSeries } from '@/lib/phaseMetricSeries';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { CHART_HEIGHT, MetricBarsChart, MetricLineChart } from '@/components/program/PhaseMetricChart';
 import { MetricLogSheet } from '@/components/program/MetricLogSheet';
 import { PlanRows } from '@/components/program/PlanRows';
@@ -157,15 +157,15 @@ export default function GoalPlanScreen() {
   // First-visit hint on the phase card. Never on the sign-up visit (the film
   // and the build own that one), so it shows the first time the user comes back.
   const phaseTarget = useSpotlightTarget('phase_card');
-  const phaseHintUsed = useSpotlightTour(
-    'goal_plan',
-    // A dashboard build handoff (build=phase) holds it only until that build
-    // has run; its coach sheet is covered by !coachOpen. The sign-up visit
-    // (film tour) never gets it.
-    !loading && !!program && !tourOn && tourParam !== '1'
-      && !(buildParam === 'phase' && !handoffDone)
-      && !coachOpen && !logOpen && !aboutOpen,
-  );
+  // A dashboard build handoff (build=phase) holds it only until that build
+  // has run; its coach sheet is covered by !coachOpen. The sign-up visit
+  // (film tour) never gets it.
+  const phaseHintReady = !loading && !!program && !tourOn && tourParam !== '1'
+    && !(buildParam === 'phase' && !handoffDone)
+    && !coachOpen && !logOpen && !aboutOpen;
+  const phaseHintUsed = useSpotlightTour('goal_plan', phaseHintReady);
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts).
+  useServerGuide('goal_plan', phaseHintReady);
   const [buildSeed, setBuildSeed] = useState<PhaseBuildSeed | null>(null);
   const [buildAuto, setBuildAuto] = useState(false);
   const [buildPhaseId, setBuildPhaseId] = useState<string | null>(null);

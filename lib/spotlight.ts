@@ -41,6 +41,9 @@ export type ReleaseTourId =
   | 'food_log' | 'meal_check' | 'start_workout' | 'blank_workout' | 'today_swap' | 'workout_swap'
   | 'fuel_readiness' | 'fuel_days';
 export type SpotlightTourId = OnboardingTourId | ReleaseTourId;
+/** A guide we wrote on the server (lib/spotlightServer.ts): `server:<request id>`. */
+export type ServerTourId = `server:${string}`;
+export type AnyTourId = SpotlightTourId | ServerTourId;
 export type SpotlightTargetId =
   | 'today_card' | 'log_food' | 'goal_button' | 'active_set' | 'food_box' | 'phase_card'
   | 'set_type' | 'log_mode'
@@ -64,7 +67,7 @@ export interface SpotlightStep {
 }
 
 export interface SpotlightTour {
-  id: SpotlightTourId;
+  id: AnyTourId;
   /** 'intro': taps anywhere move on. 'hint': the lit control stays live. */
   kind: 'intro' | 'hint';
   steps: SpotlightStep[];
@@ -262,13 +265,19 @@ export function canStart(
   tour: SpotlightTour,
   o: {
     seen: ReadonlySet<string>;
-    active: SpotlightTourId | null;
+    active: AnyTourId | null;
     createdAtMs: number | null | undefined;
     nowMs: number;
     demo?: boolean;
+    /**
+     * We asked for it from the server (guide_requests): it shows even if seen,
+     * for any account, without waiting for the tour before it. Still one at a time.
+     */
+    forced?: boolean;
   },
 ): boolean {
   if (o.active) return false;
+  if (o.forced) return true;
   if (o.seen.has(tour.id)) return false;
   // A follow-up waits until the tour before it has ended, for every account.
   if (tour.after && !o.seen.has(tour.after)) return false;

@@ -24,6 +24,7 @@ import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { PushSync } from '@/components/push/PushSync';
 import { ConnectOnLaunch } from '@/components/push/ConnectOnLaunch';
+import { ServerGuides } from '@/components/spotlight/ServerGuides';
 import { Portal } from '@/components/ui/Portal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -676,6 +677,7 @@ export default function AppLayout() {
       <OfflineBanner />
       {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
       {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
+      {isSignedIn && user?.id ? <ServerGuides /> : null}
     </>
   );
 }

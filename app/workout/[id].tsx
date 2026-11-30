@@ -42,7 +42,7 @@ import {
   flushExerciseNotes,
   refreshExerciseNotesFromServer,
 } from '@/lib/exerciseNotes';
-import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { useSync } from '@/components/SyncProvider';
 import type { ActiveWorkoutExercise, ActiveSet, SetType } from '@/lib/types';
 import { groupWithPartners, dissolveGroupAt, normalizeSupersetGroups } from '@/lib/supersets';
@@ -515,6 +515,9 @@ export default function ActiveWorkoutScreen() {
     'set_types',
     !loading && !!currentEx && !!exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] && loggedHere >= 1 && !overlayOpen,
   );
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts).
+  // A step whose control is not drawn yet (the set row before Start) is skipped.
+  useServerGuide('workout', !loading && !!currentEx && !overlayOpen);
   // Every logger input calls this, stamping the open exercise onto the edit
   // guard. Effects compare editedForExRef against their own exercise's id.
   const markEdited = () => { editedForExRef.current = currentEx?.exercise.id ?? null; };
