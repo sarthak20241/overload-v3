@@ -34,7 +34,7 @@ import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import {
   Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow,
 } from '@/constants/theme';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { FOOD_EXAMPLE, isGuideExample } from '@/lib/spotlight';
 import { MacroRing } from '@/components/ui/MacroRing';
 import { MacroBar } from '@/components/diet/MacroBar';
@@ -920,13 +920,16 @@ export default function NutritionScreen() {
   const hintReady = !!isSignedIn && focus !== 'ai' && flow.status === 'idle' && !sheetUp;
   // The food guide (lib/spotlight): the box with an example ("Try it" fills
   // it), then send. Later, alone: the Quick / Precise chip.
-  const foodLogUsed = useSpotlightTour('food_log', hintReady, {
+  useSpotlightTour('food_log', hintReady, {
     onAction: () => {
       exampleFilledRef.current = true;
       setText(FOOD_EXAMPLE);
       track('food_guide_example', { step: 'filled' });
     },
   });
+  // Any send ends the food guide, on either step or while it is paused: the
+  // user has done what it teaches.
+  const foodLogDone = useSpotlightComplete('food_log');
   const foodGuideUsed = useSpotlightTour('food_box', hintReady);
   // The Fuel days row on the goal sheet, the first time the sheet is open.
   const fuelDaysUsed = useSpotlightTour('fuel_days', !!isSignedIn && goalOpen && !fuelOpen);
@@ -1224,10 +1227,12 @@ export default function NutritionScreen() {
   ) => {
     const t = raw.trim();
     if ((!t && !photo) || !supabase) return;
-    // A new meal is the user's own unless it is the guide's example; a
-    // follow-up on the example's card keeps it an example.
-    if (example) exampleCardRef.current = true;
-    else if (photo || flowRef.current.status !== 'review') exampleCardRef.current = false;
+    // Only the guide's example, sent as filled, is an example. Any other
+    // send makes the card the user's own, a correction typed on the
+    // example's card too ("and a banana"): that meal is saved on Add.
+    // Line edits (- / +, a line's portion) keep it an example: the guide's
+    // own tip says to try them.
+    exampleCardRef.current = !!example;
     // "2 eggs for tomorrow": the message names its own day. Go there first, so
     // the diary on screen, the card's Add and a "Just log it" write all land on
     // it, and send the parser the food without the date. A retry keeps the day
@@ -1941,8 +1946,7 @@ export default function NutritionScreen() {
     // Guest fallback: no JWT means parse_meal would 401, so route to the
     // manual picker exactly as the old bar did.
     if (!isSignedIn) { openSearch(mealForNow()); return; }
-    // The guide's send step: sending is using it.
-    foodLogUsed();
+    foodLogDone();
     setText('');
     // The guide's example, sent as it was filled: a card to look at, never
     // a diary write (not even with "Just log it" on).
@@ -1950,7 +1954,7 @@ export default function NutritionScreen() {
     exampleFilledRef.current = false;
     if (example) track('food_guide_example', { step: 'sent' });
     void runParse(t, undefined, undefined, undefined, example);
-  }, [text, isSignedIn, flow.status, runParse, foodLogUsed]);
+  }, [text, isSignedIn, flow.status, runParse, foodLogDone]);
 
   const onMealTypeChange = useCallback((m: MealType) => {
     editCountRef.current += 1;

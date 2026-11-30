@@ -76,6 +76,11 @@ interface Ctx {
   end: (id: SpotlightTourId, how: SpotlightEnd) => void;
   /** The seen list and the account date are in: screens may try their tour. */
   loaded: boolean;
+  /**
+   * The user did what the whole guide teaches (sent a meal), on any step or
+   * while it was paused: it is over. A guide never shown stays unseen.
+   */
+  complete: (id: SpotlightTourId) => void;
   /** What a tip's own button does on the screen (a step with `action`). */
   setAction: (id: SpotlightTourId, fn: (() => void) | null) => void;
   /** Counts each pause of a tour ('used_step'), so its screen tries the next step. */
@@ -258,6 +263,16 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     setActive(b);
   }, [end, findStep]);
 
+  const complete = useCallback((id: SpotlightTourId) => {
+    if (activeRef.current?.id === id) return end(id, 'finished');
+    // Paused after an earlier step: without this it would come back for its
+    // next step ("Now send it") after the user has already sent.
+    if (resumeAt.current[id] == null) return;
+    delete resumeAt.current[id];
+    markSeen(id);
+    track('spotlight_done', { tour: id, how: 'finished', step: TOURS[id].steps.length, of: TOURS[id].steps.length });
+  }, [end, markSeen]);
+
   // A tip's own button ("Try it"): the screen does it, and that counts as
   // using the step, so the guide pauses and comes back on the next one.
   const runAction = useCallback(() => {
@@ -296,8 +311,8 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   }, [screen]);
 
   const value = useMemo<Ctx>(
-    () => ({ register, start, end, loaded, setAction, resumes }),
-    [register, start, end, loaded, setAction, resumes],
+    () => ({ register, start, end, loaded, setAction, resumes, complete }),
+    [register, start, end, loaded, setAction, resumes, complete],
   );
 
   return (
@@ -427,6 +442,17 @@ export function useSpotlightTour(id: SpotlightTourId, ready: boolean, opts?: { o
  * For a lit control that lives outside the screen that asked for the tour
  * (the tab bar's Start button, lit from the dashboard): call the returned
  * function when the user uses it.
+ */
+export function useSpotlightComplete(id: SpotlightTourId) {
+  const ctx = useContext(SpotlightContext);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  return useCallback(() => ctxRef.current?.complete(id), [id]);
+}
+
+/**
+ * For a lit control that lives outside the screen that asked for the tour
+ * (see useSpotlightTour's `done`).
  */
 export function useSpotlightDone(id: SpotlightTourId) {
   const ctx = useContext(SpotlightContext);
