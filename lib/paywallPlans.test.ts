@@ -8,7 +8,9 @@ import {
   initialSide,
   layoutFromFlag,
   planFor,
+  priceBox,
   priceLine,
+  storeOffer,
   SIDE_PERIODS,
   sideFeatures,
 } from './paywallPlans.ts';
@@ -101,4 +103,94 @@ Deno.test('an account that already pays skips the sale on the own-AI path', () =
   assertEquals(connectFirstNext({ ...base, isSignedIn: false, hasConnector: true }), null);
   assertEquals(connectFirstNext({ ...base, os: 'web', hasConnector: true }), null);
   assertEquals(connectFirstNext({ ...base, connectFirst: false, hasConnector: true }), null);
+});
+
+// ── Price boxes: per-month, save tag, struck price from a real store offer ──
+const monthly = { price: 9.99, priceString: '$9.99', currencyCode: 'USD' };
+const annual = { price: 49.99, priceString: '$49.99', currencyCode: 'USD' };
+
+Deno.test('yearly shows its per-month price and how much it saves on monthly', () => {
+  assertEquals(priceBox('annual', { annual, monthly }, 'en-US'), {
+    main: '$49.99',
+    struck: null,
+    note: '$4.17/mo',
+    tag: 'SAVE 58%',
+  });
+  // Monthly not loaded: no save claim, the per-month price still shows.
+  assertEquals(priceBox('annual', { annual }, 'en-US')?.tag, null);
+  assertEquals(priceBox('annual', { annual }, 'en-US')?.note, '$4.17/mo');
+  assertEquals(priceBox('monthly', { annual, monthly }, 'en-US'), {
+    main: '$9.99',
+    struck: null,
+    note: null,
+    tag: null,
+  });
+  assertEquals(priceBox('lifetime', {}, 'en-US'), null);
+});
+
+Deno.test('a price is struck only when the store has a real discount offer', () => {
+  const monthlyOffer = {
+    ...monthly,
+    intro: { price: 4.99, priceString: '$4.99', periodUnit: 'MONTH', periodNumberOfUnits: 1, cycles: 1 },
+  };
+  assertEquals(priceBox('monthly', { monthly: monthlyOffer }, 'en-US'), {
+    main: '$4.99',
+    struck: '$9.99',
+    note: 'first month',
+    tag: 'LIMITED TIME',
+  });
+  const annualOffer = {
+    ...annual,
+    intro: { price: 39.99, priceString: '$39.99', periodUnit: 'YEAR', periodNumberOfUnits: 1, cycles: 1 },
+  };
+  assertEquals(priceBox('annual', { annual: annualOffer, monthly }, 'en-US'), {
+    main: '$39.99',
+    struck: '$49.99',
+    note: 'first year',
+    tag: 'LIMITED TIME',
+  });
+  // A free trial is not a discount: nothing struck.
+  const trial = {
+    ...annual,
+    intro: { price: 0, priceString: '$0.00', periodUnit: 'DAY', periodNumberOfUnits: 7, cycles: 1 },
+  };
+  assertEquals(priceBox('annual', { annual: trial, monthly }, 'en-US')?.struck, null);
+  assertEquals(storeOffer(trial), null);
+  assertEquals(storeOffer(monthlyOffer), { price: '$4.99', span: 'first month' });
+  // The line under the button says what is paid now and after.
+  assertEquals(
+    priceLine('monthly', '$9.99', 0, { price: '$4.99', span: 'first month' }),
+    '$4.99 for the first month, then $9.99 a month. Cancel any time.',
+  );
+});
+
+Deno.test('the 30-minute offer strikes the regular price and still shows yearly as the cheap one', () => {
+  const quickMonthly = { price: 6.99, priceString: '$6.99', currencyCode: 'USD', was: { price: 9.99, priceString: '$9.99' } };
+  const quickAnnual = { price: 39, priceString: '$39.00', currencyCode: 'USD', was: { price: 49.99, priceString: '$49.99' } };
+  const prices = { monthly: quickMonthly, annual: quickAnnual };
+  assertEquals(priceBox('annual', prices, 'en-US'), {
+    main: '$39.00',
+    struck: '$49.99',
+    note: '$3.25/mo',
+    tag: 'SAVE 53%',
+  });
+  assertEquals(priceBox('monthly', prices, 'en-US'), {
+    main: '$6.99',
+    struck: '$9.99',
+    note: null,
+    tag: null,
+  });
+  // A "was" price that is not higher is never struck.
+  assertEquals(priceBox('monthly', { monthly: { ...quickMonthly, was: { price: 6.99, priceString: '$6.99' } } }, 'en-US')?.struck, null);
+  // Rupees: the same rules on the store's own strings.
+  const inr = {
+    monthly: { price: 449, priceString: '₹449.00', currencyCode: 'INR', was: { price: 649, priceString: '₹649.00' } },
+    annual: { price: 2499, priceString: '₹2,499.00', currencyCode: 'INR', was: { price: 3299, priceString: '₹3,299.00' } },
+  };
+  assertEquals(priceBox('annual', inr, 'en-IN'), {
+    main: '₹2,499.00',
+    struck: '₹3,299.00',
+    note: '₹208.25/mo',
+    tag: 'SAVE 53%',
+  });
 });

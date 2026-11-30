@@ -98,13 +98,16 @@ import {
   PAYWALL_LAYOUT_FLAG,
   planFor,
   priceLine,
+  storeOffer,
   SIDE_PERIODS,
   SIDE_SUB,
   SIDE_TITLE,
   type PaywallLayout,
   type PaywallPeriod,
   type PaywallSide,
+  type StorePrice,
 } from '@/lib/paywallPlans';
+import { countdown, QUICK_OFFER_MS, quickOfferLeft } from '@/lib/quickOffer';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
 import { ExampleCard, Features, PAYWALL_LIME, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
@@ -205,6 +208,11 @@ export default function UpgradeScreen() {
   // ── Offerings + founding status (loaded once, shown on the paywall) ──────
   const [loading, setLoading] = useState(true);
   const [packages, setPackages] = useState<Partial<Record<PlanKey, RevenueCatPackage>>>({});
+  // The 30-minute offer (lib/quickOffer.ts): its own Pro packages, the
+  // server's start time for this account, and a clock tick for the countdown.
+  const [quickPackages, setQuickPackages] = useState<Partial<Record<'monthly' | 'annual', RevenueCatPackage>>>({});
+  const [quickStartedAt, setQuickStartedAt] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   // Two sides (Drona = Pro, Your own AI = Connect) and a period. The plan
   // sold is derived from both (lib/paywallPlans.ts). Yearly is preselected.
   const [side, setSide] = useState<PaywallSide>(() => initialSide(typeof params.context === 'string' ? params.context : null));
@@ -217,18 +225,36 @@ export default function UpgradeScreen() {
   // handlePurchase stops, never falling back to another plan.
   const plannedKey = planFor(side, period);
   const buyingConnect = plannedKey ? isConnectPlan(plannedKey) : false;
+  // The offer is for Pro (the Drona side), for an account that has not paid,
+  // while its 30 minutes last. Then the regular packages, for good.
+  const quickLeft = hasAccess ? 0 : quickOfferLeft(quickStartedAt, nowMs);
+  const quickLive = side === 'drona' && quickLeft > 0;
+  const packageFor = (key: PlanKey | null): RevenueCatPackage | undefined => {
+    if (!key) return undefined;
+    if (quickLive && (key === 'monthly' || key === 'annual') && quickPackages[key]) return quickPackages[key];
+    return packages[key];
+  };
   // Price and trial per period of the side on screen, straight from the store
   // (0 trial days = none). A period whose product did not load is hidden.
   const sidePrices: Partial<Record<PaywallPeriod, string>> = {};
   const sideTrials: Partial<Record<PaywallPeriod, number>> = {};
+  // The whole store price per period, for the boxes' per-month line, save
+  // tag and (with a real store offer only) the struck regular price.
+  const sideStore: Partial<Record<PaywallPeriod, StorePrice>> = {};
   for (const p of SIDE_PERIODS[side]) {
     const key = planFor(side, p);
-    const pkg = key ? packages[key] : undefined;
+    const pkg = packageFor(key);
     if (pkg?.product?.priceString) {
       sidePrices[p] = pkg.product.priceString;
       sideTrials[p] = p === 'lifetime' ? 0 : freeTrialDays(pkg);
+      // During the offer the regular price rides along, to be struck.
+      const regular = key ? packages[key] : undefined;
+      sideStore[p] = regular && regular !== pkg && regular.product.currencyCode === pkg.product.currencyCode
+        ? { ...pkg.product, was: { price: regular.product.price, priceString: regular.product.priceString } }
+        : pkg.product;
     }
   }
+  const selectedOffer = period === 'lifetime' ? null : storeOffer(sideStore[period]);
   const selectedTrial = sideTrials[period] ?? 0;
   // A/B test (PostHog flag paywall-layout): tiles (A, default) or icon list (B).
   const [layout, setLayout] = useState<PaywallLayout>('tiles');
@@ -334,6 +360,7 @@ export default function UpgradeScreen() {
         const offerings = await getCoachOfferings();
         if (cancelled) return;
         setPackages(offerings?.byPlan ?? {});
+        setQuickPackages(offerings?.quick ?? {});
       } catch (e) {
         if (!cancelled) console.warn('[upgrade] load failed:', e);
       } finally {
@@ -461,9 +488,37 @@ export default function UpgradeScreen() {
     return false;
   }, [supabase]);
 
+  // The offer's clock: started (or read back) on the server the first time
+  // this account reaches the price screen, and only when the offer is set up
+  // in the store, so an empty offering never uses up anyone's 30 minutes.
+  const hasQuick = !!(quickPackages.monthly || quickPackages.annual);
+  const accessKnown = coachAccess.state !== 'unknown' && coachAccess.state !== 'unauthenticated';
+  const quickAsked = useRef(false);
+  useEffect(() => {
+    if (quickAsked.current || step !== 'paywall' || !hasQuick || !user?.id || !accessKnown || hasAccess) return;
+    quickAsked.current = true;
+    void (async () => {
+      const { data, error } = await supabase.rpc('start_quick_offer');
+      if (error || typeof data !== 'string') return; // no clock: regular prices
+      setQuickStartedAt(data);
+      const left = quickOfferLeft(data, Date.now());
+      track('quick_offer_shown', { left_s: Math.round(left / 1000), first: left > QUICK_OFFER_MS - 5000, context, source });
+    })();
+  }, [step, hasQuick, user?.id, accessKnown, hasAccess, supabase, context, source]);
+  // One tick a second while the offer runs; one event when it ends on screen.
+  const quickRunning = quickLeft > 0;
+  useEffect(() => {
+    if (!quickRunning) return;
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      clearInterval(t);
+      if (quickOfferLeft(quickStartedAt, Date.now()) === 0) track('quick_offer_ended', { context, source });
+    };
+  }, [quickRunning, quickStartedAt, context, source]);
+
   const handlePurchase = useCallback(async () => {
     const plan = plannedKey;
-    const pkg = plan ? packages[plan] : undefined;
+    const pkg = packageFor(plan);
     if (!plan || !pkg) {
       toast.error('Plan unavailable. Try again.');
       return;
@@ -473,7 +528,7 @@ export default function UpgradeScreen() {
     // period switch during a slow pending purchase must not change them.
     const trialDays = plan.endsWith('lifetime') ? 0 : freeTrialDays(pkg);
     setPurchasing(true);
-    track('purchase_started', { plan, context, source, side, period, paywall_layout: layout });
+    track('purchase_started', { plan, context, source, side, period, paywall_layout: layout, quick_offer: pkg !== (plan ? packages[plan] : undefined) });
     try {
       if (user?.id) await ensureIdentity(user.id);
       const customerInfo = await purchaseCoachPackage(pkg);
@@ -604,7 +659,7 @@ export default function UpgradeScreen() {
       setPurchasing(false);
       setVerifying(false);
     }
-  }, [packages, plannedKey, buyingConnect, side, period, layout, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
+  }, [packages, quickPackages, quickLive, plannedKey, buyingConnect, side, period, layout, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
 
   const handleRestore = useCallback(async () => {
     if (restoring) return;
@@ -947,11 +1002,20 @@ export default function UpgradeScreen() {
           >
             {/* Prices sit in the fixed footer, right above the button, so they
                 are never scrolled away (the features scroll on short phones). */}
+            {!loading && !sideUnavailable && quickLive && (
+              <Text
+                style={[u.quickLine, { color: glass.lime }]}
+                accessibilityLiveRegion="polite"
+                accessibilityLabel={`Offer price for the next ${Math.ceil(quickLeft / 60000)} minutes`}
+              >
+                Offer price, yours to keep · ends in {countdown(quickLeft)}
+              </Text>
+            )}
             {!loading && !sideUnavailable && (
               <View style={u.pwPrices}>
                 <PriceBoxes
                   periods={SIDE_PERIODS[side]}
-                  prices={sidePrices}
+                  prices={sideStore}
                   selected={period}
                   onSelect={selectPeriod}
                   disabled={purchasing || verifying}
@@ -992,7 +1056,7 @@ export default function UpgradeScreen() {
             </Animated.View>
             {selectedPrice && (
               <Text style={[u.pwPriceLine, { color: C.textSecondary }]}>
-                {priceLine(period, selectedPrice, selectedTrial)}
+                {priceLine(period, selectedPrice, selectedTrial, selectedOffer)}
               </Text>
             )}
             {/* 2026-10-23: the trust line ("No payment today · Miss your goal?
@@ -1361,6 +1425,7 @@ const u = StyleSheet.create({
   pwSub: { fontSize: 12, textAlign: 'center', marginTop: 6, marginBottom: 10, fontFamily: FontFamily.onboardingBody },
   pwGap: { height: 10 },
   pwPrices: { marginBottom: 10 },
+  quickLine: { fontSize: 12, textAlign: 'center', marginBottom: 12, fontFamily: FontFamily.onboardingHeading },
   pwPriceLine: { fontSize: 11, textAlign: 'center', marginTop: 6, fontFamily: FontFamily.onboardingBody },
   hero: {
     fontFamily: FontFamily.display,

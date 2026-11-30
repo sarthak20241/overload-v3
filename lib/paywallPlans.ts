@@ -111,10 +111,17 @@ export function ctaLabel(side: PaywallSide, period: PaywallPeriod, trialDays: nu
   return 'Continue';
 }
 
-/** The one line under the button. `price` is the store's localized string. */
-export function priceLine(period: PaywallPeriod, price: string, trialDays: number): string {
+/** The one line under the button. `price` is the store's localized string.
+ *  With a store discount offer it says what is paid now and what after. */
+export function priceLine(
+  period: PaywallPeriod,
+  price: string,
+  trialDays: number,
+  offer?: StoreOffer | null,
+): string {
   if (period === 'lifetime') return `${price} one time. Yours forever.`;
   const unit = period === 'annual' ? 'a year' : 'a month';
+  if (offer) return `${offer.price} for the ${offer.span}, then ${price} ${unit}. Cancel any time.`;
   return trialDays > 0 ? `Then ${price} ${unit}. Cancel any time.` : `${price} ${unit}. Cancel any time.`;
 }
 
@@ -173,4 +180,97 @@ export function connectFirstNext(o: {
   const params = connectFirstPaywallParams(o);
   if (!params) return null;
   return o.hasConnector ? { to: 'connect-ai' } : { to: 'paywall', params };
+}
+
+// ── Price boxes ─────────────────────────────────────────────────────────────
+
+/** One product's price as the store gives it (RevenueCat product fields). */
+export interface StorePrice {
+  price: number;
+  priceString: string;
+  currencyCode: string;
+  /** The regular price this one replaces, during the 30-minute offer
+   *  (lib/quickOffer.ts). Struck only when it is higher. */
+  was?: { price: number; priceString: string } | null;
+  /** The store's introductory offer. A price of 0 is a free trial. */
+  intro?: {
+    price: number;
+    priceString: string;
+    periodUnit: string;
+    periodNumberOfUnits: number;
+    cycles: number;
+  } | null;
+}
+
+/** A paid discount the store gives on the first period(s). */
+export interface StoreOffer {
+  /** What is paid now, the store's string. */
+  price: string;
+  /** "first month", "first 3 months", "first year". */
+  span: string;
+}
+
+/**
+ * A real discount offer set in App Store Connect / Play (an introductory
+ * offer with a price above 0 and below the regular price). Only this may
+ * strike the regular price: a struck price nobody was ever charged is a fake
+ * reference price (App Review and consumer law). A free trial is not a
+ * discount, and a day or week offer is not shown as one.
+ */
+export function storeOffer(p: StorePrice | null | undefined): StoreOffer | null {
+  const i = p?.intro;
+  if (!p || !i || !(i.price > 0) || !(i.price < p.price)) return null;
+  const unit = String(i.periodUnit).toUpperCase();
+  const perCycle = unit === 'YEAR' ? 12 * i.periodNumberOfUnits : unit === 'MONTH' ? i.periodNumberOfUnits : 0;
+  const months = perCycle * Math.max(1, i.cycles || 1);
+  if (months <= 0) return null;
+  const span = months === 12 ? 'first year' : months === 1 ? 'first month' : `first ${months} months`;
+  return { price: i.priceString, span };
+}
+
+/** What one price box shows. */
+export interface PriceBox {
+  /** The price paid now. */
+  main: string;
+  /** The regular price, struck through. Only from a real store offer. */
+  struck: string | null;
+  /** Small line under the price: "$4.17/mo" or "first month". */
+  note: string | null;
+  /** Small tag on the box: "SAVE 58%" or "LIMITED TIME". */
+  tag: string | null;
+}
+
+function money(amount: number, currency: string, locale?: string): string {
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
+  }
+}
+
+/**
+ * The price box for one period. Yearly with no offer shows its price per
+ * month and what it saves on 12 months of monthly (rounded down, so never
+ * more than the real saving). `locale` is for tests; the app uses the phone's.
+ */
+export function priceBox(
+  period: PaywallPeriod,
+  prices: Partial<Record<PaywallPeriod, StorePrice>>,
+  locale?: string,
+): PriceBox | null {
+  const p = prices[period];
+  if (!p) return null;
+  if (period === 'lifetime') return { main: p.priceString, struck: null, note: null, tag: null };
+  const offer = storeOffer(p);
+  if (offer) return { main: offer.price, struck: p.priceString, note: offer.span, tag: 'LIMITED TIME' };
+  // The 30-minute offer: the regular price struck, the countdown above the
+  // boxes says it is limited. Yearly still shows why it is the cheap one.
+  const struck = p.was && p.was.price > p.price ? p.was.priceString : null;
+  if (period === 'monthly') return { main: p.priceString, struck, note: null, tag: null };
+  const note = `${money(p.price / 12, p.currencyCode, locale)}/mo`;
+  const m = prices.monthly;
+  const save = m && m.currencyCode === p.currencyCode && m.price > 0
+    ? Math.floor((1 - p.price / (12 * m.price)) * 100)
+    : 0;
+  return { main: p.priceString, struck, note, tag: save >= 5 ? `SAVE ${save}%` : null };
 }
