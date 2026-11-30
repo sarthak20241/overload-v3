@@ -29,6 +29,7 @@ import { isPaymentPending } from './purchaseErrors';
 // Plan slugs and the package -> plan rules live in lib/planKeys.ts (pure,
 // so they are unit-tested without the native module).
 import { packageToPlanKey, type PlanKey } from './planKeys';
+import { QUICK_OFFERING_ID, quickPeriod } from './quickOffer';
 
 type RCPackage = {
   identifier: string;
@@ -274,6 +275,26 @@ export async function logOutRevenueCat(): Promise<void> {
 }
 
 /**
+ * Apple's answer per product: can this buyer get its intro price? RevenueCat
+ * INTRO_ELIGIBILITY_STATUS (0 unknown, 1 not eligible, 2 eligible, 3 none).
+ * Empty on failure or with no SDK, which reads as "unknown": the regular
+ * price shows (lib/paywallPlans.ts introForBuyer).
+ */
+export async function introEligibility(productIds: string[]): Promise<Record<string, number>> {
+  const P = loadPurchases();
+  if (!P || productIds.length === 0 || typeof P.checkTrialOrIntroductoryPriceEligibility !== 'function') return {};
+  try {
+    const res = await P.checkTrialOrIntroductoryPriceEligibility(productIds);
+    const out: Record<string, number> = {};
+    for (const [id, v] of Object.entries(res ?? {})) out[id] = Number((v as any)?.status ?? 0);
+    return out;
+  } catch (e) {
+    console.warn('[revenuecat] intro eligibility failed:', e);
+    return {};
+  }
+}
+
+/**
  * Quick "can we attempt a purchase?" check used by the UI to swap real
  * buttons for an Expo-Go-friendly message. Returns true only if the native
  * module loaded AND `Purchases.configure()` has been called (which the
@@ -302,13 +323,26 @@ export function isPurchasesAvailable(): boolean {
 export async function getCoachOfferings(): Promise<{
   byPlan: Partial<Record<PlanKey, RCPackage>>;
   raw: RevenueCatOffering | null;
+  /** The 30-minute offer's Pro packages (lib/quickOffer.ts), apart from the
+   *  regular ones. Empty when the offering is not set up. */
+  quick: Partial<Record<'monthly' | 'annual', RCPackage>>;
 } | null> {
   const P = loadPurchases();
   if (!P) return null;
   try {
     const offerings = await P.getOfferings();
-    const current: RevenueCatOffering | null = offerings?.current ?? null;
+    const allOfferings: Record<string, RevenueCatOffering> = (offerings?.all ?? {}) as any;
+    // The offer's offering is never a source of regular prices, even if it
+    // were made the current one by mistake: its lower prices would then be
+    // sold to everyone, with no clock.
+    const rawCurrent: RevenueCatOffering | null = offerings?.current ?? null;
+    const current = rawCurrent?.identifier === QUICK_OFFERING_ID ? null : rawCurrent;
     const byPlan: Partial<Record<PlanKey, RCPackage>> = {};
+    const quick: Partial<Record<'monthly' | 'annual', RCPackage>> = {};
+    for (const pkg of allOfferings[QUICK_OFFERING_ID]?.availablePackages ?? []) {
+      const period = quickPeriod(pkg);
+      if (period && !quick[period]) quick[period] = pkg;
+    }
 
     // First, pull every plan we can find from the current offering. This is
     // the canonical source.
@@ -328,9 +362,9 @@ export async function getCoachOfferings(): Promise<{
     // We only borrow plans that the current offering didn't already
     // provide, so the current offering remains the source of truth for
     // overlapping packages (e.g. annual at a promo rate vs. standard).
-    const allOfferings: Record<string, RevenueCatOffering> = (offerings?.all ?? {}) as any;
     for (const offering of Object.values(allOfferings)) {
       if (current && offering.identifier === current.identifier) continue;
+      if (offering.identifier === QUICK_OFFERING_ID) continue;
       for (const pkg of offering.availablePackages ?? []) {
         const slug = packageToPlanKey(pkg);
         if (slug && !byPlan[slug]) byPlan[slug] = pkg;
@@ -343,7 +377,7 @@ export async function getCoachOfferings(): Promise<{
     // "Purchases unavailable" card instead of an empty offering set.
     if (Object.keys(byPlan).length === 0) return null;
 
-    return { byPlan, raw: current };
+    return { byPlan, raw: current, quick };
   } catch (e) {
     console.warn('[revenuecat] getOfferings failed:', e);
     return null;

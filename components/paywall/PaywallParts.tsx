@@ -21,11 +21,13 @@ import { FontFamily } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import {
   PERIOD_LABEL,
+  priceBox,
   SIDE_LABEL,
   sideFeatures,
   type PaywallLayout,
   type PaywallPeriod,
   type PaywallSide,
+  type StorePrice,
 } from '@/lib/paywallPlans';
 
 /** The softer lime of this screen (the app lime is #c8ff00). */
@@ -237,24 +239,36 @@ export function Features({ side, layout }: { side: PaywallSide; layout: PaywallL
 
 export function PriceBoxes({ periods, prices, selected, onSelect, disabled }: {
   periods: readonly PaywallPeriod[];
-  /** Store price string per period; a missing one hides that box. */
-  prices: Partial<Record<PaywallPeriod, string>>;
+  /** Store price per period; a missing one hides that box. */
+  prices: Partial<Record<PaywallPeriod, StorePrice>>;
   selected: PaywallPeriod;
   onSelect: (p: PaywallPeriod) => void;
   disabled?: boolean;
 }) {
   const g = useGlass();
-  const shown = periods.filter((p) => !!prices[p]);
+  // The words in each box (per month, save tag, struck price) come from
+  // lib/paywallPlans.ts priceBox. A struck price shows only with a real
+  // store offer.
+  const shown = periods.flatMap((p) => {
+    const box = priceBox(p, prices);
+    return box ? [{ p, box }] : [];
+  });
   return (
     <View style={s.prices} accessibilityRole="radiogroup">
-      {shown.map((p) => {
+      {shown.map(({ p, box }) => {
         const on = selected === p;
+        const said = [
+          PERIOD_LABEL[p],
+          box.struck ? `${box.main}, was ${box.struck}` : box.main,
+          box.note?.replace('/mo', ' a month'),
+          box.tag?.toLowerCase(),
+        ].filter(Boolean).join(', ');
         return (
           <TouchableOpacity
             key={p}
             accessibilityRole="radio"
             accessibilityState={{ selected: on, disabled }}
-            accessibilityLabel={`${PERIOD_LABEL[p]}, ${prices[p]}`}
+            accessibilityLabel={said}
             disabled={disabled}
             onPress={() => onSelect(p)}
             style={[
@@ -263,10 +277,25 @@ export function PriceBoxes({ periods, prices, selected, onSelect, disabled }: {
               on && s.priceOn,
             ]}
           >
+            {box.tag && (
+              <View style={[s.priceTag, { backgroundColor: g.lime }]}>
+                <Text style={s.priceTagText} numberOfLines={1}>{box.tag}</Text>
+              </View>
+            )}
             <Text style={[s.priceLabel, { color: g.C.textSecondary }]}>{PERIOD_LABEL[p]}</Text>
-            <Text style={[s.priceValue, { color: g.C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
-              {prices[p]}
-            </Text>
+            <View style={s.priceRow}>
+              {box.struck && (
+                <Text style={[s.priceStruck, { color: g.C.textMuted }]} numberOfLines={1}>
+                  {box.struck}
+                </Text>
+              )}
+              <Text style={[s.priceValue, { color: g.C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+                {box.main}
+              </Text>
+            </View>
+            {box.note && (
+              <Text style={[s.priceNote, { color: g.C.textSecondary }]} numberOfLines={1}>{box.note}</Text>
+            )}
           </TouchableOpacity>
         );
       })}
@@ -328,4 +357,10 @@ const s = StyleSheet.create({
   priceOn: { borderWidth: 1.5 },
   priceLabel: { fontSize: 11, fontFamily: FontFamily.onboardingBody },
   priceValue: { fontSize: 15, marginTop: 1, fontFamily: FontFamily.onboardingHeading },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5, maxWidth: '100%' },
+  priceStruck: { fontSize: 12, textDecorationLine: 'line-through', fontFamily: FontFamily.onboardingBody },
+  priceNote: { fontSize: 11, marginTop: 1, fontFamily: FontFamily.onboardingBody },
+  // Sits on the box's top edge, so the box keeps its height.
+  priceTag: { position: 'absolute', top: -8, alignSelf: 'center', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  priceTagText: { fontSize: 9, letterSpacing: 0.5, color: '#0b0b0b', fontFamily: FontFamily.onboardingHeading },
 });

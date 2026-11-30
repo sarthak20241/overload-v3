@@ -38,8 +38,21 @@ export const PRODUCT_ENV: ReadonlyArray<readonly [string, Plan]> = [
   ["RC_PRODUCT_CONNECT_LIFETIME", { kind: "connect", plan: "lifetime" }],
 ];
 
+/**
+ * The paywall's 30-minute offer products (app lib/quickOffer.ts): Pro at a
+ * lower price, set up 2026-11-30. Built in so a buyer gets Pro without an
+ * env change; an env entry for the same id wins. Play ids are
+ * "subscription:base plan".
+ */
+export const BUILT_IN_PRODUCTS: ReadonlyArray<readonly [string, Plan]> = [
+  ["overload_monthly_quick", { kind: "pro", tier: "monthly" }],
+  ["overload_monthly_quick:monthly", { kind: "pro", tier: "monthly" }],
+  ["overload_annual_quick", { kind: "pro", tier: "annual" }],
+  ["overload_annual_quick:annual", { kind: "pro", tier: "annual" }],
+];
+
 export function buildProductMap(env: (name: string) => string | undefined): Map<string, Plan> {
-  const map = new Map<string, Plan>();
+  const map = new Map<string, Plan>(BUILT_IN_PRODUCTS);
   for (const [name, plan] of PRODUCT_ENV) {
     for (const id of (env(name) ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
       map.set(id, plan);
