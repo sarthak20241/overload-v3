@@ -444,9 +444,12 @@ export function useSpotlightTour(id: SpotlightTourId, ready: boolean, opts?: { o
 }
 
 /**
- * For a lit control that lives outside the screen that asked for the tour
- * (the tab bar's Start button, lit from the dashboard): call the returned
- * function when the user uses it.
+ * The user did what a guide teaches: call the returned function and the
+ * guide is over, whether it is lit, paused, or was never shown (someone who
+ * already taps Start does not need "Start any workout"). `onlyIfShown` for
+ * an action that does not prove it. Works from any component, so a lit
+ * control outside the asking screen (the tab bar's Start button) uses it too.
+ * useSpotlightTour's own `done` is for one step of a guide with more steps.
  */
 export function useSpotlightComplete(id: SpotlightTourId, opts?: { onlyIfShown?: boolean }) {
   const ctx = useContext(SpotlightContext);
@@ -454,15 +457,4 @@ export function useSpotlightComplete(id: SpotlightTourId, opts?: { onlyIfShown?:
   ctxRef.current = ctx;
   const onlyIfShown = !!opts?.onlyIfShown;
   return useCallback(() => ctxRef.current?.complete(id, onlyIfShown), [id, onlyIfShown]);
-}
-
-/**
- * For a lit control that lives outside the screen that asked for the tour
- * (see useSpotlightTour's `done`).
- */
-export function useSpotlightDone(id: SpotlightTourId) {
-  const ctx = useContext(SpotlightContext);
-  const ctxRef = useRef(ctx);
-  ctxRef.current = ctx;
-  return useCallback(() => ctxRef.current?.end(id, 'used'), [id]);
 }
