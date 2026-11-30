@@ -40,16 +40,13 @@ create table if not exists public.guide_requests (
   constraint guide_requests_custom_steps check (
     custom is null
     or (jsonb_typeof(custom -> 'steps') = 'array' and jsonb_array_length(custom -> 'steps') between 1 and 5)
+  ),
+  -- A JSON null, a non-object or an empty tour id is not a guide: refused at
+  -- insert, not 14 days of a row the app skips.
+  constraint guide_requests_shape check (
+    (custom is null or jsonb_typeof(custom) = 'object')
+    and (tour_id is null or tour_id <> '')
   )
-);
-
--- A JSON null, a non-object or an empty tour id is not a guide: refuse it at
--- insert, not 14 days of a row the app skips. (Added after the table went
--- live, so they are separate statements a re-run can repeat.)
-alter table public.guide_requests drop constraint if exists guide_requests_shape;
-alter table public.guide_requests add constraint guide_requests_shape check (
-  (custom is null or jsonb_typeof(custom) = 'object')
-  and (tour_id is null or tour_id <> '')
 );
 
 create index if not exists guide_requests_pending

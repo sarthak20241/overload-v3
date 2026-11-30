@@ -1,4 +1,4 @@
-// The guide_requests migration (20261130120000) against a real Postgres (PGlite).
+// The guide_requests migration (20261130140000) against a real Postgres (PGlite).
 // Not in CI: it downloads PGlite. Run before applying the migration:
 //
 //   deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guide_requests.check.ts
@@ -10,7 +10,7 @@
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
 
-const SQL = await Deno.readTextFile(new URL("../20261130120000_guide_requests.sql", import.meta.url));
+const SQL = await Deno.readTextFile(new URL("../20261130140000_guide_requests.sql", import.meta.url));
 
 async function db() {
   const pg = new PGlite();

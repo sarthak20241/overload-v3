@@ -1,6 +1,6 @@
 /**
  * Guides we start from the server, for one person (table guide_requests,
- * supabase/migrations/20261130120000_guide_requests.sql). Two kinds:
+ * supabase/migrations/20261130140000_guide_requests.sql). Two kinds:
  *  - a guide the app already has (`tour_id`, any id in lib/spotlight.ts
  *    TOURS): it shows again, even if seen, even on an old account.
  *  - our own guide (`custom`): our words on one screen's real controls.
