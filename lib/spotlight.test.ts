@@ -281,3 +281,20 @@ Deno.test("a tour with `after` waits for that tour (kept for future follow-ups)"
   assert(!canStart(follow, { seen: new Set(["intro"]), active: null, ...fresh }));
   assert(canStart(follow, { seen: new Set(["intro", "workout_set"]), active: null, ...fresh }));
 });
+
+Deno.test("the Quick/Precise chip is never locked out by the food guide", () => {
+  // The chip hint is for beginners only, and waits for the food guide. Every
+  // account that may see the chip hint may also see the food guide first:
+  // a beginner made after the release (beginner rules), and one made between
+  // the tours' start and the release (the 30-day window covers its 14 days).
+  const on = Date.parse(`${GUIDE_RELEASE}T00:00:00Z`);
+  for (const createdAtMs of [on + DAY, on - DAY, on - 12 * DAY]) {
+    if (createdAtMs < SPOTLIGHT_FROM_MS) continue;
+    for (let d = 0; d <= 14; d++) {
+      const nowMs = Math.max(createdAtMs, on) + d * DAY;
+      const at = { active: null, createdAtMs, nowMs };
+      if (!canStart(TOURS.food_box, { seen: new Set(["intro", "food_log"]), ...at })) continue;
+      assert(canStart(TOURS.food_log, { seen: new Set(["intro"]), ...at }), `day ${d}: the food guide can still run first`);
+    }
+  }
+});

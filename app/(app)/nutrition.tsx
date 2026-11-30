@@ -738,11 +738,9 @@ export default function NutritionScreen() {
         // The food guide's example stays an example across a restart.
         const { guideExample, ...rest } = back as typeof back & { guideExample?: boolean };
         const fixed = { ...rest, meal: { ...back.meal, items } };
-        setFlow((f) => {
-          if (f.status !== 'idle') return f;
-          exampleCardRef.current = guideExample === true;
-          return fixed;
-        });
+        // The ref is set here, not in the updater (updaters stay pure).
+        if (flowRef.current.status === 'idle') exampleCardRef.current = guideExample === true;
+        setFlow((f) => (f.status === 'idle' ? fixed : f));
       })
       .catch(() => {})
       .finally(() => { if (alive) setRestoredKey(readyKey); });
@@ -2467,6 +2465,17 @@ export default function NutritionScreen() {
   /** The inline card above the food box: a decline, an error, a "Just log
    *  it" send still settling, and a reviewed meal folded to its one-line
    *  strip while it waits (the meal itself opens full screen). */
+  /** Save this meal for later. Not the food guide's example: it is never
+   *  kept, as a diary line or as a saved meal. */
+  const openSave = () => {
+    if (flow.status !== 'review') return;
+    if (exampleCardRef.current) {
+      track('food_guide_example', { step: 'save_not_saved' });
+      toast.info('This one is an example. Save your own meals here.', { durationMs: 4500 });
+      return;
+    }
+    setSaveItems(flow.meal.items);
+  };
   const renderParseCard = (extra: Partial<React.ComponentProps<typeof ParsedMealCard>>) => {
     if (flow.status === 'idle') return null;
     return (
@@ -2500,7 +2509,7 @@ export default function NutritionScreen() {
         onSwapItem={flow.status === 'review' && checkingIndex === null ? onSwapItem : undefined}
         saved={flow.status === 'review' && savedReview}
         onAdd={flow.status === 'review' ? onAdd : undefined}
-        onSave={flow.status === 'review' ? () => setSaveItems(flow.meal.items) : undefined}
+        onSave={flow.status === 'review' ? openSave : undefined}
         onRetry={flow.status === 'error' ? onRetry : undefined}
         onDismiss={onDismiss}
         // Editing the words starts this meal over: a send while a card is
@@ -3119,7 +3128,7 @@ export default function NutritionScreen() {
         onStepAmount={onStepAmount}
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
-        onSave={() => { if (flow.status === 'review') setSaveItems(flow.meal.items); }}
+        onSave={openSave}
         onCorrect={(t) => { void runParse(t); }}
         onEditWords={editWordsBlocked ? undefined : editWords}
         linesRef={mealLinesTarget}

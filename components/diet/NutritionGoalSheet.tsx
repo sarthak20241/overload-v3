@@ -15,11 +15,11 @@
  * change to the plan is Drona's job, through the "whole plan" link.
  */
 import { useEffect, useRef, useState } from 'react';
-import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { View, Text, TextInput, ScrollView, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
