@@ -44,7 +44,9 @@ export function ServerGuides() {
         const { data, error } = await supabase.rpc('pending_guide_requests');
         // A missing function (the app is ahead of the migration) or no network:
         // no server guides this time.
-        if (error || !Array.isArray(data) || !live) return;
+        // A failed read may try again on the next return to the app.
+        if (error || !Array.isArray(data)) { last = 0; return; }
+        if (!live) return;
         const guides: ServerGuide[] = [];
         for (const row of data as ServerGuideRow[]) {
           const r = parseServerGuide(row);
@@ -56,7 +58,7 @@ export function ServerGuides() {
         }
         setServer(guides, api);
       } catch {
-        // Next open tries again.
+        last = 0; // the next return to the app tries again
       }
     };
     load();

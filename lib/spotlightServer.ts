@@ -145,3 +145,12 @@ export function serverGoesFirst(guides: readonly ServerGuide[], ended: ReadonlyS
     return screen === mine;
   });
 }
+
+/**
+ * Every pending request for this guide. Two rows can name the same built-in
+ * guide; it shows once, so answering it must end them all, or the second
+ * would replay on the next open.
+ */
+export function requestIdsFor(guides: readonly ServerGuide[], tourId: string): string[] {
+  return guides.filter((g) => g.tourId === tourId).map((g) => g.requestId);
+}

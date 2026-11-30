@@ -17,7 +17,8 @@
 -- The app reads its own pending rows with pending_guide_requests() on each
 -- open, marks one shown with guide_request_shown(id), and ended with
 -- finish_guide_request(id, how) when the user answers it. Leaving the screen
--- keeps it for the next visit. A row stops after expires_at (14 days).
+-- keeps it for the next visit. A row stops after expires_at (14 days); one
+-- that never showed (its screen never came up) is tried on every open until then.
 -- Read what happened:
 --   select user_id, tour_id, shown_at, done_at, done_how from guide_requests order by created_at desc;
 --

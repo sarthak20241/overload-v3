@@ -51,7 +51,7 @@ import {
   type SpotlightTour,
   type SpotlightTourId,
 } from '@/lib/spotlight';
-import { pendingFor, serverGoesFirst, type GuideScreen, type ServerGuide } from '@/lib/spotlightServer';
+import { pendingFor, requestIdsFor, serverGoesFirst, type GuideScreen, type ServerGuide } from '@/lib/spotlightServer';
 import { SpotlightOverlay, type OverlayFrame } from './SpotlightOverlay';
 
 /** Under the sign-up film (100), over every sheet. */
@@ -60,6 +60,8 @@ const SPOTLIGHT_LAYER = 90;
 const SETTLE_MS = 750;
 /** Tries with nothing to light before a server guide stops holding back the screen's own. */
 const SERVER_MAX_MISSES = 4;
+/** Normal guides held back before the server's guides let them go this session. */
+const SERVER_MAX_HOLDS = 6;
 /** After a target's `reveal` (a scroll without animation), before measuring. */
 const REVEAL_MS = 120;
 /**
@@ -152,6 +154,9 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   /** Requests answered this session, so they never run twice before a reload. */
   const serverEnded = useRef(new Set<string>());
   const serverMisses = useRef(new Map<string, number>());
+  /** Server guides that stopped holding back the screens' own this session. */
+  const serverReleased = useRef(new Set<string>());
+  const heldBack = useRef(0);
   const [serverTick, setServerTick] = useState(0);
   const serverOf = useCallback((id: AnyTourId): ServerGuide | null => {
     if (serverEnded.current.has(id)) return null;
@@ -185,6 +190,8 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     server.current = { guides: [], api: null };
     serverEnded.current = new Set();
     serverMisses.current = new Map();
+    serverReleased.current = new Set();
+    heldBack.current = 0;
     activeRef.current = null;
     setSeen(null);
     setActive(null);
@@ -260,7 +267,20 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     const req = serverOf(id);
     // A guide we asked for goes first on its screen; this one tries again
     // when that ends (serverTick).
-    if (!req && serverGoesFirst(server.current.guides, serverEnded.current, tour)) return 'blocked';
+    if (!req) {
+      const waitingOn = new Set([...serverEnded.current, ...serverReleased.current]);
+      if (serverGoesFirst(server.current.guides, waitingOn, tour)) {
+        // A guide we asked for whose screen never gets ready (the intro on a
+        // dashboard that always has a popup) must not hold the screen's own
+        // guides for its whole life: after a few holds it lets them go this
+        // session. It stays pending on the server.
+        heldBack.current += 1;
+        if (heldBack.current >= SERVER_MAX_HOLDS) {
+          for (const g of server.current.guides) serverReleased.current.add(g.tourId);
+        }
+        return 'blocked';
+      }
+    }
     if (!canStart(tour, { seen: s, active: activeRef.current?.id ?? null, createdAtMs: createdAtRef.current, nowMs: Date.now(), demo: DEMO, forced: !!req })) return 'blocked';
     const first = await findStep(id, resumeAt.current[id] ?? 0);
     if (gen !== accountGen.current) return 'blocked';
@@ -296,7 +316,8 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   /** The user answered a guide we asked for: end the request, here and on the server. */
   const endServer = useCallback((req: ServerGuide, how: string) => {
     serverEnded.current.add(req.tourId);
-    server.current.api?.finish(req.requestId, how);
+    // Every row for this guide: it showed once for all of them.
+    for (const id of requestIdsFor(server.current.guides, req.tourId)) server.current.api?.finish(id, how);
     setServerTick((t) => t + 1);
   }, []);
 

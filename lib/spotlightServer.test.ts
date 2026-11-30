@@ -8,6 +8,7 @@ import { canStart, SPOTLIGHT_BODY_MAX, SPOTLIGHT_FROM_MS, SPOTLIGHT_TITLE_MAX, T
 import {
   parseServerGuide,
   pendingFor,
+  requestIdsFor,
   screenOfTour,
   serverGoesFirst,
   SCREEN_TARGETS,
@@ -130,4 +131,13 @@ Deno.test("a guide we asked for goes first on its screen; others wait only there
   assert(!serverGoesFirst([custom], new Set(), TOURS.blank_workout));
   assertEquals(screenOfTour(TOURS.goal_plan), "goal_plan");
   assertEquals(screenOfTour(TOURS.blank_workout), null);
+});
+
+Deno.test("two requests for the same guide: answering it ends both", () => {
+  const a = ok({ id: "a", tour_id: "intro" });
+  const b = ok({ id: "b", tour_id: "intro" });
+  const c = ok({ id: "c", tour_id: "food_log" });
+  assertEquals(requestIdsFor([a, b, c], "intro"), ["a", "b"]);
+  assertEquals(requestIdsFor([a, b, c], "food_log"), ["c"]);
+  assertEquals(requestIdsFor([a, b, c], "goal_plan"), []);
 });
