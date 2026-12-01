@@ -16,8 +16,9 @@
 /** At most this many files per message. */
 export const CHAT_ATTACH_MAX_FILES = 4;
 /** All files together, decoded. The body cap is 7 MB (bodyLimit.ts) and
- *  base64 adds a third, so 5 MB of files keeps the words and history inside. */
-export const CHAT_ATTACH_MAX_TOTAL_BYTES = 5_000_000;
+ *  base64 adds a third: 4.5 MB of files is 6 MB, which leaves about 1 MB for
+ *  the words and the chat history. */
+export const CHAT_ATTACH_MAX_TOTAL_BYTES = 4_500_000;
 /** Words the model gets when the user sent only a file. */
 export const NO_WORDS_TEXT = "(The user sent this with no message. Say what you see that matters for their training or food, and ask what they want to know.)";
 

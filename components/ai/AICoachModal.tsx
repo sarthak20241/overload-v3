@@ -95,7 +95,7 @@ import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import {
   ATTACH_COPY, CHAT_ATTACH_FLAG, CHAT_ATTACH_FLAG_FALLBACK, CHAT_ATTACH_MAX_FILES, attachShows, attachmentsPayload, canAddFile, chatRoundSlot,
-  hasSendable, sentFiles, turnTextWithFiles, type PendingChatFile, type SentChatFile,
+  attachHttpMessage, fileTurnError, hasSendable, sentFiles, turnTextWithFiles, type PendingChatFile, type SentChatFile,
 } from '@/lib/chatAttach';
 import { attachPdf, attachPhoto, CameraDeniedError, canAttachPdf, canAttachPhoto, discardChatFiles } from '@/lib/chatAttachCapture';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
@@ -727,6 +727,12 @@ function callAICoachStreaming(
             if (!controller.signal.aborted) callbacks.onError(cooldown);
             return;
           }
+        }
+        // A refused file (wrong type, too many, too big) says what was wrong.
+        const fileMsg = attachHttpMessage(response.status, body, !!options.attachments?.length);
+        if (fileMsg) {
+          if (!controller.signal.aborted) callbacks.onError(fileMsg);
+          return;
         }
         fail(`HTTP ${response.status}: ${body.slice(0, 200)}`);
         return;
@@ -1634,7 +1640,7 @@ function ChatScreen({
         });
       },
       onError: (errStr) => {
-        typewriter.fail(errStr);
+        typewriter.fail(fileTurnError(errStr, coachErrorMessage(''), files.length > 0));
         track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat' });
         setTurnFailed(true);
         setLoading(false);

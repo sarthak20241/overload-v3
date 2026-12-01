@@ -13,6 +13,8 @@ import {
   CHAT_ATTACH_MAX_TOTAL_BYTES, chatRoundSlot, hasSendable, sentFiles, turnTextWithFiles, type PendingChatFile,
 } from "./chatAttach.ts";
 import * as server from "../supabase/functions/ai-coach/chatAttachments.ts";
+import { sentTurns } from "./coachTurns.ts";
+import { attachHttpMessage, fileTurnError, ATTACH_COPY } from "./chatAttach.ts";
 
 const base = { loading: false, hasSendable: false, micAvailable: true, micBusy: false };
 
@@ -63,4 +65,29 @@ Deno.test("paperclip is off until the flag says on", () => {
   assertFalse(attachShows(null));
   assertFalse(attachShows(CHAT_ATTACH_FLAG_FALLBACK));
   assert(attachShows("on"));
+});
+
+Deno.test("only role and words go to the server: a turn's saved files never do", () => {
+  const out = sentTurns(
+    [{ id: "1", role: "user", content: "look", files: [{ kind: "image", uri: "file:///x.jpg" }] } as never],
+    { maxTurns: 10 },
+  );
+  assertEquals(out, [{ role: "user", content: "look" }]);
+});
+
+Deno.test("room for the words: 4 full files in base64 stay a long way under the 7 MB body cap", () => {
+  const b64 = Math.ceil(CHAT_ATTACH_MAX_TOTAL_BYTES / 3) * 4;
+  assert(7_000_000 - b64 >= 900_000, `${7_000_000 - b64}`);
+});
+
+Deno.test("a refused or failed turn with files says so, not 'something broke'", () => {
+  assertEquals(attachHttpMessage(400, JSON.stringify({ error: "Up to 4 files." }), true), "Up to 4 files.");
+  assertEquals(attachHttpMessage(413, "", true), ATTACH_COPY.tooLarge);
+  // No files: the normal error path.
+  assertEquals(attachHttpMessage(400, JSON.stringify({ error: "x" }), false), null);
+  assertEquals(attachHttpMessage(500, "", true), null);
+  // A generic failure on a turn with files points at the file; others stay.
+  assertEquals(fileTurnError("generic", "generic", true), ATTACH_COPY.sendFailed);
+  assertEquals(fileTurnError("offline", "generic", true), "offline");
+  assertEquals(fileTurnError("generic", "generic", false), "generic");
 });

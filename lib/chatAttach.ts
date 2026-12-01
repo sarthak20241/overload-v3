@@ -22,7 +22,7 @@ export const CHAT_ATTACH_FLAG_FALLBACK = 'off';
 
 /** Equal to CHAT_ATTACH_MAX_FILES / CHAT_ATTACH_MAX_TOTAL_BYTES on the server. */
 export const CHAT_ATTACH_MAX_FILES = 4;
-export const CHAT_ATTACH_MAX_TOTAL_BYTES = 5_000_000;
+export const CHAT_ATTACH_MAX_TOTAL_BYTES = 4_500_000;
 
 export type ChatFileKind = 'image' | 'pdf';
 
@@ -79,7 +79,30 @@ export const ATTACH_COPY = {
   cameraOff: 'The camera is off for Overload. Turn it on in Settings to take a photo.',
   removeLabel: 'Remove file',
   attachLabel: 'Add a photo or PDF',
+  sendFailed: "I couldn't read that file. A PDF with a password or a very long one may not open. Try a photo of the page.",
 } as const;
+
+/** The words for a refused request that carried files, or null for the
+ *  normal error path. The server's 400 says what was wrong (its own words,
+ *  ai-coach/chatAttachments.ts attachRefusal); a 413 is the body cap. */
+export function attachHttpMessage(status: number, body: string, hadFiles: boolean): string | null {
+  if (!hadFiles) return null;
+  if (status === 413) return ATTACH_COPY.tooLarge;
+  if (status !== 400) return null;
+  try {
+    const e = (JSON.parse(body) as { error?: unknown }).error;
+    return typeof e === 'string' && e.trim() ? e : ATTACH_COPY.failed;
+  } catch {
+    return ATTACH_COPY.failed;
+  }
+}
+
+/** A turn with files that failed with the generic line most likely failed on
+ *  the file (the model refuses an encrypted or too-long PDF): say that.
+ *  Offline, signed out and busy keep their own words. */
+export function fileTurnError(message: string, generic: string, hadFiles: boolean): string {
+  return hadFiles && message === generic ? ATTACH_COPY.sendFailed : message;
+}
 
 /** There is something to send: words, or a file. */
 export function hasSendable(text: string, files: unknown[]): boolean {
