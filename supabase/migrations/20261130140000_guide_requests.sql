@@ -46,7 +46,9 @@ as $$
     when jsonb_typeof(p -> 'screen') is distinct from 'string' then false
     when p ->> 'screen' not in ('home', 'nutrition', 'workout', 'goal_plan') then false
     else coalesce((
-      select bool_and(
+      -- IS TRUE per step: bool_and skips a NULL, so a step with a missing
+      -- field (a NULL here) after a good one would otherwise pass.
+      select bool_and((
                jsonb_typeof(s) = 'object'
                and jsonb_typeof(s -> 'target') = 'string'
                and jsonb_typeof(s -> 'title') = 'string'
@@ -63,7 +65,7 @@ as $$
                -- Trimmed of spaces, tabs and line breaks, as the app's trim() does.
                and length(btrim(s ->> 'title', E' \t\n\r')) between 1 and 28
                and length(btrim(s ->> 'body', E' \t\n\r')) between 1 and 64
-               and position('—' in (s ->> 'title') || (s ->> 'body')) = 0)
+               and position('—' in (s ->> 'title') || (s ->> 'body')) = 0) is true)
         from jsonb_array_elements(p -> 'steps') s), false)
   end;
 $$;
