@@ -34,7 +34,7 @@ Deno.test('a server trial is Pro, trialing', () => {
 Deno.test('Pro plus Connect counts as Pro, keeps the Connect plan', () => {
   const p = planPropsFromAccess({ state: 'paid', tier: 'pro', expiresAt: null, connect: true, connectPlan: 'annual' });
   assertEquals(p?.plan, 'pro');
-  assertEquals(p?.connect_plan, 'annual');
+  assertEquals(p?.connect_plan, 'connect_annual');
 });
 
 Deno.test('free with an active Connect plan is Connect', () => {
@@ -42,7 +42,7 @@ Deno.test('free with an active Connect plan is Connect', () => {
     plan: 'connect',
     plan_state: 'free',
     plan_ends_at: null,
-    connect_plan: 'monthly',
+    connect_plan: 'connect_monthly',
   });
 });
 

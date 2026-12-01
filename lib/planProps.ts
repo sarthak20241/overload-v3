@@ -30,7 +30,9 @@ export interface PlanProps {
   /** End of the Pro period. null = no end (lifetime) or not Pro. Sent as null,
    *  never left out, so a lapsed Pro does not keep its old date. */
   plan_ends_at: string | null;
-  connect_plan: 'monthly' | 'annual' | 'lifetime' | null;
+  /** Same shape app/upgrade.tsx writes on a Connect purchase (the plan key),
+   *  so the one property has one set of values. */
+  connect_plan: 'connect_monthly' | 'connect_annual' | 'connect_lifetime' | null;
 }
 
 /**
@@ -40,7 +42,7 @@ export interface PlanProps {
  * the plan. `now` is a parameter so tests can fix the clock.
  */
 export function planPropsFromAccess(access: PlanAccessInput, now: number = Date.now()): PlanProps | null {
-  const connectPlan = access.connect ? access.connectPlan ?? null : null;
+  const connectPlan = access.connect && access.connectPlan ? (`connect_${access.connectPlan}` as const) : null;
   if (access.state === 'paid' || access.state === 'trialing') {
     const ends = access.expiresAt ? Date.parse(access.expiresAt) : NaN;
     if (!Number.isNaN(ends) && ends <= now) return null;
