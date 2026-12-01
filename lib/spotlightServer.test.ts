@@ -11,7 +11,6 @@ import {
   blockingGuide,
   requestIdsFor,
   screenOfTour,
-  serverGoesFirst,
   SCREEN_TARGETS,
   SERVER_GUIDE_MAX_STEPS,
   type ServerGuide,
@@ -120,16 +119,16 @@ Deno.test("a guide we asked for goes first on its screen; others wait only there
   const custom = ok({ id: "a", custom: { screen: "home", steps: [{ target: "today_card", title: "A", body: "A." }] } });
   const again = ok({ id: "b", tour_id: "food_log" });
   // A normal guide on the home screen waits for ours.
-  assert(serverGoesFirst([custom], new Set(), TOURS.fuel_readiness));
-  assert(serverGoesFirst([custom], new Set(), TOURS.start_workout), "the tab bar's Start reads as home");
+  assert(blockingGuide([custom], new Set(), TOURS.fuel_readiness) != null);
+  assert(blockingGuide([custom], new Set(), TOURS.start_workout) != null, "the tab bar's Start reads as home");
   // Not on another screen, and not once ours has ended.
-  assert(!serverGoesFirst([custom], new Set(), TOURS.food_box));
-  assert(!serverGoesFirst([custom], new Set(["server:a"]), TOURS.fuel_readiness));
+  assertEquals(blockingGuide([custom], new Set(), TOURS.food_box), null);
+  assertEquals(blockingGuide([custom], new Set(["server:a"]), TOURS.fuel_readiness), null);
   // A built-in guide we asked for holds back the others on its own screen.
-  assert(serverGoesFirst([again], new Set(), TOURS.food_box));
-  assert(!serverGoesFirst([again], new Set(), TOURS.food_log), "never holds back itself");
+  assert(blockingGuide([again], new Set(), TOURS.food_box) != null);
+  assertEquals(blockingGuide([again], new Set(), TOURS.food_log), null, "never holds back itself");
   // A guide on a sheet has no screen here: it never waits.
-  assert(!serverGoesFirst([custom], new Set(), TOURS.blank_workout));
+  assertEquals(blockingGuide([custom], new Set(), TOURS.blank_workout), null);
   assertEquals(screenOfTour(TOURS.goal_plan), "goal_plan");
   assertEquals(screenOfTour(TOURS.blank_workout), null);
 });

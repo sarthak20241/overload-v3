@@ -136,11 +136,11 @@ export function screenOfTour(tour: SpotlightTour): GuideScreen | null {
  * same screen, so ours shows first. Only there: a guide we wrote for the home
  * screen never holds back the food screen's.
  */
-export function serverGoesFirst(guides: readonly ServerGuide[], ended: ReadonlySet<string>, tour: SpotlightTour): boolean {
-  return blockingGuide(guides, ended, tour) != null;
-}
-
-/** The server guide holding this guide back (see serverGoesFirst), or null. */
+/**
+ * The server guide holding this normal guide back, or null: a guide we asked
+ * for goes first on its own screen (only there; a home guide never holds back
+ * the food screen's).
+ */
 export function blockingGuide(guides: readonly ServerGuide[], ended: ReadonlySet<string>, tour: SpotlightTour): string | null {
   const mine = screenOfTour(tour);
   if (!mine) return null;

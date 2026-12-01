@@ -517,6 +517,9 @@ export function useSpotlightTour(id: AnyTourId | null, ready: boolean, opts?: { 
     return () => {
       setFocused(false);
       wantedRef.current = false;
+      // useServerGuide swaps its id (null, then server:<id>, then null): this
+      // cleanup then ends the old id, which is a no-op because end() ignores
+      // any id that is not the active tour.
       if (id) ctxRef.current?.end(id, 'left');
     };
   }, [id]));
