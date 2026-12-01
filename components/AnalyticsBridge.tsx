@@ -21,6 +21,8 @@ import { screen, identifyUser, resetAnalytics, setUserProps, registerSuperProps,
 import { clearCache } from '@/lib/screenCache';
 import { loadProfileRow } from '@/lib/profileReads';
 import { captureInstallSourceOnce } from '@/lib/installSource';
+import { useCoachAccess } from '@/hooks/useCoachAccess';
+import { planPropsFromAccess } from '@/lib/planProps';
 
 /** Person props re-read from user_profiles at most this often on foreground. */
 const PROFILE_REFRESH_MS = 10 * 60 * 1000;
@@ -38,6 +40,10 @@ export function AnalyticsBridge() {
   const supabase = useSupabaseClient();
 
   const isGuestSession = useIsGuestSession();
+  // The real plan (expiry checked, every way Pro is given). This hook re-reads
+  // on purchase, restore and foreground (invalidateCoachAccess), so the effect
+  // below follows plan changes, not only sign-in.
+  const { access } = useCoachAccess();
 
   const lastScreen = useRef<string | null>(null);
   const identified = useRef<string | null>(null);
@@ -144,6 +150,24 @@ export function AnalyticsBridge() {
       cancelled = true;
     };
   }, [supabase, isSignedIn, user?.id, profileTick]);
+
+  // ── Plan: Pro / Connect / Free ───────────────────────────────────────────
+  // plan, plan_state, plan_ends_at, connect_plan (lib/planProps). PostHog
+  // cohorts split people on `plan`. Sent only when it changed, so a foreground
+  // re-read with the same answer is not another $set.
+  const lastPlanSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!analyticsEnabled || !isSignedIn || !user?.id) {
+      lastPlanSent.current = null;
+      return;
+    }
+    const props = planPropsFromAccess(access);
+    if (!props) return;
+    const key = `${user.id}|${JSON.stringify(props)}`;
+    if (key === lastPlanSent.current) return;
+    lastPlanSent.current = key;
+    setUserProps(props);
+  }, [access, isSignedIn, user?.id]);
 
   return null;
 }
