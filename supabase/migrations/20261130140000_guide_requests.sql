@@ -26,6 +26,28 @@
 -- The app has no table rights: everything goes through the three functions.
 -- Account delete: rows go with user_profiles (on delete cascade).
 
+-- Each custom step is an object with a target, a title of 1-28 characters and a
+-- body of 1-64 (SPOTLIGHT_TITLE_MAX / SPOTLIGHT_BODY_MAX in lib/spotlight.ts):
+-- a hand-typed slip is refused at insert, not left unshown for 14 days.
+create or replace function public.guide_steps_ok(p_steps jsonb)
+returns boolean
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+  select coalesce(bool_and(
+           jsonb_typeof(s) = 'object'
+           and jsonb_typeof(s -> 'target') = 'string'
+           and jsonb_typeof(s -> 'title') = 'string'
+           and jsonb_typeof(s -> 'body') = 'string'
+           and length(btrim(s ->> 'title')) between 1 and 28
+           and length(btrim(s ->> 'body')) between 1 and 64
+         ), false)
+    from jsonb_array_elements(p_steps) s;
+$$;
+revoke all on function public.guide_steps_ok(jsonb) from public, anon, authenticated;
+grant execute on function public.guide_steps_ok(jsonb) to service_role;
+
 create table if not exists public.guide_requests (
   id          uuid primary key default gen_random_uuid(),
   user_id     text not null references public.user_profiles (clerk_user_id) on delete cascade,
@@ -40,7 +62,8 @@ create table if not exists public.guide_requests (
   constraint guide_requests_one_kind check ((tour_id is null) <> (custom is null)),
   constraint guide_requests_custom_steps check (
     custom is null
-    or (jsonb_typeof(custom -> 'steps') = 'array' and jsonb_array_length(custom -> 'steps') between 1 and 5)
+    or (jsonb_typeof(custom -> 'steps') = 'array' and jsonb_array_length(custom -> 'steps') between 1 and 5
+        and public.guide_steps_ok(custom -> 'steps'))
   ),
   -- A JSON null, a non-object or an empty tour id is not a guide: refused at
   -- insert, not 14 days of a row the app skips.

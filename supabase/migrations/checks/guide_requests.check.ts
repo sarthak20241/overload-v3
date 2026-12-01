@@ -85,6 +85,14 @@ Deno.test("a row is a built-in guide or our own, never both or neither; at most 
   await assertRejects(() => add("u1", null, "null"));
   await assertRejects(() => add("u1", null, ["x"]));
   await assertRejects(() => add("u1", ""));
+  // Each step: an object with a target, a title of 1-28 and a body of 1-64 characters.
+  const step = STEPS.steps[0];
+  await assertRejects(() => add("u1", null, { screen: "home", steps: ["today_card"] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step, target: undefined }] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step, title: "" }] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step, title: "x".repeat(29) }] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step, body: "x".repeat(65) }] }));
+  await add("u1", null, { screen: "home", steps: [{ ...step, title: "x".repeat(28), body: "y".repeat(64) }] });
 });
 
 Deno.test("account delete takes the rows with it", async () => {

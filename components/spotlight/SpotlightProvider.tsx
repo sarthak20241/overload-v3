@@ -438,8 +438,11 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     setServerTick((t) => t + 1);
   }, []);
   // serverTick is read so the function changes when the guides do.
+  // Reads refs, so it is rebuilt on purpose when the guides change
+  // (serverTick): screens then see the new pending guide.
   const serverTourFor = useCallback(
-    (screen: GuideScreen) => (serverTick >= 0 ? pendingFor(server.current.guides, screen, serverEnded.current) : null),
+    (screen: GuideScreen) => pendingFor(server.current.guides, screen, serverEnded.current),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [serverTick],
   );
 
