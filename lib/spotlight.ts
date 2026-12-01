@@ -257,6 +257,11 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
 
 export const TOURS: Record<SpotlightTourId, SpotlightTour> = { ...ONBOARDING_TOURS, ...RELEASE_TOURS };
 
+/** One of the app's own guides (not a server guide, not an Object.prototype name). */
+export function isBuiltIn(id: string): id is SpotlightTourId {
+  return Object.prototype.hasOwnProperty.call(TOURS, id);
+}
+
 /**
  * Whether a tour may start now. Always: one at a time, each once. Then
  * onboarding tours: new accounts only (see SPOTLIGHT_FROM), a follow-up after
@@ -423,7 +428,7 @@ export function parseSeen(raw: string | null | undefined): Set<SpotlightTourId> 
   try {
     const v = JSON.parse(raw);
     if (!Array.isArray(v)) return new Set();
-    return new Set(v.filter((x): x is SpotlightTourId => typeof x === 'string' && Object.prototype.hasOwnProperty.call(TOURS, x)));
+    return new Set(v.filter((x): x is SpotlightTourId => typeof x === 'string' && isBuiltIn(x)));
   } catch {
     return new Set();
   }
@@ -435,7 +440,7 @@ export function parseSeen(raw: string | null | undefined): Set<SpotlightTourId> 
  */
 export function mergeSeen(storedRaw: string | null | undefined, mine: ReadonlySet<string>): SpotlightTourId[] {
   const all = parseSeen(storedRaw);
-  for (const id of mine) if (Object.prototype.hasOwnProperty.call(TOURS, id)) all.add(id as SpotlightTourId);
+  for (const id of mine) if (isBuiltIn(id)) all.add(id);
   return [...all];
 }
 

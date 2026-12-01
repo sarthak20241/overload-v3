@@ -36,6 +36,7 @@ import {
   countsAsSeen,
   dataLoaded,
   holeFor,
+  isBuiltIn,
   mergeSeen,
   nextStep,
   onScreen,
@@ -166,7 +167,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   }, []);
   /** A built-in guide, or our own from the server. */
   const tourOf = useCallback((id: AnyTourId): SpotlightTour | null => {
-    if (Object.prototype.hasOwnProperty.call(TOURS, id)) return TOURS[id as SpotlightTourId];
+    if (isBuiltIn(id)) return TOURS[id];
     const g = serverOf(id);
     return g?.kind === 'custom' ? g.tour : null;
   }, [serverOf]);
@@ -358,7 +359,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
       const req = serverOf(id);
       if (req) endServer(req, how);
       // Our own guides are not in the seen list: the request is their record.
-      if (Object.prototype.hasOwnProperty.call(TOURS, id)) markSeen(id as SpotlightTourId);
+      if (isBuiltIn(id)) markSeen(id);
     }
     track('spotlight_done', { tour: id, how, step: a.index + 1, of: count });
   }, [markSeen, tourOf, serverOf, endServer]);
@@ -517,8 +518,8 @@ export function useSpotlightTour(id: AnyTourId | null, ready: boolean, opts?: { 
   const hasAction = !!opts?.onAction;
   useEffect(() => {
     const c = ctxRef.current;
-    if (!c || !hasAction || !id || !Object.prototype.hasOwnProperty.call(TOURS, id)) return;
-    const tid = id as SpotlightTourId;
+    if (!c || !hasAction || !id || !isBuiltIn(id)) return;
+    const tid = id;
     c.setAction(tid, () => actionRef.current?.());
     return () => c.setAction(tid, null);
   }, [id, hasAction]);

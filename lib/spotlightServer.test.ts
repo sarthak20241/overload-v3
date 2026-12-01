@@ -4,7 +4,7 @@
 // shown again, or our own words on a screen's real controls.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { canStart, SPOTLIGHT_BODY_MAX, SPOTLIGHT_FROM_MS, SPOTLIGHT_TITLE_MAX, TOURS } from "./spotlight.ts";
+import { canStart, isBuiltIn, SPOTLIGHT_BODY_MAX, SPOTLIGHT_FROM_MS, SPOTLIGHT_TITLE_MAX, TOURS } from "./spotlight.ts";
 import {
   parseServerGuide,
   pendingFor,
@@ -184,4 +184,10 @@ Deno.test("trimmed the way the database trims: spaces, no-break spaces, tabs, li
   if (g.kind !== "custom") throw new Error("expected a custom guide");
   assertEquals(g.tour.steps[0].title, "Hi");
   assertEquals(g.tour.steps[0].body, "Go.");
+});
+
+Deno.test("isBuiltIn: the app's own guides only", () => {
+  assert(isBuiltIn("intro"));
+  assert(!isBuiltIn("server:abc"));
+  assert(!isBuiltIn("toString"), "Object.prototype names are not guides");
 });
