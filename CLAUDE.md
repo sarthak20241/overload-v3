@@ -203,6 +203,8 @@ deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: i
 deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only), what's-new tours per OTA, and the guides for everyone (food example that is never saved, start/blank/swap, fuel and readiness); how to add one: top of lib/spotlight.ts
 deno test --allow-all --unstable-sloppy-imports lib/spotlightServer.test.ts # guides we start from the server for one person: a built-in guide again, or our own words on a screen's controls; ours go first on that screen
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guide_requests.check.ts # guide_requests on PGlite: own rows only, ends once, expires, no table rights for the app (not in CI)
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_activity.check.ts # admin Activity page reads on PGlite: admins only (a NULL is_admin() is a no), one person, time bound capped, anon cannot call (not in CI)
+(cd admin && deno test --allow-all --no-check --import-map=lib/activity.test-import-map.json lib/activity.test.ts) # admin /activity: India-day ranges, the plain-words story, each workout start paired with its finish or quit
 # Send a guide to one person (next app open; how-to and copy rules: top of supabase/migrations/20261130140000_guide_requests.sql):
 #   insert into guide_requests (user_id, tour_id, note) values ('user_...', 'intro', 'why');
 #   insert into guide_requests (user_id, custom) values ('user_...', '{"screen":"home","steps":[{"target":"today_card","title":"...","body":"..."}]}');

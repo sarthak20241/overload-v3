@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "server-only": "./test-stubs/server-only.ts",
+    "@clerk/nextjs/server": "./test-stubs/clerk.ts",
+    "@supabase/supabase-js": "./test-stubs/supabase.ts"
+  }
+}

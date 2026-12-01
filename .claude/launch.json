@@ -50,6 +50,17 @@
         "dev"
       ],
       "port": 4747
+    },
+    {
+      "name": "Admin",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "admin",
+        "run",
+        "dev"
+      ],
+      "port": 3000
     }
   ]
 }
