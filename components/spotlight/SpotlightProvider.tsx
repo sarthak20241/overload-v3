@@ -379,9 +379,12 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     // `onlyIfShown`: the action does not prove the user knows what the guide
     // teaches (Start on a session preview says nothing about swapping).
     if (!paused && onlyIfShown) return;
-    delete resumeAt.current[id];
-    // We asked for it again, and the user did the thing: the request is done too.
+    // A guide we sent by hand is meant to be seen: an everyday action (a food
+    // log) never uses it up before it showed. Once it showed and paused, the
+    // user did the thing, so it ends.
     const req = serverOf(id);
+    if (req && !paused) return;
+    delete resumeAt.current[id];
     if (req) endServer(req, 'done_already');
     // Never shown: seen all the same. Someone who already does the thing
     // (logs food every day) does not need the guide that teaches it.

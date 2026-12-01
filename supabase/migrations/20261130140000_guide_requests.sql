@@ -11,7 +11,8 @@
 --     'never finished a workout');
 -- tour_id: any id in lib/spotlight.ts TOURS (intro, food_log, start_workout, ...).
 -- custom.screen: home | nutrition | workout | goal_plan; targets per screen
--- in lib/spotlightServer.ts SCREEN_TARGETS. Title <= 28 chars, body <= 64.
+-- in lib/spotlightServer.ts SCREEN_TARGETS. Title and body length: SPOTLIGHT_TITLE_MAX
+-- and SPOTLIGHT_BODY_MAX in lib/spotlight.ts (the app checks them, not the database).
 -- The app checks the rest and skips a row it cannot show (it stays pending).
 --
 -- The app reads its own pending rows with pending_guide_requests() on each
