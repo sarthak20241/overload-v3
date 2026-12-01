@@ -69,7 +69,8 @@ const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 function copy(v: unknown, max: number): string | null {
   if (typeof v !== 'string') return null;
   const s = v.trim().replace(/'/g, '’');
-  if (!s || s.length > max || s.includes('—')) return null;
+  // Characters, not UTF-16 units, as the database's guide_steps_ok() counts.
+  if (!s || [...s].length > max || s.includes('—')) return null;
   return s;
 }
 

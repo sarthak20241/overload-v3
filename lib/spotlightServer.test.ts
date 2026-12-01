@@ -149,3 +149,11 @@ Deno.test("blockingGuide names the one server guide holding a screen back", () =
   assertEquals(blockingGuide([home, food], new Set(), TOURS.food_box), "food_log");
   assertEquals(blockingGuide([home, food], new Set(["server:a"]), TOURS.fuel_readiness), null, "released or ended: no hold");
 });
+
+Deno.test("copy limits count characters the way the database does (an emoji is one)", () => {
+  // 27 letters + 1 emoji = 28 characters (29 UTF-16 units): fits, as in guide_steps_ok().
+  const title = "x".repeat(27) + "💪";
+  const g = ok({ custom: { screen: "home", steps: [{ target: "today_card", title, body: "Go." }] } });
+  if (g.kind !== "custom") throw new Error("expected a custom guide");
+  assertEquals(g.tour.steps[0].title, title);
+});
