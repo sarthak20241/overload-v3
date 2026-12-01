@@ -7,6 +7,9 @@
  * blocks on the LAST user turn, before its words, and nowhere else. A request
  * with no attachments is exactly today's.
  *
+ * Cost: the blocks stay in the conversation for every tool-loop step of this
+ * turn, so each step pays for them again (as any long user turn does).
+ *
  * Nothing is kept: the files live only inside this request's model call. The
  * base64 never goes in a trace or a log (attachmentTraceView).
  *

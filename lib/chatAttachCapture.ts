@@ -11,10 +11,14 @@
 import { File } from 'expo-file-system';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
-import { base64Bytes, type PendingChatFile } from '@/lib/chatAttach';
+import { base64Bytes, CHAT_ATTACH_MAX_TOTAL_BYTES, type PendingChatFile } from '@/lib/chatAttach';
 import { canPickPhoto, discardShots, pickPhotoFrom } from '@/lib/foodPhotoCapture';
 
 export { CameraDeniedError } from '@/lib/foodPhotoCapture';
+
+/** The chosen file is over the size cap. Thrown before it is read, so a
+ *  huge PDF is never loaded into memory. */
+export class FileTooLargeError extends Error {}
 
 let seq = 0;
 const nextId = () => `f${Date.now()}_${seq++}`;
@@ -63,6 +67,12 @@ export async function attachPdf(): Promise<PendingChatFile | null> {
   });
   if (res.canceled || !res.assets?.[0]) return null;
   const asset = res.assets[0];
+  // Size first: a 100 MB PDF must not be read and encoded just to be refused.
+  const size = typeof asset.size === 'number' ? asset.size : new File(asset.uri).size;
+  if (typeof size === 'number' && size > CHAT_ATTACH_MAX_TOTAL_BYTES) {
+    discardChatFiles([{ uri: asset.uri }]);
+    throw new FileTooLargeError('pdf too large');
+  }
   const data = await new File(asset.uri).base64();
   return {
     id: nextId(),

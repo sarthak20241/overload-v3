@@ -97,7 +97,7 @@ import {
   ATTACH_COPY, CHAT_ATTACH_FLAG, CHAT_ATTACH_FLAG_FALLBACK, CHAT_ATTACH_MAX_FILES, attachShows, attachmentsPayload, canAddFile, chatRoundSlot,
   attachHttpMessage, fileTurnError, hasSendable, sentFiles, turnTextWithFiles, type PendingChatFile, type SentChatFile,
 } from '@/lib/chatAttach';
-import { attachPdf, attachPhoto, CameraDeniedError, canAttachPdf, canAttachPhoto, discardChatFiles } from '@/lib/chatAttachCapture';
+import { attachPdf, attachPhoto, CameraDeniedError, canAttachPdf, canAttachPhoto, discardChatFiles, FileTooLargeError } from '@/lib/chatAttachCapture';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
 import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
@@ -1641,6 +1641,9 @@ function ChatScreen({
       },
       onError: (errStr) => {
         typewriter.fail(fileTurnError(errStr, coachErrorMessage(''), files.length > 0));
+        // The files come back to the box, so a retry needs no new pick
+        // (unless new ones were added meanwhile).
+        if (files.length) setPendingFiles((prev) => (prev.length ? prev : files));
         track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat' });
         setTurnFailed(true);
         setLoading(false);
@@ -1708,6 +1711,10 @@ function ChatScreen({
       setPendingFiles((prev) => [...prev, f]);
       haptics.tap();
     } catch (e) {
+      if (e instanceof FileTooLargeError) {
+        toast.info(ATTACH_COPY.tooLarge);
+        return;
+      }
       if (e instanceof CameraDeniedError) {
         Alert.alert(ATTACH_COPY.cameraOff, undefined, [
           { text: 'OK', style: 'cancel' },
