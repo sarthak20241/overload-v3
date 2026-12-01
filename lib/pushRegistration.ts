@@ -127,7 +127,6 @@ export function noteFoodLogged(): void {
 function askNow(): void {
   track('push_ask_shown');
   Alert.alert(ASK_COPY.title, ASK_COPY.body, [
-    { text: ASK_COPY.no, style: 'cancel', onPress: () => track('push_ask_answered', { answer: 'not_now' }) },
     {
       text: ASK_COPY.yes,
       onPress: () => {

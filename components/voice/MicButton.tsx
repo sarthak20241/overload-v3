@@ -307,8 +307,8 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       ]);
       return;
     }
+    // One button only: the message always goes on to the phone's ask.
     Alert.alert(MIC_COPY.explainTitle, MIC_COPY.explainBody, [
-      { text: MIC_COPY.explainLater, style: 'cancel' },
       {
         text: MIC_COPY.explainAllow,
         onPress: async () => {

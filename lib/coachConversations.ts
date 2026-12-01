@@ -47,6 +47,9 @@ export interface CoachChatMessage {
   // the app wrote it, Drona reads it, the chat never shows it. Persisted, so a
   // follow-up after a restart still carries the topic. `title` names the chat.
   context?: { title: string };
+  // Photos and PDFs a user turn carried (lib/chatAttach): the kind, the local
+  // file for the picture and a PDF's name. Never the file itself.
+  files?: Array<{ kind: 'image' | 'pdf'; uri?: string; name?: string }>;
 }
 
 export interface CoachConversation {

@@ -90,6 +90,7 @@ import {
 } from "./foodIntent.ts";
 import { parseFoodBuildRecipeMode } from "./recipe.ts";
 import { readJsonLimited } from "./bodyLimit.ts";
+import { attachmentTraceView, attachRefusal, readChatAttachments, withAttachments } from "./chatAttachments.ts";
 import { dbGeminiGate, geminiLimits } from "./geminiBudget.ts";
 import {
   type AssumedFat,
@@ -5787,16 +5788,32 @@ Deno.serve(async (req) => {
     system = withExerciseCatalog(system, await loadExerciseCatalog(admin)) as typeof system;
   }
 
+  // Photos and PDFs on the message being sent (chatAttachments.ts). None:
+  // exactly today's request. They ride only on the last user turn, before
+  // its words, and are never kept or traced.
+  const attachGate = readChatAttachments(body as Record<string, unknown>, mode);
+  if (attachGate.kind === "bad") {
+    trace.status = "bad_request";
+    trace.error_message = `attachment_${attachGate.error}`;
+    return respond({ error: attachRefusal(attachGate.error) }, 400);
+  }
+  const attachedFiles = attachGate.kind === "files" ? attachGate.files : [];
+  if (attachedFiles.length > 0) {
+    // Kinds and sizes only. Not on the trace row: it is inserted as is, and
+    // a key with no column would fail the insert.
+    console.log("[ai-coach] chat attachments:", JSON.stringify(attachmentTraceView(attachedFiles)));
+  }
+
   // ── Streaming branch (Phase 2.6) ────────────────────────────────────────
   // Client opts in via `stream: true` in the request body. We return an SSE
   // response and the tool-use loop runs in a fire-and-forget IIFE, writing
   // text deltas, tool-call status, and a final `done` event with citations.
   const streamMode = (body as { stream?: unknown }).stream === true;
   if (streamMode) {
-    const initialConversation: AnthropicMessage[] = incomingMessages.map((m) => ({
+    const initialConversation: AnthropicMessage[] = withAttachments(incomingMessages.map((m) => ({
       role: m.role as "user" | "assistant",
       content: m.content,
-    }));
+    })), attachedFiles) as AnthropicMessage[];
     const { response: sseResponse, sse } = createSSEResponse();
 
     // Pick the right output budget. Multi-day plans easily push 2k+ tokens
@@ -5957,10 +5974,10 @@ Deno.serve(async (req) => {
   //  - terminal tools (generate_workout / generate_plan) are NOT executed;
   //    their input IS the structured response, returned in `structured`
   //    just like the streaming `done` event does
-  let conversation: AnthropicMessage[] = incomingMessages.map((m) => ({
+  let conversation: AnthropicMessage[] = withAttachments(incomingMessages.map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
-  }));
+  })), attachedFiles) as AnthropicMessage[];
 
   // Same budget logic as the streaming branch — refine modes get the
   // generate-sized ceiling because the session ends with an emission of

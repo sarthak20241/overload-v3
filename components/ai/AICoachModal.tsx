@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo, createContext
 import {
   View, Text, TouchableOpacity, StyleSheet, BackHandler, Pressable,
   TextInput, ScrollView, FlatList, Keyboard, Platform,
-  Linking, ActivityIndicator,
+  Linking, ActivityIndicator, Alert, ActionSheetIOS, Image,
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
@@ -93,8 +93,11 @@ import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
-import { TalkMode } from '@/components/voice/TalkMode';
-import { TALK_COPY, TALK_MODE_FLAG, TALK_MODE_FLAG_FALLBACK, talkButtonShows } from '@/lib/talkMode';
+import {
+  ATTACH_COPY, CHAT_ATTACH_FLAG, CHAT_ATTACH_FLAG_FALLBACK, CHAT_ATTACH_MAX_FILES, attachShows, attachmentsPayload, canAddFile, chatRoundSlot,
+  hasSendable, sentFiles, turnTextWithFiles, type PendingChatFile, type SentChatFile,
+} from '@/lib/chatAttach';
+import { attachPdf, attachPhoto, CameraDeniedError, canAttachPdf, canAttachPhoto, discardChatFiles } from '@/lib/chatAttachCapture';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
 import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
@@ -335,6 +338,35 @@ function MessageContent({
 // Renders the structured citations[] array returned by the edge function under
 // an assistant message bubble. Tapping a pill opens the source URL (usually a
 // PubMed link) in the system browser.
+// The photos and PDFs a sent message carried, above its words. A photo whose
+// cache file is gone (an old chat) shows as a plain "Photo" chip.
+function SentFiles({ files }: { files: SentChatFile[] }) {
+  const { C } = useTheme();
+  const [broken, setBroken] = useState<Record<number, true>>({});
+  return (
+    <View style={s.sentFiles}>
+      {files.map((f, i) =>
+        f.kind === 'image' && f.uri && !broken[i] ? (
+          <Image
+            key={i}
+            source={{ uri: f.uri }}
+            style={s.sentThumb}
+            onError={() => setBroken((b) => ({ ...b, [i]: true }))}
+            accessibilityLabel="Photo you sent"
+          />
+        ) : (
+          <View key={i} style={[s.sentDoc, { borderColor: C.border }]}>
+            <Feather name={f.kind === 'image' ? 'image' : 'file-text'} size={12} color={C.textSecondary} />
+            <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>
+              {f.kind === 'image' ? 'Photo' : f.name ?? 'PDF'}
+            </Text>
+          </View>
+        ),
+      )}
+    </View>
+  );
+}
+
 function CitationList({ citations }: { citations: Citation[] }) {
   const { C } = useTheme();
   return (
@@ -512,9 +544,8 @@ interface StreamingOptions {
   // A token straight from Clerk with the cache skipped. Called once, when the
   // server rejects `token` as expired (lib/authRetry.ts).
   freshToken?: () => Promise<string | null>;
-  // Talk mode: this turn was spoken and its reply is read aloud. The server
-  // answers it on Haiku in 2 or 3 sentences (ai-coach/voiceTurn.ts).
-  voice?: boolean;
+  // Photos and PDFs on this turn only (lib/chatAttach, ai-coach/chatAttachments.ts).
+  attachments?: ReturnType<typeof attachmentsPayload>;
 }
 
 // The stream's `freshToken`: a token straight from Clerk with the cache
@@ -629,7 +660,7 @@ function callAICoachStreaming(
           ...(options.clientMsgId ? { client_msg_id: options.clientMsgId } : {}),
           ...(options.openedByApp ? { opened_by_app: true } : {}),
           ...(options.phaseId ? { phase_id: options.phaseId } : {}),
-          ...(options.voice ? { voice: true } : {}),
+          ...(options.attachments?.length ? { attachments: options.attachments } : {}),
         }),
         signal: controller.signal,
       });
@@ -1269,6 +1300,10 @@ function ChatScreen({
     setInput('');
   }, [workoutContext]);
   const [input, setInput] = useState('');
+  // Photos and PDFs waiting to go with the next message (lib/chatAttach).
+  const [pendingFiles, setPendingFiles] = useState<PendingChatFile[]>([]);
+  const pendingFilesRef = useRef(pendingFiles);
+  pendingFilesRef.current = pendingFiles;
   const [loading, setLoading] = useState(false);
   // The last turn ended in an error, for the "couldn't finish" notice.
   const [turnFailed, setTurnFailed] = useState(false);
@@ -1335,11 +1370,13 @@ function ChatScreen({
   // context starts the chat over as its first turn. The workout review adds
   // no turn: its recap already rides in the workout opener, so Drona's reply
   // just follows the review greeting.
-  const handleSend = useCallback(async (override?: string, opening?: ChatOpening, talk?: { voice: true }) => {
+  const handleSend = useCallback(async (override?: string, opening?: ChatOpening) => {
     const opens = !!opening;
     const topicMsg = opening?.kind === 'topic' ? opening.message : null;
     const text = topicMsg ? topicMsg.content : opens ? '' : (override ?? input).trim();
-    if (loading || (!text && !opens)) return;
+    // Files in the box go with a typed send only (a chip's prompt leaves them).
+    const files = opens || override != null ? [] : pendingFiles;
+    if (loading || (!text && !opens && files.length === 0)) return;
 
     // Lock the persisted conversation to this in-progress one so a late disk
     // hydrate can't overwrite it with a stale stored conversation.
@@ -1347,7 +1384,7 @@ function ChatScreen({
 
     const userMsg: ChatMessage | null = opens
       ? topicMsg
-      : { id: Date.now().toString(), role: 'user', content: text };
+      : { id: Date.now().toString(), role: 'user', content: text, ...(files.length ? { files: sentFiles(files) } : {}) };
     // Create an empty placeholder assistant message that streams will fill.
     const assistantId = (Date.now() + 1).toString();
     const placeholder: ChatMessage = {
@@ -1365,6 +1402,7 @@ function ChatScreen({
     // reply's text.
     typewriterRef.current = null;
     if (!opens) setInput('');
+    if (files.length) setPendingFiles([]);
     Keyboard.dismiss();
     questionPin.reset();
     setLoading(true);
@@ -1377,6 +1415,7 @@ function ChatScreen({
       // Chips, the auto-review and insight prompts all arrive as `override`;
       // the ref tells them apart. 'typed' is the user's own words.
       trigger: opens ? 'opening' : override == null ? 'typed' : sendTriggerRef.current,
+      ...(files.length ? { photos: files.filter((f) => f.kind === 'image').length, pdfs: files.filter((f) => f.kind === 'pdf').length } : {}),
     });
     sendTriggerRef.current = 'auto';
 
@@ -1388,7 +1427,9 @@ function ChatScreen({
     // greeting is the app's line, not Drona's, so it is never sent: a review
     // then ends on the opener, which is what asks for the review. A topic
     // chat's hidden context stays pinned first (lib/coachTurns).
-    const allMessages = sentTurns([...before, ...added], {
+    // An older turn that carried files goes back as words with a note; only
+    // this turn's files are sent (as `attachments`).
+    const allMessages = sentTurns([...before.map((m) => (m.files?.length ? { ...m, content: turnTextWithFiles(m.content, m.files) } : m)), ...added], {
       maxTurns: MAX_SENT_MESSAGES,
       workoutOpener: workoutContext ? workoutCoachOpener(workoutContext) : null,
       skipIds: [WORKOUT_STARTER_ID],
@@ -1627,35 +1668,85 @@ function ChatScreen({
       conversationId: workoutContext ? undefined : ensureActiveConversationId(userId),
       clientMsgId: workoutContext ? undefined : userMsg?.id,
       ...(opens ? { openedByApp: true } : {}),
-      ...(talk?.voice ? { voice: true } : {}),
+      ...(files.length ? { attachments: attachmentsPayload(files) } : {}),
       freshToken: freshTokenFrom(getToken),
     });
-  }, [input, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId]);
+  }, [input, pendingFiles, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId]);
 
-  // Talk mode (components/voice/TalkMode.tsx): hands-free turns. Each spoken
-  // turn lands in this chat as text; the talk screen is handed only the reply
-  // that started after it spoke, never the one before it.
   const micAvailable = useMicAvailable();
-  // Shipped dark behind a PostHog flag (lib/talkMode TALK_MODE_FLAG).
-  const [talkFlag, setTalkFlag] = useState<string | null>(null);
+  const [micBusy, setMicBusy] = useState(false);
+
+  // The paperclip (lib/chatAttach): a photo from the camera or gallery, or a
+  // PDF, sent with the next message. Behind CHAT_ATTACH_FLAG until the
+  // ai-coach function that reads them is live; on in a dev build.
+  const [attachFlag, setAttachFlag] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    void getFlagVariant(TALK_MODE_FLAG, TALK_MODE_FLAG_FALLBACK).then((r) => { if (alive) setTalkFlag(r.variant); });
+    void getFlagVariant(CHAT_ATTACH_FLAG, CHAT_ATTACH_FLAG_FALLBACK).then((r) => { if (alive) setAttachFlag(r.variant); });
     return () => { alive = false; };
   }, []);
-  const talkShows = talkButtonShows({ flag: talkFlag, micAvailable, inWorkout: !!workoutContext });
-  const [talkOpen, setTalkOpen] = useState(false);
-  const [talkSent, setTalkSent] = useState(false);
-  const talkBeforeRef = useRef<string | null>(null);
-  const lastChatMsg = messages[messages.length - 1];
-  const talkReplyMsg =
-    talkOpen && talkSent && lastChatMsg?.role === 'assistant' && lastChatMsg.id !== talkBeforeRef.current ? lastChatMsg : null;
-  const onTalkUtterance = useCallback((text: string) => {
-    const before = [...messages].reverse().find((m) => m.role === 'assistant');
-    talkBeforeRef.current = before?.id ?? null;
-    setTalkSent(true);
-    void handleSend(text, undefined, { voice: true });
-  }, [messages, handleSend]);
+  // Only what this binary can do: no photo picker in builds up to 1.0.6, a PDF on all.
+  const canPhoto = canAttachPhoto();
+  const canPdf = canAttachPdf();
+  const attachOn = (__DEV__ || attachShows(attachFlag)) && (canPhoto || canPdf);
+  const addFile = useCallback(async (source: 'camera' | 'library' | 'pdf') => {
+    try {
+      const f = source === 'pdf' ? await attachPdf() : await attachPhoto(source);
+      if (!f) return;
+      const fits = canAddFile(pendingFilesRef.current, f.bytes);
+      if (fits !== 'ok') {
+        discardChatFiles([f]);
+        toast.info(fits === 'too_many' ? ATTACH_COPY.tooMany : ATTACH_COPY.tooLarge);
+        return;
+      }
+      setPendingFiles((prev) => [...prev, f]);
+      haptics.tap();
+    } catch (e) {
+      if (e instanceof CameraDeniedError) {
+        Alert.alert(ATTACH_COPY.cameraOff, undefined, [
+          { text: 'OK', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+        ]);
+        return;
+      }
+      toast.info(ATTACH_COPY.failed);
+    }
+  }, [toast]);
+  const openAttachMenu = useCallback(() => {
+    Keyboard.dismiss();
+    if (pendingFilesRef.current.length >= CHAT_ATTACH_MAX_FILES) {
+      toast.info(ATTACH_COPY.tooMany);
+      return;
+    }
+    const choices: Array<[string, 'camera' | 'library' | 'pdf']> = [
+      ...(canPhoto ? [[ATTACH_COPY.camera, 'camera'], [ATTACH_COPY.library, 'library']] as Array<[string, 'camera' | 'library']> : []),
+      ...(canPdf ? [[ATTACH_COPY.document, 'pdf']] as Array<[string, 'pdf']> : []),
+    ];
+    // One choice (a build with no photo picker): no menu, open it.
+    if (choices.length === 1) {
+      void addFile(choices[0][1]);
+      return;
+    }
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: [...choices.map((c) => c[0]), ATTACH_COPY.cancel], cancelButtonIndex: choices.length },
+        (i) => { if (i < choices.length) void addFile(choices[i][1]); },
+      );
+    } else {
+      Alert.alert(ATTACH_COPY.menuTitle, undefined, [
+        ...choices.map(([text, src]) => ({ text, onPress: () => void addFile(src) })),
+        { text: ATTACH_COPY.cancel, style: 'cancel' as const },
+      ], { cancelable: true });
+    }
+  }, [addFile, toast, canPhoto, canPdf]);
+  const removeFile = useCallback((id: string) => {
+    setPendingFiles((prev) => {
+      const gone = prev.filter((f) => f.id === id);
+      discardChatFiles(gone);
+      return prev.filter((f) => f.id !== id);
+    });
+  }, []);
+  const roundSlot = chatRoundSlot({ loading, hasSendable: hasSendable(input, pendingFiles), micAvailable, micBusy });
 
   // Stop generating. Aborts the request (no more tokens billed), keeps whatever
   // the coach had already said, and drops the bubble if he had not started.
@@ -2207,7 +2298,12 @@ function ChatScreen({
                     streaming={streaming}
                   />
                 ) : (
-                  <Text style={[s.chatText, { color: C.foreground }]}>{msg.content}</Text>
+                  <>
+                    {msg.files && msg.files.length > 0 && <SentFiles files={msg.files} />}
+                    {msg.content.trim() !== '' && (
+                      <Text style={[s.chatText, { color: C.foreground }]}>{msg.content}</Text>
+                    )}
+                  </>
                 )}
                 {msg.role === 'assistant' && msg.citations && msg.citations.length > 0 && (
                   <CitationList citations={msg.citations} />
@@ -2360,61 +2456,92 @@ function ChatScreen({
             setLayoutTick((n) => n + 1);
           }}
         >
-          <Animated.View style={[s.fieldOrbSlot, fieldSlotStyle]} />
-          <TextInput
-            value={input}
-            onChangeText={setInput}
-            placeholder={writingMsg ? 'Drona AI is writing' : workoutContext ? 'Ask about this set, a swap, form…' : 'Ask Drona AI anything'}
-            placeholderTextColor={C.textMuted}
-            style={[s.chatInput, { color: C.foreground }]}
-            multiline
-            maxLength={500}
-            onSubmitEditing={() => handleSend()}
-            blurOnSubmit
-          />
-          <MicButton purpose="chat" size={36} disabled={loading} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
-          {talkShows && !input.trim() ? (
-            <TouchableOpacity
-              onPress={() => {
-                setTalkSent(false);
-                setTalkOpen(true);
-              }}
-              disabled={loading}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={TALK_COPY.buttonLabel}
-              style={[s.talkBtn, { borderColor: C.border, opacity: loading ? 0.4 : 1 }]}
-            >
-              <Feather name="headphones" size={13} color={C.foreground} />
-              <Text style={[s.talkBtnText, { color: C.foreground }]}>{TALK_COPY.button}</Text>
-            </TouchableOpacity>
-          ) : null}
-          {loading ? (
-            // Send becomes Stop while the coach is working, the way every chat
-            // app does it: one control, one place.
-            <TouchableOpacity
-              onPress={handleStop}
-              style={[s.sendBtn, { backgroundColor: C.foreground }]}
-              accessibilityRole="button"
-              accessibilityLabel="Stop generating"
-              hitSlop={6}
-            >
-              <View style={[s.stopSquare, { backgroundColor: C.background }]} />
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              onPress={() => handleSend()}
-              disabled={!input.trim()}
-              style={[
-                s.sendBtn,
-                { backgroundColor: input.trim() ? Colors.primary : C.muted },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-            >
-              <Feather name="arrow-up" size={17} color={input.trim() ? Colors.primaryFg : C.textMuted} />
-            </TouchableOpacity>
+          {pendingFiles.length > 0 && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.attachStrip} contentContainerStyle={s.attachStripRow} keyboardShouldPersistTaps="handled">
+              {pendingFiles.map((f) => (
+                <View key={f.id} style={[s.attachChip, { backgroundColor: C.muted, borderColor: C.border }]}>
+                  {f.kind === 'image' ? (
+                    <Image source={{ uri: f.uri }} style={s.attachThumb} />
+                  ) : (
+                    <View style={s.attachDoc}>
+                      <Feather name="file-text" size={14} color={C.textSecondary} />
+                      <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>{f.name ?? 'PDF'}</Text>
+                    </View>
+                  )}
+                  <Pressable
+                    onPress={() => removeFile(f.id)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={ATTACH_COPY.removeLabel}
+                    style={[s.attachRemove, { backgroundColor: C.foreground }]}
+                  >
+                    <Feather name="x" size={10} color={C.background} />
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
           )}
+          <View style={s.chatInputRow}>
+            <Animated.View style={[s.fieldOrbSlot, fieldSlotStyle]} />
+            {attachOn && (
+              <Pressable
+                onPress={openAttachMenu}
+                disabled={loading}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={ATTACH_COPY.attachLabel}
+                style={[s.attachBtn, { opacity: loading ? 0.4 : 1 }]}
+              >
+                <Feather name="paperclip" size={18} color={C.textSecondary} />
+              </Pressable>
+            )}
+            <TextInput
+              value={input}
+              onChangeText={setInput}
+              placeholder={writingMsg ? 'Drona AI is writing' : workoutContext ? 'Ask about this set, a swap, form…' : 'Ask Drona AI anything'}
+              placeholderTextColor={C.textMuted}
+              style={[s.chatInput, { color: C.foreground }]}
+              multiline
+              maxLength={500}
+              onSubmitEditing={() => handleSend()}
+              blurOnSubmit
+            />
+            {/* One round button (lib/chatAttach chatRoundSlot): the mic while
+                there is nothing to send, send once there is, stop while Drona
+                replies. A clip in progress keeps the mic. */}
+            {roundSlot === 'stop' ? (
+              <TouchableOpacity
+                onPress={handleStop}
+                style={[s.sendBtn, { backgroundColor: C.foreground }]}
+                accessibilityRole="button"
+                accessibilityLabel="Stop generating"
+                hitSlop={6}
+              >
+                <View style={[s.stopSquare, { backgroundColor: C.background }]} />
+              </TouchableOpacity>
+            ) : roundSlot === 'mic' ? (
+              <MicButton
+                purpose="chat"
+                size={36}
+                disabled={loading}
+                onBusyChange={setMicBusy}
+                onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))}
+              />
+            ) : (
+              <TouchableOpacity
+                onPress={() => handleSend()}
+                disabled={!hasSendable(input, pendingFiles)}
+                style={[
+                  s.sendBtn,
+                  { backgroundColor: hasSendable(input, pendingFiles) ? Colors.primary : C.muted },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+              >
+                <Feather name="arrow-up" size={17} color={hasSendable(input, pendingFiles) ? Colors.primaryFg : C.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
         <MedicalDisclaimer variant="line" style={{ marginTop: Spacing.sm }} />
 
@@ -2440,19 +2567,6 @@ function ChatScreen({
         </Animated.View>
       </View>
 
-      {talkOpen ? (
-        <TalkMode
-          onClose={() => {
-            setTalkOpen(false);
-            setTalkSent(false);
-          }}
-          onUtterance={onTalkUtterance}
-          reply={talkReplyMsg?.content ?? ''}
-          replyDone={!!talkReplyMsg && !loading}
-          replyFailed={!!talkReplyMsg && !loading && turnFailed}
-          onCutIn={handleStop}
-        />
-      ) : null}
 
       {/* Past chats: an overlay over the whole chat, header included, so the
           thread underneath stays mounted and nothing is re-seeded. */}
@@ -4236,6 +4350,9 @@ function RefineChatScreen({
   const [loading, setLoading] = useState(false);
   const [turnFailed, setTurnFailed] = useState(false);
   useCoachBusy(loading, turnFailed);
+  const refineMicAvailable = useMicAvailable();
+  const [micBusy, setMicBusy] = useState(false);
+  const refineSlot = chatRoundSlot({ loading, hasSendable: hasSendable(input, []), micAvailable: refineMicAvailable, micBusy });
   const closeSheet = useContext(CoachCloseContext);
   const scrollRef = useRef<ScrollView>(null);
   // See ChatScreen: a reply types in under its question at the top.
@@ -4750,7 +4867,7 @@ function RefineChatScreen({
         }}
       >
         <View
-          style={[s.chatInputBox, { backgroundColor: C.inputBg, borderColor: C.border }]}
+          style={[s.chatInputBox, s.chatInputRow, { backgroundColor: C.inputBg, borderColor: C.border }]}
           onLayout={(e) => {
             const { x, y, height } = e.nativeEvent.layout;
             boxLayoutRef.current = { x, y, h: height };
@@ -4770,8 +4887,10 @@ function RefineChatScreen({
             onSubmitEditing={() => handleSend()}
             blurOnSubmit
           />
-          <MicButton purpose="chat" size={36} disabled={loading} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
-          {loading ? (
+          {/* One round button, as in the main chat (lib/chatAttach chatRoundSlot). */}
+          {refineSlot === 'mic' ? (
+            <MicButton purpose="chat" size={36} disabled={loading} onBusyChange={setMicBusy} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
+          ) : refineSlot === 'stop' ? (
             <TouchableOpacity
               onPress={handleStop}
               style={[s.sendBtn, { backgroundColor: C.foreground }]}
@@ -6277,23 +6396,34 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
   },
   chatInputBox: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
     borderWidth: 1,
     borderRadius: Radius.xl,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
   },
+  chatInputRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  // The paperclip, left of the words. Same height as the round button.
+  attachBtn: { width: 28, height: 36, alignItems: 'center', justifyContent: 'center' },
+  attachStrip: { flexGrow: 0, marginTop: 4, marginBottom: 2 },
+  attachStripRow: { gap: 8, paddingTop: 6, paddingRight: 6 },
+  attachChip: { height: 56, borderRadius: Radius.md, borderWidth: 1, overflow: 'visible', justifyContent: 'center' },
+  attachThumb: { width: 56, height: 54, borderRadius: Radius.md },
+  attachDoc: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, maxWidth: 180 },
+  attachDocName: { fontSize: 12, flexShrink: 1 },
+  attachRemove: { position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  sentFiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6, justifyContent: 'flex-end' },
+  sentThumb: { width: 120, height: 120, borderRadius: Radius.md },
+  sentDoc: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: Radius.md, borderWidth: 1, maxWidth: 200 },
   chatInput: {
     flex: 1,
     fontSize: FontSize.base,
     maxHeight: 100,
     paddingVertical: 6,
   },
-  // Talk mode's door, next to the mic. Shown only while the box is empty.
-  talkBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30, paddingHorizontal: 10, borderRadius: 15, borderWidth: 1, marginRight: 6 },
-  talkBtnText: { fontSize: 13, fontWeight: '600' },
   sendBtn: {
     width: 36, height: 36, borderRadius: 18,
     alignItems: 'center', justifyContent: 'center',

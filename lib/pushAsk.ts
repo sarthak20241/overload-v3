@@ -3,9 +3,10 @@
  *
  * The ask comes after a food log on the person's second logging day: they have
  * seen what logging gives them, and the nudge Drona sends (a quiet food log)
- * only means something to someone who logs. Never on first open. A soft
- * Drona ask goes first (ASK_COPY), so a "Not now" keeps the one-shot OS
- * prompt for later. Permission already granted (trial reminder, a kept Drona
+ * only means something to someone who logs. Never on first open. A short
+ * Drona note goes first (ASK_COPY) with ONE Continue button that always goes
+ * on to the phone's ask (App Review 5.1.1(iv): no "Not now" that closes it
+ * before the phone asks). Permission already granted (trial reminder, a kept Drona
  * build) just saves the token.
  *
  * Pure: no imports. Unit-tested in lib/pushAsk.test.ts. The wiring is in
@@ -14,7 +15,7 @@
 
 /** Food days kept for the ask; only "two or more" matters. */
 const KEEP_DAYS = 14;
-/** After a "Not now", Drona asks again this many days later. */
+/** An ask that never reached the phone's prompt (the app closed under it) comes back this many days later. */
 export const REASK_AFTER_DAYS = 30;
 
 export type PushPerm = 'granted' | 'undetermined' | 'denied' | 'missing';
@@ -67,6 +68,5 @@ export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/conne
 export const ASK_COPY = {
   title: 'Mind if I check in?',
   body: "If your food log goes quiet for a few days, I'll send one short nudge. Never at night, never about the numbers.",
-  yes: 'Sure',
-  no: 'Not now',
+  yes: 'Continue',
 } as const;
