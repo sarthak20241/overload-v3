@@ -16,6 +16,7 @@ import { track, trackError } from '@/lib/analytics';
 import { useSetServerGuides, type ServerApi } from './SpotlightProvider';
 
 const MIN_GAP_MS = 60_000;
+const FINISH_RETRY_MS = 5_000;
 
 export function ServerGuides() {
   const supabase = useSupabaseClient();
@@ -28,8 +29,17 @@ export function ServerGuides() {
         .then(({ error }) => { if (error) trackError(error, { where: 'guide_request_shown' }); });
     },
     finish: (id, how) => {
-      supabase.rpc('finish_guide_request', { p_id: id, p_how: how })
-        .then(({ error }) => { if (error) trackError(error, { where: 'finish_guide_request' }); });
+      // One retry a few seconds on (a blip at the moment of Skip); after that
+      // the row stays pending and the guide comes back on the next open.
+      const send = (retry: boolean) => {
+        supabase.rpc('finish_guide_request', { p_id: id, p_how: how })
+          .then(({ error }) => {
+            if (!error) return;
+            if (retry) setTimeout(() => send(false), FINISH_RETRY_MS);
+            else trackError(error, { where: 'finish_guide_request' });
+          });
+      };
+      send(true);
     },
   }), [supabase]);
 

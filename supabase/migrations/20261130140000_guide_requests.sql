@@ -12,7 +12,8 @@
 -- tour_id: any id in lib/spotlight.ts TOURS (intro, food_log, start_workout, ...).
 -- custom.screen: home | nutrition | workout | goal_plan; targets per screen
 -- in lib/spotlightServer.ts SCREEN_TARGETS. Title and body length: SPOTLIGHT_TITLE_MAX
--- and SPOTLIGHT_BODY_MAX in lib/spotlight.ts (the app checks them, not the database).
+-- and SPOTLIGHT_BODY_MAX in lib/spotlight.ts. The database checks them at insert
+-- (guide_custom_ok below) and the app checks them again before it shows a guide.
 -- The app checks the rest and skips a row it cannot show (it stays pending).
 --
 -- The app reads its own pending rows with pending_guide_requests() on each
@@ -56,9 +57,12 @@ as $$
                      when 'workout' then array['live_swap']
                      when 'goal_plan' then array['phase_card']
                    end)
-               and (s -> 'shape' is null or (jsonb_typeof(s -> 'shape') = 'string' and s ->> 'shape' in ('card', 'pill', 'circle')))
-               and length(btrim(s ->> 'title')) between 1 and 28
-               and length(btrim(s ->> 'body')) between 1 and 64
+               -- No shape, or "shape": null, is the control's usual shape (as in the app).
+               and (s -> 'shape' is null or jsonb_typeof(s -> 'shape') = 'null'
+                    or (jsonb_typeof(s -> 'shape') = 'string' and s ->> 'shape' in ('card', 'pill', 'circle')))
+               -- Trimmed of spaces, tabs and line breaks, as the app's trim() does.
+               and length(btrim(s ->> 'title', E' \t\n\r')) between 1 and 28
+               and length(btrim(s ->> 'body', E' \t\n\r')) between 1 and 64
                and position('—' in (s ->> 'title') || (s ->> 'body')) = 0)
         from jsonb_array_elements(p -> 'steps') s), false)
   end;

@@ -164,3 +164,15 @@ Deno.test("a screen lists only controls drawn whenever it is up", () => {
   assert(!SCREEN_TARGETS.nutrition.includes("start_button"));
   assertEquals([...SCREEN_TARGETS.workout], ["live_swap"]);
 });
+
+Deno.test("the database's guide check lists the same controls per screen", async () => {
+  const sql = await Deno.readTextFile(new URL("../supabase/migrations/20261130140000_guide_requests.sql", import.meta.url));
+  const fromSql: Record<string, string[]> = {};
+  for (const m of sql.matchAll(/when '(\w+)' then array\[([^\]]*)\]/g)) {
+    fromSql[m[1]] = [...m[2].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+  }
+  assertEquals(fromSql, Object.fromEntries(Object.entries(SCREEN_TARGETS).map(([k, v]) => [k, [...v]])));
+  // And the same length limits.
+  assert(sql.includes(`between 1 and ${SPOTLIGHT_TITLE_MAX}`), "title limit");
+  assert(sql.includes(`between 1 and ${SPOTLIGHT_BODY_MAX}`), "body limit");
+});

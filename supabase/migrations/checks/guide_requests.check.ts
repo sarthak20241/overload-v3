@@ -99,6 +99,9 @@ Deno.test("a row is a built-in guide or our own, never both or neither; at most 
   await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, shape: "star" }] }));
   await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, body: "Fast — and easy." }] }));
   await add("u1", null, { screen: "home", steps: [{ ...step0, shape: "pill" }] });
+  // As in the app: "shape": null is the usual shape; a tab-only title is empty.
+  await add("u1", null, { screen: "home", steps: [{ ...step0, shape: null }] });
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, title: "\t\n" }] }));
   // Each step: an object with a target, a title of 1-28 and a body of 1-64 characters.
   const step = STEPS.steps[0];
   await assertRejects(() => add("u1", null, { screen: "home", steps: ["today_card"] }));

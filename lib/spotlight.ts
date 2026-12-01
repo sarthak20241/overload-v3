@@ -89,7 +89,7 @@ export interface SpotlightTour {
   newAccounts?: boolean;
 }
 
-// Kept in sync by hand with guide_steps_ok() in
+// Kept in sync with guide_custom_ok() in
 // supabase/migrations/20261130140000_guide_requests.sql (28 / 64 there too).
 export const SPOTLIGHT_TITLE_MAX = 28;
 export const SPOTLIGHT_BODY_MAX = 64;

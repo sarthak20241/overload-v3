@@ -34,7 +34,8 @@ export type GuideScreen = 'home' | 'nutrition' | 'workout' | 'goal_plan';
  * The controls a custom guide may light on each screen: the ones always
  * drawn there. (A control that shows only sometimes, like a meal's Add, would
  * leave the guide with nothing to light.) Kept in sync by hand with
- * guide_custom_ok() in supabase/migrations/20261130140000_guide_requests.sql.
+ * guide_custom_ok() in supabase/migrations/20261130140000_guide_requests.sql
+ * (lib/spotlightServer.test.ts fails when the two lists differ).
  */
 export const SCREEN_TARGETS: Record<GuideScreen, readonly SpotlightTargetId[]> = {
   home: ['today_card', 'log_food', 'goal_button', 'fuel_tile', 'readiness_tile', 'start_button'],
