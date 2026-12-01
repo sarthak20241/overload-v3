@@ -87,6 +87,12 @@ export interface SpotlightTour {
    * beginner rules (their first 14 days). A guide for everyone.
    */
   newAccounts?: boolean;
+  /**
+   * Other tours this one teaches too: ending it (finished or skipped) marks
+   * them seen as well. The dashboard intro covers Fuel and Readiness, whose
+   * own tour is left for accounts that never got this intro.
+   */
+  covers?: SpotlightTourId[];
 }
 
 // Kept in sync with guide_custom_ok() in
@@ -112,6 +118,10 @@ const DAY_MS = 86_400_000;
  */
 export const GUIDE_RELEASE = '2026-11-30';
 const FOR_ALL = { release: { on: GUIDE_RELEASE }, newAccounts: true } as const;
+
+/** The dashboard's Fuel and Readiness stops (in the intro and their own tour). */
+const FUEL_STEP: SpotlightStep = { target: 'fuel_tile', shape: 'card', title: 'Fuel', body: 'Calories left today. Eat close to it and training goes better.' };
+const READINESS_STEP: SpotlightStep = { target: 'readiness_tile', shape: 'card', title: 'Readiness', body: 'How recovered you are today. Low score? Train lighter.' };
 
 /** The meal the food guide puts in the box. */
 export const FOOD_EXAMPLE = '2 eggs, toast and a coffee';
@@ -162,7 +172,8 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     kind: 'hint',
     ...FOR_ALL,
     steps: [
-      { target: 'blank_workout', shape: 'card', title: 'No plan today?', body: 'Start blank and add any exercise. I track every set.' },
+      // Owner, 2026-12-01: for people who want their own way, not a missing plan.
+      { target: 'blank_workout', shape: 'card', title: 'Training your own way?', body: 'Start blank, or build a routine. I learn how you train.' },
     ],
   },
   // Today's session preview: swap for this session only, then start.
@@ -184,7 +195,8 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
       { target: 'live_swap', shape: 'circle', title: 'Swap this exercise', body: 'Tap here for another one. It works until your first set.' },
     ],
   },
-  // The two dashboard tiles. 'intro' touch: a tap anywhere moves on, so a tap
+  // The two dashboard tiles, for accounts that never got the dashboard intro
+  // (it holds the same two stops and covers this one). 'intro' touch: a tap anywhere moves on, so a tap
   // on a tile does not leave the dashboard. After the Start tip, so the
   // dashboard teaches one thing per visit.
   fuel_readiness: {
@@ -193,8 +205,8 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     after: 'start_workout',
     ...FOR_ALL,
     steps: [
-      { target: 'fuel_tile', shape: 'card', title: 'Fuel', body: 'Calories left today. Eat close to it and training goes better.' },
-      { target: 'readiness_tile', shape: 'card', title: 'Readiness', body: 'How recovered you are today. Low score? Train lighter.' },
+      FUEL_STEP,
+      READINESS_STEP,
     ],
   },
   // The Fuel days row on the Nutrition goal sheet.
@@ -213,10 +225,16 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
     id: 'intro',
     kind: 'intro',
     steps: [
+      // Top to bottom (owner, 2026-12-01: Fuel and Readiness belong here,
+      // not in a second dashboard guide later). The log button floats at the
+      // bottom, so it comes last.
       { target: 'today_card', shape: 'card', title: 'Today’s workout', body: 'Your plan for today, always up top. Tap it to start.' },
-      { target: 'log_food', shape: 'circle', title: 'Log what you eat', body: 'Just say it. I work out the calories and protein.' },
       { target: 'goal_button', shape: 'pill', title: 'Your goal and plan', body: 'The road to your goal, one phase at a time.' },
+      FUEL_STEP,
+      READINESS_STEP,
+      { target: 'log_food', shape: 'circle', title: 'Log what you eat', body: 'Just say it. I work out the calories and protein.' },
     ],
+    covers: ['fuel_readiness'],
   },
   workout_set: {
     id: 'workout_set',
@@ -410,6 +428,11 @@ export function tipControls(tour: SpotlightTour, index: number): { progress: str
     showSkip: !(last && count > 1),
     cta: tour.steps[index]?.action === 'example' ? 'Try it' : last ? 'Got it' : 'Next',
   };
+}
+
+/** Every tour an ended tour uses up: itself and the ones it covers. */
+export function seenAfterEnd(tour: SpotlightTour): AnyTourId[] {
+  return [tour.id, ...(tour.covers ?? [])];
 }
 
 /** The step after `index`, or 'done' past the last. */

@@ -10,6 +10,7 @@ import {
   dashboardIntroReady,
   dataLoaded,
   FOOD_EXAMPLE,
+  seenAfterEnd,
   GUIDE_RELEASE,
   isGuideExample,
   mergeSeen,
@@ -82,7 +83,13 @@ Deno.test("account age in days", () => {
 
 Deno.test("the intro is three dashboard stops; the old hints are one stop each", () => {
   assertEquals(TOURS.intro.kind, "intro");
-  assertEquals(TOURS.intro.steps.map((s) => s.target), ["today_card", "log_food", "goal_button"]);
+  // Owner, 2026-12-01: Fuel and Readiness belong in the first dashboard
+  // guide, not a separate one later. Top to bottom, the log button last.
+  assertEquals(TOURS.intro.steps.map((s) => s.target), ["today_card", "goal_button", "fuel_tile", "readiness_tile", "log_food"]);
+  // Finishing (or skipping) the intro also uses up the separate Fuel and
+  // Readiness guide, which only accounts that never got this intro need.
+  assertEquals(seenAfterEnd(TOURS.intro).sort(), ["fuel_readiness", "intro"]);
+  assertEquals(seenAfterEnd(TOURS.food_log), ["food_log"]);
   for (const id of ["workout_set", "goal_plan", "set_types", "food_box"] as const) {
     assertEquals(TOURS[id].kind, "hint");
     assertEquals(TOURS[id].steps.length, 1);
@@ -286,9 +293,9 @@ Deno.test("set types does not wait for the first-set hint (a user may log before
 });
 
 Deno.test("every tip shows its step count; Skip on every step but the intro's last", () => {
-  assertEquals(tipControls(TOURS.intro, 0), { progress: "1/3", showSkip: true, cta: "Next" });
-  assertEquals(tipControls(TOURS.intro, 1), { progress: "2/3", showSkip: true, cta: "Next" });
-  assertEquals(tipControls(TOURS.intro, 2), { progress: "3/3", showSkip: false, cta: "Got it" });
+  assertEquals(tipControls(TOURS.intro, 0), { progress: "1/5", showSkip: true, cta: "Next" });
+  assertEquals(tipControls(TOURS.intro, 1), { progress: "2/5", showSkip: true, cta: "Next" });
+  assertEquals(tipControls(TOURS.intro, 4), { progress: "5/5", showSkip: false, cta: "Got it" });
   // A one-step page guide: the user can still skip it.
   assertEquals(tipControls(TOURS.goal_plan, 0), { progress: "1/1", showSkip: true, cta: "Got it" });
   // A two-step page guide: 1/2 then 2/2.
@@ -322,4 +329,13 @@ Deno.test("the Quick/Precise chip is never locked out by the food guide", () => 
       assert(canStart(TOURS.food_log, { seen: new Set(["intro"]), ...at }), `day ${d}: the food guide can still run first`);
     }
   }
+});
+
+Deno.test("the blank workout tip is about training your own way, not a missing plan", () => {
+  // Owner, 2026-12-01: "No plan today?" read as a gap. The tip is for people
+  // who want to go their own way: start blank or build a routine.
+  const [step] = TOURS.blank_workout.steps;
+  assertEquals(step.title, "Training your own way?");
+  assert(!/no plan/i.test(step.title + step.body));
+  assert(/routine/i.test(step.body), "names the other way: build a routine");
 });

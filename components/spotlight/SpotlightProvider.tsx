@@ -41,6 +41,7 @@ import {
   nextStep,
   onScreen,
   parseSeen,
+  seenAfterEnd,
   seenKey,
   toOverlay,
   TOURS,
@@ -359,7 +360,9 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
       const req = serverOf(id);
       if (req) endServer(req, how);
       // Our own guides are not in the seen list: the request is their record.
-      if (isBuiltIn(id)) markSeen(id);
+      // A tour that covers others (the intro holds Fuel and Readiness) uses
+      // them up too.
+      if (isBuiltIn(id)) for (const t of seenAfterEnd(TOURS[id])) if (isBuiltIn(t)) markSeen(t);
     }
     track('spotlight_done', { tour: id, how, step: a.index + 1, of: count });
   }, [markSeen, tourOf, serverOf, endServer]);
