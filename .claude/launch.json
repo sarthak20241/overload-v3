@@ -53,8 +53,10 @@
     },
     {
       "name": "Admin",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "env",
       "runtimeArgs": [
+        "NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500",
+        "npm",
         "--prefix",
         "admin",
         "run",

@@ -204,7 +204,7 @@ async function UsersTable({ range, selected }: { range: Range; selected: string 
         sub={
           <>
             {`${users.length} people. Click a row for their story. Minutes are each session's first to last event. `}
-            Tags: new = account under 7 days; slipping = not seen for 3 days, or 2 or fewer active days in 14.
+            Tags: new = account under 7 days; slipping = not seen for 3 days, or an account over 14 days old with 2 or fewer active days in 14. Account age is our sign-up date, else PostHog's first sight.
             {profilesMissing && <span className="text-warning"> Plan and sign-up date need the admin migration.</span>}
           </>
         }

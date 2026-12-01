@@ -35,7 +35,16 @@ export async function hogql<T = Record<string, unknown>>(query: string, values: 
   const res = await fetch(`${HOST}/api/projects/${POSTHOG_PROJECT_ID}/query/`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: { kind: 'HogQLQuery', query, values }, name: 'admin-activity' }),
+    body: JSON.stringify({
+      query: {
+        kind: 'HogQLQuery',
+        query,
+        values,
+        // Fills each {filters} in the query: leave out the "Internal / Test users".
+        ...(query.includes('{filters}') ? { filters: { filterTestAccounts: true } } : {}),
+      },
+      name: 'admin-activity',
+    }),
     cache: 'no-store',
   });
   if (!res.ok) {

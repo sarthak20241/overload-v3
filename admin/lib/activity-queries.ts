@@ -12,7 +12,9 @@ export const TZ = 'Asia/Kolkata';
 export const TZ_OFFSET_MIN = 330; // IST has no daylight saving
 
 const T = (name: string) => `toDateTime({${name}})`;
-const BOUND = `timestamp >= ${T('from')} and timestamp < ${T('to')}`;
+// {filters} is PostHog's own filter: hogql() sends filterTestAccounts, so the
+// project's "Internal / Test users" (the owner's own account) never count.
+const BOUND = `timestamp >= ${T('from')} and timestamp < ${T('to')} and {filters}`;
 /** Events that mean "the person had the app open". */
 const ACTIVE = `event in ('$screen', 'Application Opened', 'Application Became Active')`;
 const NOISE = `event not in ('$set', '$identify', '$feature_flag_called', '$experiment_exposure', '$groupidentify')`;
@@ -42,7 +44,7 @@ where ${BOUND} and event in ('signed_up', 'purchase_completed', 'meal_logged', '
 export const Q_USERS = `
 select
   person_id,
-  argMax(distinct_id, timestamp) as distinct_id,
+  argMax(distinct_id, timestamp) as last_distinct_id,
   argMaxIf(distinct_id, timestamp, distinct_id like 'user_%') as clerk_id,
   any(person.properties.email) as email,
   any(person.properties.name) as name,
@@ -56,7 +58,8 @@ select
   countIf(event = 'workout_discarded') as workouts_quit,
   countIf(event = 'coach_message_sent') as coach_messages,
   argMaxIf(properties.$screen_name, timestamp, event = '$screen') as last_screen,
-  max(timestamp) as last_at
+  max(timestamp) as last_at,
+  any(person.created_at) as first_seen
 from events
 where ${BOUND} and ${NOISE}
 group by person_id

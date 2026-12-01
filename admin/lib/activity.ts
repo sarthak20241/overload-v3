@@ -181,13 +181,16 @@ export async function loadUsers(range: Range): Promise<Loaded<{ users: UserRow[]
       const clerkId = str(r.clerk_id) || null;
       const p = clerkId ? profiles.get(clerkId) : undefined;
       const recent = recBy.get(personId);
-      const created = p ? Date.parse(p.created_at) : NaN;
+      // Account age: our sign-up date, else when PostHog first saw the person.
+      const created = p ? Date.parse(p.created_at) : Date.parse(String(r.first_seen ?? ''));
+      const known = !Number.isNaN(created);
       let tag: Tag = 'active';
-      if (!Number.isNaN(created) && created >= range.to - 7 * DAY) tag = 'new';
-      else if (!recent || now - recent.last > 3 * DAY || recent.days <= 2) tag = 'slipping';
+      if (known && created >= range.to - 7 * DAY) tag = 'new';
+      else if (!recent || now - recent.last > 3 * DAY) tag = 'slipping';
+      else if (known && created < now - 14 * DAY && recent.days <= 2) tag = 'slipping';
       return {
         personId,
-        distinctId: String(r.distinct_id),
+        distinctId: String(r.last_distinct_id),
         clerkId,
         name: p?.name || str(r.name),
         email: p?.email || str(r.email),
@@ -248,7 +251,10 @@ const SCREEN_NAMES: Record<string, string> = {
 };
 export const screenName = (s: string | null) => {
   if (!s) return '—';
-  const key = s.replace(/^\(app\)\//, '').replace(/^\//, '').split('/')[0] || 'app';
+  // "app/history", "(app)/history", "/history" -> history; "workout/[id]" -> workout; "/" or "app" -> Home.
+  const parts = s.replace(/^\/+/, '').split('/').filter(Boolean);
+  if (parts[0] === 'app' || parts[0] === '(app)') parts.shift();
+  const key = parts[0] || 'app';
   return SCREEN_NAMES[key] ?? key.replace(/[-_]/g, ' ');
 };
 
@@ -435,6 +441,12 @@ function describe(e: Ev, foods: DbFood[], workouts: DbWorkout[], usedFoods: Set<
     case 'coach_failed': return { at, text: 'Drona failed to answer', tone: 'bad' };
     case '$rageclick': return { at, text: 'rage tap', tone: 'bad' };
     case 'exercise_started': case 'exercise_finished': return null;
+    case 'today_suggestion_requested': case 'drona_card_deferred': case 'workout_minimized': case 'workout_reopened': return null;
+    case 'Application Updated': return { at, text: 'app updated', tone: 'muted' };
+    case 'offline_banner_shown': return { at, text: 'was offline', tone: 'muted' };
+    case 'drona_card_shown': return { at, text: 'saw a Drona card', tone: 'muted' };
+    case 'drona_card_acted': return { at, text: 'acted on a Drona card' };
+    case 'workout_finish_opened': return null;
     default: return { at, text: e.event.replace(/^\$/, '').replace(/_/g, ' '), tone: 'muted' };
   }
 }

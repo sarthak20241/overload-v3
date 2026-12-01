@@ -83,3 +83,9 @@ Deno.test('workouts: each start gets the next finish or quit, else left open', (
   assertEquals(v.avgFinishedMin, 60);
   assertEquals(v.quitReasons, { cancelled: 1 });
 });
+
+Deno.test('screen names: route forms PostHog sends read as one name', async () => {
+  const { screenName } = await import('./activity.ts');
+  assertEquals(['app', '/', 'app/history', '(app)/history', '/history', 'workout/[id]', 'goal-plan', null].map(screenName),
+    ['Home', 'Home', 'History', 'History', 'History', 'Workout', 'Goal & Plan', '—']);
+});
