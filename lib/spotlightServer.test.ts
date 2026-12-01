@@ -176,3 +176,12 @@ Deno.test("the database's guide check lists the same controls per screen", async
   assert(sql.includes(`between 1 and ${SPOTLIGHT_TITLE_MAX}`), "title limit");
   assert(sql.includes(`between 1 and ${SPOTLIGHT_BODY_MAX}`), "body limit");
 });
+
+Deno.test("trimmed the way the database trims: spaces, no-break spaces, tabs, line breaks", () => {
+  const nbsp = "\u00a0";
+  assertEquals(err({ custom: { screen: "home", steps: [{ target: "today_card", title: nbsp, body: "Go." }] } }), "step_1_title");
+  const g = ok({ custom: { screen: "home", steps: [{ target: "today_card", title: `${nbsp}Hi`, body: " Go.\t" }] } });
+  if (g.kind !== "custom") throw new Error("expected a custom guide");
+  assertEquals(g.tour.steps[0].title, "Hi");
+  assertEquals(g.tour.steps[0].body, "Go.");
+});

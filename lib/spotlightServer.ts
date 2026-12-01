@@ -72,8 +72,9 @@ const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 /** Our copy rules: curly apostrophes, no em dashes, one line of title, two of body. */
 function copy(v: unknown, max: number): string | null {
   if (typeof v !== 'string') return null;
-  const s = v.trim().replace(/'/g, '’');
-  // Characters, not UTF-16 units, as the database's guide_steps_ok() counts.
+  // Trimmed and counted as the database's guide_custom_ok() does: spaces,
+  // no-break spaces, tabs and line breaks, and characters, not UTF-16 units.
+  const s = v.replace(/^[ \u00a0\t\n\r]+|[ \u00a0\t\n\r]+$/g, '').replace(/'/g, '’');
   if (!s || [...s].length > max || s.includes('—')) return null;
   return s;
 }

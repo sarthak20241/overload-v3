@@ -102,6 +102,7 @@ Deno.test("a row is a built-in guide or our own, never both or neither; at most 
   // As in the app: "shape": null is the usual shape; a tab-only title is empty.
   await add("u1", null, { screen: "home", steps: [{ ...step0, shape: null }] });
   await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, title: "\t\n" }] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, title: "\u00a0" }] }));
   // A good step does not carry a bad one: a step with no title, target or body
   // after a good step is refused too (bool_and would skip a NULL).
   for (const bad of [{ target: "log_food", body: "B." }, { title: "T", body: "B." }, { target: "log_food", title: "T" }]) {

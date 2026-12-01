@@ -62,9 +62,9 @@ as $$
                -- No shape, or "shape": null, is the control's usual shape (as in the app).
                and (s -> 'shape' is null or jsonb_typeof(s -> 'shape') = 'null'
                     or (jsonb_typeof(s -> 'shape') = 'string' and s ->> 'shape' in ('card', 'pill', 'circle')))
-               -- Trimmed of spaces, tabs and line breaks, as the app's trim() does.
-               and length(btrim(s ->> 'title', E' \t\n\r')) between 1 and 28
-               and length(btrim(s ->> 'body', E' \t\n\r')) between 1 and 64
+               -- Trimmed of spaces, no-break spaces, tabs and line breaks, as the app's copy() does.
+               and length(btrim(s ->> 'title', E' \u00a0\t\n\r')) between 1 and 28
+               and length(btrim(s ->> 'body', E' \u00a0\t\n\r')) between 1 and 64
                and position('—' in (s ->> 'title') || (s ->> 'body')) = 0) is true)
         from jsonb_array_elements(p -> 'steps') s), false)
   end;
