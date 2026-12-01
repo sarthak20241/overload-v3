@@ -195,10 +195,11 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
       { target: 'live_swap', shape: 'circle', title: 'Swap this exercise', body: 'Tap here for another one. It works until your first set.' },
     ],
   },
-  // The two dashboard tiles, for accounts that never got the dashboard intro
-  // (it holds the same two stops and covers this one). 'intro' touch: a tap anywhere moves on, so a tap
-  // on a tile does not leave the dashboard. After the Start tip, so the
-  // dashboard teaches one thing per visit.
+  // The two dashboard tiles, for accounts that never got the dashboard
+  // intro (it holds the same two stops and covers this one). 'intro' touch:
+  // a tap anywhere moves on, so a tap on a tile does not leave the
+  // dashboard. After the Start tip, so the dashboard teaches one thing per
+  // visit.
   fuel_readiness: {
     id: 'fuel_readiness',
     kind: 'intro',
