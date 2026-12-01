@@ -75,7 +75,7 @@ Deno.test("finish: ends once, only my own row", async () => {
 });
 
 Deno.test("a row is a built-in guide or our own, never both or neither; at most 5 steps", async () => {
-  const { add } = await db();
+  const { q, add } = await db();
   await assertRejects(() => add("u1", "intro", STEPS));
   await assertRejects(() => add("u1", null, null));
   await assertRejects(() => add("u1", null, { screen: "home", steps: [] }));
@@ -85,6 +85,9 @@ Deno.test("a row is a built-in guide or our own, never both or neither; at most 
   await assertRejects(() => add("u1", null, "null"));
   await assertRejects(() => add("u1", null, ["x"]));
   await assertRejects(() => add("u1", ""));
+  // The step check alone is safe on anything that is not a list.
+  assertEquals((await q(`select guide_steps_ok('{"a":1}'::jsonb) v`))[0].v, false);
+  assertEquals((await q(`select guide_steps_ok('"x"'::jsonb) v`))[0].v, false);
   // Each step: an object with a target, a title of 1-28 and a body of 1-64 characters.
   const step = STEPS.steps[0];
   await assertRejects(() => add("u1", null, { screen: "home", steps: ["today_card"] }));

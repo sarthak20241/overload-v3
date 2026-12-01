@@ -35,6 +35,8 @@ language sql
 immutable
 set search_path = public, pg_temp
 as $$
+  -- Not an array: false here, so the check never leans on AND order.
+  select case when jsonb_typeof(p_steps) is distinct from 'array' then false else (
   select coalesce(bool_and(
            jsonb_typeof(s) = 'object'
            and jsonb_typeof(s -> 'target') = 'string'
@@ -43,7 +45,7 @@ as $$
            and length(btrim(s ->> 'title')) between 1 and 28
            and length(btrim(s ->> 'body')) between 1 and 64
          ), false)
-    from jsonb_array_elements(p_steps) s;
+    from jsonb_array_elements(p_steps) s) end;
 $$;
 revoke all on function public.guide_steps_ok(jsonb) from public, anon, authenticated;
 grant execute on function public.guide_steps_ok(jsonb) to service_role;
