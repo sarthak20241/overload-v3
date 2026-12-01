@@ -120,14 +120,36 @@ export async function preparePhoto(photo: Photo): Promise<PhotoShot> {
  * our resized file is kept, and that goes when the meal is sent or dropped.
  */
 export async function pickPhoto(): Promise<PhotoShot | null> {
+  return pickPhotoFrom('library');
+}
+
+/** The phone's camera said no (and the user must turn it on in Settings). */
+export class CameraDeniedError extends Error {}
+
+/**
+ * One photo from the gallery or the phone's own camera screen (the Drona chat
+ * paperclip), made ready like a camera shot. The camera asks the phone for
+ * permission directly: no message of ours goes before it. null when the user
+ * closed the picker without choosing.
+ */
+export async function pickPhotoFrom(source: 'library' | 'camera'): Promise<PhotoShot | null> {
   const picker = loadPicker();
   if (!picker) return null;
-  const picked = pickedPhoto(await picker.launchImageLibraryAsync({
-    mediaTypes: ['images'],
+  const options = {
+    mediaTypes: ['images'] as ['images'],
     allowsMultipleSelection: false,
     quality: PHOTO_PICK_QUALITY,
     exif: false,
-  }));
+  };
+  let result: unknown;
+  if (source === 'camera') {
+    const perm = await picker.requestCameraPermissionsAsync();
+    if (!perm.granted) throw new CameraDeniedError('camera denied');
+    result = await picker.launchCameraAsync(options);
+  } else {
+    result = await picker.launchImageLibraryAsync(options);
+  }
+  const picked = pickedPhoto(result);
   if (!picked) return null;
   try {
     const image = await loadImage({ filePath: picked.uri });

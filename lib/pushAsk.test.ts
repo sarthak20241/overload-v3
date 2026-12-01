@@ -3,7 +3,7 @@
 // When the app asks for push permission (not on first open: after a food log
 // on a second day), and where a tapped push lands.
 
-import { assert, assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
 import { ASK_COPY, askDecision, askThenSave, noteFoodDay, pushRoute, REASK_AFTER_DAYS } from "./pushAsk.ts";
 
 const NOW = "2026-11-20T10:00:00Z";
@@ -59,7 +59,7 @@ Deno.test("tap: a food lapse push opens Nutrition; anything else is not ours", (
 });
 
 Deno.test("ask copy: coach voice, short, no dashes, no numbers", () => {
-  for (const s of [ASK_COPY.title, ASK_COPY.body, ASK_COPY.yes, ASK_COPY.no]) {
+  for (const s of [ASK_COPY.title, ASK_COPY.body, ASK_COPY.yes]) {
     assert(!s.includes("—") && !s.includes("–"), s);
     assert(!/\d/.test(s), s);
   }
@@ -108,4 +108,9 @@ Deno.test("no code asks for notification permission without saving the token", a
     [],
     "use requestPushPermission from lib/pushRegistration.ts",
   );
+});
+
+Deno.test("push ask: one Continue button, so it always goes on to the phone's ask (App Review 5.1.1(iv))", () => {
+  assertEquals(ASK_COPY.yes, "Continue");
+  assertFalse("no" in ASK_COPY, "no way to close the message before the phone asks");
 });

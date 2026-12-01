@@ -205,8 +205,9 @@ export const MIC_COPY = {
     "Tap the mic, say it, tap again. I'll write it out in the box so you can check it before you send. " +
     'The clip goes to our speech service to be turned into text, with the food names you log so it spells them right. ' +
     "For questions to me, our AI tidies the words. We don't keep the clip.",
-  explainAllow: 'Turn on the mic',
-  explainLater: 'Not now',
+  // One button that always goes on to the phone's ask: App Review 5.1.1(iv)
+  // (rejected 1.0.6 for "Turn on the mic" + a "Not now" that closed it).
+  explainAllow: 'Continue',
   settingsTitle: 'The mic is off for Overload',
   settingsBody: 'Turn on Microphone for Overload in Settings to talk instead of type. Typing always works.',
   settingsOpen: 'Open Settings',

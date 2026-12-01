@@ -165,6 +165,11 @@ Deno.test("mic copy: says what leaves the phone, and no em dashes", () => {
   for (const v of Object.values(MIC_COPY)) assertFalse(v.includes("\u2014"));
 });
 
+Deno.test("mic ask: one Continue button, so it always goes on to the phone's ask (App Review 5.1.1(iv))", () => {
+  assertEquals(MIC_COPY.explainAllow, "Continue");
+  assertFalse("explainLater" in MIC_COPY, "no way to close the message before the phone asks");
+});
+
 Deno.test("meter: quiet is 0, loud is 1, missing is 0", () => {
   assertEquals(levelFromMetering(undefined), 0);
   assertEquals(levelFromMetering(-160), 0);
