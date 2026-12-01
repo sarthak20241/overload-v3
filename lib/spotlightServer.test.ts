@@ -157,3 +157,10 @@ Deno.test("copy limits count characters the way the database does (an emoji is o
   if (g.kind !== "custom") throw new Error("expected a custom guide");
   assertEquals(g.tour.steps[0].title, title);
 });
+
+Deno.test("a screen lists only controls drawn whenever it is up", () => {
+  // The tab bar (Start) is hidden on the food screen; the set row and set
+  // number appear only after Start Exercise.
+  assert(!SCREEN_TARGETS.nutrition.includes("start_button"));
+  assertEquals([...SCREEN_TARGETS.workout], ["live_swap"]);
+});

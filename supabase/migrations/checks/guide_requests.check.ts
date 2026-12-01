@@ -42,6 +42,7 @@ async function db() {
 }
 
 const STEPS = { screen: "home", steps: [{ target: "today_card", title: "Hi", body: "There." }] };
+const step0 = STEPS.steps[0];
 
 Deno.test("pending: only my own, open, in date, oldest first", async () => {
   const { as, add, pending } = await db();
@@ -85,9 +86,19 @@ Deno.test("a row is a built-in guide or our own, never both or neither; at most 
   await assertRejects(() => add("u1", null, "null"));
   await assertRejects(() => add("u1", null, ["x"]));
   await assertRejects(() => add("u1", ""));
-  // The step check alone is safe on anything that is not a list.
-  assertEquals((await q(`select guide_steps_ok('{"a":1}'::jsonb) v`))[0].v, false);
-  assertEquals((await q(`select guide_steps_ok('"x"'::jsonb) v`))[0].v, false);
+  // The guide check alone is safe on any JSON: false, never an error.
+  for (const v of [`'{"a":1}'`, `'"x"'`, `'{"screen":"home"}'`, `'{"screen":"home","steps":"x"}'`]) {
+    assertEquals((await q(`select guide_custom_ok(${v}::jsonb) v`))[0].v, false, v);
+  }
+  // No steps at all, an unknown screen, a control from another screen, a typo,
+  // a bad shape, a long dash: refused at insert.
+  await assertRejects(() => add("u1", null, { screen: "home" }));
+  await assertRejects(() => add("u1", null, { ...STEPS, screen: "profile" }));
+  await assertRejects(() => add("u1", null, { screen: "nutrition", steps: [step0] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, target: "log_foood" }] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, shape: "star" }] }));
+  await assertRejects(() => add("u1", null, { screen: "home", steps: [{ ...step0, body: "Fast — and easy." }] }));
+  await add("u1", null, { screen: "home", steps: [{ ...step0, shape: "pill" }] });
   // Each step: an object with a target, a title of 1-28 and a body of 1-64 characters.
   const step = STEPS.steps[0];
   await assertRejects(() => add("u1", null, { screen: "home", steps: ["today_card"] }));

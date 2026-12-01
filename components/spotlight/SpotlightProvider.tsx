@@ -285,7 +285,11 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
           h.n += 1;
           h.at = now;
           heldBack.current.set(holder, h);
-          if (h.n >= SERVER_MAX_HOLDS) serverReleased.current.add(holder);
+          if (h.n >= SERVER_MAX_HOLDS) {
+            serverReleased.current.add(holder);
+            // The guide just held back tries again now (once per holder).
+            setServerTick((t) => t + 1);
+          }
         }
         return 'blocked';
       }

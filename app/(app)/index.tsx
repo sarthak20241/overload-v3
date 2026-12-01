@@ -1143,8 +1143,6 @@ export default function DashboardScreen() {
     workoutMinimized: workoutActive,
   });
   useSpotlightTour('intro', introReady);
-  // A guide we wrote on the server for this account (lib/spotlightServer.ts).
-  useServerGuide('home', introReady);
   // On later visits, one at a time (lib/spotlight): the tab bar's Start
   // button (its target is in BottomNav), then the Fuel and Readiness tiles.
   // Not while the session preview sheet is up (it has its own guide), nor
@@ -1166,6 +1164,9 @@ export default function DashboardScreen() {
   const fuelTarget = useSpotlightTarget('fuel_tile', undefined, showStatsGrid);
   const readinessTarget = useSpotlightTarget('readiness_tile', undefined, showStatsGrid);
   const guidesReady = introReady && !workoutActive && !detailRoutine;
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts):
+  // never over the session preview sheet, which has its own guide.
+  useServerGuide('home', introReady && !detailRoutine);
   useSpotlightTour('start_workout', guidesReady);
   useSpotlightTour('fuel_readiness', guidesReady);
 

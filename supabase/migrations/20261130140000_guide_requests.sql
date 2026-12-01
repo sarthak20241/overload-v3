@@ -26,29 +26,45 @@
 -- The app has no table rights: everything goes through the three functions.
 -- Account delete: rows go with user_profiles (on delete cascade).
 
--- Each custom step is an object with a target, a title of 1-28 characters and a
--- body of 1-64 (SPOTLIGHT_TITLE_MAX / SPOTLIGHT_BODY_MAX in lib/spotlight.ts):
--- a hand-typed slip is refused at insert, not left unshown for 14 days.
-create or replace function public.guide_steps_ok(p_steps jsonb)
+-- A custom guide the app can show, checked at insert so a hand-typed slip is
+-- refused, not left unshown for 14 days. Same rules as lib/spotlightServer.ts
+-- parseServerGuide (kept in sync by hand): a known screen, 1-5 steps, each
+-- step a control from that screen's list (SCREEN_TARGETS), an optional known
+-- shape, a title of 1-28 and a body of 1-64 characters (SPOTLIGHT_TITLE_MAX /
+-- SPOTLIGHT_BODY_MAX), no long dash. Never errors: anything odd is false.
+create or replace function public.guide_custom_ok(p jsonb)
 returns boolean
 language sql
 immutable
 set search_path = public, pg_temp
 as $$
-  -- Not an array: false here, so the check never leans on AND order.
-  select case when jsonb_typeof(p_steps) is distinct from 'array' then false else (
-  select coalesce(bool_and(
-           jsonb_typeof(s) = 'object'
-           and jsonb_typeof(s -> 'target') = 'string'
-           and jsonb_typeof(s -> 'title') = 'string'
-           and jsonb_typeof(s -> 'body') = 'string'
-           and length(btrim(s ->> 'title')) between 1 and 28
-           and length(btrim(s ->> 'body')) between 1 and 64
-         ), false)
-    from jsonb_array_elements(p_steps) s) end;
+  select case
+    when jsonb_typeof(p) is distinct from 'object' then false
+    when jsonb_typeof(p -> 'steps') is distinct from 'array' then false
+    when jsonb_array_length(p -> 'steps') not between 1 and 5 then false
+    when jsonb_typeof(p -> 'screen') is distinct from 'string' then false
+    when p ->> 'screen' not in ('home', 'nutrition', 'workout', 'goal_plan') then false
+    else coalesce((
+      select bool_and(
+               jsonb_typeof(s) = 'object'
+               and jsonb_typeof(s -> 'target') = 'string'
+               and jsonb_typeof(s -> 'title') = 'string'
+               and jsonb_typeof(s -> 'body') = 'string'
+               and (s ->> 'target') = any (case p ->> 'screen'
+                     when 'home' then array['today_card', 'log_food', 'goal_button', 'fuel_tile', 'readiness_tile', 'start_button']
+                     when 'nutrition' then array['food_box', 'food_send', 'log_mode']
+                     when 'workout' then array['live_swap']
+                     when 'goal_plan' then array['phase_card']
+                   end)
+               and (s -> 'shape' is null or (jsonb_typeof(s -> 'shape') = 'string' and s ->> 'shape' in ('card', 'pill', 'circle')))
+               and length(btrim(s ->> 'title')) between 1 and 28
+               and length(btrim(s ->> 'body')) between 1 and 64
+               and position('—' in (s ->> 'title') || (s ->> 'body')) = 0)
+        from jsonb_array_elements(p -> 'steps') s), false)
+  end;
 $$;
-revoke all on function public.guide_steps_ok(jsonb) from public, anon, authenticated;
-grant execute on function public.guide_steps_ok(jsonb) to service_role;
+revoke all on function public.guide_custom_ok(jsonb) from public, anon, authenticated;
+grant execute on function public.guide_custom_ok(jsonb) to service_role;
 
 create table if not exists public.guide_requests (
   id          uuid primary key default gen_random_uuid(),
@@ -62,11 +78,8 @@ create table if not exists public.guide_requests (
   done_at     timestamptz,
   done_how    text,
   constraint guide_requests_one_kind check ((tour_id is null) <> (custom is null)),
-  constraint guide_requests_custom_steps check (
-    custom is null
-    or (jsonb_typeof(custom -> 'steps') = 'array' and jsonb_array_length(custom -> 'steps') between 1 and 5
-        and public.guide_steps_ok(custom -> 'steps'))
-  ),
+  -- IS TRUE: a NULL never passes as it would in a plain check.
+  constraint guide_requests_custom_ok check (custom is null or public.guide_custom_ok(custom) is true),
   -- A JSON null, a non-object or an empty tour id is not a guide: refused at
   -- insert, not 14 days of a row the app skips.
   constraint guide_requests_shape check (

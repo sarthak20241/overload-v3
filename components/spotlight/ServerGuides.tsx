@@ -37,9 +37,12 @@ export function ServerGuides() {
     if (!setServer) return;
     let live = true;
     let last = 0;
+    // One read at a time: a stalled read must not land after a newer one.
+    let busy = false;
     const load = async () => {
-      if (Date.now() - last < MIN_GAP_MS) return;
+      if (busy || Date.now() - last < MIN_GAP_MS) return;
       last = Date.now();
+      busy = true;
       try {
         const { data, error } = await supabase.rpc('pending_guide_requests');
         // A missing function (the app is ahead of the migration) or no network:
@@ -59,6 +62,8 @@ export function ServerGuides() {
         setServer(guides, api);
       } catch {
         last = 0; // the next return to the app tries again
+      } finally {
+        busy = false;
       }
     };
     load();
