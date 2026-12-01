@@ -109,7 +109,10 @@ declare
 begin
   if v_uid is null then return false; end if;
   update guide_requests
-     set done_at = now(), done_how = left(coalesce(p_how, ''), 40)
+     set done_at = now(),
+         -- Only the app's own answers, so done_how stays countable.
+         done_how = case when p_how in ('finished', 'skipped', 'used', 'outside', 'done_already')
+                         then p_how else 'other' end
    where id = p_id and user_id = v_uid and done_at is null
   returning true into v_hit;
   return coalesce(v_hit, false);

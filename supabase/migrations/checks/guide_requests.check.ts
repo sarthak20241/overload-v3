@@ -68,6 +68,10 @@ Deno.test("finish: ends once, only my own row", async () => {
   assertEquals(await pending(), []);
   const row = (await q(`select done_how, shown_at is not null s from guide_requests where id = $1`, [a]))[0];
   assertEquals(row, { done_how: "skipped", s: true });
+  // Only the app's own answers are kept; anything else reads as 'other'.
+  const b = await add("u1", "food_log");
+  assertEquals((await q(`select finish_guide_request($1, 'whatever I like') v`, [b]))[0].v, true);
+  assertEquals((await q(`select done_how from guide_requests where id = $1`, [b]))[0].done_how, "other");
 });
 
 Deno.test("a row is a built-in guide or our own, never both or neither; at most 5 steps", async () => {
