@@ -34,7 +34,7 @@ import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import {
   Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow,
 } from '@/constants/theme';
-import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { FOOD_EXAMPLE, isGuideExample } from '@/lib/spotlight';
 import { MacroRing } from '@/components/ui/MacroRing';
 import { MacroBar } from '@/components/diet/MacroBar';
@@ -934,6 +934,8 @@ export default function NutritionScreen() {
   // before it ever showed: the user has done what it teaches.
   const foodLogDone = useSpotlightComplete('food_log');
   const foodGuideUsed = useSpotlightTour('food_box', hintReady);
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts).
+  useServerGuide('nutrition', hintReady);
   // The Fuel days row on the goal sheet, the first time the sheet is open.
   useSpotlightTour('fuel_days', !!isSignedIn && goalOpen && !fuelOpen);
   // Shown or not: they opened Fuel days.

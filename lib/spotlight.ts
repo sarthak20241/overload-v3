@@ -41,6 +41,9 @@ export type ReleaseTourId =
   | 'food_log' | 'meal_check' | 'start_workout' | 'blank_workout' | 'today_swap' | 'workout_swap'
   | 'fuel_readiness' | 'fuel_days';
 export type SpotlightTourId = OnboardingTourId | ReleaseTourId;
+/** A guide we wrote on the server (lib/spotlightServer.ts): `server:<request id>`. */
+export type ServerTourId = `server:${string}`;
+export type AnyTourId = SpotlightTourId | ServerTourId;
 export type SpotlightTargetId =
   | 'today_card' | 'log_food' | 'goal_button' | 'active_set' | 'food_box' | 'phase_card'
   | 'set_type' | 'log_mode'
@@ -64,7 +67,7 @@ export interface SpotlightStep {
 }
 
 export interface SpotlightTour {
-  id: SpotlightTourId;
+  id: AnyTourId;
   /** 'intro': taps anywhere move on. 'hint': the lit control stays live. */
   kind: 'intro' | 'hint';
   steps: SpotlightStep[];
@@ -86,6 +89,8 @@ export interface SpotlightTour {
   newAccounts?: boolean;
 }
 
+// Kept in sync with guide_custom_ok() in
+// supabase/migrations/20261130140000_guide_requests.sql (28 / 64 there too).
 export const SPOTLIGHT_TITLE_MAX = 28;
 export const SPOTLIGHT_BODY_MAX = 64;
 /** Onboarding tours: accounts older than this skip them. */
@@ -252,6 +257,11 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
 
 export const TOURS: Record<SpotlightTourId, SpotlightTour> = { ...ONBOARDING_TOURS, ...RELEASE_TOURS };
 
+/** One of the app's own guides (not a server guide, not an Object.prototype name). */
+export function isBuiltIn(id: string): id is SpotlightTourId {
+  return Object.prototype.hasOwnProperty.call(TOURS, id);
+}
+
 /**
  * Whether a tour may start now. Always: one at a time, each once. Then
  * onboarding tours: new accounts only (see SPOTLIGHT_FROM), a follow-up after
@@ -262,13 +272,19 @@ export function canStart(
   tour: SpotlightTour,
   o: {
     seen: ReadonlySet<string>;
-    active: SpotlightTourId | null;
+    active: AnyTourId | null;
     createdAtMs: number | null | undefined;
     nowMs: number;
     demo?: boolean;
+    /**
+     * We asked for it from the server (guide_requests): it shows even if seen,
+     * for any account, without waiting for the tour before it. Still one at a time.
+     */
+    forced?: boolean;
   },
 ): boolean {
   if (o.active) return false;
+  if (o.forced) return true;
   if (o.seen.has(tour.id)) return false;
   // A follow-up waits until the tour before it has ended, for every account.
   if (tour.after && !o.seen.has(tour.after)) return false;
@@ -412,7 +428,7 @@ export function parseSeen(raw: string | null | undefined): Set<SpotlightTourId> 
   try {
     const v = JSON.parse(raw);
     if (!Array.isArray(v)) return new Set();
-    return new Set(v.filter((x): x is SpotlightTourId => typeof x === 'string' && Object.prototype.hasOwnProperty.call(TOURS, x)));
+    return new Set(v.filter((x): x is SpotlightTourId => typeof x === 'string' && isBuiltIn(x)));
   } catch {
     return new Set();
   }
@@ -424,7 +440,7 @@ export function parseSeen(raw: string | null | undefined): Set<SpotlightTourId> 
  */
 export function mergeSeen(storedRaw: string | null | undefined, mine: ReadonlySet<string>): SpotlightTourId[] {
   const all = parseSeen(storedRaw);
-  for (const id of mine) if (Object.prototype.hasOwnProperty.call(TOURS, id)) all.add(id as SpotlightTourId);
+  for (const id of mine) if (isBuiltIn(id)) all.add(id);
   return [...all];
 }
 

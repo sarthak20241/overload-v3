@@ -322,6 +322,8 @@ export type AnalyticsEvent =
   | 'spotlight_shown'
   | 'spotlight_done'
   | 'spotlight_missed'
+  // A guide we asked for from the server that this build cannot show.
+  | 'spotlight_server_invalid'
   // The food guide's example meal: filled, sent, Add tapped (never saved).
   | 'food_guide_example'
   // The dashboard's floating log-food button (components/home/HomeLogButton.tsx).

@@ -24,7 +24,7 @@ import { BuildSplitPrompt } from '@/components/program/BuildSplitPrompt';
 import { NextPhaseCard } from '@/components/program/NextPhaseCard';
 import { StartGuideCard } from '@/components/home/StartGuideCard';
 import { HomeLogButton, HOME_LOG_BUTTON_ROOM } from '@/components/home/HomeLogButton';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { dashboardIntroReady } from '@/lib/spotlight';
 import { START_GUIDE_ENABLED, type StartStepId } from '@/lib/startGuide';
 import { readPhaseDraft } from '@/lib/phaseDraft';
@@ -1164,6 +1164,9 @@ export default function DashboardScreen() {
   const fuelTarget = useSpotlightTarget('fuel_tile', undefined, showStatsGrid);
   const readinessTarget = useSpotlightTarget('readiness_tile', undefined, showStatsGrid);
   const guidesReady = introReady && !workoutActive && !detailRoutine;
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts):
+  // never over the session preview sheet, which has its own guide.
+  useServerGuide('home', introReady && !detailRoutine);
   useSpotlightTour('start_workout', guidesReady);
   useSpotlightTour('fuel_readiness', guidesReady);
 
