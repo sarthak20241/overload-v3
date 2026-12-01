@@ -11,6 +11,8 @@
  */
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { isAdmin } from '@/lib/admin-check';
 import { Activity as ActivityIcon, AlertCircle, ArrowUpRight, KeyRound, X } from 'lucide-react';
 import { posthogConfigured, posthogPersonUrl, posthogReplayUrl } from '@/lib/posthog';
 import {
@@ -35,6 +37,8 @@ function rangeQuery(r: Range, extra: Record<string, string> = {}) {
 }
 
 export default async function ActivityPage({ searchParams }: { searchParams: SP }) {
+  // Own check, not only the layout's: the page and layout render apart.
+  if (!(await isAdmin())) redirect('/no-access');
   const sp = await searchParams;
   const range = parseRange({ day: one(sp.day), range: one(sp.range), month: one(sp.month) });
   const userParam = one(sp.user);

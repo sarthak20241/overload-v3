@@ -9,6 +9,7 @@
  * {from}), never by building the query string from input.
  */
 import 'server-only';
+import { isAdmin } from './admin-check';
 
 export const POSTHOG_PROJECT_ID = '416885';
 const HOST = process.env.POSTHOG_HOST || 'https://us.posthog.com';
@@ -32,6 +33,9 @@ type Values = Record<string, string | number | boolean | null | string[]>;
 export async function hogql<T = Record<string, unknown>>(query: string, values: Values = {}): Promise<T[]> {
   const key = process.env.POSTHOG_PERSONAL_API_KEY;
   if (!key) throw new PostHogKeyMissing();
+  // The layout's redirect is not a guard for data: layouts and pages render
+  // apart. Every read checks on its own (cached once per request).
+  if (!(await isAdmin())) throw new Error('admin only');
   const res = await fetch(`${HOST}/api/projects/${POSTHOG_PROJECT_ID}/query/`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
