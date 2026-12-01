@@ -8,7 +8,7 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
-import { Inbox, BookOpen, BarChart3, Bot, DollarSign, MessageSquare, Users, Bug, Search, Ticket } from 'lucide-react';
+import { Inbox, BookOpen, BarChart3, Bot, DollarSign, MessageSquare, Users, Bug, Search, Ticket, Activity } from 'lucide-react';
 import { isAdmin } from '@/lib/admin-check';
 import { SidebarLink } from './SidebarLink';
 
@@ -51,6 +51,7 @@ export default async function AdminLayout({
           <div className="mt-4 mb-1 px-3 text-[10px] uppercase tracking-widest text-text-muted">
             Growth
           </div>
+          <SidebarLink href="/activity" icon={<Activity size={15} />}>Activity</SidebarLink>
           <SidebarLink href="/coupons" icon={<Ticket size={15} />}>Coupons</SidebarLink>
         </nav>
 

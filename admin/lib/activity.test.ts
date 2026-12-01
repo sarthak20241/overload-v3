@@ -1,0 +1,91 @@
+// Activity page logic with no PostHog and no database:
+//   cd admin && deno test --allow-all --no-check --import-map=lib/activity.test-import-map.json lib/activity.test.ts
+import { assertEquals } from 'jsr:@std/assert@1';
+import { buildStory, pairWorkouts, parseRange, istStart } from './activity.ts';
+
+const NOW = Date.parse('2026-12-01T12:00:00Z'); // 17:30 in India
+
+Deno.test('range: India days, a past day, this month, nothing in the future', () => {
+  const t = parseRange({}, NOW);
+  assertEquals([t.kind, new Date(t.from).toISOString(), t.to], ['today', '2026-11-30T18:30:00.000Z', NOW]);
+  const d = parseRange({ day: '2026-11-29' }, NOW);
+  assertEquals([d.kind, new Date(d.from).toISOString(), d.to - d.from], ['day', '2026-11-28T18:30:00.000Z', 86_400_000]);
+  assertEquals(parseRange({ day: '2026-12-05' }, NOW).kind, 'today', 'a future day is today');
+  assertEquals(parseRange({ day: "2026-11-29' or 1=1" }, NOW).kind, 'today', 'junk is today');
+  const m = parseRange({ range: 'month' }, NOW);
+  assertEquals([m.kind, m.from, m.to], ['month', istStart('2026-12-01'), NOW]);
+  const nov = parseRange({ range: 'month', month: '2026-11' }, NOW);
+  assertEquals([nov.from, nov.to], [istStart('2026-11-01'), istStart('2026-12-01')]);
+});
+
+const ev = (event: string, timestamp: string, props: Record<string, unknown> = {}, session_id = 's1') =>
+  ({ event, timestamp, session_id, props: JSON.stringify(props), distinct_id: 'user_1' });
+
+Deno.test('story: sessions, screen flow in one line, food names and exercises filled in', () => {
+  const rows = [
+    ev('Application Opened', '2026-12-01T02:42:00Z'),
+    ev('$screen', '2026-12-01T02:42:01Z', { $screen_name: 'app' }),
+    ev('$screen', '2026-12-01T02:42:05Z', { $screen_name: 'nutrition' }),
+    ev('meal_parse_started', '2026-12-01T02:43:00Z', { tier: 'super', photos: 0 }),
+    ev('parse_proposal_accepted', '2026-12-01T02:43:30Z', { item_count: 2 }),
+    ev('meal_logged', '2026-12-01T02:43:31Z', { method: 'ai', item_count: 2, kcal: 540, meal_type: 'breakfast' }),
+    ev('workout_started', '2026-12-01T11:00:00Z', { source: 'start_modal_blank' }, 's2'),
+    ev('set_logged', '2026-12-01T11:05:00Z', {}, 's2'),
+    ev('set_logged', '2026-12-01T11:10:00Z', {}, 's2'),
+    ev('workout_completed', '2026-12-01T11:52:00Z', { duration_seconds: 3120, set_count: 14, volume_kg: 4200 }, 's2'),
+  ];
+  const foods = [
+    { meal_id: 'm', meal_type: 'breakfast', at: '2026-12-01T02:43:31Z', food_name: 'Poha', quantity: 1, serving_unit: 'plate', kcal: 300, protein_g: 6, logged_via: 'ai', tier: 'super', origin: null },
+    { meal_id: 'm', meal_type: 'breakfast', at: '2026-12-01T02:43:31Z', food_name: 'Chai', quantity: 1, serving_unit: 'cup', kcal: 240, protein_g: 4, logged_via: 'ai', tier: 'super', origin: null },
+    { meal_id: 'm2', meal_type: 'lunch', at: '2026-12-01T02:45:00Z', food_name: 'Greek yogurt', quantity: 170, serving_unit: 'g', kcal: 100, protein_g: 17, logged_via: 'manual', tier: null, origin: null },
+  ];
+  const workouts = [{ id: 'w', name: 'Push', source: 'app', started_at: '2026-12-01T11:00:00Z', finished_at: '2026-12-01T11:52:00Z', duration_seconds: 3120, total_volume_kg: 4200, exercises: [{ name: 'Bench Press', sets: 4, done: 4 }] }];
+  const s = buildStory(rows, foods, workouts);
+  assertEquals(s.length, 2);
+  assertEquals(s[0].lines.map((l) => l.text), [
+    'opened the app',
+    'Home → Nutrition',
+    'typed food (Precise)',
+    'accepted the AI guess (2 foods)',
+    'logged breakfast: 2 foods, 540 kcal (AI)',
+  ]);
+  assertEquals(s[0].lines[4].details, ['Poha · 1 plate · 300 kcal', 'Chai · 1 cup · 240 kcal']);
+  assertEquals(s[1].lines.map((l) => l.text), [
+    'started a workout from blank workout',
+    'logged 2 sets',
+    'finished "Push": 52 min, 14 sets, 4,200 kg',
+  ]);
+  assertEquals(s[1].lines[2].details, ['Bench Press · 4/4 sets']);
+});
+
+Deno.test('workouts: each start gets the next finish or quit, else left open', () => {
+  const from = Date.parse('2026-12-01T00:00:00Z');
+  const to = from + 86_400_000;
+  const w = (person_id: string, event: string, timestamp: string, source: string | null = null, duration_seconds: number | null = null) =>
+    ({ person_id, event, timestamp, source, duration_seconds, set_count: null, reason: event === 'workout_discarded' ? 'cancelled' : null });
+  const v = pairWorkouts([
+    w('a', 'today_suggestion_tapped', '2026-12-01T05:00:00Z'),
+    w('a', 'workout_started', '2026-12-01T05:00:10Z', 'today_card'),
+    w('b', 'workout_started', '2026-12-01T05:01:00Z', 'start_modal_blank'),
+    w('b', 'workout_discarded', '2026-12-01T05:04:00Z'),
+    w('a', 'workout_completed', '2026-12-01T06:00:00Z', null, 3600),
+    w('c', 'workout_started', '2026-12-01T07:00:00Z', 'routine_card'), // never ends
+    w('d', 'workout_completed', '2026-12-01T08:00:00Z'), // started before the range: not counted
+    w('e', 'workout_started', '2026-12-01T20:00:00Z', 'program'),
+    w('e', 'workout_completed', '2026-12-02T09:00:00Z', null, 600), // over 12 h later: left open
+  ], from, to);
+  const row = (k: string) => v.bySource.find((s) => s.key === k);
+  assertEquals(row('today'), { key: 'today', label: 'Today pick', started: 1, finished: 1, quit: 0, open: 0 });
+  assertEquals(row('blank')?.quit, 1);
+  assertEquals(row('routine')?.open, 1);
+  assertEquals([row('program')?.started, row('program')?.open, row('program')?.finished], [1, 1, 0]);
+  assertEquals(v.todayTaps, 1);
+  assertEquals(v.avgFinishedMin, 60);
+  assertEquals(v.quitReasons, { cancelled: 1 });
+});
+
+Deno.test('screen names: route forms PostHog sends read as one name', async () => {
+  const { screenName } = await import('./activity.ts');
+  assertEquals(['app', '/', 'app/history', '(app)/history', '/history', 'workout/[id]', 'goal-plan', null].map(screenName),
+    ['Home', 'Home', 'History', 'History', 'History', 'Workout', 'Goal & Plan', '—']);
+});
