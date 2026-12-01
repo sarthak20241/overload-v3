@@ -64,3 +64,14 @@ Deno.test('no answer yet, or signed out: send nothing', () => {
   assertEquals(planPropsFromAccess({ state: 'unknown' }), null);
   assertEquals(planPropsFromAccess({ state: 'unauthenticated' }), null);
 });
+
+// A cold start paints the last saved answer before the server replies. A saved
+// Pro whose end date has passed must not be sent as Pro: send nothing, and let
+// the server's answer set the plan.
+Deno.test('a saved Pro answer past its end date sends nothing', () => {
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  assertEquals(planPropsFromAccess({ state: 'paid', expiresAt: '2026-12-01T00:00:00Z' }, now), null);
+  assertEquals(planPropsFromAccess({ state: 'trialing', expiresAt: '2026-12-09T23:59:59Z' }, now), null);
+  assertEquals(planPropsFromAccess({ state: 'paid', expiresAt: '2026-12-31T00:00:00Z' }, now)?.plan, 'pro');
+  assertEquals(planPropsFromAccess({ state: 'paid', expiresAt: null }, now)?.plan, 'pro');
+});

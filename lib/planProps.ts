@@ -33,10 +33,17 @@ export interface PlanProps {
   connect_plan: 'monthly' | 'annual' | 'lifetime' | null;
 }
 
-/** null = nothing known yet (or signed out): send nothing. */
-export function planPropsFromAccess(access: PlanAccessInput): PlanProps | null {
+/**
+ * null = send nothing: no answer yet, signed out, or a Pro answer whose end
+ * date has passed. The last one is a saved answer painted on a cold start
+ * before the server replies (useCoachAccess); the server's answer then sets
+ * the plan. `now` is a parameter so tests can fix the clock.
+ */
+export function planPropsFromAccess(access: PlanAccessInput, now: number = Date.now()): PlanProps | null {
   const connectPlan = access.connect ? access.connectPlan ?? null : null;
   if (access.state === 'paid' || access.state === 'trialing') {
+    const ends = access.expiresAt ? Date.parse(access.expiresAt) : NaN;
+    if (!Number.isNaN(ends) && ends <= now) return null;
     return {
       plan: 'pro',
       plan_state: access.state === 'paid' ? 'paid' : 'trialing',
