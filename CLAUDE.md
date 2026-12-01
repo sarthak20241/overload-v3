@@ -221,6 +221,7 @@ deno test --allow-all lib/quickOffer.test.ts    # 30-minute offer: clock from th
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: starts once per account, clients cannot reset it, account delete (not in CI)
 deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude connect screen: which step is lit, a failed copy still moves on, card link = copied link
 deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect product is never sold as Pro
+deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referral_codes.check.ts # referral + campaign codes on PGlite: both get a month, no cap, no own code, old-app rules kept (not in CI)
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs
