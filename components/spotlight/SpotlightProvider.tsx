@@ -307,6 +307,8 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
         const n = (serverMisses.current.get(id) ?? 0) + 1;
         serverMisses.current.set(id, n);
         if (n >= SERVER_MAX_MISSES) {
+          // Ended for this session only: it no longer holds back the screen's
+          // own guides either (blockingGuide skips ended ids).
           serverEnded.current.add(id);
           setServerTick((t) => t + 1);
         }
@@ -425,6 +427,10 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   }, [screen]);
 
   const setServer = useCallback((guides: ServerGuide[], api: ServerApi) => {
+    // A guide on screen right now stays known even if this read no longer
+    // lists it (it expired a moment ago): the overlay must not lose its tour.
+    const shownNow = activeRef.current ? server.current.guides.find((g) => g.tourId === activeRef.current?.id) : undefined;
+    if (shownNow && !guides.some((g) => g.tourId === shownNow.tourId)) guides = [...guides, shownNow];
     server.current = { guides, api };
     setServerTick((t) => t + 1);
   }, []);

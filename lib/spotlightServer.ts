@@ -121,7 +121,11 @@ export function pendingFor(guides: readonly ServerGuide[], screen: GuideScreen, 
   return null;
 }
 
-/** The screen a guide lives on, from its first step's control; null for a sheet. */
+/**
+ * The screen a guide lives on, from its first step's control; null for a
+ * sheet. A control on two screens (the tab bar's Start) reads as the first
+ * listed, home: a food-screen guide must not start on it.
+ */
 export function screenOfTour(tour: SpotlightTour): GuideScreen | null {
   const first = tour.steps[0]?.target;
   if (!first) return null;
@@ -131,11 +135,6 @@ export function screenOfTour(tour: SpotlightTour): GuideScreen | null {
   return null;
 }
 
-/**
- * Whether a normal guide waits: a guide we asked for is still pending on the
- * same screen, so ours shows first. Only there: a guide we wrote for the home
- * screen never holds back the food screen's.
- */
 /**
  * The server guide holding this normal guide back, or null: a guide we asked
  * for goes first on its own screen (only there; a home guide never holds back
