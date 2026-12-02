@@ -1,0 +1,98 @@
+/**
+ * Facts for the pace slider (sign-up and the new-goal intake). We never tell
+ * the user no: a fast pace gets the numbers behind it (share of body weight,
+ * where the loss tends to come from, what the calorie floor does to it) and
+ * the choice stays theirs.
+ *
+ * The one thing that is not advice but math: calories never go below
+ * CALORIE_FLOOR, so a pace that needs less food than that does not happen.
+ * realRateKg is the pace the floor allows, and the goal date should use it.
+ *
+ * Pure numbers in, no app imports, so the test runs on plain Deno.
+ */
+
+export const CALORIE_FLOOR = 1200;
+const KCAL_PER_KG = 7700;
+
+export type PaceLevel = 'steady' | 'fast' | 'very_fast';
+
+export interface PaceFacts {
+  level: PaceLevel;
+  /** The box title: "1.4% of your body weight a week", or null. */
+  headline: string | null;
+  /** At most two short lines under the title. Empty at a steady pace. */
+  facts: string[];
+  /** How the box is drawn: amber for a fast pace, red for a very fast one or
+   *  one the calorie floor slows. null = no box. */
+  tone: 'caution' | 'danger' | null;
+  /** True when the calorie floor slows the picked pace. */
+  floored: boolean;
+  /** The weekly pace the user will actually get (kg), or null when the
+   *  floor leaves no deficit to promise. Equals the picked rate if not floored. */
+  realRateKg: number | null;
+}
+
+export interface PaceInput {
+  direction: 'loss' | 'gain';
+  weightKg: number;
+  rateKg: number;
+  heightCm?: number | null;
+  /** Maintenance calories; without it the floor is not checked. */
+  maintenanceKcal?: number | null;
+}
+
+// Share of body weight a week where each level starts (percent).
+const LOSS_FAST = 0.75;
+const LOSS_VERY_FAST = 1.25;
+const GAIN_FAST = 0.4;
+
+const pctText = (p: number) => `${Number(p.toFixed(1))}%`;
+const round05 = (v: number) => Math.round(v / 0.05) * 0.05;
+const kgText = (v: number) => `${Number(v.toFixed(2))} kg`;
+
+export function paceFacts(input: PaceInput): PaceFacts {
+  const { direction, weightKg, rateKg } = input;
+  const pct = weightKg > 0 ? (rateKg / weightKg) * 100 : 0;
+  const facts: string[] = [];
+
+  let level: PaceLevel = 'steady';
+  if (direction === 'loss') {
+    if (pct > LOSS_VERY_FAST) level = 'very_fast';
+    else if (pct > LOSS_FAST) level = 'fast';
+  } else if (pct > GAIN_FAST) {
+    level = 'fast';
+  }
+
+  // The floor: only a cut can run into it.
+  let floored = false;
+  let realRateKg: number | null = rateKg;
+  const m = input.maintenanceKcal;
+  if (direction === 'loss' && m != null && m > 0) {
+    const wanted = (rateKg * KCAL_PER_KG) / 7;
+    const room = m - CALORIE_FLOOR;
+    if (wanted > room) {
+      floored = true;
+      realRateKg = room > 0 ? Math.round(round05((room * 7) / KCAL_PER_KG) * 100) / 100 : null;
+      if (realRateKg != null && realRateKg <= 0) realRateKg = null;
+    }
+  }
+
+  const bmi = input.heightCm && input.heightCm > 0 ? weightKg / (input.heightCm / 100) ** 2 : null;
+
+  if (level !== 'steady') {
+    if (direction === 'gain') facts.push('More of the gain may be fat.');
+    else if (bmi != null && bmi >= 30) facts.push('With more to lose, you keep muscle better.');
+    else if (bmi != null && bmi < 25) facts.push('Leaner people lose more muscle at this pace.');
+    else facts.push('Past 1% a week, more of it can be muscle.');
+  }
+
+  if (floored) {
+    facts.push(realRateKg != null
+      ? `Calories stop at ${CALORIE_FLOOR.toLocaleString()}, so expect ${kgText(realRateKg)} a week.`
+      : `Calories stop at ${CALORIE_FLOOR.toLocaleString()}, so the scale will move slower.`);
+  }
+
+  const tone = level === 'very_fast' || floored ? 'danger' : level === 'fast' ? 'caution' : null;
+  const headline = level !== 'steady' ? `${pctText(pct)} of your body weight a week` : null;
+  return { level, headline, facts, tone, floored, realRateKg };
+}

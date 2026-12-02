@@ -27,7 +27,9 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { WEIGHT_WHEEL, displayFromKg, kgFromDisplay } from '@/lib/weightWheel';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
-import { paceBounds } from '@/lib/onboarding';
+import { PaceWarning } from '@/components/onboarding/PaceWarning';
+import { EMPTY_ANSWERS, maintenanceKcal, paceBounds } from '@/lib/onboarding';
+import { paceFacts } from '@/lib/paceFacts';
 import { weightLog as serverWeightLog } from '@/lib/bodyLogSync';
 import { useToast } from '@/components/ui/Toast';
 import { Colors, FontFamily, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
@@ -134,12 +136,44 @@ export function GoalIntake({
     return () => { live = false; };
   }, [clerkId, supabase, weightUnit, goalWeight]);
 
+  // Height, age and sex from the profile, for the pace facts (body size and
+  // the calorie floor). Read even after the user started answering.
+  const [body, setBody] = useState<{ heightCm: number | null; ageYears: number | null; gender: 'M' | 'F' | 'O' | null }>({ heightCm: null, ageYears: null, gender: null });
+  useEffect(() => {
+    if (!clerkId || !isSupabaseConfigured) return;
+    let live = true;
+    loadProfileRow(supabase, clerkId).then((data: any) => {
+      if (!live || !data) return;
+      const h = Number(data.height_cm);
+      const dob = data.date_of_birth ? new Date(data.date_of_birth) : null;
+      const age = dob && !isNaN(dob.getTime()) ? Math.floor((Date.now() - dob.getTime()) / (365.25 * 864e5)) : null;
+      const g = data.gender === 'M' || data.gender === 'F' || data.gender === 'O' ? data.gender : null;
+      setBody({ heightCm: h > 0 ? h : null, ageYears: age && age > 0 ? age : null, gender: g });
+    }, () => {});
+    return () => { live = false; };
+  }, [clerkId, supabase]);
+
   // The pace slider's bounds and recommended pace: the same as onboarding.
   const bounds = useMemo(
     () => (usesPace(a) ? paceBounds(paceDirection(a), a.currentKg!) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [a.goal, a.hasTarget, a.targetKg, a.currentKg],
   );
+
+  // Facts under a fast pace (we inform, never block), and the pace the
+  // calorie floor really allows, so the date on the card is a true one.
+  const pace = useMemo(() => {
+    if (!bounds || a.weeklyRateKg == null) return null;
+    return paceFacts({
+      direction: paceDirection(a),
+      weightKg: a.currentKg!,
+      rateKg: a.weeklyRateKg,
+      heightCm: body.heightCm,
+      maintenanceKcal: maintenanceKcal({ ...EMPTY_ANSWERS, ...body, weightKg: a.currentKg, frequency: a.days }),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bounds, a.weeklyRateKg, a.currentKg, a.days, body]);
+  const paceShown: GoalIntakeAnswers = pace?.realRateKg != null && pace.floored ? { ...a, weeklyRateKg: pace.realRateKg } : a;
 
   // The slider sits on the recommended pace until the user moves it. A new
   // direction (a cut turned into a gain, or back) is a new scale: it starts
@@ -371,11 +405,12 @@ export function GoalIntake({
               />
               <View style={[st.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[st.paceCardTitle, { color: C.foreground }]}>
-                  {formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{paceDateText(a, today) ?? '...'}</Text>
+                  {formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{paceDateText(paceShown, today) ?? '...'}</Text>
                 </Text>
-                <Text style={[st.paceCardSub, { color: C.textMuted }]}>About {paceWeeks(a)} weeks</Text>
-                <Text style={[st.paceCardLine, { color: C.textDim }]}>{paceLine(a.weeklyRateKg, bounds.recommended)}</Text>
+                <Text style={[st.paceCardSub, { color: C.textMuted }]}>About {paceWeeks(paceShown)} weeks</Text>
+                {!pace?.tone && <Text style={[st.paceCardLine, { color: C.textDim }]}>{paceLine(a.weeklyRateKg, bounds.recommended)}</Text>}
               </View>
+              <PaceWarning pace={pace} />
             </Question>
           );
         }

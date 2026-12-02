@@ -81,6 +81,7 @@ import {
 import { NumberWheel, UnitWheel, WeightWheel } from '@/components/onboarding/BodyPickers';
 import { displayFromKg, kgFromDisplay, LBS_PER_KG, WEIGHT_WHEEL } from '@/lib/weightWheel';
 import { FrequencyStory } from '@/components/onboarding/FrequencyStory';
+import { PaceWarning } from '@/components/onboarding/PaceWarning';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
 import { CommitmentHold } from '@/components/onboarding/CommitmentHold';
 import { Celebration } from '@/components/ui/Celebration';
@@ -94,12 +95,14 @@ import {
   type OnboardingAnswers,
   computeDailyTargets,
   paceAdjustedTargets,
+  maintenanceKcal,
   paceBounds,
   projectGoalDateIso,
   saveOnboardingProfile,
   markOnboardingDone,
   onboardingIdentity,
 } from '@/lib/onboarding';
+import { paceFacts } from '@/lib/paceFacts';
 import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSION_LENGTH_OPTIONS, customSessionSub, isPresetSessionMinutes } from '@/lib/sessionLength';
 import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
@@ -377,14 +380,27 @@ export default function OnboardingScreen() {
   // reveal is for, but a program the user has not read is a program they have
   // not agreed to, so the detail is one tap away rather than on another screen.
 
+  // Facts under a fast pace (we inform, never block), and the pace the
+  // 1200-calorie floor really allows, so the goal date is a true one.
+  const pace = useMemo(() => {
+    if (!paceCtx || weeklyRate == null) return null;
+    return paceFacts({
+      direction: paceCtx.direction,
+      weightKg: paceCtx.draft.weightKg!,
+      rateKg: weeklyRate,
+      heightCm: paceCtx.draft.heightCm,
+      maintenanceKcal: maintenanceKcal(paceCtx.draft),
+    });
+  }, [paceCtx, weeklyRate]);
+
   const paceDate = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
-    const iso = projectGoalDateIso(paceCtx.draft, weeklyRate);
+    const iso = projectGoalDateIso(paceCtx.draft, pace?.realRateKg ?? weeklyRate);
     if (!iso) return null;
     const [y, m, day] = iso.split('-').map(Number);
     const d = new Date(y, m - 1, day);
     return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
-  }, [paceCtx, weeklyRate]);
+  }, [paceCtx, weeklyRate, pace]);
 
   const pacedPreview = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
@@ -1471,14 +1487,15 @@ export default function OnboardingScreen() {
                           Eat about {pacedPreview.kcal.toLocaleString()} calories and {pacedPreview.protein}g protein a day
                         </Text>
                       )}
-                      <Text style={[s.paceCardLine, { color: C.textDim }]}>
+                      {!pace?.tone && <Text style={[s.paceCardLine, { color: C.textDim }]}>
                         {weeklyRate < paceCtx.bounds.recommended - 0.05
                           ? 'Slower, but easier to keep up on busy weeks.'
                           : weeklyRate > paceCtx.bounds.recommended + 0.05
                             ? 'Fast. You will need enough protein and good sleep.'
                             : 'A steady speed most people can keep up.'}
-                      </Text>
+                      </Text>}
                     </View>
+                    <PaceWarning pace={pace} />
                   </Animated.View>
                 )}
             </QuestionStep>

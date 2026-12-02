@@ -1,0 +1,75 @@
+import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
+import { CALORIE_FLOOR, paceFacts } from './paceFacts.ts';
+
+const joined = (f: ReturnType<typeof paceFacts>) => [f.headline ?? '', ...f.facts].join(' ').toLowerCase();
+
+Deno.test('a steady cut gets no facts and keeps the picked rate', () => {
+  const f = paceFacts({ direction: 'loss', weightKg: 80, rateKg: 0.4, heightCm: 178, maintenanceKcal: 2600 });
+  assertEquals(f.level, 'steady');
+  assertEquals(f.facts, []);
+  assertEquals(f.tone, null);
+  assertEquals(f.realRateKg, 0.4);
+});
+
+Deno.test('a fast cut says the share of body weight, and never tells the user no', () => {
+  const f = paceFacts({ direction: 'loss', weightKg: 70, rateKg: 0.7, heightCm: 175, maintenanceKcal: 2500 });
+  assertEquals(f.level, 'fast');
+  assertStringIncludes(joined(f), '1% of your body weight');
+  for (const line of f.facts) assert(!/don't|do not|should not|shouldn't|too fast|unsafe|dangerous/i.test(line), line);
+  assertEquals(f.tone, 'caution');
+});
+
+Deno.test('a lean person at a fast pace hears about muscle', () => {
+  const f = paceFacts({ direction: 'loss', weightKg: 60, rateKg: 1.0, heightCm: 170, maintenanceKcal: 2600 });
+  assertEquals(f.level, 'very_fast');
+  assertStringIncludes(joined(f), 'muscle');
+  assertStringIncludes(joined(f), 'leaner');
+  assertEquals(f.tone, 'danger');
+});
+
+Deno.test('never more than two short lines', () => {
+  const f = paceFacts({ direction: 'loss', weightKg: 60, rateKg: 1.0, heightCm: 160, maintenanceKcal: 1800 });
+  assert(f.facts.length <= 2, f.facts.join(' | '));
+  for (const line of f.facts) assert(line.length <= 55, line);
+});
+
+Deno.test('a person with more to lose hears that they hold muscle better', () => {
+  // BMI 34.6
+  const f = paceFacts({ direction: 'loss', weightKg: 100, rateKg: 1.0, heightCm: 170, maintenanceKcal: 3000 });
+  assertEquals(f.level, 'fast');
+  assertStringIncludes(joined(f), 'more to lose');
+});
+
+Deno.test('no height: one muscle line that fits both builds', () => {
+  const f = paceFacts({ direction: 'loss', weightKg: 60, rateKg: 1.0 });
+  assertStringIncludes(joined(f), 'muscle');
+  assertStringIncludes(joined(f), 'past 1%');
+});
+
+Deno.test('the calorie floor gives the real weekly rate and says so', () => {
+  // 1800 maintenance, 1 kg a week = 1100 a day off -> 700, held at 1200.
+  // Real deficit 600 a day = 4200 a week = 0.55 kg.
+  const f = paceFacts({ direction: 'loss', weightKg: 60, rateKg: 1.0, heightCm: 160, maintenanceKcal: 1800 });
+  assertEquals(f.floored, true);
+  assertEquals(f.realRateKg, 0.55);
+  assertStringIncludes(joined(f), `${CALORIE_FLOOR.toLocaleString()}`);
+  assertEquals(f.tone, 'danger');
+  assertStringIncludes(joined(f), 'expect 0.55 kg a week');
+});
+
+Deno.test('maintenance at or below the floor: no real loss rate to promise', () => {
+  const f = paceFacts({ direction: 'loss', weightKg: 45, rateKg: 0.5, maintenanceKcal: 1200 });
+  assertEquals(f.floored, true);
+  assertEquals(f.realRateKg, null);
+});
+
+Deno.test('a fast gain says most of it tends to be fat', () => {
+  const f = paceFacts({ direction: 'gain', weightKg: 70, rateKg: 0.5 });
+  assertEquals(f.level, 'fast');
+  assertStringIncludes(joined(f), 'fat');
+  assertEquals(f.realRateKg, 0.5);
+});
+
+Deno.test('a steady gain gets no facts', () => {
+  assertEquals(paceFacts({ direction: 'gain', weightKg: 70, rateKg: 0.2 }).facts, []);
+});
