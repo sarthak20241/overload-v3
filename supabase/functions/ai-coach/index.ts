@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { preview, setTraceResponse, setTraceUserMessage } from "./traceText.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import {
@@ -246,7 +247,6 @@ async function legacyRetryAfterSeconds(
   }
   return retryAfter;
 }
-const PREVIEW_MAX_CHARS = 200;
 const MODEL = SONNET_MODEL;
 const MAX_TOOL_ITERATIONS = 5;
 // What the user sees when Sonnet declines a turn on safety grounds (a 200 with
@@ -733,6 +733,9 @@ interface CoachTrace {
   request_id?: string;
   last_user_message_preview: string | null;
   response_preview: string | null;
+  /** The whole message and reply (traceText.ts; previews stay 200 letters). */
+  user_message?: string | null;
+  response_text?: string | null;
   // Migration 0080. Free-form diagnostic bag. What actually gets written today:
   //   - generate_plan: pipeline_shape, calls, catalog_ms, pre_llm_ms, stages
   //   - anon plan:     anon, has_integrity_token
@@ -775,15 +778,10 @@ function newTrace(): CoachTrace {
 
 /**
  * The person's whole message for a trace: the memory catch reads it after the
- * reply (the trace itself keeps only a 200-character preview). Kept beside the
+ * reply (the trace keeps it too, in user_message, capped by traceText.ts). Kept beside the
  * trace, never written to it.
  */
 const FULL_USER_TEXT = new WeakMap<CoachTrace, string>();
-
-function preview(text: string | null | undefined): string | null {
-  if (!text) return null;
-  return text.length > PREVIEW_MAX_CHARS ? text.slice(0, PREVIEW_MAX_CHARS) : text;
-}
 
 // ── Token usage logging (Phase 3 observability) ─────────────────────────────
 // Writes one row to token_usage_log per Anthropic / Voyage call. Best-effort:
@@ -1092,6 +1090,8 @@ async function recordTrace(
         retrieval_query: _rq,
         retrieval_rewrite_error: _rre,
         request_id: _reqId,
+        user_message: _um,
+        response_text: _rt,
         ...legacy
       } = row;
       const { data: legacyRow, error: retryErr } = await admin.from("coach_traces").insert(legacy).select("id").maybeSingle();
@@ -1099,7 +1099,7 @@ async function recordTrace(
       console.log(
         retryErr
           ? `[ai-coach] trace insert failed after legacy retry: ${(retryErr.message ?? "").slice(0, 200)}`
-          : "[ai-coach] trace inserted without mode/spans/retrieval fields (migration 0080 or 0095 not applied yet)",
+          : "[ai-coach] trace inserted without mode/spans/retrieval/full-text fields (migration 0080, 0095 or 20261202100000 not applied yet)",
       );
       return;
     }
@@ -2110,7 +2110,7 @@ async function handleFanoutPlan(args: {
     trace.cache_read_input_tokens = result.usage.cache_read_input_tokens || null;
     trace.cache_creation_input_tokens = result.usage.cache_creation_input_tokens || null;
     if (result.error) trace.error_message = result.error.slice(0, 200);
-    trace.response_preview = preview(result.plan?.rationale ?? null);
+    setTraceResponse(trace, result.plan?.rationale ?? null);
     trace.mode = "generate_plan";
     // Task-level timing: which call was slow, the skeleton or a straggling
     // fill. A multi-call pipeline is otherwise a black box in the trace table.
@@ -3354,7 +3354,7 @@ async function handleParseMealRequest(args: {
   }
   trace.model = PARSE_MEAL_MODEL;
   // A photo's preview says so; the image itself is never on a trace.
-  trace.last_user_message_preview = preview(photoReq ? `[photo x${photoReq.images.length}] ${text}`.trim() : text);
+  setTraceUserMessage(trace, photoReq ? `[photo x${photoReq.images.length}] ${text}`.trim() : text);
   FULL_USER_TEXT.set(trace, text);
   trace.message_count = 1;
 
@@ -3518,7 +3518,7 @@ async function handleParseMealRequest(args: {
     const made = said ? null : photoToText(photoRes.read, photoReq.note);
     if (said || !made?.text) {
       trace.status = "success";
-      trace.response_preview = preview(said ?? "photo_no_text");
+      setTraceResponse(trace, said ?? "photo_no_text");
       return respond({ parsed: null, declined: { message: said ?? photoDecline({ ...photoRes.read, items: [] })! }, proposal: null }, 200);
     }
     text = made.text.slice(0, USER_TEXT_MAX_CHARS);
@@ -4213,7 +4213,7 @@ async function handleParseMealRequest(args: {
             trace.tool_calls = result.tool_calls;
             // What the box SERVED, not the parallel parse: a reply or a save
             // card replaces the parse's own answer.
-            trace.response_preview = preview(servedText(servedNow));
+            setTraceResponse(trace, servedText(servedNow));
             await recordTrace(admin, trace, startedAtMs);
           } catch (e) {
             // The client has already been given a 200 and possibly some rows, so
@@ -4409,11 +4409,10 @@ async function handleParseMealRequest(args: {
     trace.cache_creation_input_tokens = result.usage.cache_creation_input_tokens || null;
     trace.cache_read_input_tokens = result.usage.cache_read_input_tokens || null;
     trace.tool_calls = result.tool_calls;
-    trace.response_preview = preview(
-      result.parsed
-        ? `${result.parsed.drona_line} [${result.parsed.items.map((i) => i.food_name).join(", ")}]`
-        : result.declined?.message ?? null,
-    );
+    const parseReply = result.parsed
+      ? `${result.parsed.drona_line} [${result.parsed.items.map((i) => i.food_name).join(", ")}]`
+      : result.declined?.message ?? null;
+    setTraceResponse(trace, parseReply);
 
     void logTokenUsage(admin, {
       pipeline: "parse_meal",
@@ -4513,7 +4512,7 @@ async function handleParseMealRequest(args: {
     }, intentP.then((d) => foodIntentStep(d, outcome)));
     // What the box SERVED, not the parallel parse: a reply or a save card
     // replaces the parse's own answer.
-    trace.response_preview = preview(servedText(servedNow));
+    setTraceResponse(trace, servedText(servedNow));
     writeFoodBar({
       served: servedNow,
       status: "ok",
@@ -4852,7 +4851,7 @@ async function handleAnonPhaseBuild(args: {
 
   await finish(true);
   trace.status = "success";
-  trace.response_preview = preview(result.plan.rationale ?? null);
+  setTraceResponse(trace, result.plan.rationale ?? null);
   return respond({ plan: { name: "generate_plan", input: result.plan } }, 200);
 }
 
@@ -5567,7 +5566,7 @@ Deno.serve(async (req) => {
   // Client-asserted, so never a trust signal: setting it on a typed message
   // only drops that user's own turn from their own memory and preview.
   const openedByApp = (body as { opened_by_app?: unknown }).opened_by_app === true;
-  trace.last_user_message_preview = openedByApp ? null : preview(lastUser?.content ?? null);
+  setTraceUserMessage(trace, openedByApp ? null : typeof lastUser?.content === "string" ? lastUser.content : null);
   if (!openedByApp && typeof lastUser?.content === "string") FULL_USER_TEXT.set(trace, lastUser.content);
 
   // Generate-flow routing (Phase 2.5): client sets `force_tool` to one of
@@ -5889,7 +5888,7 @@ Deno.serve(async (req) => {
         trace.cache_creation_input_tokens = result.totalCacheCreation || null;
         trace.cache_read_input_tokens = result.totalCacheRead || null;
         trace.citation_ids = citations.map((c) => c.id);
-        trace.response_preview = preview(result.finalText);
+        setTraceResponse(trace, result.finalText);
 
         // Phase 3 observability: one row per coach turn into token_usage_log.
         // The trace table already captures this for the Conversations page,
@@ -6167,7 +6166,7 @@ Deno.serve(async (req) => {
   trace.output_tokens = totalOutput || null;
   trace.cache_creation_input_tokens = totalCacheCreation || null;
   trace.cache_read_input_tokens = totalCacheRead || null;
-  trace.response_preview = preview(finalText);
+  setTraceResponse(trace, finalText);
 
   // Phase 3 observability: mirror the streaming branch's log.
   void logTokenUsage(admin, {
