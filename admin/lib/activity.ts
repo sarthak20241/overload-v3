@@ -631,9 +631,10 @@ export async function loadSearch(q: string): Promise<Loaded<Found[]>> {
     const rows = await hogql(Q.Q_PERSON_SEARCH, { pat: likePattern(q), raw: q });
     if (rows.length === 0) return [];
     const now = Date.now();
+    // Last seen is extra: if it fails, the people found still show, with no date.
     const seen = await hogql(Q.Q_LAST_SEEN, {
       from: iso(now - 90 * DAY), to: iso(now), ids: rows.map((r) => String(r.person_id)),
-    });
+    }).catch((e) => { if (e instanceof PostHogKeyMissing) throw e; return [] as Record<string, unknown>[]; });
     const lastBy = new Map(seen.map((r) => [String(r.person_id), String(r.last_at)]));
     const found = rows.map((r): Found => ({
       personId: String(r.person_id),
