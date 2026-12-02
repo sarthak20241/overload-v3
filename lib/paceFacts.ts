@@ -11,6 +11,7 @@
  * Pure numbers in, no app imports, so the test runs on plain Deno.
  */
 
+/** The lowest daily calorie target the app sets. lib/onboarding imports it. */
 export const CALORIE_FLOOR = 1200;
 const KCAL_PER_KG = 7700;
 
@@ -47,7 +48,9 @@ const LOSS_VERY_FAST = 1.25;
 const GAIN_FAST = 0.4;
 
 const pctText = (p: number) => `${Number(p.toFixed(1))}%`;
-const round05 = (v: number) => Math.round(v / 0.05) * 0.05;
+// Down to the 0.05 grid, so a promised pace is never faster than the floor
+// allows (the tiny epsilon keeps an exact 0.7 from flooring to 0.65).
+const floor05 = (v: number) => Math.floor(v / 0.05 + 1e-9) * 0.05;
 const kgText = (v: number) => `${Number(v.toFixed(2))} kg`;
 
 export function paceFacts(input: PaceInput): PaceFacts {
@@ -72,7 +75,7 @@ export function paceFacts(input: PaceInput): PaceFacts {
     const room = m - CALORIE_FLOOR;
     if (wanted > room) {
       floored = true;
-      realRateKg = room > 0 ? Math.round(round05((room * 7) / KCAL_PER_KG) * 100) / 100 : null;
+      realRateKg = room > 0 ? Math.round(floor05((room * 7) / KCAL_PER_KG) * 100) / 100 : null;
       if (realRateKg != null && realRateKg <= 0) realRateKg = null;
     }
   }

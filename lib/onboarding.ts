@@ -35,6 +35,7 @@ import { missingGoalsColumn, primaryGoal, profileGoalFields, selectedGoals } fro
 import { invalidateProfile } from '@/lib/profileReads';
 import { missingColumn } from '@/lib/missingColumn';
 import { sessionMinutesValue } from '@/lib/sessionLength';
+import { CALORIE_FLOOR } from '@/lib/paceFacts';
 
 // ─── Answers ─────────────────────────────────────────────────────────────────
 
@@ -285,7 +286,7 @@ export function maintenanceTargets(a: OnboardingAnswers): DailyTargets | null {
 export function computeDailyTargets(a: OnboardingAnswers): DailyTargets | null {
   const bmr = bmrOf(a);
   if (bmr == null) return null;
-  const kcal = Math.max(1200, roundTo(bmr * activityFactor(a.frequency ?? 3) * goalAdjustment(a), 25));
+  const kcal = Math.max(CALORIE_FLOOR, roundTo(bmr * activityFactor(a.frequency ?? 3) * goalAdjustment(a), 25));
   return macroSplit(kcal, a);
 }
 
@@ -313,7 +314,7 @@ export function paceBounds(direction: 'loss' | 'gain', weightKg: number): PaceBo
 
 /**
  * Daily targets for a chosen pace: maintenance minus (cut) or plus (build) the
- * daily calorie equivalent of the weekly rate. Never below the 1200 floor.
+ * daily calorie equivalent of the weekly rate. Never below CALORIE_FLOOR.
  * Null when body stats are missing or there is no weight direction.
  */
 export function paceAdjustedTargets(
@@ -326,7 +327,7 @@ export function paceAdjustedTargets(
   if (Math.abs(diff) < 1) return null; // holding steady: no pace to apply
   const dailyDelta = (weeklyRateKg * KCAL_PER_KG) / 7;
   const kcal = Math.max(
-    1200,
+    CALORIE_FLOOR,
     roundTo(diff < 0 ? maintenance - dailyDelta : maintenance + dailyDelta, 25),
   );
   return macroSplit(kcal, a);

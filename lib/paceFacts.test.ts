@@ -48,13 +48,14 @@ Deno.test('no height: one muscle line that fits both builds', () => {
 
 Deno.test('the calorie floor gives the real weekly rate and says so', () => {
   // 1800 maintenance, 1 kg a week = 1100 a day off -> 700, held at 1200.
-  // Real deficit 600 a day = 4200 a week = 0.55 kg.
+  // Real deficit 600 a day = 4200 a week = 0.545 kg, rounded DOWN to 0.5
+  // so the promise is never faster than the floor allows.
   const f = paceFacts({ direction: 'loss', weightKg: 60, rateKg: 1.0, heightCm: 160, maintenanceKcal: 1800 });
   assertEquals(f.floored, true);
-  assertEquals(f.realRateKg, 0.55);
+  assertEquals(f.realRateKg, 0.5);
   assertStringIncludes(joined(f), `${CALORIE_FLOOR.toLocaleString()}`);
   assertEquals(f.tone, 'danger');
-  assertStringIncludes(joined(f), 'expect 0.55 kg a week');
+  assertStringIncludes(joined(f), 'expect 0.5 kg a week');
 });
 
 Deno.test('maintenance at or below the floor: no real loss rate to promise', () => {
@@ -79,11 +80,17 @@ Deno.test('the goal date uses the real pace, and no pace when the floor leaves n
   // Not floored: the picked pace.
   assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 80, rateKg: picked, maintenanceKcal: 3000 }), picked), picked);
   // Floored with room left: the real pace.
-  assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 60, rateKg: picked, maintenanceKcal: 1800 }), picked), 0.55);
+  assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 60, rateKg: picked, maintenanceKcal: 1800 }), picked), 0.5);
   // Floored with no room: no date at all, never the picked pace.
   assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 45, rateKg: 0.5, maintenanceKcal: 1200 }), 0.5), null);
   // Room so small it rounds to 0 kg a week: also no date.
   assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 45, rateKg: 0.5, maintenanceKcal: 1210 }), 0.5), null);
   // No facts yet (no stats): the picked pace.
   assertEquals(goalDateRate(null, 0.4), 0.4);
+});
+
+Deno.test('a real pace on the 0.05 grid stays put (no float drop)', () => {
+  // Room 770 kcal a day = 0.7 kg a week exactly.
+  const f = paceFacts({ direction: 'loss', weightKg: 80, rateKg: 1.0, maintenanceKcal: 1970 });
+  assertEquals(f.realRateKg, 0.7);
 });
