@@ -14,6 +14,7 @@ import {
   TextInput,
   TouchableOpacity,
   ScrollView,
+  FlatList,
   StyleSheet,
   BackHandler,
   Pressable,
@@ -203,6 +204,28 @@ export default function ExerciseLibraryScreen() {
 
   const filteredCustoms = useMemo(() => customs.filter(matches), [customs, matches]);
   const filteredLibrary = useMemo(() => library.filter(matches), [library, matches]);
+
+  // The list as one flat array for the FlatList: section labels, the empty
+  // card and the rows, in the order the screen always showed them.
+  type ListItem =
+    | { kind: 'label'; key: string; text: string; gap: boolean }
+    | { kind: 'emptyCustoms'; key: string }
+    | { kind: 'none'; key: string }
+    | { kind: 'row'; key: string; ex: DbExercise; custom: boolean };
+  const listItems = useMemo<ListItem[]>(() => {
+    const out: ListItem[] = [];
+    if (filteredCustoms.length > 0) {
+      out.push({ kind: 'label', key: 'label:own', text: `YOUR EXERCISES (${filteredCustoms.length})`, gap: false });
+      for (const ex of filteredCustoms) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: true });
+    }
+    if (customs.length === 0 && !search && !muscleFilter) out.push({ kind: 'emptyCustoms', key: 'empty-own' });
+    if (filteredLibrary.length > 0) {
+      out.push({ kind: 'label', key: 'label:lib', text: `LIBRARY (${filteredLibrary.length})`, gap: filteredCustoms.length > 0 });
+      for (const ex of filteredLibrary) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: false });
+    }
+    if (filteredCustoms.length === 0 && filteredLibrary.length === 0) out.push({ kind: 'none', key: 'none' });
+    return out;
+  }, [filteredCustoms, filteredLibrary, customs.length, search, muscleFilter]);
 
   const muscleOptions = useMemo(() => {
     const extras = [...new Set(customs.map(e => e.muscle_group))]
@@ -403,32 +426,14 @@ export default function ExerciseLibraryScreen() {
     void performDelete(target);
   };
 
-  // Form clips play only in rows on screen (plus a row's height around it),
-  // so a list of 170 rows never runs 45 video players at once. The window is
-  // kept in 80 px steps so a scroll re-renders the list a few times, not every frame.
   // Which rows have a clip can grow when the R2 manifest loads.
   useClipManifestVersion();
-  const rowTops = useRef(new Map<string, number>());
-  const [win, setWin] = useState({ top: 0, height: 900 });
-  // 800 rows lay out at once: their onLayouts ask for one redraw, not 800.
-  const bumpQueued = useRef(false);
-  const bumpAfterLayout = useCallback(() => {
-    if (bumpQueued.current) return;
-    bumpQueued.current = true;
-    requestAnimationFrame(() => {
-      bumpQueued.current = false;
-      setWin((w) => ({ ...w }));
-    });
-  }, []);
-  const onListScroll = useCallback((y: number, h: number) => {
-    const top = Math.max(0, Math.floor(y / 80) * 80);
-    setWin((w) => (w.top === top && w.height === h ? w : { top, height: h }));
-  }, []);
-  const rowLive = (id: string) => {
-    const y = rowTops.current.get(id);
-    if (y == null) return false;
-    return y + 80 > win.top - 80 && y < win.top + win.height + 80;
-  };
+  // Rows on screen play their clip (FlatList viewability); the rest show the still.
+  const [onScreen, setOnScreen] = useState<ReadonlySet<string>>(new Set());
+  const viewability = useRef({ itemVisiblePercentThreshold: 10 }).current;
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { key: string }[] }) => {
+    setOnScreen(new Set(viewableItems.map((v) => v.key)));
+  }).current;
 
   const hasClip = (ex: DbExercise) => exerciseClipId({ id: ex.id, name: ex.name }) != null;
 
@@ -438,14 +443,6 @@ export default function ExerciseLibraryScreen() {
       onPress={isCustom ? () => openEdit(ex) : undefined}
       activeOpacity={isCustom ? 0.7 : 1}
       style={[styles.row, { borderColor: C.borderSubtle }]}
-      onLayout={hasClip(ex) ? (e) => {
-        const y = e.nativeEvent.layout.y;
-        if (rowTops.current.get(ex.id) !== y) {
-          rowTops.current.set(ex.id, y);
-          // Draw again so rows already on screen start playing.
-          bumpAfterLayout();
-        }
-      } : undefined}
     >
       {/* The form clip, playing while the row is on screen; a tap opens the big
           view. Nothing for an exercise with no clip. */}
@@ -454,7 +451,7 @@ export default function ExerciseLibraryScreen() {
           exercise={{ id: ex.id, name: ex.name }}
           subject={{ muscleGroup: ex.muscle_group, from: 'library' }}
           size={44}
-          live={rowLive(ex.id)}
+          live={onScreen.has(`row:${ex.id}`)}
         />
       ) : (
         // Same size as a clip tile, so every name starts on one line.
@@ -562,51 +559,50 @@ export default function ExerciseLibraryScreen() {
         </ScrollView>
       </View>
 
-      {/* List */}
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 120 }}
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={100}
-        onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}
-        onLayout={(e) => { const h = e.nativeEvent.layout.height; setWin((w) => (w.height === h ? w : { ...w, height: h })); }}
-      >
-        {loading ? (
-          <OrbLoader size="large" state="searching" style={{ marginTop: 40 }} />
-        ) : (
-          <>
-            {filteredCustoms.length > 0 && (
-              <>
-                <Text style={[styles.sectionLabel, { color: C.textDim }]}>
-                  YOUR EXERCISES ({filteredCustoms.length})
-                </Text>
-                {filteredCustoms.map(ex => renderRow(ex, true))}
-              </>
-            )}
-            {customs.length === 0 && !search && !muscleFilter && (
-              <View style={[styles.emptyCustomCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Feather name="edit-3" size={16} color={C.textMuted} />
-                <Text style={[styles.emptyCustomText, { color: C.textMuted }]}>
-                  Exercises you create show up here. Make one from the picker when building a routine or mid-workout.
-                </Text>
-              </View>
-            )}
-            {filteredLibrary.length > 0 && (
-              <>
-                <Text style={[styles.sectionLabel, { color: C.textDim, marginTop: filteredCustoms.length > 0 ? Spacing.xl : 0 }]}>
-                  LIBRARY ({filteredLibrary.length})
-                </Text>
-                {filteredLibrary.map(ex => renderRow(ex, false))}
-              </>
-            )}
-            {filteredCustoms.length === 0 && filteredLibrary.length === 0 && (
-              <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                <Text style={{ color: C.textMuted, fontSize: FontSize.sm }}>No exercises found</Text>
-              </View>
-            )}
-          </>
-        )}
-      </ScrollView>
+      {/* List: virtualized, so ~800 catalog rows never mount at once. */}
+      {loading ? (
+        <OrbLoader size="large" state="searching" style={{ marginTop: 40 }} />
+      ) : (
+        <FlatList
+          data={listItems}
+          keyExtractor={(item) => item.key}
+          renderItem={({ item }) => {
+            switch (item.kind) {
+              case 'label':
+                return (
+                  <Text style={[styles.sectionLabel, { color: C.textDim, marginTop: item.gap ? Spacing.xl : 0 }]}>
+                    {item.text}
+                  </Text>
+                );
+              case 'emptyCustoms':
+                return (
+                  <View style={[styles.emptyCustomCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
+                    <Feather name="edit-3" size={16} color={C.textMuted} />
+                    <Text style={[styles.emptyCustomText, { color: C.textMuted }]}>
+                      Exercises you create show up here. Make one from the picker when building a routine or mid-workout.
+                    </Text>
+                  </View>
+                );
+              case 'none':
+                return (
+                  <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+                    <Text style={{ color: C.textMuted, fontSize: FontSize.sm }}>No exercises found</Text>
+                  </View>
+                );
+              default:
+                return renderRow(item.ex, item.custom);
+            }
+          }}
+          extraData={onScreen}
+          viewabilityConfig={viewability}
+          onViewableItemsChanged={onViewable}
+          initialNumToRender={14}
+          windowSize={7}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 120 }}
+          keyboardShouldPersistTaps="handled"
+        />
+      )}
 
       {/* ── Edit sheet (own exercises only) ── */}
       <Portal>
