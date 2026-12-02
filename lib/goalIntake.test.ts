@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
 import {
   EMPTY_INTAKE, afterEdit, dronaLead, goalText, mainGoal, toggleIntakeGoal, firstOpenStep, formatWeight, goalIntakeMessage, goalIntakeSummary, intakeFromProfile,
-  paceDateText, paceDirection, paceLine, paceWeeks, reviewRows, stepDone, suggestedTargetKg, timelineDetail, usesPace,
+  paceDateText, paceDirection, paceLine, paceWeeks, planIntakeAnswers, reviewRows, stepDone, suggestedTargetKg, timelineDetail, usesPace,
   wheelStartKg, type GoalIntakeAnswers,
 } from './goalIntake.ts';
 
@@ -236,4 +236,17 @@ Deno.test('a weight goal with no pace left: the Pace row says Drona picks, never
   const row = reviewRows(noPace)[2];
   assertEquals(row.label, 'Pace');
   assertEquals(row.value, 'Drona AI picks');
+});
+
+Deno.test('what Drona is sent: picked pace, floor pace, or no pace and Drona picks', () => {
+  // full: 78 -> 72 kg at 0.4 kg a week.
+  assertEquals(planIntakeAnswers(full, 0.4), full);
+  assertEquals(planIntakeAnswers(full, 0.3).weeklyRateKg, 0.3);
+  const none = planIntakeAnswers(full, null);
+  assertEquals(none.weeklyRateKg, null);
+  assertEquals(none.timeline, 'none');
+  assertStringIncludes(goalIntakeMessage(none, new Date(2026, 10, 9)), 'you pick a sensible number of weeks');
+  // No pace step (no target weight): untouched, whatever the rate says.
+  const noTarget: GoalIntakeAnswers = { ...full, hasTarget: false, targetKg: null };
+  assertEquals(planIntakeAnswers(noTarget, null), noTarget);
 });

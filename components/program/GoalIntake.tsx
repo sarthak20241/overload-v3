@@ -36,7 +36,7 @@ import { Colors, FontFamily, FontSize, FontWeight, Radius, Spacing } from '@/con
 import { loadProfileRow } from '@/lib/profileReads';
 import {
   DAY_CHOICES, INTAKE_STEPS, MINUTE_CHOICES, PLACE_LABELS, TIMELINE_CHOICES, TIMELINE_LABELS,
-  afterEdit, dronaLead, formatWeight, toggleIntakeGoal, paceDateText, paceDirection, paceLine, paceWeeks, usesPace, intakeFromProfile, isWeightGoal, reviewRows, stepDone, suggestedTargetKg, targetPrompt,
+  afterEdit, dronaLead, formatWeight, toggleIntakeGoal, paceDateText, paceDirection, paceLine, paceWeeks, planIntakeAnswers, usesPace, intakeFromProfile, isWeightGoal, reviewRows, stepDone, suggestedTargetKg, targetPrompt,
   timelineDetail, wheelStartKg,
   type GoalIntakeAnswers, type IntakeGoal, type IntakePlace, type IntakeStep, type IntakeTimeline,
 } from '@/lib/goalIntake';
@@ -177,11 +177,8 @@ export function GoalIntake({
   // pace to promise, so the card shows no date.
   const dateRate = a.weeklyRateKg == null ? null : goalDateRate(pace, a.weeklyRateKg);
   const paceShown: GoalIntakeAnswers | null = dateRate == null ? null : { ...a, weeklyRateKg: dateRate };
-  // What Drona is sent: the pace the floor allows. With no pace left, no pace
-  // at all, and Drona picks the weeks.
-  const planAnswers: GoalIntakeAnswers = !usesPace(a) || a.weeklyRateKg == null
-    ? a
-    : paceShown ?? { ...a, weeklyRateKg: null, timeline: 'none' };
+  // What Drona is sent and the review step shows (lib/goalIntake).
+  const planAnswers = planIntakeAnswers(a, dateRate);
 
   // The slider sits on the recommended pace until the user moves it. A new
   // direction (a cut turned into a gain, or back) is a new scale: it starts

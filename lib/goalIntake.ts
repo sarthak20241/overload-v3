@@ -194,6 +194,18 @@ export function paceDateText(a: GoalIntakeAnswers, today: Date): string | null {
   return d ? shortDate(d, today) : null;
 }
 
+/**
+ * The answers Drona is sent and the review step shows. `rateKg` is the pace
+ * the calorie floor allows (lib/paceFacts goalDateRate): the picked pace, a
+ * slower one, or null when the floor leaves none. With none, the answers
+ * carry no pace and timeline 'none', so Drona picks the weeks. A goal with
+ * no pace step, or no pace picked yet, is returned as it is.
+ */
+export function planIntakeAnswers(a: GoalIntakeAnswers, rateKg: number | null): GoalIntakeAnswers {
+  if (!usesPace(a) || a.weeklyRateKg == null) return a;
+  return rateKg == null ? { ...a, weeklyRateKg: null, timeline: 'none' } : { ...a, weeklyRateKg: rateKg };
+}
+
 /** The pace card's coach line, against the recommended pace (onboarding's words). */
 export function paceLine(rate: number, recommended: number): string {
   if (rate < recommended - 0.05) return 'A gentler pace. Easier to hold on hard weeks.';
