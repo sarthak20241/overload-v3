@@ -15,7 +15,7 @@
  * older build) throws at import time, so it is resolved defensively, the same
  * way as components/onboarding/DemoLoop.tsx; the still shows instead.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -108,6 +108,8 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
   useEffect(() => { setAt(0); }, [clipId, hd]);
   const source = sources[at];
   const poster = exerciseClipPoster(clipId);
+  // Stable, so the player's statusChange listener is not re-added every render.
+  const nextSource = useCallback(() => setAt((i) => i + 1), []);
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
       {poster != null ? <Image source={poster} style={t.fill} resizeMode="contain" /> : null}
@@ -116,7 +118,7 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
           key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
           source={source}
           slow={slow}
-          onError={() => setAt((i) => i + 1)}
+          onError={nextSource}
         />
       ) : null}
     </View>

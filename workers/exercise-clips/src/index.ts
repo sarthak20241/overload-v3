@@ -22,12 +22,20 @@ export default {
     const isManifest = key === 'manifest.json';
     const ranged = req.headers.has('range');
     const cache = caches.default;
-    if (!ranged) {
+    // Only GET responses are ever cached, so only GET looks there.
+    if (!ranged && req.method === 'GET') {
       const hit = await cache.match(req);
       if (hit) return hit;
     }
 
-    const obj = await env.CLIPS.get(key, { range: req.headers, onlyIf: req.headers });
+    // A malformed Range or If-* header can make R2 throw: serve the whole file
+    // (200) rather than a 500.
+    let obj: R2ObjectBody | R2Object | null;
+    try {
+      obj = await env.CLIPS.get(key, { range: req.headers, onlyIf: req.headers });
+    } catch {
+      obj = await env.CLIPS.get(key);
+    }
     if (obj === null) return new Response('Not found', { status: 404 });
 
     const headers = new Headers();
@@ -40,7 +48,7 @@ export default {
 
     if (!('body' in obj) || !obj.body) return new Response(null, { status: 304, headers });
 
-    if (obj.range && ranged) {
+    if ('range' in obj && obj.range && ranged) {
       const r = obj.range as { offset?: number; length?: number; suffix?: number };
       const offset = r.suffix != null ? obj.size - r.suffix : (r.offset ?? 0);
       const length = r.suffix != null ? r.suffix : (r.length ?? obj.size - offset);
