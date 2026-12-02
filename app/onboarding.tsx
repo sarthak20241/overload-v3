@@ -362,24 +362,6 @@ export default function OnboardingScreen() {
     }
   }, [paceCtx]);
 
-  const targets = useMemo(() => {
-    if (weeklyRate != null) {
-      const paced = paceAdjustedTargets(answers, weeklyRate);
-      if (paced) return paced;
-    }
-    return computeDailyTargets(answers);
-  }, [answers, weeklyRate]);
-
-  const starterProgram = useMemo(
-    () => buildStarterProgram(answers, { weeklyRateKg: weeklyRate, targets }),
-    [answers, weeklyRate, targets],
-  );
-  const finalProgram = dronaProgram ?? starterProgram;
-
-  // Reveal rows for the road. Each row opens: the one-line summary is what the
-  // reveal is for, but a program the user has not read is a program they have
-  // not agreed to, so the detail is one tap away rather than on another screen.
-
   // Facts under a fast pace (we inform, never block), and the pace the
   // 1200-calorie floor really allows, so the goal date is a true one.
   const pace = useMemo(() => {
@@ -392,6 +374,31 @@ export default function OnboardingScreen() {
       maintenanceKcal: maintenanceKcal(paceCtx.draft),
     });
   }, [paceCtx, weeklyRate]);
+
+  // The pace the plan and its goal date use: the picked one, or the slower
+  // one the calorie floor allows, or null when the floor leaves none (then
+  // Drona picks the weeks). Calorie targets keep the picked pace: they are
+  // already held at the floor.
+  const planRate = weeklyRate == null ? null : goalDateRate(pace, weeklyRate);
+
+  const targets = useMemo(() => {
+    if (weeklyRate != null) {
+      const paced = paceAdjustedTargets(answers, weeklyRate);
+      if (paced) return paced;
+    }
+    return computeDailyTargets(answers);
+  }, [answers, weeklyRate]);
+
+  const starterProgram = useMemo(
+    () => buildStarterProgram(answers, { weeklyRateKg: planRate, targets }),
+    [answers, planRate, targets],
+  );
+  const finalProgram = dronaProgram ?? starterProgram;
+
+  // Reveal rows for the road. Each row opens: the one-line summary is what the
+  // reveal is for, but a program the user has not read is a program they have
+  // not agreed to, so the detail is one tap away rather than on another screen.
+
 
   const paceDate = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
@@ -458,7 +465,7 @@ export default function OnboardingScreen() {
           ? { kcal: targets.kcal, protein: targets.protein, carb: targets.carb, fat: targets.fat }
           : null;
 
-        const programExtras = { weeklyRateKg: weeklyRate, targets };
+        const programExtras = { weeklyRateKg: planRate, targets };
         // Drona's program replaces the deterministic road when it arrives.
         // Returns the phase count so the generated event can report what
         // actually landed rather than what was asked for.
@@ -480,7 +487,7 @@ export default function OnboardingScreen() {
         const requestGuest = async () => {
           const deviceId = await getDeviceId();
           const intake = buildAnonIntake(answers, {
-            weeklyRateKg: weeklyRate,
+            weeklyRateKg: planRate,
             direction,
             targets: targetsPayload,
           });
@@ -515,7 +522,7 @@ export default function OnboardingScreen() {
             const { variant } = await timingRead;
             if (phase1TimingFromFlag(variant) === 'before_signup') {
               const deviceId = await getDeviceId();
-              const intake = buildAnonIntake(answers, { weeklyRateKg: weeklyRate, direction, targets: targetsPayload });
+              const intake = buildAnonIntake(answers, { weeklyRateKg: planRate, direction, targets: targetsPayload });
               const startedAt = Date.now();
               track('phase_prebuild_started', {});
               startPhasePrebuild(() =>

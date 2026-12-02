@@ -177,6 +177,11 @@ export function GoalIntake({
   // pace to promise, so the card shows no date.
   const dateRate = a.weeklyRateKg == null ? null : goalDateRate(pace, a.weeklyRateKg);
   const paceShown: GoalIntakeAnswers | null = dateRate == null ? null : { ...a, weeklyRateKg: dateRate };
+  // What Drona is sent: the pace the floor allows. With no pace left, no pace
+  // at all, and Drona picks the weeks.
+  const planAnswers: GoalIntakeAnswers = !usesPace(a) || a.weeklyRateKg == null
+    ? a
+    : paceShown ?? { ...a, weeklyRateKg: null, timeline: 'none' };
 
   // The slider sits on the recommended pace until the user moves it. A new
   // direction (a cut turned into a gain, or back) is a new scale: it starts
@@ -554,7 +559,7 @@ export function GoalIntake({
         {step === 'review' ? (
           <PrimaryCta
             label="Ask Drona AI to plan it"
-            onPress={() => { track('goal_intake_sent', { goal: a.goal, timeline: a.timeline, days: a.days }); onDone(a); }}
+            onPress={() => { track('goal_intake_sent', { goal: a.goal, timeline: a.timeline, days: a.days }); onDone(planAnswers); }}
           />
         ) : (
           todayOpen ? (
