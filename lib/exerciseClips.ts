@@ -30,6 +30,8 @@ const MANIFEST_TIMEOUT_MS = 8000;
 
 let manifest: ClipManifest | null = null;
 let loading: Promise<ClipManifest | null> | null = null;
+let lastFailAt = -Infinity;
+const MANIFEST_RETRY_MS = 5 * 60 * 1000;
 
 // Screens read the manifest through the functions below, so a new copy must
 // redraw them: every change bumps the version, and useClipManifestVersion()
@@ -113,6 +115,9 @@ export function loadClipManifest(now = Date.now()): Promise<ClipManifest | null>
   if (!CLIP_BASE_URL) return Promise.resolve(null);
   if (!manifestIsStale(manifest, now)) return Promise.resolve(manifest);
   if (loading) return loading;
+  // After a failed fetch, wait a while before the next try: every clip view
+  // calls this, and offline it would otherwise ask again on each one.
+  if (now - lastFailAt < MANIFEST_RETRY_MS) return Promise.resolve(manifest);
   loading = (async () => {
     try {
       if (!manifest) {
@@ -138,16 +143,17 @@ export function loadClipManifest(now = Date.now()): Promise<ClipManifest | null>
           })(),
           deadline,
         ]).finally(() => clearTimeout(timer));
-        if (body != null) {
-          const fresh = parseClipManifest(body, now);
-          if (fresh) {
-            setManifest(fresh);
-            AsyncStorage.setItem(STORE_KEY, JSON.stringify(fresh)).catch(() => {});
-          }
+        const fresh = body != null ? parseClipManifest(body, now) : null;
+        if (fresh) {
+          setManifest(fresh);
+          AsyncStorage.setItem(STORE_KEY, JSON.stringify(fresh)).catch(() => {});
+        } else {
+          lastFailAt = now;
         }
       }
     } catch {
       // Offline or a bad response: keep whatever copy we have.
+      lastFailAt = now;
     } finally {
       loading = null;
     }
