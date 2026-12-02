@@ -66,6 +66,9 @@ function toVideoSource(s: ClipSource) {
   return s.kind === 'bundled' ? s.asset : { uri: s.uri, useCaching: true };
 }
 
+// How long an R2 copy may take to become playable before the next source plays.
+const REMOTE_LOAD_TIMEOUT_MS = 6000;
+
 /** Only mounted when expo-video resolved, so its hooks are never conditional. */
 function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; onError: () => void }) {
   const player = Video!.useVideoPlayer(toVideoSource(source), (p) => {
@@ -77,11 +80,18 @@ function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; 
     try { player.playbackRate = slow ? 0.5 : 1; } catch { /* player released */ }
   }, [player, slow]);
   useEffect(() => {
+    // A remote copy that stalls never reports an error, so it gets a deadline:
+    // not ready in time means the next source (the bundled clip) takes over.
+    let ready = false;
+    const timer = source.kind === 'remote'
+      ? setTimeout(() => { if (!ready) onError(); }, REMOTE_LOAD_TIMEOUT_MS)
+      : null;
     const sub = player.addListener('statusChange', (e: { status: string }) => {
+      if (e.status === 'readyToPlay') ready = true;
       if (e.status === 'error') onError();
     });
-    return () => sub.remove();
-  }, [player, onError]);
+    return () => { sub.remove(); if (timer) clearTimeout(timer); };
+  }, [player, onError, source.kind]);
   const View_ = Video!.VideoView;
   return (
     <View_

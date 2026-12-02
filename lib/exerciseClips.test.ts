@@ -106,3 +106,26 @@ Deno.test('the manifest keeps each clip its name and stage, and drops broken one
 Deno.test('a manifest with no info still parses, with an empty info map', () => {
   assertEquals(parseClipManifest({ clips: { a: 1 } }, 3), { clips: { a: 1 }, info: {}, fetchedAt: 3 });
 });
+
+// Two catalog rows can normalize to one name (Pull-up / Pull-ups, Hammer Curl /
+// Hammer Curls). A name lookup then gives the first id, so every such pair must
+// be the same exercise with the same clip: never two different movements that
+// happen to share a normalized name.
+Deno.test('catalog names that normalize alike always share the same clip source', () => {
+  type Recipe = { name: string; src: string; start?: number; end?: number; env?: unknown; vf?: string };
+  const recipes: Record<string, Recipe> = JSON.parse(
+    Deno.readTextFileSync(new URL('../scripts/exercise-clips/recipes.json', import.meta.url)),
+  );
+  const byName = new Map<string, string[]>();
+  for (const [id, r] of Object.entries(recipes)) {
+    const key = normClipName(r.name);
+    byName.set(key, [...(byName.get(key) ?? []), id]);
+  }
+  const source = (r: Recipe) => JSON.stringify([r.src, r.start ?? null, r.end ?? null, r.env ?? null, r.vf ?? null]);
+  const clashes: string[] = [];
+  for (const [key, ids] of byName) {
+    const sources = new Set(ids.map((id) => source(recipes[id])));
+    if (sources.size > 1) clashes.push(`${key}: ${ids.map((id) => recipes[id].name).join(' / ')}`);
+  }
+  assertEquals(clashes, []);
+});

@@ -31,8 +31,9 @@ import { ExerciseClipLoop, clipStageColor } from './ExerciseClip';
 const VIEWER_LAYER = 50;
 const STAGE_MAX = 440;
 
-// How-to steps per catalog exercise, read once per app run. An empty list is
-// kept too, so an exercise with no steps is not asked for again.
+// How-to steps per catalog exercise, read once per app run. A row with no steps
+// is kept as an empty list, so it is not asked for again; a missing row or a
+// failed read is not kept, so the next open tries again.
 const stepsCache = new Map<string, string[]>();
 
 function useSteps(clipId: string | null): string[] {
@@ -49,7 +50,9 @@ function useSteps(clipId: string | null): string[] {
           .select('instructions')
           .eq('id', clipId)
           .maybeSingle();
-        if (error) return;
+        // A failed read, or no row yet (a catalog row added later), is not
+        // stored: the next open asks again instead of showing nothing all run.
+        if (error || !data) return;
         const steps = Array.isArray(data?.instructions)
           ? (data!.instructions as unknown[]).filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
           : [];

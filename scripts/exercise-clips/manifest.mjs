@@ -8,13 +8,23 @@
 // revision every id ever had, so a clip removed and later restored continues
 // from there instead of starting at 1 again. Each revision is stored in R2 under
 // its own key (<size>/<id>/r<rev>.mp4, see upload.sh), so an old URL keeps its bytes.
-// Usage: node scripts/exercise-clips/manifest.mjs <renders dir with 400/ and 720/> <out manifest.json> [previous manifest.json]
+// Usage: node scripts/exercise-clips/manifest.mjs <renders dir with 400/ and 720/> <out manifest.json> [previous manifest.json ...]
+// Several previous manifests may be given (upload.sh passes the one live on R2
+// first, then the local copy): revisions and hashes come from the first that
+// exists, and `last` is the highest revision any of them knows, so a local copy
+// that fell behind the published one can never hand out a used revision.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-const [dir, out, prevPath] = process.argv.slice(2);
+const [dir, out, ...prevPaths] = process.argv.slice(2);
 const recipes = JSON.parse(readFileSync(new URL('./recipes.json', import.meta.url), 'utf8'));
-const prev = prevPath && existsSync(prevPath) ? JSON.parse(readFileSync(prevPath, 'utf8')) : { clips: {}, sha: {} };
-const last = { ...(prev.last ?? {}), ...(prev.clips ?? {}) };
+const prevs = prevPaths.filter((p) => p && existsSync(p)).map((p) => JSON.parse(readFileSync(p, 'utf8')));
+const prev = prevs[0] ?? { clips: {}, sha: {} };
+const last = {};
+for (const m of prevs) {
+  for (const src of [m.last ?? {}, m.clips ?? {}]) {
+    for (const [id, rev] of Object.entries(src)) last[id] = Math.max(last[id] ?? 0, rev);
+  }
+}
 const clips = {}, sha = {}, info = {};
 for (const f of readdirSync(`${dir}/720`).filter((f) => f.endsWith('.mp4')).sort()) {
   const id = f.slice(0, -4);

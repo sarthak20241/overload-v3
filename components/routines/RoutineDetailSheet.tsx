@@ -116,6 +116,13 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
   const [swaps, setSwaps] = useState<SessionSwaps>({});
   const [swapping, setSwapping] = useState<string | null>(null);
+  // The exercise list remounts at the top when another routine opens or the
+  // swap list closes, and a fresh ScrollView sends no onScroll: start the clip
+  // window (and the row positions it reads) over, so the rows on screen play.
+  useEffect(() => {
+    rowTops.current.clear();
+    setClipWin((w) => (w.top === 0 ? w : { ...w, top: 0 }));
+  }, [routine?.id, swapping]);
   // A new routine in the sheet starts from its own plan.
   useEffect(() => {
     setSwaps({});
