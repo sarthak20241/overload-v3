@@ -6,18 +6,19 @@
  * fill in food names and exercises. Days are India days.
  *
  * URL: ?day=YYYY-MM-DD | ?range=month, plus &user=<PostHog person id> to open
- * one person's story. Every section loads on its own, so one slow or failed
+ * one person's story, and &q=<name, email or user_ id> to find a person who
+ * may not be in the range. Every section loads on its own, so one slow or failed
  * query never blanks the page.
  */
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { isAdmin } from '@/lib/admin-check';
-import { Activity as ActivityIcon, AlertCircle, ArrowUpRight, KeyRound, X } from 'lucide-react';
+import { Activity as ActivityIcon, AlertCircle, ArrowUpRight, KeyRound, Search, X } from 'lucide-react';
 import { posthogConfigured, posthogPersonUrl, posthogReplayUrl } from '@/lib/posthog';
 import {
   parseRange, istDate, loadPulse, loadUsers, loadStory, loadFood, loadWorkouts, loadRetention, loadProblems,
-  FOOD_METHODS, screenName, hhmm, fmtQty, type Range, type Metric, type Loaded, type UserRow, type StoryLine,
+  loadSearch, cleanSearch, foundDayQuery, FOOD_METHODS, screenName, hhmm, fmtQty, type Range, type Metric, type Loaded, type UserRow, type StoryLine,
 } from '@/lib/activity';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,9 @@ export default async function ActivityPage({ searchParams }: { searchParams: SP 
   const range = parseRange({ day: one(sp.day), range: one(sp.range), month: one(sp.month) });
   const userParam = one(sp.user);
   const personId = userParam && UUID_RE.test(userParam) ? userParam : null;
+  const q = cleanSearch(one(sp.q));
+  // Links on the page keep the search, so its results stay while a story is open.
+  const keep: Record<string, string> = q ? { q } : {};
   const configured = posthogConfigured();
   const today = istDate(Date.now());
 
@@ -58,7 +62,10 @@ export default async function ActivityPage({ searchParams }: { searchParams: SP 
             What people did in the app. {range.label}. Times are India time.
           </p>
         </div>
-        <RangePicker range={range} today={today} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SearchBox q={q} />
+          <RangePicker range={range} today={today} />
+        </div>
       </div>
 
       {!configured ? (
@@ -66,10 +73,13 @@ export default async function ActivityPage({ searchParams }: { searchParams: SP 
       ) : (
         <div className="px-8 py-6 flex flex-col gap-8">
           <Suspense fallback={<Skeleton h="h-44" />}><Pulse range={range} /></Suspense>
-          {personId && (
-            <Suspense fallback={<Skeleton h="h-72" />}><StoryPanel range={range} personId={personId} /></Suspense>
+          {q && (
+            <Suspense fallback={<Skeleton h="h-32" />}><SearchResults q={q} selected={personId} /></Suspense>
           )}
-          <Suspense fallback={<Skeleton h="h-96" />}><UsersTable range={range} selected={personId} /></Suspense>
+          {personId && (
+            <Suspense fallback={<Skeleton h="h-72" />}><StoryPanel range={range} personId={personId} keep={keep} /></Suspense>
+          )}
+          <Suspense fallback={<Skeleton h="h-96" />}><UsersTable range={range} selected={personId} keep={keep} /></Suspense>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             <Suspense fallback={<Skeleton h="h-72" />}><FoodSection range={range} /></Suspense>
             <Suspense fallback={<Skeleton h="h-72" />}><WorkoutSection range={range} /></Suspense>
@@ -163,6 +173,80 @@ function RangePicker({ range, today }: { range: Range; today: string }) {
   );
 }
 
+// ─── Find a person (a plain GET form: no client code) ────────────────────
+
+function SearchBox({ q }: { q: string | null }) {
+  return (
+    <form action="/activity" method="get" className="flex items-center gap-1.5" role="search">
+      <div className="relative">
+        <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
+        <input
+          type="search"
+          name="q"
+          defaultValue={q ?? ''}
+          minLength={2}
+          maxLength={80}
+          placeholder="Find a person: name, email, user_…"
+          aria-label="Find a person by name, email or user id"
+          className="w-64 pl-7 pr-2.5 py-1.5 rounded-md text-xs border border-border bg-transparent text-fg placeholder:text-text-dim focus:outline-none focus:border-primary"
+        />
+      </div>
+      <button type="submit" className="px-2.5 py-1.5 rounded-md text-xs border border-border text-muted-fg hover:text-fg hover:bg-card-hover">
+        Find
+      </button>
+    </form>
+  );
+}
+
+async function SearchResults({ q, selected }: { q: string; selected: string | null }) {
+  const r = await loadSearch(q);
+  const th = 'px-3 py-2 text-text-muted font-semibold text-[11px] uppercase tracking-wide';
+  return (
+    <section>
+      <SectionTitle sub={<>Click a person to open the last India day they had the app open. <Link href="/activity" className="text-primary hover:underline">Clear</Link></>}>
+        People matching “{q}”
+      </SectionTitle>
+      {!r.data ? <Failed what="the search" r={r} /> : r.data.length === 0 ? (
+        <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-fg">Nobody found. Try part of the email or name.</div>
+      ) : (
+        <div className="rounded-lg border border-border bg-card overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-bg-elevated border-b border-border">
+              <tr className="text-left">
+                <th className={th}>Person</th>
+                <th className={th}>First seen</th>
+                <th className={th}>Last opened the app</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.data.map((f) => {
+                const href = `/activity${rangeQuery(parseRange({}), { ...foundDayQuery(f), user: f.personId, q })}#story`;
+                return (
+                  <tr key={f.personId} className={`relative border-b border-border last:border-b-0 hover:bg-card-hover cursor-pointer ${f.personId === selected ? 'bg-primary-subtle' : ''}`}>
+                    <td className="px-3 py-2 max-w-[320px]">
+                      <Link href={href} className={ROW_LINK}>
+                        <div className="text-fg truncate">{f.name || 'No name'}</div>
+                        <div className="text-[11px] text-text-muted truncate">{f.email || f.personId}</div>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 text-xs text-muted-fg whitespace-nowrap">{f.createdAt ? istDate(Date.parse(f.createdAt)) : '—'}</td>
+                    <td className="px-3 py-2 text-xs text-muted-fg whitespace-nowrap">
+                      {f.lastAt ? <>{istDate(Date.parse(f.lastAt))} <span className="text-text-dim">{hhmm(f.lastAt)}</span></> : <span className="text-text-dim">not in the last 90 days</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A link that covers its whole table row (the row needs `relative`). */
+const ROW_LINK = "block after:absolute after:inset-0 after:content-['']";
+
 // ─── 1. Pulse ─────────────────────────────────────────────────────────────
 
 async function Pulse({ range }: { range: Range }) {
@@ -197,7 +281,7 @@ const TAG_CLS: Record<UserRow['tag'], string> = {
   slipping: 'text-warning border-warning/40 bg-warning/10',
 };
 
-async function UsersTable({ range, selected }: { range: Range; selected: string | null }) {
+async function UsersTable({ range, selected, keep }: { range: Range; selected: string | null; keep: Record<string, string> }) {
   const r = await loadUsers(range);
   if (!r.data) return <Failed what="the people list" r={r} />;
   const { users, profilesMissing } = r.data;
@@ -236,12 +320,12 @@ async function UsersTable({ range, selected }: { range: Range; selected: string 
             </thead>
             <tbody>
               {users.map((u) => {
-                const href = `/activity${rangeQuery(range, { user: u.personId })}#story`;
+                const href = `/activity${rangeQuery(range, { ...keep, user: u.personId })}#story`;
                 const isSel = u.personId === selected;
                 return (
-                  <tr key={u.personId} className={`border-b border-border last:border-b-0 hover:bg-card-hover ${isSel ? 'bg-primary-subtle' : ''}`}>
+                  <tr key={u.personId} className={`relative border-b border-border last:border-b-0 hover:bg-card-hover cursor-pointer ${isSel ? 'bg-primary-subtle' : ''}`}>
                     <td className="px-3 py-2 max-w-[260px]">
-                      <Link href={href} className="block">
+                      <Link href={href} className={ROW_LINK}>
                         <div className="text-fg truncate">{u.name || (u.clerkId ? 'No name' : 'Not signed in')}</div>
                         <div className="text-[11px] text-text-muted truncate">{u.email || u.distinctId.slice(0, 18)}</div>
                       </Link>
@@ -288,9 +372,9 @@ const TONE: Record<NonNullable<StoryLine['tone']>, string> = {
   good: 'text-success', bad: 'text-danger', muted: 'text-text-muted', food: 'text-fg', workout: 'text-fg',
 };
 
-async function StoryPanel({ range, personId }: { range: Range; personId: string }) {
+async function StoryPanel({ range, personId, keep }: { range: Range; personId: string; keep: Record<string, string> }) {
   const r = await loadStory(range, personId);
-  const close = `/activity${rangeQuery(range)}`;
+  const close = `/activity${rangeQuery(range, keep)}`;
   return (
     <section id="story" className="rounded-lg border border-border-strong bg-card">
       <div className="px-5 py-3 border-b border-border flex flex-wrap items-center justify-between gap-3">

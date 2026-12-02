@@ -611,3 +611,44 @@ export async function loadProblems(range: Range): Promise<Loaded<ProblemRow[]>> 
     return rows.map((r) => ({ event: String(r.event), reason: String(r.reason ?? ''), n: num(r.n), people: num(r.people) }));
   });
 }
+
+// ─── Find one person ──────────────────────────────────────────────────────
+
+export interface Found { personId: string; name: string | null; email: string | null; createdAt: string | null; lastAt: string | null }
+
+/** A search box value: 2 to 80 characters, trimmed. Else null. */
+export function cleanSearch(q: string | undefined | null): string | null {
+  const s = (q ?? '').trim();
+  return s.length >= 2 && s.length <= 80 ? s : null;
+}
+
+/** An ilike pattern that matches `q` anywhere, with % and _ taken literally. */
+export const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/** People found by name, email or Clerk id; seen in the last 90 days first. */
+export async function loadSearch(q: string): Promise<Loaded<Found[]>> {
+  return load(async () => {
+    const rows = await hogql(Q.Q_PERSON_SEARCH, { pat: likePattern(q), raw: q });
+    if (rows.length === 0) return [];
+    const now = Date.now();
+    const seen = await hogql(Q.Q_LAST_SEEN, {
+      from: iso(now - 90 * DAY), to: iso(now), ids: rows.map((r) => String(r.person_id)),
+    });
+    const lastBy = new Map(seen.map((r) => [String(r.person_id), String(r.last_at)]));
+    const found = rows.map((r): Found => ({
+      personId: String(r.person_id),
+      name: str(r.name) || null,
+      email: str(r.email) || null,
+      createdAt: str(r.created_at),
+      lastAt: lastBy.get(String(r.person_id)) ?? null,
+    }));
+    return found.sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+  });
+}
+
+/** The range query that opens a found person on the last India day they were seen. */
+export function foundDayQuery(f: Found, now = Date.now()): Record<string, string> {
+  if (!f.lastAt) return {};
+  const day = istDate(Date.parse(f.lastAt));
+  return day < istDate(now) ? { day } : {};
+}
