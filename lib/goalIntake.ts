@@ -288,9 +288,10 @@ export function targetText(a: GoalIntakeAnswers): string {
 
 /** The review screen's rows: what was asked, what was answered. */
 export function reviewRows(a: GoalIntakeAnswers, today: Date = new Date()): { step: IntakeStep; label: string; value: string }[] {
-  const timeline = usesPace(a)
-    ? paceText(a, today) ?? ''
-    : a.timeline === 'none' ? 'Drona AI picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  // A pace goal with no pace (the calorie floor left none) falls to the
+  // timeline answer, which is then 'none': Drona picks the weeks.
+  const listed = a.timeline === 'none' ? 'Drona AI picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  const timeline = usesPace(a) ? paceText(a, today) ?? listed : listed;
   return [
     { step: 'goal', label: 'Goal', value: goalText(a) },
     { step: 'target', label: 'Target', value: targetText(a) },

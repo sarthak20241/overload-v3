@@ -230,3 +230,10 @@ Deno.test('every ticked goal must be complete, and none means no Continue', () =
   assertEquals(stepDone('goal', { ...EMPTY_INTAKE, goals: ['strength', 'other'], goal: 'strength' }), false);
   assertEquals(stepDone('goal', { ...EMPTY_INTAKE, goals: ['strength', 'other'], goal: 'strength', goalNote: 'a handstand' }), true);
 });
+
+Deno.test('a weight goal with no pace left: the Pace row says Drona picks, never blank', () => {
+  const noPace: GoalIntakeAnswers = { ...full, weeklyRateKg: null, timeline: 'none' };
+  const row = reviewRows(noPace)[2];
+  assertEquals(row.label, 'Pace');
+  assertEquals(row.value, 'Drona AI picks');
+});

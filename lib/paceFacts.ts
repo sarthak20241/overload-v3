@@ -51,7 +51,7 @@ const GAIN_FAST = 0.4;
 const pctText = (p: number) => `${Number(p.toFixed(1))}%`;
 // Down to the 0.05 grid, so a promised pace is never faster than the floor
 // allows (the tiny epsilon keeps an exact 0.7 from flooring to 0.65).
-const floor05 = (v: number) => Math.floor(v / 0.05 + 1e-9) * 0.05;
+const floor05 = (v: number) => Math.floor(v / 0.05 + 1e-6) * 0.05;
 const kgText = (v: number) => `${Number(v.toFixed(2))} kg`;
 
 export function paceFacts(input: PaceInput): PaceFacts {
