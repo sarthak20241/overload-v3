@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ScrollView, Dimensions,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
@@ -17,7 +17,7 @@ import { setGuestMode, getGuestMode } from '@/lib/guestMode';
 import { getGuestWorkouts, getGuestRoutines } from '@/lib/guestStore';
 import { claimAuthEvent, clearSSOMethod, noteSSOMethod } from '@/lib/authEventOnce';
 import { classifySSO, isNewSSOAccount, shouldReloadSSO, ssoDetail, ssoErrorCopy, SIGN_IN_INCOMPLETE_COPY, type SSOOutcome } from '@/lib/ssoOutcome';
-import { authFailProps, pendingEmailSignUp } from '@/lib/authResume';
+import { authFailProps, authModeSwitch, initialAuthMode, localCheck, pendingEmailSignUp } from '@/lib/authResume';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 
 function useWarmUpBrowser() {
@@ -85,7 +85,16 @@ export default function AuthScreen() {
   const { signIn, setSignInActive, signInLoaded, signUp, setSignUpActive, signUpLoaded, startSSOFlow } = useClerkAuth();
   const { isSignedIn, isLoaded: clerkLoaded } = useClerkUser();
 
-  const [mode, setMode] = useState<Mode>('login');
+  // Onboarding hands a new person over with ?mode=register. Opening on Log in
+  // sent them to the wrong tab (lib/authResume.ts initialAuthMode).
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const [mode, setMode] = useState<Mode>(() => initialAuthMode(params.mode));
+  const openedTracked = useRef(false);
+  useEffect(() => {
+    if (openedTracked.current) return;
+    openedTracked.current = true;
+    track('auth_screen_opened', { mode: initialAuthMode(params.mode), from: params.mode ? 'onboarding' : 'other' });
+  }, [params.mode]);
   // Only someone already in guest mode is offered the way back into it.
   const [wasGuest, setWasGuest] = useState(false);
   useEffect(() => {
@@ -244,6 +253,9 @@ export default function AuthScreen() {
 
     try {
       if (mode === 'login') {
+        // Checked here so an empty form never reaches Clerk as form_param_nil.
+        if (!email.trim()) throw localCheck('Enter your email');
+        if (!password) throw localCheck('Enter your password');
         const result = await signIn!.create({ identifier: email, password });
         if (result.status !== 'complete' || !result.createdSessionId) {
           // create() didn't throw but the attempt isn't finished. The status
@@ -283,12 +295,12 @@ export default function AuthScreen() {
         track('signed_in', { method: 'password' });
         router.replace('/(app)');
       } else if (mode === 'register') {
-        if (!name.trim()) throw new Error('Please enter your name');
+        if (!name.trim()) throw localCheck('Please enter your name');
         // Matches Clerk's instance-side minimum (Configure → User & authentication
         // → Password → Minimum password length = 8). Keeping these in sync means
         // the app rejects too-short passwords locally instead of round-tripping
         // to Clerk only to surface the same error.
-        if (password.length < 8) throw new Error('Password must be at least 8 characters');
+        if (password.length < 8) throw localCheck('Password must be at least 8 characters');
         const parts = name.trim().split(/\s+/);
         const firstName = parts[0];
         const lastName = parts.length > 1 ? parts.slice(1).join(' ') : undefined;
@@ -305,7 +317,7 @@ export default function AuthScreen() {
           setMode('verify');
         }
       } else if (mode === 'verify') {
-        if (!code.trim()) throw new Error('Enter the 6-digit code from your email');
+        if (!code.trim()) throw localCheck('Enter the 6-digit code from your email');
         const result = await signUp!.attemptEmailAddressVerification({ code: code.trim() });
         if (result.status !== 'complete' || !result.createdSessionId) {
           throw new Error('Verification failed. Please check the code and try again.');
@@ -318,7 +330,7 @@ export default function AuthScreen() {
         // sign-in attempt, which emails the user a 6-digit code. Move to the
         // 'reset' step where they enter that code + a new password — the old
         // flow stopped here and bounced to login, so the reset never finished.
-        if (!email.trim()) throw new Error('Enter your email');
+        if (!email.trim()) throw localCheck('Enter your email');
         await signIn!.create({ strategy: 'reset_password_email_code', identifier: email });
         setCode('');
         setPassword('');
@@ -327,8 +339,8 @@ export default function AuthScreen() {
         // Step 2: verify the code AND set the new password in one call.
         // attemptFirstFactor returns status 'complete' with a session on
         // success, which logs the user straight in.
-        if (!code.trim()) throw new Error('Enter the 6-digit code from your email');
-        if (password.length < 8) throw new Error('New password must be at least 8 characters');
+        if (!code.trim()) throw localCheck('Enter the 6-digit code from your email');
+        if (password.length < 8) throw localCheck('New password must be at least 8 characters');
         const result = await signIn!.attemptFirstFactor({
           strategy: 'reset_password_email_code',
           code: code.trim(),
@@ -361,8 +373,17 @@ export default function AuthScreen() {
         router.replace('/(app)');
       }
     } catch (err: any) {
-      track('auth_failed', authFailProps(mode, err));
-      setError(err.errors?.[0]?.longMessage || err.message || 'Something went wrong');
+      const props = authFailProps(mode, err);
+      // Wrong tab (an email with no account on Log in, or one that already
+      // has an account on Register): move them over with the email kept.
+      const moveTo = authModeSwitch(mode, props.reason);
+      track('auth_failed', moveTo ? { ...props, moved_to: moveTo.mode } : props);
+      if (moveTo) {
+        setMode(moveTo.mode);
+        setMethodHint(moveTo.hint);
+        return;
+      }
+      setError(err?.errors?.[0]?.longMessage || err?.message || 'Something went wrong');
     } finally {
       setLoading(false);
     }
@@ -806,10 +827,11 @@ export default function AuthScreen() {
               )}
 
               {/* Method nudge (e.g. "this email uses Google") — informational,
-                  only on the Sign In screen and only when no hard error is
-                  competing for attention. Gated to login so it can't bleed onto
-                  the reset / 2FA screens. */}
-              {mode === 'login' && !!methodHint && !error && (
+                  only on the Sign In / Register tabs and only when no hard error
+                  is competing for attention. Gated to those tabs so it can't
+                  bleed onto the reset / 2FA screens. Register shows it after a
+                  Log in with an email that has no account moved them there. */}
+              {(mode === 'login' || mode === 'register') && !!methodHint && !error && (
                 <View style={styles.infoBox}>
                   <Feather name="info" size={14} color="#60a5fa" />
                   <Text style={styles.infoText}>{methodHint}</Text>

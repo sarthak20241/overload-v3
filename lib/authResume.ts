@@ -41,16 +41,78 @@ export function pendingEmailSignUp(su: SignUpLike, now: number = Date.now()): Pe
 const DETAIL_MAX = 120;
 
 /**
- * Properties for the auth_failed event. A Clerk error keeps its code as the
- * reason. Anything else (the screen's own checks such as an empty name, a short
- * password or an empty code, or a network error) stays reason 'unknown', as
- * before, and adds the message as `detail` so the failures can be told apart.
- * The screen's own messages hold no personal data.
+ * An error from the screen's own form checks (empty name, short password,
+ * empty email). auth_failed reports these as reason 'form_check', so they no
+ * longer hide among real unknown failures.
  */
-export function authFailProps(method: string, err: unknown): { method: string; reason: string; detail?: string } {
-  const e = err as { errors?: { code?: string }[]; message?: unknown } | null | undefined;
-  const code = e?.errors?.[0]?.code;
-  if (code) return { method, reason: code };
-  const message = typeof e?.message === 'string' ? e.message.trim() : '';
-  return message ? { method, reason: 'unknown', detail: message.slice(0, DETAIL_MAX) } : { method, reason: 'unknown' };
+export function localCheck(message: string): Error {
+  const e = new Error(message) as Error & { localCheck?: true };
+  e.localCheck = true;
+  return e;
+}
+
+export type AuthFailProps = { method: string; reason: string; detail?: string; status?: number; error_name?: string };
+
+/**
+ * Properties for the auth_failed event.
+ * - A Clerk error keeps its code as the reason, plus Clerk's short message and
+ *   the HTTP status, so a new code is readable without the Clerk docs.
+ * - The screen's own checks are reason 'form_check' with the message.
+ * - Anything else is 'unknown', with the message and the error's name (a
+ *   network TypeError, say). It is never blank: with nothing to read, the
+ *   detail names the kind of value thrown.
+ * None of these messages hold personal data: Clerk's short `message` never
+ * repeats the email, and the screen's own messages are fixed text.
+ */
+export function authFailProps(method: string, err: unknown): AuthFailProps {
+  const e = err as {
+    errors?: { code?: string; message?: unknown }[];
+    message?: unknown;
+    status?: unknown;
+    name?: unknown;
+    localCheck?: boolean;
+  } | null | undefined;
+  const cut = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, DETAIL_MAX) : undefined);
+  const first = e && typeof e === 'object' ? e.errors?.[0] : undefined;
+  if (first?.code) {
+    const out: AuthFailProps = { method, reason: first.code };
+    const detail = cut(first.message);
+    if (detail) out.detail = detail;
+    if (typeof e?.status === 'number') out.status = e.status;
+    return out;
+  }
+  if (typeof err === 'string') return { method, reason: 'unknown', detail: cut(err) ?? 'no message (string)' };
+  const message = e && typeof e === 'object' ? cut(e.message) : undefined;
+  if (e && typeof e === 'object' && e.localCheck) return { method, reason: 'form_check', detail: message ?? 'no message' };
+  if (!message) return { method, reason: 'unknown', detail: `no message (${err === null ? 'null' : typeof err})` };
+  const out: AuthFailProps = { method, reason: 'unknown', detail: message };
+  if (typeof e?.name === 'string' && e.name !== 'Error') out.error_name = e.name;
+  return out;
+}
+
+export type AuthMode = 'login' | 'register';
+
+/**
+ * Which tab the screen opens on. Onboarding hands a new person over with
+ * mode=register; before that the screen always opened on Log in, and new
+ * people tapped Log in with an empty form or an email that had no account
+ * (PostHog, 2026-11: most real auth_failed rows).
+ */
+export function initialAuthMode(param: string | string[] | undefined): AuthMode {
+  const v = Array.isArray(param) ? param[0] : param;
+  return v === 'register' ? 'register' : 'login';
+}
+
+/**
+ * A Clerk error that means "you are on the wrong tab": move the person to the
+ * right one (the email stays typed) with a hint, instead of a dead-end error.
+ */
+export function authModeSwitch(mode: string, code: string | undefined): { mode: AuthMode; hint: string } | null {
+  if (code === 'form_identifier_not_found' && (mode === 'login' || mode === 'forgot')) {
+    return { mode: 'register', hint: "No account with this email yet. Add your name and a password to create one." };
+  }
+  if (code === 'form_identifier_exists' && mode === 'register') {
+    return { mode: 'login', hint: 'You already have an account with this email. Sign in below.' };
+  }
+  return null;
 }

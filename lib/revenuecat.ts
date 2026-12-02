@@ -411,7 +411,7 @@ export async function purchaseCoachPackage(
     return result?.customerInfo ?? result;
   } catch (e: any) {
     if (e?.userCancelled || e?.code === 'PURCHASE_CANCELLED') {
-      throw new PurchaseCancelledError();
+      throw new PurchaseCancelledError(e);
     }
     // The store accepted the purchase and is waiting on the buyer's bank.
     // Not a failure: callers show a waiting state and keep polling.
@@ -460,9 +460,14 @@ export class PurchasesUnavailableError extends Error {
 }
 
 export class PurchaseCancelledError extends Error {
-  constructor() {
+  /** The store's own error, kept so analytics can read its fields. */
+  // deno-lint-ignore no-explicit-any
+  storeError: any;
+  // deno-lint-ignore no-explicit-any
+  constructor(storeError?: any) {
     super('User cancelled');
     this.name = 'PurchaseCancelledError';
+    this.storeError = storeError;
   }
 }
 
@@ -478,4 +483,4 @@ export class PurchasePendingError extends Error {
   }
 }
 
-export { describePurchaseError, PENDING_STILL_WAITING, type PurchaseErrorInfo } from './purchaseErrors';
+export { cancelProps, describePurchaseError, PENDING_STILL_WAITING, type PurchaseErrorInfo } from './purchaseErrors';
