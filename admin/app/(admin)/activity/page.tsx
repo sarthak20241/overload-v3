@@ -244,7 +244,9 @@ async function SearchResults({ q, selected }: { q: string; selected: string | nu
   );
 }
 
-/** A link that covers its whole table row (the row needs `relative`). */
+/** A link that covers its whole table row (the row needs `relative`). Any
+ *  other link or button added to such a row needs `relative z-10`, or the
+ *  overlay covers it. */
 const ROW_LINK = "block after:absolute after:inset-0 after:content-['']";
 
 // ─── 1. Pulse ─────────────────────────────────────────────────────────────

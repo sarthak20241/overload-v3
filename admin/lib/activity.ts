@@ -642,7 +642,8 @@ export async function loadSearch(q: string): Promise<Loaded<Found[]>> {
       createdAt: str(r.created_at),
       lastAt: lastBy.get(String(r.person_id)) ?? null,
     }));
-    return found.sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+    const t = (f: Found) => (f.lastAt ? Date.parse(f.lastAt) || 0 : 0);
+    return found.sort((a, b) => t(b) - t(a));
   });
 }
 
