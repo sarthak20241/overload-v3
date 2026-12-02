@@ -10,7 +10,8 @@
  *   plus `manifest.json` = { v: 1, clips: { <id>: <revision> },
  *   info: { <id>: [<catalog name>, 'w' | 'd'] } }. R2 holds the
  *   sharp 720 px copy of every clip and any clip added after the build. The
- *   revision goes in the URL, so a re-cut clip never comes from an old cache.
+ *   revision goes in the URL (?r=), and the Worker stores each revision under
+ *   its own key, so a re-cut clip never comes from an old cache.
  *
  * Order: the big view (hd) wants R2's 720 px first and keeps the bundled clip
  * behind it for offline; a list wants the bundled clip, and only falls back to

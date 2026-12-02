@@ -3340,6 +3340,8 @@ export default function ActiveWorkoutScreen() {
                 exercise={currentEx.exercise}
                 subject={{ muscleGroup: currentEx.exercise.muscle_group, cue: currentEx.coachNote, from: 'workout' }}
                 size={52}
+                // Only the centred page plays; its neighbours show the still.
+                live={interactive}
                 style={{ marginRight: Spacing.md }}
               />
               <View style={{ flex: 1 }}>
