@@ -171,6 +171,8 @@ export function GoalIntake({
       heightCm: body.heightCm,
       maintenanceKcal: maintenanceKcal({ ...EMPTY_ANSWERS, ...body, weightKg: a.currentKg, frequency: a.days }),
     });
+    // Deps are a's fields, not a: paceDirection reads goal, hasTarget,
+    // targetKg and currentKg; the rest is read above. Add any new field here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bounds, a.goal, a.hasTarget, a.targetKg, a.weeklyRateKg, a.currentKg, a.days, body]);
   // The answers with the pace the date may use; null = the floor leaves no
