@@ -98,8 +98,9 @@ export default {
 
     if ('range' in obj && obj.range && ranged) {
       const r = obj.range as { offset?: number; length?: number; suffix?: number };
-      const offset = r.suffix != null ? obj.size - r.suffix : (r.offset ?? 0);
-      const length = r.suffix != null ? r.suffix : (r.length ?? obj.size - offset);
+      // A suffix longer than the file ("bytes=-999999") means the whole file.
+      const offset = r.suffix != null ? Math.max(0, obj.size - r.suffix) : (r.offset ?? 0);
+      const length = r.suffix != null ? obj.size - offset : (r.length ?? obj.size - offset);
       headers.set('content-range', `bytes ${offset}-${offset + length - 1}/${obj.size}`);
       headers.set('content-length', String(length));
       return new Response(req.method === 'HEAD' ? null : obj.body, { status: 206, headers });

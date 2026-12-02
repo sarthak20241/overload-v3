@@ -110,13 +110,21 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
   const poster = exerciseClipPoster(clipId);
   // Stable, so the player's statusChange listener is not re-added every render.
   const nextSource = useCallback(() => setAt((i) => i + 1), []);
+  const playing = !!(Video && source && !reduced);
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
       {poster != null ? <Image source={poster} style={t.fill} resizeMode="contain" /> : null}
-      {Video && source && !reduced ? (
+      {/* No player (Reduce Motion, no video module, no source) and no bundled
+          poster (an R2-only clip): the film mark, so the stage is never blank. */}
+      {!playing && poster == null ? (
+        <View style={t.noPoster}>
+          <Feather name="film" size={20} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
+        </View>
+      ) : null}
+      {playing ? (
         <Player
           key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
-          source={source}
+          source={source!}
           slow={slow}
           onError={nextSource}
         />
