@@ -783,7 +783,6 @@ function newTrace(): CoachTrace {
  */
 const FULL_USER_TEXT = new WeakMap<CoachTrace, string>();
 
-
 // ── Token usage logging (Phase 3 observability) ─────────────────────────────
 // Writes one row to token_usage_log per Anthropic / Voyage call. Best-effort:
 // any failure is swallowed so logging never breaks the coach turn.
@@ -1100,7 +1099,7 @@ async function recordTrace(
       console.log(
         retryErr
           ? `[ai-coach] trace insert failed after legacy retry: ${(retryErr.message ?? "").slice(0, 200)}`
-          : "[ai-coach] trace inserted without mode/spans/retrieval fields (migration 0080 or 0095 not applied yet)",
+          : "[ai-coach] trace inserted without mode/spans/retrieval/full-text fields (migration 0080, 0095 or 20261202100000 not applied yet)",
       );
       return;
     }
@@ -4410,11 +4409,10 @@ async function handleParseMealRequest(args: {
     trace.cache_creation_input_tokens = result.usage.cache_creation_input_tokens || null;
     trace.cache_read_input_tokens = result.usage.cache_read_input_tokens || null;
     trace.tool_calls = result.tool_calls;
-    setTraceResponse(trace,
-      result.parsed
-        ? `${result.parsed.drona_line} [${result.parsed.items.map((i) => i.food_name).join(", ")}]`
-        : result.declined?.message ?? null,
-    );
+    const parseReply = result.parsed
+      ? `${result.parsed.drona_line} [${result.parsed.items.map((i) => i.food_name).join(", ")}]`
+      : result.declined?.message ?? null;
+    setTraceResponse(trace, parseReply);
 
     void logTokenUsage(admin, {
       pipeline: "parse_meal",
