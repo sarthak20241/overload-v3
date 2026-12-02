@@ -104,7 +104,8 @@ Deno.test("a wrong tab sends the person to the right one, email kept", () => {
   const toRegister = authModeSwitch("login", "form_identifier_not_found");
   assertEquals(toRegister?.mode, "register");
   assertEquals(typeof toRegister?.hint, "string");
-  assertEquals(authModeSwitch("forgot", "form_identifier_not_found")?.mode, "register");
+  // On Forgot it is more often a typo of a real account: stay and show the error.
+  assertEquals(authModeSwitch("forgot", "form_identifier_not_found"), null);
   // Sign up with an email that already has an account.
   assertEquals(authModeSwitch("register", "form_identifier_exists")?.mode, "login");
   // Everything else stays where it is.

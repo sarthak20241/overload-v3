@@ -108,7 +108,9 @@ export function initialAuthMode(param: string | string[] | undefined): AuthMode 
  * right one (the email stays typed) with a hint, instead of a dead-end error.
  */
 export function authModeSwitch(mode: string, code: string | undefined): { mode: AuthMode; hint: string } | null {
-  if (code === 'form_identifier_not_found' && (mode === 'login' || mode === 'forgot')) {
+  // Log in only: on Forgot, a not-found email is more often a typo of a real
+  // account, so the error stays put there.
+  if (code === 'form_identifier_not_found' && mode === 'login') {
     return { mode: 'register', hint: "No account with this email yet. Add your name and a password to create one." };
   }
   if (code === 'form_identifier_exists' && mode === 'register') {
