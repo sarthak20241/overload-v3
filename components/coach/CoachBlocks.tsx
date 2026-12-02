@@ -462,13 +462,17 @@ const CLIP_CARD = 148;
 
 // Only the newest clip reply in the chat plays; older ones show their stills,
 // so a long chat never runs a stack of players. A tap on any card still opens
-// the big view. Mount order stands in for "newest": a reply mounts after the
-// ones above it, and when it goes away the one before it plays again.
+// the big view. Mount order stands in for "newest": the chat draws every
+// message (no virtualized list), so a reply mounts after the ones above it, and
+// when it goes away the one before it plays again. Only a reply that has at
+// least one clip takes part: a later reply whose names all miss draws nothing
+// and must not silence the one above it.
 const clipReplies: string[] = [];
 const clipReplyListeners = new Set<() => void>();
 const notifyClipReplies = () => clipReplyListeners.forEach((l) => l());
-function useIsNewestClipReply(key: string): boolean {
+function useIsNewestClipReply(key: string, hasClips: boolean): boolean {
   useEffect(() => {
+    if (!hasClips) return;
     clipReplies.push(key);
     notifyClipReplies();
     return () => {
@@ -476,7 +480,7 @@ function useIsNewestClipReply(key: string): boolean {
       if (i >= 0) clipReplies.splice(i, 1);
       notifyClipReplies();
     };
-  }, [key]);
+  }, [key, hasClips]);
   const newest = useSyncExternalStore(
     (l) => { clipReplyListeners.add(l); return () => { clipReplyListeners.delete(l); }; },
     () => clipReplies[clipReplies.length - 1] ?? null,
@@ -494,7 +498,7 @@ function useIsNewestClipReply(key: string): boolean {
 export function ClipsView({ names }: { names: string[] }) {
   const { C } = useTheme();
   useClipManifestVersion();
-  const live = useIsNewestClipReply(useId());
+  const key = useId();
   const seen = new Set<string>();
   const clips = names
     .map((name) => ({ name, clipId: exerciseClipId({ name }) }))
@@ -503,6 +507,7 @@ export function ClipsView({ names }: { names: string[] }) {
       seen.add(c.clipId);
       return true;
     });
+  const live = useIsNewestClipReply(key, clips.length > 0);
   if (clips.length === 0) return null;
   return (
     <ScrollView

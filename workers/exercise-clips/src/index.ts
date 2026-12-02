@@ -1,10 +1,16 @@
 /**
  * Read-only front for the exercise clip bucket.
  *   GET /manifest.json          -> { v, clips: { <exercise id>: <revision> }, info }, cached 5 min
- *   GET /400/<id>.mp4?r=<rev>   -> R2 key 400/<id>/r<rev>.mp4, cached a year
+ *   GET /400/<id>.mp4?r=<rev>   -> R2 key 400/<id>/r<rev>.mp4, Cache-Control a year
  *   GET /720/<id>.mp4?r=<rev>   -> R2 key 720/<id>/r<rev>.mp4
  * Every revision has its own key and old ones are kept (scripts/exercise-clips/
  * upload.sh), so a cached URL never changes bytes.
+ *
+ * Caching: only a plain GET reads or fills the edge cache. iOS's player always
+ * sends Range, so its requests read R2 (head + get) every time; the app keeps
+ * each clip on the phone after the first play (expo-video useCaching), so a
+ * clip is fetched once per phone. Serving ranges from a cached full copy is a
+ * later step if R2 reads ever cost something.
  *
  * Conditions and ranges are decided here from the object's metadata (one
  * head() first), in the order RFC 9110 section 13.2.2 gives, so the answer never

@@ -37,6 +37,12 @@ Bench Press
 Dumbbell Bench Press
 \`\`\`
 
+A name with no clip draws nothing, and must not stop the clips above:
+
+\`\`\`clip
+Zercher Carry Deluxe
+\`\`\`
+
 Your bench has moved up this month. Here is every top set:
 
 | Date | Exercise | Top set | Reps |
