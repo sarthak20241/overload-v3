@@ -26,6 +26,7 @@ import {
 export const CLIP_BASE_URL = '';
 
 const STORE_KEY = 'exercise_clip_manifest_v1';
+const MANIFEST_TIMEOUT_MS = 8000;
 
 let manifest: ClipManifest | null = null;
 let loading: Promise<ClipManifest | null> | null = null;
@@ -122,7 +123,11 @@ export function loadClipManifest(now = Date.now()): Promise<ClipManifest | null>
         }
       }
       if (manifestIsStale(manifest, now)) {
-        const res = await fetch(`${CLIP_BASE_URL}/manifest.json`);
+        // A hung request would hold `loading` and block every later try.
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), MANIFEST_TIMEOUT_MS);
+        const res = await fetch(`${CLIP_BASE_URL}/manifest.json`, { signal: ctl.signal })
+          .finally(() => clearTimeout(timer));
         if (res.ok) {
           const fresh = parseClipManifest(await res.json(), now);
           if (fresh) {
