@@ -25,7 +25,11 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   echo "another upload is running (remove $LOCK if it is not)" >&2
   exit 1
 fi
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+# A signal ends the run (exit), and EXIT alone frees the lock: freeing it on
+# the signal without exiting would let a second upload start beside this one.
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # r2_get <key> <file>: 0 = found (written to file), 1 = confirmed not found,
 # anything else stops the run. stdin is /dev/null so wrangler never reads the

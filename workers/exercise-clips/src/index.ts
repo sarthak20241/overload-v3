@@ -37,10 +37,19 @@ function r2Key(pathname: string, search: URLSearchParams): string | null {
 
 const bare = (tag: string) => tag.trim().replace(/^W\//, '');
 
-/** Does a list header (If-Match / If-None-Match) name this ETag, or "*"? */
-function etagListMatches(header: string, etag: string): boolean {
+/**
+ * Does a list header name this ETag, or "*"? If-None-Match uses the weak
+ * comparison (W/ ignored); If-Match must use the strong one (RFC 9110 13.1.1):
+ * a weak tag never matches, even with the same value.
+ */
+function etagListMatches(header: string, etag: string, strong = false): boolean {
   const want = bare(etag);
-  return header.split(',').some((t) => bare(t) === '*' || bare(t) === want);
+  return header.split(',').some((raw) => {
+    const t = raw.trim();
+    if (t === '*') return true;
+    if (strong) return !t.startsWith('W/') && !etag.trim().startsWith('W/') && t === etag.trim();
+    return bare(t) === want;
+  });
 }
 
 /** An HTTP date header as epoch ms, or null when it does not parse. */
@@ -69,9 +78,11 @@ function wantedRange(header: string | null, size: number): Wanted {
     return { kind: 'range', offset, length: size - offset };
   }
   const start = Number(m[1]);
+  // An end before the start is malformed: ignored (whole file), checked before
+  // the size so "bytes=200-100" is never answered 416.
+  if (m[2] !== '' && Number(m[2]) < start) return { kind: 'none' };
   if (start >= size) return { kind: 'unsatisfiable' };
   const end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
-  if (end < start) return { kind: 'none' };
   return { kind: 'range', offset: start, length: end - start + 1 };
 }
 
@@ -108,7 +119,7 @@ export default {
 
     // RFC 9110 13.2.2, steps 1-4.
     const ifMatch = h.get('if-match');
-    if (ifMatch != null && !etagListMatches(ifMatch, head.httpEtag)) {
+    if (ifMatch != null && !etagListMatches(ifMatch, head.httpEtag, true)) {
       return new Response(null, { status: 412, headers: meta });
     }
     const ifUnmodified = ifMatch == null ? httpDate(h.get('if-unmodified-since')) : null;
@@ -131,8 +142,11 @@ export default {
       return new Response(null, { status: 416, headers: meta });
     }
 
-    const headers = new Headers(meta);
+    // The object's stored metadata first, then ours on top: a cache-control
+    // saved on the R2 object must never replace the year-long immutable one.
+    const headers = new Headers();
     head.writeHttpMetadata(headers);
+    meta.forEach((value, name) => headers.set(name, value));
     headers.set('content-type', isManifest ? 'application/json' : 'video/mp4');
 
     if (want.kind === 'range') {
