@@ -16,7 +16,7 @@ import type { ChartBlock, ChartPoint, CoachBlock, ProgressItem, StatItem } from 
 import { PulsingStatus } from './OrbStage';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
 import { ExerciseClipLoop, clipStageColor } from '@/components/exercises/ExerciseClip';
-import { exerciseClipId, exerciseClipName } from '@/lib/exerciseClips';
+import { exerciseClipId, exerciseClipName, useClipManifestVersion } from '@/lib/exerciseClips';
 import { openExerciseClip } from '@/lib/exerciseClipViewer';
 
 type Inline = (text: string) => React.ReactNode;
@@ -468,6 +468,7 @@ const CLIP_CARD = 148;
  */
 export function ClipsView({ names }: { names: string[] }) {
   const { C } = useTheme();
+  useClipManifestVersion();
   const seen = new Set<string>();
   const clips = names
     .map((name) => ({ name, clipId: exerciseClipId({ name }) }))

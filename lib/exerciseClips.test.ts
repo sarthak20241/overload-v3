@@ -11,7 +11,7 @@ import { clipNameIndex, clipSources, clipUrl, findClipId, manifestIsStale, normC
 const BASE = 'https://clips.example.dev';
 const BUNDLED = new Map<string, number>([['bench', 101]]);
 const bundled = (id: string) => BUNDLED.get(id) ?? null;
-const manifest: ClipManifest = { clips: { bench: 2, rdl: 1 }, fetchedAt: 0 };
+const manifest: ClipManifest = { clips: { bench: 2, rdl: 1 }, info: {}, fetchedAt: 0 };
 
 Deno.test('a bundled clip comes first when nothing sharper is wanted', () => {
   assertEquals(clipSources('bench', { bundled, manifest, base: BASE, hd: false }), [{ kind: 'bundled', asset: 101 }]);
@@ -48,18 +48,18 @@ Deno.test('clip URLs carry the revision, so a re-cut clip is never served from a
 
 Deno.test('the manifest parser keeps only whole positive revisions and drops junk', () => {
   const m = parseClipManifest({ v: 1, clips: { a: 1, b: 0, c: '2', d: 2.5, e: 4 } }, 99);
-  assertEquals(m, { clips: { a: 1, e: 4 }, fetchedAt: 99 });
+  assertEquals(m, { clips: { a: 1, e: 4 }, info: {}, fetchedAt: 99 });
   assertEquals(parseClipManifest(null, 1), null);
   assertEquals(parseClipManifest({ clips: 'x' }, 1), null);
-  assertEquals(parseClipManifest('{"clips":{"a":1}}', 5), { clips: { a: 1 }, fetchedAt: 5 });
+  assertEquals(parseClipManifest('{"clips":{"a":1}}', 5), { clips: { a: 1 }, info: {}, fetchedAt: 5 });
   assertEquals(parseClipManifest('not json', 5), null);
 });
 
 Deno.test('the manifest is fetched again after 12 hours, not before', () => {
   const H = 60 * 60 * 1000;
   assertEquals(manifestIsStale(null, 0), true);
-  assertEquals(manifestIsStale({ clips: {}, fetchedAt: 0 }, 11 * H), false);
-  assertEquals(manifestIsStale({ clips: {}, fetchedAt: 0 }, 12 * H), true);
+  assertEquals(manifestIsStale({ clips: {}, info: {}, fetchedAt: 0 }, 11 * H), false);
+  assertEquals(manifestIsStale({ clips: {}, info: {}, fetchedAt: 0 }, 12 * H), true);
 });
 
 // Most screens know an exercise by name only (the picker, the built-in library,
@@ -89,4 +89,20 @@ Deno.test('names are compared without case, punctuation or a trailing plural', (
   assertEquals(normClipName('  Pull-Ups '), 'pull up');
   assertEquals(normClipName('Triceps Dips'), 'tricep dip');
   assertEquals(normClipName('Press'), 'press');
+});
+
+// A clip added after the build has no bundled name or poster, so the manifest
+// carries its catalog name and stage (white or dark). Without them a row could
+// not find it by name and the tile would get the wrong background.
+Deno.test('the manifest keeps each clip its name and stage, and drops broken ones', () => {
+  const m = parseClipManifest({
+    v: 1,
+    clips: { a: 1, b: 2 },
+    info: { a: ['Romanian Deadlift', 'd'], b: ['Hip Thrust', 'x'], c: ['Not listed', 'w'], d: 'junk' },
+  }, 7);
+  assertEquals(m, { clips: { a: 1, b: 2 }, info: { a: ['Romanian Deadlift', 'd'] }, fetchedAt: 7 });
+});
+
+Deno.test('a manifest with no info still parses, with an empty info map', () => {
+  assertEquals(parseClipManifest({ clips: { a: 1 } }, 3), { clips: { a: 1 }, info: {}, fetchedAt: 3 });
 });

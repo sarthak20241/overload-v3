@@ -23,6 +23,7 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
 import { closeExerciseClip, currentExerciseClip, subscribeExerciseClip } from '@/lib/exerciseClipViewer';
+import { loadClipManifest } from '@/lib/exerciseClips';
 import { ExerciseClipLoop, clipStageColor } from './ExerciseClip';
 
 // Above the coach sheets and every screen's own sheet (layer 0); below the
@@ -71,6 +72,11 @@ export function ExerciseClipViewer() {
   const [slow, setSlow] = useState(false);
   const clipId = subject?.clipId ?? null;
   const steps = useSteps(clipId);
+
+  // The R2 manifest (clips added after this build, sharp copies): read once at
+  // start-up and again on each open once it is 12 h old. A no-op while
+  // CLIP_BASE_URL is empty. Mounted once at the root, so this is the one caller.
+  useEffect(() => { loadClipManifest(); }, [clipId]);
 
   useEffect(() => {
     if (!subject) return;

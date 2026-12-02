@@ -6,6 +6,7 @@
  * Making and adding clips: scripts/exercise-clips/render.py (header explains
  * recipes, sizes and the source folder outside the repo).
  */
+import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BUNDLED_CLIPS, BUNDLED_POSTERS, CLIP_INFO } from './exerciseClips.bundled';
 import {
@@ -29,6 +30,27 @@ const STORE_KEY = 'exercise_clip_manifest_v1';
 let manifest: ClipManifest | null = null;
 let loading: Promise<ClipManifest | null> | null = null;
 
+// Screens read the manifest through the functions below, so a new copy must
+// redraw them: every change bumps the version, and useClipManifestVersion()
+// subscribes a component to it.
+let version = 0;
+const listeners = new Set<() => void>();
+function setManifest(next: ClipManifest | null): void {
+  manifest = next;
+  nameIndex = null;
+  version++;
+  listeners.forEach((l) => l());
+}
+
+/** Redraws the calling component when the R2 manifest changes. */
+export function useClipManifestVersion(): number {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => { listeners.delete(l); }; },
+    () => version,
+    () => version,
+  );
+}
+
 function bundled(id: string): number | null {
   return BUNDLED_CLIPS[id] ?? null;
 }
@@ -38,9 +60,22 @@ export function exerciseClipSources(exerciseId: string, hd = false): ClipSource[
   return clipSources(exerciseId, { bundled, manifest, base: CLIP_BASE_URL, hd });
 }
 
-const NAME_INDEX = clipNameIndex(
-  Object.fromEntries(Object.entries(CLIP_INFO).map(([id, [name]]) => [id, name])),
-);
+// Bundled names plus the names of R2-only clips, rebuilt when the manifest changes.
+let nameIndex: Map<string, string> | null = null;
+function names(): Map<string, string> {
+  if (!nameIndex) {
+    const all: Record<string, string> = {};
+    for (const [id, [name]] of Object.entries(manifest?.info ?? {})) all[id] = name;
+    // Bundled names win: they match the clip the build ships.
+    for (const [id, [name]] of Object.entries(CLIP_INFO)) all[id] = name;
+    nameIndex = clipNameIndex(all);
+  }
+  return nameIndex;
+}
+
+function info(clipId: string): [string, 'w' | 'd'] | null {
+  return CLIP_INFO[clipId] ?? manifest?.info[clipId] ?? null;
+}
 
 export type ExerciseRef = { id?: string | null; name?: string | null };
 
@@ -51,22 +86,22 @@ export type ExerciseRef = { id?: string | null; name?: string | null };
  */
 export function exerciseClipId(ex: ExerciseRef | null | undefined): string | null {
   if (!ex) return null;
-  return findClipId(ex, (id) => id in BUNDLED_CLIPS || !!manifest?.clips[id], NAME_INDEX);
+  return findClipId(ex, (id) => id in BUNDLED_CLIPS || !!manifest?.clips[id], names());
 }
 
-/** The still shown in lists and before the clip's first frame. */
+/** The still shown in lists and before the clip's first frame. Null for an R2-only clip. */
 export function exerciseClipPoster(clipId: string): number | null {
   return BUNDLED_POSTERS[clipId] ?? null;
 }
 
 /** The clip's catalog name, for labels when the caller has none. */
 export function exerciseClipName(clipId: string): string | null {
-  return CLIP_INFO[clipId]?.[0] ?? null;
+  return info(clipId)?.[0] ?? null;
 }
 
 /** True for a clip drawn on a dark stage (the tile behind it matches). */
 export function exerciseClipIsDark(clipId: string): boolean {
-  return CLIP_INFO[clipId]?.[1] === 'd';
+  return info(clipId)?.[1] === 'd';
 }
 
 /**
@@ -83,7 +118,7 @@ export function loadClipManifest(now = Date.now()): Promise<ClipManifest | null>
         const stored = await AsyncStorage.getItem(STORE_KEY).catch(() => null);
         const parsed = stored ? JSON.parse(stored) as ClipManifest : null;
         if (parsed && typeof parsed.fetchedAt === 'number') {
-          manifest = parseClipManifest(parsed, parsed.fetchedAt);
+          setManifest(parseClipManifest(parsed, parsed.fetchedAt));
         }
       }
       if (manifestIsStale(manifest, now)) {
@@ -91,7 +126,7 @@ export function loadClipManifest(now = Date.now()): Promise<ClipManifest | null>
         if (res.ok) {
           const fresh = parseClipManifest(await res.json(), now);
           if (fresh) {
-            manifest = fresh;
+            setManifest(fresh);
             AsyncStorage.setItem(STORE_KEY, JSON.stringify(fresh)).catch(() => {});
           }
         }

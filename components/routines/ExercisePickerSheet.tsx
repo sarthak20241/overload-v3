@@ -31,7 +31,7 @@ import { saveLocalCustomExercise, type CachedExercise } from '@/lib/exerciseReso
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
 import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
-import { exerciseClipId } from '@/lib/exerciseClips';
+import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 
 // Generous ceiling on per-exercise set targets (10x10 GVT still fits).
 const MAX_CUSTOM_SETS = 20;
@@ -113,6 +113,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
   const [search, setSearch] = useState('');
   // Rows on screen play their form clip; the rest show a still, so a list of
   // 800 exercises never runs more players than fit on screen.
+  useClipManifestVersion();
   const [onScreen, setOnScreen] = useState<ReadonlySet<string>>(new Set());
   const viewability = useRef({ itemVisiblePercentThreshold: 10 }).current;
   const onViewable = useRef(({ viewableItems }: { viewableItems: { key: string }[] }) => {

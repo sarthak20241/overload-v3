@@ -24,6 +24,7 @@ import {
   exerciseClipIsDark,
   exerciseClipPoster,
   exerciseClipSources,
+  useClipManifestVersion,
   type ExerciseRef,
 } from '@/lib/exerciseClips';
 import type { ClipSource } from '@/lib/exerciseClipPick';
@@ -100,6 +101,7 @@ function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; 
  */
 export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId: string; hd?: boolean; slow?: boolean }) {
   const reduced = useReduceMotionLive();
+  useClipManifestVersion();
   const sources = exerciseClipSources(clipId, hd);
   // A source that fails (offline, a clip gone from the server) gives way to the next one.
   const [at, setAt] = useState(0);
@@ -143,9 +145,12 @@ export function ExerciseClipThumb({
   style?: StyleProp<ViewStyle>;
   onOpen?: () => void;
 }) {
+  useClipManifestVersion();
   const clipId = exerciseClipId(exercise);
-  const poster = clipId ? exerciseClipPoster(clipId) : null;
-  if (!clipId || poster == null) return null;
+  if (!clipId) return null;
+  // A clip added after the build (R2) has no bundled poster: while the row is
+  // off screen its tile is the bare stage with a film mark.
+  const poster = exerciseClipPoster(clipId);
   const name = exercise?.name ?? '';
   return (
     <Pressable
@@ -162,7 +167,15 @@ export function ExerciseClipThumb({
         style,
       ]}
     >
-      {live ? <ExerciseClipLoop clipId={clipId} /> : <Image source={poster} style={t.fill} resizeMode="cover" />}
+      {live ? (
+        <ExerciseClipLoop clipId={clipId} />
+      ) : poster != null ? (
+        <Image source={poster} style={t.fill} resizeMode="cover" />
+      ) : (
+        <View style={t.noPoster}>
+          <Feather name="film" size={Math.round(size * 0.32)} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
+        </View>
+      )}
       {/* The tile already moves, so the mark says "tap for the big view". */}
       <View style={t.badge}>
         <Feather name="maximize-2" size={7} color="#ffffff" />
@@ -177,6 +190,7 @@ const t = StyleSheet.create({
   // A bundled image takes its own pixel size unless told otherwise, so
   // absoluteFill alone leaves it at 200 px inside a 44 px tile.
   fill: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
+  noPoster: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // A dark dot reads on both the white and the dark stage.
   badge: {
     position: 'absolute',

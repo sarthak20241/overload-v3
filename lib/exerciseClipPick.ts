@@ -7,7 +7,8 @@
  * - Bundled in the app at 400 px (assets/exercise-clips/<exercise id>.mp4).
  *   Plays at once and offline. Every clip that exists at build time is here.
  * - Cloudflare R2, behind CLIP_BASE_URL: `400/<id>.mp4` and `720/<id>.mp4`,
- *   plus `manifest.json` = { v: 1, clips: { <id>: <revision> } }. R2 holds the
+ *   plus `manifest.json` = { v: 1, clips: { <id>: <revision> },
+ *   info: { <id>: [<catalog name>, 'w' | 'd'] } }. R2 holds the
  *   sharp 720 px copy of every clip and any clip added after the build. The
  *   revision goes in the URL, so a re-cut clip never comes from an old cache.
  *
@@ -19,6 +20,11 @@
 export type ClipManifest = {
   /** exercise id -> revision (whole number, starts at 1, bumped on a re-cut) */
   clips: Record<string, number>;
+  /**
+   * id -> [catalog name, 'w' white stage | 'd' dark stage], for clips the build
+   * does not have: rows find them by name and draw the right background.
+   */
+  info: Record<string, [string, 'w' | 'd']>;
   /** ms epoch when this copy was fetched */
   fetchedAt: number;
 };
@@ -63,7 +69,16 @@ export function parseClipManifest(raw: unknown, now: number): ClipManifest | nul
   for (const [id, rev] of Object.entries(clips as Record<string, unknown>)) {
     if (typeof rev === 'number' && Number.isInteger(rev) && rev > 0) keep[id] = rev;
   }
-  return { clips: keep, fetchedAt: now };
+  const info: Record<string, [string, 'w' | 'd']> = {};
+  const rawInfo = (v as { info?: unknown }).info;
+  if (rawInfo && typeof rawInfo === 'object' && !Array.isArray(rawInfo)) {
+    for (const [id, entry] of Object.entries(rawInfo as Record<string, unknown>)) {
+      if (!(id in keep) || !Array.isArray(entry)) continue;
+      const [name, stage] = entry as unknown[];
+      if (typeof name === 'string' && name.trim() && (stage === 'w' || stage === 'd')) info[id] = [name, stage];
+    }
+  }
+  return { clips: keep, info, fetchedAt: now };
 }
 
 export function manifestIsStale(m: ClipManifest | null, now: number): boolean {

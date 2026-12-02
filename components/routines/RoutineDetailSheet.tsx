@@ -20,7 +20,7 @@ import { usesReps } from '@/lib/exercises';
 import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
 import { track } from '@/lib/analytics';
 import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
-import { exerciseClipId } from '@/lib/exerciseClips';
+import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
@@ -99,6 +99,8 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   const { noteFor } = useExerciseNotes(!!routine);
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);
   const canSwap = !!allowSwap && swapCatalog.available;
+  // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.
+  useClipManifestVersion();
   // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
   const [swaps, setSwaps] = useState<SessionSwaps>({});
   const [swapping, setSwapping] = useState<string | null>(null);

@@ -45,7 +45,7 @@ import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { useToast } from '@/components/ui/Toast';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
-import { exerciseClipId } from '@/lib/exerciseClips';
+import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 
 interface DbExercise {
   id: string;
@@ -406,6 +406,8 @@ export default function ExerciseLibraryScreen() {
   // Form clips play only in rows on screen (plus a row's height around it),
   // so a list of 170 rows never runs 45 video players at once. The window is
   // kept in 80 px steps so a scroll re-renders the list a few times, not every frame.
+  // Which rows have a clip can grow when the R2 manifest loads.
+  useClipManifestVersion();
   const rowTops = useRef(new Map<string, number>());
   const [win, setWin] = useState({ top: 0, height: 900 });
   // 800 rows lay out at once: their onLayouts ask for one redraw, not 800.
