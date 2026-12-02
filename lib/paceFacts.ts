@@ -87,7 +87,7 @@ export function paceFacts(input: PaceInput): PaceFacts {
     if (direction === 'gain') facts.push('More of the gain may be fat.');
     else if (bmi != null && bmi >= 30) facts.push('With more to lose, you keep muscle better.');
     else if (bmi != null && bmi < 25) facts.push('Leaner people lose more muscle at this pace.');
-    else facts.push('Past 1% a week, more of it can be muscle.');
+    else facts.push('More of the loss can be muscle at this pace.');
   }
 
   if (floored) {

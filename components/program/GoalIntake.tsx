@@ -247,7 +247,8 @@ export function GoalIntake({
   const progress = step === 'review' ? 1 : (qIndex + 1) / (QUESTION_STEPS.length + 1);
   const canGo = stepDone(step, a);
   // The answers so far, in question order: every step before this one.
-  const answered = reviewRows(a).filter(
+  // planAnswers, so the pace row shows the date Drona will plan for.
+  const answered = reviewRows(planAnswers).filter(
     (r) => INTAKE_STEPS.indexOf(r.step) < INTAKE_STEPS.indexOf(step) && !!r.value,
   );
 
@@ -485,7 +486,7 @@ export function GoalIntake({
         return (
           <Question title="Here's what you told me" sub="Tap a line to change it. Next, Drona AI lays out the phases and checks with you before building.">
             <View style={[st.reviewCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-              {reviewRows(a).map((r, i) => (
+              {reviewRows(planAnswers).map((r, i) => (
                 <Pressable
                   key={r.step}
                   onPress={() => openToEdit(r.step)}

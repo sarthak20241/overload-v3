@@ -43,7 +43,7 @@ Deno.test('a person with more to lose hears that they hold muscle better', () =>
 Deno.test('no height: one muscle line that fits both builds', () => {
   const f = paceFacts({ direction: 'loss', weightKg: 60, rateKg: 1.0 });
   assertStringIncludes(joined(f), 'muscle');
-  assertStringIncludes(joined(f), 'past 1%');
+  assertStringIncludes(joined(f), 'at this pace');
 });
 
 Deno.test('the calorie floor gives the real weekly rate and says so', () => {
@@ -109,4 +109,12 @@ Deno.test('no pace left: the line says there is no date, and why', () => {
   const f = paceFacts({ direction: 'loss', weightKg: 45, rateKg: 0.5, maintenanceKcal: 1200 });
   assertStringIncludes(joined(f), 'no goal date');
   assertStringIncludes(joined(f), '1,200');
+});
+
+Deno.test('the muscle line never says "past 1%" to someone under 1%', () => {
+  // 0.8% a week, no height.
+  const f = paceFacts({ direction: 'loss', weightKg: 75, rateKg: 0.6 });
+  assertEquals(f.level, 'fast');
+  assert(!joined(f).includes('past 1%'), joined(f));
+  assertStringIncludes(joined(f), 'muscle');
 });

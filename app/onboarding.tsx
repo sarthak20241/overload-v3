@@ -399,7 +399,6 @@ export default function OnboardingScreen() {
   // reveal is for, but a program the user has not read is a program they have
   // not agreed to, so the detail is one tap away rather than on another screen.
 
-
   const paceDate = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
     const rate = goalDateRate(pace, weeklyRate);
