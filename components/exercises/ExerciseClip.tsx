@@ -82,13 +82,17 @@ function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; 
   useEffect(() => {
     // A remote copy that stalls never reports an error, so it gets a deadline:
     // not ready in time means the next source (the bundled clip) takes over.
+    // The deadline and an 'error' status can both fire for one source: report
+    // it once, so the fallback moves one step and never skips a source.
     let ready = false;
+    let failed = false;
+    const fail = () => { if (!failed) { failed = true; onError(); } };
     const timer = source.kind === 'remote'
-      ? setTimeout(() => { if (!ready) onError(); }, REMOTE_LOAD_TIMEOUT_MS)
+      ? setTimeout(() => { if (!ready) fail(); }, REMOTE_LOAD_TIMEOUT_MS)
       : null;
     const sub = player.addListener('statusChange', (e: { status: string }) => {
       if (e.status === 'readyToPlay') ready = true;
-      if (e.status === 'error') onError();
+      if (e.status === 'error') fail();
     });
     return () => { sub.remove(); if (timer) clearTimeout(timer); };
   }, [player, onError, source.kind]);

@@ -53,7 +53,15 @@ export default {
     const preconditioned = req.headers.has('if-match') || req.headers.has('if-unmodified-since');
     if (!ranged && !preconditioned && req.method === 'GET') {
       const hit = await cache.match(req);
-      if (hit) return hit;
+      if (hit) {
+        // A revalidation whose ETag still matches gets 304, not the whole file again.
+        const inm = req.headers.get('if-none-match');
+        const etag = hit.headers.get('etag');
+        if (inm && etag && inm.split(',').some((v) => v.trim().replace(/^W\//, '') === etag.replace(/^W\//, ''))) {
+          return new Response(null, { status: 304, headers: hit.headers });
+        }
+        return hit;
+      }
     }
 
     let obj: R2ObjectBody | R2Object | null;
