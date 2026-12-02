@@ -59,6 +59,35 @@ export function describePurchaseError(e: any): PurchaseErrorInfo {
 }
 
 /**
+ * Properties for a purchase_failed with reason 'cancelled'. A cancel is the
+ * buyer closing the Apple or Google sheet, but that covers two different
+ * people: one who saw the price and closed it at once, and one who tried to
+ * pay (a declined card, a UPI app that never came back) and gave up. The time
+ * the sheet was open tells them apart; the store's own fields say more when
+ * it sends any. The price and trial are what the sheet showed.
+ */
+export function cancelProps(
+  // deno-lint-ignore no-explicit-any
+  e: any,
+  sheetOpenedAt: number,
+  now: number,
+  product: { priceString?: string | null; currencyCode?: string | null } | null | undefined,
+  trialDays: number,
+) {
+  const err = describePurchaseError(e);
+  return {
+    seconds_in_sheet: Math.round(Math.max(0, now - sheetOpenedAt) / 100) / 10,
+    error_code: err.code,
+    error_readable: err.readable,
+    error_underlying: err.underlying,
+    error_message: err.message,
+    price: product?.priceString ?? null,
+    currency: product?.currencyCode ?? null,
+    trial_days: trialDays,
+  };
+}
+
+/**
  * What a paywall says when a pending payment has not landed after the
  * 2-minute wait. The buy button stays off meanwhile; reopening the screen is
  * the way to try again if the bank declined it.

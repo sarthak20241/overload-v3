@@ -793,7 +793,7 @@ export default function OnboardingScreen() {
             days_per_week: answers.frequency ?? null,
             seconds_total: Math.round((Date.now() - onboardingStartedAt.current) / 1000),
           });
-          router.replace('/(auth)');
+          router.replace({ pathname: '/(auth)', params: { mode: 'register' } });
         } finally {
           setFinishing(false);
         }
@@ -851,7 +851,7 @@ export default function OnboardingScreen() {
           connectFirst: true,
         });
         track('onboarding_completed', { ...done, outcome: 'handed_to_signup' });
-        router.replace('/(auth)');
+        router.replace({ pathname: '/(auth)', params: { mode: 'register' } });
         return;
       }
       const target = {
@@ -901,7 +901,7 @@ export default function OnboardingScreen() {
       seconds_total: Math.round((Date.now() - onboardingStartedAt.current) / 1000),
     });
     if (isFreshVisitor) {
-      router.replace('/(auth)');
+      router.replace({ pathname: '/(auth)', params: { mode: 'register' } });
       return;
     }
     setFinishing(true);

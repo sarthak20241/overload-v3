@@ -135,6 +135,7 @@ import {
   isConnectPlan,
   PurchaseCancelledError,
   PurchasePendingError,
+  cancelProps,
   describePurchaseError,
   PENDING_STILL_WAITING,
   PurchasesUnavailableError,
@@ -590,6 +591,7 @@ export default function UpgradeScreen() {
     // period switch during a slow pending purchase must not change them.
     const trialDays = plan.endsWith('lifetime') ? 0 : freeTrialDays(pkg);
     setPurchasing(true);
+    const sheetOpenedAt = Date.now();
     track('purchase_started', { plan, context, source, side, period, paywall_layout: layout, quick_offer: pkg !== (plan ? packages[plan] : undefined) });
     try {
       if (user?.id) await ensureIdentity(user.id);
@@ -653,7 +655,17 @@ export default function UpgradeScreen() {
     } catch (e) {
       if (e instanceof PurchaseCancelledError) {
         /* backed out of the payment sheet, stay put */
-        track('purchase_failed', { plan, reason: 'cancelled', context, side, period, paywall_layout: layout });
+        // A quick close reads as the price; a long one as a payment that did
+        // not go through (lib/purchaseErrors.ts cancelProps).
+        track('purchase_failed', {
+          plan,
+          reason: 'cancelled',
+          context,
+          side,
+          period,
+          paywall_layout: layout,
+          ...cancelProps(e.storeError, sheetOpenedAt, Date.now(), pkg.product, trialDays),
+        });
       } else if (e instanceof PurchasePendingError) {
         // Nothing failed: the store is waiting on the buyer's bank (an Indian
         // card or UPI mandate, Ask to Buy, SEPA). Keep "Activating Pro…" up
