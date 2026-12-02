@@ -13,7 +13,7 @@ import type { PaceFacts } from '@/lib/paceFacts';
 
 export function PaceWarning({ pace }: { pace: PaceFacts | null }) {
   const { C } = useTheme();
-  if (!pace || !pace.tone || pace.facts.length === 0) return null;
+  if (!pace || !pace.tone || !pace.headline || pace.facts.length === 0) return null;
   const color = pace.tone === 'danger' ? C.dangerText : C.warningText;
   return (
     <Animated.View
@@ -24,7 +24,7 @@ export function PaceWarning({ pace }: { pace: PaceFacts | null }) {
     >
       <View style={st.titleRow}>
         <Feather name="alert-triangle" size={IconSize.sm} color={color} />
-        <Text style={[st.title, { color }]}>{pace.headline ?? 'Heads up'}</Text>
+        <Text style={[st.title, { color }]}>{pace.headline}</Text>
       </View>
       {pace.facts.map((line) => (
         <Text key={line} style={[st.line, { color: C.foreground }]}>{line}</Text>

@@ -19,7 +19,8 @@ export type PaceLevel = 'steady' | 'fast' | 'very_fast';
 
 export interface PaceFacts {
   level: PaceLevel;
-  /** The box title: "1.4% of your body weight a week", or null. */
+  /** The box title: "1.4% of your body weight a week", or "Calorie floor
+   *  reached" when only the floor applies, or null. */
   headline: string | null;
   /** At most two short lines under the title. Empty at a steady pace. */
   facts: string[];
@@ -92,11 +93,13 @@ export function paceFacts(input: PaceInput): PaceFacts {
   if (floored) {
     facts.push(realRateKg != null
       ? `Calories stop at ${CALORIE_FLOOR.toLocaleString()}, so expect ${kgText(realRateKg)} a week.`
-      : `Calories stop at ${CALORIE_FLOOR.toLocaleString()}, so the scale will move slower.`);
+      : `Calories stop at ${CALORIE_FLOOR.toLocaleString()}, so there is no goal date yet.`);
   }
 
   const tone = level === 'very_fast' || floored ? 'danger' : level === 'fast' ? 'caution' : null;
-  const headline = level !== 'steady' ? `${pctText(pct)} of your body weight a week` : null;
+  const headline = level !== 'steady'
+    ? `${pctText(pct)} of your body weight a week`
+    : floored ? 'Calorie floor reached' : null;
   return { level, headline, facts, tone, floored, realRateKg };
 }
 

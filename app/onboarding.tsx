@@ -1482,7 +1482,9 @@ export default function OnboardingScreen() {
                     />
                     <View style={[s.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                       <Text style={[s.paceCardTitle, { color: C.foreground }]}>
-                        Goal by <Text style={{ color: C.accentText }}>{paceDate ?? '...'}</Text>
+                        {pace?.floored && pace.realRateKg == null
+                          ? 'No goal date yet'
+                          : <>Goal by <Text style={{ color: C.accentText }}>{paceDate ?? '...'}</Text></>}
                       </Text>
                       {pacedPreview && (
                         <Text style={[s.paceCardSub, { color: C.textMuted }]}>

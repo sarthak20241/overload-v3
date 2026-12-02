@@ -94,3 +94,19 @@ Deno.test('a real pace on the 0.05 grid stays put (no float drop)', () => {
   const f = paceFacts({ direction: 'loss', weightKg: 80, rateKg: 1.0, maintenanceKcal: 1970 });
   assertEquals(f.realRateKg, 0.7);
 });
+
+Deno.test('floored at a steady pace: its own red title, never a generic one', () => {
+  // 0.4 kg a week = 440 kcal off; maintenance 1500 leaves only 300.
+  const f = paceFacts({ direction: 'loss', weightKg: 80, rateKg: 0.4, maintenanceKcal: 1500 });
+  assertEquals(f.level, 'steady');
+  assertEquals(f.floored, true);
+  assertEquals(f.tone, 'danger');
+  assertEquals(f.headline, 'Calorie floor reached');
+  assertEquals(f.facts.length, 1);
+});
+
+Deno.test('no pace left: the line says there is no date, and why', () => {
+  const f = paceFacts({ direction: 'loss', weightKg: 45, rateKg: 0.5, maintenanceKcal: 1200 });
+  assertStringIncludes(joined(f), 'no goal date');
+  assertStringIncludes(joined(f), '1,200');
+});

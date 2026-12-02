@@ -408,7 +408,9 @@ export function GoalIntake({
               />
               <View style={[st.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[st.paceCardTitle, { color: C.foreground }]}>
-                  {formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{(paceShown && paceDateText(paceShown, today)) ?? '...'}</Text>
+                  {paceShown
+                    ? <>{formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{paceDateText(paceShown, today) ?? '...'}</Text></>
+                    : `${formatWeight(a.targetKg!, a.unit)}, no date yet`}
                 </Text>
                 {paceShown && <Text style={[st.paceCardSub, { color: C.textMuted }]}>About {paceWeeks(paceShown)} weeks</Text>}
                 {!pace?.tone && <Text style={[st.paceCardLine, { color: C.textDim }]}>{paceLine(a.weeklyRateKg, bounds.recommended)}</Text>}
