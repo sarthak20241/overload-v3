@@ -9,7 +9,9 @@
  * Caching: only a plain GET reads or fills the edge cache. iOS's player always
  * sends Range, so its requests read R2 (head + get) every time; the app keeps
  * each clip on the phone after the first play (expo-video useCaching), so a
- * clip is fetched once per phone. Serving ranges from a cached full copy is a
+ * clip is fetched once per phone. caches.default does nothing on a *.workers.dev
+ * host: the edge cache needs the Worker on a custom domain or route. Serving
+ * ranges from a cached full copy is a
  * later step if R2 reads ever cost something.
  *
  * Conditions and ranges are decided here from the object's metadata (one
@@ -135,11 +137,17 @@ export default {
       return new Response(null, { status: 304, headers: meta });
     }
 
-    // Step 5: Range.
-    const want = wantedRange(h.get('range'), head.size);
+    // Step 5: Range. With If-Range, the range applies only while the client's
+    // copy is this one (strong ETag match); otherwise it gets the whole file.
+    const ifRange = h.get('if-range');
+    const rangeHeader = ifRange != null && !etagListMatches(ifRange, head.httpEtag, true) ? null : h.get('range');
+    const want = wantedRange(rangeHeader, head.size);
     if (want.kind === 'unsatisfiable') {
-      meta.set('content-range', `bytes */${head.size}`);
-      return new Response(null, { status: 416, headers: meta });
+      // An error answer is never kept a year.
+      const err = new Headers(meta);
+      err.set('cache-control', 'no-store');
+      err.set('content-range', `bytes */${head.size}`);
+      return new Response(null, { status: 416, headers: err });
     }
 
     // The object's stored metadata first, then ours on top: a cache-control
