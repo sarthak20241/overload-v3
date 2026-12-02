@@ -96,3 +96,13 @@ export function paceFacts(input: PaceInput): PaceFacts {
   const headline = level !== 'steady' ? `${pctText(pct)} of your body weight a week` : null;
   return { level, headline, facts, tone, floored, realRateKg };
 }
+
+/**
+ * The weekly pace a goal date may use. The picked pace unless the calorie
+ * floor slows it: then the real pace, or null when the floor leaves no pace
+ * to promise (the card shows no date rather than one the floor rules out).
+ */
+export function goalDateRate(pace: PaceFacts | null, pickedKg: number): number | null {
+  if (!pace || !pace.floored) return pickedKg;
+  return pace.realRateKg;
+}

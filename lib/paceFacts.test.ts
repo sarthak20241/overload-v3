@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { CALORIE_FLOOR, paceFacts } from './paceFacts.ts';
+import { CALORIE_FLOOR, goalDateRate, paceFacts } from './paceFacts.ts';
 
 const joined = (f: ReturnType<typeof paceFacts>) => [f.headline ?? '', ...f.facts].join(' ').toLowerCase();
 
@@ -72,4 +72,18 @@ Deno.test('a fast gain says most of it tends to be fat', () => {
 
 Deno.test('a steady gain gets no facts', () => {
   assertEquals(paceFacts({ direction: 'gain', weightKg: 70, rateKg: 0.2 }).facts, []);
+});
+
+Deno.test('the goal date uses the real pace, and no pace when the floor leaves none', () => {
+  const picked = 1.0;
+  // Not floored: the picked pace.
+  assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 80, rateKg: picked, maintenanceKcal: 3000 }), picked), picked);
+  // Floored with room left: the real pace.
+  assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 60, rateKg: picked, maintenanceKcal: 1800 }), picked), 0.55);
+  // Floored with no room: no date at all, never the picked pace.
+  assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 45, rateKg: 0.5, maintenanceKcal: 1200 }), 0.5), null);
+  // Room so small it rounds to 0 kg a week: also no date.
+  assertEquals(goalDateRate(paceFacts({ direction: 'loss', weightKg: 45, rateKg: 0.5, maintenanceKcal: 1210 }), 0.5), null);
+  // No facts yet (no stats): the picked pace.
+  assertEquals(goalDateRate(null, 0.4), 0.4);
 });

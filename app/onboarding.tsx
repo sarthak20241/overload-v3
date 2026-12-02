@@ -102,7 +102,7 @@ import {
   markOnboardingDone,
   onboardingIdentity,
 } from '@/lib/onboarding';
-import { paceFacts } from '@/lib/paceFacts';
+import { goalDateRate, paceFacts } from '@/lib/paceFacts';
 import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSION_LENGTH_OPTIONS, customSessionSub, isPresetSessionMinutes } from '@/lib/sessionLength';
 import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
@@ -395,7 +395,9 @@ export default function OnboardingScreen() {
 
   const paceDate = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
-    const iso = projectGoalDateIso(paceCtx.draft, pace?.realRateKg ?? weeklyRate);
+    const rate = goalDateRate(pace, weeklyRate);
+    if (rate == null) return null;
+    const iso = projectGoalDateIso(paceCtx.draft, rate);
     if (!iso) return null;
     const [y, m, day] = iso.split('-').map(Number);
     const d = new Date(y, m - 1, day);

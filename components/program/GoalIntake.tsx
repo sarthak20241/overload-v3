@@ -29,7 +29,7 @@ import { WEIGHT_WHEEL, displayFromKg, kgFromDisplay } from '@/lib/weightWheel';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
 import { PaceWarning } from '@/components/onboarding/PaceWarning';
 import { EMPTY_ANSWERS, maintenanceKcal, paceBounds } from '@/lib/onboarding';
-import { paceFacts } from '@/lib/paceFacts';
+import { goalDateRate, paceFacts } from '@/lib/paceFacts';
 import { weightLog as serverWeightLog } from '@/lib/bodyLogSync';
 import { useToast } from '@/components/ui/Toast';
 import { Colors, FontFamily, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
@@ -173,7 +173,10 @@ export function GoalIntake({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bounds, a.weeklyRateKg, a.currentKg, a.days, body]);
-  const paceShown: GoalIntakeAnswers = pace?.realRateKg != null && pace.floored ? { ...a, weeklyRateKg: pace.realRateKg } : a;
+  // The answers with the pace the date may use; null = the floor leaves no
+  // pace to promise, so the card shows no date.
+  const dateRate = a.weeklyRateKg == null ? null : goalDateRate(pace, a.weeklyRateKg);
+  const paceShown: GoalIntakeAnswers | null = dateRate == null ? null : { ...a, weeklyRateKg: dateRate };
 
   // The slider sits on the recommended pace until the user moves it. A new
   // direction (a cut turned into a gain, or back) is a new scale: it starts
@@ -405,9 +408,9 @@ export function GoalIntake({
               />
               <View style={[st.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[st.paceCardTitle, { color: C.foreground }]}>
-                  {formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{paceDateText(paceShown, today) ?? '...'}</Text>
+                  {formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{(paceShown && paceDateText(paceShown, today)) ?? '...'}</Text>
                 </Text>
-                <Text style={[st.paceCardSub, { color: C.textMuted }]}>About {paceWeeks(paceShown)} weeks</Text>
+                {paceShown && <Text style={[st.paceCardSub, { color: C.textMuted }]}>About {paceWeeks(paceShown)} weeks</Text>}
                 {!pace?.tone && <Text style={[st.paceCardLine, { color: C.textDim }]}>{paceLine(a.weeklyRateKg, bounds.recommended)}</Text>}
               </View>
               <PaceWarning pace={pace} />
