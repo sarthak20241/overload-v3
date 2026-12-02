@@ -183,3 +183,22 @@ where ${BOUND} and event in ('meal_parse_failed', 'auth_failed', '$rageclick', '
 group by event, reason
 order by n desc
 limit 40`;
+
+/** People whose email or name matches {pat} (an ilike pattern), or who have
+ *  the distinct id {raw} (a Clerk id like user_...). Not time bound: persons,
+ *  not events. No {filters}, so test accounts can be found too. */
+export const Q_PERSON_SEARCH = `
+select p.id as person_id, toString(p.properties.email) as email, toString(p.properties.name) as name, p.created_at as created_at
+from persons as p
+where p.properties.email ilike {pat} or p.properties.name ilike {pat}
+   or p.id in (select person_id from person_distinct_ids where distinct_id = {raw})
+order by p.created_at desc
+limit 25`;
+
+/** When each of {ids} last had the app open, within {from}..{to}. */
+export const Q_LAST_SEEN = `
+select person_id, max(timestamp) as last_at
+from events
+where timestamp >= toDateTime({from}) and timestamp < toDateTime({to})
+  and person_id in {ids} and ${ACTIVE}
+group by person_id`;

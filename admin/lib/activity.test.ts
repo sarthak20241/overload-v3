@@ -1,7 +1,7 @@
 // Activity page logic with no PostHog and no database:
 //   cd admin && deno test --allow-all --no-check --import-map=lib/activity.test-import-map.json lib/activity.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { buildStory, pairWorkouts, parseRange, istStart } from './activity.ts';
+import { buildStory, pairWorkouts, parseRange, istStart, cleanSearch, likePattern, foundDayQuery } from './activity.ts';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z'); // 17:30 in India
 
@@ -88,4 +88,14 @@ Deno.test('screen names: route forms PostHog sends read as one name', async () =
   const { screenName } = await import('./activity.ts');
   assertEquals(['app', '/', 'app/history', '(app)/history', '/history', 'workout/[id]', 'goal-plan', null].map(screenName),
     ['Home', 'Home', 'History', 'History', 'History', 'Workout', 'Goal & Plan', '—']);
+});
+
+Deno.test('find a person: clean box value, literal % and _, open on the last day seen', () => {
+  assertEquals([cleanSearch('  aarav '), cleanSearch('a'), cleanSearch(''), cleanSearch(undefined), cleanSearch('x'.repeat(81))], ['aarav', null, null, null, null]);
+  assertEquals(likePattern('ann'), '%ann%');
+  assertEquals(likePattern('a_b%c\\'), '%a\\_b\\%c\\\\%', 'wildcards in the box match only themselves');
+  const f = (lastAt: string | null) => ({ personId: 'p', name: null, email: null, createdAt: null, lastAt });
+  assertEquals(foundDayQuery(f('2026-11-29T20:00:00Z'), NOW), { day: '2026-11-30' }, 'an India day, not the UTC day');
+  assertEquals(foundDayQuery(f('2026-12-01T03:00:00Z'), NOW), {}, 'seen today = the today view');
+  assertEquals(foundDayQuery(f(null), NOW), {}, 'not seen lately = the today view');
 });
