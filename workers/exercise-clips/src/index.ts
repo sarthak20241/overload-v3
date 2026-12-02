@@ -5,10 +5,15 @@
  *   GET /720/<id>.mp4?r=<rev>   -> R2 key 720/<id>/r<rev>.mp4
  * Every revision has its own key and old ones are kept (scripts/exercise-clips/
  * upload.sh), so a cached URL never changes bytes.
- * Range requests are answered with 206 (iOS's video player will not play an mp4
- * from a server that ignores Range), an unsatisfiable range with 416, a failed
- * If-Match / If-Unmodified-Since with 412, and a matching If-None-Match /
- * If-Modified-Since with 304.
+ *
+ * Conditions and ranges are decided here from the object's metadata (one
+ * head() first), in the order RFC 9110 section 13.2.2 gives, so the answer never
+ * depends on how an R2 build treats the headers:
+ *   If-Match fails / If-Unmodified-Since fails     -> 412
+ *   If-None-Match matches (or, without it, If-Modified-Since not modified) -> 304
+ *   one satisfiable byte range                       -> 206 (iOS's player needs this)
+ *   one range starting past the end                  -> 416
+ *   several ranges, or a malformed one               -> ignored: the whole file, 200
  */
 export interface Env {
   CLIPS: R2Bucket;
@@ -16,25 +21,52 @@ export interface Env {
 
 const CLIP_PATH = /^(400|720)\/([A-Za-z0-9-]{1,64})\.mp4$/;
 
-/** True when an If-Match header names none of this object's ETags (and is not "*"). */
-function ifMatchFails(header: string | null, etag: string): boolean {
-  if (header == null) return false;
-  const tags = header.split(',').map((s) => s.trim().replace(/^W\//, ''));
-  return !tags.includes('*') && !tags.includes(etag);
-}
-
-/** The first byte a "bytes=N-..." Range asks for, or null for a suffix or no range. */
-function rangeStart(header: string | null): number | null {
-  const m = header ? /^bytes=(\d+)-/.exec(header.trim()) : null;
-  return m ? Number(m[1]) : null;
-}
-
 function r2Key(pathname: string, search: URLSearchParams): string | null {
   if (pathname === 'manifest.json') return pathname;
   const m = CLIP_PATH.exec(pathname);
   const rev = search.get('r');
   if (!m || !rev || !/^[1-9]\d{0,5}$/.test(rev)) return null;
   return `${m[1]}/${m[2]}/r${rev}.mp4`;
+}
+
+const bare = (tag: string) => tag.trim().replace(/^W\//, '');
+
+/** Does a list header (If-Match / If-None-Match) name this ETag, or "*"? */
+function etagListMatches(header: string, etag: string): boolean {
+  const want = bare(etag);
+  return header.split(',').some((t) => bare(t) === '*' || bare(t) === want);
+}
+
+/** An HTTP date header as epoch ms, or null when it does not parse. */
+function httpDate(header: string | null): number | null {
+  if (!header) return null;
+  const t = Date.parse(header);
+  return Number.isNaN(t) ? null : t;
+}
+
+type Wanted = { kind: 'none' } | { kind: 'range'; offset: number; length: number } | { kind: 'unsatisfiable' };
+
+/**
+ * Exactly one "bytes=a-b", "bytes=a-" or "bytes=-n" range against an object of
+ * `size` bytes. Anything else (several ranges, other units, junk) is ignored, so
+ * the whole file is served, which RFC 9110 allows.
+ */
+function wantedRange(header: string | null, size: number): Wanted {
+  if (!header) return { kind: 'none' };
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '')) return { kind: 'none' };
+  if (m[1] === '') {
+    // Suffix: the last n bytes; longer than the file means the whole file.
+    const n = Number(m[2]);
+    if (n === 0) return { kind: 'unsatisfiable' };
+    const offset = Math.max(0, size - n);
+    return { kind: 'range', offset, length: size - offset };
+  }
+  const start = Number(m[1]);
+  if (start >= size) return { kind: 'unsatisfiable' };
+  const end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (end < start) return { kind: 'none' };
+  return { kind: 'range', offset: start, length: end - start + 1 };
 }
 
 export default {
@@ -45,77 +77,74 @@ export default {
     if (!key) return new Response('Not found', { status: 404 });
 
     const isManifest = key === 'manifest.json';
-    const ranged = req.headers.has('range');
+    const h = req.headers;
+    const conditional = ['if-match', 'if-none-match', 'if-modified-since', 'if-unmodified-since', 'range'].some((n) => h.has(n));
     const cache = caches.default;
-    // Only GET responses are ever cached, so only GET looks there. A request
-    // with If-Match / If-Unmodified-Since skips the cache: the cached 200 would
-    // answer it without checking the condition.
-    const preconditioned = req.headers.has('if-match') || req.headers.has('if-unmodified-since');
-    if (!ranged && !preconditioned && req.method === 'GET') {
+    // Only a plain GET reads or fills the edge cache; anything conditional or
+    // ranged is answered from the object's own metadata below.
+    if (!conditional && req.method === 'GET') {
       const hit = await cache.match(req);
-      if (hit) {
-        // A revalidation whose ETag still matches gets 304, not the whole file again.
-        const inm = req.headers.get('if-none-match');
-        const etag = hit.headers.get('etag');
-        if (inm && etag && inm.split(',').some((v) => v.trim().replace(/^W\//, '') === etag.replace(/^W\//, ''))) {
-          return new Response(null, { status: 304, headers: hit.headers });
-        }
-        return hit;
-      }
+      if (hit) return hit;
     }
 
-    let obj: R2ObjectBody | R2Object | null;
-    try {
-      obj = await env.CLIPS.get(key, { range: req.headers, onlyIf: req.headers });
-    } catch (e) {
-      // R2 throws (code 10039) for a range past the end of the object.
-      if (ranged && String(e).includes('10039')) {
-        const head = await env.CLIPS.head(key);
-        if (!head) return new Response('Not found', { status: 404 });
-        return new Response(null, { status: 416, headers: { 'content-range': `bytes */${head.size}` } });
-      }
-      // Any other malformed Range or If-* header: serve the whole file.
-      obj = await env.CLIPS.get(key);
-    }
-    if (obj === null) return new Response('Not found', { status: 404 });
+    const head = await env.CLIPS.head(key);
+    if (!head) return new Response('Not found', { status: 404 });
 
-    // Checked here as well as by R2, so the answer does not depend on how a
-    // given R2 build treats these headers (local R2 ignores both).
-    if (ifMatchFails(req.headers.get('if-match'), obj.httpEtag)) {
-      return new Response(null, { status: 412, headers: { etag: obj.httpEtag } });
+    // Headers every answer about this object carries. A 304 or 412 gets only
+    // these: no content-length or content-type for a body it does not have.
+    const meta = new Headers({
+      etag: head.httpEtag,
+      'cache-control': isManifest ? 'public, max-age=300' : 'public, max-age=31536000, immutable',
+      'accept-ranges': 'bytes',
+      'access-control-allow-origin': '*',
+    });
+    const uploaded = head.uploaded.getTime();
+
+    // RFC 9110 13.2.2, steps 1-4.
+    const ifMatch = h.get('if-match');
+    if (ifMatch != null && !etagListMatches(ifMatch, head.httpEtag)) {
+      return new Response(null, { status: 412, headers: meta });
     }
-    const start = ranged ? rangeStart(req.headers.get('range')) : null;
-    if (start != null && start >= obj.size) {
-      return new Response(null, { status: 416, headers: { 'content-range': `bytes */${obj.size}` } });
+    const ifUnmodified = ifMatch == null ? httpDate(h.get('if-unmodified-since')) : null;
+    if (ifUnmodified != null && Math.floor(uploaded / 1000) > Math.floor(ifUnmodified / 1000)) {
+      return new Response(null, { status: 412, headers: meta });
+    }
+    const ifNoneMatch = h.get('if-none-match');
+    if (ifNoneMatch != null && etagListMatches(ifNoneMatch, head.httpEtag)) {
+      return new Response(null, { status: 304, headers: meta });
+    }
+    const ifModified = ifNoneMatch == null ? httpDate(h.get('if-modified-since')) : null;
+    if (ifModified != null && Math.floor(uploaded / 1000) <= Math.floor(ifModified / 1000)) {
+      return new Response(null, { status: 304, headers: meta });
     }
 
-    const headers = new Headers();
-    obj.writeHttpMetadata(headers);
-    headers.set('etag', obj.httpEtag);
-    headers.set('accept-ranges', 'bytes');
+    // Step 5: Range.
+    const want = wantedRange(h.get('range'), head.size);
+    if (want.kind === 'unsatisfiable') {
+      meta.set('content-range', `bytes */${head.size}`);
+      return new Response(null, { status: 416, headers: meta });
+    }
+
+    const headers = new Headers(meta);
+    head.writeHttpMetadata(headers);
     headers.set('content-type', isManifest ? 'application/json' : 'video/mp4');
-    headers.set('cache-control', isManifest ? 'public, max-age=300' : 'public, max-age=31536000, immutable');
-    headers.set('access-control-allow-origin', '*');
 
-    if (!('body' in obj) || !obj.body) {
-      // R2 drops the body when a condition fails. A failed If-Match or
-      // If-Unmodified-Since is 412; a matching If-None-Match or
-      // If-Modified-Since (the cache still holds this copy) is 304.
-      return new Response(null, { status: preconditioned ? 412 : 304, headers });
+    if (want.kind === 'range') {
+      headers.set('content-range', `bytes ${want.offset}-${want.offset + want.length - 1}/${head.size}`);
+      headers.set('content-length', String(want.length));
+      if (req.method === 'HEAD') return new Response(null, { status: 206, headers });
+      const part = await env.CLIPS.get(key, { range: { offset: want.offset, length: want.length } });
+      if (!part || !('body' in part)) return new Response('Not found', { status: 404 });
+      return new Response(part.body, { status: 206, headers });
     }
 
-    if ('range' in obj && obj.range && ranged) {
-      const r = obj.range as { offset?: number; length?: number; suffix?: number };
-      // A suffix longer than the file ("bytes=-999999") means the whole file.
-      const offset = r.suffix != null ? Math.max(0, obj.size - r.suffix) : (r.offset ?? 0);
-      const length = r.suffix != null ? obj.size - offset : (r.length ?? obj.size - offset);
-      headers.set('content-range', `bytes ${offset}-${offset + length - 1}/${obj.size}`);
-      headers.set('content-length', String(length));
-      return new Response(req.method === 'HEAD' ? null : obj.body, { status: 206, headers });
-    }
-    headers.set('content-length', String(obj.size));
-    const res = new Response(req.method === 'HEAD' ? null : obj.body, { status: 200, headers });
-    if (req.method === 'GET' && !preconditioned) ctx.waitUntil(cache.put(req, res.clone()));
+    headers.set('content-length', String(head.size));
+    if (req.method === 'HEAD') return new Response(null, { status: 200, headers });
+    const whole = await env.CLIPS.get(key);
+    if (!whole || !('body' in whole)) return new Response('Not found', { status: 404 });
+    const res = new Response(whole.body, { status: 200, headers });
+    // A request that carried a condition or a range is never stored.
+    if (!conditional) ctx.waitUntil(cache.put(req, res.clone()));
     return res;
   },
 };

@@ -118,8 +118,12 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
   useClipManifestVersion();
   const sources = exerciseClipSources(clipId, hd);
   // A source that fails (offline, a clip gone from the server) gives way to the next one.
+  // The fallback position belongs to one ordered list of sources: when the
+  // list itself changes (another clip, hd, a new R2 manifest revision) it
+  // starts again at the first; an unchanged list keeps its failures.
+  const sourcesKey = sources.map((s) => (s.kind === 'bundled' ? `b${s.asset}` : s.uri)).join('|');
   const [at, setAt] = useState(0);
-  useEffect(() => { setAt(0); }, [clipId, hd]);
+  useEffect(() => { setAt(0); }, [sourcesKey]);
   const source = sources[at];
   const poster = exerciseClipPoster(clipId);
   // Stable, so the player's statusChange listener is not re-added every render.

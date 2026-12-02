@@ -123,13 +123,23 @@ export function loadClipManifest(now = Date.now()): Promise<ClipManifest | null>
         }
       }
       if (manifestIsStale(manifest, now)) {
-        // A hung request would hold `loading` and block every later try.
+        // A hung request, or a body that stalls after the headers came, would
+        // hold `loading` and block every later try: one deadline covers the
+        // request and reading the body, and it aborts both.
         const ctl = new AbortController();
-        const timer = setTimeout(() => ctl.abort(), MANIFEST_TIMEOUT_MS);
-        const res = await fetch(`${CLIP_BASE_URL}/manifest.json`, { signal: ctl.signal })
-          .finally(() => clearTimeout(timer));
-        if (res.ok) {
-          const fresh = parseClipManifest(await res.json(), now);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const deadline = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => { ctl.abort(); reject(new Error('manifest timeout')); }, MANIFEST_TIMEOUT_MS);
+        });
+        const body = await Promise.race([
+          (async () => {
+            const res = await fetch(`${CLIP_BASE_URL}/manifest.json`, { signal: ctl.signal });
+            return res.ok ? await res.json() : null;
+          })(),
+          deadline,
+        ]).finally(() => clearTimeout(timer));
+        if (body != null) {
+          const fresh = parseClipManifest(body, now);
           if (fresh) {
             setManifest(fresh);
             AsyncStorage.setItem(STORE_KEY, JSON.stringify(fresh)).catch(() => {});

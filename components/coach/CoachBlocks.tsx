@@ -15,7 +15,7 @@ import { useTheme } from '@/hooks/useTheme';
 import type { ChartBlock, ChartPoint, CoachBlock, ProgressItem, StatItem } from '@/lib/coachBlocks';
 import { PulsingStatus } from './OrbStage';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
-import { ExerciseClipLoop, clipStageColor } from '@/components/exercises/ExerciseClip';
+import { CLIP_STAGE, ExerciseClipLoop, clipStageColor } from '@/components/exercises/ExerciseClip';
 import { exerciseClipId, exerciseClipName, exerciseClipPoster, useClipManifestVersion } from '@/lib/exerciseClips';
 import { openExerciseClip } from '@/lib/exerciseClipViewer';
 
@@ -522,10 +522,16 @@ export function ClipsView({ names }: { names: string[] }) {
             style={({ pressed }) => [s.clipCard, { borderColor: C.borderSubtle, backgroundColor: C.card, opacity: pressed ? 0.85 : 1 }]}
           >
             <View style={[s.clipStage, { backgroundColor: clipStageColor(clipId) }]}>
-              {live || exerciseClipPoster(clipId) == null ? (
+              {live ? (
                 <ExerciseClipLoop clipId={clipId} />
-              ) : (
+              ) : exerciseClipPoster(clipId) != null ? (
                 <Image source={exerciseClipPoster(clipId)!} style={s.clipStill} resizeMode="contain" />
+              ) : (
+                // An older reply's R2-only clip (no bundled still): a film mark,
+                // never a player, so only the newest reply ever plays.
+                <View style={s.clipMark}>
+                  <Feather name="film" size={22} color={clipStageColor(clipId) === CLIP_STAGE.white ? '#00000055' : '#ffffff88'} />
+                </View>
               )}
             </View>
             <View style={s.clipCaption}>
@@ -606,6 +612,7 @@ const s = StyleSheet.create({
   clipCard: { width: CLIP_CARD, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, overflow: 'hidden' },
   clipStage: { width: CLIP_CARD, height: CLIP_CARD },
   clipStill: { width: CLIP_CARD, height: CLIP_CARD },
+  clipMark: { width: CLIP_CARD, height: CLIP_CARD, alignItems: 'center', justifyContent: 'center' },
   clipCaption: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 10, paddingVertical: 8 },
   clipName: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.semibold, lineHeight: 16 },
   clipGrow: { marginTop: 2 },
