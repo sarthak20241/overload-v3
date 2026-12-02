@@ -127,3 +127,38 @@ Deno.test('a bar chart is capped at what fits a phone; an unclosed code fence ke
   const code = parseCoachBlocks('```ts\nconst a = 1;\n\nconst b = 2;');
   assertEquals(code, [{ type: 'paragraph', text: 'const a = 1;\n\nconst b = 2;' }]);
 });
+
+// ── Form clips ───────────────────────────────────────────────────────────────
+// Drona names exercises in a fence tagged clip; the app plays a loop for each
+// one it has a clip for (components/coach/CoachBlocks.tsx resolves the names).
+
+Deno.test('a clip fence becomes a clips block with one name per line', () => {
+  const blocks = parseCoachBlocks('Keep your back flat.\n\n```clip\nBarbell Row\nSeated Cable Rows\n```\n\nPull to the hip.');
+  assertEquals(blocks, [
+    { type: 'paragraph', text: 'Keep your back flat.' },
+    { type: 'clips', names: ['Barbell Row', 'Seated Cable Rows'] },
+    { type: 'paragraph', text: 'Pull to the hip.' },
+  ]);
+});
+
+Deno.test('clip names lose list marks and quotes, and stop at three', () => {
+  const blocks = parseCoachBlocks('```clip\n- "Squat"\n* Deadlift\n1. Bench Press\nPull-Up\n```');
+  assertEquals(blocks, [{ type: 'clips', names: ['Squat', 'Deadlift', 'Bench Press'] }]);
+});
+
+Deno.test('a clip fence still arriving draws nothing, and an empty one draws nothing', () => {
+  assertEquals(parseCoachBlocks('Watch this.\n\n```clip\nBarbell Ro', true), [{ type: 'paragraph', text: 'Watch this.' }]);
+  assertEquals(parseCoachBlocks('```clip\n\n```'), []);
+});
+
+Deno.test('a finished reply whose clip fence never closed keeps the text after it', () => {
+  const blocks = parseCoachBlocks('```clip\nSquat\n\nBrace before you go down.');
+  assertEquals(blocks, [
+    { type: 'clips', names: ['Squat'] },
+    { type: 'paragraph', text: 'Brace before you go down.' },
+  ]);
+});
+
+Deno.test('copied or read-aloud text leaves clips out', () => {
+  assertEquals(coachBlocksPlainText('Hinge at the hip.\n\n```clip\nRomanian Deadlift\n```'), 'Hinge at the hip.');
+});

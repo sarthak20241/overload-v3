@@ -124,6 +124,27 @@ Deno.test("showing_data is taught only when the client can draw it", () => {
   }
 });
 
+// Form clips: the app plays a loop for an exercise Drona names in a clip
+// fence. Taught only to a client that says it can (ui: clips_v1); an older app
+// would show the fence as text.
+Deno.test("showing_form is taught only when the client can play clips", () => {
+  const withClips = (mode: Mode) =>
+    buildSystemPrompt({ userContext: null, mode, richReplies: true, clipReplies: true }).system[0].text;
+  assert(withClips("chat").includes("<showing_form>"), "chat with clips_v1 gets the format");
+  assert(withClips("live_workout").includes("<showing_form>"), "live workout chat gets it too");
+  assert(!staticBlock("chat").includes("<showing_form>"), "no flag, no format");
+  assert(
+    !buildSystemPrompt({ userContext: null, mode: "chat", richReplies: true }).system[0].text.includes("<showing_form>"),
+    "blocks_v1 alone does not teach clips",
+  );
+  for (const forced of ["generate_workout", "generate_plan", "generate_program"] as Mode[]) {
+    assert(!withClips(forced).includes("<showing_form>"), `${forced} replies are not chat messages`);
+  }
+  // The app has no clip for some exercises and then draws nothing, so the
+  // words must never lean on the picture.
+  assertStringIncludes(withClips("chat"), "shows nothing");
+});
+
 // The user block went into the cache pretty-printed: on 2026-10-29 the indent
 // alone was 45% of the owner's user_context. Compact JSON says the same thing.
 Deno.test("user_context is sent as compact JSON", () => {

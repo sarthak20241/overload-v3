@@ -7,7 +7,7 @@
  * instead of Supabase. Hidden tab route (like admin/research) — reached from
  * the Routines header book icon and Profile > My Exercises.
  */
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -44,6 +44,8 @@ import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { useToast } from '@/components/ui/Toast';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId } from '@/lib/exerciseClips';
 
 interface DbExercise {
   id: string;
@@ -160,23 +162,33 @@ export default function ExerciseLibraryScreen() {
 
   // Customs are the user's own rows (created_by set); keep newest-first.
   const customs = useMemo(() => rows.filter(r => r.created_by !== null), [rows]);
-  // The library section is sourced from the bundled EXERCISE_LIBRARY (not the
-  // server's global rows) so it ALWAYS shows offline — same as the exercise
-  // picker. Deduped against the user's customs by name; reads A→Z.
+  // The library section is the full catalog (the ~800 rows with created_by
+  // null) once the read above lands; the cache shows it offline after the
+  // first load. Before that, or for a guest, it is the bundled EXERCISE_LIBRARY
+  // (46 rows), so the screen never opens empty. Deduped against the user's
+  // customs and against itself by name (the catalog holds a few repeats); A→Z.
   const library = useMemo(() => {
-    const customNames = new Set(customs.map((c) => c.name.toLowerCase()));
-    return EXERCISE_LIBRARY
-      .filter((e) => !customNames.has(e.name.toLowerCase()))
-      .map((e, i) => ({
-        id: `lib-${i}`,
-        name: e.name,
-        muscle_group: e.muscle_group,
-        category: e.category,
-        created_by: null as string | null,
-        metric_type: metricTypeOf(e),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [customs]);
+    const seen = new Set(customs.map((c) => c.name.toLowerCase()));
+    const catalog = rows.filter((r) => r.created_by === null);
+    const base: DbExercise[] = catalog.length > 0
+      ? catalog
+      : EXERCISE_LIBRARY.map((e, i) => ({
+          id: `lib-${i}`,
+          name: e.name,
+          muscle_group: e.muscle_group,
+          category: e.category,
+          created_by: null as string | null,
+          metric_type: metricTypeOf(e),
+        }));
+    const out: DbExercise[] = [];
+    for (const e of base) {
+      const k = e.name.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ ...e, metric_type: metricTypeOf(e) });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }, [customs, rows]);
 
   const matches = useCallback((e: DbExercise) => {
     if (muscleFilter && e.muscle_group !== muscleFilter) return false;
@@ -391,13 +403,63 @@ export default function ExerciseLibraryScreen() {
     void performDelete(target);
   };
 
+  // Form clips play only in rows on screen (plus a row's height around it),
+  // so a list of 170 rows never runs 45 video players at once. The window is
+  // kept in 80 px steps so a scroll re-renders the list a few times, not every frame.
+  const rowTops = useRef(new Map<string, number>());
+  const [win, setWin] = useState({ top: 0, height: 900 });
+  // 800 rows lay out at once: their onLayouts ask for one redraw, not 800.
+  const bumpQueued = useRef(false);
+  const bumpAfterLayout = useCallback(() => {
+    if (bumpQueued.current) return;
+    bumpQueued.current = true;
+    requestAnimationFrame(() => {
+      bumpQueued.current = false;
+      setWin((w) => ({ ...w }));
+    });
+  }, []);
+  const onListScroll = useCallback((y: number, h: number) => {
+    const top = Math.max(0, Math.floor(y / 80) * 80);
+    setWin((w) => (w.top === top && w.height === h ? w : { top, height: h }));
+  }, []);
+  const rowLive = (id: string) => {
+    const y = rowTops.current.get(id);
+    if (y == null) return false;
+    return y + 80 > win.top - 80 && y < win.top + win.height + 80;
+  };
+
+  const hasClip = (ex: DbExercise) => exerciseClipId({ id: ex.id, name: ex.name }) != null;
+
   const renderRow = (ex: DbExercise, isCustom: boolean) => (
     <TouchableOpacity
       key={ex.id}
       onPress={isCustom ? () => openEdit(ex) : undefined}
       activeOpacity={isCustom ? 0.7 : 1}
       style={[styles.row, { borderColor: C.borderSubtle }]}
+      onLayout={hasClip(ex) ? (e) => {
+        const y = e.nativeEvent.layout.y;
+        if (rowTops.current.get(ex.id) !== y) {
+          rowTops.current.set(ex.id, y);
+          // Draw again so rows already on screen start playing.
+          bumpAfterLayout();
+        }
+      } : undefined}
     >
+      {/* The form clip, playing while the row is on screen; a tap opens the big
+          view. Nothing for an exercise with no clip. */}
+      {hasClip(ex) ? (
+        <ExerciseClipThumb
+          exercise={{ id: ex.id, name: ex.name }}
+          subject={{ muscleGroup: ex.muscle_group, from: 'library' }}
+          size={44}
+          live={rowLive(ex.id)}
+        />
+      ) : (
+        // Same size as a clip tile, so every name starts on one line.
+        <View style={[styles.noClip, { backgroundColor: C.muted }]}>
+          <MaterialCommunityIcons name={metricTypeDef(ex.metric_type).icon as any} size={16} color={C.textMuted} />
+        </View>
+      )}
       <View style={{ flex: 1 }}>
         <View style={styles.rowNameLine}>
           <Text style={[styles.rowName, { color: C.foreground }]}>{ex.name}</Text>
@@ -433,7 +495,7 @@ export default function ExerciseLibraryScreen() {
           <Text style={[styles.title, { color: C.foreground }]}>Exercise Library</Text>
           <Text style={[styles.subtitle, { color: C.mutedFg }]}>
             {customs.length > 0
-              ? `${customs.length} of your own, ${library.length} built in`
+              ? `${customs.length} of your own, ${library.length} in the library`
               : `${library.length} exercises ready to go`}
           </Text>
         </View>
@@ -503,6 +565,9 @@ export default function ExerciseLibraryScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 120 }}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={100}
+        onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}
+        onLayout={(e) => { const h = e.nativeEvent.layout.height; setWin((w) => (w.height === h ? w : { ...w, height: h })); }}
       >
         {loading ? (
           <OrbLoader size="large" state="searching" style={{ marginTop: 40 }} />
@@ -739,6 +804,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md,
   },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, gap: 10 },
+  noClip: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowNameLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowName: { fontSize: FontSize.base, fontWeight: FontWeight.medium, flexShrink: 1 },
   rowMeta: { fontSize: FontSize.sm, marginTop: 2 },

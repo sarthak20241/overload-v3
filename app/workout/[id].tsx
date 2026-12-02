@@ -28,6 +28,7 @@ import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, sw
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
 import { ExerciseSwapSheet } from '@/components/workout/ExerciseSwapSheet';
+import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
 import { ExercisePillStrip, type ExercisePillStripHandle } from '@/components/workout/ExercisePillStrip';
 import { moveExercise } from '@/lib/exerciseOrder';
 import { enqueueRoutine, applyRoutineToCache, type PendingRoutine } from '@/lib/routineQueue';
@@ -3334,6 +3335,13 @@ export default function ActiveWorkoutScreen() {
           <>
             {/* Exercise Header */}
             <View style={styles.exerciseHeader}>
+              {/* The form clip's still; a tap opens the loop over the workout. */}
+              <ExerciseClipThumb
+                exercise={currentEx.exercise}
+                subject={{ muscleGroup: currentEx.exercise.muscle_group, cue: currentEx.coachNote, from: 'workout' }}
+                size={52}
+                style={{ marginRight: Spacing.md }}
+              />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.muscleLabel, { color: C.textDim }]}>
                   {currentEx.exercise.muscle_group || 'Exercise'}

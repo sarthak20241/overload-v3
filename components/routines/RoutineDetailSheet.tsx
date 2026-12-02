@@ -19,6 +19,8 @@ import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { usesReps } from '@/lib/exercises';
 import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
 import { track } from '@/lib/analytics';
+import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId } from '@/lib/exerciseClips';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
@@ -255,9 +257,22 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                       grouped ? { borderLeftWidth: 3, borderLeftColor: Colors.primary, paddingLeft: 10 } : null,
                     ]}
                   >
-                    <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
-                      <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
-                    </View>
+                    {/* The form clip's still where there is one (a tap opens the
+                        loop), else the plain step number. */}
+                    {exerciseClipId(shown) ? (
+                      <ExerciseClipThumb
+                        exercise={shown}
+                        subject={{ muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' }}
+                        size={40}
+                      />
+                    ) : (
+                      // As wide as a still, so every name starts on the same line.
+                      <View style={s.detailExDotSlot}>
+                        <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
+                          <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
+                        </View>
+                      </View>
+                    )}
                     <View style={{ flex: 1 }}>
                       <Text style={[s.detailExName, { color: C.foreground }]}>
                         {shown?.name || 'Unknown'}
@@ -433,6 +448,7 @@ const s = StyleSheet.create({
     letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
+  detailExDotSlot: { width: 40, alignItems: 'center' },
   detailExRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,0 +1,192 @@
+/**
+ * Form clips on screen: a silent loop of one rep, and the small still that
+ * opens it.
+ *
+ * - <ExerciseClipLoop> plays the clip: no controls, no sound, never stops. It
+ *   reads as a moving picture, not a video player.
+ * - <ExerciseClipThumb> is the small tile in rows (library, Today preview,
+ *   live workout). It plays the loop while `live`, and shows the still
+ *   otherwise: a long list passes live only for the rows on screen, so it
+ *   never runs dozens of players. A tap opens the big view
+ *   (ExerciseClipViewer). It draws nothing for an exercise with no clip, so
+ *   callers place it without a check.
+ *
+ * expo-video is a native module. A binary without it (an OTA update on an
+ * older build) throws at import time, so it is resolved defensively, the same
+ * way as components/onboarding/DemoLoop.tsx; the still shows instead.
+ */
+import React, { useEffect, useState } from 'react';
+import { AccessibilityInfo, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useReducedMotion } from 'react-native-reanimated';
+import {
+  exerciseClipId,
+  exerciseClipIsDark,
+  exerciseClipPoster,
+  exerciseClipSources,
+  type ExerciseRef,
+} from '@/lib/exerciseClips';
+import type { ClipSource } from '@/lib/exerciseClipPick';
+import { openExerciseClip, type ClipSubject } from '@/lib/exerciseClipViewer';
+
+type VideoModule = typeof import('expo-video');
+
+const Video: VideoModule | null = (() => {
+  try {
+    const m = require('expo-video') as VideoModule | undefined;
+    return typeof m?.useVideoPlayer === 'function' && m?.VideoView != null ? m : null;
+  } catch {
+    return null;
+  }
+})();
+
+/** The stage colour behind a clip, so the tile never flashes the wrong shade. */
+export const CLIP_STAGE = { white: '#ffffff', dark: '#20242a' } as const;
+
+export function clipStageColor(clipId: string): string {
+  return exerciseClipIsDark(clipId) ? CLIP_STAGE.dark : CLIP_STAGE.white;
+}
+
+function useReduceMotionLive(): boolean {
+  const atStart = useReducedMotion();
+  const [on, setOn] = useState(atStart);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((v) => { if (alive) setOn(v); })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setOn);
+    return () => { alive = false; sub.remove(); };
+  }, []);
+  return on;
+}
+
+function toVideoSource(s: ClipSource) {
+  return s.kind === 'bundled' ? s.asset : { uri: s.uri, useCaching: true };
+}
+
+/** Only mounted when expo-video resolved, so its hooks are never conditional. */
+function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; onError: () => void }) {
+  const player = Video!.useVideoPlayer(toVideoSource(source), (p) => {
+    p.loop = true;
+    p.muted = true;
+    p.play();
+  });
+  useEffect(() => {
+    try { player.playbackRate = slow ? 0.5 : 1; } catch { /* player released */ }
+  }, [player, slow]);
+  useEffect(() => {
+    const sub = player.addListener('statusChange', (e: { status: string }) => {
+      if (e.status === 'error') onError();
+    });
+    return () => sub.remove();
+  }, [player, onError]);
+  const View_ = Video!.VideoView;
+  return (
+    <View_
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="contain"
+      nativeControls={false}
+      allowsVideoFrameAnalysis={false}
+      pointerEvents="none"
+    />
+  );
+}
+
+/**
+ * The playing clip. Fills its parent (give the parent a square). `hd` asks for
+ * the sharp copy where one exists; `slow` plays at half speed.
+ */
+export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId: string; hd?: boolean; slow?: boolean }) {
+  const reduced = useReduceMotionLive();
+  const sources = exerciseClipSources(clipId, hd);
+  // A source that fails (offline, a clip gone from the server) gives way to the next one.
+  const [at, setAt] = useState(0);
+  useEffect(() => { setAt(0); }, [clipId, hd]);
+  const source = sources[at];
+  const poster = exerciseClipPoster(clipId);
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
+      {poster != null ? <Image source={poster} style={t.fill} resizeMode="contain" /> : null}
+      {Video && source && !reduced ? (
+        <Player
+          key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
+          source={source}
+          slow={slow}
+          onError={() => setAt((i) => i + 1)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The tile for a row: the playing loop while `live`, the still otherwise.
+ * Draws nothing when the exercise has no clip. A tap opens the big view, with
+ * whatever the row knows about the exercise.
+ */
+export function ExerciseClipThumb({
+  exercise,
+  subject,
+  size = 44,
+  live = true,
+  style,
+  onOpen,
+}: {
+  exercise: ExerciseRef | null | undefined;
+  /** Extra lines for the big view (muscle group, the coach's cue). */
+  subject?: Omit<ClipSubject, 'clipId' | 'name'>;
+  size?: number;
+  /** Play the loop (true) or show the still (false, e.g. a row scrolled away). */
+  live?: boolean;
+  style?: StyleProp<ViewStyle>;
+  onOpen?: () => void;
+}) {
+  const clipId = exerciseClipId(exercise);
+  const poster = clipId ? exerciseClipPoster(clipId) : null;
+  if (!clipId || poster == null) return null;
+  const name = exercise?.name ?? '';
+  return (
+    <Pressable
+      onPress={() => {
+        onOpen?.();
+        openExerciseClip({ clipId, name, exerciseId: exercise?.id ?? null, ...subject });
+      }}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={`See how to do ${name || 'this exercise'}`}
+      style={({ pressed }) => [
+        t.tile,
+        { width: size, height: size, borderRadius: Math.round(size * 0.27), backgroundColor: clipStageColor(clipId), opacity: pressed ? 0.8 : 1 },
+        style,
+      ]}
+    >
+      {live ? <ExerciseClipLoop clipId={clipId} /> : <Image source={poster} style={t.fill} resizeMode="cover" />}
+      {/* The tile already moves, so the mark says "tap for the big view". */}
+      <View style={t.badge}>
+        <Feather name="maximize-2" size={7} color="#ffffff" />
+      </View>
+    </Pressable>
+  );
+}
+
+const t = StyleSheet.create({
+  // The hairline keeps a dark clip's tile apart from a dark card, and a white one from a light card.
+  tile: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(128,128,128,0.35)' },
+  // A bundled image takes its own pixel size unless told otherwise, so
+  // absoluteFill alone leaves it at 200 px inside a 44 px tile.
+  fill: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
+  // A dark dot reads on both the white and the dark stage.
+  badge: {
+    position: 'absolute',
+    right: 3,
+    bottom: 3,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

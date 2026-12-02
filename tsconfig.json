@@ -17,7 +17,9 @@
   // Deno test files (jsr: imports, the Deno global) are never part of the Expo
   // bundle and cannot resolve under the app's TypeScript project. They are
   // checked by `deno test` instead.
+  // workers/ is Cloudflare Worker code (its own runtime types), deployed with wrangler.
   "exclude": [
-    "**/*.test.ts"
+    "**/*.test.ts",
+    "workers/**"
   ]
 }

@@ -7,13 +7,17 @@
  * theme so it reads in both light and dark.
  */
 import React, { useId, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { ChartBlock, ChartPoint, CoachBlock, ProgressItem, StatItem } from '@/lib/coachBlocks';
 import { PulsingStatus } from './OrbStage';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
+import { ExerciseClipLoop, clipStageColor } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId, exerciseClipName } from '@/lib/exerciseClips';
+import { openExerciseClip } from '@/lib/exerciseClipViewer';
 
 type Inline = (text: string) => React.ReactNode;
 
@@ -452,6 +456,58 @@ function BrokenBlock({ what }: { what: keyof typeof BROKEN_LABEL }) {
   );
 }
 
+// ─── Form clips ──────────────────────────────────────────────────────────────
+
+const CLIP_CARD = 148;
+
+/**
+ * The exercises Drona named, each as a playing loop with its name under it. A
+ * name the app has no clip for is left out; with none left, nothing is drawn,
+ * which is why Drona is told never to point at the clip in words. A tap opens
+ * the big view over the chat.
+ */
+export function ClipsView({ names }: { names: string[] }) {
+  const { C } = useTheme();
+  const seen = new Set<string>();
+  const clips = names
+    .map((name) => ({ name, clipId: exerciseClipId({ name }) }))
+    .filter((c): c is { name: string; clipId: string } => {
+      if (!c.clipId || seen.has(c.clipId)) return false;
+      seen.add(c.clipId);
+      return true;
+    });
+  if (clips.length === 0) return null;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={s.clipsScroll}
+      contentContainerStyle={s.clipsRow}
+    >
+      {clips.map(({ clipId }) => {
+        const name = exerciseClipName(clipId) ?? '';
+        return (
+          <Pressable
+            key={clipId}
+            onPress={() => openExerciseClip({ clipId, name, from: 'chat' })}
+            accessibilityRole="button"
+            accessibilityLabel={`See how to do ${name}, larger`}
+            style={({ pressed }) => [s.clipCard, { borderColor: C.borderSubtle, backgroundColor: C.card, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <View style={[s.clipStage, { backgroundColor: clipStageColor(clipId) }]}>
+              <ExerciseClipLoop clipId={clipId} />
+            </View>
+            <View style={s.clipCaption}>
+              <Text style={[s.clipName, { color: C.foreground }]} numberOfLines={2}>{name}</Text>
+              <Feather name="maximize-2" size={11} color={C.textMuted} style={s.clipGrow} />
+            </View>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 /** One rich block. Text blocks stay with the caller (they need its inline renderer). */
 export function RichBlock({ block, inline }: { block: CoachBlock; inline: Inline }) {
   switch (block.type) {
@@ -463,6 +519,8 @@ export function RichBlock({ block, inline }: { block: CoachBlock; inline: Inline
       return <StatsView items={block.items} />;
     case 'progress':
       return <ProgressView items={block.items} />;
+    case 'clips':
+      return <ClipsView names={block.names} />;
     case 'pending':
       return <PendingBlock what={block.what} />;
     case 'broken':
@@ -511,6 +569,14 @@ const s = StyleSheet.create({
   progressFill: { height: 8, borderRadius: 4 },
   progressNote: { fontSize: 11, marginTop: 4, fontVariant: ['tabular-nums'] },
   barValue: { position: 'absolute', fontSize: 11, textAlign: 'center', fontVariant: ['tabular-nums'] },
+
+  clipsScroll: { flexGrow: 0, marginVertical: 4 },
+  clipsRow: { gap: 8 },
+  clipCard: { width: CLIP_CARD, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, overflow: 'hidden' },
+  clipStage: { width: CLIP_CARD, height: CLIP_CARD },
+  clipCaption: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 10, paddingVertical: 8 },
+  clipName: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.semibold, lineHeight: 16 },
+  clipGrow: { marginTop: 2 },
 
   statsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 4 },
   statTile: {

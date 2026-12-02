@@ -1,0 +1,107 @@
+/**
+ * Form clips for catalog exercises: short, silent, seamless loops (one rep).
+ * The rules for which copy to show live in lib/exerciseClipPick.ts; this file
+ * wires them to the bundled assets and the R2 manifest.
+ *
+ * Making and adding clips: scripts/exercise-clips/render.py (header explains
+ * recipes, sizes and the source folder outside the repo).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BUNDLED_CLIPS, BUNDLED_POSTERS, CLIP_INFO } from './exerciseClips.bundled';
+import {
+  clipNameIndex,
+  clipSources,
+  findClipId,
+  manifestIsStale,
+  parseClipManifest,
+  type ClipManifest,
+  type ClipSource,
+} from './exerciseClipPick';
+
+/**
+ * Cloudflare Worker in front of the R2 bucket (no trailing slash). Empty until
+ * the bucket is live; then only bundled clips play.
+ */
+export const CLIP_BASE_URL = '';
+
+const STORE_KEY = 'exercise_clip_manifest_v1';
+
+let manifest: ClipManifest | null = null;
+let loading: Promise<ClipManifest | null> | null = null;
+
+function bundled(id: string): number | null {
+  return BUNDLED_CLIPS[id] ?? null;
+}
+
+/** Bundled now, R2 if the manifest says so. `hd` = the big view. */
+export function exerciseClipSources(exerciseId: string, hd = false): ClipSource[] {
+  return clipSources(exerciseId, { bundled, manifest, base: CLIP_BASE_URL, hd });
+}
+
+const NAME_INDEX = clipNameIndex(
+  Object.fromEntries(Object.entries(CLIP_INFO).map(([id, [name]]) => [id, name])),
+);
+
+export type ExerciseRef = { id?: string | null; name?: string | null };
+
+/**
+ * The clip id for an exercise, or null when it has none. Most screens only
+ * know the name (the picker, the built-in library, Drona's replies), so the
+ * catalog id is tried first and the whole name second.
+ */
+export function exerciseClipId(ex: ExerciseRef | null | undefined): string | null {
+  if (!ex) return null;
+  return findClipId(ex, (id) => id in BUNDLED_CLIPS || !!manifest?.clips[id], NAME_INDEX);
+}
+
+/** The still shown in lists and before the clip's first frame. */
+export function exerciseClipPoster(clipId: string): number | null {
+  return BUNDLED_POSTERS[clipId] ?? null;
+}
+
+/** The clip's catalog name, for labels when the caller has none. */
+export function exerciseClipName(clipId: string): string | null {
+  return CLIP_INFO[clipId]?.[0] ?? null;
+}
+
+/** True for a clip drawn on a dark stage (the tile behind it matches). */
+export function exerciseClipIsDark(clipId: string): boolean {
+  return CLIP_INFO[clipId]?.[1] === 'd';
+}
+
+/**
+ * Loads the R2 manifest: the stored copy at once, a fresh one when the stored
+ * copy is over 12 h old. Never throws; offline keeps the last copy.
+ */
+export function loadClipManifest(now = Date.now()): Promise<ClipManifest | null> {
+  if (!CLIP_BASE_URL) return Promise.resolve(null);
+  if (!manifestIsStale(manifest, now)) return Promise.resolve(manifest);
+  if (loading) return loading;
+  loading = (async () => {
+    try {
+      if (!manifest) {
+        const stored = await AsyncStorage.getItem(STORE_KEY).catch(() => null);
+        const parsed = stored ? JSON.parse(stored) as ClipManifest : null;
+        if (parsed && typeof parsed.fetchedAt === 'number') {
+          manifest = parseClipManifest(parsed, parsed.fetchedAt);
+        }
+      }
+      if (manifestIsStale(manifest, now)) {
+        const res = await fetch(`${CLIP_BASE_URL}/manifest.json`);
+        if (res.ok) {
+          const fresh = parseClipManifest(await res.json(), now);
+          if (fresh) {
+            manifest = fresh;
+            AsyncStorage.setItem(STORE_KEY, JSON.stringify(fresh)).catch(() => {});
+          }
+        }
+      }
+    } catch {
+      // Offline or a bad response: keep whatever copy we have.
+    } finally {
+      loading = null;
+    }
+    return manifest;
+  })();
+  return loading;
+}

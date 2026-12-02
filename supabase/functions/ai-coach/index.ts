@@ -5710,6 +5710,8 @@ Deno.serve(async (req) => {
   const voiceTurn = isVoiceTurn(body, mode, forceTool);
   const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
   const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
+  // Form clips for exercises Drona names (ui: ["clips_v1"]); never on a spoken turn.
+  const clipReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("clips_v1");
   // Chat sends the short summary; the held sections answer coach_get_user_details.
   // userContext itself stays whole for everything after this point.
   const leanContext = LEAN_CHAT_CONTEXT && mode === "chat";
@@ -5717,7 +5719,7 @@ Deno.serve(async (req) => {
   const leanHeld: HeldSections | null = leaned?.held ?? null;
   let { system, tools } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, leanContext,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice

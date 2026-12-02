@@ -30,6 +30,8 @@ import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { saveLocalCustomExercise, type CachedExercise } from '@/lib/exerciseResolve';
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
+import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId } from '@/lib/exerciseClips';
 
 // Generous ceiling on per-exercise set targets (10x10 GVT still fits).
 const MAX_CUSTOM_SETS = 20;
@@ -109,6 +111,13 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
   const isGuest = useIsGuestSession();
   const userId = user?.id ?? null;
   const [search, setSearch] = useState('');
+  // Rows on screen play their form clip; the rest show a still, so a list of
+  // 800 exercises never runs more players than fit on screen.
+  const [onScreen, setOnScreen] = useState<ReadonlySet<string>>(new Set());
+  const viewability = useRef({ itemVisiblePercentThreshold: 10 }).current;
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { key: string }[] }) => {
+    setOnScreen(new Set(viewableItems.map((v) => v.key)));
+  }).current;
   const [muscleFilter, setMuscleFilter] = useState<string | null>(null);
   const [showCustom, setShowCustom] = useState(false);
   // Sub-screen: the "Select Exercise Type" card list, opened from the Type row.
@@ -728,6 +737,8 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   // this the first tap only dismisses the keyboard.
                   keyboardShouldPersistTaps="handled"
                   style={{ maxHeight: 340 }}
+                  viewabilityConfig={viewability}
+                  onViewableItemsChanged={onViewable}
                   contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 20 }}
                   renderItem={({ item }) => {
                     const isSelected = selectedNames.includes(item.name);
@@ -737,6 +748,18 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                         style={[s.exerciseRow, { borderColor: C.borderSubtle }]}
                         activeOpacity={0.7}
                       >
+                        {/* The form clip where there is one: it plays while on
+                            screen, and a tap on it opens the big view without
+                            picking the exercise. */}
+                        {exerciseClipId(item) ? (
+                          <ExerciseClipThumb
+                            exercise={item}
+                            subject={{ muscleGroup: item.muscle_group, from: 'picker' }}
+                            size={40}
+                            live={onScreen.has(item.name)}
+                            style={{ marginRight: 12 }}
+                          />
+                        ) : (
                         <View style={[s.thumb, { backgroundColor: C.muted }]}>
                           {item.image_urls && item.image_urls[0] ? (
                             <Image source={{ uri: item.image_urls[0] }} style={s.thumbImg} resizeMode="cover" />
@@ -744,6 +767,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                             <MaterialCommunityIcons name={metricTypeDef(item.metric_type).icon as any} size={16} color={C.textMuted} />
                           )}
                         </View>
+                        )}
                         <View style={s.exerciseInfo}>
                           <View style={s.exerciseNameRow}>
                             <Text style={[s.exerciseName, { color: C.foreground }]}>{item.name}</Text>
