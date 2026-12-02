@@ -35,7 +35,7 @@ import { missingGoalsColumn, primaryGoal, profileGoalFields, selectedGoals } fro
 import { invalidateProfile } from '@/lib/profileReads';
 import { missingColumn } from '@/lib/missingColumn';
 import { sessionMinutesValue } from '@/lib/sessionLength';
-import { CALORIE_FLOOR } from '@/lib/paceFacts';
+import { CALORIE_FLOOR, KCAL_PER_KG } from '@/lib/paceFacts';
 
 // ─── Answers ─────────────────────────────────────────────────────────────────
 
@@ -294,7 +294,8 @@ export function computeDailyTargets(a: OnboardingAnswers): DailyTargets | null {
 // Real energy-balance math instead of the coarse goal factor: the user picks a
 // weekly rate, we convert it to a daily calorie delta and a projected date.
 
-export const KCAL_PER_KG = 7700;
+// One copy of the kcal-per-kg rule, shared with the pace facts.
+export { KCAL_PER_KG };
 
 export interface PaceBounds {
   min: number;

@@ -13,7 +13,8 @@
 
 /** The lowest daily calorie target the app sets. lib/onboarding imports it. */
 export const CALORIE_FLOOR = 1200;
-const KCAL_PER_KG = 7700;
+/** Energy in one kg of body weight change. lib/onboarding imports it. */
+export const KCAL_PER_KG = 7700;
 
 export type PaceLevel = 'steady' | 'fast' | 'very_fast';
 
