@@ -6,12 +6,13 @@
  * forwarder in mcp-proxy/). It is written into every sign-in token, so it
  * must remain stable once people connect.
  *
- * The steps follow what each app showed on 2026-11-10/11, when the connector
- * was first added to Claude.ai and ChatGPT (Plus); ChatGPT's step 2 was
- * re-checked by the owner on 2026-11-21 (Add custom connector, then a name
- * and a URL, then Add, then sign in). Re-check them when either app moves its
- * settings. Custom connectors are added on the website, not in the phone
- * apps, so the screen opens the website (openApp in app/connect-ai.tsx).
+ * Claude's steps follow what claude.ai showed on 2026-11-10/11. ChatGPT's use
+ * its exact words as seen on chatgpt.com in iPhone Safari on 2026-11-30:
+ * Plugins, then +, then Add custom MCP server; a name and the link; keep
+ * OAuth, tick I understand, tap Create; then sign in and tap Allow. Re-check
+ * them when either app moves its settings. Custom connectors are added on the
+ * website, not in the phone apps, so the screen opens the website in the
+ * phone's browser (browserUrl below, openApp in app/connect-ai.tsx).
  */
 
 export const MCP_URL = 'https://mcp.tryoverload.app';
@@ -33,9 +34,9 @@ export const CONNECT_STEPS: Record<AiApp, string[]> = {
     'Tap Add, then Connect. Sign in with your Overload account and tap Allow.',
   ],
   chatgpt: [
-    'On chatgpt.com, open Plugins (on some plans: Settings, then Apps).',
-    'Tap Add custom connector. Name it Overload and paste your link as the URL. If it asks, choose OAuth or turn on developer mode.',
-    'Tap Add, then sign in with your Overload account and allow access.',
+    'On chatgpt.com, open Plugins, then tap +.',
+    'Tap Add custom MCP server. Name it Overload and paste your link as the URL.',
+    'Keep OAuth, tick I understand, then tap Create. Sign in with your Overload account and tap Allow.',
   ],
 };
 
@@ -65,8 +66,8 @@ export const SHORT_STEPS: Record<AiApp, ShortStep[]> = {
   ],
   chatgpt: [
     { title: 'Copy your link', detail: MCP_HOST },
-    { title: 'Add it on chatgpt.com', detail: 'In Plugins, tap Add custom connector.', fields: FORM_FIELDS },
-    { title: 'Tap Add, then sign in', detail: 'With your Overload account. Then allow access.' },
+    { title: 'Add it on chatgpt.com', detail: 'In Plugins, tap +, then Add custom MCP server.', fields: FORM_FIELDS },
+    { title: 'Tap Create, then sign in', detail: 'Keep OAuth and tick I understand first. Then tap Allow.' },
   ],
 };
 
@@ -76,6 +77,22 @@ export const APP_SETTINGS_URL: Record<AiApp, string> = {
   claude: 'https://claude.ai/customize/connectors',
   chatgpt: 'https://chatgpt.com/plugins',
 };
+
+/**
+ * The link the Open button hands to the phone's own browser (Safari, or the
+ * default browser on Android), where the user is already signed in. Not the
+ * in-app browser sheet: on iOS it keeps no sign-in, so ChatGPT showed "Log in"
+ * (2026-11-30). Not the ChatGPT or Claude app: neither lets you add a custom
+ * connector.
+ *
+ * chatgpt.com lists /plugins as an iOS universal link (claude.ai lists many
+ * paths), so a plain link would open the installed app. Both sites'
+ * apple-app-site-association files exclude any URL with the fragment
+ * #no_universal_links (checked 2026-11-30), so iOS opens Safari.
+ */
+export function browserUrl(app: AiApp): string {
+  return `${APP_SETTINGS_URL[app]}#no_universal_links`;
+}
 
 export type StepMark = 'done' | 'next' | 'todo';
 
