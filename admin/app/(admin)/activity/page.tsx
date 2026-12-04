@@ -361,7 +361,7 @@ async function UsersTable({ range, selected, keep, plan }: { range: Range; selec
                   </>
                 );
                 return (
-                  <tr key={u.personId || u.distinctId} className={`relative border-b border-border last:border-b-0 hover:bg-card-hover ${u.personId ? 'cursor-pointer' : ''} ${isSel ? 'bg-primary-subtle' : ''} ${u.seen ? '' : 'opacity-60'}`}>
+                  <tr key={u.personId || u.distinctId} className={`relative border-b border-border last:border-b-0 ${u.personId ? 'hover:bg-card-hover cursor-pointer' : ''} ${isSel ? 'bg-primary-subtle' : ''} ${u.seen ? '' : 'opacity-60'}`}>
                     <td className="px-3 py-2 max-w-[260px]">
                       {/* A Pro person PostHog never saw has nothing to open. */}
                       {u.personId ? <Link href={href} className={ROW_LINK}>{who}</Link> : who}

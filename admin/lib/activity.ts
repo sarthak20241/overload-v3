@@ -193,11 +193,13 @@ export function proRows(
   lastSeen: Map<string, number>, now = Date.now(),
 ): UserRow[] {
   const byClerk = new Map(users.filter((u) => u.clerkId).map((u) => [u.clerkId as string, u]));
+  const byPerson = new Map(users.map((u) => [u.personId, u]));
   const rows = pros.map((p): UserRow => {
     const pro: ProInfo = { tier: p.tier, since: p.tier_started_at, ends: p.tier_expires_at, via: paidVia(p.purchase_provider) };
-    const used = byClerk.get(p.clerk_user_id);
-    if (used) return { ...used, pro };
     const personId = personByClerk.get(p.clerk_user_id) ?? '';
+    // By Clerk id, else by PostHog person (a row whose Clerk id PostHog did not carry).
+    const used = byClerk.get(p.clerk_user_id) ?? (personId ? byPerson.get(personId) : undefined);
+    if (used) return { ...used, clerkId: p.clerk_user_id, pro };
     const last = personId ? lastSeen.get(personId) : undefined;
     return {
       personId, distinctId: p.clerk_user_id, clerkId: p.clerk_user_id,
@@ -269,7 +271,8 @@ export async function loadUsers(range: Range, plan: PlanFilter = 'all'): Promise
     const all = await loadProPeople();
     const pros = pickPro(all, plan, now);
     // People with no row in the range still get a link: their PostHog person, by Clerk id.
-    const missingIds = pros.map((p) => p.clerk_user_id).filter((id) => !users.some((u) => u.clerkId === id));
+    const seenClerk = new Set(users.map((u) => u.clerkId).filter(Boolean));
+    const missingIds = pros.map((p) => p.clerk_user_id).filter((id) => !seenClerk.has(id));
     const ids = missingIds.length
       ? await hogql(Q.Q_PERSONS_BY_DISTINCT_ID, { ids: missingIds })
       : [];

@@ -125,3 +125,14 @@ Deno.test('Pro filter: who is kept, how they paid, and a row for each even with 
   assertEquals(rows[0].pro?.via, 'google');
   assertEquals([rows[1].foodLogs, rows[1].tag, rows[2].tag], [0, 'active', 'slipping'], 'seen yesterday = active; never seen = slipping');
 });
+
+Deno.test('Pro filter: a row PostHog kept without a Clerk id still merges by person', () => {
+  const p: ProPerson = { clerk_user_id: 'u9', name: 'Nine', email: 'n@x.com', tier: 'annual', tier_started_at: null, tier_expires_at: null, purchase_provider: 'apple', created_at: '2026-11-01T00:00:00Z' };
+  const row: UserRow = {
+    personId: 'p9', distinctId: 'anon9', clerkId: null, name: null, email: null, plan: null, os: 'iOS', appVersion: '1.0.6',
+    minutes: 5, sessions: 1, foodLogs: 2, started: 0, finished: 0, quit: 0, coach: 0, lastScreen: 'home',
+    lastAt: '2026-12-01T10:00:00Z', tag: 'active', seen: true,
+  };
+  const rows = proRows([p], [row], new Map([['u9', 'p9']]), new Map(), NOW);
+  assertEquals(rows.map((r) => [r.personId, r.seen, r.foodLogs, r.clerkId]), [['p9', true, 2, 'u9']], 'one row, with the activity');
+});
