@@ -1,7 +1,7 @@
 // Activity page logic with no PostHog and no database:
 //   cd admin && deno test --allow-all --no-check --import-map=lib/activity.test-import-map.json lib/activity.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { buildStory, pairWorkouts, parseRange, istStart, cleanSearch, likePattern, foundDayQuery } from './activity.ts';
+import { buildStory, pairWorkouts, parseRange, istStart, cleanSearch, likePattern, foundDayQuery, pickPro, paidVia, proRows, parsePlanFilter, type UserRow, type ProPerson } from './activity.ts';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z'); // 17:30 in India
 
@@ -98,4 +98,30 @@ Deno.test('find a person: clean box value, literal % and _, open on the last day
   assertEquals(foundDayQuery(f('2026-11-29T20:00:00Z'), NOW), { day: '2026-11-30' }, 'an India day, not the UTC day');
   assertEquals(foundDayQuery(f('2026-12-01T03:00:00Z'), NOW), {}, 'seen today = the today view');
   assertEquals(foundDayQuery(f(null), NOW), {}, 'not seen lately = the today view');
+});
+
+Deno.test('Pro filter: who is kept, how they paid, and a row for each even with no activity', () => {
+  const pro = (id: string, startedDaysAgo: number | null, provider: string | null): ProPerson => ({
+    clerk_user_id: id, name: id.toUpperCase(), email: `${id}@x.com`, tier: 'monthly',
+    tier_started_at: startedDaysAgo == null ? null : new Date(NOW - startedDaysAgo * 86_400_000).toISOString(),
+    tier_expires_at: null, purchase_provider: provider, created_at: '2026-11-01T00:00:00Z',
+  });
+  const people = [pro('a', 2, 'apple'), pro('b', 30, 'google'), pro('c', 6.9, null), pro('d', null, null)];
+  assertEquals([parsePlanFilter('pro'), parsePlanFilter('newpro'), parsePlanFilter('x'), parsePlanFilter(undefined)], ['pro', 'newpro', 'all', 'all']);
+  assertEquals(pickPro(people, 'all', NOW), [], 'no filter, no Pro rows');
+  assertEquals(pickPro(people, 'pro', NOW).length, 4);
+  assertEquals(pickPro(people, 'newpro', NOW).map((p) => p.clerk_user_id), ['a', 'c'], 'started in the last 7 days; no start date is not new');
+  assertEquals([paidVia('apple'), paidVia('google'), paidVia(null), paidVia('stripe')], ['apple', 'google', 'given', 'given']);
+
+  const used: UserRow = {
+    personId: 'pb', distinctId: 'b', clerkId: 'b', name: 'B', email: 'b@x.com', plan: 'monthly', os: 'iOS', appVersion: '1.0.6',
+    minutes: 12, sessions: 2, foodLogs: 3, started: 1, finished: 1, quit: 0, coach: 0, lastScreen: 'nutrition',
+    lastAt: '2026-12-01T10:00:00Z', tag: 'active', seen: true,
+  };
+  const rows = proRows(people, [used], new Map([['a', 'pa']]), new Map([['pa', NOW - 86_400_000]]), NOW);
+  assertEquals(rows.map((r) => [r.clerkId, r.seen, r.personId]), [['b', true, 'pb'], ['a', false, 'pa'], ['c', false, ''], ['d', false, '']],
+    'used the app first; then by last seen; never seen in PostHog = no link');
+  assertEquals(rows[0].foodLogs, 3, 'a Pro person who used the app keeps their activity');
+  assertEquals(rows[0].pro?.via, 'google');
+  assertEquals([rows[1].foodLogs, rows[1].tag, rows[2].tag], [0, 'active', 'slipping'], 'seen yesterday = active; never seen = slipping');
 });

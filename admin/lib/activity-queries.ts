@@ -202,3 +202,10 @@ from events
 where timestamp >= toDateTime({from}) and timestamp < toDateTime({to})
   and person_id in {ids} and ${ACTIVE}
 group by person_id`;
+
+/** PostHog person for each Clerk id in {ids} (people with no events in the range). */
+export const Q_PERSONS_BY_DISTINCT_ID = `
+select distinct_id, any(person_id) as person_id
+from person_distinct_ids
+where distinct_id in {ids}
+group by distinct_id`;

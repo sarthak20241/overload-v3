@@ -7,7 +7,9 @@
  *
  * URL: ?day=YYYY-MM-DD | ?range=month, plus &user=<PostHog person id> to open
  * one person's story, and &q=<name, email or user_ id> to find a person who
- * may not be in the range. Every section loads on its own, so one slow or failed
+ * may not be in the range, and &plan=pro|newpro to list only people who are
+ * Pro right now (or whose Pro started in the last 7 days), even the ones who
+ * did nothing in the range. Every section loads on its own, so one slow or failed
  * query never blanks the page.
  */
 import { Suspense } from 'react';
@@ -18,7 +20,7 @@ import { Activity as ActivityIcon, AlertCircle, ArrowUpRight, KeyRound, Search, 
 import { posthogConfigured, posthogPersonUrl, posthogReplayUrl } from '@/lib/posthog';
 import {
   parseRange, istDate, loadPulse, loadUsers, loadStory, loadFood, loadWorkouts, loadRetention, loadProblems,
-  loadSearch, cleanSearch, foundDayQuery, FOOD_METHODS, screenName, hhmm, fmtQty, type Range, type Metric, type Loaded, type UserRow, type StoryLine,
+  loadSearch, cleanSearch, foundDayQuery, parsePlanFilter, NEW_PRO_DAYS, type PlanFilter, type ProInfo, FOOD_METHODS, screenName, hhmm, fmtQty, type Range, type Metric, type Loaded, type UserRow, type StoryLine,
 } from '@/lib/activity';
 
 export const dynamic = 'force-dynamic';
@@ -45,8 +47,9 @@ export default async function ActivityPage({ searchParams }: { searchParams: SP 
   const userParam = one(sp.user);
   const personId = userParam && UUID_RE.test(userParam) ? userParam : null;
   const q = cleanSearch(one(sp.q));
-  // Links on the page keep the search, so its results stay while a story is open.
-  const keep: Record<string, string> = q ? { q } : {};
+  const plan = parsePlanFilter(one(sp.plan));
+  // Links on the page keep the search and the plan filter, so they stay while a story is open.
+  const keep: Record<string, string> = { ...(q ? { q } : {}), ...(plan !== 'all' ? { plan } : {}) };
   const configured = posthogConfigured();
   const today = istDate(Date.now());
 
@@ -64,7 +67,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: SP 
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <SearchBox q={q} />
-          <RangePicker range={range} today={today} />
+          <RangePicker range={range} today={today} keep={plan !== 'all' ? { plan } : {}} />
         </div>
       </div>
 
@@ -79,7 +82,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: SP 
           {personId && (
             <Suspense fallback={<Skeleton h="h-72" />}><StoryPanel range={range} personId={personId} keep={keep} /></Suspense>
           )}
-          <Suspense fallback={<Skeleton h="h-96" />}><UsersTable range={range} selected={personId} keep={keep} /></Suspense>
+          <Suspense key={plan} fallback={<Skeleton h="h-96" />}><UsersTable range={range} selected={personId} keep={keep} plan={plan} /></Suspense>
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             <Suspense fallback={<Skeleton h="h-72" />}><FoodSection range={range} /></Suspense>
             <Suspense fallback={<Skeleton h="h-72" />}><WorkoutSection range={range} /></Suspense>
@@ -149,13 +152,15 @@ function MissingKey() {
 
 // ─── Range picker (a plain GET form: no client code) ─────────────────────
 
-function RangePicker({ range, today }: { range: Range; today: string }) {
+function RangePicker({ range, today, keep }: { range: Range; today: string; keep: Record<string, string> }) {
+  const extra = new URLSearchParams(keep).toString();
   const pill = (active: boolean) =>
     `px-3 py-1.5 rounded-md text-xs border ${active ? 'border-primary text-primary bg-primary-subtle' : 'border-border text-muted-fg hover:text-fg hover:bg-card-hover'}`;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Link href="/activity" className={pill(range.kind === 'today')}>Today</Link>
+      <Link href={`/activity${extra ? `?${extra}` : ''}`} className={pill(range.kind === 'today')}>Today</Link>
       <form action="/activity" method="get" className="flex items-center gap-1.5">
+        {Object.entries(keep).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <input
           type="date"
           name="day"
@@ -168,7 +173,7 @@ function RangePicker({ range, today }: { range: Range; today: string }) {
           Go
         </button>
       </form>
-      <Link href="/activity?range=month" className={pill(range.kind === 'month')}>This month</Link>
+      <Link href={`/activity?range=month${extra ? `&${extra}` : ''}`} className={pill(range.kind === 'month')}>This month</Link>
     </div>
   );
 }
@@ -283,33 +288,58 @@ const TAG_CLS: Record<UserRow['tag'], string> = {
   slipping: 'text-warning border-warning/40 bg-warning/10',
 };
 
-async function UsersTable({ range, selected, keep }: { range: Range; selected: string | null; keep: Record<string, string> }) {
-  const r = await loadUsers(range);
-  if (!r.data) return <Failed what="the people list" r={r} />;
-  const { users, profilesMissing } = r.data;
+const VIA: Record<ProInfo['via'], string> = { apple: 'App Store', google: 'Google Play', given: 'Given by us' };
+const dayMonth = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : '—';
+
+function PlanFilterPills({ range, plan, keep }: { range: Range; plan: PlanFilter; keep: Record<string, string> }) {
+  const { plan: _drop, ...rest } = keep;
+  const href = (p: PlanFilter) => `/activity${rangeQuery(range, p === 'all' ? rest : { ...rest, plan: p })}`;
+  const pill = (active: boolean) =>
+    `px-2.5 py-1 rounded-md text-xs border ${active ? 'border-primary text-primary bg-primary-subtle' : 'border-border text-muted-fg hover:text-fg hover:bg-card-hover'}`;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 mb-3" role="group" aria-label="Show people by plan">
+      <Link href={href('all')} className={pill(plan === 'all')}>Everyone who used the app</Link>
+      <Link href={href('pro')} className={pill(plan === 'pro')}>Pro now</Link>
+      <Link href={href('newpro')} className={pill(plan === 'newpro')}>New Pro, last {NEW_PRO_DAYS} days</Link>
+    </div>
+  );
+}
+
+async function UsersTable({ range, selected, keep, plan }: { range: Range; selected: string | null; keep: Record<string, string>; plan: PlanFilter }) {
+  const r = await loadUsers(range, plan);
+  if (!r.data) return <section><PlanFilterPills range={range} plan={plan} keep={keep} /><Failed what="the people list" r={r} /></section>;
+  const { users, profilesMissing, proTotal } = r.data;
+  const isPro = plan !== 'all';
+  const usedCount = users.filter((u) => u.seen).length;
+  const viaCount = (v: ProInfo['via']) => users.filter((u) => u.pro?.via === v).length;
   const th = 'px-3 py-2.5 text-text-muted font-semibold text-[11px] uppercase tracking-wide';
   return (
     <section>
+      <PlanFilterPills range={range} plan={plan} keep={keep} />
       <SectionTitle
         sub={
           <>
-            {`${users.length} people. Click a row for their story. Minutes are each session's first to last event. `}
+            {isPro
+              ? `${users.length} ${plan === 'newpro' ? `people whose Pro started in the last ${NEW_PRO_DAYS} days` : 'people on Pro now'}${plan === 'newpro' && proTotal != null ? ` (of ${proTotal} on Pro)` : ''}: ${viaCount('apple')} App Store, ${viaCount('google')} Google Play, ${viaCount('given')} given by us. ${usedCount} used the app in this range; the rest show 0. Admin accounts are left out. `
+              : `${users.length} people. `}
+            {`Click a row for their story. Minutes are each session's first to last event. `}
             Tags: new = account under 7 days; slipping = not seen for 3 days, or an account over 14 days old with 2 or fewer active days in 14. Account age is our sign-up date, else PostHog's first sight.
             {profilesMissing && <span className="text-warning"> Plan and sign-up date need the admin migration.</span>}
           </>
         }
       >
-        Who used the app
+        {isPro ? (plan === 'newpro' ? 'New Pro' : 'Pro now') : 'Who used the app'}
       </SectionTitle>
       {users.length === 0 ? (
-        <div className="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-fg">Nobody yet.</div>
+        <div className="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-fg">{isPro ? 'Nobody here.' : 'Nobody yet.'}</div>
       ) : (
         <div className="rounded-lg border border-border bg-card overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-bg-elevated border-b border-border">
               <tr className="text-left">
                 <th className={th}>Person</th>
-                <th className={th}>Plan</th>
+                <th className={th}>{isPro ? 'Pro' : 'Plan'}</th>
                 <th className={th}>Phone</th>
                 <th className={`${th} text-right`}>Min</th>
                 <th className={`${th} text-right`}>Sessions</th>
@@ -323,16 +353,27 @@ async function UsersTable({ range, selected, keep }: { range: Range; selected: s
             <tbody>
               {users.map((u) => {
                 const href = `/activity${rangeQuery(range, { ...keep, user: u.personId })}#story`;
-                const isSel = u.personId === selected;
+                const isSel = !!u.personId && u.personId === selected;
+                const who = (
+                  <>
+                    <div className="text-fg truncate">{u.name || (u.clerkId ? 'No name' : 'Not signed in')}</div>
+                    <div className="text-[11px] text-text-muted truncate">{u.email || u.distinctId.slice(0, 18)}</div>
+                  </>
+                );
                 return (
-                  <tr key={u.personId} className={`relative border-b border-border last:border-b-0 hover:bg-card-hover cursor-pointer ${isSel ? 'bg-primary-subtle' : ''}`}>
+                  <tr key={u.personId || u.distinctId} className={`relative border-b border-border last:border-b-0 hover:bg-card-hover ${u.personId ? 'cursor-pointer' : ''} ${isSel ? 'bg-primary-subtle' : ''} ${u.seen ? '' : 'opacity-60'}`}>
                     <td className="px-3 py-2 max-w-[260px]">
-                      <Link href={href} className={ROW_LINK}>
-                        <div className="text-fg truncate">{u.name || (u.clerkId ? 'No name' : 'Not signed in')}</div>
-                        <div className="text-[11px] text-text-muted truncate">{u.email || u.distinctId.slice(0, 18)}</div>
-                      </Link>
+                      {/* A Pro person PostHog never saw has nothing to open. */}
+                      {u.personId ? <Link href={href} className={ROW_LINK}>{who}</Link> : who}
                     </td>
-                    <td className="px-3 py-2 text-xs text-muted-fg">{u.plan ?? '—'}</td>
+                    <td className="px-3 py-2 text-xs text-muted-fg whitespace-nowrap">
+                      {u.pro ? (
+                        <>
+                          <div className="text-fg">{u.pro.tier} · {VIA[u.pro.via]}</div>
+                          <div className="text-[11px] text-text-muted">since {dayMonth(u.pro.since)}{u.pro.ends ? ` · ends ${dayMonth(u.pro.ends)}` : ''}</div>
+                        </>
+                      ) : (u.plan ?? '—')}
+                    </td>
                     <td className="px-3 py-2 text-xs text-muted-fg whitespace-nowrap">{u.os ?? '—'} {u.appVersion ?? ''}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-fg">{u.minutes}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted-fg">{u.sessions}</td>
@@ -352,7 +393,11 @@ async function UsersTable({ range, selected, keep }: { range: Range; selected: s
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted-fg">{u.coach || <span className="text-text-dim">0</span>}</td>
                     <td className="px-3 py-2 text-xs text-muted-fg whitespace-nowrap">
-                      {screenName(u.lastScreen)} <span className="text-text-dim">{hhmm(u.lastAt)}</span>
+                      {u.seen ? (
+                        <>{screenName(u.lastScreen)} <span className="text-text-dim">{hhmm(u.lastAt)}</span></>
+                      ) : (
+                        <span className="text-text-dim">{u.lastAt ? `last seen ${dayMonth(u.lastAt)}` : 'not seen in 14 days'}</span>
+                      )}
                     </td>
                     <td className="px-3 py-2">
                       <span className={`text-[11px] px-1.5 py-0.5 rounded border ${TAG_CLS[u.tag]}`}>{u.tag}</span>
