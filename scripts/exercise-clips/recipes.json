@@ -1960,5 +1960,107 @@
   "name": "Mountain Climbers",
   "src": "fetzo/mountain_climbers.gif",
   "style": "white"
+ },
+ "b62c6bbd-9e66-4d0d-8a51-06905ec312b5": {
+  "name": "Flutter Kicks",
+  "src": "gen/flutter-kicks.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "f20339e8-df4b-47dc-a11f-94a7a5d576e7": {
+  "name": "Alternating Deltoid Raise",
+  "src": "gen/front-raise.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "5f677276-2527-4e37-8762-b2d42799d8e5": {
+  "name": "Incline Cable Flye",
+  "src": "gen/incline-cable-flye.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "5a5974a1-6663-4865-bcc2-0f1fdb3402bc": {
+  "name": "lat pullover",
+  "src": "gen/lat-pullover.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "f52a56ac-224b-4f96-87c3-0ab0fd856834": {
+  "name": "Alternate Leg Diagonal Bound",
+  "src": "gen/diagonal-bound.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "da20789e-7460-4cbd-be3e-3cc520018ea9": {
+  "name": "JM Press",
+  "src": "gen/jm-press.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.6"
+  }
+ },
+ "e9e47503-960f-42ad-9e93-d93b077464c4": {
+  "name": "Glute Kickback",
+  "src": "gen/glute-kickback.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "abd9b768-de6d-4849-88ff-f27e260e4fb9": {
+  "name": "Atlas Stones",
+  "src": "gen/atlas-stones.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "efbde3f6-a7b7-4bd5-b04b-b4d7869f5fe8": {
+  "name": "Elevated Cable Rows",
+  "src": "gen/cable-row.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "d29cf396-480f-42f8-a1b5-28fc312c8099": {
+  "name": "Advanced Kettlebell Windmill",
+  "src": "gen/kettlebell-windmill.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "8b52f50f-edc4-4124-a043-5ea62b0258e4": {
+  "name": "Wide-Grip Pulldown Behind The Neck",
+  "src": "gen/pulldown-behind-neck.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "b95d0b97-e36b-4add-b7ed-3b94d2e2423d": {
+  "name": "Calf Raise On A Dumbbell",
+  "src": "gen/calf-raise-on-dumbbell.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
  }
 }
