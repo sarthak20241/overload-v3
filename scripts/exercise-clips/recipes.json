@@ -2062,5 +2062,125 @@
   "env": {
    "XF": "0.3"
   }
+ },
+ "3fe464ae-a3aa-4eab-b06e-8f2b81621f15": {
+  "name": "Reverse Grip Triceps Pushdown",
+  "src": "gen/rev-pushdown.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.6"
+  }
+ },
+ "591dc67c-64d0-4143-b7fe-f3eeb4577080": {
+  "name": "Cable Incline Triceps Extension",
+  "src": "gen/cable-incline-ext.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "9dbfeaec-b2e1-4c71-b209-cbfdb6f2e46e": {
+  "name": "Swimming",
+  "src": "gen/swimming.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "f965fdb2-2c39-43d2-92e8-ae19e58cf251": {
+  "name": "Push-Ups With Feet Elevated",
+  "src": "gen/feet-elevated-pushup.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "0dd9bd1d-21f1-4e06-a9e1-50df851e7321": {
+  "name": "Incline Bench Pull",
+  "src": "gen/incline-bench-pull.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "323f546a-6a68-4912-984f-7204ae5d8208": {
+  "name": "Assault Bike",
+  "src": "gen/assault-bike.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "ba32746f-d951-44ca-9d52-d6cac84588e5": {
+  "name": "Recumbent Bike",
+  "src": "gen/recumbent-bike.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "18fd8b64-b012-4486-90ff-03c9f52141a9": {
+  "name": "Close-Grip Push-Up off of a Dumbbell",
+  "src": "gen/close-pushup-db.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "5a59c985-9669-42b9-a60c-b413ce32c0cf": {
+  "name": "Bench Press with Chains",
+  "src": "gen/bench-chains.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "8f6d42ce-3745-4b4e-ac43-30ebe9694e54": {
+  "name": "Standing Barbell Calf Raise",
+  "src": "gen/barbell-calf.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "8295c9c5-867b-4f78-879d-508c5dc414ed": {
+  "name": "Incline Push-Up Wide",
+  "src": "gen/incline-pushup-wide.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "0fe3e57b-b93f-49ef-8df9-70ad67f26e0e": {
+  "name": "Seated Bent-Over Rear Delt Raise",
+  "src": "gen/rear-delt.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "c1ca46b8-fd2e-47e3-bded-a6e69b066efe": {
+  "name": "Band Skull Crusher",
+  "src": "gen/band-skull.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.6"
+  }
+ },
+ "dec94507-07f8-46bc-8c90-16b839753e90": {
+  "name": "Box Squat with Chains",
+  "src": "gen/box-squat-chains.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
  }
 }
