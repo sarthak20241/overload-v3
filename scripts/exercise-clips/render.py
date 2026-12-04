@@ -2,6 +2,8 @@
 # Sources live outside the repo in $CLIPS_HOME/sources (default ~/.config/overload/exercise-videos):
 # rawB = named white-background clips, raw + rawC = dark mannequin reels. Add a clip = add a recipe here.
 # White recipe: {"style":"white","src":"rawB/<file>"} (loop.py finds the loop and crops on white).
+# Generated recipe: {"style":"gen","src":"gen/<name>.mp4","env":{"XF"|"WIDE":...}} (genloop.py; an AI-made clip
+#   from Google Flow on a dark stage, one rep, target muscles tinted).
 # Dark recipe: {"style":"dark","src":"raw/<n>.mp4","start":s,"end":s,"env":{"CY"|"SIDE"|"BAND":...}}
 #   (darkloop.py loops inside one steady shot; CY/SIDE/BAND move the square crop off reel icons/text).
 # Bundle size: python3 render.py 400 28, then copy renders/400 to assets/exercise-clips, make each
@@ -23,6 +25,7 @@ def job(item):
     env=dict(os.environ,CRF=crf,**r.get('env',{}))
     if 'vf' in r:
         cmd=['ffmpeg','-v','error','-y','-nostdin','-i',src,'-filter_complex',f"[0:v]trim=start={r['start']}:end={r['end']},setpts=PTS-STARTPTS,{r['vf']},scale={size}:{size}:flags=lanczos,setsar=1[v]",'-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',crf,'-pix_fmt','yuv420p','-movflags','+faststart',dst]
+    elif r['style']=='gen': cmd=[PY,f'{T}/genloop.py',src,dst,size]
     elif r['style']=='white': cmd=[PY,f'{T}/loop.py',src,dst,size]
     else: cmd=[PY,f'{T}/darkloop.py',src,str(r['start']),str(r['end']),dst,size]
     p=subprocess.run(cmd,env=env,capture_output=True,text=True,stdin=subprocess.DEVNULL)

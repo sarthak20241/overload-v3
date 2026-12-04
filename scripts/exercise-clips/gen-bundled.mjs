@@ -21,7 +21,7 @@ ${ids.map((id) => `  '${id}': require('../assets/exercise-clips/posters/${id}.jp
 };
 /** id -> [catalog name, 'w' white background | 'd' dark background] */
 export const CLIP_INFO: Record<string, [string, 'w' | 'd']> = {
-${ids.map((id) => `  '${id}': [${q(recipes[id].name)}, '${recipes[id].style === 'dark' ? 'd' : 'w'}'],`).join('\n')}
+${ids.map((id) => `  '${id}': [${q(recipes[id].name)}, '${recipes[id].style === 'dark' || recipes[id].style === 'gen' ? 'd' : 'w'}'],`).join('\n')}
 };
 `);
 console.log('bundled clips:', ids.length);

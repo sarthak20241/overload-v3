@@ -1452,5 +1452,58 @@
   "name": "Leverage Incline Chest Press",
   "src": "rawB/men__chest__Lever_Incline_Hammer_Chest_Press.mp4",
   "style": "white"
+ },
+ "be3aca16-bc1c-4d5e-85cf-165a56c6aec3": {
+  "name": "Romanian Deadlift",
+  "src": "gen/romanian-deadlift.mp4",
+  "style": "gen"
+ },
+ "d67cf7ae-2303-4c68-9823-b7b12cd2cdef": {
+  "name": "Outdoor Walk",
+  "src": "gen/outdoor-walk.mp4",
+  "style": "gen"
+ },
+ "f3e4be1c-94fb-440f-85ef-b6a540bff841": {
+  "name": "Weighted Pull Ups",
+  "src": "gen/weighted-pull-ups.mp4",
+  "style": "gen"
+ },
+ "f21116c6-cdfc-4437-9ac9-774c4304c40c": {
+  "name": "Ab Roller",
+  "src": "gen/ab-roller.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.4"
+  }
+ },
+ "c0305277-ab5a-4529-bff7-f15c97ea2272": {
+  "name": "Trap Bar Deadlift",
+  "src": "gen/trap-bar-deadlift.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "8865a02b-dfb5-44a2-b2f2-bbe34abffbca": {
+  "name": "Stair Climber",
+  "src": "gen/stair-climber.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.5"
+  }
+ },
+ "d0ccfeef-3980-440d-8e4d-51aeefed1192": {
+  "name": "Kettlebell Sumo High Pull",
+  "src": "gen/kettlebell-sumo-high-pull.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "84d905eb-4201-479a-abad-7f26425e69d5": {
+  "name": "Alternate Incline Dumbbell Curl",
+  "src": "gen/alternate-incline-dumbbell-curl.mp4",
+  "style": "gen"
  }
 }
