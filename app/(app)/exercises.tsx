@@ -48,6 +48,9 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
 import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 
+/** Most library tiles that play their loop at the same time. */
+const MAX_LIVE_CLIPS = 8;
+
 interface DbExercise {
   id: string;
   name: string;
@@ -181,8 +184,12 @@ export default function ExerciseLibraryScreen() {
           created_by: null as string | null,
           metric_type: metricTypeOf(e),
         }));
+    // Of two rows with one name, keep the one with a clip (clips are keyed by
+    // catalog id), then the lower id, so the pick never depends on read order.
+    const withClip = (e: DbExercise) => (exerciseClipId({ id: e.id, name: e.name }) != null ? 0 : 1);
+    const ordered = [...base].sort((a, b) => withClip(a) - withClip(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const out: DbExercise[] = [];
-    for (const e of base) {
+    for (const e of ordered) {
       const k = e.name.toLowerCase();
       if (seen.has(k)) continue;
       seen.add(k);
@@ -429,10 +436,14 @@ export default function ExerciseLibraryScreen() {
   // Which rows have a clip can grow when the R2 manifest loads.
   useClipManifestVersion();
   // Rows on screen play their clip (FlatList viewability); the rest show the still.
+  // Each playing tile is its own native player, so at most MAX_LIVE_CLIPS play
+  // at once (the top ones on screen): a tall phone shows ~14 rows, and a
+  // low-end Android struggles with that many decoders.
   const [onScreen, setOnScreen] = useState<ReadonlySet<string>>(new Set());
-  const viewability = useRef({ itemVisiblePercentThreshold: 10 }).current;
+  const viewability = useRef({ itemVisiblePercentThreshold: 50 }).current;
   const onViewable = useRef(({ viewableItems }: { viewableItems: { key: string }[] }) => {
-    setOnScreen(new Set(viewableItems.map((v) => v.key)));
+    const rowKeys = viewableItems.map((v) => v.key).filter((k) => k.startsWith('row:'));
+    setOnScreen(new Set(rowKeys.slice(0, MAX_LIVE_CLIPS)));
   }).current;
 
   const hasClip = (ex: DbExercise) => exerciseClipId({ id: ex.id, name: ex.name }) != null;
