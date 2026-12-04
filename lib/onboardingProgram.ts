@@ -28,6 +28,7 @@ import type { CoachGoal } from '@/lib/types';
 import { GOAL_LABELS, goalLabels, goalNoteBriefLine, joinGoals, primaryGoal, programGoalFor, selectedGoals } from '@/lib/fitnessGoals';
 import { FRESH_TOKEN_BUDGET_MS, sendWithFreshTokenRetry, tokenWithin } from '@/lib/authRetry';
 import { onboardingProgramRequestBody } from '@/lib/onboardingRequest';
+import { prefsWithPlace } from '@/lib/trainingPlace';
 
 const REQUEST_TIMEOUT_MS = 75_000;
 
@@ -211,6 +212,17 @@ export function buildStarterProgram(a: OnboardingAnswers, extras: ProgramExtras)
 
 // ─── Drona path ──────────────────────────────────────────────────────────────
 
+/** Fat loss picked with no muscle or strength goal beside it. */
+export function fatLossOnly(goals: CoachGoal[]): boolean {
+  return goals.includes('fat_loss') && !goals.includes('hypertrophy') && !goals.includes('strength');
+}
+
+/** Twins of the edge's lines in supabase/functions/ai-coach/anonOnboarding.ts. Keep in sync. */
+export const FAT_LOSS_ONLY_LINE =
+  'Fat loss is my only training goal. The fuel targets and daily steps do the fat loss; the training is there to keep my muscle, with a few basic movements a session. Do not plan it like a bodybuilding program.';
+export const EQUIPMENT_LIMIT_LINE =
+  'Equipment I name in my training preferences is a hard limit: no phase may need more than that. If I say home and name no equipment, I have none: plan bodyweight training.';
+
 /**
  * Client twin of the edge's buildAnonProgramMessage (supabase/functions/
  * ai-coach/anonOnboarding.ts) for the authenticated re-onboarding path.
@@ -243,7 +255,7 @@ export function buildOnboardingProgramMessage(a: OnboardingAnswers, extras: Prog
 
   const fence = (s: string) => `"""\n${s.replace(/"""/g, '"')}\n"""`;
   const healthNotes = a.healthNotes?.trim();
-  const routinePrefs = a.routinePrefs?.trim();
+  const routinePrefs = prefsWithPlace(a.place, a.routinePrefs);
   const t = extras.targets;
 
   return [
@@ -264,6 +276,8 @@ export function buildOnboardingProgramMessage(a: OnboardingAnswers, extras: Prog
     `Rules:`,
     `- start_date is ${today}. goal is "${programGoalFor(goal, dir ? a.goalWeightKg : null, a.weightKg)}".`,
     `- Honor every selected goal in the objective and training directives. Combine muscle and strength work when both are selected; support fat loss through the fuel targets while preserving muscle and strength.`,
+    fatLossOnly(selectedGoals(a)) ? `- ${FAT_LOSS_ONLY_LINE}` : '',
+    routinePrefs ? `- ${EQUIPMENT_LIMIT_LINE}` : '',
     `- 2 to 4 phases, earliest first. Put a deload or diet break where recovery calls for it.`,
     `- Every training_block has days_per_week is ${freq}. Pick the split from my goal, days, experience and notes. Do not default to one style.`,
     `- Every training_block also has week_pattern: 7 entries, Day 1 to Day 7, "Rest" for a day off, with exactly ${freq} training days.`,

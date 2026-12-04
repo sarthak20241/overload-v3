@@ -35,6 +35,7 @@ import { missingGoalsColumn, primaryGoal, profileGoalFields, selectedGoals } fro
 import { invalidateProfile } from '@/lib/profileReads';
 import { missingColumn } from '@/lib/missingColumn';
 import { sessionMinutesValue } from '@/lib/sessionLength';
+import { prefsWithPlace, type TrainingPlace } from '@/lib/trainingPlace';
 import { CALORIE_FLOOR, KCAL_PER_KG } from '@/lib/paceFacts';
 
 // ─── Answers ─────────────────────────────────────────────────────────────────
@@ -64,7 +65,13 @@ export interface OnboardingAnswers {
   goalNote?: string | null;
   /** Optional free text: injuries / conditions the plan should train around. */
   healthNotes: string | null;
-  /** Optional free text: preferences for the routine (lifts, equipment, etc.). */
+  /**
+   * What they can train with (the "place" step, lib/trainingPlace.ts).
+   * Optional for intakes saved by older app versions. Saved as the first
+   * sentence of training_preferences.
+   */
+  place?: TrainingPlace | null;
+  /** Optional free text: preferences for the routine (lifts, yoga, walks, etc.). */
   routinePrefs: string | null;
 }
 
@@ -408,7 +415,7 @@ export async function saveOnboardingProfile(
   // written when non-empty, so re-onboarding with a blank field never wipes an
   // earlier note. Guests skip these (their local store has no such fields).
   const injury = answers.healthNotes?.trim();
-  const prefs = answers.routinePrefs?.trim();
+  const prefs = prefsWithPlace(answers.place, answers.routinePrefs);
   // A goal in their own words lands in goal_detail, which Drona's memory and
   // context already read ("goal detail"), so it outlives the starter plan.
   // Like the notes above, guests lose it and a blank note keeps an old one.

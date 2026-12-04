@@ -243,3 +243,21 @@ Deno.test("phase 1 brief: the limit passed in is the one written, the default on
   assertStringIncludes(buildAnonPhaseMessage(intake, phase, 20), "Keep sessions about 20 min.");
   assertStringIncludes(buildAnonPhaseMessage(intake, phase, null), "Keep sessions about 45-60 min.");
 });
+
+Deno.test("fat loss alone: the training keeps muscle, and is not planned like a bodybuilding program", () => {
+  const only = sanitizeAnonIntake({ goal: "fat_loss", goals: ["fat_loss", "general"], frequency: 3 });
+  assertStringIncludes(buildAnonProgramMessage(only, TODAY), "Fat loss is my only training goal");
+  const phase = sanitizeAnonPhase({ name: "Base" })!;
+  assertStringIncludes(buildAnonPhaseMessage(only, phase), "Fat loss is my only training goal");
+  // A muscle or strength goal beside it: the usual brief.
+  const both = sanitizeAnonIntake({ goal: "fat_loss", goals: ["fat_loss", "hypertrophy"], frequency: 3 });
+  assert(!buildAnonProgramMessage(both, TODAY).includes("only training goal"));
+  assert(!buildAnonPhaseMessage(both, phase).includes("only training goal"));
+});
+
+Deno.test("equipment in the preferences is briefed as a hard limit, only when there are preferences", () => {
+  const home = sanitizeAnonIntake({ goal: "fat_loss", routinePrefs: "Equipment: none, bodyweight only. yoga" });
+  assertStringIncludes(buildAnonProgramMessage(home, TODAY), "hard limit");
+  const blank = sanitizeAnonIntake({ goal: "fat_loss" });
+  assert(!buildAnonProgramMessage(blank, TODAY).includes("hard limit"));
+});
