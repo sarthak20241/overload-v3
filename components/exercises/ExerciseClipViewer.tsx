@@ -8,11 +8,15 @@
  * It is a picture that moves, not a player: no scrubber, no sound, no pause.
  * The one control is Slow, because half speed is how a movement is studied.
  *
+ * Every exercise also gets "More visual help": a YouTube search and a Google
+ * image search for its form (lib/exerciseFormSearch.ts). An exercise with no
+ * clip (custom, or invented by Drona) opens this view too, without the stage.
+ *
  * Rendered via the root <Portal>, not RN <Modal> (Android edge-to-edge, see
  * components/ui/Portal.tsx).
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -24,6 +28,7 @@ import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
 import { closeExerciseClip, currentExerciseClip, subscribeExerciseClip } from '@/lib/exerciseClipViewer';
 import { loadClipManifest } from '@/lib/exerciseClips';
+import { formImagesUrl, formVideosUrl } from '@/lib/exerciseFormSearch';
 import { ExerciseClipLoop, clipStageColor } from './ExerciseClip';
 
 // Above the coach sheets and every screen's own sheet (layer 0); below the
@@ -44,7 +49,7 @@ function useSteps(clipId: string | null): string[] {
     let alive = true;
     (async () => {
       try {
-        // A clip's id is its catalog exercise's id.
+        // A clip's id is its catalog exercise's id; with no clip, the caller's id.
         const { data, error } = await supabase
           .from('exercises')
           .select('instructions')
@@ -74,7 +79,9 @@ export function ExerciseClipViewer() {
   const { width, height } = useWindowDimensions();
   const [slow, setSlow] = useState(false);
   const clipId = subject?.clipId ?? null;
-  const steps = useSteps(clipId);
+  const steps = useSteps(clipId ?? subject?.exerciseId ?? null);
+  // One key per open, with or without a clip.
+  const openKey = subject ? clipId ?? `name:${subject.name}` : null;
 
   // The R2 manifest (clips added after this build, sharp copies): read once at
   // start-up and again on each open once it is 12 h old. A no-op while
@@ -84,20 +91,28 @@ export function ExerciseClipViewer() {
   useEffect(() => {
     if (!subject) return;
     setSlow(false);
-    track('exercise_clip_opened', { exercise: subject.name, from: subject.from ?? 'unknown' });
+    track('exercise_clip_opened', { exercise: subject.name, from: subject.from ?? 'unknown', has_clip: clipId != null });
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       closeExerciseClip();
       return true;
     });
     return () => sub.remove();
-    // One open = one event: keyed on the clip, not on the subject object.
+    // One open = one event: keyed on the open, not on the subject object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clipId]);
+  }, [openKey]);
 
-  if (!subject || !clipId) return <Portal layer={VIEWER_LAYER}>{null}</Portal>;
+  if (!subject) return <Portal layer={VIEWER_LAYER}>{null}</Portal>;
 
   const stage = Math.min(width - Spacing.lg * 2, STAGE_MAX, Math.round(height * 0.5));
-  const dark = clipStageColor(clipId) !== '#ffffff';
+  const dark = clipId ? clipStageColor(clipId) !== '#ffffff' : false;
+  const videosUrl = formVideosUrl(subject.name);
+  const imagesUrl = formImagesUrl(subject.name);
+  const openSearch = (kind: 'videos' | 'images', url: string | null) => {
+    if (!url) return;
+    haptics.selection();
+    track('exercise_form_search_opened', { exercise: subject.name, kind, from: subject.from ?? 'unknown', has_clip: clipId != null });
+    Linking.openURL(url).catch(() => {});
+  };
 
   return (
     <Portal layer={VIEWER_LAYER}>
@@ -121,6 +136,7 @@ export function ExerciseClipViewer() {
             bounces={false}
             contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: insets.bottom + Spacing.xl }}
           >
+            {clipId ? (
             <View style={[s.stage, { width: stage, height: stage, backgroundColor: clipStageColor(clipId), borderColor: C.borderSubtle }]}>
               <ExerciseClipLoop clipId={clipId} hd slow={slow} />
               <Pressable
@@ -140,8 +156,9 @@ export function ExerciseClipViewer() {
                 <Text style={[s.slowText, { color: slow ? Colors.primaryFg : dark ? '#ffffff' : '#333333' }]}>Slow</Text>
               </Pressable>
             </View>
+            ) : null}
 
-            <View style={s.titleRow}>
+            <View style={[s.titleRow, !clipId && { marginTop: 0 }]}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 {subject.muscleGroup && subject.muscleGroup !== 'Other' ? (
                   <Text style={[s.eyebrow, { color: C.textDim }]}>{subject.muscleGroup.toUpperCase()}</Text>
@@ -166,6 +183,39 @@ export function ExerciseClipViewer() {
               </View>
             ) : null}
 
+            {videosUrl ? (
+              <View style={[s.help, { backgroundColor: C.muted }]}>
+                <Text style={[s.helpTitle, { color: C.foreground }]}>
+                  {clipId ? 'More visual help' : 'See how it is done'}
+                </Text>
+                <Text style={[s.helpBody, { color: C.textMuted }]}>
+                  Videos and pictures open outside Overload.
+                </Text>
+                <View style={s.helpRow}>
+                  <Pressable
+                    onPress={() => openSearch('videos', videosUrl)}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Find videos of ${subject.name} on YouTube`}
+                    style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
+                  >
+                    <Feather name="play-circle" size={13} color={C.foreground} />
+                    <Text style={[s.helpBtnText, { color: C.foreground }]}>Find videos</Text>
+                    <Feather name="arrow-up-right" size={11} color={C.textMuted} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => openSearch('images', imagesUrl)}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Find pictures of ${subject.name}`}
+                    style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
+                  >
+                    <Feather name="image" size={13} color={C.foreground} />
+                    <Text style={[s.helpBtnText, { color: C.foreground }]}>Find images</Text>
+                    <Feather name="arrow-up-right" size={11} color={C.textMuted} />
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+
             {steps.length > 0 ? (
               <View style={s.steps}>
                 <Text style={[s.eyebrow, { color: C.textDim }]}>HOW TO DO IT</Text>
@@ -179,6 +229,7 @@ export function ExerciseClipViewer() {
                 ))}
               </View>
             ) : null}
+
           </ScrollView>
         </Animated.View>
       </View>
@@ -224,4 +275,19 @@ const s = StyleSheet.create({
   stepDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   stepNum: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
   stepText: { flex: 1, fontSize: FontSize.base, lineHeight: 21 },
+  help: { borderRadius: Radius.lg, padding: Spacing.md, marginTop: Spacing.lg, gap: 4 },
+  helpTitle: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
+  helpBody: { fontSize: FontSize.sm, lineHeight: 18 },
+  helpRow: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm },
+  helpBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+  },
+  helpBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
 });

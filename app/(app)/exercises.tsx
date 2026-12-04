@@ -45,7 +45,7 @@ import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { useToast } from '@/components/ui/Toast';
 import { OrbLoader } from '@/components/ui/OrbLoader';
-import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
+import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 
 /** Most library tiles that play their loop at the same time. */
@@ -446,8 +446,6 @@ export default function ExerciseLibraryScreen() {
     setOnScreen(new Set(rowKeys.slice(0, MAX_LIVE_CLIPS)));
   }).current;
 
-  const hasClip = (ex: DbExercise) => exerciseClipId({ id: ex.id, name: ex.name }) != null;
-
   const renderRow = (ex: DbExercise, isCustom: boolean) => (
     <TouchableOpacity
       key={ex.id}
@@ -456,20 +454,21 @@ export default function ExerciseLibraryScreen() {
       style={[styles.row, { borderColor: C.borderSubtle }]}
     >
       {/* The form clip, playing while the row is on screen; a tap opens the big
-          view. Nothing for an exercise with no clip. */}
-      {hasClip(ex) ? (
-        <ExerciseClipThumb
-          exercise={{ id: ex.id, name: ex.name }}
-          subject={{ muscleGroup: ex.muscle_group, from: 'library' }}
-          size={44}
-          live={onScreen.has(`row:${ex.id}`)}
-        />
-      ) : (
-        // Same size as a clip tile, so every name starts on one line.
-        <View style={[styles.noClip, { backgroundColor: C.muted }]}>
-          <MaterialCommunityIcons name={metricTypeDef(ex.metric_type).icon as any} size={16} color={C.textMuted} />
-        </View>
-      )}
+          view. An exercise with no clip gets a plain tile that opens it too. */}
+      <ExerciseClipThumb
+        exercise={{ id: ex.id, name: ex.name }}
+        subject={{ muscleGroup: ex.muscle_group, from: 'library' }}
+        size={44}
+        live={onScreen.has(`row:${ex.id}`)}
+        fallback={
+          // Same size as a clip tile, so every name starts on one line. A tap
+          // opens the big view with the YouTube and Google form links.
+          <View style={[styles.noClip, { backgroundColor: C.muted }]}>
+            <MaterialCommunityIcons name={metricTypeDef(ex.metric_type).icon as any} size={16} color={C.textMuted} />
+            <FormLinkMark />
+          </View>
+        }
+      />
       <View style={{ flex: 1 }}>
         <View style={styles.rowNameLine}>
           <Text style={[styles.rowName, { color: C.foreground }]}>{ex.name}</Text>
