@@ -76,7 +76,8 @@ from (
   where ${BOUND} and ${NOISE} and properties.$session_id is not null
   group by pid, sid
 )
-group by pid`;
+group by pid
+limit 10000`;
 
 /** Last seen and active days, last 14 days, for the new / active / slipping tag. */
 export const Q_RECENCY = `
@@ -84,7 +85,8 @@ select person_id, max(timestamp) as last_seen,
        uniq(toDate(toTimeZone(timestamp, '${TZ}'))) as active_days
 from events
 where ${BOUND} and ${ACTIVE}
-group by person_id`;
+group by person_id
+limit 10000`;
 
 /** One person's events in the range, oldest first. */
 export const Q_STORY = `
@@ -103,7 +105,8 @@ select toString(toDate(toTimeZone(timestamp, '${TZ}'))) as day,
 from events
 where ${BOUND} and event in ('meal_logged', 'meal_photo_sent')
 group by day, method
-order by day`;
+order by day
+limit 10000`;
 
 /** AI guesses and food search, for the range. */
 export const Q_FOOD_FUNNEL = `
@@ -171,7 +174,8 @@ export const Q_ACTIVE_DAYS = `
 select person_id, uniq(toDate(toTimeZone(timestamp, '${TZ}'))) as days
 from events
 where ${BOUND} and ${ACTIVE}
-group by person_id`;
+group by person_id
+limit 10000`;
 
 /** Problems in the range: count and people, by event and reason. */
 export const Q_PROBLEMS = `
@@ -201,11 +205,13 @@ select person_id, max(timestamp) as last_at
 from events
 where timestamp >= toDateTime({from}) and timestamp < toDateTime({to})
   and person_id in {ids} and ${ACTIVE}
-group by person_id`;
+group by person_id
+limit 10000`;
 
 /** PostHog person for each Clerk id in {ids} (people with no events in the range). */
 export const Q_PERSONS_BY_DISTINCT_ID = `
 select distinct_id, any(person_id) as person_id
 from person_distinct_ids
 where distinct_id in {ids}
-group by distinct_id`;
+group by distinct_id
+limit 10000`;

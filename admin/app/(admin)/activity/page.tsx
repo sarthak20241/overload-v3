@@ -66,7 +66,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: SP 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <SearchBox q={q} />
+          <SearchBox q={q} plan={plan} />
           <RangePicker range={range} today={today} keep={plan !== 'all' ? { plan } : {}} />
         </div>
       </div>
@@ -180,9 +180,10 @@ function RangePicker({ range, today, keep }: { range: Range; today: string; keep
 
 // ─── Find a person (a plain GET form: no client code) ────────────────────
 
-function SearchBox({ q }: { q: string | null }) {
+function SearchBox({ q, plan }: { q: string | null; plan: PlanFilter }) {
   return (
     <form action="/activity" method="get" className="flex items-center gap-1.5" role="search">
+      {plan !== 'all' && <input type="hidden" name="plan" value={plan} />}
       <div className="relative">
         <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
         <input
