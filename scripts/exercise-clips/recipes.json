@@ -1505,5 +1505,460 @@
   "name": "Alternate Incline Dumbbell Curl",
   "src": "gen/alternate-incline-dumbbell-curl.mp4",
   "style": "gen"
+ },
+ "02bde865-5896-4c50-b125-7976aa6c45b1": {
+  "name": "Kettlebell One-Legged Deadlift",
+  "src": "fetzo/single_leg_kettlebell_deadlift.gif",
+  "style": "white"
+ },
+ "06d4ebc6-13a1-49f2-b5d5-165051c37b5a": {
+  "name": "Medicine Ball Scoop Throw",
+  "src": "fetzo/medicine_ball_scoop_throw.gif",
+  "style": "white"
+ },
+ "07086356-3c20-4a42-93a4-9ba1b576e614": {
+  "name": "Decline Oblique Crunch",
+  "src": "fetzo/decline_oblique_crunch.gif",
+  "style": "white"
+ },
+ "073cb3ba-d386-495b-a9b8-42a843d3396e": {
+  "name": "Smith Machine Decline Press",
+  "src": "fetzo/smith_machine_decline_bench_press.gif",
+  "style": "white"
+ },
+ "0d407631-b1ac-4e78-8465-029cf815f980": {
+  "name": "Band Good Morning",
+  "src": "fetzo/band_good_morning.gif",
+  "style": "white"
+ },
+ "109f8445-7764-4c8d-8f1b-008841661521": {
+  "name": "Front Plate Raise",
+  "src": "fetzo/front_raise_plate.gif",
+  "style": "white"
+ },
+ "11302a55-aa2a-4f68-b1e8-4c963c2a92c9": {
+  "name": "Push Press",
+  "src": "fetzo/push_press.gif",
+  "style": "white"
+ },
+ "12d75936-757d-46d8-aa85-e56b9f9880f6": {
+  "name": "Alternating Floor Press",
+  "src": "fetzo/dumbbell_floor_press.gif",
+  "style": "white"
+ },
+ "177e178e-58bc-4f9f-aa84-a901bce8f861": {
+  "name": "Standing Military Press",
+  "src": "fetzo/overhead_press_barbell.gif",
+  "style": "white"
+ },
+ "183b1c43-d1df-4203-9233-ae9173c75a33": {
+  "name": "Svend Press",
+  "src": "fetzo/svend_press.gif",
+  "style": "white"
+ },
+ "240e17a9-d757-4e81-a564-20aee4a5fe4e": {
+  "name": "Upright Cable Row",
+  "src": "fetzo/cable_upright_row.gif",
+  "style": "white"
+ },
+ "2aef3bae-79ff-4158-a321-5a6292af37e0": {
+  "name": "Bench Press - With Bands",
+  "src": "fetzo/band_bench_press.gif",
+  "style": "white"
+ },
+ "2b4b6eed-eb04-4b46-b106-f6e635b5a863": {
+  "name": "Dumbbell Step Ups",
+  "src": "fetzo/step_up.gif",
+  "style": "white"
+ },
+ "2e4ce554-5dcb-449d-b4af-e1e85bc69f18": {
+  "name": "Cable Reverse Crunch",
+  "src": "fetzo/cable_reverse_crunch.gif",
+  "style": "white"
+ },
+ "2e9c1c0d-90b1-4404-bd08-a41e8d2eb09f": {
+  "name": "Power Clean",
+  "src": "fetzo/power_clean.gif",
+  "style": "white"
+ },
+ "344e8c32-81ae-4598-a912-a608d713eeba": {
+  "name": "Rope Climb",
+  "src": "fetzo/rope_climb.gif",
+  "style": "white"
+ },
+ "353cd1b5-cc34-44bc-9afb-d065dfea7f2f": {
+  "name": "Incline Inner Biceps Curl",
+  "src": "fetzo/incline_dumbbell_curl.gif",
+  "style": "white"
+ },
+ "3a3e5aa2-b5c6-4601-871e-e3d8f4d27772": {
+  "name": "Good Morning",
+  "src": "fetzo/good_morning.gif",
+  "style": "white"
+ },
+ "3f5e7a52-b60f-4905-a981-4f98e08b5e47": {
+  "name": "Barbell Rear Delt Row",
+  "src": "fetzo/barbell_rear_delt_row.gif",
+  "style": "white"
+ },
+ "407819f9-3068-44a0-8fec-5d3fe58ef1c5": {
+  "name": "Dumbbell Seated One-Leg Calf Raise",
+  "src": "fetzo/seated_single_leg_dumbbell_calf_raise.gif",
+  "style": "white"
+ },
+ "40f95191-a6e0-454a-9c58-cd50643bf56e": {
+  "name": "Cable Wrist Curl",
+  "src": "fetzo/cable_wrist_curl.gif",
+  "style": "white"
+ },
+ "41a22249-3ccb-4419-851c-c72babdfa86b": {
+  "name": "One Arm Dumbbell Preacher Curl",
+  "src": "fetzo/single_arm_dumbbell_preacher_curl.gif",
+  "style": "white"
+ },
+ "466a12ee-fade-494a-afcb-a33237cb1040": {
+  "name": "Dumbbell Scaption",
+  "src": "fetzo/dumbbell_scaption.gif",
+  "style": "white"
+ },
+ "4731fed0-1a0f-4d0a-ba3f-0f7f5b5c299b": {
+  "name": "Box Jump (Multiple Response)",
+  "src": "fetzo/box_jump.gif",
+  "style": "white"
+ },
+ "498faabd-6b2c-47d3-ad6b-80e5cfb5b1dc": {
+  "name": "Stiff-Legged Barbell Deadlift",
+  "src": "fetzo/stiff_leg_deadlift.gif",
+  "style": "white"
+ },
+ "4e1edd7a-4918-4168-bb0e-b4fa949a602c": {
+  "name": "One-Arm Kettlebell Snatch",
+  "src": "fetzo/single_arm_kettlebell_snatch.gif",
+  "style": "white"
+ },
+ "4ebe2db0-ec26-47cc-b80b-e742882a8b52": {
+  "name": "Bent-Arm Dumbbell Pullover",
+  "src": "fetzo/dumbbell_pullover.gif",
+  "style": "white"
+ },
+ "52dc1180-4513-42b0-9c69-ac0c3137421a": {
+  "name": "Pallof Press",
+  "src": "fetzo/pallof_press.gif",
+  "style": "white"
+ },
+ "58b3eed3-ab2a-4c63-9f25-bf217493c91f": {
+  "name": "Seated Dumbbell Palms-Up Wrist Curl",
+  "src": "fetzo/seated_dumbbell_wrist_curl.gif",
+  "style": "white"
+ },
+ "58dfa028-6edf-4831-9890-48203a3f734a": {
+  "name": "Smith Machine Bench Press",
+  "src": "fetzo/smith_machine_bench_press.gif",
+  "style": "white"
+ },
+ "5c7e3e73-70b6-42a2-b6db-ec706d75dcae": {
+  "name": "Shoulder Press - With Bands",
+  "src": "fetzo/band_shoulder_press.gif",
+  "style": "white"
+ },
+ "5fc96aef-57cb-47ff-b128-152d903ee42d": {
+  "name": "Jackknife Sit-Up",
+  "src": "fetzo/jackknife_sit_up.gif",
+  "style": "white"
+ },
+ "60c3897d-a10c-48d0-b735-629f1c5911b9": {
+  "name": "Smith Machine Incline Bench Press",
+  "src": "fetzo/smith_machine_incline_press.gif",
+  "style": "white"
+ },
+ "61041d2c-f356-4b90-abdb-b37860edca44": {
+  "name": "Lateral Raise - With Bands",
+  "src": "fetzo/band_lateral_raise.gif",
+  "style": "white"
+ },
+ "622b729b-1942-4510-9676-8f269757865c": {
+  "name": "One-Arm Kettlebell Row",
+  "src": "fetzo/single_arm_kettlebell_row.gif",
+  "style": "white"
+ },
+ "6bf6bc68-bcea-47fa-9013-3b9773cbc5d5": {
+  "name": "Sumo Deadlift",
+  "src": "fetzo/deadlift_sumo.gif",
+  "style": "white"
+ },
+ "75e531ac-ab2f-407d-a10b-bfb93cf81200": {
+  "name": "Sled Push",
+  "src": "fetzo/sled_push.gif",
+  "style": "white"
+ },
+ "78979da3-93b7-4faf-ac0f-3628098e1756": {
+  "name": "Cable Preacher Curl",
+  "src": "fetzo/cable_preacher_curl.gif",
+  "style": "white"
+ },
+ "7936ccc1-9249-4e64-90ca-8e37d7323e45": {
+  "name": "Standing Leg Curl",
+  "src": "fetzo/standing_leg_curl.gif",
+  "style": "white"
+ },
+ "7b15c45a-c8a1-4a25-895d-a2407172c05b": {
+  "name": "Seated Band Hamstring Curl",
+  "src": "fetzo/seated_band_leg_curl.gif",
+  "style": "white"
+ },
+ "7c5a17ef-e051-4b0f-8912-a42e8bd119b2": {
+  "name": "Reverse Cable Curl",
+  "src": "fetzo/reverse_cable_curl.gif",
+  "style": "white"
+ },
+ "7c83d52f-4132-4d9c-8427-6f75358621b5": {
+  "name": "Zottman Curl",
+  "src": "fetzo/zottman_curl.gif",
+  "style": "white"
+ },
+ "7d5d1cb5-7ddf-4aaf-819e-fd891f09efb4": {
+  "name": "T-Bar Row with Handle",
+  "src": "fetzo/t_bar_row.gif",
+  "style": "white"
+ },
+ "7e5faf64-f73c-44ad-ae71-07818d5c715a": {
+  "name": "Kettlebell Arnold Press",
+  "src": "fetzo/kettlebell_arnold_press.gif",
+  "style": "white"
+ },
+ "7fa18427-af16-466d-a376-d7227e1644b2": {
+  "name": "Farmer's Walk",
+  "src": "fetzo/farmers_walk.gif",
+  "style": "white"
+ },
+ "83ff6bed-ef79-4a28-a541-f5e25737857e": {
+  "name": "Smith Machine Stiff-Legged Deadlift",
+  "src": "fetzo/smith_machine_stiff_leg_deadlift.gif",
+  "style": "white"
+ },
+ "841d3e65-feae-4066-b164-e57f29ea0b28": {
+  "name": "Reverse Barbell Curl",
+  "src": "fetzo/reverse_curl.gif",
+  "style": "white"
+ },
+ "843bddaa-742e-4b0f-8d9f-5e35f0aaae45": {
+  "name": "Walking Lunge",
+  "src": "fetzo/bodyweight_walking_lunge.gif",
+  "style": "white"
+ },
+ "84aa1ca1-7784-4b15-8b61-aa85b1b1bcd6": {
+  "name": "Medicine Ball Chest Pass",
+  "src": "fetzo/medicine_ball_chest_pass.gif",
+  "style": "white"
+ },
+ "8e45e446-9af2-43c9-96cf-47e638546981": {
+  "name": "Smith Machine Bent Over Row",
+  "src": "fetzo/smith_machine_bent_over_row.gif",
+  "style": "white"
+ },
+ "97caad74-8ef5-484f-9f08-d4512be31986": {
+  "name": "Decline Smith Press",
+  "src": "fetzo/smith_machine_decline_bench_press.gif",
+  "style": "white"
+ },
+ "9824b675-dd45-4bb4-b885-e63d1d910908": {
+  "name": "Band Pull Apart",
+  "src": "fetzo/band_pull_apart.gif",
+  "style": "white"
+ },
+ "9fdc3471-53f4-493b-9dc8-2061f5ffbd8a": {
+  "name": "Overhead Press",
+  "src": "fetzo/overhead_press_barbell.gif",
+  "style": "white"
+ },
+ "a4c926a2-e33c-4db7-b54a-d502f689ba73": {
+  "name": "Squats - With Bands",
+  "src": "fetzo/band_squat.gif",
+  "style": "white"
+ },
+ "a505adc1-d7e0-4954-97a8-f31108a63a91": {
+  "name": "Kettlebell Turkish Get-Up (Lunge style)",
+  "src": "fetzo/kettlebell_turkish_get_up.gif",
+  "style": "white"
+ },
+ "a6502751-6604-42ef-b560-3134aa238f00": {
+  "name": "One-Arm Kettlebell Clean",
+  "src": "fetzo/single_arm_kettlebell_clean.gif",
+  "style": "white"
+ },
+ "ad071c0e-0ef1-4afe-ad8e-ecde4757ac6f": {
+  "name": "Bench Press - Powerlifting",
+  "src": "fetzo/bench_press_barbell.gif",
+  "style": "white"
+ },
+ "ad433ef8-47b5-428b-b7bb-3e0a1bf69f18": {
+  "name": "Rope Straight-Arm Pulldown",
+  "src": "fetzo/straight_arm_pulldown.gif",
+  "style": "white"
+ },
+ "add08210-2263-446d-a90b-543a4562ee23": {
+  "name": "Clean and Jerk",
+  "src": "fetzo/clean_and_jerk.gif",
+  "style": "white"
+ },
+ "b80bb4c1-572b-426b-90e7-d99de8027df2": {
+  "name": "Single Leg Glute Bridge",
+  "src": "fetzo/single_leg_glute_bridge.gif",
+  "style": "white"
+ },
+ "b8132fcf-006f-4d76-9e2c-df59be5d7741": {
+  "name": "Flexor Incline Dumbbell Curls",
+  "src": "fetzo/incline_dumbbell_curl.gif",
+  "style": "white"
+ },
+ "b90b2ad4-763b-4a7b-9e21-277289dd565f": {
+  "name": "Around The Worlds",
+  "src": "fetzo/dumbbell_around_the_world.gif",
+  "style": "white"
+ },
+ "b97ff20d-b610-4cf1-bd83-b02d98f90e3c": {
+  "name": "Rack Pulls",
+  "src": "fetzo/rack_pull.gif",
+  "style": "white"
+ },
+ "bc6e65b9-5d15-47d5-8d36-6d432241fa35": {
+  "name": "Internal Rotation with Band",
+  "src": "fetzo/band_internal_shoulder_rotation.gif",
+  "style": "white"
+ },
+ "c94f73d8-36d9-4eb3-bf12-4f8d9c402531": {
+  "name": "External Rotation with Band",
+  "src": "fetzo/band_external_shoulder_rotation.gif",
+  "style": "white"
+ },
+ "c9a3413d-fce5-4082-8258-6d0ea64f314e": {
+  "name": "One-Arm Kettlebell Push Press",
+  "src": "fetzo/single_arm_kettlebell_push_press.gif",
+  "style": "white"
+ },
+ "ca83cfce-1531-4f01-91d3-4aa546dc7dcb": {
+  "name": "Decline Push-Up",
+  "src": "fetzo/decline_push_up.gif",
+  "style": "white"
+ },
+ "cadce0b6-085c-417d-b94d-642bd6f9fc45": {
+  "name": "Overhead Slam",
+  "src": "fetzo/medicine_ball_overhead_slam.gif",
+  "style": "white"
+ },
+ "ccd368f9-8243-4300-8523-4f1249145b6c": {
+  "name": "Triceps Pushdown - V-Bar Attachment",
+  "src": "fetzo/tricep_pushdown_bar.gif",
+  "style": "white"
+ },
+ "d4d61eb3-e771-461e-854a-aefab5b24c13": {
+  "name": "Backward Medicine Ball Throw",
+  "src": "fetzo/medicine_ball_backward_throw.gif",
+  "style": "white"
+ },
+ "dca8908e-629b-4c71-824b-d7421edc2eae": {
+  "name": "Bodyweight Walking Lunge",
+  "src": "fetzo/bodyweight_walking_lunge.gif",
+  "style": "white"
+ },
+ "de1496b1-7adf-47c4-9b85-8d48d078073e": {
+  "name": "Suspended Push-Up",
+  "src": "fetzo/suspension_push_up.gif",
+  "style": "white"
+ },
+ "de7711a8-bc81-4090-b39b-fe3e7871bb9d": {
+  "name": "Single-Leg Leg Extension",
+  "src": "fetzo/single_leg_extension.gif",
+  "style": "white"
+ },
+ "de9558ac-c8fd-48ca-9323-92a68e653098": {
+  "name": "Mountain Climber",
+  "src": "fetzo/mountain_climbers.gif",
+  "style": "white"
+ },
+ "e80e68a5-21e5-49db-94b4-3bd6a4dbb7c0": {
+  "name": "Kneeling Single-Arm High Pulley Row",
+  "src": "fetzo/kneeling_single_arm_high_cable_row.gif",
+  "style": "white"
+ },
+ "e853ec97-757b-4135-8c0f-c3e773217e98": {
+  "name": "Smith Single-Leg Split Squat",
+  "src": "fetzo/smith_machine_bulgarian_split_squat.gif",
+  "style": "white"
+ },
+ "e9c66029-0447-4762-8a81-85158dc37ae0": {
+  "name": "Wrist Roller",
+  "src": "fetzo/wrist_roller.gif",
+  "style": "white"
+ },
+ "eb300943-72ab-4a6e-8bde-3e611ffcc221": {
+  "name": "Plyo Push-up",
+  "src": "fetzo/plyometric_push_up.gif",
+  "style": "white"
+ },
+ "eda81240-d948-4fc8-8448-607db59f5f6e": {
+  "name": "Standing Dumbbell Reverse Curl",
+  "src": "fetzo/reverse_dumbbell_curl.gif",
+  "style": "white"
+ },
+ "ee2671dc-48f8-4ce6-83a0-ebfe8060efb2": {
+  "name": "Snatch",
+  "src": "fetzo/snatch.gif",
+  "style": "white"
+ },
+ "f0af6155-7094-4d68-9944-92fddc5150d2": {
+  "name": "Kettlebell Thruster",
+  "src": "fetzo/kettlebell_thruster.gif",
+  "style": "white"
+ },
+ "f2375be4-056d-4d2e-9d41-f578ed180f8b": {
+  "name": "Narrow Stance Hack Squats",
+  "src": "fetzo/hack_squat.gif",
+  "style": "white"
+ },
+ "f2e3274f-475e-4d6e-82c4-910a2d180287": {
+  "name": "Pull Through",
+  "src": "fetzo/cable_pull_through.gif",
+  "style": "white"
+ },
+ "f36bced7-4fae-4dae-aff2-51187adf3f56": {
+  "name": "Seated Palm-Up Barbell Wrist Curl",
+  "src": "fetzo/seated_barbell_wrist_curl.gif",
+  "style": "white"
+ },
+ "f54cff8c-a6a4-4f4c-8764-b31b67af07ab": {
+  "name": "Freehand Jump Squat",
+  "src": "fetzo/bodyweight_jump_squat.gif",
+  "style": "white"
+ },
+ "f6abfcca-1b74-4609-9628-6a2611705128": {
+  "name": "Romanian dealift",
+  "src": "fetzo/romanian_deadlift_barbell.gif",
+  "style": "white"
+ },
+ "fa95270e-2318-49e5-9c4f-86d14edd2160": {
+  "name": "Dumbbell Rear Lunge",
+  "src": "fetzo/lunge_reverse.gif",
+  "style": "white"
+ },
+ "fae551f8-154f-40f8-890c-ada696ab486a": {
+  "name": "Barbell Step Ups",
+  "src": "fetzo/barbell_step_up.gif",
+  "style": "white"
+ },
+ "fc63b6f5-b389-49ca-bbc6-7254d6b3b6f2": {
+  "name": "Rowing Machine",
+  "src": "fetzo/rowing_machine.gif",
+  "style": "white"
+ },
+ "fd4edf8e-a41b-4f0c-ada1-b4d24f32d8b4": {
+  "name": "Seated Dumbbell Palms-Down Wrist Curl",
+  "src": "fetzo/seated_dumbbell_reverse_wrist_curl.gif",
+  "style": "white"
+ },
+ "ff6b3825-9977-444f-9519-0bf4484485b6": {
+  "name": "Mountain Climbers",
+  "src": "fetzo/mountain_climbers.gif",
+  "style": "white"
  }
 }

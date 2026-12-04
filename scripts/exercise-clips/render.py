@@ -1,7 +1,10 @@
 # render.py <size> <crf> [ids...] : build every clip in recipes.json at one size -> $CLIPS_HOME/renders/<size>/<id>.mp4
 # Sources live outside the repo in $CLIPS_HOME/sources (default ~/.config/overload/exercise-videos):
-# rawB = named white-background clips, raw + rawC = dark mannequin reels. Add a clip = add a recipe here.
+# rawB = named white-background clips, raw + rawC = dark mannequin reels, fetzo = Fetzo keyframe GIFs,
+# gen = AI-made clips. Add a clip = add a recipe here.
 # White recipe: {"style":"white","src":"rawB/<file>"} (loop.py finds the loop and crops on white).
+# Fetzo recipe: {"style":"white","src":"fetzo/<fetzo id>.gif"} (gifloop.py fades between the GIF's drawn
+#   poses; used only for exercises with no other clip).
 # Generated recipe: {"style":"gen","src":"gen/<name>.mp4","env":{"XF"|"WIDE":...}} (genloop.py; an AI-made clip
 #   from Google Flow on a dark stage, one rep, target muscles tinted).
 # Dark recipe: {"style":"dark","src":"raw/<n>.mp4","start":s,"end":s,"env":{"CY"|"SIDE"|"BAND":...}}
@@ -25,6 +28,7 @@ def job(item):
     env=dict(os.environ,CRF=crf,**r.get('env',{}))
     if 'vf' in r:
         cmd=['ffmpeg','-v','error','-y','-nostdin','-i',src,'-filter_complex',f"[0:v]trim=start={r['start']}:end={r['end']},setpts=PTS-STARTPTS,{r['vf']},scale={size}:{size}:flags=lanczos,setsar=1[v]",'-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',crf,'-pix_fmt','yuv420p','-movflags','+faststart',dst]
+    elif r['src'].endswith('.gif'): cmd=[PY,f'{T}/gifloop.py',src,dst,size]
     elif r['style']=='gen': cmd=[PY,f'{T}/genloop.py',src,dst,size]
     elif r['style']=='white': cmd=[PY,f'{T}/loop.py',src,dst,size]
     else: cmd=[PY,f'{T}/darkloop.py',src,str(r['start']),str(r['end']),dst,size]
