@@ -2182,5 +2182,30 @@
   "env": {
    "XF": "0.3"
   }
+ },
+ "7e0e46fa-75d3-445e-b110-d88f42a11e5d": {
+  "name": "Split Squat with Dumbbells",
+  "src": "gen/split-squat-db.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "25031c85-3479-4fca-aea4-a3ee2f2354fa": {
+  "name": "Alternating Cable Shoulder Press",
+  "src": "gen/alt-cable-press.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "b85937f8-2721-4012-bd6c-2e81fa2fd30d": {
+  "name": "Hip Lift with Band",
+  "src": "gen/hip-lift-band.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
  }
 }
