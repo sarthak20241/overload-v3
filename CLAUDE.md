@@ -104,10 +104,10 @@ deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
 deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy; a new account counts as signed_up
 deno test --allow-all lib/installReferrer.test.ts # Android install source from Play's referrer (sent once as install_attributed)
 deno test --allow-all lib/authEventOnce.test.ts  # a Google/Apple sign-in is reported once, by sso-callback or runSSO
-deno test --allow-all lib/authResume.test.ts   # email sign-up: the code step comes back after an app restart; auth_failed detail
+deno test --allow-all lib/authResume.test.ts   # email sign-up: the code step comes back after an app restart; onboarding opens Register; a wrong tab moves you over; auth_failed reason + detail never blank
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/directFetchRetry.test-import-map.json lib/directFetchRetry.test.ts  # Today pick + weekly card retry an expired token once
 deno test --allow-all lib/authRetry.test.ts    # expired Clerk token: one retry with a fresh one
-deno test --allow-all lib/purchaseErrors.test.ts # a pending store payment is not a failure; failures keep the store's reason
+deno test --allow-all lib/purchaseErrors.test.ts # a pending store payment is not a failure; failures keep the store's reason; a cancel logs seconds in the store sheet, price and trial
 deno test --allow-all lib/coachBlocks.test.ts  # tables/charts/stats/progress in Drona's replies
 deno test --allow-all lib/servingSize.test.ts # food editor portion <-> stored serving
 deno test --allow-all lib/logDay.test.ts      # "2 eggs for tomorrow" -> which day a food log lands on

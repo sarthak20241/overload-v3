@@ -101,6 +101,8 @@ export type AnalyticsEvent =
   | 'acquisition_source_answered'
   | 'signed_out'
   | 'auth_failed'
+  // The sign-in screen opened, and on which tab (onboarding opens Register).
+  | 'auth_screen_opened'
   // Silent re-sign-in before Clerk's 7-day session end (SessionRefreshGate).
   | 'session_refreshed'
   | 'session_refresh_skipped'

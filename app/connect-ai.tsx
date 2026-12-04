@@ -12,7 +12,6 @@ import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'r
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
 import { FontFamily, IconSize, Shadow } from '@/constants/theme';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -24,7 +23,7 @@ import { track } from '@/lib/analytics';
 import { copyToClipboard } from '@/lib/clipboard';
 import {
   AI_APPS,
-  APP_SETTINGS_URL,
+  browserUrl,
   CONNECT_STEPS,
   MCP_URL,
   SHORT_STEPS,
@@ -94,29 +93,19 @@ export default function ConnectAiScreen() {
     }
   };
 
-  // The website, never the phone app: custom connectors can only be added
-  // on chatgpt.com / claude.ai. A plain https link would be caught by the
-  // installed ChatGPT or Claude app (iOS universal links, Android app links);
-  // the in-app browser loads the page itself. If it cannot start, the system
-  // browser is the fallback.
-  const openApp = async () => {
+  // The website in the phone's own browser (Safari, or the default browser
+  // on Android), where the user is signed in. Not the in-app sheet: it keeps
+  // no sign-in on iOS, so ChatGPT showed "Log in". Not the ChatGPT or Claude
+  // app: custom connectors can only be added on the website. browserUrl
+  // (lib/aiConnect.ts, tested) keeps iOS from handing the link to the app.
+  const openApp = () => {
     track('ai_connect_app_opened', { app });
     setOpened(true);
-    const url = APP_SETTINGS_URL[app];
-    // Only after the website really opened (openBrowserAsync resolves when
-    // the sheet is closed): the best sign this app has that they connected,
-    // so the dashboard's "Connect your AI" reminder goes away.
-    const markDone = () => { if (user?.id) void setConnectNudge(user.id, 'done'); };
-    try {
-      await WebBrowser.openBrowserAsync(url, {
-        presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
-      });
-      markDone();
-    } catch {
-      Linking.openURL(url)
-        .then(markDone)
-        .catch(() => toast.error(`Could not open ${APP_LABEL[app]}.`));
-    }
+    // Only once the browser really opened: the best sign this app has that
+    // they connected, so the dashboard's "Connect your AI" reminder goes away.
+    Linking.openURL(browserUrl(app))
+      .then(() => { if (user?.id) void setConnectNudge(user.id, 'done'); })
+      .catch(() => toast.error(`Could not open ${APP_LABEL[app]}.`));
   };
 
   // Step looks: lib/aiConnect.ts stepMarks (tested). The button is "Open"

@@ -48,6 +48,8 @@ import {
   PurchasesUnavailableError,
   PurchaseCancelledError,
   PurchasePendingError,
+  cancelProps,
+  freeTrialDays,
   describePurchaseError,
   PENDING_STILL_WAITING,
   STORE_ACCOUNT,
@@ -186,6 +188,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
       }
       if (purchasingPlan || pendingOrder) return; // guard double-tap and a pending order
       setPurchasingPlan(plan);
+      let sheetOpenedAt = Date.now();
       try {
         // Belt-and-suspenders: guarantee the SDK is logged in as the Clerk
         // user BEFORE the transaction, so the purchase is attributed to the
@@ -194,6 +197,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
         // tier would never flip.
         if (user?.id) await ensureIdentity(user.id);
         track('purchase_started', { plan, source: 'coach_sheet' });
+        sheetOpenedAt = Date.now();
         await purchaseCoachPackage(pkg);
         // iOS confirmed the transaction; RC webhook will tell our backend
         // to flip the tier. Poll until we see it.
@@ -216,7 +220,12 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
       } catch (e) {
         if (e instanceof PurchaseCancelledError) {
           // User backed out of the Apple sheet — no toast needed.
-          track('purchase_failed', { plan, reason: 'cancelled', source: 'coach_sheet' });
+          track('purchase_failed', {
+            plan,
+            reason: 'cancelled',
+            source: 'coach_sheet',
+            ...cancelProps(e.storeError, sheetOpenedAt, Date.now(), pkg.product, freeTrialDays(pkg)),
+          });
         } else if (e instanceof PurchasePendingError) {
           // Nothing failed: the store is waiting on the buyer's bank. Keep
           // waiting and poll well past the normal window.
