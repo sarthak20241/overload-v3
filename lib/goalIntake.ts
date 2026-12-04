@@ -194,6 +194,18 @@ export function paceDateText(a: GoalIntakeAnswers, today: Date): string | null {
   return d ? shortDate(d, today) : null;
 }
 
+/**
+ * The answers Drona is sent and the review step shows. `rateKg` is the pace
+ * the calorie floor allows (lib/paceFacts goalDateRate): the picked pace, a
+ * slower one, or null when the floor leaves none. With none, the answers
+ * carry no pace and timeline 'none', so Drona picks the weeks. A goal with
+ * no pace step, or no pace picked yet, is returned as it is.
+ */
+export function planIntakeAnswers(a: GoalIntakeAnswers, rateKg: number | null): GoalIntakeAnswers {
+  if (!usesPace(a) || a.weeklyRateKg == null) return a;
+  return rateKg == null ? { ...a, weeklyRateKg: null, timeline: 'none' } : { ...a, weeklyRateKg: rateKg };
+}
+
 /** The pace card's coach line, against the recommended pace (onboarding's words). */
 export function paceLine(rate: number, recommended: number): string {
   if (rate < recommended - 0.05) return 'A gentler pace. Easier to hold on hard weeks.';
@@ -288,9 +300,10 @@ export function targetText(a: GoalIntakeAnswers): string {
 
 /** The review screen's rows: what was asked, what was answered. */
 export function reviewRows(a: GoalIntakeAnswers, today: Date = new Date()): { step: IntakeStep; label: string; value: string }[] {
-  const timeline = usesPace(a)
-    ? paceText(a, today) ?? ''
-    : a.timeline === 'none' ? 'Drona AI picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  // A pace goal with no pace (the calorie floor left none) falls to the
+  // timeline answer, which is then 'none': Drona picks the weeks.
+  const listed = a.timeline === 'none' ? 'Drona AI picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  const timeline = usesPace(a) ? paceText(a, today) ?? listed : listed;
   return [
     { step: 'goal', label: 'Goal', value: goalText(a) },
     { step: 'target', label: 'Target', value: targetText(a) },

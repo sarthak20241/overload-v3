@@ -81,6 +81,7 @@ import {
 import { NumberWheel, UnitWheel, WeightWheel } from '@/components/onboarding/BodyPickers';
 import { displayFromKg, kgFromDisplay, LBS_PER_KG, WEIGHT_WHEEL } from '@/lib/weightWheel';
 import { FrequencyStory } from '@/components/onboarding/FrequencyStory';
+import { PaceWarning } from '@/components/onboarding/PaceWarning';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
 import { CommitmentHold } from '@/components/onboarding/CommitmentHold';
 import { Celebration } from '@/components/ui/Celebration';
@@ -94,12 +95,14 @@ import {
   type OnboardingAnswers,
   computeDailyTargets,
   paceAdjustedTargets,
+  maintenanceKcal,
   paceBounds,
   projectGoalDateIso,
   saveOnboardingProfile,
   markOnboardingDone,
   onboardingIdentity,
 } from '@/lib/onboarding';
+import { goalDateRate, paceFacts } from '@/lib/paceFacts';
 import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSION_LENGTH_OPTIONS, customSessionSub, isPresetSessionMinutes } from '@/lib/sessionLength';
 import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
@@ -359,6 +362,25 @@ export default function OnboardingScreen() {
     }
   }, [paceCtx]);
 
+  // Facts under a fast pace (we inform, never block), and the pace the
+  // 1200-calorie floor really allows, so the goal date is a true one.
+  const pace = useMemo(() => {
+    if (!paceCtx || weeklyRate == null) return null;
+    return paceFacts({
+      direction: paceCtx.direction,
+      weightKg: paceCtx.draft.weightKg!,
+      rateKg: weeklyRate,
+      heightCm: paceCtx.draft.heightCm,
+      maintenanceKcal: maintenanceKcal(paceCtx.draft),
+    });
+  }, [paceCtx, weeklyRate]);
+
+  // The pace the plan and its goal date use: the picked one, or the slower
+  // one the calorie floor allows, or null when the floor leaves none (then
+  // Drona picks the weeks). Calorie targets keep the picked pace: they are
+  // already held at the floor.
+  const planRate = weeklyRate == null ? null : goalDateRate(pace, weeklyRate);
+
   const targets = useMemo(() => {
     if (weeklyRate != null) {
       const paced = paceAdjustedTargets(answers, weeklyRate);
@@ -368,8 +390,8 @@ export default function OnboardingScreen() {
   }, [answers, weeklyRate]);
 
   const starterProgram = useMemo(
-    () => buildStarterProgram(answers, { weeklyRateKg: weeklyRate, targets }),
-    [answers, weeklyRate, targets],
+    () => buildStarterProgram(answers, { weeklyRateKg: planRate, targets }),
+    [answers, planRate, targets],
   );
   const finalProgram = dronaProgram ?? starterProgram;
 
@@ -379,12 +401,14 @@ export default function OnboardingScreen() {
 
   const paceDate = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
-    const iso = projectGoalDateIso(paceCtx.draft, weeklyRate);
+    const rate = goalDateRate(pace, weeklyRate);
+    if (rate == null) return null;
+    const iso = projectGoalDateIso(paceCtx.draft, rate);
     if (!iso) return null;
     const [y, m, day] = iso.split('-').map(Number);
     const d = new Date(y, m - 1, day);
     return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
-  }, [paceCtx, weeklyRate]);
+  }, [paceCtx, weeklyRate, pace]);
 
   const pacedPreview = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
@@ -440,7 +464,7 @@ export default function OnboardingScreen() {
           ? { kcal: targets.kcal, protein: targets.protein, carb: targets.carb, fat: targets.fat }
           : null;
 
-        const programExtras = { weeklyRateKg: weeklyRate, targets };
+        const programExtras = { weeklyRateKg: planRate, targets };
         // Drona's program replaces the deterministic road when it arrives.
         // Returns the phase count so the generated event can report what
         // actually landed rather than what was asked for.
@@ -462,7 +486,7 @@ export default function OnboardingScreen() {
         const requestGuest = async () => {
           const deviceId = await getDeviceId();
           const intake = buildAnonIntake(answers, {
-            weeklyRateKg: weeklyRate,
+            weeklyRateKg: planRate,
             direction,
             targets: targetsPayload,
           });
@@ -497,7 +521,7 @@ export default function OnboardingScreen() {
             const { variant } = await timingRead;
             if (phase1TimingFromFlag(variant) === 'before_signup') {
               const deviceId = await getDeviceId();
-              const intake = buildAnonIntake(answers, { weeklyRateKg: weeklyRate, direction, targets: targetsPayload });
+              const intake = buildAnonIntake(answers, { weeklyRateKg: planRate, direction, targets: targetsPayload });
               const startedAt = Date.now();
               track('phase_prebuild_started', {});
               startPhasePrebuild(() =>
@@ -1464,21 +1488,24 @@ export default function OnboardingScreen() {
                     />
                     <View style={[s.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                       <Text style={[s.paceCardTitle, { color: C.foreground }]}>
-                        Goal by <Text style={{ color: C.accentText }}>{paceDate ?? '...'}</Text>
+                        {pace?.floored && pace.realRateKg == null
+                          ? 'No goal date yet'
+                          : <>Goal by <Text style={{ color: C.accentText }}>{paceDate ?? '...'}</Text></>}
                       </Text>
                       {pacedPreview && (
                         <Text style={[s.paceCardSub, { color: C.textMuted }]}>
                           Eat about {pacedPreview.kcal.toLocaleString()} calories and {pacedPreview.protein}g protein a day
                         </Text>
                       )}
-                      <Text style={[s.paceCardLine, { color: C.textDim }]}>
+                      {!pace?.tone && <Text style={[s.paceCardLine, { color: C.textDim }]}>
                         {weeklyRate < paceCtx.bounds.recommended - 0.05
                           ? 'Slower, but easier to keep up on busy weeks.'
                           : weeklyRate > paceCtx.bounds.recommended + 0.05
                             ? 'Fast. You will need enough protein and good sleep.'
                             : 'A steady speed most people can keep up.'}
-                      </Text>
+                      </Text>}
                     </View>
+                    <PaceWarning pace={pace} />
                   </Animated.View>
                 )}
             </QuestionStep>
