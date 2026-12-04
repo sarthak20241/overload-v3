@@ -158,11 +158,74 @@ export interface UserRow {
   lastScreen: string | null;
   lastAt: string;
   tag: Tag;
+  /** False for a Pro person with no events in the range (the Pro filter lists them too). */
+  seen: boolean;
+  /** Set in the Pro views only. */
+  pro?: ProInfo;
+}
+
+// ─── The plan filter (Pro now / new Pro) ──────────────────────────────────
+
+export type PlanFilter = 'all' | 'pro' | 'newpro';
+/** New Pro = Pro that started in the last this many days. */
+// tier_started_at is set on a first purchase, and on a renewal only when the
+// account was free (Pro came back). A plain renewal keeps it, so "new Pro" is
+// not every renewal. See revenuecat-webhook handleSubscriptionStart / handleRenewal.
+export const NEW_PRO_DAYS = 7;
+/** An account this young gets the 'new' tag in the Pro views. */
+export const NEW_ACCOUNT_DAYS = 7;
+export const parsePlanFilter = (v: string | undefined | null): PlanFilter => (v === 'pro' || v === 'newpro' ? v : 'all');
+
+export type PaidVia = 'apple' | 'google' | 'web' | 'given';
+export interface ProInfo { tier: string; since: string | null; ends: string | null; via: PaidVia }
+export interface ProPerson { clerk_user_id: string; name: string | null; email: string | null; tier: string; tier_started_at: string | null; tier_expires_at: string | null; purchase_provider: string | null; created_at: string }
+
+/** apple / google = bought in the store, stripe = bought on the web; no provider = given by us or by a code. */
+export const paidVia = (provider: string | null): PaidVia =>
+  provider === 'apple' || provider === 'google' ? provider : provider === 'stripe' ? 'web' : 'given';
+
+/** The Pro people a filter keeps: all of them, or those whose Pro started in the last NEW_PRO_DAYS. */
+export function pickPro(people: ProPerson[], plan: PlanFilter, now = Date.now()): ProPerson[] {
+  if (plan === 'all') return [];
+  if (plan === 'pro') return people;
+  const from = now - NEW_PRO_DAYS * DAY;
+  return people.filter((p) => p.tier_started_at != null && Date.parse(p.tier_started_at) >= from);
+}
+
+/** Pro view rows: every Pro person, with their row if they used the app in the
+ *  range, else an empty one. People who used the app come first, newest first. */
+export function proRows(
+  pros: ProPerson[], users: UserRow[], personByClerk: Map<string, string>,
+  lastSeen: Map<string, number>, now = Date.now(),
+): UserRow[] {
+  const byClerk = new Map(users.filter((u) => u.clerkId).map((u) => [u.clerkId as string, u]));
+  const byPerson = new Map(users.map((u) => [u.personId, u]));
+  const rows = pros.map((p): UserRow => {
+    const pro: ProInfo = { tier: p.tier, since: p.tier_started_at, ends: p.tier_expires_at, via: paidVia(p.purchase_provider) };
+    const personId = personByClerk.get(p.clerk_user_id) ?? '';
+    // By Clerk id, else by PostHog person (a row whose Clerk id PostHog did not carry).
+    const used = byClerk.get(p.clerk_user_id) ?? (personId ? byPerson.get(personId) : undefined);
+    if (used) return { ...used, clerkId: p.clerk_user_id, pro };
+    const last = personId ? lastSeen.get(personId) : undefined;
+    return {
+      personId, distinctId: p.clerk_user_id, clerkId: p.clerk_user_id,
+      name: p.name, email: p.email, plan: p.tier, os: null, appVersion: null,
+      minutes: 0, sessions: 0, foodLogs: 0, started: 0, finished: 0, quit: 0, coach: 0,
+      lastScreen: null, lastAt: last ? new Date(last).toISOString() : '',
+      // Same rule as the main list: an account under 7 days old is new.
+      tag: Date.parse(p.created_at) >= now - NEW_ACCOUNT_DAYS * DAY ? 'new' : !last || now - last > 3 * DAY ? 'slipping' : 'active',
+      seen: false, pro,
+    };
+  });
+  const t = (u: UserRow) => (u.lastAt ? Date.parse(u.lastAt) || 0 : 0);
+  return rows.sort((a, b) => Number(b.seen) - Number(a.seen) || t(b) - t(a));
 }
 
 interface Profile { clerk_user_id: string; name: string; email: string; tier: string; connect_plan: string | null; tier_expires_at: string | null; created_at: string }
 
-export async function loadUsers(range: Range): Promise<Loaded<{ users: UserRow[]; profilesMissing: boolean }>> {
+export interface UsersView { users: UserRow[]; profilesMissing: boolean; proTotal: number | null }
+
+export async function loadUsers(range: Range, plan: PlanFilter = 'all'): Promise<Loaded<UsersView>> {
   return load(async () => {
     const now = Date.now();
     const v = { from: iso(range.from), to: iso(range.to) };
@@ -207,10 +270,30 @@ export async function loadUsers(range: Range): Promise<Loaded<{ users: UserRow[]
         lastScreen: str(r.last_screen),
         lastAt: String(r.last_at),
         tag,
+        seen: true,
       };
     });
-    return { users, profilesMissing: missing };
+    if (plan === 'all') return { users, profilesMissing: missing, proTotal: null };
+
+    const all = await loadProPeople();
+    const pros = pickPro(all, plan, now);
+    // People with no row in the range still get a link: their PostHog person, by Clerk id.
+    const seenClerk = new Set(users.map((u) => u.clerkId).filter(Boolean));
+    const missingIds = pros.map((p) => p.clerk_user_id).filter((id) => !seenClerk.has(id));
+    const ids = missingIds.length
+      ? await hogql(Q.Q_PERSONS_BY_DISTINCT_ID, { ids: missingIds })
+      : [];
+    const personByClerk = new Map(ids.map((r) => [String(r.distinct_id), String(r.person_id)]));
+    const lastSeen = new Map([...recBy].map(([pid, v]) => [pid, v.last]));
+    return { users: proRows(pros, users, personByClerk, lastSeen, now), profilesMissing: missing, proTotal: all.length };
   });
+}
+
+async function loadProPeople(): Promise<ProPerson[]> {
+  const sb = await getSupabaseServerClient();
+  const { data, error } = await sb.rpc('admin_pro_people');
+  if (error) throw new Error(`Pro list: ${error.message} (is migration 20261204100000 applied?)`);
+  return (data ?? []) as ProPerson[];
 }
 
 function planLabel(p: Profile, now: number): string {
