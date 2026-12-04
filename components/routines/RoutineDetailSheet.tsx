@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
   View,
@@ -19,6 +19,8 @@ import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { usesReps } from '@/lib/exercises';
 import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
 import { track } from '@/lib/analytics';
+import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
@@ -97,9 +99,30 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   const { noteFor } = useExerciseNotes(!!routine);
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);
   const canSwap = !!allowSwap && swapCatalog.available;
+  // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.
+  useClipManifestVersion();
+  // Only rows on screen play their clip (a long routine would otherwise run a
+  // player per row); the rest show the still. Window kept in 40 px steps.
+  const rowTops = useRef(new Map<number, number>());
+  const [clipWin, setClipWin] = useState({ top: 0, height: 600 });
+  const onListScroll = useCallback((y: number, h: number) => {
+    const top = Math.max(0, Math.floor(y / 40) * 40);
+    setClipWin((w) => (w.top === top && w.height === h ? w : { top, height: h }));
+  }, []);
+  const rowOnScreen = (i: number) => {
+    const y = rowTops.current.get(i);
+    return y != null && y + 80 > clipWin.top - 40 && y < clipWin.top + clipWin.height + 40;
+  };
   // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
   const [swaps, setSwaps] = useState<SessionSwaps>({});
   const [swapping, setSwapping] = useState<string | null>(null);
+  // The exercise list remounts at the top when another routine opens or the
+  // swap list closes, and a fresh ScrollView sends no onScroll: start the clip
+  // window (and the row positions it reads) over, so the rows on screen play.
+  useEffect(() => {
+    rowTops.current.clear();
+    setClipWin((w) => (w.top === 0 ? w : { ...w, top: 0 }));
+  }, [routine?.id, swapping]);
   // A new routine in the sheet starts from its own plan.
   useEffect(() => {
     setSwaps({});
@@ -235,13 +258,25 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
             style={{ flexShrink: 1, flexGrow: 1 }}
             contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
             showsVerticalScrollIndicator
+            scrollEventThrottle={100}
+            onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}
+            onLayout={(e) => { const h = e.nativeEvent.layout.height; setClipWin((w) => (w.height === h ? w : { ...w, height: h })); }}
           >
             {sortedExercises.map((re, i) => {
               const { grouped, isFirstInGroup } = supersetRows[i];
               const shown = shownOf(re);
               const swapped = shown !== re.exercises;
               return (
-                <View key={`${re.exercise_id}-${i}`}>
+                <View
+                  key={`${re.exercise_id}-${i}`}
+                  onLayout={(e) => {
+                    const y = e.nativeEvent.layout.y;
+                    if (rowTops.current.get(i) !== y) {
+                      rowTops.current.set(i, y);
+                      setClipWin((w) => ({ ...w }));
+                    }
+                  }}
+                >
                   {isFirstInGroup ? (
                     <View style={s.supersetLabelRow}>
                       <Feather name="link" size={10} color={C.accentText} />
@@ -255,9 +290,23 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                       grouped ? { borderLeftWidth: 3, borderLeftColor: Colors.primary, paddingLeft: 10 } : null,
                     ]}
                   >
-                    <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
-                      <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
-                    </View>
+                    {/* The form clip's still where there is one (a tap opens the
+                        loop), else the plain step number. */}
+                    {exerciseClipId(shown) ? (
+                      <ExerciseClipThumb
+                        exercise={shown}
+                        subject={{ muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' }}
+                        size={40}
+                        live={rowOnScreen(i)}
+                      />
+                    ) : (
+                      // As wide as a still, so every name starts on the same line.
+                      <View style={s.detailExDotSlot}>
+                        <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
+                          <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
+                        </View>
+                      </View>
+                    )}
                     <View style={{ flex: 1 }}>
                       <Text style={[s.detailExName, { color: C.foreground }]}>
                         {shown?.name || 'Unknown'}
@@ -433,6 +482,7 @@ const s = StyleSheet.create({
     letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
+  detailExDotSlot: { width: 40, alignItems: 'center' },
   detailExRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -30,7 +30,20 @@ type Tab = 'orb' | 'build' | 'today' | 'blocks';
 
 // An example reply (not anyone's data) using every drawn block, in the exact
 // format the server teaches Drona.
-const SAMPLE_REPLY = `Your bench has moved up this month. Here is every top set:
+const SAMPLE_REPLY = `Keep your shoulder blades pinned back and down, and lower the bar to your mid chest.
+
+\`\`\`clip
+Bench Press
+Dumbbell Bench Press
+\`\`\`
+
+A name with no clip draws nothing, and must not stop the clips above:
+
+\`\`\`clip
+Zercher Carry Deluxe
+\`\`\`
+
+Your bench has moved up this month. Here is every top set:
 
 | Date | Exercise | Top set | Reps |
 |------|----------|---------|------|

@@ -6,14 +6,18 @@
  * bar), numbers in tabular figures. Everything takes its colors from the
  * theme so it reads in both light and dark.
  */
-import React, { useId, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import React, { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { ChartBlock, ChartPoint, CoachBlock, ProgressItem, StatItem } from '@/lib/coachBlocks';
 import { PulsingStatus } from './OrbStage';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
+import { CLIP_STAGE, ExerciseClipLoop, clipStageColor } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId, exerciseClipName, exerciseClipPoster, useClipManifestVersion } from '@/lib/exerciseClips';
+import { openExerciseClip } from '@/lib/exerciseClipViewer';
 
 type Inline = (text: string) => React.ReactNode;
 
@@ -452,6 +456,100 @@ function BrokenBlock({ what }: { what: keyof typeof BROKEN_LABEL }) {
   );
 }
 
+// ─── Form clips ──────────────────────────────────────────────────────────────
+
+const CLIP_CARD = 148;
+
+// Only the newest clip reply in the chat plays; older ones show their stills,
+// so a long chat never runs a stack of players. A tap on any card still opens
+// the big view. Mount order stands in for "newest": the chat draws every
+// message (no virtualized list), so a reply mounts after the ones above it, and
+// when it goes away the one before it plays again. Only a reply that has at
+// least one clip takes part: a later reply whose names all miss draws nothing
+// and must not silence the one above it.
+const clipReplies: string[] = [];
+const clipReplyListeners = new Set<() => void>();
+const notifyClipReplies = () => clipReplyListeners.forEach((l) => l());
+function useIsNewestClipReply(key: string, hasClips: boolean): boolean {
+  useEffect(() => {
+    if (!hasClips) return;
+    clipReplies.push(key);
+    notifyClipReplies();
+    return () => {
+      const i = clipReplies.lastIndexOf(key);
+      if (i >= 0) clipReplies.splice(i, 1);
+      notifyClipReplies();
+    };
+  }, [key, hasClips]);
+  const newest = useSyncExternalStore(
+    (l) => { clipReplyListeners.add(l); return () => { clipReplyListeners.delete(l); }; },
+    () => clipReplies[clipReplies.length - 1] ?? null,
+    () => null,
+  );
+  return newest === key;
+}
+
+/**
+ * The exercises Drona named, each as a playing loop with its name under it. A
+ * name the app has no clip for is left out; with none left, nothing is drawn,
+ * which is why Drona is told never to point at the clip in words. A tap opens
+ * the big view over the chat.
+ */
+export function ClipsView({ names }: { names: string[] }) {
+  const { C } = useTheme();
+  useClipManifestVersion();
+  const key = useId();
+  const seen = new Set<string>();
+  const clips = names
+    .map((name) => ({ name, clipId: exerciseClipId({ name }) }))
+    .filter((c): c is { name: string; clipId: string } => {
+      if (!c.clipId || seen.has(c.clipId)) return false;
+      seen.add(c.clipId);
+      return true;
+    });
+  const live = useIsNewestClipReply(key, clips.length > 0);
+  if (clips.length === 0) return null;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={s.clipsScroll}
+      contentContainerStyle={s.clipsRow}
+    >
+      {clips.map(({ clipId }) => {
+        const name = exerciseClipName(clipId) ?? '';
+        return (
+          <Pressable
+            key={clipId}
+            onPress={() => openExerciseClip({ clipId, name, from: 'chat' })}
+            accessibilityRole="button"
+            accessibilityLabel={`See how to do ${name}, larger`}
+            style={({ pressed }) => [s.clipCard, { borderColor: C.borderSubtle, backgroundColor: C.card, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <View style={[s.clipStage, { backgroundColor: clipStageColor(clipId) }]}>
+              {live ? (
+                <ExerciseClipLoop clipId={clipId} />
+              ) : exerciseClipPoster(clipId) != null ? (
+                <Image source={exerciseClipPoster(clipId)!} style={s.clipStill} resizeMode="contain" />
+              ) : (
+                // An older reply's R2-only clip (no bundled still): a film mark,
+                // never a player, so only the newest reply ever plays.
+                <View style={s.clipMark}>
+                  <Feather name="film" size={22} color={clipStageColor(clipId) === CLIP_STAGE.white ? '#00000055' : '#ffffff88'} />
+                </View>
+              )}
+            </View>
+            <View style={s.clipCaption}>
+              <Text style={[s.clipName, { color: C.foreground }]} numberOfLines={2}>{name}</Text>
+              <Feather name="maximize-2" size={11} color={C.textMuted} style={s.clipGrow} />
+            </View>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 /** One rich block. Text blocks stay with the caller (they need its inline renderer). */
 export function RichBlock({ block, inline }: { block: CoachBlock; inline: Inline }) {
   switch (block.type) {
@@ -463,6 +561,8 @@ export function RichBlock({ block, inline }: { block: CoachBlock; inline: Inline
       return <StatsView items={block.items} />;
     case 'progress':
       return <ProgressView items={block.items} />;
+    case 'clips':
+      return <ClipsView names={block.names} />;
     case 'pending':
       return <PendingBlock what={block.what} />;
     case 'broken':
@@ -511,6 +611,16 @@ const s = StyleSheet.create({
   progressFill: { height: 8, borderRadius: 4 },
   progressNote: { fontSize: 11, marginTop: 4, fontVariant: ['tabular-nums'] },
   barValue: { position: 'absolute', fontSize: 11, textAlign: 'center', fontVariant: ['tabular-nums'] },
+
+  clipsScroll: { flexGrow: 0, marginVertical: 4 },
+  clipsRow: { gap: 8 },
+  clipCard: { width: CLIP_CARD, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, overflow: 'hidden' },
+  clipStage: { width: CLIP_CARD, height: CLIP_CARD },
+  clipStill: { width: CLIP_CARD, height: CLIP_CARD },
+  clipMark: { width: CLIP_CARD, height: CLIP_CARD, alignItems: 'center', justifyContent: 'center' },
+  clipCaption: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 10, paddingVertical: 8 },
+  clipName: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.semibold, lineHeight: 16 },
+  clipGrow: { marginTop: 2 },
 
   statsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 4 },
   statTile: {

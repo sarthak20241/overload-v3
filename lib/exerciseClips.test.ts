@@ -1,0 +1,131 @@
+// Run with: deno test --allow-all lib/exerciseClips.test.ts
+//
+// Which clip an exercise shows. Every clip is bundled in the app at 400 px, so
+// it plays at once and offline. Cloudflare R2 holds a sharp 720 px copy of each
+// clip, plus clips added after the build. The manifest on R2 says which clips
+// exist there and at which revision, so a re-cut clip gets a new URL.
+
+import { assertEquals } from 'jsr:@std/assert@1';
+import { clipNameIndex, clipSources, clipUrl, findClipId, manifestIsStale, normClipName, parseClipManifest, type ClipManifest } from './exerciseClipPick.ts';
+
+const BASE = 'https://clips.example.dev';
+const BUNDLED = new Map<string, number>([['bench', 101]]);
+const bundled = (id: string) => BUNDLED.get(id) ?? null;
+const manifest: ClipManifest = { clips: { bench: 2, rdl: 1 }, info: {}, fetchedAt: 0 };
+
+Deno.test('a bundled clip comes first when nothing sharper is wanted', () => {
+  assertEquals(clipSources('bench', { bundled, manifest, base: BASE, hd: false }), [{ kind: 'bundled', asset: 101 }]);
+});
+
+Deno.test('the big view puts the sharp R2 copy first, the bundled one behind it', () => {
+  assertEquals(clipSources('bench', { bundled, manifest, base: BASE, hd: true }), [
+    { kind: 'remote', uri: `${BASE}/720/bench.mp4?r=2` },
+    { kind: 'bundled', asset: 101 },
+  ]);
+});
+
+Deno.test('a clip added after the build comes from R2 at 400 px in lists', () => {
+  assertEquals(clipSources('rdl', { bundled, manifest, base: BASE, hd: false }), [{ kind: 'remote', uri: `${BASE}/400/rdl.mp4?r=1` }]);
+});
+
+Deno.test('a clip added after the build comes from R2 at 720 px in the big view', () => {
+  assertEquals(clipSources('rdl', { bundled, manifest, base: BASE, hd: true }), [{ kind: 'remote', uri: `${BASE}/720/rdl.mp4?r=1` }]);
+});
+
+Deno.test('no clip anywhere means no sources, so the screen shows its fallback', () => {
+  assertEquals(clipSources('plank', { bundled, manifest, base: BASE, hd: true }), []);
+});
+
+Deno.test('without R2 (no base URL or no manifest yet) only the bundled clip is used', () => {
+  assertEquals(clipSources('bench', { bundled, manifest, base: '', hd: true }), [{ kind: 'bundled', asset: 101 }]);
+  assertEquals(clipSources('bench', { bundled, manifest: null, base: BASE, hd: true }), [{ kind: 'bundled', asset: 101 }]);
+  assertEquals(clipSources('rdl', { bundled, manifest: null, base: BASE, hd: true }), []);
+});
+
+Deno.test('clip URLs carry the revision, so a re-cut clip is never served from an old cache', () => {
+  assertEquals(clipUrl(BASE + '/', 'bench', 720, 3), `${BASE}/720/bench.mp4?r=3`);
+});
+
+Deno.test('the manifest parser keeps only whole positive revisions and drops junk', () => {
+  const m = parseClipManifest({ v: 1, clips: { a: 1, b: 0, c: '2', d: 2.5, e: 4 } }, 99);
+  assertEquals(m, { clips: { a: 1, e: 4 }, info: {}, fetchedAt: 99 });
+  assertEquals(parseClipManifest(null, 1), null);
+  assertEquals(parseClipManifest({ clips: 'x' }, 1), null);
+  assertEquals(parseClipManifest('{"clips":{"a":1}}', 5), { clips: { a: 1 }, info: {}, fetchedAt: 5 });
+  assertEquals(parseClipManifest('not json', 5), null);
+});
+
+Deno.test('the manifest is fetched again after 12 hours, not before', () => {
+  const H = 60 * 60 * 1000;
+  assertEquals(manifestIsStale(null, 0), true);
+  assertEquals(manifestIsStale({ clips: {}, info: {}, fetchedAt: 0 }, 11 * H), false);
+  assertEquals(manifestIsStale({ clips: {}, info: {}, fetchedAt: 0 }, 12 * H), true);
+});
+
+// Most screens know an exercise by name only (the picker, the built-in library,
+// Drona's replies), so a clip is found by catalog id first and by name second.
+const INDEX = clipNameIndex({ bench: 'Bench Press', pull: 'Pull-Up', row: 'Seated Cable Rows' });
+const has = (id: string) => ['bench', 'pull', 'row'].includes(id);
+
+Deno.test('a clip is found by its catalog id', () => {
+  assertEquals(findClipId({ id: 'bench', name: 'Whatever' }, has, INDEX), 'bench');
+});
+
+Deno.test('with no usable id, the name finds it: case, hyphens and a plural "s" do not matter', () => {
+  assertEquals(findClipId({ id: 'lib-3', name: 'bench press' }, has, INDEX), 'bench');
+  assertEquals(findClipId({ name: 'Pull Ups' }, has, INDEX), 'pull');
+  assertEquals(findClipId({ name: 'pull-up' }, has, INDEX), 'pull');
+  assertEquals(findClipId({ name: 'Seated Cable Row' }, has, INDEX), 'row');
+});
+
+Deno.test('a different exercise never borrows a clip', () => {
+  assertEquals(findClipId({ name: 'Incline Bench Press' }, has, INDEX), null);
+  assertEquals(findClipId({ name: 'Bench' }, has, INDEX), null);
+  assertEquals(findClipId({ name: '' }, has, INDEX), null);
+  assertEquals(findClipId({}, has, INDEX), null);
+});
+
+Deno.test('names are compared without case, punctuation or a trailing plural', () => {
+  assertEquals(normClipName('  Pull-Ups '), 'pull up');
+  assertEquals(normClipName('Triceps Dips'), 'tricep dip');
+  assertEquals(normClipName('Press'), 'press');
+});
+
+// A clip added after the build has no bundled name or poster, so the manifest
+// carries its catalog name and stage (white or dark). Without them a row could
+// not find it by name and the tile would get the wrong background.
+Deno.test('the manifest keeps each clip its name and stage, and drops broken ones', () => {
+  const m = parseClipManifest({
+    v: 1,
+    clips: { a: 1, b: 2 },
+    info: { a: ['Romanian Deadlift', 'd'], b: ['Hip Thrust', 'x'], c: ['Not listed', 'w'], d: 'junk' },
+  }, 7);
+  assertEquals(m, { clips: { a: 1, b: 2 }, info: { a: ['Romanian Deadlift', 'd'] }, fetchedAt: 7 });
+});
+
+Deno.test('a manifest with no info still parses, with an empty info map', () => {
+  assertEquals(parseClipManifest({ clips: { a: 1 } }, 3), { clips: { a: 1 }, info: {}, fetchedAt: 3 });
+});
+
+// Two catalog rows can normalize to one name (Pull-up / Pull-ups, Hammer Curl /
+// Hammer Curls). A name lookup then gives the first id, so every such pair must
+// be the same exercise with the same clip: never two different movements that
+// happen to share a normalized name.
+Deno.test('catalog names that normalize alike always share the same clip source', () => {
+  type Recipe = { name: string; src: string; start?: number; end?: number; env?: unknown; vf?: string };
+  const recipes: Record<string, Recipe> = JSON.parse(
+    Deno.readTextFileSync(new URL('../scripts/exercise-clips/recipes.json', import.meta.url)),
+  );
+  const byName = new Map<string, string[]>();
+  for (const [id, r] of Object.entries(recipes)) {
+    const key = normClipName(r.name);
+    byName.set(key, [...(byName.get(key) ?? []), id]);
+  }
+  const source = (r: Recipe) => JSON.stringify([r.src, r.start ?? null, r.end ?? null, r.env ?? null, r.vf ?? null]);
+  const clashes: string[] = [];
+  for (const [key, ids] of byName) {
+    const sources = new Set(ids.map((id) => source(recipes[id])));
+    if (sources.size > 1) clashes.push(`${key}: ${ids.map((id) => recipes[id].name).join(' / ')}`);
+  }
+  assertEquals(clashes, []);
+});

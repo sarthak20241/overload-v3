@@ -1,0 +1,227 @@
+/**
+ * The big clip view: one exercise, its loop at full width, and how to do it.
+ * Opened from any screen with openExerciseClip() (lib/exerciseClipViewer.ts);
+ * mounted once at the root (app/_layout.tsx), above every other sheet, so a
+ * clip in Drona's chat or in a workout opens over what the person was doing
+ * and closes back to it.
+ *
+ * It is a picture that moves, not a player: no scrubber, no sound, no pause.
+ * The one control is Slow, because half speed is how a movement is studied.
+ *
+ * Rendered via the root <Portal>, not RN <Modal> (Android edge-to-edge, see
+ * components/ui/Portal.tsx).
+ */
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
+import { Portal } from '@/components/ui/Portal';
+import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/useTheme';
+import { useSupabaseClient } from '@/lib/supabase';
+import { haptics } from '@/lib/haptics';
+import { track } from '@/lib/analytics';
+import { closeExerciseClip, currentExerciseClip, subscribeExerciseClip } from '@/lib/exerciseClipViewer';
+import { loadClipManifest } from '@/lib/exerciseClips';
+import { ExerciseClipLoop, clipStageColor } from './ExerciseClip';
+
+// Above the coach sheets and every screen's own sheet (layer 0); below the
+// spotlight guides (90) and the sign-up tour (100).
+const VIEWER_LAYER = 50;
+const STAGE_MAX = 440;
+
+// How-to steps per catalog exercise, read once per app run. A row with no steps
+// is kept as an empty list, so it is not asked for again; a missing row or a
+// failed read is not kept, so the next open tries again.
+const stepsCache = new Map<string, string[]>();
+
+function useSteps(clipId: string | null): string[] {
+  const supabase = useSupabaseClient();
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (!clipId || stepsCache.has(clipId)) return;
+    let alive = true;
+    (async () => {
+      try {
+        // A clip's id is its catalog exercise's id.
+        const { data, error } = await supabase
+          .from('exercises')
+          .select('instructions')
+          .eq('id', clipId)
+          .maybeSingle();
+        // A failed read, or no row yet (a catalog row added later), is not
+        // stored: the next open asks again instead of showing nothing all run.
+        if (error || !data) return;
+        const steps = Array.isArray(data?.instructions)
+          ? (data!.instructions as unknown[]).filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+          : [];
+        stepsCache.set(clipId, steps);
+        if (alive) bump((n) => n + 1);
+      } catch {
+        // Offline: the clip still plays; the steps come next time.
+      }
+    })();
+    return () => { alive = false; };
+  }, [clipId, supabase]);
+  return clipId ? stepsCache.get(clipId) ?? [] : [];
+}
+
+export function ExerciseClipViewer() {
+  const subject = useSyncExternalStore(subscribeExerciseClip, currentExerciseClip, currentExerciseClip);
+  const { C } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const [slow, setSlow] = useState(false);
+  const clipId = subject?.clipId ?? null;
+  const steps = useSteps(clipId);
+
+  // The R2 manifest (clips added after this build, sharp copies): read once at
+  // start-up and again on each open once it is 12 h old. A no-op while
+  // CLIP_BASE_URL is empty. Mounted once at the root, so this is the one caller.
+  useEffect(() => { loadClipManifest(); }, [clipId]);
+
+  useEffect(() => {
+    if (!subject) return;
+    setSlow(false);
+    track('exercise_clip_opened', { exercise: subject.name, from: subject.from ?? 'unknown' });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      closeExerciseClip();
+      return true;
+    });
+    return () => sub.remove();
+    // One open = one event: keyed on the clip, not on the subject object.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clipId]);
+
+  if (!subject || !clipId) return <Portal layer={VIEWER_LAYER}>{null}</Portal>;
+
+  const stage = Math.min(width - Spacing.lg * 2, STAGE_MAX, Math.round(height * 0.5));
+  const dark = clipStageColor(clipId) !== '#ffffff';
+
+  return (
+    <Portal layer={VIEWER_LAYER}>
+      <View style={s.root}>
+        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} style={StyleSheet.absoluteFill}>
+          <Pressable
+            style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
+            onPress={closeExerciseClip}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          />
+        </Animated.View>
+        <Animated.View
+          entering={SlideInDown.duration(300).easing(Easing.out(Easing.cubic))}
+          exiting={SlideOutDown.duration(200)}
+          style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, maxHeight: height - insets.top - Spacing.xl }]}
+        >
+          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+            contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: insets.bottom + Spacing.xl }}
+          >
+            <View style={[s.stage, { width: stage, height: stage, backgroundColor: clipStageColor(clipId), borderColor: C.borderSubtle }]}>
+              <ExerciseClipLoop clipId={clipId} hd slow={slow} />
+              <Pressable
+                onPress={() => { haptics.selection(); setSlow((v) => !v); }}
+                hitSlop={8}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: slow }}
+                accessibilityLabel="Slow motion"
+                style={[
+                  s.slow,
+                  slow
+                    ? { backgroundColor: Colors.primary }
+                    : { backgroundColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.07)' },
+                ]}
+              >
+                <Feather name="clock" size={11} color={slow ? Colors.primaryFg : dark ? '#ffffff' : '#333333'} />
+                <Text style={[s.slowText, { color: slow ? Colors.primaryFg : dark ? '#ffffff' : '#333333' }]}>Slow</Text>
+              </Pressable>
+            </View>
+
+            <View style={s.titleRow}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                {subject.muscleGroup && subject.muscleGroup !== 'Other' ? (
+                  <Text style={[s.eyebrow, { color: C.textDim }]}>{subject.muscleGroup.toUpperCase()}</Text>
+                ) : null}
+                <Text style={[s.name, { color: C.foreground }]}>{subject.name}</Text>
+              </View>
+              <Pressable
+                onPress={closeExerciseClip}
+                hitSlop={10}
+                style={[s.close, { backgroundColor: C.closeBtn }]}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+              >
+                <Feather name="x" size={14} color={C.foreground} />
+              </Pressable>
+            </View>
+
+            {subject.cue ? (
+              <View style={[s.cue, { backgroundColor: C.primaryMuted }]}>
+                <Text style={[s.cueLabel, { color: C.accentText }]}>DRONA'S CUE</Text>
+                <Text style={[s.cueText, { color: C.foreground }]}>{subject.cue}</Text>
+              </View>
+            ) : null}
+
+            {steps.length > 0 ? (
+              <View style={s.steps}>
+                <Text style={[s.eyebrow, { color: C.textDim }]}>HOW TO DO IT</Text>
+                {steps.map((step, i) => (
+                  <View key={i} style={s.step}>
+                    <View style={[s.stepDot, { backgroundColor: C.muted }]}>
+                      <Text style={[s.stepNum, { color: C.textSecondary }]}>{i + 1}</Text>
+                    </View>
+                    <Text style={[s.stepText, { color: C.textSecondary }]}>{step}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </Portal>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, justifyContent: 'flex-end' },
+  sheet: {
+    borderTopLeftRadius: Radius.xxl,
+    borderTopRightRadius: Radius.xxl,
+    borderTopWidth: 1,
+  },
+  handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 12, marginBottom: Spacing.md },
+  stage: {
+    alignSelf: 'center',
+    borderRadius: Radius.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  slow: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 26,
+    borderRadius: 13,
+  },
+  slowText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, marginTop: Spacing.lg },
+  eyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1 },
+  name: { fontSize: FontSize.xxl, fontWeight: FontWeight.black, letterSpacing: -0.5, marginTop: 2 },
+  close: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  cue: { borderRadius: Radius.md, padding: Spacing.md, marginTop: Spacing.lg, gap: 4 },
+  cueLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1 },
+  cueText: { fontSize: FontSize.base, lineHeight: 20 },
+  steps: { marginTop: Spacing.xl, gap: Spacing.md },
+  step: { flexDirection: 'row', gap: Spacing.md, alignItems: 'flex-start' },
+  stepDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  stepNum: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
+  stepText: { flex: 1, fontSize: FontSize.base, lineHeight: 21 },
+});

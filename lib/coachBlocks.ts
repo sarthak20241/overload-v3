@@ -14,6 +14,13 @@
  *   [{"label":"Protein","value":105,"target":115,"unit":"g"}]
  *   ```
  *
+ * And, for clients that send ui: clips_v1, a fence that names exercises whose
+ * form clip the app plays (one name per line, no JSON):
+ *
+ *   ```clip
+ *   Barbell Row
+ *   ```
+ *
  * A chart is a line (one trend, or two compared via "series"), a bar chart,
  * or a donut (a split of one whole). Drona can also write ordinary markdown
  * pipe tables. Everything else is a paragraph, a bullet or numbered list, or
@@ -69,6 +76,9 @@ export type CoachBlock =
   | ChartBlock
   | { type: 'stats'; items: StatItem[] }
   | { type: 'progress'; items: ProgressItem[] }
+  // Exercises to show a form clip for. Names only: the screen looks each one
+  // up and draws nothing for a name it has no clip for.
+  | { type: 'clips'; names: string[] }
   | { type: 'pending'; what: 'chart' | 'stats' | 'table' | 'progress' }
   // A block Drona wrote that could not be read (bad JSON). Shown as a quiet
   // note so the sentence pointing at it is not left pointing at nothing.
@@ -78,12 +88,13 @@ export type CoachBlock =
 const MAX_POINTS = 60;
 const MAX_STATS = 4;
 const MAX_PROGRESS = 4;
+const MAX_CLIPS = 3;
 const MAX_SLICES = 6;
 // More bars than this do not fit a phone-width chart.
 const MAX_BARS = 16;
 const MAX_TABLE_COLS = 6;
 const MAX_TABLE_ROWS = 40;
-const FENCES = new Set(['chart', 'stats', 'progress']);
+const FENCES = new Set(['chart', 'stats', 'progress', 'clip']);
 
 const isTableLine = (l: string) => /^\s*\|.*\|\s*$/.test(l);
 const isDividerLine = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
@@ -91,6 +102,15 @@ const splitRow = (l: string) =>
   l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 // A cell reads as a number when it starts with one: "80", "82.5 kg", "+12%", "4,915".
 const looksNumeric = (c: string) => /^[+\-−]?\d[\d,.]*\s*(%|[a-zA-Z]{1,4})?$/.test(c.replace(/\*\*/g, '').trim());
+
+/** One exercise name per line; list marks and quotes around a name are dropped. */
+function parseClipNames(raw: string): string[] {
+  return raw
+    .split('\n')
+    .map((l) => l.trim().replace(/^([-*•]|\d{1,2}[.)])\s+/, '').replace(/^["'`]+|["'`]+$/g, '').trim())
+    .filter((l) => l.length > 0 && l.length <= 80)
+    .slice(0, MAX_CLIPS);
+}
 
 function parsePoints(raw: unknown): ChartPoint[] {
   if (!Array.isArray(raw)) return [];
@@ -264,7 +284,12 @@ export function parseCoachBlocks(content: string, streaming = false): CoachBlock
       }
       const inner = lines.slice(i + 1, j).join('\n');
       flush();
-      if (FENCES.has(lang)) {
+      if (lang === 'clip') {
+        // Still arriving: nothing yet. A name may have no clip, so a
+        // placeholder would promise a picture that never comes.
+        const names = closed ? parseClipNames(inner) : [];
+        if (names.length) out.push({ type: 'clips', names });
+      } else if (FENCES.has(lang)) {
         if (!closed) {
           // Still arriving: a quiet placeholder, never raw JSON.
           out.push({ type: 'pending', what: lang as 'chart' | 'stats' | 'progress' });
@@ -375,6 +400,7 @@ export function coachBlocksPlainText(content: string): string {
           return b.items.map((p) => `${p.label}: ${p.value} / ${p.target}${p.unit ? ` ${p.unit}` : ''}`).join('\n');
         case 'stats':
           return b.items.map((s) => `${s.label}: ${s.value}${s.note ? ` (${s.note})` : ''}`).join('\n');
+        case 'clips':
         case 'pending':
         case 'broken':
           return '';

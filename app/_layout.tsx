@@ -27,6 +27,7 @@ import { SyncProvider } from '@/components/SyncProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AnalyticsBridge } from '@/components/AnalyticsBridge';
 import { posthog } from '@/lib/analytics';
+import { ExerciseClipViewer } from '@/components/exercises/ExerciseClipViewer';
 import { PortalProvider } from '@/components/ui/Portal';
 import { SpotlightProvider } from '@/components/spotlight/SpotlightProvider';
 import { CoachSheetHost } from '@/components/ai/CoachSheetHost';
@@ -96,6 +97,8 @@ function AppInner() {
                 {/* Every coach sheet draws here, so one closed (or left) while
                     Drona works keeps going and says when it is ready. */}
                 <CoachSheetHost />
+                {/* The big form-clip view, opened from any screen or from a chat reply. */}
+                <ExerciseClipViewer />
               </SpotlightProvider>
             </PortalProvider>
           </SyncProvider>

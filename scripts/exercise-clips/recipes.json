@@ -1,0 +1,2066 @@
+{
+ "00b5c2c0-cfef-4bae-be3a-5da738700f5a": {
+  "name": "Smith Machine Overhead Shoulder Press",
+  "src": "rawB/men__shoulders__Smith_Seated_Shoulder_Press.mp4",
+  "style": "white"
+ },
+ "00f34ced-fa96-4f34-b83e-73040ac7cf15": {
+  "name": "seated rowing",
+  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
+  "style": "white"
+ },
+ "031499ea-68c8-432c-bf19-ec392bb55cd7": {
+  "name": "Cable One Arm Tricep Extension",
+  "src": "rawB/men__triceps__Cable_Standing_One_Arm_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "0439349b-4739-4d03-ad43-573c8aa6de6c": {
+  "name": "Ball Leg Curl",
+  "src": "rawB/girl__mix__Leg_Curl_(on_stability_ball).mp4",
+  "style": "white"
+ },
+ "04942d5c-e74c-4cfc-a07f-343873e52779": {
+  "name": "One-Arm Side Laterals",
+  "src": "rawB/men__shoulders__Dumbbell_One_Arm_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "04bf00cb-ba84-484d-9dd4-c77ea32728dd": {
+  "name": "Inverted Row",
+  "src": "rawB/men__back__Inverted_Row_Between_Chairs.mp4",
+  "style": "white"
+ },
+ "0603e387-513f-4fdc-9744-b2a2ea145459": {
+  "name": "Flat Bench Lying Leg Raise",
+  "src": "rawB/men__abs__Bench_Leg_Raise.mp4",
+  "style": "white"
+ },
+ "0613970f-de9d-47fd-9488-d7bd02d30cec": {
+  "name": "Machine Bench Press",
+  "src": "rawB/men__chest__Lever_Lying_Chest_Press.mp4",
+  "style": "white"
+ },
+ "07430368-a038-4c7d-aa81-8e5020f5e9ab": {
+  "name": "Seated Leg Curl",
+  "src": "rawB/men__hips__Lever_Seated_Leg_Curl.mp4",
+  "style": "white"
+ },
+ "07e7b566-5eb5-4117-bd26-041dcf01d436": {
+  "name": "Cable Crunch",
+  "src": "rawB/men__abs__Cable_Kneeling_Crunch.mp4",
+  "style": "white"
+ },
+ "0999abb0-01d1-4b65-92a1-ef77747498ba": {
+  "name": "Lateral Raise",
+  "src": "rawB/men__shoulders__Dumbbell_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "0a960604-bd1a-4424-b24f-be331627fd61": {
+  "end": 14.95,
+  "env": {},
+  "name": "Palms-Down Dumbbell Wrist Curl Over A Bench",
+  "src": "raw/034.mp4",
+  "start": 13.0,
+  "style": "dark"
+ },
+ "0ada8ee7-311f-462d-b06d-59d01a6a0dc2": {
+  "name": "Close-Grip Dumbbell Press",
+  "src": "rawB/men__triceps__Dumbbell_Close_Grip_Press.mp4",
+  "style": "white"
+ },
+ "0b6d54ef-c644-41d2-8fcd-0753b9964b30": {
+  "name": "Drag Curl",
+  "src": "rawB/men__biceps__Barbell_Drag_Curl.mp4",
+  "style": "white"
+ },
+ "0c5e66d2-38db-46db-8c9f-f2f2d2c8ae29": {
+  "name": "Calf Raises - With Bands",
+  "src": "rawB/men__calves__Band_Standing_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "0d6f1f8b-c6b2-4d70-991b-62b969eb7449": {
+  "name": "Chair Squat",
+  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
+  "style": "white"
+ },
+ "0e6a6a88-feba-424b-956f-23f78f412814": {
+  "name": "Treadmill Walk",
+  "src": "rawB/men__cardio__Treadmill_Running.mp4",
+  "style": "white"
+ },
+ "0e8bb6e2-6688-459e-a535-ccc6c138a246": {
+  "name": "Lying Leg Curls",
+  "src": "rawB/men__hips__Lever_Lying_Leg_Curl.mp4",
+  "style": "white"
+ },
+ "0f4cbb3f-1da2-4239-a966-bb778df6c322": {
+  "name": "Cable Lateral Raise",
+  "src": "rawB/men__shoulders__Cable_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "0fa5a325-f0fb-4681-a4aa-c258cd0f50b6": {
+  "name": "Close-Grip Front Lat Pulldown",
+  "src": "rawB/men__back__Cable_Close_Grip_Front_Lat_Pulldown.mp4",
+  "style": "white"
+ },
+ "10a8e349-9c13-44e9-a501-2f27ea9b4e92": {
+  "name": "Front Dumbbell Raise",
+  "src": "rawB/men__shoulders__Dumbbell_Front_Raise.mp4",
+  "style": "white"
+ },
+ "10c71a37-1f1c-4530-86d1-64ba6d893ec0": {
+  "name": "Bicep Curl",
+  "src": "rawB/men__biceps__Dumbbell_Biceps_Curl.mp4",
+  "style": "white"
+ },
+ "130e2b20-514d-4a0c-8f1d-8390e369f1e2": {
+  "end": 10.5,
+  "env": {
+   "CY": "0.65"
+  },
+  "name": "Glute Bridge",
+  "src": "rawC/c083.mp4",
+  "start": 7.5,
+  "style": "dark"
+ },
+ "1425f3d6-5372-439f-b82f-56d4b91fe174": {
+  "name": "Cable Rope Overhead Triceps Extension",
+  "src": "rawB/men__triceps__Cable_Overhead_Triceps_Extension_(rope_attachment).mp4",
+  "style": "white"
+ },
+ "14893217-3334-46c1-90fe-2c41bd24a073": {
+  "name": "Incline Dumbbell Flyes",
+  "src": "rawB/men__chest__Dumbbell_Incline_Fly.mp4",
+  "style": "white"
+ },
+ "1496c024-950c-4c97-bd68-5ebb6d147ea4": {
+  "name": "Seated Dumbbell Curl",
+  "src": "rawB/men__biceps__Dumbbell_Alternate_Seated_Biceps_Curl.mp4",
+  "style": "white"
+ },
+ "14a3b469-bf96-42c4-841f-4e7c77e19b09": {
+  "name": "Dumbbell Fly",
+  "src": "rawB/men__chest__Dumbbell_Fly.mp4",
+  "style": "white"
+ },
+ "14de9c66-7300-4772-aacd-c68fe9490dc4": {
+  "name": "Leg Curl",
+  "src": "rawB/men__hips__Lever_Lying_Leg_Curl.mp4",
+  "style": "white"
+ },
+ "14e3a7a7-8409-462f-8ebb-ccae60c9ff9e": {
+  "name": "Clean and Press",
+  "src": "rawB/men__hips__Barbell_Clean_And_Press.mp4",
+  "style": "white"
+ },
+ "14efdb5b-934e-44a6-a04b-5ed333817cb8": {
+  "name": "Push-Up Wide",
+  "src": "rawB/men__chest__Wide_Grip_Push-ups.mp4",
+  "style": "white"
+ },
+ "17196344-a837-461f-b4e0-8afdcad29828": {
+  "name": "Barbell Lunge",
+  "src": "rawB/men__hips__Barbell_Lunge.mp4",
+  "style": "white"
+ },
+ "19a18df4-4990-460e-b25f-5dd5b36832cf": {
+  "end": 27.93,
+  "name": "Bulgarian Squats",
+  "src": "raw/162.mp4",
+  "start": 26.3,
+  "style": "dark",
+  "vf": "crop=720:930:0:300,split[fg][bgsrc];[bgsrc]crop=24:930:0:0,scale=930:930,boxblur=30:2[bg];[bg][fg]overlay=105:0"
+ },
+ "1a297b8a-b371-487c-85ae-4a3e40b2ebb3": {
+  "name": "Parallel Bar Dip",
+  "src": "rawB/men__chest__Triceps_Dips.mp4",
+  "style": "white"
+ },
+ "1aab1c55-0863-4fff-9db3-d1fd1dc7d883": {
+  "name": "Incline Hammer Curls",
+  "src": "rawB/men__biceps__Dumbbell_Incline_Hammer_Curl.mp4",
+  "style": "white"
+ },
+ "1b38b0a6-cdfd-4f93-b4e8-0c103ea5b569": {
+  "name": "Outdoor Run",
+  "src": "rawB/men__cardio__Running.mp4",
+  "style": "white"
+ },
+ "1c1e1c78-fffe-4af6-a6d9-f0f2e7d1f325": {
+  "name": "Lying Supine Dumbbell Curl",
+  "src": "rawB/men__biceps__Lying_Supine_Dumbbell_Curl.mp4",
+  "style": "white"
+ },
+ "1c91f1f5-b489-4960-b531-e17d40e9074d": {
+  "name": "Treadmill Run",
+  "src": "rawB/men__cardio__Treadmill_Running.mp4",
+  "style": "white"
+ },
+ "1d353552-b079-44d9-b770-bfca17c6abf4": {
+  "name": "Dumbbell Row",
+  "src": "rawB/men__back__Dumbbell_Bent-over_Row.mp4",
+  "style": "white"
+ },
+ "1db56ac2-35e5-4057-b110-9670dac703e3": {
+  "name": "Hyperextension",
+  "src": "rawB/men__back__45_Degree_Hyperextension.mp4",
+  "style": "white"
+ },
+ "1eb30b7e-e19e-4438-b398-592fd0ff6277": {
+  "name": "Spell Caster",
+  "src": "rawB/men__abs__Spell_Caster.mp4",
+  "style": "white"
+ },
+ "1f1a13d6-2412-4abf-a2b6-ddf71fe8cbf3": {
+  "name": "Dumbbell Bench Press",
+  "src": "rawB/men__chest__Dumbbell_Bench_Press.mp4",
+  "style": "white"
+ },
+ "20d95d5e-d3d0-4ded-98b1-c96367d3b3bc": {
+  "name": "Dumbbell Side Bend",
+  "src": "rawB/men__abs__Dumbbell_Side_Bend.mp4",
+  "style": "white"
+ },
+ "2132e354-62e4-4a33-84c4-57039bafaba1": {
+  "name": "Crunch - Legs On Exercise Ball",
+  "src": "rawB/girl__mix__Crunch_(legs_on_stability_ball).mp4",
+  "style": "white"
+ },
+ "218fc87f-eefc-4888-90e9-8f6489f09b15": {
+  "name": "Cross-Body Crunch",
+  "src": "rawB/men__abs__Air_Twisting_Crunch.mp4",
+  "style": "white"
+ },
+ "22a3585d-40c9-48bd-9f05-cb08e61adc34": {
+  "name": "Ab Crunch",
+  "src": "rawB/girl__mix__Crunch_Floor_(female).mp4",
+  "style": "white"
+ },
+ "23855e8b-913e-4534-a723-88527df63d01": {
+  "name": "Leverage Chest Press",
+  "src": "rawB/men__chest__Lever_Chest_Press.mp4",
+  "style": "white"
+ },
+ "2533803d-c895-4a85-9c84-903b0b5b61a8": {
+  "name": "Treadmill Jog",
+  "src": "rawB/men__cardio__Treadmill_Running.mp4",
+  "style": "white"
+ },
+ "262bec35-cf45-4ce9-9a51-4beff86472cc": {
+  "name": "Barbell Full Squat",
+  "src": "rawB/men__hips__Classic_Barbell_Squat.mp4",
+  "style": "white"
+ },
+ "26f8700a-c5f7-486a-8d66-df3776646526": {
+  "name": "Dumbbell Shoulder Press",
+  "src": "rawB/men__shoulders__Dumbbell_Bench_Seated_Press.mp4",
+  "style": "white"
+ },
+ "270f5634-6af3-49eb-9ca7-fff4decda0d5": {
+  "name": "Zottman Preacher Curl",
+  "src": "rawB/men__biceps__Dumbbell_One_Arm_Zottman_Preacher_Curl.mp4",
+  "style": "white"
+ },
+ "2710804d-4822-4322-87fe-ae550e5d0ae3": {
+  "name": "Incline Dumbbell Press",
+  "src": "rawB/men__chest__Dumbbell_Incline_Bench_Press.mp4",
+  "style": "white"
+ },
+ "287dfa2e-450f-4d7e-9fbe-ff7c5a8f7e95": {
+  "name": "Chest Press",
+  "src": "rawB/men__chest__Lever_Chest_Press.mp4",
+  "style": "white"
+ },
+ "2bd8568f-00e2-4285-85af-a25f9e3769e6": {
+  "name": "Thigh Abductor",
+  "src": "rawB/men__hips__Lever_Seated_Hip_Abduction.mp4",
+  "style": "white"
+ },
+ "2cf2577e-9f96-4845-9f73-20f61dc33e1d": {
+  "name": "Leg Press",
+  "src": "rawB/men__hips__Sled_45_Degree_Leg_Wide_Press.mp4",
+  "style": "white"
+ },
+ "2cf398f3-9c02-4e6d-8020-e8ec8c9acb62": {
+  "name": "Incline Push-Up Medium",
+  "src": "rawB/men__chest__Incline_Push-Ups.mp4",
+  "style": "white"
+ },
+ "2d54dfd0-0f73-46f3-bfde-3334643f34bd": {
+  "name": "Rear Delt Fly",
+  "src": "rawB/men__shoulders__Dumbbell_Rear_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "2d808ac4-7542-41e8-a463-ecb7b8cec981": {
+  "name": "Concentration Curls",
+  "src": "rawB/men__biceps__Dumbbell_Concentration_Curl.mp4",
+  "style": "white"
+ },
+ "2dadc691-1bcb-46bb-935d-1aa677c87ca7": {
+  "name": "Decline Dumbbell Bench Press",
+  "src": "rawB/men__chest__Decline_Dumbbell_Bench_Press_(45_degree).mp4",
+  "style": "white"
+ },
+ "2e035ff3-538b-409d-b4d1-21de9187187f": {
+  "name": "Spider Curl",
+  "src": "rawB/men__biceps__Barbell_Prone_Incline_Curl.mp4",
+  "style": "white"
+ },
+ "2e1f896f-848b-4c62-9168-8cbfcc9eaa0c": {
+  "name": "Machine Bicep Curl",
+  "src": "rawB/men__biceps__Lever_Preacher_Curl.mp4",
+  "style": "white"
+ },
+ "2ebf4a6c-064d-4ae8-89e2-173b348b0346": {
+  "name": "Inverted Row with Straps",
+  "src": "rawB/men__back__Inverted_Row_With_Straps.mp4",
+  "style": "white"
+ },
+ "2f47d4f0-1082-4964-87e0-65fb1bb0e38d": {
+  "name": "Sit-Up",
+  "src": "rawB/men__abs__Sit-ups.mp4",
+  "style": "white"
+ },
+ "2f6560ce-0e6f-4465-81c7-c448f419e369": {
+  "end": 22.95,
+  "env": {},
+  "name": "Hip Thrust",
+  "src": "raw/177.mp4",
+  "start": 19.4,
+  "style": "dark"
+ },
+ "2fc146eb-9697-49d3-8de1-7c110927851b": {
+  "end": 20.0,
+  "env": {
+   "CY": "0.6"
+  },
+  "name": "Dead Bug",
+  "src": "rawC/c044.mp4",
+  "start": 14.5,
+  "style": "dark"
+ },
+ "303471ca-57e2-463a-aad8-a10f639f4869": {
+  "name": "Push-up",
+  "src": "rawB/men__chest__Push-ups.mp4",
+  "style": "white"
+ },
+ "3039430d-943f-49f9-99ac-f60f29ff04e2": {
+  "name": "Jump Rope",
+  "src": "rawB/men__cardio__Jump_Rope.mp4",
+  "style": "white"
+ },
+ "30477821-b0df-4b02-ab9d-815512c0a291": {
+  "name": "Calf Raise",
+  "src": "rawB/men__calves__Lever_Standing_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "30d3f947-af45-4b45-a4ca-50aabbc84976": {
+  "name": "Bench Dips",
+  "src": "rawB/men__triceps__Bench_Dips.mp4",
+  "style": "white"
+ },
+ "30d6838b-869c-48ec-a5c7-a41a9f9af0e2": {
+  "name": "Full Range-Of-Motion Lat Pulldown",
+  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(wide_shoulder_grip).mp4",
+  "style": "white"
+ },
+ "3332112a-1427-4c4c-8e24-1acf3d21af32": {
+  "name": "Dumbbell Tricep Extension -Pronated Grip",
+  "src": "rawB/men__triceps__Dumbbell_Pronate-grip_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "335699ab-0295-4617-bf98-27295fe287b0": {
+  "end": 14.05,
+  "env": {},
+  "name": "Hammer Curl",
+  "src": "raw/073.mp4",
+  "start": 12.0,
+  "style": "dark"
+ },
+ "33ffd429-b7ba-4d24-8bcd-2931b3af92f1": {
+  "name": "Plank",
+  "src": "rawB/girl__mix__Front_Plank_(female).mp4",
+  "style": "white"
+ },
+ "343f4fe9-5f73-4086-83f2-6485cbc891ff": {
+  "name": "Dumbbell Squat",
+  "src": "rawB/men__hips__Dumbbell_Squat.mp4",
+  "style": "white"
+ },
+ "37724d97-5880-47aa-b90f-5881db3ec48b": {
+  "name": "Incline Chest Press (Machine)",
+  "src": "rawB/men__chest__Lever_Incline_Hammer_Chest_Press.mp4",
+  "style": "white"
+ },
+ "380c2315-a75d-45a0-b2f4-7fecd637a7fb": {
+  "name": "Standing Cable Wood Chop",
+  "src": "rawB/men__abs__Cable_Twist_(up-down).mp4",
+  "style": "white"
+ },
+ "38be72f5-dfe2-43c7-b4cf-9e139424ea0c": {
+  "name": "Bodyweight Mid Row",
+  "src": "rawB/men__back__Inverted_Row_With_Straps.mp4",
+  "style": "white"
+ },
+ "39ba76eb-b8b4-41c1-ad9d-f8f106a94e0d": {
+  "end": 13.2,
+  "env": {
+   "CY": "0.55"
+  },
+  "name": "Dumbbell Floor Press",
+  "src": "rawC/c048.mp4",
+  "start": 11.0,
+  "style": "dark"
+ },
+ "3c27bcda-8979-4add-bd9a-2a3858dd9515": {
+  "name": "Tricep Dumbbell Kickback",
+  "src": "rawB/men__triceps__Dumbbell_Kickback.mp4",
+  "style": "white"
+ },
+ "3d573864-12cb-4036-8403-4318797851c5": {
+  "name": "Seated Barbell Military Press",
+  "src": "rawB/men__shoulders__Military_Press.mp4",
+  "style": "white"
+ },
+ "3f3a1dc2-7440-4b22-acda-f6b7e942618d": {
+  "name": "V-Bar Pullup",
+  "src": "rawB/men__back__Chin-ups_(narrow_parallel_grip).mp4",
+  "style": "white"
+ },
+ "3f724e2e-09f1-4290-9d52-0bd341f60bc6": {
+  "name": "Dumbbell Bench Press with Neutral Grip",
+  "src": "rawB/men__chest__Dumbbell_Lying_Hammer_Press.mp4",
+  "style": "white"
+ },
+ "408a6d72-d2e5-4b87-bcac-766fc442deaa": {
+  "name": "Deadlift",
+  "src": "rawB/men__back__Barbell_Straight_Leg_Deadlift.mp4",
+  "style": "white"
+ },
+ "414d4cd6-06e6-4a54-ba0f-263affcce191": {
+  "name": "Goblet Squat",
+  "src": "rawB/men__hips__Dumbbell_Goblet_Squat.mp4",
+  "style": "white"
+ },
+ "41512ae0-78b6-43aa-a645-cf8042fc9f4b": {
+  "name": "Standing Cable Lift",
+  "src": "rawB/men__abs__Cable_Standing_Lift.mp4",
+  "style": "white"
+ },
+ "42fbbd4a-c7da-4978-9f65-b534ebcb1ee5": {
+  "name": "Hyperextensions (Back Extensions)",
+  "src": "rawB/men__back__45_Degree_Hyperextension.mp4",
+  "style": "white"
+ },
+ "435e0bb4-f111-4e0f-b017-494b7c995f3a": {
+  "name": "High Cable Curls",
+  "src": "rawB/men__biceps__Cable_Standing_Inner_Curl.mp4",
+  "style": "white"
+ },
+ "448e02c8-7145-4a7b-a054-deb8511c345e": {
+  "end": 15.3,
+  "env": {},
+  "name": "Cable Hammer Curls - Rope Attachment",
+  "src": "raw/197.mp4",
+  "start": 13.0,
+  "style": "dark"
+ },
+ "46003846-959f-45c3-a79b-30e1613b49ba": {
+  "name": "Smith Machine Calf Raise",
+  "src": "rawB/men__calves__Smith_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "47888b28-2fb1-47bb-9966-1e8f31891b3f": {
+  "name": "Barbell Shrug",
+  "src": "rawB/men__trapezius__Barbell_Shrug.mp4",
+  "style": "white"
+ },
+ "49d43d63-7ff4-4fb1-82a3-96ec079be42f": {
+  "name": "Leverage High Row",
+  "src": "rawB/men__back__Lever_High_Row.mp4",
+  "style": "white"
+ },
+ "49e82e59-c8f6-4ce5-9dde-d0f8097e80c9": {
+  "name": "Butterfly",
+  "src": "rawB/men__chest__Lever_Pec_Deck_Fly.mp4",
+  "style": "white"
+ },
+ "4afbaa22-4861-4024-b404-4bddc37d8edb": {
+  "name": "Trail Running/Walking",
+  "src": "rawB/men__cardio__Running.mp4",
+  "style": "white"
+ },
+ "4c68b39d-fbc5-492b-841a-3be255f55c91": {
+  "name": "Dumbbell Shrug",
+  "src": "rawB/men__trapezius__Dumbbell_Shrug.mp4",
+  "style": "white"
+ },
+ "50302432-a19e-4e03-9522-f027a7bcab7f": {
+  "name": "Incline Barbell Press",
+  "src": "rawB/men__chest__Barbell_Incline_Bench_Press.mp4",
+  "style": "white"
+ },
+ "5066d39c-459a-4e33-a4f7-b0e171e82c54": {
+  "name": "Reverse Hyperextension",
+  "src": "rawB/men__back__Lever_Reverse_Hyperextension.mp4",
+  "style": "white"
+ },
+ "51aaf830-2d01-428a-a21a-27f9e694266f": {
+  "name": "Reverse Machine Flyes",
+  "src": "rawB/men__shoulders__Lever_Seated_Reverse_Fly.mp4",
+  "style": "white"
+ },
+ "539a6f75-0868-4929-acc6-cb387166fada": {
+  "end": 5.0,
+  "env": {
+   "BAND": "0.12,0.83"
+  },
+  "name": "Standing Dumbbell Triceps Extension",
+  "src": "rawC/c065.mp4",
+  "start": 2.0,
+  "style": "dark"
+ },
+ "545b8ff5-f105-4d12-96ce-25cec1f161e3": {
+  "name": "Weighted Sit-Ups - With Bands",
+  "src": "rawB/men__abs__Band_Decline_Sit-ups.mp4",
+  "style": "white"
+ },
+ "54b32528-072f-434a-ae5f-0f03cb17b657": {
+  "name": "Cable Lying Triceps Extension",
+  "src": "rawB/men__triceps__Cable_Lying_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "54e8ba5c-eeb1-49e5-a288-b434613c2295": {
+  "name": "Incline Bench Press",
+  "src": "rawB/men__chest__Barbell_Incline_Bench_Press.mp4",
+  "style": "white"
+ },
+ "576a0f65-abfd-4385-b8ab-73963334170e": {
+  "name": "Suspended Row",
+  "src": "rawB/men__back__Inverted_Row_With_Straps.mp4",
+  "style": "white"
+ },
+ "591b0a57-4a0f-44b8-949b-d1458a6f9428": {
+  "name": "Dip Machine",
+  "src": "rawB/men__triceps__Lever_Seated_Dips.mp4",
+  "style": "white"
+ },
+ "5978d5c5-c2f7-4adf-a01b-f0feaed4509e": {
+  "end": 26.5,
+  "env": {
+   "BAND": "0.28,0.98"
+  },
+  "name": "Bent Over Two-Dumbbell Row",
+  "src": "rawC/c038.mp4",
+  "start": 22.5,
+  "style": "dark"
+ },
+ "59da9106-9cc4-4318-b280-59118e2c74da": {
+  "name": "Burpee",
+  "src": "rawB/girl__cardio__Burpee.mp4",
+  "style": "white"
+ },
+ "5a4430b1-03eb-4634-a35a-e6e5b7fea6a4": {
+  "name": "calf raises on leg press",
+  "src": "rawB/men__calves__Sled_45_Degree_Calf_Press.mp4",
+  "style": "white"
+ },
+ "5ae894b8-e2e1-4f5d-86be-75619fe1f674": {
+  "name": "Speed Band Overhead Triceps",
+  "src": "rawB/men__triceps__Band_Overhead_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "5c8b61f1-cbe7-476c-aa5b-6e6ec489e89b": {
+  "name": "Crunches",
+  "src": "rawB/girl__mix__Crunch_Floor_(female).mp4",
+  "style": "white"
+ },
+ "5e252dbf-03af-4e3c-bd58-7906ca629b4a": {
+  "name": "Seated Dumbbell Press",
+  "src": "rawB/men__shoulders__Dumbbell_Bench_Seated_Press.mp4",
+  "style": "white"
+ },
+ "5f0e0ed2-7504-4a14-b17c-dfbbcf40fc22": {
+  "name": "Overhead Cable Curl",
+  "src": "rawB/men__biceps__Cable_Standing_Inner_Curl.mp4",
+  "style": "white"
+ },
+ "60ca985a-c82d-4e4d-98d2-1287d2548510": {
+  "name": "Ab Crunch Machine",
+  "src": "rawB/men__abs__Lever_Seated_Crunch.mp4",
+  "style": "white"
+ },
+ "619aae7b-f71e-4818-8304-f5fbc2fa45ba": {
+  "name": "abs crunches",
+  "src": "rawB/girl__mix__Crunch_Floor_(female).mp4",
+  "style": "white"
+ },
+ "61ef6922-7b9d-4413-bc2b-0302b599a723": {
+  "name": "Hammer Grip Incline DB Bench Press",
+  "src": "rawB/men__shoulders__Dumbbell_Incline_Hammer_Press.mp4",
+  "style": "white"
+ },
+ "623aeda3-73fd-4302-99d4-f158d1745119": {
+  "name": "Cross Over - With Bands",
+  "src": "rawB/men__chest__Band_High_Fly.mp4",
+  "style": "white"
+ },
+ "64af7318-140f-4faa-974d-2e6e359ea972": {
+  "name": "Rope Jumping",
+  "src": "rawB/men__cardio__Jump_Rope.mp4",
+  "style": "white"
+ },
+ "66282e18-4b09-4a75-8f16-20644d94a536": {
+  "name": "EZ-Bar Curl",
+  "src": "rawB/men__biceps__EZ_Barbell_Biceps_Curl.mp4",
+  "style": "white"
+ },
+ "663e00d2-09d4-4154-aa60-d90d5234a0ef": {
+  "name": "Donkey Calf Raises",
+  "src": "rawB/men__calves__Donkey_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "6667f3b5-777b-4cbc-82c2-47f07ae26fea": {
+  "name": "Incline Dumbbell Bench With Palms Facing In",
+  "src": "rawB/men__shoulders__Dumbbell_Incline_Hammer_Press.mp4",
+  "style": "white"
+ },
+ "67134592-0624-495a-8c71-baae2e99dcbd": {
+  "name": "Lying T-Bar Row",
+  "src": "rawB/men__back__Lever_Reverse_T-Bar_Row.mp4",
+  "style": "white"
+ },
+ "67388761-f29e-455a-b440-46210ee37518": {
+  "name": "Physioball Hip Bridge",
+  "src": "rawB/girl__mix__Lying_Hip_Lift_(on_stability_ball).mp4",
+  "style": "white"
+ },
+ "694dbe77-05c5-4823-ad99-7f66919e285d": {
+  "name": "Elliptical",
+  "src": "rawB/men__cardio__Elliptical.mp4",
+  "style": "white"
+ },
+ "6a894c92-d439-409e-b47b-13249e256cd4": {
+  "end": 27.5,
+  "env": {
+   "CY": "0.61"
+  },
+  "name": "Tuck Crunch",
+  "src": "rawC/c044.mp4",
+  "start": 25.0,
+  "style": "dark"
+ },
+ "6d690638-ac35-45cf-9b17-0c94ed4464a1": {
+  "name": "Skull Crusher",
+  "src": "rawB/men__triceps__EZ_Barbell_Lying_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "7018a87b-ca63-4f57-880e-5b1a122e905d": {
+  "name": "Reverse Flyes",
+  "src": "rawB/men__shoulders__Dumbbell_Rear_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "7136b65d-69ec-4ea4-9372-282c068433ec": {
+  "name": "Chest Dip",
+  "src": "rawB/men__chest__Chest_Dips.mp4",
+  "style": "white"
+ },
+ "73559e28-bd59-4c54-987d-a4afaa0259e6": {
+  "name": "Standing Dumbbell Calf Raise",
+  "src": "rawB/men__calves__Dumbbell_Standing_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "7532cb3f-a3e4-4fdf-88e4-8e089152eda1": {
+  "name": "Anti-Gravity Press",
+  "src": "rawB/men__shoulders__EZ_Barbell_Anti_Gravity_Press.mp4",
+  "style": "white"
+ },
+ "758d92e1-da46-4029-b4d7-798d65f5a19e": {
+  "name": "Smith Machine Leg Press",
+  "src": "rawB/men__hips__Smith_Leg_Press.mp4",
+  "style": "white"
+ },
+ "76ab07dc-1f39-4aa7-9727-58f4f9ce85d5": {
+  "name": "Bodyweight Squat",
+  "src": "rawB/men__hips__Squat.mp4",
+  "style": "white"
+ },
+ "76f207b5-3f08-41df-8dd4-1627e33ab75c": {
+  "name": "Cable Rope Rear-Delt Rows",
+  "src": "rawB/men__shoulders__Cable_Rear_Delt_Row_(with_rope).mp4",
+  "style": "white"
+ },
+ "770a2257-27ad-46bc-977e-f534005655b0": {
+  "end": 18.5,
+  "env": {
+   "CY": "0.55",
+   "SIDE": "680"
+  },
+  "name": "Low Cable Crossover",
+  "src": "rawC/c086.mp4",
+  "start": 16.5,
+  "style": "dark"
+ },
+ "777e5b40-7749-41b8-9619-79cf612a81bd": {
+  "name": "Dumbbell Incline Row",
+  "src": "rawB/men__back__Dumbbell_Incline_Row.mp4",
+  "style": "white"
+ },
+ "77e0e6af-a7e4-4b66-8907-c531e7263c7a": {
+  "name": "Knee/Hip Raise On Parallel Bars",
+  "src": "rawB/men__abs__Vertical_Leg_Raise_(on_parallel_bars).mp4",
+  "style": "white"
+ },
+ "79040100-819c-4d43-8947-bda65848a34b": {
+  "name": "Machine Shoulder Press",
+  "src": "rawB/men__shoulders__Lever_Military_Press.mp4",
+  "style": "white"
+ },
+ "79903c72-aad8-4b62-abe6-652b61928b22": {
+  "name": "One Arm Lat Pulldown",
+  "src": "rawB/men__back__Cable_One_Arm_Lateral_Pulldown.mp4",
+  "style": "white"
+ },
+ "79905633-56fd-482f-ab07-7bc3e6ba87c1": {
+  "name": "Barbell Curls Lying Against An Incline",
+  "src": "rawB/men__biceps__Barbell_Prone_Incline_Curl.mp4",
+  "style": "white"
+ },
+ "7be02520-a5aa-4427-a0f9-d78f09dcf884": {
+  "name": "Hanging Leg Raise",
+  "src": "rawB/men__abs__Hanging_Straight_Leg_Raise.mp4",
+  "style": "white"
+ },
+ "7c5fe91d-0150-4d0f-9572-39a10b32983d": {
+  "name": "Seated Incline Curl (Dumbbell)",
+  "src": "rawB/men__biceps__Dumbbell_Incline_Biceps_Curl.mp4",
+  "style": "white"
+ },
+ "7d142a50-ef49-43af-823c-ce6ba324dd55": {
+  "name": "Dips - Triceps Version",
+  "src": "rawB/men__chest__Triceps_Dips.mp4",
+  "style": "white"
+ },
+ "7fa3c0c6-36bd-4ab5-a5cc-cb6eff91b0f2": {
+  "name": "Standing Palms-Up Barbell Behind The Back Wrist Curl",
+  "src": "rawB/men__forearms__Barbell_Standing_Back_Wrist_Curl.mp4",
+  "style": "white"
+ },
+ "7fd7b77d-90b4-4cec-8bdb-6d72c9963cb7": {
+  "name": "Side Lateral Raise",
+  "src": "rawB/men__shoulders__Dumbbell_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "80920202-69b8-48fe-8ff5-dc870b19caa8": {
+  "name": "Reverse Crunch",
+  "src": "rawB/girl__mix__Reverse_Crunch_(female).mp4",
+  "style": "white"
+ },
+ "82184c35-2086-4d5e-855e-3d5730d8f482": {
+  "name": "Lying Cambered Barbell Row",
+  "src": "rawB/men__back__Cambered_Bar_Lying_Row.mp4",
+  "style": "white"
+ },
+ "834ff2ec-6372-48ff-9add-c2260fc7a880": {
+  "end": 5.0,
+  "env": {
+   "BAND": "0.12,0.83"
+  },
+  "name": "Tricep Extension",
+  "src": "rawC/c065.mp4",
+  "start": 2.0,
+  "style": "dark"
+ },
+ "83ce66ac-9a75-4639-8453-1b67875873c2": {
+  "end": 47.5,
+  "env": {
+   "CY": "0.56"
+  },
+  "name": "Russian Twist",
+  "src": "rawC/c056.mp4",
+  "start": 45.5,
+  "style": "dark"
+ },
+ "84154b7a-9a46-4ac0-87ed-32840b28560a": {
+  "name": "Plie Dumbbell Squat",
+  "src": "rawB/men__hips__Dumbbell_Bar_Grip_Sumo_Squat.mp4",
+  "style": "white"
+ },
+ "84dd1fd5-ac62-49c6-a9ee-080d681deb2e": {
+  "name": "EZ-Bar Skullcrusher",
+  "src": "rawB/men__triceps__EZ_Barbell_Lying_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "85511fe9-7619-4ce3-894f-6341640caeec": {
+  "name": "Face Pull",
+  "src": "rawB/men__shoulders__Cable_Rear_Delt_Row_(with_rope).mp4",
+  "style": "white"
+ },
+ "86ab4777-1b79-4c6c-af82-763131c1a829": {
+  "name": "Single Leg Standing Calf Raise",
+  "src": "rawB/men__calves__Dumbbell_Single_Leg_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "86b74ed1-65d0-4725-9169-a80f7a4cb74d": {
+  "end": 33.0,
+  "env": {
+   "CY": "0.6"
+  },
+  "name": "Straight-Arm Dumbbell Pullover",
+  "src": "rawC/c054.mp4",
+  "start": 30.0,
+  "style": "dark"
+ },
+ "86fb2d59-4eb1-4e4a-bec2-bda5aeeec6ee": {
+  "name": "Seated Shoulder Press (Machine)",
+  "src": "rawB/men__shoulders__Lever_Military_Press.mp4",
+  "style": "white"
+ },
+ "87baf828-9fc8-4a20-bcb2-aac14f12f549": {
+  "name": "Overhead Tricep Extension",
+  "src": "rawB/men__triceps__Dumbbell_Seated_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "8b2ff4d4-1bbc-4f77-94bb-e9bba8f9db8f": {
+  "name": "Front Squat (Clean Grip)",
+  "src": "rawB/men__hips__Barbell_Front_Chest_Squat.mp4",
+  "style": "white"
+ },
+ "8cd1a8ff-2a95-4230-9996-92c9b9db371a": {
+  "name": "Seated Side Lateral Raise",
+  "src": "rawB/men__shoulders__Dumbbell_Seated_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "8d6b8903-5f9e-4dfe-aebe-732559b20213": {
+  "name": "Machine Preacher Curls",
+  "src": "rawB/men__biceps__Lever_Preacher_Curl.mp4",
+  "style": "white"
+ },
+ "8eac4c2f-2975-4208-b5f0-dd776dddf62b": {
+  "name": "Cable Rear Delt Fly",
+  "src": "rawB/men__shoulders__Cable_Crossover_Reverse_Fly.mp4",
+  "style": "white"
+ },
+ "8f7745f9-9617-495f-b710-d79b3a7ed1ff": {
+  "name": "Lat Pulldown",
+  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(wide_shoulder_grip).mp4",
+  "style": "white"
+ },
+ "9121d2bb-5dc9-4ff6-82fe-919dd93cc223": {
+  "name": "Cycling",
+  "src": "rawB/men__cardio__Stationary_Bike.mp4",
+  "style": "white"
+ },
+ "920af9d9-094e-46fd-8646-6813e95b4b32": {
+  "name": "Bench Press",
+  "src": "rawB/men__chest__Barbell_Bench_Press.mp4",
+  "style": "white"
+ },
+ "92625604-b4a9-4cec-a604-0d2c1f233d49": {
+  "name": "Front Raise",
+  "src": "rawB/men__shoulders__Dumbbell_Front_Raise.mp4",
+  "style": "white"
+ },
+ "92a08785-d318-4283-b921-4c616930ab3e": {
+  "name": "Triceps Overhead Extension with Rope",
+  "src": "rawB/men__triceps__Cable_Overhead_Triceps_Extension_(rope_attachment).mp4",
+  "style": "white"
+ },
+ "96207db4-ffb3-4097-b1b0-0049a29f5061": {
+  "name": "Standing Dumbbell Upright Row",
+  "src": "rawB/men__shoulders__Dumbbell_Upright_Row.mp4",
+  "style": "white"
+ },
+ "96e494e6-a7eb-4ccf-b6dd-a56d78c83d80": {
+  "name": "Close-Grip Barbell Bench Press",
+  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
+  "style": "white"
+ },
+ "970ba1f3-b97d-4152-91b0-8a27edf7c24d": {
+  "end": 9.5,
+  "env": {
+   "CY": "0.55",
+   "SIDE": "620"
+  },
+  "name": "Air Bike",
+  "src": "rawC/c056.mp4",
+  "start": 7.5,
+  "style": "dark"
+ },
+ "9812873e-f1aa-459f-bca6-6960501e5085": {
+  "name": "Palms-Up Dumbbell Wrist Curl Over A Bench",
+  "src": "rawB/men__forearms__Dumbbell_Over_Bench_Wrist_Curl.mp4",
+  "style": "white"
+ },
+ "987f29dd-f3a0-4738-8f2f-90743cd77211": {
+  "name": "Leverage Shrug",
+  "src": "rawB/men__trapezius__Lever_Shrug.mp4",
+  "style": "white"
+ },
+ "9a8d9139-6180-4c1a-85c9-4df5e7fe66c5": {
+  "name": "Dumbbell Curl",
+  "src": "rawB/men__biceps__Dumbbell_Biceps_Curl.mp4",
+  "style": "white"
+ },
+ "9b00eb4c-5736-4596-ad36-04989490d816": {
+  "name": "Bent Over Barbell Row",
+  "src": "rawB/men__back__Barbell_Bent-over_Row_Overgrip.mp4",
+  "style": "white"
+ },
+ "9be3249b-79fb-44bf-a99c-4f81dd5082c1": {
+  "name": "Seated One-arm Cable Pulley Rows",
+  "src": "rawB/men__back__Cable_One_Arm_Twisting_Seated_Row.mp4",
+  "style": "white"
+ },
+ "9c115b9a-764c-4991-aec0-fe5e6279f418": {
+  "name": "Pull-ups",
+  "src": "rawB/men__back__Pull-up_(shoulder_grip).mp4",
+  "style": "white"
+ },
+ "9e6ed028-4149-4721-84e6-dd534a785982": {
+  "name": "Lying Dumbbell Tricep Extension",
+  "src": "rawB/men__triceps__Dumbbell_Lying_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "9ed2a36a-dafa-41da-95e0-0f265736ee84": {
+  "name": "Hack Squat",
+  "src": "rawB/men__hips__Sled_Hack_Squat.mp4",
+  "style": "white"
+ },
+ "9f831693-8084-4ab2-abc1-fb50d84753e0": {
+  "name": "Standing One-Arm Cable Curl",
+  "src": "rawB/men__biceps__Cable_One_Arm_Curl.mp4",
+  "style": "white"
+ },
+ "a0dd7bf6-6ad3-4fe0-8401-425cef336ed2": {
+  "name": "Straight-Arm Pulldown",
+  "src": "rawB/men__back__Cable_Straight_Arm_Pulldown.mp4",
+  "style": "white"
+ },
+ "a0de7307-e189-481c-8894-0663d0611ba1": {
+  "name": "Weighted Sissy Squat",
+  "src": "rawB/men__hips__Weighted_Sissy_Squat.mp4",
+  "style": "white"
+ },
+ "a3206b48-effe-46e0-96e8-48e7cd3d7082": {
+  "name": "Wide-Grip Lat Pulldown",
+  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(wide_shoulder_grip).mp4",
+  "style": "white"
+ },
+ "a537468b-c6c0-4f01-b1f2-0a9533ab1fda": {
+  "name": "Incline Push-Up",
+  "src": "rawB/men__chest__Incline_Push-Ups.mp4",
+  "style": "white"
+ },
+ "a5a9c667-1363-4eff-acb3-be2707787611": {
+  "name": "Standing Rope Crunch",
+  "src": "rawB/men__abs__Cable_Standing_Crunch.mp4",
+  "style": "white"
+ },
+ "a644b906-b8f5-4561-8829-6c4a90146e59": {
+  "name": "Band Hip Adductions",
+  "src": "rawB/men__hips__Band_Hip_Adduction.mp4",
+  "style": "white"
+ },
+ "a6910fd1-ab36-4b6d-b041-7a8aa72f33bc": {
+  "name": "Jumping Jacks",
+  "src": "rawB/men__cardio__Jumping_Jack.mp4",
+  "style": "white"
+ },
+ "a6e5520d-a83f-4139-9918-63d621144864": {
+  "name": "Cable Row",
+  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
+  "style": "white"
+ },
+ "a94f661a-b31c-49f1-b5d9-cfd4916deb50": {
+  "name": "Arnold Press",
+  "src": "rawB/men__shoulders__Dumbbell_Arnold_Press.mp4",
+  "style": "white"
+ },
+ "a9964b2a-e405-4e6d-be33-77afd17113ad": {
+  "name": "Landmine 180's",
+  "src": "rawB/men__abs__Landmine_180.mp4",
+  "style": "white"
+ },
+ "aa00cadf-5564-4624-a13c-4a3f256a816f": {
+  "name": "Dumbbell Alternate Bicep Curl",
+  "src": "rawB/men__biceps__Dumbbell_Alternate_Biceps_Curl.mp4",
+  "style": "white"
+ },
+ "abae7af6-f72d-4b16-bba5-e6a23c430520": {
+  "name": "Band Assisted Pull-Up",
+  "src": "rawB/men__back__Band_Assisted_Pull-up.mp4",
+  "style": "white"
+ },
+ "af880abd-161a-403a-8cc7-4161f73bf5ed": {
+  "name": "Dips",
+  "src": "rawB/men__chest__Chest_Dips.mp4",
+  "style": "white"
+ },
+ "b179a0f4-f7d7-4949-b7c7-88f1bab06bc0": {
+  "name": "Bent Over Dumbbell Rear Delt Raise With Head On Bench",
+  "src": "rawB/men__shoulders__Dumbbell_Incline_Rear_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "b2043084-baad-48d9-b597-deff35833225": {
+  "name": "Calf Press",
+  "src": "rawB/men__calves__Sled_45_Degree_Calf_Press.mp4",
+  "style": "white"
+ },
+ "b26810c0-bfd0-4c0c-a3ad-94fb4c4eceb9": {
+  "name": "Stiff-Legged Dumbbell Deadlift",
+  "src": "rawB/men__back__Dumbbell_Stiff_Leg_Deadlift.mp4",
+  "style": "white"
+ },
+ "b2b1012d-a160-471a-b697-1e0c220ed3e8": {
+  "end": 15.5,
+  "env": {
+   "BAND": "0.24,1.0"
+  },
+  "name": "Standing One-Arm Dumbbell Triceps Extension",
+  "src": "rawC/c038.mp4",
+  "start": 11.5,
+  "style": "dark"
+ },
+ "b2eb0453-3598-4ffb-a2de-30fbc98a129c": {
+  "name": "Upright Barbell Row",
+  "src": "rawB/men__shoulders__Barbell_Upright_Row_(wide-grip).mp4",
+  "style": "white"
+ },
+ "b39127ba-4052-4fdd-baff-c9d683922222": {
+  "name": "Iron Cross",
+  "src": "rawB/men__shoulders__Dumbbell_Iron_Cross.mp4",
+  "style": "white"
+ },
+ "b424eb53-7102-49cc-8e88-e17378c26163": {
+  "name": "Arnold Dumbbell Press",
+  "src": "rawB/men__shoulders__Dumbbell_Arnold_Press.mp4",
+  "style": "white"
+ },
+ "b497298b-b597-4434-acfe-cb63d3c30de5": {
+  "name": "Flat Bench Cable Flyes",
+  "src": "rawB/men__chest__Cable_Lying_Fly_Flat_Bench_Cable_Fly.mp4",
+  "style": "white"
+ },
+ "b5a9586c-c528-4d2e-8a88-f1e00bf49092": {
+  "name": "Wide-Grip Rear Pull-Up",
+  "src": "rawB/men__back__Pull-up_(wide_back_grip).mp4",
+  "style": "white"
+ },
+ "b5d374fc-ab22-4c5d-aea8-08832082141c": {
+  "name": "Squat",
+  "src": "rawB/men__hips__Classic_Barbell_Squat.mp4",
+  "style": "white"
+ },
+ "b67a14a8-3348-456e-84aa-f5ad523f15e3": {
+  "name": "Standing Low-Pulley Deltoid Raise",
+  "src": "rawB/men__shoulders__Cable_One_Arm_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "b74df493-c759-412b-86b0-32ca05cbbc9a": {
+  "name": "Seated Calf Raise",
+  "src": "rawB/men__calves__Lever_Seated_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "b79712dd-178c-4ba3-aaad-9c5780182ed4": {
+  "name": "Exercise Ball Crunch",
+  "src": "rawB/men__abs__Sit-up_On_Exercise_Ball.mp4",
+  "style": "white"
+ },
+ "b800c31e-2787-4b15-8917-81524abbca00": {
+  "name": "Tricep Pushdown",
+  "src": "rawB/men__triceps__Cable_Triceps_Pushdown.mp4",
+  "style": "white"
+ },
+ "bac89cbb-3b81-4979-8fe8-339b50f36479": {
+  "name": "Close Grip Bench Press",
+  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
+  "style": "white"
+ },
+ "bae62350-694f-45bf-a5dd-328628e0a349": {
+  "name": "Pull-up",
+  "src": "rawB/men__back__Pull-up_(shoulder_grip).mp4",
+  "style": "white"
+ },
+ "bb513e05-f620-488a-8e38-e594d565c30a": {
+  "name": "Seated Cable Rows",
+  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
+  "style": "white"
+ },
+ "bbd8d71c-e58e-4ac4-a747-d8c0d697b752": {
+  "name": "Seated Triceps Press",
+  "src": "rawB/men__triceps__Dumbbell_Seated_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "bc4aceca-07e9-4d5a-85af-3f7213e952cf": {
+  "name": "Two-Arm Dumbbell Preacher Curl",
+  "src": "rawB/men__biceps__Dumbbell_Seated_Preacher_Curl.mp4",
+  "style": "white"
+ },
+ "be08567f-748b-4fec-ab6f-64d6350249d3": {
+  "name": "Push-Ups - Close Triceps Position",
+  "src": "rawB/men__triceps__Close_Grip_Push-ups.mp4",
+  "style": "white"
+ },
+ "be8be6f8-bb18-4d02-b540-73fab2146551": {
+  "name": "Hanging Raises",
+  "src": "rawB/men__abs__Hanging_Leg_Hip_Raise.mp4",
+  "style": "white"
+ },
+ "bec22a44-ff47-409c-8909-ee386491c4aa": {
+  "name": "Cross Body Hammer Curl",
+  "src": "rawB/men__biceps__Dumbbell_Cross_Body_Hammer_Curl.mp4",
+  "style": "white"
+ },
+ "c12b7b70-d239-4571-858b-a74143d5fc09": {
+  "end": 10.5,
+  "env": {
+   "CY": "0.65"
+  },
+  "name": "Butt Lift (Bridge)",
+  "src": "rawC/c083.mp4",
+  "start": 7.5,
+  "style": "dark"
+ },
+ "c133eb99-9878-46b2-a538-57cd4ea06936": {
+  "name": "Push Up to Side Plank",
+  "src": "rawB/girl__mix__Rotate_Push_up_(female).mp4",
+  "style": "white"
+ },
+ "c1564f1f-faff-406a-a617-8a85dffbc0ff": {
+  "name": "Hip Extension with Bands",
+  "src": "rawB/men__hips__Band_Standing_Hip_Extension.mp4",
+  "style": "white"
+ },
+ "c324f0d2-f415-4c65-b65d-79388f013e27": {
+  "name": "Triceps Pushdown - Rope Attachment",
+  "src": "rawB/men__triceps__Cable_Pushdown_(rope_attachment).mp4",
+  "style": "white"
+ },
+ "c381cc7b-ba9b-4253-b98f-e8d4d914ab30": {
+  "name": "Reverse Grip Bent-Over Rows",
+  "src": "rawB/men__back__Barbell_Underhand_Bent-over_Row.mp4",
+  "style": "white"
+ },
+ "c3931261-76c4-4b4a-87c9-5ec825424ce7": {
+  "name": "Chin-Up",
+  "src": "rawB/men__back__Reverse_Grip_Pull-up.mp4",
+  "style": "white"
+ },
+ "c3bf17c2-1212-47c1-8d20-ba7e11c028e5": {
+  "name": "Incline Treadmill Walk",
+  "src": "rawB/men__cardio__Treadmill_Running.mp4",
+  "style": "white"
+ },
+ "c558e51f-e187-4840-ac3f-5747ef7dee55": {
+  "name": "3/4 Sit-Up",
+  "src": "rawB/men__abs__Sit-ups.mp4",
+  "style": "white"
+ },
+ "c631c197-9e39-4acd-b9e9-ecf45867fb47": {
+  "name": "Rope Crunch",
+  "src": "rawB/men__abs__Cable_Kneeling_Crunch.mp4",
+  "style": "white"
+ },
+ "c670c0ef-6b6f-4486-bdb9-b397bfc363c1": {
+  "name": "One-Arm Dumbbell Row",
+  "src": "rawB/men__back__Dumbbell_Bent-over_Row.mp4",
+  "style": "white"
+ },
+ "c6bf527b-8ba1-4971-9b15-1f85635794cd": {
+  "name": "Leg Lift",
+  "src": "rawB/men__abs__Lying_Floor_Leg_Raise.mp4",
+  "style": "white"
+ },
+ "c75eede8-cbcd-43ab-86b9-d40cb3f41cd6": {
+  "name": "Dumbbell Prone Incline Curl",
+  "src": "rawB/men__biceps__Dumbbell_Prone_Incline_Curl.mp4",
+  "style": "white"
+ },
+ "c7dd6d7b-c578-41c5-81b4-e300513396a1": {
+  "end": 8.0,
+  "env": {
+   "BAND": "0.26,1.0"
+  },
+  "name": "One-Legged Cable Kickback",
+  "src": "rawC/c098.mp4",
+  "start": 4.5,
+  "style": "dark"
+ },
+ "c98643aa-fdb0-4076-a831-2e775fc944bd": {
+  "name": "Seated Cable Row",
+  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
+  "style": "white"
+ },
+ "ca9bf020-938b-42d3-b988-897dc31f15f9": {
+  "name": "Underhand Cable Pulldowns",
+  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(reverse-grip).mp4",
+  "style": "white"
+ },
+ "cbb4c654-6831-4216-8416-79dab28a4563": {
+  "name": "Seated Leg Tucks",
+  "src": "rawB/girl__mix__Jack_knife_Floor.mp4",
+  "style": "white"
+ },
+ "cc75d944-1ea6-4a57-91df-b8a81a7d3ae5": {
+  "end": 14.05,
+  "env": {},
+  "name": "Hammer Curls",
+  "src": "raw/073.mp4",
+  "start": 12.0,
+  "style": "dark"
+ },
+ "d455b9ba-91d5-41a9-8f6e-fdc21b39150d": {
+  "name": "Back Flyes - With Bands",
+  "src": "rawB/men__shoulders__Band_Bent-over_Rear_Lateral_Raise.mp4",
+  "style": "white"
+ },
+ "d573def7-5af2-456b-8e1d-96b73fc2d0ab": {
+  "name": "Dumbbell Flyes",
+  "src": "rawB/men__chest__Dumbbell_Fly.mp4",
+  "style": "white"
+ },
+ "d58363a6-bea9-49c3-954c-0392e25b0b6c": {
+  "name": "Cable Fly",
+  "src": "rawB/men__chest__Cable_Standing_Fly_Crossover_fly.mp4",
+  "style": "white"
+ },
+ "d647b00a-3404-4299-84e1-20cb2a172869": {
+  "name": "Smith Machine Squat",
+  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
+  "style": "white"
+ },
+ "d7da2950-d227-483a-9d18-7c3c34059b5e": {
+  "name": "T-Bar Row",
+  "src": "rawB/men__back__Lever_T-bar_Row.mp4",
+  "style": "white"
+ },
+ "d88f28b1-10a0-4a7c-9d11-9f084624be7a": {
+  "name": "Leg Extension",
+  "src": "rawB/men__hips__Lever_Leg_Extension.mp4",
+  "style": "white"
+ },
+ "db3cf759-e9c6-4922-be76-474d6752bdd8": {
+  "name": "Barbell Curl",
+  "src": "rawB/men__biceps__Barbell_Curl.mp4",
+  "style": "white"
+ },
+ "e0f6d614-e046-495b-b18f-9eeff0c63885": {
+  "name": "Cable Crossover",
+  "src": "rawB/men__chest__Cable_Standing_Fly_Crossover_fly.mp4",
+  "style": "white"
+ },
+ "e1204ea5-8b18-4bd9-99b7-1b28e1bd0f92": {
+  "name": "Side Bridge",
+  "src": "rawB/men__abs__Side_Bridge_-_Side_Plank.mp4",
+  "style": "white"
+ },
+ "e2e5a340-5928-4232-9c3e-ce532af4fcc3": {
+  "name": "Front Barbell Squat",
+  "src": "rawB/men__hips__Barbell_Front_Chest_Squat.mp4",
+  "style": "white"
+ },
+ "e2ece4d3-f399-4cad-9129-41dedc1b6436": {
+  "name": "Barbell Row",
+  "src": "rawB/men__back__Barbell_Bent-over_Row_Overgrip.mp4",
+  "style": "white"
+ },
+ "e45f0986-90c5-4705-8b3b-ceb64be535e2": {
+  "name": "Leverage Shoulder Press",
+  "src": "rawB/men__shoulders__Lever_Military_Press.mp4",
+  "style": "white"
+ },
+ "e4854e82-3299-4106-a343-40fc63d9b621": {
+  "name": "Stationary Bike",
+  "src": "rawB/men__cardio__Stationary_Bike.mp4",
+  "style": "white"
+ },
+ "e4f2473b-d80e-4895-8f4e-e6049c6d15a8": {
+  "name": "Preacher Curl",
+  "src": "rawB/men__biceps__Lever_Preacher_Curl.mp4",
+  "style": "white"
+ },
+ "e5218ba1-ba50-45a4-ab64-a1d1e00a5fca": {
+  "name": "Narrow Stance Leg Press",
+  "src": "rawB/men__hips__Close_Feet_Leg_Press.mp4",
+  "style": "white"
+ },
+ "e5a0b4de-6ed2-4551-a1b0-bf7f9225b866": {
+  "name": "Dumbbell Lunges",
+  "src": "rawB/men__hips__Dumbbell_Lunge.mp4",
+  "style": "white"
+ },
+ "e5f0a06f-b487-4266-9514-c088160af151": {
+  "name": "Close-grip Bench Press",
+  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
+  "style": "white"
+ },
+ "e6c3540e-3483-4deb-9bf0-2ced0d5a45cb": {
+  "name": "Front Two-Dumbbell Raise",
+  "src": "rawB/men__shoulders__Dumbbell_Front_Raise.mp4",
+  "style": "white"
+ },
+ "e7691a76-98c8-498d-babd-672c4c269ce5": {
+  "name": "Decline Dumbbell Flyes",
+  "src": "rawB/men__chest__Dumbbell_Decline_Fly_(45_degree).mp4",
+  "style": "white"
+ },
+ "e7e56ab2-e73b-472f-9c77-75860f985d43": {
+  "name": "Thigh Adductor",
+  "src": "rawB/men__hips__Lever_Seated_Hip_Adduction.mp4",
+  "style": "white"
+ },
+ "e9627841-2f93-4870-8100-d13840afe6ac": {
+  "end": 8.0,
+  "env": {
+   "BAND": "0.26,1.0"
+  },
+  "name": "Cable Kickback",
+  "src": "rawC/c098.mp4",
+  "start": 4.5,
+  "style": "dark"
+ },
+ "ea454f7d-ea3d-4598-85fa-fbe9e4d18419": {
+  "name": "Standing Alternating Dumbbell Press",
+  "src": "rawB/men__shoulders__Dumbbell_Alternate_Shoulder_Press.mp4",
+  "style": "white"
+ },
+ "eae8eccb-d236-4dd9-92b9-ff800209d997": {
+  "name": "Smith Machine Squats",
+  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
+  "style": "white"
+ },
+ "eb052537-4ba6-4f21-9599-3b2bd028b23d": {
+  "end": 25.0,
+  "env": {},
+  "name": "Standing Biceps Cable Curl",
+  "src": "raw/197.mp4",
+  "start": 22.5,
+  "style": "dark"
+ },
+ "eb5dfdc7-a7d2-40b5-ba16-d7c885385958": {
+  "name": "Battle Ropes",
+  "src": "rawB/men__cardio__Battling_Ropes.mp4",
+  "style": "white"
+ },
+ "eba235eb-fcec-4104-b51a-bfda0cfadd0e": {
+  "name": "Elbow to Knee",
+  "src": "rawB/men__abs__Air_Twisting_Crunch.mp4",
+  "style": "white"
+ },
+ "eccb71ee-d3b4-4a95-8cb8-0db3da853cd4": {
+  "name": "Otis-Up",
+  "src": "rawB/men__abs__Otis-ups.mp4",
+  "style": "white"
+ },
+ "ed73d36d-0e85-45fb-9f93-e62b2e4518fb": {
+  "name": "Pushups",
+  "src": "rawB/men__chest__Push-ups.mp4",
+  "style": "white"
+ },
+ "ee4e6bfc-6ebf-493c-af3e-3611338b98f5": {
+  "name": "Lying Triceps Press",
+  "src": "rawB/men__triceps__EZ_Barbell_Lying_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "ef0b5543-96c5-42b9-8674-a22bc7f3eafe": {
+  "name": "Triceps Pushdown",
+  "src": "rawB/men__triceps__Cable_Triceps_Pushdown.mp4",
+  "style": "white"
+ },
+ "efb6da9e-be60-47ec-af5b-bad4734de127": {
+  "name": "Dumbbell One-Arm Triceps Extension",
+  "src": "rawB/men__triceps__Dumbbell_One_Arm_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "efcc4903-4559-4195-ad96-02e133905aff": {
+  "name": "Calf Press On The Leg Press Machine",
+  "src": "rawB/men__calves__Sled_45_Degree_Calf_Press.mp4",
+  "style": "white"
+ },
+ "f2b4ca4d-1fe7-4e2f-aeda-35f7b878e2aa": {
+  "name": "Decline Crunch",
+  "src": "rawB/men__abs__Crunch_(on_bench).mp4",
+  "style": "white"
+ },
+ "f2bfcd4b-f503-4976-bda1-96adfcd4ffe5": {
+  "name": "Decline Barbell Bench Press",
+  "src": "rawB/men__chest__Barbell_Decline_Bench_Press.mp4",
+  "style": "white"
+ },
+ "f3435423-edf2-4511-8d8a-b4b8b5e9ca16": {
+  "name": "Leg Extensions",
+  "src": "rawB/men__hips__Lever_Leg_Extension.mp4",
+  "style": "white"
+ },
+ "f3917a0d-a940-4d72-8a53-b3d615f00654": {
+  "name": "Machine Triceps Extension",
+  "src": "rawB/men__triceps__Lever_Triceps_Extension.mp4",
+  "style": "white"
+ },
+ "f3b41db9-2c28-4bd3-bab6-15cefc9fddbb": {
+  "name": "Battling Ropes",
+  "src": "rawB/men__cardio__Battling_Ropes.mp4",
+  "style": "white"
+ },
+ "f46be654-563b-4919-b74f-3f14c405ec3b": {
+  "end": 27.93,
+  "name": "Bulgarian Split Squat",
+  "src": "raw/162.mp4",
+  "start": 26.3,
+  "style": "dark",
+  "vf": "crop=720:930:0:300,split[fg][bgsrc];[bgsrc]crop=24:930:0:0,scale=930:930,boxblur=30:2[bg];[bg][fg]overlay=105:0"
+ },
+ "f74ff50a-6a1f-45f1-8a09-12b7bdda6cc4": {
+  "name": "Palms-Down Wrist Curl Over A Bench",
+  "src": "rawB/men__forearms__Barbell_Reverse_Wrist_Curl_(over-grip).mp4",
+  "style": "white"
+ },
+ "fa32c84a-df87-4343-bcdd-9c0ee60ea5f5": {
+  "name": "Standing Calf Raises",
+  "src": "rawB/men__calves__Lever_Standing_Calf_Raise.mp4",
+  "style": "white"
+ },
+ "fb960b41-1b2b-4da3-a632-4e5b708e4c02": {
+  "name": "Seated Bent-Over Two-Arm Dumbbell Triceps Extension",
+  "src": "rawB/men__triceps__Dumbbell_Seated_Kickback.mp4",
+  "style": "white"
+ },
+ "fbcd7bbe-63d1-41da-b81e-efb8b520758f": {
+  "name": "Front Cable Raise",
+  "src": "rawB/men__shoulders__Cable_Front_Raise.mp4",
+  "style": "white"
+ },
+ "fc685cfa-b56b-44b7-b829-a9e6c5360717": {
+  "name": "Barbell Shoulder Press",
+  "src": "rawB/men__shoulders__Military_Press.mp4",
+  "style": "white"
+ },
+ "fd3f24e7-9bc8-4cd4-aecd-ec50942e7a6f": {
+  "name": "Dips - Chest Version",
+  "src": "rawB/men__chest__Chest_Dips.mp4",
+  "style": "white"
+ },
+ "fd628441-9157-4405-8f6c-d6c77f9e9a04": {
+  "end": 25.0,
+  "env": {},
+  "name": "Bicep Curl (Cable)",
+  "src": "raw/197.mp4",
+  "start": 22.5,
+  "style": "dark"
+ },
+ "fefec6c5-2339-4c6c-9a53-a1533ad04bfd": {
+  "name": "Leverage Incline Chest Press",
+  "src": "rawB/men__chest__Lever_Incline_Hammer_Chest_Press.mp4",
+  "style": "white"
+ },
+ "be3aca16-bc1c-4d5e-85cf-165a56c6aec3": {
+  "name": "Romanian Deadlift",
+  "src": "gen/romanian-deadlift.mp4",
+  "style": "gen"
+ },
+ "d67cf7ae-2303-4c68-9823-b7b12cd2cdef": {
+  "name": "Outdoor Walk",
+  "src": "gen/outdoor-walk.mp4",
+  "style": "gen"
+ },
+ "f3e4be1c-94fb-440f-85ef-b6a540bff841": {
+  "name": "Weighted Pull Ups",
+  "src": "gen/weighted-pull-ups.mp4",
+  "style": "gen"
+ },
+ "f21116c6-cdfc-4437-9ac9-774c4304c40c": {
+  "name": "Ab Roller",
+  "src": "gen/ab-roller.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.4"
+  }
+ },
+ "c0305277-ab5a-4529-bff7-f15c97ea2272": {
+  "name": "Trap Bar Deadlift",
+  "src": "gen/trap-bar-deadlift.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "8865a02b-dfb5-44a2-b2f2-bbe34abffbca": {
+  "name": "Stair Climber",
+  "src": "gen/stair-climber.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.5"
+  }
+ },
+ "d0ccfeef-3980-440d-8e4d-51aeefed1192": {
+  "name": "Kettlebell Sumo High Pull",
+  "src": "gen/kettlebell-sumo-high-pull.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "84d905eb-4201-479a-abad-7f26425e69d5": {
+  "name": "Alternate Incline Dumbbell Curl",
+  "src": "gen/alternate-incline-dumbbell-curl.mp4",
+  "style": "gen"
+ },
+ "02bde865-5896-4c50-b125-7976aa6c45b1": {
+  "name": "Kettlebell One-Legged Deadlift",
+  "src": "fetzo/single_leg_kettlebell_deadlift.gif",
+  "style": "white"
+ },
+ "06d4ebc6-13a1-49f2-b5d5-165051c37b5a": {
+  "name": "Medicine Ball Scoop Throw",
+  "src": "fetzo/medicine_ball_scoop_throw.gif",
+  "style": "white"
+ },
+ "07086356-3c20-4a42-93a4-9ba1b576e614": {
+  "name": "Decline Oblique Crunch",
+  "src": "fetzo/decline_oblique_crunch.gif",
+  "style": "white"
+ },
+ "073cb3ba-d386-495b-a9b8-42a843d3396e": {
+  "name": "Smith Machine Decline Press",
+  "src": "fetzo/smith_machine_decline_bench_press.gif",
+  "style": "white"
+ },
+ "0d407631-b1ac-4e78-8465-029cf815f980": {
+  "name": "Band Good Morning",
+  "src": "fetzo/band_good_morning.gif",
+  "style": "white"
+ },
+ "109f8445-7764-4c8d-8f1b-008841661521": {
+  "name": "Front Plate Raise",
+  "src": "fetzo/front_raise_plate.gif",
+  "style": "white"
+ },
+ "11302a55-aa2a-4f68-b1e8-4c963c2a92c9": {
+  "name": "Push Press",
+  "src": "fetzo/push_press.gif",
+  "style": "white"
+ },
+ "12d75936-757d-46d8-aa85-e56b9f9880f6": {
+  "name": "Alternating Floor Press",
+  "src": "fetzo/dumbbell_floor_press.gif",
+  "style": "white"
+ },
+ "177e178e-58bc-4f9f-aa84-a901bce8f861": {
+  "name": "Standing Military Press",
+  "src": "fetzo/overhead_press_barbell.gif",
+  "style": "white"
+ },
+ "183b1c43-d1df-4203-9233-ae9173c75a33": {
+  "name": "Svend Press",
+  "src": "fetzo/svend_press.gif",
+  "style": "white"
+ },
+ "240e17a9-d757-4e81-a564-20aee4a5fe4e": {
+  "name": "Upright Cable Row",
+  "src": "fetzo/cable_upright_row.gif",
+  "style": "white"
+ },
+ "2aef3bae-79ff-4158-a321-5a6292af37e0": {
+  "name": "Bench Press - With Bands",
+  "src": "fetzo/band_bench_press.gif",
+  "style": "white"
+ },
+ "2b4b6eed-eb04-4b46-b106-f6e635b5a863": {
+  "name": "Dumbbell Step Ups",
+  "src": "fetzo/step_up.gif",
+  "style": "white"
+ },
+ "2e4ce554-5dcb-449d-b4af-e1e85bc69f18": {
+  "name": "Cable Reverse Crunch",
+  "src": "fetzo/cable_reverse_crunch.gif",
+  "style": "white"
+ },
+ "2e9c1c0d-90b1-4404-bd08-a41e8d2eb09f": {
+  "name": "Power Clean",
+  "src": "fetzo/power_clean.gif",
+  "style": "white"
+ },
+ "344e8c32-81ae-4598-a912-a608d713eeba": {
+  "name": "Rope Climb",
+  "src": "fetzo/rope_climb.gif",
+  "style": "white"
+ },
+ "353cd1b5-cc34-44bc-9afb-d065dfea7f2f": {
+  "name": "Incline Inner Biceps Curl",
+  "src": "fetzo/incline_dumbbell_curl.gif",
+  "style": "white"
+ },
+ "3a3e5aa2-b5c6-4601-871e-e3d8f4d27772": {
+  "name": "Good Morning",
+  "src": "fetzo/good_morning.gif",
+  "style": "white"
+ },
+ "3f5e7a52-b60f-4905-a981-4f98e08b5e47": {
+  "name": "Barbell Rear Delt Row",
+  "src": "fetzo/barbell_rear_delt_row.gif",
+  "style": "white"
+ },
+ "407819f9-3068-44a0-8fec-5d3fe58ef1c5": {
+  "name": "Dumbbell Seated One-Leg Calf Raise",
+  "src": "fetzo/seated_single_leg_dumbbell_calf_raise.gif",
+  "style": "white"
+ },
+ "40f95191-a6e0-454a-9c58-cd50643bf56e": {
+  "name": "Cable Wrist Curl",
+  "src": "fetzo/cable_wrist_curl.gif",
+  "style": "white"
+ },
+ "41a22249-3ccb-4419-851c-c72babdfa86b": {
+  "name": "One Arm Dumbbell Preacher Curl",
+  "src": "fetzo/single_arm_dumbbell_preacher_curl.gif",
+  "style": "white"
+ },
+ "466a12ee-fade-494a-afcb-a33237cb1040": {
+  "name": "Dumbbell Scaption",
+  "src": "fetzo/dumbbell_scaption.gif",
+  "style": "white"
+ },
+ "4731fed0-1a0f-4d0a-ba3f-0f7f5b5c299b": {
+  "name": "Box Jump (Multiple Response)",
+  "src": "fetzo/box_jump.gif",
+  "style": "white"
+ },
+ "498faabd-6b2c-47d3-ad6b-80e5cfb5b1dc": {
+  "name": "Stiff-Legged Barbell Deadlift",
+  "src": "fetzo/stiff_leg_deadlift.gif",
+  "style": "white"
+ },
+ "4e1edd7a-4918-4168-bb0e-b4fa949a602c": {
+  "name": "One-Arm Kettlebell Snatch",
+  "src": "fetzo/single_arm_kettlebell_snatch.gif",
+  "style": "white"
+ },
+ "4ebe2db0-ec26-47cc-b80b-e742882a8b52": {
+  "name": "Bent-Arm Dumbbell Pullover",
+  "src": "fetzo/dumbbell_pullover.gif",
+  "style": "white"
+ },
+ "52dc1180-4513-42b0-9c69-ac0c3137421a": {
+  "name": "Pallof Press",
+  "src": "fetzo/pallof_press.gif",
+  "style": "white"
+ },
+ "58b3eed3-ab2a-4c63-9f25-bf217493c91f": {
+  "name": "Seated Dumbbell Palms-Up Wrist Curl",
+  "src": "fetzo/seated_dumbbell_wrist_curl.gif",
+  "style": "white"
+ },
+ "58dfa028-6edf-4831-9890-48203a3f734a": {
+  "name": "Smith Machine Bench Press",
+  "src": "fetzo/smith_machine_bench_press.gif",
+  "style": "white"
+ },
+ "5c7e3e73-70b6-42a2-b6db-ec706d75dcae": {
+  "name": "Shoulder Press - With Bands",
+  "src": "fetzo/band_shoulder_press.gif",
+  "style": "white"
+ },
+ "5fc96aef-57cb-47ff-b128-152d903ee42d": {
+  "name": "Jackknife Sit-Up",
+  "src": "fetzo/jackknife_sit_up.gif",
+  "style": "white"
+ },
+ "60c3897d-a10c-48d0-b735-629f1c5911b9": {
+  "name": "Smith Machine Incline Bench Press",
+  "src": "fetzo/smith_machine_incline_press.gif",
+  "style": "white"
+ },
+ "61041d2c-f356-4b90-abdb-b37860edca44": {
+  "name": "Lateral Raise - With Bands",
+  "src": "fetzo/band_lateral_raise.gif",
+  "style": "white"
+ },
+ "622b729b-1942-4510-9676-8f269757865c": {
+  "name": "One-Arm Kettlebell Row",
+  "src": "fetzo/single_arm_kettlebell_row.gif",
+  "style": "white"
+ },
+ "6bf6bc68-bcea-47fa-9013-3b9773cbc5d5": {
+  "name": "Sumo Deadlift",
+  "src": "fetzo/deadlift_sumo.gif",
+  "style": "white"
+ },
+ "75e531ac-ab2f-407d-a10b-bfb93cf81200": {
+  "name": "Sled Push",
+  "src": "fetzo/sled_push.gif",
+  "style": "white"
+ },
+ "78979da3-93b7-4faf-ac0f-3628098e1756": {
+  "name": "Cable Preacher Curl",
+  "src": "fetzo/cable_preacher_curl.gif",
+  "style": "white"
+ },
+ "7936ccc1-9249-4e64-90ca-8e37d7323e45": {
+  "name": "Standing Leg Curl",
+  "src": "fetzo/standing_leg_curl.gif",
+  "style": "white"
+ },
+ "7b15c45a-c8a1-4a25-895d-a2407172c05b": {
+  "name": "Seated Band Hamstring Curl",
+  "src": "fetzo/seated_band_leg_curl.gif",
+  "style": "white"
+ },
+ "7c5a17ef-e051-4b0f-8912-a42e8bd119b2": {
+  "name": "Reverse Cable Curl",
+  "src": "fetzo/reverse_cable_curl.gif",
+  "style": "white"
+ },
+ "7c83d52f-4132-4d9c-8427-6f75358621b5": {
+  "name": "Zottman Curl",
+  "src": "fetzo/zottman_curl.gif",
+  "style": "white"
+ },
+ "7d5d1cb5-7ddf-4aaf-819e-fd891f09efb4": {
+  "name": "T-Bar Row with Handle",
+  "src": "fetzo/t_bar_row.gif",
+  "style": "white"
+ },
+ "7e5faf64-f73c-44ad-ae71-07818d5c715a": {
+  "name": "Kettlebell Arnold Press",
+  "src": "fetzo/kettlebell_arnold_press.gif",
+  "style": "white"
+ },
+ "7fa18427-af16-466d-a376-d7227e1644b2": {
+  "name": "Farmer's Walk",
+  "src": "fetzo/farmers_walk.gif",
+  "style": "white"
+ },
+ "83ff6bed-ef79-4a28-a541-f5e25737857e": {
+  "name": "Smith Machine Stiff-Legged Deadlift",
+  "src": "fetzo/smith_machine_stiff_leg_deadlift.gif",
+  "style": "white"
+ },
+ "841d3e65-feae-4066-b164-e57f29ea0b28": {
+  "name": "Reverse Barbell Curl",
+  "src": "fetzo/reverse_curl.gif",
+  "style": "white"
+ },
+ "843bddaa-742e-4b0f-8d9f-5e35f0aaae45": {
+  "name": "Walking Lunge",
+  "src": "fetzo/bodyweight_walking_lunge.gif",
+  "style": "white"
+ },
+ "84aa1ca1-7784-4b15-8b61-aa85b1b1bcd6": {
+  "name": "Medicine Ball Chest Pass",
+  "src": "fetzo/medicine_ball_chest_pass.gif",
+  "style": "white"
+ },
+ "8e45e446-9af2-43c9-96cf-47e638546981": {
+  "name": "Smith Machine Bent Over Row",
+  "src": "fetzo/smith_machine_bent_over_row.gif",
+  "style": "white"
+ },
+ "97caad74-8ef5-484f-9f08-d4512be31986": {
+  "name": "Decline Smith Press",
+  "src": "fetzo/smith_machine_decline_bench_press.gif",
+  "style": "white"
+ },
+ "9824b675-dd45-4bb4-b885-e63d1d910908": {
+  "name": "Band Pull Apart",
+  "src": "fetzo/band_pull_apart.gif",
+  "style": "white"
+ },
+ "9fdc3471-53f4-493b-9dc8-2061f5ffbd8a": {
+  "name": "Overhead Press",
+  "src": "fetzo/overhead_press_barbell.gif",
+  "style": "white"
+ },
+ "a4c926a2-e33c-4db7-b54a-d502f689ba73": {
+  "name": "Squats - With Bands",
+  "src": "fetzo/band_squat.gif",
+  "style": "white"
+ },
+ "a505adc1-d7e0-4954-97a8-f31108a63a91": {
+  "name": "Kettlebell Turkish Get-Up (Lunge style)",
+  "src": "fetzo/kettlebell_turkish_get_up.gif",
+  "style": "white"
+ },
+ "a6502751-6604-42ef-b560-3134aa238f00": {
+  "name": "One-Arm Kettlebell Clean",
+  "src": "fetzo/single_arm_kettlebell_clean.gif",
+  "style": "white"
+ },
+ "ad071c0e-0ef1-4afe-ad8e-ecde4757ac6f": {
+  "name": "Bench Press - Powerlifting",
+  "src": "fetzo/bench_press_barbell.gif",
+  "style": "white"
+ },
+ "ad433ef8-47b5-428b-b7bb-3e0a1bf69f18": {
+  "name": "Rope Straight-Arm Pulldown",
+  "src": "fetzo/straight_arm_pulldown.gif",
+  "style": "white"
+ },
+ "add08210-2263-446d-a90b-543a4562ee23": {
+  "name": "Clean and Jerk",
+  "src": "fetzo/clean_and_jerk.gif",
+  "style": "white"
+ },
+ "b80bb4c1-572b-426b-90e7-d99de8027df2": {
+  "name": "Single Leg Glute Bridge",
+  "src": "fetzo/single_leg_glute_bridge.gif",
+  "style": "white"
+ },
+ "b8132fcf-006f-4d76-9e2c-df59be5d7741": {
+  "name": "Flexor Incline Dumbbell Curls",
+  "src": "fetzo/incline_dumbbell_curl.gif",
+  "style": "white"
+ },
+ "b90b2ad4-763b-4a7b-9e21-277289dd565f": {
+  "name": "Around The Worlds",
+  "src": "fetzo/dumbbell_around_the_world.gif",
+  "style": "white"
+ },
+ "b97ff20d-b610-4cf1-bd83-b02d98f90e3c": {
+  "name": "Rack Pulls",
+  "src": "fetzo/rack_pull.gif",
+  "style": "white"
+ },
+ "bc6e65b9-5d15-47d5-8d36-6d432241fa35": {
+  "name": "Internal Rotation with Band",
+  "src": "fetzo/band_internal_shoulder_rotation.gif",
+  "style": "white"
+ },
+ "c94f73d8-36d9-4eb3-bf12-4f8d9c402531": {
+  "name": "External Rotation with Band",
+  "src": "fetzo/band_external_shoulder_rotation.gif",
+  "style": "white"
+ },
+ "c9a3413d-fce5-4082-8258-6d0ea64f314e": {
+  "name": "One-Arm Kettlebell Push Press",
+  "src": "fetzo/single_arm_kettlebell_push_press.gif",
+  "style": "white"
+ },
+ "ca83cfce-1531-4f01-91d3-4aa546dc7dcb": {
+  "name": "Decline Push-Up",
+  "src": "fetzo/decline_push_up.gif",
+  "style": "white"
+ },
+ "cadce0b6-085c-417d-b94d-642bd6f9fc45": {
+  "name": "Overhead Slam",
+  "src": "fetzo/medicine_ball_overhead_slam.gif",
+  "style": "white"
+ },
+ "ccd368f9-8243-4300-8523-4f1249145b6c": {
+  "name": "Triceps Pushdown - V-Bar Attachment",
+  "src": "fetzo/tricep_pushdown_bar.gif",
+  "style": "white"
+ },
+ "d4d61eb3-e771-461e-854a-aefab5b24c13": {
+  "name": "Backward Medicine Ball Throw",
+  "src": "fetzo/medicine_ball_backward_throw.gif",
+  "style": "white"
+ },
+ "dca8908e-629b-4c71-824b-d7421edc2eae": {
+  "name": "Bodyweight Walking Lunge",
+  "src": "fetzo/bodyweight_walking_lunge.gif",
+  "style": "white"
+ },
+ "de1496b1-7adf-47c4-9b85-8d48d078073e": {
+  "name": "Suspended Push-Up",
+  "src": "fetzo/suspension_push_up.gif",
+  "style": "white"
+ },
+ "de7711a8-bc81-4090-b39b-fe3e7871bb9d": {
+  "name": "Single-Leg Leg Extension",
+  "src": "fetzo/single_leg_extension.gif",
+  "style": "white"
+ },
+ "de9558ac-c8fd-48ca-9323-92a68e653098": {
+  "name": "Mountain Climber",
+  "src": "fetzo/mountain_climbers.gif",
+  "style": "white"
+ },
+ "e80e68a5-21e5-49db-94b4-3bd6a4dbb7c0": {
+  "name": "Kneeling Single-Arm High Pulley Row",
+  "src": "fetzo/kneeling_single_arm_high_cable_row.gif",
+  "style": "white"
+ },
+ "e853ec97-757b-4135-8c0f-c3e773217e98": {
+  "name": "Smith Single-Leg Split Squat",
+  "src": "fetzo/smith_machine_bulgarian_split_squat.gif",
+  "style": "white"
+ },
+ "e9c66029-0447-4762-8a81-85158dc37ae0": {
+  "name": "Wrist Roller",
+  "src": "fetzo/wrist_roller.gif",
+  "style": "white"
+ },
+ "eb300943-72ab-4a6e-8bde-3e611ffcc221": {
+  "name": "Plyo Push-up",
+  "src": "fetzo/plyometric_push_up.gif",
+  "style": "white"
+ },
+ "eda81240-d948-4fc8-8448-607db59f5f6e": {
+  "name": "Standing Dumbbell Reverse Curl",
+  "src": "fetzo/reverse_dumbbell_curl.gif",
+  "style": "white"
+ },
+ "ee2671dc-48f8-4ce6-83a0-ebfe8060efb2": {
+  "name": "Snatch",
+  "src": "fetzo/snatch.gif",
+  "style": "white"
+ },
+ "f0af6155-7094-4d68-9944-92fddc5150d2": {
+  "name": "Kettlebell Thruster",
+  "src": "fetzo/kettlebell_thruster.gif",
+  "style": "white"
+ },
+ "f2375be4-056d-4d2e-9d41-f578ed180f8b": {
+  "name": "Narrow Stance Hack Squats",
+  "src": "fetzo/hack_squat.gif",
+  "style": "white"
+ },
+ "f2e3274f-475e-4d6e-82c4-910a2d180287": {
+  "name": "Pull Through",
+  "src": "fetzo/cable_pull_through.gif",
+  "style": "white"
+ },
+ "f36bced7-4fae-4dae-aff2-51187adf3f56": {
+  "name": "Seated Palm-Up Barbell Wrist Curl",
+  "src": "fetzo/seated_barbell_wrist_curl.gif",
+  "style": "white"
+ },
+ "f54cff8c-a6a4-4f4c-8764-b31b67af07ab": {
+  "name": "Freehand Jump Squat",
+  "src": "fetzo/bodyweight_jump_squat.gif",
+  "style": "white"
+ },
+ "f6abfcca-1b74-4609-9628-6a2611705128": {
+  "name": "Romanian dealift",
+  "src": "fetzo/romanian_deadlift_barbell.gif",
+  "style": "white"
+ },
+ "fa95270e-2318-49e5-9c4f-86d14edd2160": {
+  "name": "Dumbbell Rear Lunge",
+  "src": "fetzo/lunge_reverse.gif",
+  "style": "white"
+ },
+ "fae551f8-154f-40f8-890c-ada696ab486a": {
+  "name": "Barbell Step Ups",
+  "src": "fetzo/barbell_step_up.gif",
+  "style": "white"
+ },
+ "fc63b6f5-b389-49ca-bbc6-7254d6b3b6f2": {
+  "name": "Rowing Machine",
+  "src": "fetzo/rowing_machine.gif",
+  "style": "white"
+ },
+ "fd4edf8e-a41b-4f0c-ada1-b4d24f32d8b4": {
+  "name": "Seated Dumbbell Palms-Down Wrist Curl",
+  "src": "fetzo/seated_dumbbell_reverse_wrist_curl.gif",
+  "style": "white"
+ },
+ "ff6b3825-9977-444f-9519-0bf4484485b6": {
+  "name": "Mountain Climbers",
+  "src": "fetzo/mountain_climbers.gif",
+  "style": "white"
+ },
+ "b62c6bbd-9e66-4d0d-8a51-06905ec312b5": {
+  "name": "Flutter Kicks",
+  "src": "gen/flutter-kicks.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "f20339e8-df4b-47dc-a11f-94a7a5d576e7": {
+  "name": "Alternating Deltoid Raise",
+  "src": "gen/front-raise.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "5f677276-2527-4e37-8762-b2d42799d8e5": {
+  "name": "Incline Cable Flye",
+  "src": "gen/incline-cable-flye.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "5a5974a1-6663-4865-bcc2-0f1fdb3402bc": {
+  "name": "lat pullover",
+  "src": "gen/lat-pullover.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "f52a56ac-224b-4f96-87c3-0ab0fd856834": {
+  "name": "Alternate Leg Diagonal Bound",
+  "src": "gen/diagonal-bound.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "da20789e-7460-4cbd-be3e-3cc520018ea9": {
+  "name": "JM Press",
+  "src": "gen/jm-press.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.6"
+  }
+ },
+ "e9e47503-960f-42ad-9e93-d93b077464c4": {
+  "name": "Glute Kickback",
+  "src": "gen/glute-kickback.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "abd9b768-de6d-4849-88ff-f27e260e4fb9": {
+  "name": "Atlas Stones",
+  "src": "gen/atlas-stones.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "efbde3f6-a7b7-4bd5-b04b-b4d7869f5fe8": {
+  "name": "Elevated Cable Rows",
+  "src": "gen/cable-row.mp4",
+  "style": "gen",
+  "env": {
+   "WIDE": "1",
+   "XF": "0.3"
+  }
+ },
+ "d29cf396-480f-42f8-a1b5-28fc312c8099": {
+  "name": "Advanced Kettlebell Windmill",
+  "src": "gen/kettlebell-windmill.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "8b52f50f-edc4-4124-a043-5ea62b0258e4": {
+  "name": "Wide-Grip Pulldown Behind The Neck",
+  "src": "gen/pulldown-behind-neck.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ },
+ "b95d0b97-e36b-4add-b7ed-3b94d2e2423d": {
+  "name": "Calf Raise On A Dumbbell",
+  "src": "gen/calf-raise-on-dumbbell.mp4",
+  "style": "gen",
+  "env": {
+   "XF": "0.3"
+  }
+ }
+}

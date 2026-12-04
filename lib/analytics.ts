@@ -131,6 +131,7 @@ export type AnalyticsEvent =
   | 'exercise_selected'
   | 'custom_exercise_created'
   | 'exercise_note_saved'
+  | 'exercise_clip_opened'
   | 'superset_created'
   | 'exercise_reordered'
   | 'superset_broken'

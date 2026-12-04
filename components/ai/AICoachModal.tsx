@@ -651,9 +651,10 @@ function callAICoachStreaming(
         body: JSON.stringify({
           messages,
           stream: true,
-          // This app draws tables, charts and stat tiles (lib/coachBlocks).
-          // The server teaches Drona the format only when this is present.
-          ui: ['blocks_v1'],
+          // This app draws tables, charts and stat tiles (lib/coachBlocks),
+          // and plays form clips for exercises Drona names (clips_v1). The
+          // server teaches Drona each format only when its tag is present.
+          ui: ['blocks_v1', 'clips_v1'],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
           ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
