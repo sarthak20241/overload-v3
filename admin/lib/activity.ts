@@ -171,12 +171,13 @@ export type PlanFilter = 'all' | 'pro' | 'newpro';
 export const NEW_PRO_DAYS = 7;
 export const parsePlanFilter = (v: string | undefined | null): PlanFilter => (v === 'pro' || v === 'newpro' ? v : 'all');
 
-export type PaidVia = 'apple' | 'google' | 'given';
+export type PaidVia = 'apple' | 'google' | 'web' | 'given';
 export interface ProInfo { tier: string; since: string | null; ends: string | null; via: PaidVia }
 export interface ProPerson { clerk_user_id: string; name: string | null; email: string | null; tier: string; tier_started_at: string | null; tier_expires_at: string | null; purchase_provider: string | null; created_at: string }
 
-/** apple / google = bought in the store; anything else = given by us or by a code. */
-export const paidVia = (provider: string | null): PaidVia => (provider === 'apple' || provider === 'google' ? provider : 'given');
+/** apple / google = bought in the store, stripe = bought on the web; no provider = given by us or by a code. */
+export const paidVia = (provider: string | null): PaidVia =>
+  provider === 'apple' || provider === 'google' ? provider : provider === 'stripe' ? 'web' : 'given';
 
 /** The Pro people a filter keeps: all of them, or those whose Pro started in the last NEW_PRO_DAYS. */
 export function pickPro(people: ProPerson[], plan: PlanFilter, now = Date.now()): ProPerson[] {
@@ -206,7 +207,8 @@ export function proRows(
       name: p.name, email: p.email, plan: p.tier, os: null, appVersion: null,
       minutes: 0, sessions: 0, foodLogs: 0, started: 0, finished: 0, quit: 0, coach: 0,
       lastScreen: null, lastAt: last ? new Date(last).toISOString() : '',
-      tag: !last || now - last > 3 * DAY ? 'slipping' : 'active',
+      // Same rule as the main list: an account under 7 days old is new.
+      tag: Date.parse(p.created_at) >= now - 7 * DAY ? 'new' : !last || now - last > 3 * DAY ? 'slipping' : 'active',
       seen: false, pro,
     };
   });

@@ -288,7 +288,7 @@ const TAG_CLS: Record<UserRow['tag'], string> = {
   slipping: 'text-warning border-warning/40 bg-warning/10',
 };
 
-const VIA: Record<ProInfo['via'], string> = { apple: 'App Store', google: 'Google Play', given: 'Given by us' };
+const VIA: Record<ProInfo['via'], string> = { apple: 'App Store', google: 'Google Play', web: 'Web', given: 'Given by us' };
 const dayMonth = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : '—';
 
@@ -321,7 +321,7 @@ async function UsersTable({ range, selected, keep, plan }: { range: Range; selec
         sub={
           <>
             {isPro
-              ? `${users.length} ${plan === 'newpro' ? `people whose Pro started in the last ${NEW_PRO_DAYS} days` : 'people on Pro now'}${plan === 'newpro' && proTotal != null ? ` (of ${proTotal} on Pro)` : ''}: ${viaCount('apple')} App Store, ${viaCount('google')} Google Play, ${viaCount('given')} given by us. ${usedCount} used the app in this range; the rest show 0. Admin accounts are left out. `
+              ? `${users.length} ${plan === 'newpro' ? `people whose Pro started in the last ${NEW_PRO_DAYS} days` : 'people on Pro now'}${plan === 'newpro' && proTotal != null ? ` (of ${proTotal >= 1000 ? '1000+' : proTotal} on Pro)` : ''}${proTotal != null && proTotal >= 1000 ? ' Only the newest 1000 Pro people are read.' : ''}: ${viaCount('apple')} App Store, ${viaCount('google')} Google Play, ${viaCount('web') ? `${viaCount('web')} web, ` : ''}${viaCount('given')} given by us. ${usedCount} used the app in this range; the rest show 0. Admin accounts are left out. `
               : `${users.length} people. `}
             {`Click a row for their story. Minutes are each session's first to last event. `}
             Tags: new = account under 7 days; slipping = not seen for 3 days, or an account over 14 days old with 2 or fewer active days in 14. Account age is our sign-up date, else PostHog's first sight.

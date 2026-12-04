@@ -111,7 +111,7 @@ Deno.test('Pro filter: who is kept, how they paid, and a row for each even with 
   assertEquals(pickPro(people, 'all', NOW), [], 'no filter, no Pro rows');
   assertEquals(pickPro(people, 'pro', NOW).length, 4);
   assertEquals(pickPro(people, 'newpro', NOW).map((p) => p.clerk_user_id), ['a', 'c'], 'started in the last 7 days; no start date is not new');
-  assertEquals([paidVia('apple'), paidVia('google'), paidVia(null), paidVia('stripe')], ['apple', 'google', 'given', 'given']);
+  assertEquals([paidVia('apple'), paidVia('google'), paidVia(null), paidVia('stripe')], ['apple', 'google', 'given', 'web']);
 
   const used: UserRow = {
     personId: 'pb', distinctId: 'b', clerkId: 'b', name: 'B', email: 'b@x.com', plan: 'monthly', os: 'iOS', appVersion: '1.0.6',
@@ -124,6 +124,8 @@ Deno.test('Pro filter: who is kept, how they paid, and a row for each even with 
   assertEquals(rows[0].foodLogs, 3, 'a Pro person who used the app keeps their activity');
   assertEquals(rows[0].pro?.via, 'google');
   assertEquals([rows[1].foodLogs, rows[1].tag, rows[2].tag], [0, 'active', 'slipping'], 'seen yesterday = active; never seen = slipping');
+  const fresh = proRows([{ ...people[0], created_at: new Date(NOW - 86_400_000).toISOString() }], [], new Map(), new Map(), NOW);
+  assertEquals(fresh[0].tag, 'new', 'an account made yesterday is new, even with no events');
 });
 
 Deno.test('Pro filter: a row PostHog kept without a Clerk id still merges by person', () => {
