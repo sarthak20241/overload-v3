@@ -168,7 +168,12 @@ export interface UserRow {
 
 export type PlanFilter = 'all' | 'pro' | 'newpro';
 /** New Pro = Pro that started in the last this many days. */
+// tier_started_at is set on a first purchase, and on a renewal only when the
+// account was free (Pro came back). A plain renewal keeps it, so "new Pro" is
+// not every renewal. See revenuecat-webhook handleSubscriptionStart / handleRenewal.
 export const NEW_PRO_DAYS = 7;
+/** An account this young gets the 'new' tag in the Pro views. */
+export const NEW_ACCOUNT_DAYS = 7;
 export const parsePlanFilter = (v: string | undefined | null): PlanFilter => (v === 'pro' || v === 'newpro' ? v : 'all');
 
 export type PaidVia = 'apple' | 'google' | 'web' | 'given';
@@ -208,7 +213,7 @@ export function proRows(
       minutes: 0, sessions: 0, foodLogs: 0, started: 0, finished: 0, quit: 0, coach: 0,
       lastScreen: null, lastAt: last ? new Date(last).toISOString() : '',
       // Same rule as the main list: an account under 7 days old is new.
-      tag: Date.parse(p.created_at) >= now - 7 * DAY ? 'new' : !last || now - last > 3 * DAY ? 'slipping' : 'active',
+      tag: Date.parse(p.created_at) >= now - NEW_ACCOUNT_DAYS * DAY ? 'new' : !last || now - last > 3 * DAY ? 'slipping' : 'active',
       seen: false, pro,
     };
   });
