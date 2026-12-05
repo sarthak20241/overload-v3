@@ -35,7 +35,7 @@ import { missingGoalsColumn, primaryGoal, profileGoalFields, selectedGoals } fro
 import { invalidateProfile } from '@/lib/profileReads';
 import { missingColumn } from '@/lib/missingColumn';
 import { sessionMinutesValue } from '@/lib/sessionLength';
-import { needsSavedPrefs, prefsForSave, type TrainingPlace } from '@/lib/trainingPlace';
+import { prefsColumnForSave, type TrainingPlace } from '@/lib/trainingPlace';
 import { CALORIE_FLOOR, KCAL_PER_KG } from '@/lib/paceFacts';
 
 // ─── Answers ─────────────────────────────────────────────────────────────────
@@ -417,31 +417,21 @@ export async function saveOnboardingProfile(
   const injury = answers.healthNotes?.trim();
   // A kit answer with an empty box must not wipe saved notes ("No jumping"):
   // read them and swap only the equipment sentence. A failed read leaves
-  // savedPrefs undefined and the column is not written at all: losing the kit
+  // the column not written at all (prefsColumnForSave): losing the kit
   // line on the profile is better than losing their notes (this sign-up's own
   // builds get the answer straight from the quiz either way).
-  let savedPrefs: string | null | undefined = null;
-  if (needsSavedPrefs(answers.place, answers.routinePrefs) && opts.clerkId) {
-    savedPrefs = undefined;
-    try {
-      const { data, error } = await opts.client
-        .from('user_profiles')
-        .select('training_preferences')
-        .eq('clerk_user_id', opts.clerkId)
-        .maybeSingle();
-      if (!error) savedPrefs = (data as { training_preferences?: string | null } | null)?.training_preferences ?? null;
-    } catch {
-      /* unknown: write nothing */
-    }
-  }
-  const prefs = prefsForSave(answers.place, answers.routinePrefs, savedPrefs);
+  const prefs = opts.clerkId
+    ? await prefsColumnForSave(answers.place, answers.routinePrefs, () =>
+        opts.client.from('user_profiles').select('training_preferences').eq('clerk_user_id', opts.clerkId!).maybeSingle(),
+      )
+    : null;
   // A goal in their own words lands in goal_detail, which Drona's memory and
   // context already read ("goal detail"), so it outlives the starter plan.
   // Like the notes above, guests lose it and a blank note keeps an old one.
   const goalNote = answers.goalNote?.trim();
   if (goalNote) row.goal_detail = goalNote.slice(0, 500);
   if (injury) row.injury_notes = injury.slice(0, 500);
-  if (prefs) row.training_preferences = prefs.slice(0, 500);
+  if (prefs) row.training_preferences = prefs;
   const minutes = sessionMinutesValue(answers.sessionMinutes);
   if (minutes != null) row.session_minutes = minutes;
   if (Object.keys(row).length === 1) return; // nothing beyond the id

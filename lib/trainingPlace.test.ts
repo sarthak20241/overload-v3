@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@1';
-import { needsSavedPrefs, PLACE_OPTIONS, PREFS_WITH_PLACE_MAX, prefsForSave, prefsWithPlace } from './trainingPlace.ts';
+import { needsSavedPrefs, PLACE_OPTIONS, PREFS_WITH_PLACE_MAX, prefsColumnForSave, prefsForSave, prefsWithPlace } from './trainingPlace.ts';
 
 Deno.test('the kit answer leads the preferences Drona reads', () => {
   assertEquals(prefsWithPlace('bodyweight', 'yoga, slow'), 'Equipment: none, bodyweight only. yoga, slow');
@@ -61,4 +61,37 @@ Deno.test('a failed read of the saved notes writes nothing, so the notes are nev
   assertEquals(prefsForSave('bodyweight', '', null), 'Equipment: none, bodyweight only.');
   // Typed words need no read.
   assertEquals(prefsForSave('gym', 'yoga', undefined), 'Equipment: full gym. yoga');
+});
+
+// The save path end to end, against a fake profile table: the read, then the
+// row the upsert gets. The column is written only when the row carries it.
+async function saveWith(read: () => Promise<{ data: { training_preferences?: string | null } | null; error: unknown }>, table: Record<string, unknown>, place: 'bodyweight' | null, typed: string) {
+  let reads = 0;
+  const prefs = await prefsColumnForSave(place, typed, () => { reads++; return read(); });
+  const row: Record<string, unknown> = { clerk_user_id: 'user_1' };
+  if (prefs) row.training_preferences = prefs;
+  Object.assign(table, row); // the upsert works
+  return reads;
+}
+
+Deno.test('a failed read then a working upsert leaves the saved notes as they were', async () => {
+  const errored = { clerk_user_id: 'user_1', training_preferences: 'No jumping' };
+  await saveWith(() => Promise.resolve({ data: null, error: { message: 'timeout' } }), errored, 'bodyweight', '');
+  assertEquals(errored.training_preferences, 'No jumping');
+  const threw = { clerk_user_id: 'user_1', training_preferences: 'No jumping' };
+  await saveWith(() => Promise.reject(new Error('offline')), threw, 'bodyweight', ' ');
+  assertEquals(threw.training_preferences, 'No jumping');
+});
+
+Deno.test('a working read keeps the notes and swaps the kit; typed words need no read', async () => {
+  const table = { clerk_user_id: 'user_1', training_preferences: 'Equipment: full gym. No jumping' };
+  const read = () => Promise.resolve({ data: { training_preferences: table.training_preferences }, error: null });
+  assertEquals(await saveWith(read, table, 'bodyweight', ''), 1);
+  assertEquals(table.training_preferences, 'Equipment: none, bodyweight only. No jumping');
+  assertEquals(await saveWith(read, table, 'bodyweight', 'yoga'), 0);
+  assertEquals(table.training_preferences, 'Equipment: none, bodyweight only. yoga');
+  // No row yet (a new account): the kit line is written.
+  const fresh: Record<string, unknown> = {};
+  await saveWith(() => Promise.resolve({ data: null, error: null }), fresh, 'bodyweight', '');
+  assertEquals(fresh.training_preferences, 'Equipment: none, bodyweight only.');
 });

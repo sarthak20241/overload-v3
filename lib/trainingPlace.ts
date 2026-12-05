@@ -74,3 +74,26 @@ export function prefsForSave(
   if (!place || saved === undefined) return null;
   return prefsWithPlace(place, saved);
 }
+
+/**
+ * The training_preferences value a profile save writes, or null to leave the
+ * column alone. Reads the saved notes only when it must (a kit answer with an
+ * empty box). A read that errors or throws writes nothing.
+ */
+export async function prefsColumnForSave(
+  place: TrainingPlace | null | undefined,
+  typed: string | null | undefined,
+  readSaved: () => PromiseLike<{ data: { training_preferences?: string | null } | null; error: unknown }>,
+): Promise<string | null> {
+  let saved: string | null | undefined = null;
+  if (needsSavedPrefs(place, typed)) {
+    saved = undefined;
+    try {
+      const { data, error } = await readSaved();
+      if (!error) saved = data?.training_preferences ?? null;
+    } catch {
+      /* unknown: write nothing */
+    }
+  }
+  return prefsForSave(place, typed, saved)?.slice(0, 500) ?? null;
+}
