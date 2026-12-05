@@ -60,6 +60,10 @@ export function needsSavedPrefs(place: TrainingPlace | null | undefined, typed: 
  * What a profile save writes. Typed words replace the saved ones. A kit answer
  * with an empty box changes only the kit line and keeps the saved notes. null
  * (write nothing) when neither was answered.
+ *
+ * saved: null = the read worked and nothing was saved. undefined = the read
+ * failed, so the saved notes are unknown: write nothing, never replace them
+ * with the kit line alone.
  */
 export function prefsForSave(
   place: TrainingPlace | null | undefined,
@@ -67,5 +71,6 @@ export function prefsForSave(
   saved: string | null | undefined,
 ): string | null {
   if ((typed ?? '').trim()) return prefsWithPlace(place, typed);
-  return place ? prefsWithPlace(place, saved) : null;
+  if (!place || saved === undefined) return null;
+  return prefsWithPlace(place, saved);
 }

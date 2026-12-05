@@ -54,3 +54,11 @@ Deno.test('a full 200 character answer fits the server limit with the kit line i
     assertEquals(full.length <= PREFS_WITH_PLACE_MAX, true);
   }
 });
+
+Deno.test('a failed read of the saved notes writes nothing, so the notes are never replaced', () => {
+  // undefined = the read failed; null = the read worked and nothing was saved.
+  assertEquals(prefsForSave('bodyweight', '', undefined), null);
+  assertEquals(prefsForSave('bodyweight', '', null), 'Equipment: none, bodyweight only.');
+  // Typed words need no read.
+  assertEquals(prefsForSave('gym', 'yoga', undefined), 'Equipment: full gym. yoga');
+});

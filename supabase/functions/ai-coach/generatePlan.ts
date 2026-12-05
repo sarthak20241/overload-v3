@@ -212,7 +212,9 @@ export const MAX_NEW_NAME = 60;
  * Most invented exercises one day may keep. Each one becomes a permanent
  * custom exercise when the plan is saved, so a rambling model, or text in the
  * user's context steering it, must not be able to fill the library. The
- * prompt asks for one or two per session; this is the ceiling the code holds.
+ * prompt asks for one or two cardio or mobility slots per session and, for a
+ * person without equipment, a NEW line where the catalog has no move they can
+ * do (EQUIPMENT_RULE); this is the ceiling the code holds.
  * 5, not 3: a plan for someone with no equipment needs bodyweight moves the
  * catalog does not have (a table row, a bodyweight split squat), on top of a
  * warm-up or a walk.

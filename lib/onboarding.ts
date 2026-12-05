@@ -416,19 +416,22 @@ export async function saveOnboardingProfile(
   // earlier note. Guests skip these (their local store has no such fields).
   const injury = answers.healthNotes?.trim();
   // A kit answer with an empty box must not wipe saved notes ("No jumping"):
-  // read them and swap only the equipment sentence. A failed read writes the
-  // kit line alone, which the build still needs.
-  let savedPrefs: string | null = null;
+  // read them and swap only the equipment sentence. A failed read leaves
+  // savedPrefs undefined and the column is not written at all: losing the kit
+  // line on the profile is better than losing their notes (this sign-up's own
+  // builds get the answer straight from the quiz either way).
+  let savedPrefs: string | null | undefined = null;
   if (needsSavedPrefs(answers.place, answers.routinePrefs) && opts.clerkId) {
+    savedPrefs = undefined;
     try {
-      const { data } = await opts.client
+      const { data, error } = await opts.client
         .from('user_profiles')
         .select('training_preferences')
         .eq('clerk_user_id', opts.clerkId)
         .maybeSingle();
-      savedPrefs = (data as { training_preferences?: string | null } | null)?.training_preferences ?? null;
+      if (!error) savedPrefs = (data as { training_preferences?: string | null } | null)?.training_preferences ?? null;
     } catch {
-      /* best-effort */
+      /* unknown: write nothing */
     }
   }
   const prefs = prefsForSave(answers.place, answers.routinePrefs, savedPrefs);
