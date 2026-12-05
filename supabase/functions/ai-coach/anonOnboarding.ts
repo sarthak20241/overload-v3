@@ -103,13 +103,15 @@ export function sanitizeAnonIntake(intake: AnonIntake): SanitizedIntake {
       : null,
     goalNote: anonText(intake.goalNote, 200),
     healthNotes: anonText(intake.healthNotes, 200),
-    routinePrefs: anonText(intake.routinePrefs, 200),
+    // 240 = the app's 200 character box plus the equipment sentence it puts in
+    // front (PREFS_WITH_PLACE_MAX in lib/trainingPlace.ts).
+    routinePrefs: anonText(intake.routinePrefs, 240),
   };
 }
 
-/** Fat loss picked with no muscle or strength goal beside it. */
+/** Fat loss picked alone, or beside general fitness only. Endurance, muscle or strength beside it is a mixed goal. */
 export function fatLossOnly(goalKeys: string[]): boolean {
-  return goalKeys.includes("fat_loss") && !goalKeys.includes("hypertrophy") && !goalKeys.includes("strength");
+  return goalKeys.includes("fat_loss") && goalKeys.every((g) => g === "fat_loss" || g === "general");
 }
 
 /**

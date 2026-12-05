@@ -31,14 +31,41 @@ const PLACE_LINE: Record<TrainingPlace, string> = {
 const LINES = Object.values(PLACE_LINE);
 
 /**
+ * The most the kit line plus a full 200 character answer can take. The
+ * no-account build cuts its preferences here (sanitizeAnonIntake in
+ * supabase/functions/ai-coach/anonOnboarding.ts holds the same number).
+ */
+export const PREFS_WITH_PLACE_MAX = 240;
+
+/**
  * The preferences text with the kit answer in front. null when there is
- * neither. An old kit line at the start is replaced, never doubled.
+ * neither. An old kit line, wherever it sits, is replaced, never doubled.
  */
 export function prefsWithPlace(place: TrainingPlace | null | undefined, prefs: string | null | undefined): string | null {
   let text = (prefs ?? '').trim();
-  const old = LINES.find((l) => text.startsWith(l));
-  if (old) text = text.slice(old.length).trim();
+  const old = LINES.find((l) => text.includes(l));
+  for (const l of LINES) text = text.split(l).join(' ');
+  text = text.replace(/\s+/g, ' ').trim();
   const line = place ? PLACE_LINE[place] : (old ?? '');
   const out = [line, text].filter(Boolean).join(' ');
   return out || null;
+}
+
+/** A kit answer with an empty box: the save must read the saved notes first. */
+export function needsSavedPrefs(place: TrainingPlace | null | undefined, typed: string | null | undefined): boolean {
+  return !!place && !(typed ?? '').trim();
+}
+
+/**
+ * What a profile save writes. Typed words replace the saved ones. A kit answer
+ * with an empty box changes only the kit line and keeps the saved notes. null
+ * (write nothing) when neither was answered.
+ */
+export function prefsForSave(
+  place: TrainingPlace | null | undefined,
+  typed: string | null | undefined,
+  saved: string | null | undefined,
+): string | null {
+  if ((typed ?? '').trim()) return prefsWithPlace(place, typed);
+  return place ? prefsWithPlace(place, saved) : null;
 }

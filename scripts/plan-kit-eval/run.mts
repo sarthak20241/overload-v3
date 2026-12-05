@@ -56,6 +56,9 @@ const CASES: Case[] = [
   { id: "gym-fat-loss-only", kit: "gym", yoga: false,
     intake: { ...person, ...cut, goal: "fat_loss", goals: ["fat_loss"], routinePrefs: null } },
 ];
+// A mistyped ONLY must not print "0/0 passed" and exit clean. Checked before any paid call.
+const unknown = ONLY.filter((id) => !CASES.some((c) => c.id === id));
+if (unknown.length) { console.error(`ONLY names no case: ${unknown.join(", ")}. Cases: ${CASES.map((c) => c.id).join(", ")}`); process.exit(2); }
 
 // ── Catalog, with each row's equipment ──────────────────────────────────────
 const catRes = await fetch(`${SB_URL}/rest/v1/exercises?select=name,category&created_by=is.null&limit=2000`, {
@@ -72,7 +75,8 @@ const categoryOf = new Map(catRows.map((r) => [r.name.toLowerCase(), r.category 
 const BAR = /pull[- ]?up|chin[- ]?up|hanging|(?<!bench )\bdips?\b|inverted row|muscle[- ]?up/i;
 const GYM_WORD = /barbell|cable|machine|smith|lever|pulldown|pushdown|leg press|leg extension|leg curl|ez[- ]?bar|t-bar|trap bar|hack squat|\bbands?\b|treadmill|\bbike\b|rower|elliptical|stairmaster|sled|trx|strap|suspended/i;
 const BARBELL_STAPLE = /^(bench press|incline bench press|squat|deadlift|overhead press|barbell row)$/i;
-const NO_KIT_WORD = /dumbbell|kettlebell|medicine ball|\bbench\b|goblet/i;
+// Bench Dips are done on a chair at home; every other bench move needs one.
+const NO_KIT_WORD = /dumbbell|kettlebell|medicine ball|\bbench\b(?! dips?\b)|goblet/i;
 const FINE_UNLOADED = /split squat|lunge|step[- ]?up|calf raise|squat|glute bridge|hip thrust/i;
 function breaks(kit: Kit, name: string, category: string): string | null {
   if (kit === "gym") return null;

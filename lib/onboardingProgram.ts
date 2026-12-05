@@ -212,9 +212,9 @@ export function buildStarterProgram(a: OnboardingAnswers, extras: ProgramExtras)
 
 // ─── Drona path ──────────────────────────────────────────────────────────────
 
-/** Fat loss picked with no muscle or strength goal beside it. */
+/** Fat loss picked alone, or beside general fitness only. Endurance, muscle or strength beside it is a mixed goal. */
 export function fatLossOnly(goals: CoachGoal[]): boolean {
-  return goals.includes('fat_loss') && !goals.includes('hypertrophy') && !goals.includes('strength');
+  return goals.includes('fat_loss') && goals.every((g) => g === 'fat_loss' || g === 'general');
 }
 
 /** Twins of the edge's lines in supabase/functions/ai-coach/anonOnboarding.ts. Keep in sync. */
