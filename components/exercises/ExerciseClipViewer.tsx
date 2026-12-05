@@ -16,7 +16,7 @@
  * components/ui/Portal.tsx).
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
@@ -40,12 +40,15 @@ const STAGE_MAX = 440;
 // is kept as an empty list, so it is not asked for again; a missing row or a
 // failed read is not kept, so the next open tries again.
 const stepsCache = new Map<string, string[]>();
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function useSteps(clipId: string | null): string[] {
   const supabase = useSupabaseClient();
   const [, bump] = useState(0);
   useEffect(() => {
-    if (!clipId || stepsCache.has(clipId)) return;
+    // Only a database row has steps: a local id (an offline custom exercise)
+    // would fail on every open, since a failed read is not cached.
+    if (!clipId || stepsCache.has(clipId) || !UUID.test(clipId)) return;
     let alive = true;
     (async () => {
       try {
@@ -86,7 +89,7 @@ export function ExerciseClipViewer() {
   // The R2 manifest (clips added after this build, sharp copies): read once at
   // start-up and again on each open once it is 12 h old. A no-op while
   // CLIP_BASE_URL is empty. Mounted once at the root, so this is the one caller.
-  useEffect(() => { loadClipManifest(); }, [clipId]);
+  useEffect(() => { loadClipManifest(); }, [openKey]);
 
   useEffect(() => {
     if (!subject) return;
@@ -111,7 +114,9 @@ export function ExerciseClipViewer() {
     if (!url) return;
     haptics.selection();
     track('exercise_form_search_opened', { exercise: subject.name, kind, from: subject.from ?? 'unknown', has_clip: clipId != null });
-    Linking.openURL(url).catch(() => {});
+    Linking.openURL(url).catch(() => {
+      Alert.alert('Could not open that', 'Your phone has no app for this link. Try again with a browser installed.');
+    });
   };
 
   return (

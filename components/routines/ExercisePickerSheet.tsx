@@ -229,12 +229,13 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
       try {
         const { data, error } = await supabase
           .from('exercises')
-          .select('name, muscle_group, category, metric_type, image_urls')
+          .select('id, name, muscle_group, category, metric_type, image_urls')
           .is('created_by', null)
           .order('name', { ascending: true });
         if (error) throw error;
         if (cancelled || !data) return;
         const rows: ExerciseDef[] = (data as any[]).map((r) => ({
+          id: r.id,
           name: r.name,
           muscle_group: r.muscle_group,
           category: r.category,
