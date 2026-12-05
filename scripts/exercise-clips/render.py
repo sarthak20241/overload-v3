@@ -9,6 +9,8 @@
 #   from Google Flow on a dark stage, one rep, target muscles tinted).
 # Dark recipe: {"style":"dark","src":"raw/<n>.mp4","start":s,"end":s,"env":{"CY"|"SIDE"|"BAND":...}}
 #   (darkloop.py loops inside one steady shot; CY/SIDE/BAND move the square crop off reel icons/text).
+# A run with no ids skips every clip whose renders/<size>/<id>.mp4 already exists, so after a recipe
+# changes, rerender its catalog ids by name at both sizes: python3 render.py 400 28 <id> <id> ...
 # Bundle size: python3 render.py 400 28, then copy renders/400 to assets/exercise-clips, make each
 # clip's poster (a 200 px JPEG, which gen-bundled.mjs requires), then run gen-bundled.mjs:
 #   ffmpeg -v error -y -i assets/exercise-clips/<id>.mp4 -vf "select=eq(n\,19),scale=200:200:flags=lanczos" \
