@@ -47,6 +47,11 @@ EVAL_VIA_CLI=1 npx tsx scripts/program-goal-eval/run.mts
 # goal, a gain or strength hold with no ask gets neither. Same CLI rule.
 EVAL_VIA_CLI=1 npx tsx scripts/program-activity-eval/run.mts
 
+# Plan equipment: a sign-up plan stays inside the kit the person has (none / weights
+# at home / gym), and has yoga only when their words name it. Runs the program and
+# phase 1 build with today's code against the live catalog. API credit. ONLY=id REPEAT=2 SHOW=1
+ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
+
 # Lean chat context: does Drona fetch a held-back section (routines, volume,
 # plan changes, tape) when a question needs it, and skip it when the summary
 # answers? Same CLI rule.
@@ -229,6 +234,8 @@ deno test --allow-all lib/planProps.test.ts # PostHog person plan from the acces
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referral_codes.check.ts # referral + campaign codes on PGlite: both get a month, no cap, no own code, old-app rules kept (not in CI)
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs
+deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/onboardingSave.test-import-map.json lib/onboardingSave.test.ts # the profile save on a fake table: a kit answer never loses saved training notes (failed read, 500 characters)
 deno test --allow-all lib/sessionLength.test.ts   # onboarding session length: saved number survives a coach form build
 deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session time limit: "20 minutes" in free text or profile, every built session trimmed to it
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it

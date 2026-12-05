@@ -19,6 +19,7 @@
 import type { OnboardingAnswers } from '@/lib/onboarding';
 import { selectedGoals } from '@/lib/fitnessGoals';
 import type { PrebuildPhase } from '@/lib/phasePrebuild';
+import { prefsWithPlace } from '@/lib/trainingPlace';
 
 // Generation can legitimately take 15-30 s (the build screen is elastic by
 // design and simply holds the thinking state). This cap only guards against
@@ -74,7 +75,7 @@ export function buildAnonIntake(
     targets: extras.targets,
     goalNote: answers.goalNote?.trim() || null,
     healthNotes: answers.healthNotes,
-    routinePrefs: answers.routinePrefs,
+    routinePrefs: prefsWithPlace(answers.place, answers.routinePrefs),
     sessionMinutes: answers.sessionMinutes ?? null,
   };
 }

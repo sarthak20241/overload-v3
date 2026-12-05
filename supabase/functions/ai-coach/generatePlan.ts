@@ -212,17 +212,24 @@ export const MAX_NEW_NAME = 60;
  * Most invented exercises one day may keep. Each one becomes a permanent
  * custom exercise when the plan is saved, so a rambling model, or text in the
  * user's context steering it, must not be able to fill the library. The
- * prompt asks for one or two per session; this is the ceiling the code holds.
+ * prompt asks for one or two cardio or mobility slots per session and, for a
+ * person without equipment, a NEW line where the catalog has no move they can
+ * do (EQUIPMENT_RULE); this is the ceiling the code holds.
+ * 5, not 3: a plan for someone with no equipment needs bodyweight moves the
+ * catalog does not have (a table row, a bodyweight split squat), on top of a
+ * warm-up or a walk.
  */
-export const MAX_NEW_PER_DAY = 3;
+export const MAX_NEW_PER_DAY = 5;
 
 /**
  * Most DISTINCT invented exercises one plan may keep. The per-day cap alone
  * still lets a 7-day plan create 21 library rows. Repeating an invention on
  * another day costs nothing here, since it is one row. In the CLI eval a
- * mobility plan used at most six.
+ * mobility plan used at most six. A no-equipment plan uses more: in
+ * plan-kit-eval (2026-12-04) one invented 8 bodyweight moves, and the old cap
+ * of 8 then dropped the yoga flow the user had asked for.
  */
-export const MAX_NEW_PER_PLAN = 8;
+export const MAX_NEW_PER_PLAN = 14;
 
 /**
  * Slowest first skeleton that still gets a second try. See runGeneratePlan:
@@ -371,6 +378,8 @@ export function groundSkeleton(skeleton: PlanSkeleton, catalog: string[]): PlanS
   const kept = new Set(skeleton.days.flatMap((d) => d.slots));
   for (const name of Object.keys(defs)) if (!kept.has(name)) delete defs[name];
   if (skeleton.new_exercises && Object.keys(defs).length === 0) delete skeleton.new_exercises;
+  // A day the caps emptied would ship as a workout with nothing in it.
+  if (skeleton.days.some((d) => d.slots.length > 0)) skeleton.days = skeleton.days.filter((d) => d.slots.length > 0);
   return skeleton;
 }
 
@@ -458,6 +467,27 @@ const VARIANT_RULE =
 Not every slot has to be a lift. When the lifter's goals, preferences, or limitations call for it (fat loss or endurance, a stiff or tight area, a mobility or flexibility goal, a request for cardio), add cardio, conditioning, mobility, or stretching slots: usually a short warm-up drill at the start of a session or a finisher or cool-down at the end. Keep it to one or two such slots per session, so the session still fits its length. When nothing calls for it, keep the plan to lifting.`;
 
 /**
+ * What the lifter can train with, and what the plan is for. Before this rule a
+ * profile that said only "Home" got dumbbell plans, and sometimes cables and
+ * machines (25 sign-ups read on 2026-12-04). The app now asks the equipment
+ * outright at sign-up (lib/trainingPlace.ts) and writes the answer as the first
+ * sentence of the training preferences; older accounts have only their own
+ * words, so the rule also says what a bare "home" means.
+ */
+export const EQUIPMENT_RULE =
+  `Equipment is a hard limit, not a preference. Before you assign anything, settle what the lifter has, from their training preferences and this request:
+- They say home and say nothing about equipment: they have none. Bodyweight only.
+- No equipment, or bodyweight only: exercises done with the body alone on the floor, a wall, a chair or a step. No dumbbells, bands, barbells, benches, machines or cables, and nothing that hangs from a bar or straps: no pull-ups, chin-ups, inverted rows or hanging work.
+- Weights at home, without saying which: dumbbells and bodyweight. No barbells, machines, cables or bands, and nothing that hangs from a bar.
+- Equipment they list by name: that equipment and bodyweight, nothing else.
+- A gym, or nothing said about place or equipment: everything is available.
+Then hold every SLOT and NEW line to it. A catalog exercise whose name carries equipment they lack is out, even when it could be done without it (with no equipment, a catalog split squat named for dumbbells is out), and so is a lift that only means something under a load they do not have. Use the catalog's bodyweight or dumbbell version when it has one; when it has none, write a NEW line (a bodyweight split squat, a floor press) rather than break the limit. A note from the program that asks for equipment they lack gives way to this.
+
+When their preferences name an activity of their own, such as yoga, walking or running, it has to be in the plan, the way they asked: its own slot inside a session, or its own day when they ask for a day of it. The program's split does not remove it. Write such a session as one or two timed slots (a 20 minute yoga flow, a 30 minute walk), not move by move. Never add yoga when their own words do not name it.
+
+When fat loss is the lifter's only goal, with no muscle or strength goal beside it, the sessions exist to keep muscle while the diet does the work: a few basic movements that cover the whole body, nothing that takes skill to learn. Do not plan it like a bodybuilding program.`;
+
+/**
  * The fill never sees the catalog or the NEW template, so without this it has
  * no way to know a new stretch is held for time, and writes 3 x 8-12 for it.
  */
@@ -527,7 +557,7 @@ export async function runGeneratePlan(
   const skelTime = cap
     ? `\n\n${timeRule} That leaves room for about ${maxExercisesFor(cap)} exercises a session at most; assign no more.`
     : "";
-  const skelPrompt = `${stripRationaleDirective(intake)}${skelTime}\n\n${VARIANT_RULE}\n\n${SKELETON_FORMAT_SPEC}`;
+  const skelPrompt = `${stripRationaleDirective(intake)}${skelTime}\n\n${VARIANT_RULE}\n\n${EQUIPMENT_RULE}\n\n${SKELETON_FORMAT_SPEC}`;
   const runSkeleton = async (label: "skeleton" | "skeleton_retry") => {
     const started = now();
     const r = await deps.call({
