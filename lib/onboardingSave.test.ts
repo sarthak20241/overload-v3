@@ -86,3 +86,9 @@ Deno.test('saved notes longer than 500 characters are never cut', async () => {
   assertEquals('training_preferences' in upserts[0], false);
   assertEquals(fullRow.training_preferences, full);
 });
+
+Deno.test('a very long typed answer is cut to 500 and still saved with the kit line', async () => {
+  const row: Row = { clerk_user_id: 'user_1' };
+  await save(row, 'ok', 'y'.repeat(3000));
+  assertEquals(row.training_preferences, `Equipment: none, bodyweight only. ${'y'.repeat(500)}`);
+});

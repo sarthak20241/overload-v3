@@ -51,6 +51,9 @@ export function prefsWithPlace(place: TrainingPlace | null | undefined, prefs: s
   return out || null;
 }
 
+/** The most typed preference text a profile save keeps. */
+export const TYPED_PREFS_MAX = 500;
+
 /** A kit answer with an empty box: the save must read the saved notes first. */
 export function needsSavedPrefs(place: TrainingPlace | null | undefined, typed: string | null | undefined): boolean {
   return !!place && !(typed ?? '').trim();
@@ -70,7 +73,10 @@ export function prefsForSave(
   typed: string | null | undefined,
   saved: string | null | undefined,
 ): string | null {
-  if ((typed ?? '').trim()) return prefsWithPlace(place, typed);
+  // Typed words keep the 500 character cut the save always had, so a long
+  // paste is shortened, not thrown away with the kit line.
+  const words = (typed ?? '').trim();
+  if (words) return prefsWithPlace(place, words.slice(0, TYPED_PREFS_MAX));
   if (!place || saved === undefined) return null;
   return prefsWithPlace(place, saved);
 }
