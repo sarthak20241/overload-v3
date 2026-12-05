@@ -153,8 +153,10 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
 
 /**
  * The tile for a row: the playing loop while `live`, the still otherwise.
- * Draws nothing when the exercise has no clip. A tap opens the big view, with
- * whatever the row knows about the exercise.
+ * With no clip it draws `fallback` (nothing if none is given); the fallback is
+ * tappable too and opens the big view without a clip, where the YouTube and
+ * Google form links are. A tap opens the big view, with whatever the row knows
+ * about the exercise.
  */
 export function ExerciseClipThumb({
   exercise,
@@ -163,6 +165,7 @@ export function ExerciseClipThumb({
   live = true,
   style,
   onOpen,
+  fallback,
 }: {
   exercise: ExerciseRef | null | undefined;
   /** Extra lines for the big view (muscle group, the coach's cue). */
@@ -172,10 +175,29 @@ export function ExerciseClipThumb({
   live?: boolean;
   style?: StyleProp<ViewStyle>;
   onOpen?: () => void;
+  /** Drawn when there is no clip; a tap on it opens the big view without one. */
+  fallback?: React.ReactNode;
 }) {
   useClipManifestVersion();
   const clipId = exerciseClipId(exercise);
-  if (!clipId) return null;
+  if (!clipId) {
+    const name = exercise?.name?.trim() ?? '';
+    if (!fallback || !name) return fallback ? <>{fallback}</> : null;
+    return (
+      <Pressable
+        onPress={() => {
+          onOpen?.();
+          openExerciseClip({ clipId: null, name, exerciseId: exercise?.id ?? null, ...subject });
+        }}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`See how to do ${name}`}
+        style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }, style]}
+      >
+        {fallback}
+      </Pressable>
+    );
+  }
   // A clip added after the build (R2) has no bundled poster: while the row is
   // off screen its tile is the bare stage with a film mark.
   const poster = exerciseClipPoster(clipId);
@@ -209,6 +231,18 @@ export function ExerciseClipThumb({
         <Feather name="maximize-2" size={7} color="#ffffff" />
       </View>
     </Pressable>
+  );
+}
+
+/**
+ * The corner mark for a no-clip tile: a play dot saying "tap for videos".
+ * The tile it sits in needs no extra style; the mark is absolute.
+ */
+export function FormLinkMark() {
+  return (
+    <View style={t.badge} pointerEvents="none">
+      <Feather name="play" size={7} color="#ffffff" />
+    </View>
   );
 }
 

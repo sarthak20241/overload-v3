@@ -30,8 +30,8 @@ import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { saveLocalCustomExercise, type CachedExercise } from '@/lib/exerciseResolve';
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
-import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
-import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
+import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
+import { useClipManifestVersion } from '@/lib/exerciseClips';
 
 // Generous ceiling on per-exercise set targets (10x10 GVT still fits).
 const MAX_CUSTOM_SETS = 20;
@@ -229,12 +229,13 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
       try {
         const { data, error } = await supabase
           .from('exercises')
-          .select('name, muscle_group, category, metric_type, image_urls')
+          .select('id, name, muscle_group, category, metric_type, image_urls')
           .is('created_by', null)
           .order('name', { ascending: true });
         if (error) throw error;
         if (cancelled || !data) return;
         const rows: ExerciseDef[] = (data as any[]).map((r) => ({
+          id: r.id,
           name: r.name,
           muscle_group: r.muscle_group,
           category: r.category,
@@ -751,24 +752,25 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                       >
                         {/* The form clip where there is one: it plays while on
                             screen, and a tap on it opens the big view without
-                            picking the exercise. */}
-                        {exerciseClipId(item) ? (
-                          <ExerciseClipThumb
-                            exercise={item}
-                            subject={{ muscleGroup: item.muscle_group, from: 'picker' }}
-                            size={40}
-                            live={onScreen.has(item.name)}
-                            style={{ marginRight: 12 }}
-                          />
-                        ) : (
-                        <View style={[s.thumb, { backgroundColor: C.muted }]}>
-                          {item.image_urls && item.image_urls[0] ? (
-                            <Image source={{ uri: item.image_urls[0] }} style={s.thumbImg} resizeMode="cover" />
-                          ) : (
-                            <MaterialCommunityIcons name={metricTypeDef(item.metric_type).icon as any} size={16} color={C.textMuted} />
-                          )}
-                        </View>
-                        )}
+                            picking the exercise. With no clip, the tile opens
+                            the big view with the YouTube and Google links. */}
+                        <ExerciseClipThumb
+                          exercise={item}
+                          subject={{ muscleGroup: item.muscle_group, from: 'picker' }}
+                          size={40}
+                          live={onScreen.has(item.name)}
+                          style={{ marginRight: 12 }}
+                          fallback={
+                            <View style={[s.thumb, { backgroundColor: C.muted, marginRight: 0 }]}>
+                              {item.image_urls && item.image_urls[0] ? (
+                                <Image source={{ uri: item.image_urls[0] }} style={s.thumbImg} resizeMode="cover" />
+                              ) : (
+                                <MaterialCommunityIcons name={metricTypeDef(item.metric_type).icon as any} size={16} color={C.textMuted} />
+                              )}
+                              <FormLinkMark />
+                            </View>
+                          }
+                        />
                         <View style={s.exerciseInfo}>
                           <View style={s.exerciseNameRow}>
                             <Text style={[s.exerciseName, { color: C.foreground }]}>{item.name}</Text>
