@@ -123,7 +123,7 @@ export const FAT_LOSS_ONLY_LINE =
 
 /** Said with the preferences: the equipment in them is not up for trade. */
 export const EQUIPMENT_LIMIT_LINE =
-  "Equipment I name in my training preferences is a hard limit: no phase may need more than that. If I say home and name no equipment, I have none: plan bodyweight training.";
+  "Equipment I name in my training preferences is a hard limit: no phase may need more than that. If I say home and name no equipment or weights, I have none: plan bodyweight training.";
 
 /** Fence free text as literal data, never instructions. */
 export const fenceData = (s: string) => `"""\n${s.replace(/"""/g, '"')}\n"""`;

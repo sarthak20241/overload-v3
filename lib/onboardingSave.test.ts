@@ -72,3 +72,17 @@ Deno.test('typed words replace the saved ones without a read', async () => {
   await save(row, 'throw', 'yoga once a week');
   assertEquals(row.training_preferences, 'Equipment: none, bodyweight only. yoga once a week');
 });
+
+Deno.test('saved notes longer than 500 characters are never cut', async () => {
+  // The column allows 1000. 600 of notes: kept whole behind the kit line.
+  const notes = 'n'.repeat(589) + ' no jumping';
+  const row: Row = { clerk_user_id: 'user_1', training_preferences: notes };
+  await save(row, 'ok', '');
+  assertEquals(row.training_preferences, `Equipment: none, bodyweight only. ${notes}`);
+  // No room left for the kit line: the notes stay as they are, nothing is written.
+  const full = 'n'.repeat(989) + ' no jumping';
+  const fullRow: Row = { clerk_user_id: 'user_1', training_preferences: full };
+  const upserts = await save(fullRow, 'ok', '');
+  assertEquals('training_preferences' in upserts[0], false);
+  assertEquals(fullRow.training_preferences, full);
+});

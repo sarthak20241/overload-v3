@@ -76,11 +76,11 @@ export function prefsForSave(
 }
 
 /**
- * The most a profile save writes: 500 characters of notes plus the kit line in
- * front, so the line never pushes the end of saved notes off. The column
- * itself allows 1000 (migration 0097).
+ * The most the training_preferences column holds (the length check in
+ * migration 0097). A save never cuts saved notes to fit the kit line: when the
+ * two together do not fit, nothing is written.
  */
-export const PREFS_SAVE_MAX = 540;
+export const PREFS_SAVE_MAX = 1000;
 
 /**
  * The training_preferences value a profile save writes, or null to leave the
@@ -102,5 +102,6 @@ export async function prefsColumnForSave(
       /* unknown: write nothing */
     }
   }
-  return prefsForSave(place, typed, saved)?.slice(0, PREFS_SAVE_MAX) ?? null;
+  const out = prefsForSave(place, typed, saved);
+  return out && out.length <= PREFS_SAVE_MAX ? out : null;
 }

@@ -283,3 +283,7 @@ Deno.test("the app's copies of the brief lines match the server's", async () => 
   const place = await Deno.readTextFile(new URL("../../../lib/trainingPlace.ts", import.meta.url));
   assertStringIncludes(place, "PREFS_WITH_PLACE_MAX = 240");
 });
+
+Deno.test("the hard-limit line does not read 'home with some weights' as no equipment", () => {
+  assertStringIncludes(EQUIPMENT_LIMIT_LINE, "name no equipment or weights");
+});

@@ -221,7 +221,7 @@ export function fatLossOnly(goals: CoachGoal[]): boolean {
 export const FAT_LOSS_ONLY_LINE =
   'Fat loss is my only training goal. The fuel targets and daily steps do the fat loss; the training is there to keep my muscle, with a few basic movements a session. Do not plan it like a bodybuilding program.';
 export const EQUIPMENT_LIMIT_LINE =
-  'Equipment I name in my training preferences is a hard limit: no phase may need more than that. If I say home and name no equipment, I have none: plan bodyweight training.';
+  'Equipment I name in my training preferences is a hard limit: no phase may need more than that. If I say home and name no equipment or weights, I have none: plan bodyweight training.';
 
 /**
  * Client twin of the edge's buildAnonProgramMessage (supabase/functions/
