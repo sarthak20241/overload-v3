@@ -176,6 +176,7 @@ import {
   buildAnonEditMessage,
   buildAnonPhaseMessage,
   buildAnonProgramMessage,
+  anonEditCallerIp,
   sanitizeAnonChange,
   sanitizeAnonHistory,
   sanitizeAnonIntake,
@@ -4753,7 +4754,7 @@ async function handleAnonProgramEdit(args: {
   const change = sanitizeAnonChange(body.change);
   if (!change) return respond({ error: "change required" }, 400);
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || null;
+  const ip = anonEditCallerIp(req.headers.get("x-forwarded-for"));
   trace.user_id = `anon:${deviceId.slice(0, 12)}`;
   trace.spans = { anon: true, edit: true };
 

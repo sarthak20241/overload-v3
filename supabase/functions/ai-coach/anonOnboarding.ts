@@ -425,3 +425,10 @@ export function buildAnonEditMessage(
     `- First write one or two short sentences to me: what you changed, in plain words. Then emit the whole program with generate_program.`,
   ].join("\n");
 }
+
+/** The caller's address for the plan edit's IP limits. A call with no
+ *  forwarded address gets "unknown", so all such calls share one bucket and
+ *  still meet the IP limits (a null would skip them). */
+export function anonEditCallerIp(forwarded: string | null): string {
+  return (forwarded ?? "").split(",")[0].trim() || "unknown";
+}

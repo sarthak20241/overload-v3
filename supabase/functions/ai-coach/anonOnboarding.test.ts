@@ -373,3 +373,14 @@ Deno.test("edit: the brief carries the earlier changes as data, and says to keep
   const first = buildAnonEditMessage(s, sanitizeAnonProgram(shownProgram), "more cardio", TODAY);
   assert(!first.includes("asked for before"));
 });
+
+// A call with no forwarded address must still meet the IP limits: every such
+// call shares one bucket, like the program route.
+import { anonEditCallerIp } from "./anonOnboarding.ts";
+
+Deno.test("anon edit: a call with no address shares one IP bucket", () => {
+  assertEquals(anonEditCallerIp(null), "unknown");
+  assertEquals(anonEditCallerIp(""), "unknown");
+  assertEquals(anonEditCallerIp("  ,10.0.0.1"), "unknown");
+  assertEquals(anonEditCallerIp("203.0.113.7, 10.0.0.1"), "203.0.113.7");
+});
