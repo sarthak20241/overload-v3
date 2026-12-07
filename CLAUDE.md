@@ -217,6 +217,8 @@ deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's pla
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
 deno test --allow-all lib/routineSave.test.ts    # coach split save: sign-up's Continue closes into the paywall only once saved; failed + stalled saves go to PostHog
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
+deno test --allow-all lib/planEdit.test.ts       # plan reveal: change the plan with Drona before saving, 10 changes a run, then a polite sign-up ask
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_edit_usage.check.ts # the no-account plan edit's own rate limit on PGlite (not in CI)
 deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
 deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one; yearly per-month + save tag; a price struck only for a real offer
