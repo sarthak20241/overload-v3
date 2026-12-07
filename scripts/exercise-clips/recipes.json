@@ -369,12 +369,9 @@
   "style": "white"
  },
  "335699ab-0295-4617-bf98-27295fe287b0": {
-  "end": 14.05,
-  "env": {},
   "name": "Hammer Curl",
-  "src": "raw/073.mp4",
-  "start": 12.0,
-  "style": "dark"
+  "src": "gen/hammer-curl.mp4",
+  "style": "gen"
  },
  "33ffd429-b7ba-4d24-8bcd-2931b3af92f1": {
   "name": "Plank",
@@ -1202,12 +1199,9 @@
   "style": "white"
  },
  "cc75d944-1ea6-4a57-91df-b8a81a7d3ae5": {
-  "end": 14.05,
-  "env": {},
   "name": "Hammer Curls",
-  "src": "raw/073.mp4",
-  "start": 12.0,
-  "style": "dark"
+  "src": "gen/hammer-curl.mp4",
+  "style": "gen"
  },
  "d455b9ba-91d5-41a9-8f6e-fdc21b39150d": {
   "name": "Back Flyes - With Bands",

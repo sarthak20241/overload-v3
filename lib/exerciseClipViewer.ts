@@ -5,7 +5,12 @@
  * screen carries its own sheet. Pure store: no React Native.
  */
 export type ClipSubject = {
-  clipId: string;
+  /**
+   * The form clip, or null for an exercise we have no clip for (a custom one,
+   * or one Drona invented): the view then shows the name, the cue and the
+   * YouTube / Google links only.
+   */
+  clipId: string | null;
   name: string;
   /** Catalog id when the caller has one; the how-to steps are read by it. */
   exerciseId?: string | null;

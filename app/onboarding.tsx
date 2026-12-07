@@ -101,6 +101,7 @@ import {
   onboardingIdentity,
 } from '@/lib/onboarding';
 import { goalDateRate, paceFacts } from '@/lib/paceFacts';
+import { PLACE_OPTIONS } from '@/lib/trainingPlace';
 import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSION_LENGTH_OPTIONS, customSessionSub, isPresetSessionMinutes } from '@/lib/sessionLength';
 import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
@@ -147,7 +148,7 @@ function formatMeasurement(value: number): string {
 }
 
 type Step =
-  | 'welcome' | 'goal' | 'experience' | 'source' | 'frequency' | 'session' | 'health' | 'prefs'
+  | 'welcome' | 'goal' | 'experience' | 'source' | 'frequency' | 'session' | 'health' | 'place' | 'prefs'
   | 'gender' | 'age' | 'height' | 'weight' | 'target' | 'pace'
   | 'interlude' | 'commit' | 'build' | 'plan';
 // Day first, with the year once the date is in a later year ("30 Dec",
@@ -158,9 +159,9 @@ function dayMonthLabel(d: Date, withYear: boolean): string {
   return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}`;
 }
 
-const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'source', 'frequency', 'session', 'health', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
+const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
 // Steps counted by the progress header (welcome and the build moment hide it).
-const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'source', 'frequency', 'session', 'health', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
+const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
 
 const GOAL_OPTIONS: { value: CoachGoal; icon: keyof typeof Feather.glyphMap; title: string }[] = [
   { value: 'hypertrophy', icon: 'layers', title: 'Build muscle' },
@@ -789,6 +790,7 @@ export default function OnboardingScreen() {
           routines: 0,
           has_injury_notes: !!answers.healthNotes,
           has_preferences: !!answers.routinePrefs,
+          place: answers.place ?? null,
           seconds_total: Math.round((Date.now() - onboardingStartedAt.current) / 1000),
           outcome: 'saved',
         });
@@ -1325,7 +1327,7 @@ export default function OnboardingScreen() {
               footer={
                 <PrimaryCta
                   label={answers.healthNotes?.trim() ? 'Continue' : 'Skip for now'}
-                  onPress={() => goTo('prefs')}
+                  onPress={() => goTo('place')}
                 />
               }
             >
@@ -1339,11 +1341,33 @@ export default function OnboardingScreen() {
             </QuestionStep>
           )}
 
+          {step === 'place' && (
+            <QuestionStep
+              stepKey="place"
+              question="What can you train with?"
+              sub="I only pick moves you can really do."
+            >
+              <View style={s.options}>
+                {PLACE_OPTIONS.map((opt, idx) => (
+                  <OptionCard
+                    key={opt.value}
+                    index={idx}
+                    icon={opt.icon}
+                    title={opt.title}
+                    sub={opt.sub}
+                    selected={answers.place === opt.value}
+                    onPress={() => selectAndAdvance({ place: opt.value })}
+                  />
+                ))}
+              </View>
+            </QuestionStep>
+          )}
+
           {step === 'prefs' && (
             <QuestionStep
               stepKey="prefs"
               question="How do you like to train?"
-              sub="Home or gym, the kit you have, moves you like or skip."
+              sub="Moves you like or skip. Yoga, walks or runs you want in the plan."
               caption="Optional. Leave it blank and we will pick what works best."
               keyboardTaps
               footer={
@@ -1356,7 +1380,7 @@ export default function OnboardingScreen() {
                 <TextAreaField
                   value={answers.routinePrefs ?? ''}
                   onChangeText={(text) => setAnswers((a) => ({ ...a, routinePrefs: text }))}
-                  placeholder="e.g. Home, dumbbells, no jumping"
+                  placeholder="e.g. No jumping, yoga once a week"
                   accessibilityLabel="Routine preferences"
                 />
             </QuestionStep>

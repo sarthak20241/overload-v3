@@ -28,7 +28,7 @@ import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, sw
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
 import { ExerciseSwapSheet } from '@/components/workout/ExerciseSwapSheet';
-import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
+import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { ExercisePillStrip, type ExercisePillStripHandle } from '@/components/workout/ExercisePillStrip';
 import { moveExercise } from '@/lib/exerciseOrder';
 import { enqueueRoutine, applyRoutineToCache, type PendingRoutine } from '@/lib/routineQueue';
@@ -3335,7 +3335,8 @@ export default function ActiveWorkoutScreen() {
           <>
             {/* Exercise Header */}
             <View style={styles.exerciseHeader}>
-              {/* The form clip's still; a tap opens the loop over the workout. */}
+              {/* The form clip's still; a tap opens the loop over the workout.
+                  With no clip, a plain tile opens the form links. */}
               <ExerciseClipThumb
                 exercise={currentEx.exercise}
                 subject={{ muscleGroup: currentEx.exercise.muscle_group, cue: currentEx.coachNote, from: 'workout' }}
@@ -3343,6 +3344,14 @@ export default function ActiveWorkoutScreen() {
                 // Only the centred page plays; its neighbours show the still.
                 live={interactive}
                 style={{ marginRight: Spacing.md }}
+                fallback={
+                  // No clip (custom, or an exercise Drona made up): a plain
+                  // tile that opens the YouTube and Google form links.
+                  <View style={[styles.noClipTile, { backgroundColor: C.muted }]}>
+                    <Feather name="play-circle" size={16} color={C.textMuted} />
+                    <FormLinkMark />
+                  </View>
+                }
               />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.muscleLabel, { color: C.textDim }]}>
@@ -4567,6 +4576,7 @@ const styles = StyleSheet.create({
   settingsLinkText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
 
   // Exercise header
+  noClipTile: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   exerciseHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: Spacing.xl },
   muscleLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 4 },
   exerciseName: { fontSize: FontSize.xxl, fontWeight: FontWeight.black, letterSpacing: -0.5 },

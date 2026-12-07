@@ -5,7 +5,7 @@
 // prompt, and the program message must never steer the coach toward one split.
 
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
-import { buildAnonPhaseMessage, buildAnonProgramMessage, sanitizeAnonIntake, sanitizeAnonPhase } from "./anonOnboarding.ts";
+import { buildAnonPhaseMessage, buildAnonProgramMessage, EQUIPMENT_LIMIT_LINE, FAT_LOSS_ONLY_LINE, sanitizeAnonIntake, sanitizeAnonPhase } from "./anonOnboarding.ts";
 
 const TODAY = "2026-09-12";
 
@@ -242,6 +242,50 @@ Deno.test("phase 1 brief: the limit passed in is the one written, the default on
   const phase = sanitizeAnonPhase({ name: "Base" })!;
   assertStringIncludes(buildAnonPhaseMessage(intake, phase, 20), "Keep sessions about 20 min.");
   assertStringIncludes(buildAnonPhaseMessage(intake, phase, null), "Keep sessions about 45-60 min.");
+});
+
+Deno.test("fat loss alone: the training keeps muscle, and is not planned like a bodybuilding program", () => {
+  const only = sanitizeAnonIntake({ goal: "fat_loss", goals: ["fat_loss", "general"], frequency: 3 });
+  assertStringIncludes(buildAnonProgramMessage(only, TODAY), "Fat loss is my only training goal");
+  const phase = sanitizeAnonPhase({ name: "Base" })!;
+  assertStringIncludes(buildAnonPhaseMessage(only, phase), "Fat loss is my only training goal");
+  // A muscle or strength goal beside it: the usual brief.
+  const both = sanitizeAnonIntake({ goal: "fat_loss", goals: ["fat_loss", "hypertrophy"], frequency: 3 });
+  assert(!buildAnonProgramMessage(both, TODAY).includes("only training goal"));
+  assert(!buildAnonPhaseMessage(both, phase).includes("only training goal"));
+});
+
+Deno.test("equipment in the preferences is briefed as a hard limit, only when there are preferences", () => {
+  const home = sanitizeAnonIntake({ goal: "fat_loss", routinePrefs: "Equipment: none, bodyweight only. yoga" });
+  assertStringIncludes(buildAnonProgramMessage(home, TODAY), "hard limit");
+  const blank = sanitizeAnonIntake({ goal: "fat_loss" });
+  assert(!buildAnonProgramMessage(blank, TODAY).includes("hard limit"));
+});
+
+Deno.test("fat loss beside endurance is not briefed as the only goal", () => {
+  const mixed = sanitizeAnonIntake({ goal: "fat_loss", goals: ["fat_loss", "endurance"], frequency: 3 });
+  assert(!buildAnonProgramMessage(mixed, TODAY).includes("only training goal"));
+  assert(!buildAnonPhaseMessage(mixed, sanitizeAnonPhase({ name: "Base" })!).includes("only training goal"));
+});
+
+Deno.test("a full 200 character preference keeps its last words behind the kit line", () => {
+  const typed = "x".repeat(190) + " no jumping";
+  const s = sanitizeAnonIntake({ goal: "fat_loss", routinePrefs: `Equipment: at home, with some weights. ${typed}` });
+  assert(s.routinePrefs!.endsWith("no jumping"));
+  // Still capped: the limit grew by the kit line only.
+  assertEquals(sanitizeAnonIntake({ routinePrefs: "y".repeat(900) }).routinePrefs!.length, 240);
+});
+
+Deno.test("the app's copies of the brief lines match the server's", async () => {
+  const app = await Deno.readTextFile(new URL("../../../lib/onboardingProgram.ts", import.meta.url));
+  assertStringIncludes(app, `'${FAT_LOSS_ONLY_LINE}'`);
+  assertStringIncludes(app, `'${EQUIPMENT_LIMIT_LINE}'`);
+  const place = await Deno.readTextFile(new URL("../../../lib/trainingPlace.ts", import.meta.url));
+  assertStringIncludes(place, "PREFS_WITH_PLACE_MAX = 240");
+});
+
+Deno.test("the hard-limit line does not read 'home with some weights' as no equipment", () => {
+  assertStringIncludes(EQUIPMENT_LIMIT_LINE, "name no equipment or weights");
 });
 
 // ── Change the program before sign-up (mode onboarding_edit) ────────────────

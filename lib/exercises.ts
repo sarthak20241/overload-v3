@@ -89,6 +89,8 @@ export function supports1RM(value: string | null | undefined): boolean {
 }
 
 export interface ExerciseDef {
+  /** Catalog row id, when the row came from the database (the clip view reads its steps by it). */
+  id?: string;
   name: string;
   muscle_group: string;
   category: string;

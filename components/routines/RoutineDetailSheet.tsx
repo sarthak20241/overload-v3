@@ -19,8 +19,8 @@ import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { usesReps } from '@/lib/exercises';
 import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
 import { track } from '@/lib/analytics';
-import { ExerciseClipThumb } from '@/components/exercises/ExerciseClip';
-import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
+import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
+import { useClipManifestVersion } from '@/lib/exerciseClips';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
@@ -291,22 +291,23 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                     ]}
                   >
                     {/* The form clip's still where there is one (a tap opens the
-                        loop), else the plain step number. */}
-                    {exerciseClipId(shown) ? (
-                      <ExerciseClipThumb
-                        exercise={shown}
-                        subject={{ muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' }}
-                        size={40}
-                        live={rowOnScreen(i)}
-                      />
-                    ) : (
-                      // As wide as a still, so every name starts on the same line.
-                      <View style={s.detailExDotSlot}>
-                        <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
-                          <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
+                        loop), else the step number (a tap opens the form links). */}
+                    <ExerciseClipThumb
+                      exercise={shown}
+                      subject={{ muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' }}
+                      size={40}
+                      live={rowOnScreen(i)}
+                      fallback={
+                        // As wide as a still, so every name starts on the same
+                        // line. A tap opens the YouTube and Google form links.
+                        <View style={[s.detailExDotSlot, s.detailExDotTap]}>
+                          <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
+                            <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
+                          </View>
+                          <FormLinkMark />
                         </View>
-                      </View>
-                    )}
+                      }
+                    />
                     <View style={{ flex: 1 }}>
                       <Text style={[s.detailExName, { color: C.foreground }]}>
                         {shown?.name || 'Unknown'}
@@ -483,6 +484,8 @@ const s = StyleSheet.create({
     textTransform: 'uppercase',
   },
   detailExDotSlot: { width: 40, alignItems: 'center' },
+  // As tall as a still, so the play mark sits on the dot's corner.
+  detailExDotTap: { height: 40, justifyContent: 'center' },
   detailExRow: {
     flexDirection: 'row',
     alignItems: 'center',
