@@ -39,14 +39,13 @@ import {
   Pressable,
   BackHandler,
   Keyboard,
-  useWindowDimensions,
   type StyleProp,
   type TextStyle,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import {
@@ -132,8 +131,6 @@ const HEIGHT_UNITS = [
   { value: 'cm', label: 'cm' },
   { value: 'ft', label: 'ft, in' },
 ] as const;
-// The back arrow and progress bar above the plan step's scroll area.
-const PLAN_HEADER_ROOM = 64;
 const MIN_AGE_YEARS = 13;
 const MAX_AGE_YEARS = 120;
 const MIN_WEIGHT_KG = 25;
@@ -351,14 +348,9 @@ export default function OnboardingScreen() {
   // keeps them ("no running", then "more cardio" stays run-free).
   const editHistory = useRef<string[]>([]);
   const [editBusy, setEditBusy] = useState(false);
-  // The box sits mid-page: with the keyboard up, the page scrolls it to just
-  // above the keys and the pinned buttons step aside for room.
-  const { height: winH } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const planScrollRef = useRef<ScrollView>(null);
-  const editBoxFrame = useRef({ y: 0, height: 0 });
+  // The box is pinned above the main button. With the keyboard up the buttons
+  // step aside, so only the box sits above the keys.
   const editOpenedTracked = useRef(false);
-  const [editFocusSignal, setEditFocusSignal] = useState(0);
   const [planKbHeight, setPlanKbHeight] = useState(0);
   useEffect(() => {
     if (step !== 'plan') { setPlanKbHeight(0); return; }
@@ -368,16 +360,6 @@ export default function OnboardingScreen() {
     const hideSub = Keyboard.addListener(hideEvt, () => setPlanKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [step]);
-  useEffect(() => {
-    if (planKbHeight <= 0) return;
-    // What is left of the screen above the keys, under the header.
-    const viewport = winH - planKbHeight - insets.top - PLAN_HEADER_ROOM;
-    const { y, height } = editBoxFrame.current;
-    const t = setTimeout(() => {
-      planScrollRef.current?.scrollTo({ y: Math.max(0, y + height + 16 - viewport), animated: true });
-    }, 120);
-    return () => clearTimeout(t);
-  }, [planKbHeight, winH, insets.top]);
   const [planVersion, setPlanVersion] = useState(0);
   // The server said this phone or address used its changes (429).
   const [editServerLimit, setEditServerLimit] = useState(false);
@@ -1683,40 +1665,45 @@ export default function OnboardingScreen() {
               // The numbers are in the plan's icon row; this line only frames them.
               sub="Here is the whole road, start to finish."
               keyboardTaps
-              scrollRef={planScrollRef}
-              // Typing a change: the buttons step aside so the box has room.
-              footer={planKbHeight > 0 ? undefined : (
+              footer={(
                 <>
-                  <PrimaryCta
-                    label={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
-                    onPress={() => finishOnboarding(REVEAL_CHOICES.plan)}
-                    loading={finishing}
-                    accessibilityLabel={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                  {/* Change it with Drona before saving (lib/planEdit.ts). */}
+                  <PlanEditBox
+                    busy={editBusy}
+                    reply={editReply}
+                    signUpText={editGate === 'sign_up' ? planEditSignUpCopy(isFreshVisitor).text : null}
+                    leftCopy={planEditLeftCopy(planVersion)}
+                    onSend={sendPlanEdit}
+                    onFocus={() => {
+                      if (editOpenedTracked.current) return;
+                      editOpenedTracked.current = true;
+                      track('onboarding_plan_edit_opened', { edits_before: planVersion });
+                    }}
                   />
-                  {/* Two quiet links: change the plan with Drona, or skip it. */}
-                  <View style={s.planLinks}>
-                    {editGate !== 'sign_up' && (
+                  {/* Typing a change: the buttons step aside so the box has room. */}
+                  {planKbHeight <= 0 && (
+                    <>
+                      <PrimaryCta
+                        label={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                        onPress={() => {
+                          // Out of changes: Drona's ask above points at this button.
+                          if (editGate === 'sign_up') track('onboarding_plan_edit_sign_up', { edits: planVersion, server_limit: editServerLimit, fresh: isFreshVisitor });
+                          void finishOnboarding(REVEAL_CHOICES.plan);
+                        }}
+                        loading={finishing}
+                        accessibilityLabel={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                      />
                       <TouchableOpacity
-                        onPress={() => { haptics.selection(); setEditFocusSignal((n) => n + 1); }}
-                        disabled={finishing || editBusy}
-                        style={s.planLink}
+                        onPress={() => finishOnboarding(REVEAL_CHOICES.own_routines)}
+                        disabled={finishing}
+                        style={s.ghostLink}
                         accessibilityRole="button"
-                        accessibilityLabel="Change something in the plan with Drona AI"
+                        accessibilityLabel="Build my own routines"
                       >
-                        <Feather name="edit-3" size={14} color={C.foreground} />
-                        <Text style={[s.ghostLinkText, { color: C.foreground }]}>Change something</Text>
+                        <Text style={[s.ghostLinkText, { color: C.textMuted }]}>I'll build my own routines</Text>
                       </TouchableOpacity>
-                    )}
-                    <TouchableOpacity
-                      onPress={() => finishOnboarding(REVEAL_CHOICES.own_routines)}
-                      disabled={finishing}
-                      style={s.planLink}
-                      accessibilityRole="button"
-                      accessibilityLabel="Build my own routines"
-                    >
-                      <Text style={[s.ghostLinkText, { color: C.textMuted }]}>I'll build my own</Text>
-                    </TouchableOpacity>
-                  </View>
+                    </>
+                  )}
                 </>
               )}
             >
@@ -1734,27 +1721,6 @@ export default function OnboardingScreen() {
                       ? { direction: paceCtx.direction, startLabel: `Now · ${weightVal} ${weightUnit}`, endLabel: `${paceDate} · ${targetVal} ${weightUnit}` }
                       : { direction: null, startLabel: 'Today', endLabel: strengthHorizon }
                   }
-                />
-
-                {/* Change it with Drona before saving (lib/planEdit.ts). */}
-                <PlanEditBox
-                  busy={editBusy}
-                  reply={editReply}
-                  changed={planVersion > 0}
-                  signUp={editGate === 'sign_up' ? planEditSignUpCopy(isFreshVisitor) : null}
-                  leftCopy={planEditLeftCopy(planVersion)}
-                  onSend={sendPlanEdit}
-                  onSignUp={() => {
-                    track('onboarding_plan_edit_sign_up', { edits: planVersion, server_limit: editServerLimit, fresh: isFreshVisitor });
-                    void finishOnboarding(REVEAL_CHOICES.plan);
-                  }}
-                  onFocus={() => {
-                    if (editOpenedTracked.current) return;
-                    editOpenedTracked.current = true;
-                    track('onboarding_plan_edit_opened', { edits_before: planVersion });
-                  }}
-                  focusSignal={editFocusSignal}
-                  onLayout={(e) => { editBoxFrame.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }; }}
                 />
 
                 {/* The calories live in phase 1 of the plan above. These lines only
@@ -1872,7 +1838,5 @@ const s = StyleSheet.create({
   welcomeSecondText: { fontSize: FontSize.lg, fontWeight: '600', color: '#ffffff' },
   welcomeSecondSub: { fontSize: FontSize.sm, color: 'rgba(255,255,255,0.72)', marginTop: 1 },
   ghostLink: { alignItems: 'center', paddingVertical: Spacing.lg },
-  planLinks: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.xl },
-  planLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: Spacing.lg },
   ghostLinkText: { fontSize: FontSize.base },
 });
