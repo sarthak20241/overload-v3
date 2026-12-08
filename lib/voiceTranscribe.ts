@@ -15,7 +15,8 @@
 import { File } from 'expo-file-system';
 import { sendWithFreshTokenRetry } from '@/lib/authRetry';
 import { getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
-import { transcribeOutcome, type TranscribeOutcome, VOICE_FORMAT } from '@/lib/voiceInput';
+import { getDeviceId } from '@/lib/deviceId';
+import { transcribeOutcome, type TranscribeOutcome, VOICE_FORMAT, visitorHeaders } from '@/lib/voiceInput';
 
 // The upload, a token retry, the speech call (up to 20 s on the server) and
 // the chat tidy-up (up to 6 s) all fit, with room for a slow connection.
@@ -40,20 +41,25 @@ export function deleteClip(uri: string | null | undefined) {
 }
 
 /** `signal`: the caller cancels the upload (its screen closed).
- *  `voicedMs`: how long the meter heard a voice-loud level (voicedAfter). */
+ *  `voicedMs`: how long the meter heard a voice-loud level (voicedAfter).
+ *  `visitor`: no account yet (the plan reveal): sent with this phone's id on
+ *  the visitor limits, not a user token. */
 export async function transcribeClip(
   uri: string,
   purpose: 'food' | 'chat',
   signal?: AbortSignal,
   voicedMs?: number,
+  visitor = false,
 ): Promise<TranscribeOutcome> {
   // Cancelled before it began (its screen closed): no upload at all.
   if (signal?.aborted) {
     deleteClip(uri);
     return transcribeOutcome(0, null);
   }
-  const token = await getSupabaseAccessToken();
-  if (!token) return transcribeOutcome(401, null);
+  const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+  const token = visitor ? anonKey : await getSupabaseAccessToken();
+  if (!token) return transcribeOutcome(visitor ? 503 : 401, null);
+  const deviceId = visitor ? await getDeviceId() : null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
   const onCancel = () => controller.abort();
@@ -66,13 +72,16 @@ export async function transcribeClip(
     if (typeof voicedMs === 'number') form.append('voiced_ms', String(Math.round(voicedMs)));
     return fetch(endpoint(), {
       method: 'POST',
-      headers: { Authorization: `Bearer ${t}`, 'x-region': 'us-east-1' },
+      headers: deviceId
+        ? { ...visitorHeaders(deviceId, anonKey), 'x-region': 'us-east-1' }
+        : { Authorization: `Bearer ${t}`, 'x-region': 'us-east-1' },
       body: form,
       signal: controller.signal,
     });
   };
   try {
-    const res = await sendWithFreshTokenRetry(send, token, getFreshSupabaseAccessToken);
+    // A visitor has no token to refresh: one try.
+    const res = visitor ? await send(token) : await sendWithFreshTokenRetry(send, token, getFreshSupabaseAccessToken);
     let body: Record<string, unknown> | null = null;
     try {
       body = (await res.json()) as Record<string, unknown>;

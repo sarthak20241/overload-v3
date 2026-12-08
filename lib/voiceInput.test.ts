@@ -22,6 +22,7 @@ import {
   VOICE_POLL_MS,
   VOICE_FROM_VERSION,
   VOICE_RECORDING,
+  visitorHeaders,
   voiceSupported,
 } from "./voiceInput.ts";
 import { speakableText } from "./voiceSpeech.ts";
@@ -221,4 +222,25 @@ Deno.test("read aloud: long replies stop at a sentence, not mid-word", () => {
   assert(said.length <= 300);
   assert(said.endsWith("."));
   assertEquals(speakableText("   "), "");
+});
+
+// Visitors (the plan reveal's mic): no account, so the clip carries the
+// device id and the public key, never a user token.
+Deno.test('a visitor clip carries the device id and the public key', () => {
+  assertEquals(visitorHeaders('dev_abcdef123456', 'anon-key'), {
+    Authorization: 'Bearer anon-key',
+    apikey: 'anon-key',
+    'x-visitor-device': 'dev_abcdef123456',
+  });
+});
+
+Deno.test('a visitor over a limit or with voice off gets plain words, no made-up wait', () => {
+  const over = transcribeOutcome(429, { error: 'voice_rate_limited', reason: 'device_day' });
+  assertEquals(over.ok, false);
+  if (!over.ok) {
+    assertEquals(over.kind, 'rate_limited');
+    assertEquals(over.message.includes('min'), false);
+  }
+  const off = transcribeOutcome(403, { error: 'visitor_voice_off' });
+  assertEquals(off.ok ? null : off.kind, 'unavailable');
 });

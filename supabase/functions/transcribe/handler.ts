@@ -47,12 +47,32 @@ export interface TranscribeDeps {
   /** Writes a Devanagari transcript in Latin letters. Null: left as heard. */
   transliterate: TransliterateCall | null;
   log(event: Record<string, unknown>): void;
+  /** Visitors with no account (the plan reveal's Drona box), on their own
+   *  limits (migration 20261208120000_anon_voice_usage). Null or missing:
+   *  switched off (ANON_VOICE=off). */
+  visitor?: VisitorVoice | null;
+}
+
+export interface VisitorVoice {
+  reserve(deviceId: string, ip: string): Promise<{ ok: true; slotId: number } | { ok: false; reason: string } | { error: string }>;
+  /** Give the slot back (the engine failed before it billed). */
+  release(slotId: number): Promise<void>;
+}
+
+/** The header a visitor's clip carries instead of a Clerk token. */
+export const VISITOR_HEADER = "x-visitor-device";
+const VISITOR_ID = /^[A-Za-z0-9_-]{8,128}$/;
+
+/** The caller's address for the visitor limits. With none, every such call
+ *  shares one bucket ("unknown"), so the address limits still hold. */
+export function visitorIp(forwarded: string | null): string {
+  return (forwarded ?? "").split(",")[0].trim() || "unknown";
 }
 
 export const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-region, x-visitor-device",
 };
 
 function json(body: unknown, status = 200): Response {
@@ -114,27 +134,43 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
     return done("too_large", json({ error: "too_large", max_bytes: MAX_AUDIO_BYTES }, 413));
   }
 
+  // A visitor (no account yet) sends a device id instead of a token. Its
+  // clip runs on the visitor limits only; the id never reaches a log.
+  const visitorId = req.headers.get(VISITOR_HEADER);
+  const visitor = visitorId !== null;
   const authHeader = req.headers.get("Authorization");
-  const claims = await deps.verify(authHeader);
-  if ("error" in claims) return done("unauthorized", json({ error: "Unauthorized" }, 401));
-  ev.user_id = claims.sub;
+  let userId: string | null = null;
+  let state = "visitor";
+  if (visitor) {
+    if (!deps.visitor) return done("visitor_off", json({ error: "visitor_voice_off" }, 403));
+    if (!VISITOR_ID.test(visitorId)) return done("bad_request", json({ error: "bad_request", detail: "bad device id" }, 400));
+    ev.user_id = "visitor";
+  } else {
+    const claims = await deps.verify(authHeader);
+    if ("error" in claims) return done("unauthorized", json({ error: "Unauthorized" }, 401));
+    ev.user_id = userId = claims.sub;
+  }
 
   const provider = deps.provider;
   if (!provider) return done("not_configured", json({ error: "not_configured" }, 503));
   ev.provider = provider.name;
 
-  // Voice follows the AI food log's gate: every signed-in plan with in-app
-  // AI (free, trial, Pro), never Connect, whose AI is the user's own.
-  const access = await deps.access(authHeader!);
-  if ("error" in access) return done("access_failed", json({ error: "Access check failed" }, 500));
-  const state = access.state ?? "unauthenticated";
+  if (!visitor) {
+    // Voice follows the AI food log's gate: every signed-in plan with in-app
+    // AI (free, trial, Pro), never Connect, whose AI is the user's own.
+    const access = await deps.access(authHeader!);
+    if ("error" in access) return done("access_failed", json({ error: "Access check failed" }, 500));
+    state = access.state ?? "unauthenticated";
+    if (state !== "paid" && state !== "trialing" && state !== "free") {
+      ev.state = state;
+      return done("no_access", json({ error: "drona_access_required", state }, 402));
+    }
+    if (access.ai_blocked === true) {
+      ev.state = state;
+      return done("connect_no_ai", json({ error: "pro_required", state: "free", feature: "voice", plan: "connect" }, 402));
+    }
+  }
   ev.state = state;
-  if (state !== "paid" && state !== "trialing" && state !== "free") {
-    return done("no_access", json({ error: "drona_access_required", state }, 402));
-  }
-  if (access.ai_blocked === true) {
-    return done("connect_no_ai", json({ error: "pro_required", state: "free", feature: "voice", plan: "connect" }, 402));
-  }
 
   const body = await readLimited(req, MAX_BODY_BYTES);
   if (!body) return done("too_large", json({ error: "too_large", max_bytes: MAX_AUDIO_BYTES }, 413));
@@ -147,6 +183,10 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
   const purposeRaw = form.get("purpose");
   if (purposeRaw !== "food" && purposeRaw !== "chat") {
     return done("bad_request", json({ error: "bad_request", detail: "purpose must be food or chat" }, 400));
+  }
+  // A visitor only talks to Drona about the plan: chat, never the food log.
+  if (visitor && purposeRaw !== "chat") {
+    return done("bad_request", json({ error: "bad_request", detail: "visitors send chat clips only" }, 400));
   }
   const purpose: VoicePurpose = purposeRaw;
   ev.purpose = purpose;
@@ -178,14 +218,27 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
     return done("unsupported_format", json({ error: "unsupported_format", formats: provider.formats }, 415));
   }
 
-  const slot = await deps.reserve(authHeader!, state === "free");
-  if ("error" in slot) return done("rate_limit_failed", json({ error: "Rate limit check failed" }, 500));
-  if (!slot.ok) {
-    ev.reason = slot.reason;
-    return done(
-      "rate_limited",
-      json({ error: "voice_rate_limited", reason: slot.reason, retry_after_seconds: slot.retryAfterSeconds }, 429),
-    );
+  let slotId: number;
+  if (visitor) {
+    const gate = await deps.visitor!.reserve(visitorId!, visitorIp(req.headers.get("x-forwarded-for")));
+    // A fault in the check is not "over the limit": the app may try again.
+    if ("error" in gate) return done("rate_limit_failed", json({ error: "Rate limit check failed" }, 503));
+    if (!gate.ok) {
+      ev.reason = gate.reason;
+      return done("rate_limited", json({ error: "voice_rate_limited", reason: gate.reason }, 429));
+    }
+    slotId = gate.slotId;
+  } else {
+    const slot = await deps.reserve(authHeader!, state === "free");
+    if ("error" in slot) return done("rate_limit_failed", json({ error: "Rate limit check failed" }, 500));
+    if (!slot.ok) {
+      ev.reason = slot.reason;
+      return done(
+        "rate_limited",
+        json({ error: "voice_rate_limited", reason: slot.reason, retry_after_seconds: slot.retryAfterSeconds }, 429),
+      );
+    }
+    slotId = slot.slotId;
   }
 
   let userFoods: string[] = [];
@@ -216,7 +269,12 @@ export async function handleTranscribe(req: Request, deps: TranscribeDeps): Prom
     if (REFUNDED.has(heard.reason)) {
       try {
         // False past the 5-a-day refund cap: nothing was given back.
-        ev.slot_released = await deps.release(claims.sub, slot.slotId);
+        if (visitor) {
+          await deps.visitor!.release(slotId);
+          ev.slot_released = true;
+        } else {
+          ev.slot_released = await deps.release(userId!, slotId);
+        }
       } catch {
         ev.slot_released = false;
       }

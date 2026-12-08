@@ -27,7 +27,9 @@ import { useTheme } from '@/hooks/useTheme';
 import { revealSurface } from '@/components/program/ProgramRoad';
 import { BorderBeam } from '@/components/beam';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { haptics } from '@/lib/haptics';
+import { insertTranscript } from '@/lib/voiceInput';
 import { PLAN_EDIT_IDEAS, PLAN_EDIT_MAX_CHARS, PLAN_EDIT_PLACEHOLDER, PLAN_EDIT_WORKING } from '@/lib/planEdit';
 
 
@@ -63,6 +65,11 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
     onSend(v);
   };
   const canSend = text.trim().length > 0 && !busy;
+  // One round button, as in the food box: the mic while the box is empty,
+  // the send arrow once there are words. No account here: visitor limits.
+  const micReady = useMicAvailable(true);
+  const [micBusy, setMicBusy] = useState(false);
+  const showMic = micReady && (micBusy || text.trim().length === 0);
 
   if (signUpText && !busy) {
     return (
@@ -146,6 +153,15 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
             <View style={s.sendBtn} accessibilityLiveRegion="polite">
               <OrbLoader size={24} state="working" accessibilityLabel={PLAN_EDIT_WORKING} />
             </View>
+          ) : showMic ? (
+            <MicButton
+              purpose="chat"
+              visitor
+              size={34}
+              fill={C.foreground}
+              onBusyChange={setMicBusy}
+              onText={(t) => setText((prev) => insertTranscript(prev, t, PLAN_EDIT_MAX_CHARS))}
+            />
           ) : (
             <TouchableOpacity
               onPress={() => send(text)}
