@@ -694,7 +694,11 @@ function WeightTrendCard({
   const { C } = useTheme();
   const color = '#10b981';
   const [historyOpen, setHistoryOpen] = useState(false);
-  const sorted = useMemo(() => [...log].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), [log]);
+  // Same day rule as the chart (dayIndex), then time, so the header value is the last chart point.
+  const sorted = useMemo(
+    () => [...log].sort((a, b) => dayIndex(a.date) - dayIndex(b.date) || new Date(a.date).getTime() - new Date(b.date).getTime()),
+    [log],
+  );
   const trend = useMemo(() => weightTrend(sorted), [sorted]);
   const latest = sorted[sorted.length - 1];
   const dir = goalDirection(goal, trend.latestAvg, unit);

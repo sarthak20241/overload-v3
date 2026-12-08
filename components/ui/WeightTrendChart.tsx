@@ -17,6 +17,7 @@ import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } 
 import { FontWeight } from '@/constants/theme';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
 import type { TrendPoint, WeightUnit } from '@/lib/weightTrend';
+import { KG_PER_LB } from '@/lib/bodyLog';
 
 const MIN_SPAN_KG = 2;
 const PAD_TOP = 14;
@@ -59,7 +60,7 @@ export function WeightTrendChart({
     const vals = points.flatMap((p) => [p.value, p.avg]);
     let lo = Math.min(...vals);
     let hi = Math.max(...vals);
-    const minSpan = MIN_SPAN_KG * (unit === 'lbs' ? 2.20462 : 1);
+    const minSpan = MIN_SPAN_KG * (unit === 'lbs' ? 1 / KG_PER_LB : 1);
     // Bring the goal in only when it is near: within one more span of the readings.
     const span0 = Math.max(hi - lo, minSpan);
     const goalOn = goal != null && goal > 0 && goal >= lo - span0 && goal <= hi + span0;
@@ -82,6 +83,8 @@ export function WeightTrendChart({
   if (!geo) return null;
   const { X, Y, avgPts, line, area, ticks, goalOn, goalOff, bottom, x1 } = geo;
 
+  // The Svg and the tip take no touches (pointerEvents none), so locationX is
+  // always measured from the Pressable's own left edge.
   const onPress = (e: GestureResponderEvent) => {
     const tx = e.nativeEvent.locationX;
     let best = 0;
@@ -100,7 +103,7 @@ export function WeightTrendChart({
       style={{ width, height }}
       accessibilityLabel={`Weight chart, ${points.length} days. 7-day average now ${fmt(points[points.length - 1].avg)} ${unit}.`}
     >
-      <Svg width={width} height={height}>
+      <Svg width={width} height={height} pointerEvents="none">
         <Defs>
           <LinearGradient id="weightTrendFill" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0%" stopColor={color} stopOpacity={0.28} />
@@ -155,7 +158,7 @@ export function WeightTrendChart({
       </Svg>
 
       {a && (
-        <View style={[styles.tip, { backgroundColor: tooltipBg, left: Math.max(0, Math.min(ax - 90, width - 180)) }]}>
+        <View pointerEvents="none" style={[styles.tip, { backgroundColor: tooltipBg, left: Math.max(0, Math.min(ax - 90, width - 180)) }]}>
           <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tipText, { color: tooltipText }]}>
             <Text style={{ opacity: 0.6 }}>{shortDate(a.date)}  </Text>
             {fmt(a.value)} {unit}
