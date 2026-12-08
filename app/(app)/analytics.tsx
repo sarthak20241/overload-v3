@@ -676,8 +676,6 @@ function TrendCard({
 
 // ─── Weight Trend Card ────────────────────────────────────────────────────────
 
-// The 7-day average, the weekly pace in the goal's colors, and the gap to the
-// goal (numbers: lib/weightTrend.ts, chart: components/ui/WeightTrendChart.tsx).
 /**
  * Today's local day as a dayIndex. Moves at local midnight (by the calendar,
  * not 24 h) and again when the app comes back, so an open screen never keeps
@@ -701,6 +699,8 @@ function useLocalDayIndex(): number {
   return day;
 }
 
+// The 7-day average, the weekly pace in the goal's colors, and the gap to the
+// goal (numbers: lib/weightTrend.ts, chart: components/ui/WeightTrendChart.tsx).
 function WeightTrendCard({
   unit, log, goal, chartWidth, onAdd, onDelete,
 }: {
@@ -760,7 +760,7 @@ function WeightTrendCard({
           </TouchableOpacity>
         </View>
 
-        {sorted.length === 0 ? (
+        {trend.latestAvg == null ? (
           <View style={styles.emptyTrend}>
             <Text style={[styles.emptyText, { color: C.textMuted }]}>No weigh-ins yet</Text>
             <Text style={[styles.emptyHint, { color: C.textDim }]}>Tap + to log one</Text>
