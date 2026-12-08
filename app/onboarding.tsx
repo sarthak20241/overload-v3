@@ -85,7 +85,7 @@ import { PaceWarning } from '@/components/onboarding/PaceWarning';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
 import { PaceDate } from '@/components/onboarding/PaceDate';
 import { CommitmentHold } from '@/components/onboarding/CommitmentHold';
-import { Celebration } from '@/components/ui/Celebration';
+import { CommitReady } from '@/components/onboarding/CommitReady';
 import { BuildMoment } from '@/components/onboarding/BuildMoment';
 import { DronaHeroOrb } from '@/components/coach/DronaHeroOrb';
 import { DemoLoop } from '@/components/onboarding/DemoLoop';
@@ -152,7 +152,7 @@ function formatMeasurement(value: number): string {
 type Step =
   | 'welcome' | 'goal' | 'experience' | 'source' | 'frequency' | 'session' | 'health' | 'place' | 'prefs'
   | 'gender' | 'age' | 'height' | 'weight' | 'target' | 'pace'
-  | 'interlude' | 'commit' | 'build' | 'plan';
+  | 'interlude' | 'commit' | 'ready' | 'build' | 'plan';
 // Day first, with the year once the date is in a later year ("30 Dec",
 // "4 Jan 2027"). "Dec 30" vs "Jan 4" with no year read as the faster pace
 // landing later, so a faster pace looked like a further goal.
@@ -161,9 +161,9 @@ function dayMonthLabel(d: Date, withYear: boolean): string {
   return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}`;
 }
 
-const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
+const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'ready', 'build', 'plan'];
 // Steps counted by the progress header (welcome and the build moment hide it).
-const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
+const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'ready', 'build', 'plan'];
 
 const GOAL_OPTIONS: { value: CoachGoal; icon: keyof typeof Feather.glyphMap; title: string }[] = [
   { value: 'hypertrophy', icon: 'layers', title: 'Build muscle' },
@@ -494,8 +494,19 @@ export default function OnboardingScreen() {
     return `Visibly stronger by ${strengthHorizon}.`;
   }, [paceCtx, paceDate, planEndDate, targetVal, weightVal, weightUnit, strengthHorizon]);
 
+  // The bold part of the commit card: "I am committed to my goal of …".
+  // Weight goals get their number and date, like the reveal headline.
+  const commitGoal = useMemo(() => {
+    if (paceCtx && paceDate) {
+      const diff = Math.abs(targetVal - weightVal).toFixed(1).replace(/\.0$/, '');
+      return `${paceCtx.direction === 'loss' ? 'losing' : 'gaining'} ${diff} ${weightUnit} by ${paceDate}`;
+    }
+    const goals = joinGoals(selectedGoals(answers).map((g) => GOAL_PHRASES[g].toLowerCase()));
+    return `${goals}, ${answers.frequency ?? 3} days a week`;
+  }, [paceCtx, paceDate, targetVal, weightVal, weightUnit, answers]);
+
   // Fire Drona generation the moment the commit step mounts: the hold ritual
-  // and confetti buy ~4 s of overlap before the build screen even appears,
+  // and confetti buy ~6 s (with the All done screen, more) of overlap before the build screen even appears,
   // and BuildMoment absorbs the rest elastically. One shot per session; any
   // failure quietly falls back to the deterministic plan (never surfaced).
   useEffect(() => {
@@ -643,13 +654,11 @@ export default function OnboardingScreen() {
     setStep(next);
   }, [reportStepChange]);
 
-  // The commit confetti plays on the commit screen and the build screen
-  // follows once it lands, so nothing falls over the plan being built.
-  // Celebration's own backstop calls this even if the burst never reports
-  // its end.
-  const finishCelebration = useCallback(() => {
+  // The commit hold's lime flood and confetti play on the commit screen;
+  // once the flood fades, the "All done!" screen slides in.
+  const finishCommit = useCallback(() => {
     setCelebrating(false);
-    if (step === 'commit') goTo('build');
+    if (step === 'commit') goTo('ready');
   }, [step, goTo]);
 
   const stepIndex = STEP_ORDER.indexOf(step);
@@ -1688,17 +1697,23 @@ export default function OnboardingScreen() {
           )}
 
           {step === 'commit' && (
-            <QuestionStep
-              stepKey="commit"
-              question="Make a promise to yourself."
-              sub="A plan only works if you show up."
-            >
+            <QuestionStep stepKey="commit" question="Commit to your goal">
                 <CommitmentHold
-                  pledgeTitle="I'm in."
-                  pledgeBody={`${joinGoals(selectedGoals(answers).map((g, i) => i === 0 ? GOAL_PHRASES[g] : GOAL_PHRASES[g].toLowerCase()))}, ${answers.frequency ?? 3} days a week${paceCtx && paceDate ? `, ${Math.abs(toKg(targetVal) - toKg(weightVal)).toFixed(1)} kg ${targetVal < weightVal ? 'down' : 'up'} by ${paceDate}` : ''}. I log my sessions, even the rough ones.`}
+                  goal={commitGoal}
+                  promise="I will log my sessions, eat to my targets, and hold myself accountable."
                   onCommitted={() => setCelebrating(true)}
+                  onDone={finishCommit}
                 />
             </QuestionStep>
+          )}
+
+          {step === 'ready' && (
+            <View style={s.stepFill}>
+              <CommitReady title="Time to build your custom plan!" />
+              <View style={s.readyFooter}>
+                <PrimaryCta label="Continue" onPress={() => goTo('build')} />
+              </View>
+            </View>
           )}
 
           {step === 'build' && (
@@ -1808,7 +1823,6 @@ export default function OnboardingScreen() {
             </QuestionStep>
           )}
         </KeyboardAvoidingView>
-        {celebrating && <Celebration onDone={finishCelebration} />}
       </SafeAreaView>
     </View>
   );
@@ -1823,6 +1837,8 @@ const WELCOME_LINK = 'rgba(255,255,255,0.72)';
 const s = StyleSheet.create({
   safeArea: { flex: 1 },
   stepFill: { flex: 1 },
+  // Same as QuestionStep's pinned footer.
+  readyFooter: { paddingHorizontal: Spacing.xxl, paddingBottom: Spacing.lg, paddingTop: Spacing.sm },
 
   // Welcome
   welcomeFill: { justifyContent: 'flex-end' },
