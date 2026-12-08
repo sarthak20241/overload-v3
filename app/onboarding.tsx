@@ -108,7 +108,7 @@ import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMI
 import { structuredToPlan } from '@/lib/generatedPlan';
 import { ProgramRoad, REVEAL_SKY } from '@/components/program/ProgramRoad';
 import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
-import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit } from '@/lib/planEdit';
+import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, withAnswerTarget } from '@/lib/planEdit';
 import { haptics } from '@/lib/haptics';
 import { getDeviceId } from '@/lib/deviceId';
 import { setPendingOnboarding, saveOnboardingProgram } from '@/lib/pendingOnboarding';
@@ -866,8 +866,7 @@ export default function OnboardingScreen() {
       if (!mapped) throw new PlanEditError('failed', 'program failed validation');
       // The goal weight is the visitor's own answer, and the headline and the
       // chart show it: a change with Drona never moves it.
-      const keptKg = finalProgram?.target_weight_kg;
-      setDronaProgram(keptKg != null ? { ...mapped, target_weight_kg: keptKg } : mapped);
+      setDronaProgram(withAnswerTarget(mapped, answers.goalWeightKg));
       editHistory.current = [...editHistory.current, change];
       setPlanVersion((v) => v + 1);
       // Phase 1's early build (flag phase1-build-timing) was for the old

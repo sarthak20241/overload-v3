@@ -11,6 +11,7 @@ import {
   planEditSignUpCopy,
   PlanEditError,
   planEditFailureCopy,
+  withAnswerTarget,
   planEditFailureFor,
   requestPlanEdit,
 } from './planEdit.ts';
@@ -132,4 +133,15 @@ Deno.test('a 429 is the sign-up ask only for this phone\'s own limit', async () 
     assertEquals(e.kind, kind);
   }
   assertEquals(planEditFailureCopy('busy').includes('sign up'), false);
+});
+
+// The goal weight is the visitor's own answer: an edited program carries it,
+// even when Drona's first build or the edit wrote another number or none.
+Deno.test('an edited program keeps the visitor\'s goal weight', () => {
+  const prog = { title: 'P', phases: [], target_weight_kg: 70 } as unknown as Parameters<typeof withAnswerTarget>[0];
+  assertEquals(withAnswerTarget(prog, 74).target_weight_kg, 74);
+  const none = { title: 'P', phases: [] } as unknown as Parameters<typeof withAnswerTarget>[0];
+  assertEquals(withAnswerTarget(none, 74).target_weight_kg, 74);
+  // No goal weight answered (a strength goal): the program's own value stays.
+  assertEquals(withAnswerTarget(prog, null).target_weight_kg, 70);
 });

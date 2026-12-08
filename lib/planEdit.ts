@@ -179,3 +179,12 @@ export async function requestPlanEdit(args: {
   const reply = typeof json?.reply === 'string' && json.reply.trim() ? json.reply.trim() : PLAN_EDIT_DONE_FALLBACK;
   return { program, reply };
 }
+
+/**
+ * The goal weight is the visitor's own answer, and the reveal's headline and
+ * chart show it: an edited program always carries it. With no answer (a
+ * strength goal) the program's own value stays.
+ */
+export function withAnswerTarget<P extends { target_weight_kg?: number }>(program: P, goalWeightKg: number | null | undefined): P {
+  return goalWeightKg != null ? { ...program, target_weight_kg: goalWeightKg } : program;
+}
