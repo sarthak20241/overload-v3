@@ -701,15 +701,24 @@ function WeightTrendCard({
   );
   const trend = useMemo(() => weightTrend(sorted), [sorted]);
   const latest = sorted[sorted.length - 1];
+  const today = dayIndex(`${localDayISO()}T00:00:00.000Z`); // a date-only day, read as itself
+  const daysSince = trend.points.length > 0 ? today - trend.points[trend.points.length - 1].day : 0;
+  const stale = daysSince >= 7;
+  // A pace from weigh-ins a week or more old is not "now": hide it until the next weigh-in.
+  const pace = stale ? null : trend.weeklyRate;
   const dir = goalDirection(goal, trend.latestAvg, unit);
   const gap = goal != null && trend.latestAvg != null ? goal - trend.latestAvg : null;
-  const tone = paceTone(trend.weeklyRate, dir, unit, gap);
+  const tone = paceTone(pace, dir, unit, gap);
   const toneColor = tone === 'good' ? C.successText : tone === 'bad' ? C.dangerText : C.textMuted;
   const one = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+  // Sign from the rounded number, so -0.04 reads "0.0", not "−0.0".
+  const signed = (v: number) => {
+    const r = one(Math.abs(v));
+    return (r === '0.0' ? '' : v > 0 ? '+' : '−') + r;
+  };
   const toGo = goal != null && trend.latestAvg != null ? Math.abs(goal - trend.latestAvg) : null;
   // The chart's period (the numbers above it always use all the weigh-ins).
   const [period, setPeriod] = useState<Period>('3M');
-  const today = dayIndex(`${localDayISO()}T00:00:00.000Z`); // a date-only day, read as itself
   const shown = useMemo(() => inPeriod(trend.points, period, today), [trend.points, period, today]);
   const change = periodChange(shown);
   const changeTone = paceTone(periodRate(shown), dir, unit, gap);
@@ -756,11 +765,11 @@ function WeightTrendCard({
               </View>
               <View style={styles.wStat}>
                 <Text style={[styles.wStatLabel, { color: C.textMuted }]}>Pace</Text>
-                {trend.weeklyRate == null ? (
-                  <Text style={[styles.wStatHint, { color: C.textDim }]}>After a few weigh-ins over a week</Text>
+                {pace == null ? (
+                  <Text style={[styles.wStatHint, { color: C.textDim }]}>{stale ? 'Weigh in to update' : 'After a few weigh-ins over a week'}</Text>
                 ) : (
                   <Text style={[styles.wStatValue, { color: toneColor }]}>
-                    {trend.weeklyRate > 0 ? '+' : trend.weeklyRate < 0 ? '−' : ''}{one(Math.abs(trend.weeklyRate))}
+                    {signed(pace)}
                     <Text style={[styles.trendUnit, { color: C.textMuted }]}> {unit}/wk</Text>
                   </Text>
                 )}
@@ -789,7 +798,7 @@ function WeightTrendCard({
                 {change != null && (
                   <Text style={[styles.wPeriodChange, { color: C.textMuted }]} numberOfLines={2}>
                     <Text style={{ color: changeColor, fontWeight: FontWeight.bold }}>
-                      {change > 0 ? '+' : change < 0 ? '−' : ''}{one(Math.abs(change))} {unit}
+                      {signed(change)} {unit}
                     </Text>
                     {`\n${periodWords}, by the line`}
                   </Text>
@@ -818,9 +827,9 @@ function WeightTrendCard({
                   tooltipBg={C.elevated}
                   tooltipText={C.foreground}
                 />
-                {today - trend.points[trend.points.length - 1].day >= 7 && (
+                {stale && (
                   <Text style={[styles.wNote, { color: C.warningText, fontWeight: FontWeight.semibold }]}>
-                    Last weigh-in {formatDateShort(latest.date)}, {today - trend.points[trend.points.length - 1].day} days ago. Tap + to log today.
+                    Last weigh-in {formatDateShort(latest.date)}, {daysSince} days ago. Tap + to log today.
                   </Text>
                 )}
                 <Text style={[styles.wNote, { color: C.textDim }]}>
