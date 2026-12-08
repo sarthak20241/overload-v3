@@ -727,6 +727,7 @@ function WeightTrendCard({
   const stale = daysSince >= 7;
   // A pace from weigh-ins a week or more old is not "now": hide it until the next weigh-in.
   const pace = stale ? null : trend.weeklyRate;
+  const paceRounded = pace == null ? 0 : Math.round(pace * 10) / 10; // the arrow follows the number shown
   const dir = goalDirection(goal, trend.latestAvg, unit);
   const gap = goal != null && trend.latestAvg != null ? goal - trend.latestAvg : null;
   const tone = paceTone(pace, dir, unit, gap);
@@ -782,7 +783,7 @@ function WeightTrendCard({
               ) : pace != null ? (
                 <View style={[styles.wPill, { backgroundColor: tone === 'neutral' ? C.elevated : `${toneColor}1f` }]}>
                   <Feather
-                    name={signed(pace).startsWith('−') ? 'arrow-down-right' : signed(pace).startsWith('+') ? 'arrow-up-right' : 'minus'}
+                    name={paceRounded < 0 ? 'arrow-down-right' : paceRounded > 0 ? 'arrow-up-right' : 'minus'}
                     size={11}
                     color={toneColor}
                   />

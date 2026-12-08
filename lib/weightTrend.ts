@@ -156,8 +156,8 @@ export function inPeriod(points: TrendPoint[], period: Period, today: number): T
 /**
  * How much the 7-day average moved across the period. Null under 2 days.
  * Not the same math as the pace (a straight-line fit of raw weigh-ins over the
- * last 4 weeks), so on noisy data the two can differ; the card says "by the
- * line" for this one. The first average can hold days just before the period.
+ * last 4 weeks), so on noisy data the two can differ. The first average can
+ * hold days just before the period.
  */
 export function periodChange(points: TrendPoint[]): number | null {
   if (points.length < 2) return null;
