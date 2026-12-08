@@ -159,10 +159,13 @@ export function periodChange(points: TrendPoint[]): number | null {
   return points[points.length - 1].avg - points[0].avg;
 }
 
-/** The period's change per week, for its color: the same tone rules as the pace. Null under 2 days. */
+/**
+ * The period's change per week, for its color: the same tone rules as the pace.
+ * Null under a week of span, like the pace, so two close readings get no color.
+ */
 export function periodRate(points: TrendPoint[]): number | null {
   const change = periodChange(points);
   if (change == null) return null;
   const span = points[points.length - 1].day - points[0].day;
-  return span > 0 ? (change * 7) / span : null;
+  return span >= PACE_MIN_SPAN ? (change * 7) / span : null;
 }

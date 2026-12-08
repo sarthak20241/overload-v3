@@ -1,5 +1,5 @@
 // deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts
-import { assertEquals, assertAlmostEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assert, assertEquals, assertAlmostEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { weightTrend, goalDirection, paceTone, dayIndex } from './weightTrend.ts';
 
 // Local noon on a given day, so the day never slips in any time zone.
@@ -178,4 +178,11 @@ Deno.test('near the goal, moving toward it is good, not red', () => {
   assertEquals(paceTone(0.6, 'hold', 'kg', 52 - 52.4), 'bad');
   // Staying put is good.
   assertEquals(paceTone(0.1, 'hold', 'kg', 52 - 52.4), 'good');
+});
+
+Deno.test('period rate needs a week: two readings 2 days apart give no color', () => {
+  const t = weightTrend([{ date: d(2026, 9, 1), value: 60 }, { date: d(2026, 9, 3), value: 59.2 }]);
+  assertEquals(periodRate(t.points), null);
+  const w = weightTrend([{ date: d(2026, 9, 1), value: 60 }, { date: d(2026, 9, 8), value: 59.2 }]);
+  assert(periodRate(w.points) != null);
 });

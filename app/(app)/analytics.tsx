@@ -705,7 +705,7 @@ function WeightTrendCard({
   const toGo = goal != null && trend.latestAvg != null ? Math.abs(goal - trend.latestAvg) : null;
   // The chart's period (the numbers above it always use all the weigh-ins).
   const [period, setPeriod] = useState<Period>('3M');
-  const today = dayIndex(new Date().toISOString());
+  const today = dayIndex(`${localDayISO()}T00:00:00.000Z`); // a date-only day, read as itself
   const shown = useMemo(() => inPeriod(trend.points, period, today), [trend.points, period, today]);
   const change = periodChange(shown);
   const changeTone = paceTone(periodRate(shown), dir, unit, gap);
@@ -753,7 +753,7 @@ function WeightTrendCard({
               <View style={styles.wStat}>
                 <Text style={[styles.wStatLabel, { color: C.textMuted }]}>Pace</Text>
                 {trend.weeklyRate == null ? (
-                  <Text style={[styles.wStatHint, { color: C.textDim }]}>After a week of weigh-ins</Text>
+                  <Text style={[styles.wStatHint, { color: C.textDim }]}>After a few weigh-ins over a week</Text>
                 ) : (
                   <Text style={[styles.wStatValue, { color: toneColor }]}>
                     {trend.weeklyRate > 0 ? '+' : trend.weeklyRate < 0 ? '−' : ''}{one(Math.abs(trend.weeklyRate))}
