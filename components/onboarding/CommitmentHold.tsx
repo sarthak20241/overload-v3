@@ -88,6 +88,8 @@ export function CommitmentHold({
   const growMs = useSharedValue(floodMs(R, 800));
   const fade = useSharedValue(1);
   const done = useSharedValue(false);
+  // When the finger went down, read on the UI thread at release.
+  const downAt = useSharedValue(0);
 
   const clearTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
@@ -106,6 +108,16 @@ export function CommitmentHold({
       growMs.value = floodMs(R, r);
     });
   }, [fullR, growMs]);
+  // The step slides in, so the first layout can report a moving button.
+  // Measure again once it has settled, before anyone can hold.
+  useEffect(() => {
+    const a = setTimeout(measure, 450);
+    const b = setTimeout(measure, 1000);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(b);
+    };
+  }, [measure]);
 
   const tick = useCallback(() => {
     haptics.tap();
@@ -149,6 +161,18 @@ export function CommitmentHold({
   }, [clearTimers]);
   const backToIdle = useCallback(() => setPhase('idle'), []);
 
+  // Screen readers cannot press and hold: their "activate" plays the flood
+  // once and commits.
+  const commitNow = useCallback(() => {
+    if (done.value || phase !== 'idle') return;
+    setWords(holdWords(ALMOST_AT_MS));
+    setPhase('holding');
+    flood.value = R;
+    flood.value = withTiming(fullR.value, { duration: growMs.value, easing: Easing.linear });
+    timers.current.push(setTimeout(() => confettiRef.current?.restart(), Math.max(growMs.value - CONFETTI_LEAD_MS, 0)));
+    timers.current.push(setTimeout(complete, growMs.value));
+  }, [complete, done, flood, fullR, growMs, phase]);
+
   // RNGH pan (not Pressable): onBegin fires at touch-down and onFinalize at
   // release, which holds up under synthetic input too. No movement needed.
   const hold = Gesture.Pan()
@@ -156,6 +180,7 @@ export function CommitmentHold({
     .onBegin(() => {
       'worklet';
       if (done.value) return;
+      downAt.value = Date.now();
       // Steady speed, no ease, like the reference.
       flood.value = R;
       flood.value = withTiming(fullR.value, { duration: growMs.value, easing: Easing.linear });
@@ -163,7 +188,10 @@ export function CommitmentHold({
     })
     .onFinalize(() => {
       'worklet';
-      if (done.value) return;
+      // A full hold is a commit even if the lift lands a frame before the
+      // JS timer sets `done`.
+      if (done.value || (downAt.value > 0 && Date.now() - downAt.value >= HOLD_MS)) return;
+      downAt.value = 0;
       runOnJS(release)();
       flood.value = withTiming(R, { duration: 280, easing: Easing.in(Easing.quad) }, (ok) => {
         'worklet';
@@ -213,7 +241,12 @@ export function CommitmentHold({
           onLayout={measure}
           collapsable={false}
           accessibilityRole="button"
-          accessibilityLabel="Tap and hold to make your commitment"
+          accessibilityLabel="Make your commitment"
+          accessibilityHint="Double tap to commit to your goal"
+          accessibilityActions={[{ name: 'activate' }]}
+          onAccessibilityAction={(e) => {
+            if (e.nativeEvent.actionName === 'activate') commitNow();
+          }}
           style={c.button}
         >
           <HoldArt background />

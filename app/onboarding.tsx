@@ -506,7 +506,7 @@ export default function OnboardingScreen() {
   }, [paceCtx, paceDate, targetVal, weightVal, weightUnit, answers]);
 
   // Fire Drona generation the moment the commit step mounts: the hold ritual
-  // and confetti buy ~6 s (with the All done screen, more) of overlap before the build screen even appears,
+  // and confetti buy ~6 s of overlap, plus however long the All done screen stays up, before the build screen appears,
   // and BuildMoment absorbs the rest elastically. One shot per session; any
   // failure quietly falls back to the deterministic plan (never surfaced).
   useEffect(() => {
