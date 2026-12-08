@@ -16,7 +16,7 @@ import { View, Text, StyleSheet, Pressable, type GestureResponderEvent } from 'r
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { FontWeight } from '@/constants/theme';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
-import type { TrendPoint, WeightUnit } from '@/lib/weightTrend';
+import { dayLabel, type TrendPoint, type WeightUnit } from '@/lib/weightTrend';
 import { KG_PER_LB } from '@/lib/bodyLog';
 
 const MIN_SPAN_KG = 2;
@@ -42,12 +42,13 @@ interface Props {
 }
 
 const fmt = (v: number) => (Math.round(v * 10) / 10).toString();
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const shortDate = dayLabel;
 
 export function WeightTrendChart({
   points, width, height = 150, unit, goal, color, goalColor, gridColor, labelColor, tooltipBg, tooltipText, endDay,
 }: Props) {
-  const [active, setActive] = useState<number | null>(null);
+  // The picked calendar day, not a list index: a new period keeps the same reading or none.
+  const [activeDay, setActiveDay] = useState<number | null>(null);
 
   const geo = useMemo(() => {
     if (points.length < 2) return null;
@@ -90,10 +91,11 @@ export function WeightTrendChart({
     let best = 0;
     let dist = Infinity;
     avgPts.forEach((p, i) => { const dd = Math.abs(p.x - tx); if (dd < dist) { dist = dd; best = i; } });
-    setActive(active === best ? null : best);
+    const day = points[best].day;
+    setActiveDay(activeDay === day ? null : day);
   };
 
-  const a = active != null ? points[active] : null;
+  const a = activeDay != null ? points.find((p) => p.day === activeDay) ?? null : null;
   const ax = a ? X(a.day) : 0;
   const last = avgPts[avgPts.length - 1];
 

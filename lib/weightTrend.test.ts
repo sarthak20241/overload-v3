@@ -186,3 +186,17 @@ Deno.test('period rate needs a week: two readings 2 days apart give no color', (
   const w = weightTrend([{ date: d(2026, 9, 1), value: 60 }, { date: d(2026, 9, 8), value: 59.2 }]);
   assert(periodRate(w.points) != null);
 });
+
+import { dayLabel, msToNextLocalDay } from './weightTrend.ts';
+
+Deno.test('a date-only day keeps its own label in every zone', () => {
+  // Run under TZ=America/Los_Angeles too: new Date(iso) there reads Sep 9.
+  assertEquals(dayLabel('2026-09-10T00:00:00.000Z'), 'Sep 10');
+  assertEquals(dayLabel(d(2026, 9, 10)), 'Sep 10');
+});
+
+Deno.test('the card wakes at the next local midnight, not 24 h later', () => {
+  const now = new Date(2026, 11, 8, 23, 59, 30);
+  assertEquals(msToNextLocalDay(now), 30_000);
+  assertEquals(msToNextLocalDay(new Date(2026, 11, 8, 0, 0, 0)), new Date(2026, 11, 9).getTime() - new Date(2026, 11, 8).getTime());
+});

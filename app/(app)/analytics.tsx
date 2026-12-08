@@ -31,7 +31,7 @@ import { setBestValue, isWeightPrimary, formatPrimaryValue, type DisplaySet } fr
 import { getGuestWorkoutsDetailed, getGuestProfile } from '@/lib/guestStore';
 import { MiniAreaChart } from '@/components/ui/MiniAreaChart';
 import { WeightTrendChart } from '@/components/ui/WeightTrendChart';
-import { weightTrend, goalDirection, paceTone, inPeriod, periodChange, periodRate, dayIndex, PERIODS, type Period } from '@/lib/weightTrend';
+import { weightTrend, goalDirection, paceTone, inPeriod, periodChange, periodRate, dayIndex, dayLabel, msToNextLocalDay, PERIODS, type Period } from '@/lib/weightTrend';
 import { GoalMetricsCard } from '@/components/program/GoalMetricsCard';
 import { BodyHeatmap } from '@/components/ui/BodyHeatmap';
 import { ShareSheet } from '@/components/share/ShareSheet';
@@ -681,6 +681,29 @@ const PERIOD_WORDS: Record<Period, string> = {
 
 // The 7-day average, the weekly pace in the goal's colors, and the gap to the
 // goal (numbers: lib/weightTrend.ts, chart: components/ui/WeightTrendChart.tsx).
+/**
+ * Today's local day as a dayIndex. Moves at local midnight (by the calendar,
+ * not 24 h) and again when the app comes back, so an open screen never keeps
+ * yesterday.
+ */
+function useLocalDayIndex(): number {
+  const read = () => dayIndex(`${localDayISO()}T00:00:00.000Z`); // a date-only day, read as itself
+  const [day, setDay] = useState(read);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { setDay(read()); arm(); }, msToNextLocalDay() + 1000);
+    };
+    arm();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') { setDay(read()); arm(); }
+    });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, []);
+  return day;
+}
+
 function WeightTrendCard({
   unit, log, goal, chartWidth, onAdd, onDelete,
 }: {
@@ -701,7 +724,7 @@ function WeightTrendCard({
   );
   const trend = useMemo(() => weightTrend(sorted), [sorted]);
   const latest = sorted[sorted.length - 1];
-  const today = dayIndex(`${localDayISO()}T00:00:00.000Z`); // a date-only day, read as itself
+  const today = useLocalDayIndex();
   const daysSince = trend.points.length > 0 ? today - trend.points[trend.points.length - 1].day : 0;
   const stale = daysSince >= 7;
   // A pace from weigh-ins a week or more old is not "now": hide it until the next weigh-in.
@@ -724,7 +747,7 @@ function WeightTrendCard({
   const changeTone = paceTone(periodRate(shown), dir, unit, gap);
   const changeColor = changeTone === 'good' ? C.successText : changeTone === 'bad' ? C.dangerText : C.textMuted;
   const periodWords = period === 'ALL' && shown.length > 0
-    ? `since ${formatDateShort(shown[0].date)}`
+    ? `since ${dayLabel(shown[0].date)}`
     : PERIOD_WORDS[period];
 
   return (
@@ -827,11 +850,6 @@ function WeightTrendCard({
                   tooltipBg={C.elevated}
                   tooltipText={C.foreground}
                 />
-                {stale && (
-                  <Text style={[styles.wNote, { color: C.warningText, fontWeight: FontWeight.semibold }]}>
-                    Last weigh-in {formatDateShort(latest.date)}, {daysSince} days ago. Tap + to log today.
-                  </Text>
-                )}
                 <Text style={[styles.wNote, { color: C.textDim }]}>
                   Line = 7-day average. Dots = each weigh-in. Daily weight moves with water, so read the line.
                 </Text>
@@ -839,6 +857,11 @@ function WeightTrendCard({
             ) : (
               <Text style={[styles.emptyHint, { color: C.textDim, textAlign: 'center', marginTop: 12 }]}>
                 Weigh in on another day to see your trend
+              </Text>
+            )}
+            {stale && (
+              <Text style={[styles.wNote, { color: C.warningText, fontWeight: FontWeight.semibold }]}>
+                Last weigh-in {dayLabel(latest.date)}, {daysSince} days ago. Tap + to log today.
               </Text>
             )}
           </>

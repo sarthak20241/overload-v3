@@ -169,3 +169,21 @@ export function periodRate(points: TrendPoint[]): number | null {
   const span = points[points.length - 1].day - points[0].day;
   return span >= PACE_MIN_SPAN ? (change * 7) / span : null;
 }
+
+/**
+ * "Sep 10" for a stored date, on the same day rule as dayIndex: a date-only day
+ * saved as UTC midnight keeps its own date in every zone (new Date(iso) would
+ * show the day before west of UTC).
+ */
+export function dayLabel(iso: string): string {
+  const day = legacyDayOf(iso);
+  if (!day) return '';
+  const [y, m, d] = day.split('-').map((n) => parseInt(n, 10));
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** Milliseconds until the next local midnight, by the calendar (a DST day is 23 or 25 h). */
+export function msToNextLocalDay(now: Date = new Date()): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime();
+}
