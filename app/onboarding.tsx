@@ -474,10 +474,10 @@ export default function OnboardingScreen() {
       // weightUnit, misrepresenting lbs users' delta on the funnel's
       // highest-stakes screen. Mirrors targetHint's approach further down.
       const diff = Math.abs(targetVal - weightVal).toFixed(1).replace(/\.0$/, '');
-      return `${paceCtx.direction === 'loss' ? 'Down' : 'Up'} ${diff} ${weightUnit} by ${paceDate}.`;
+      return `${paceCtx.direction === 'loss' ? 'Down' : 'Up'} ${diff} ${weightUnit} by ${planEndDate ?? paceDate}.`;
     }
     return `Visibly stronger by ${strengthHorizon}.`;
-  }, [paceCtx, paceDate, targetVal, weightVal, weightUnit, strengthHorizon]);
+  }, [paceCtx, paceDate, planEndDate, targetVal, weightVal, weightUnit, strengthHorizon]);
 
   // Fire Drona generation the moment the commit step mounts: the hold ritual
   // and confetti buy ~4 s of overlap before the build screen even appears,
@@ -867,7 +867,10 @@ export default function OnboardingScreen() {
       }
       const mapped = dronaProgramFromStructured(raw, answers, { weeklyRateKg: planRate, targets });
       if (!mapped) throw new PlanEditError('failed', 'program failed validation');
-      setDronaProgram(mapped);
+      // The goal weight is the visitor's own answer, and the headline and the
+      // chart show it: a change with Drona never moves it.
+      const keptKg = finalProgram?.target_weight_kg;
+      setDronaProgram(keptKg != null ? { ...mapped, target_weight_kg: keptKg } : mapped);
       editHistory.current = [...editHistory.current, change];
       setPlanVersion((v) => v + 1);
       // Phase 1's early build (flag phase1-build-timing) was for the old
