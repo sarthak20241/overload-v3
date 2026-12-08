@@ -1,8 +1,6 @@
 /**
  * The journey track: Drona's arrowhead gliding along a line on loop, its speed
- * set by the caller. Shared by the frequency step (speed = training days) and
- * the pace step (speed = weekly rate) so schedule and pace read as one
- * instrument.
+ * set by the caller. The frequency step uses it (speed = training days).
  */
 import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';

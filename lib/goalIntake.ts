@@ -8,6 +8,7 @@
  * Pure: no React, no storage. Covered by lib/goalIntake.test.ts.
  */
 import { GOAL_LABELS, type CoachGoal } from './fitnessGoals';
+import { paceBand, paceDurationText } from './paceBand';
 
 export type IntakeGoal = CoachGoal | 'other';
 export type IntakeTimeline = '8w' | '12w' | '16w' | 'none';
@@ -194,6 +195,13 @@ export function paceDateText(a: GoalIntakeAnswers, today: Date): string | null {
   return d ? shortDate(d, today) : null;
 }
 
+/** "6 months" / "7 weeks": how long to the goal weight, for the pace card. */
+export function paceInText(a: GoalIntakeAnswers): string | null {
+  const w = paceWeeks(a);
+  if (w == null) return null;
+  return paceDurationText((Math.abs(a.targetKg! - a.currentKg!) / a.weeklyRateKg!) * 7);
+}
+
 /**
  * The answers Drona is sent and the review step shows. `rateKg` is the pace
  * the calorie floor allows (lib/paceFacts goalDateRate): the picked pace, a
@@ -208,8 +216,9 @@ export function planIntakeAnswers(a: GoalIntakeAnswers, rateKg: number | null): 
 
 /** The pace card's coach line, against the recommended pace (onboarding's words). */
 export function paceLine(rate: number, recommended: number): string {
-  if (rate < recommended - 0.05) return 'A gentler pace. Easier to hold on hard weeks.';
-  if (rate > recommended + 0.05) return 'Aggressive. Protein and sleep stop being optional.';
+  const band = paceBand(rate, recommended);
+  if (band === 'slow') return 'A gentler pace. Easier to hold on hard weeks.';
+  if (band === 'fast') return 'Aggressive. Protein and sleep stop being optional.';
   return 'The balanced pace most people can keep.';
 }
 
