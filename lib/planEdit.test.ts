@@ -118,3 +118,18 @@ Deno.test('the sign-up ask: a new visitor signs up, a signed-in person saves', (
   // A 429 is the same ask now, not a dead end.
   assertEquals(planEditFailureCopy('limit').includes('sign'), true);
 });
+
+// Only this phone's own limits mean "out of changes". A busy address, too many
+// failed tries or the day's total is not the visitor's doing: they get a
+// "try later" line, not the sign-up ask.
+Deno.test('a 429 is the sign-up ask only for this phone\'s own limit', async () => {
+  for (const [reason, kind] of [
+    ['device_day', 'limit'], ['device_life', 'limit'], [undefined, 'limit'],
+    ['device_failed_day', 'busy'], ['ip_hour', 'busy'], ['ip_day', 'busy'], ['global_day', 'busy'],
+  ] as const) {
+    assertEquals(planEditFailureFor(429, reason), kind);
+    const e = await assertRejects(() => requestPlanEdit({ ...base, program: null, change: 'x', fetchImpl: fakeFetch(429, { error: 'rate_limited', reason }) }), PlanEditError);
+    assertEquals(e.kind, kind);
+  }
+  assertEquals(planEditFailureCopy('busy').includes('sign up'), false);
+});

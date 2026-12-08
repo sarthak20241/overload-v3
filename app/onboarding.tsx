@@ -833,10 +833,7 @@ export default function OnboardingScreen() {
     [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit],
   );
 
-  // Reveal CTA. A fresh visitor has no identity yet, so we stash the finished
-  // intake and hand off to the auth screen; the (app) layout saves it under
-  // whoever they become (signed-in or guest). Guests / signed-in users
-  // re-onboarding save directly through the existing path.
+  // A change to the plan with Drona, from the reveal's text box.
   const sendPlanEdit = useCallback(async (change: string) => {
     if (editBusy || finishing || editGate === 'sign_up') return;
     const visit = editVisit.current;
@@ -896,6 +893,10 @@ export default function OnboardingScreen() {
     }
   }, [editBusy, finishing, editGate, planVersion, dronaProgram, answers, targets, planRate, finalProgram]);
 
+  // Reveal CTA. A fresh visitor has no identity yet, so we stash the finished
+  // intake and hand off to the auth screen; the (app) layout saves it under
+  // whoever they become (signed-in or guest). Guests / signed-in users
+  // re-onboarding save directly through the existing path.
   const finishOnboarding = useCallback(
     async (opts: { createPlan: boolean; dest: '/(app)' | '/(app)/routines' }) => {
       if (finishing) return;

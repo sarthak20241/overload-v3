@@ -41,7 +41,9 @@ export const PLAN_EDIT_WORKING = 'Redoing your plan...';
 /** Shown when the server answered but said nothing in words. */
 export const PLAN_EDIT_DONE_FALLBACK = 'Done. Your plan is updated.';
 
-export type PlanEditFailure = 'limit' | 'off' | 'failed';
+/** limit: this phone is out of changes (the sign-up ask). busy: a shared
+ *  limit, try later. off: switched off. failed: anything else. */
+export type PlanEditFailure = 'limit' | 'busy' | 'off' | 'failed';
 
 export class PlanEditError extends Error {
   constructor(public kind: PlanEditFailure, message: string) {
@@ -52,6 +54,7 @@ export class PlanEditError extends Error {
 /** What Drona says under the box when a change did not go through. */
 export function planEditFailureCopy(kind: PlanEditFailure): string {
   if (kind === 'limit') return "That's all the changes I can make before you sign up. Save the plan and keep changing it with me on the Goal screen.";
+  if (kind === 'busy') return "I'm a bit busy right now. Your plan is the same. Try again in a little while, or save it and change it any time on the Goal screen.";
   if (kind === 'off') return "I can't change plans right now. Save this one and change it any time on the Goal screen.";
   return "That didn't go through. Your plan is the same. Try again?";
 }
@@ -99,8 +102,10 @@ export function planEditSignUpCopy(freshVisitor: boolean): { text: string; butto
 }
 
 /** The status the server answers with -> what went wrong. */
-export function planEditFailureFor(status: number): PlanEditFailure {
-  if (status === 429) return 'limit';
+export function planEditFailureFor(status: number, reason?: string | null): PlanEditFailure {
+  // Only this phone's own caps mean "out of changes". A shared address, the
+  // day's total or too many failed tries is not the visitor's doing.
+  if (status === 429) return !reason || reason === 'device_day' || reason === 'device_life' ? 'limit' : 'busy';
   if (status === 403) return 'off';
   return 'failed';
 }
@@ -160,7 +165,11 @@ export async function requestPlanEdit(args: {
   } finally {
     clearTimeout(timeout);
   }
-  if (!response.ok) throw new PlanEditError(planEditFailureFor(response.status), `HTTP ${response.status}`);
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as { reason?: unknown } | null;
+    const reason = typeof body?.reason === 'string' ? body.reason : null;
+    throw new PlanEditError(planEditFailureFor(response.status, reason), `HTTP ${response.status}${reason ? ` ${reason}` : ''}`);
+  }
   const json = (await response.json().catch(() => null)) as {
     program?: { name?: string; input?: Record<string, unknown> } | null;
     reply?: string | null;
