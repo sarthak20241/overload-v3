@@ -1,6 +1,9 @@
 // deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts
 import { assert, assertEquals, assertAlmostEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { weightTrend, goalDirection, paceTone, dayIndex } from './weightTrend.ts';
+import {
+  weightTrend, goalDirection, paceTone, dayIndex, dayLabel, msToNextLocalDay,
+  inPeriod, periodChange, periodRate,
+} from './weightTrend.ts';
 
 // Local noon on a given day, so the day never slips in any time zone.
 const d = (y: number, m: number, day: number, h = 12) => new Date(y, m - 1, day, h).toISOString();
@@ -105,7 +108,6 @@ Deno.test('dayIndex counts calendar days, across a DST change', () => {
 });
 
 // ─── Period picker ────────────────────────────────────────────────────────────
-import { inPeriod, periodChange, periodRate } from './weightTrend.ts';
 
 const hundredDays = Array.from({ length: 100 }, (_, i) => ({ date: d(2026, 9, 1 + i), value: 90 - 0.05 * i }));
 const today = dayIndex(d(2026, 12, 9)); // the day of the last reading (Sep 1 + 99 days)
@@ -156,7 +158,7 @@ Deno.test('period pace: the change per week across the period, so +0.2 over 3 mo
   assertEquals(periodRate(pts.slice(0, 1)), null);
 });
 
-// ─── Review fixes (PR #463) ──────────────────────────────────────────────────
+// ─── Time zones, the hold band, labels, midnight ─────────────────────────────
 // Run this file under a zone west of UTC too:
 //   TZ=America/Los_Angeles deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts
 
@@ -186,8 +188,6 @@ Deno.test('period rate needs a week: two readings 2 days apart give no color', (
   const w = weightTrend([{ date: d(2026, 9, 1), value: 60 }, { date: d(2026, 9, 8), value: 59.2 }]);
   assert(periodRate(w.points) != null);
 });
-
-import { dayLabel, msToNextLocalDay } from './weightTrend.ts';
 
 Deno.test('a date-only day keeps its own label in every zone', () => {
   // Run under TZ=America/Los_Angeles too: new Date(iso) there reads Sep 9.
