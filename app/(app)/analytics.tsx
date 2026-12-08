@@ -719,8 +719,8 @@ function WeightTrendCard({
   const [historyOpen, setHistoryOpen] = useState(false);
   // Same day rule as the chart (dayIndex), then time, so the header value is the last chart point.
   const sorted = useMemo(
-    // Unreadable dates drop out here, so the header, history and chart use the same rows.
-    () => log.filter((e) => Number.isFinite(dayIndex(e.date))).sort((a, b) => dayIndex(a.date) - dayIndex(b.date) || new Date(a.date).getTime() - new Date(b.date).getTime()),
+    // Unreadable dates and values drop out here, so the header, history and chart use the same rows.
+    () => log.filter((e) => Number.isFinite(e.value) && Number.isFinite(dayIndex(e.date))).sort((a, b) => dayIndex(a.date) - dayIndex(b.date) || new Date(a.date).getTime() - new Date(b.date).getTime()),
     [log],
   );
   const trend = useMemo(() => weightTrend(sorted), [sorted]);
