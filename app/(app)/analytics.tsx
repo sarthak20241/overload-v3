@@ -20,7 +20,7 @@ import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
-import { fromKg, weightLogInUnit } from '@/lib/bodyLog';
+import { fromKg, weightLogInUnit, type WeightUnit } from '@/lib/bodyLog';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useToast } from '@/components/ui/Toast';
 import { bodyFatLog as serverBodyFatLog, legacyDayOf, localDayISO, measurementLog as serverMeasurementLog, weightLog as serverWeightLog } from '@/lib/bodyLogSync';
@@ -30,6 +30,8 @@ import { metricTypeOf, type MetricType } from '@/lib/exercises';
 import { setBestValue, isWeightPrimary, formatPrimaryValue, type DisplaySet } from '@/lib/setDisplay';
 import { getGuestWorkoutsDetailed, getGuestProfile } from '@/lib/guestStore';
 import { MiniAreaChart } from '@/components/ui/MiniAreaChart';
+import { WeightTrendChart } from '@/components/ui/WeightTrendChart';
+import { weightTrend, goalDirection, paceTone, inPeriod, periodChange, periodRate, dayIndex, PERIODS, type Period } from '@/lib/weightTrend';
 import { GoalMetricsCard } from '@/components/program/GoalMetricsCard';
 import { BodyHeatmap } from '@/components/ui/BodyHeatmap';
 import { ShareSheet } from '@/components/share/ShareSheet';
@@ -667,6 +669,189 @@ function TrendCard({
         color={color}
         icon={icon}
         onDelete={(date) => { onDelete(date); onRefreshLog(); }}
+      />
+    </>
+  );
+}
+
+// ─── Weight Trend Card ────────────────────────────────────────────────────────
+const PERIOD_WORDS: Record<Period, string> = {
+  '1M': 'last month', '3M': 'last 3 months', '6M': 'last 6 months', '1Y': 'last year', ALL: 'all time',
+};
+
+// The 7-day average, the weekly pace in the goal's colors, and the gap to the
+// goal (numbers: lib/weightTrend.ts, chart: components/ui/WeightTrendChart.tsx).
+function WeightTrendCard({
+  unit, log, goal, chartWidth, onAdd, onDelete,
+}: {
+  unit: WeightUnit;
+  log: { date: string; value: number }[];
+  goal: number | null;
+  chartWidth: number;
+  onAdd: () => void;
+  onDelete: (date: string) => void;
+}) {
+  const { C } = useTheme();
+  const color = '#10b981';
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const sorted = useMemo(() => [...log].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), [log]);
+  const trend = useMemo(() => weightTrend(sorted), [sorted]);
+  const latest = sorted[sorted.length - 1];
+  const dir = goalDirection(goal, trend.latestAvg, unit);
+  const tone = paceTone(trend.weeklyRate, dir, unit);
+  const toneColor = tone === 'good' ? C.successText : tone === 'bad' ? C.dangerText : C.textMuted;
+  const one = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+  const toGo = goal != null && trend.latestAvg != null ? Math.abs(goal - trend.latestAvg) : null;
+  // The chart's period (the numbers above it always use all the weigh-ins).
+  const [period, setPeriod] = useState<Period>('3M');
+  const today = dayIndex(new Date().toISOString());
+  const shown = useMemo(() => inPeriod(trend.points, period, today), [trend.points, period, today]);
+  const change = periodChange(shown);
+  const changeTone = paceTone(periodRate(shown), dir, unit);
+  const changeColor = changeTone === 'good' ? C.successText : changeTone === 'bad' ? C.dangerText : C.textMuted;
+  const periodWords = period === 'ALL' && shown.length > 0
+    ? `since ${formatDateShort(shown[0].date)}`
+    : PERIOD_WORDS[period];
+
+  return (
+    <>
+      <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+        <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.04 }]} />
+        <View style={styles.trendHeader}>
+          <View style={styles.trendHeaderLeft}>
+            <Feather name="trending-up" size={14} color={color} />
+            <Text style={[styles.trendTitle, { color: C.foreground }]}>Weight Trend</Text>
+          </View>
+          <View style={styles.trendHeaderRight}>
+            {latest && (
+              <Text style={[styles.trendLatest, { color: C.foreground }]}>
+                {one(latest.value)}<Text style={[styles.trendUnit, { color: C.textMuted }]}> {unit}</Text>
+              </Text>
+            )}
+            <TouchableOpacity onPress={onAdd} style={[styles.plusBtn, { backgroundColor: `${color}26` }]} accessibilityLabel="Log weight">
+              <Feather name="plus" size={14} color={color} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {sorted.length === 0 ? (
+          <View style={styles.emptyTrend}>
+            <Text style={[styles.emptyText, { color: C.textMuted }]}>No weigh-ins yet</Text>
+            <Text style={[styles.emptyHint, { color: C.textDim }]}>Tap + to log your first one</Text>
+          </View>
+        ) : (
+          <>
+            {/* Three plain numbers: the average, the pace, the gap to the goal. */}
+            <View style={styles.wStats}>
+              <View style={styles.wStat}>
+                <Text style={[styles.wStatLabel, { color: C.textMuted }]}>7-day avg</Text>
+                <Text style={[styles.wStatValue, { color: C.foreground }]}>
+                  {one(trend.latestAvg!)}<Text style={[styles.trendUnit, { color: C.textMuted }]}> {unit}</Text>
+                </Text>
+              </View>
+              <View style={styles.wStat}>
+                <Text style={[styles.wStatLabel, { color: C.textMuted }]}>Pace</Text>
+                {trend.weeklyRate == null ? (
+                  <Text style={[styles.wStatHint, { color: C.textDim }]}>After a week of weigh-ins</Text>
+                ) : (
+                  <Text style={[styles.wStatValue, { color: toneColor }]}>
+                    {trend.weeklyRate > 0 ? '+' : trend.weeklyRate < 0 ? '−' : ''}{one(Math.abs(trend.weeklyRate))}
+                    <Text style={[styles.trendUnit, { color: C.textMuted }]}> {unit}/wk</Text>
+                  </Text>
+                )}
+              </View>
+              {goal != null && toGo != null && (
+                <View style={styles.wStat}>
+                  <Text style={[styles.wStatLabel, { color: C.textMuted }]}>Goal {one(goal)}</Text>
+                  {dir === 'hold' ? (
+                    <Text style={[styles.wStatValue, { color: C.successText }]}>At goal</Text>
+                  ) : (
+                    <Text style={[styles.wStatValue, { color: C.foreground }]}>
+                      {one(toGo)}<Text style={[styles.trendUnit, { color: C.textMuted }]}> {unit} to go</Text>
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+
+            {trend.points.length >= 2 && (
+              <View style={styles.wPeriodRow}>
+                <SegmentedToggle
+                  options={PERIODS.map((p) => ({ key: p, label: p === 'ALL' ? 'All' : p }))}
+                  selected={period}
+                  onSelect={(p) => setPeriod(p as Period)}
+                />
+                {change != null && (
+                  <Text style={[styles.wPeriodChange, { color: C.textMuted }]} numberOfLines={2}>
+                    <Text style={{ color: changeColor, fontWeight: FontWeight.bold }}>
+                      {change > 0 ? '+' : change < 0 ? '−' : ''}{one(Math.abs(change))} {unit}
+                    </Text>
+                    {`\n${periodWords}`}
+                  </Text>
+                )}
+              </View>
+            )}
+
+            {trend.points.length >= 2 && shown.length < 2 ? (
+              <Text style={[styles.emptyHint, { color: C.textDim, textAlign: 'center', marginVertical: 24 }]}>
+                {shown.length === 0
+                  ? `No weigh-ins in the ${PERIOD_WORDS[period]}. Tap + to log one.`
+                  : `One weigh-in in the ${PERIOD_WORDS[period]}. Pick a longer period to see your trend.`}
+              </Text>
+            ) : trend.points.length >= 2 ? (
+              <View style={{ marginTop: 10 }}>
+                <WeightTrendChart
+                  points={shown}
+                  endDay={today}
+                  width={chartWidth}
+                  unit={unit}
+                  goal={goal}
+                  color={color}
+                  goalColor={C.warningText}
+                  gridColor={C.borderSubtle}
+                  labelColor={C.textDim}
+                  tooltipBg={C.elevated}
+                  tooltipText={C.foreground}
+                />
+                {today - trend.points[trend.points.length - 1].day >= 7 && (
+                  <Text style={[styles.wNote, { color: C.warningText, fontWeight: FontWeight.semibold }]}>
+                    Last weigh-in {formatDateShort(latest.date)}, {today - trend.points[trend.points.length - 1].day} days ago. Tap + to log today.
+                  </Text>
+                )}
+                <Text style={[styles.wNote, { color: C.textDim }]}>
+                  Line = 7-day average. Dots = each weigh-in. Daily weight moves with water, so read the line.
+                </Text>
+              </View>
+            ) : (
+              <Text style={[styles.emptyHint, { color: C.textDim, textAlign: 'center', marginTop: 12 }]}>
+                Weigh in on another day to see your trend
+              </Text>
+            )}
+          </>
+        )}
+
+        {sorted.length > 0 && (
+          <TouchableOpacity
+            onPress={() => setHistoryOpen(true)}
+            style={[styles.showHistoryBtn, { borderTopColor: C.borderSubtle }]}
+          >
+            <Feather name="calendar" size={10} color={C.accentText} />
+            <Text style={[styles.showHistoryText, { color: C.accentText }]}>
+              Show history ({sorted.length})
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      <HistoryDrawer
+        visible={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        title="Weight Trend History"
+        entries={sorted}
+        unit={unit}
+        color={color}
+        icon="trending-up"
+        onDelete={onDelete}
       />
     </>
   );
@@ -1968,17 +2153,13 @@ export default function AnalyticsScreen() {
             {signedIn && <GoalMetricsCard chartWidth={bigChartWidth} />}
 
             {/* 5. Weight Trend */}
-            <TrendCard
-              title="Weight Trend"
-              icon="trending-up"
-              color="#10b981"
+            <WeightTrendCard
               unit={weightUnit}
               log={weightEntries}
               goal={goalWeight}
               chartWidth={bigChartWidth}
               onAdd={() => setAddWeightOpen(true)}
               onDelete={deleteWeight}
-              onRefreshLog={() => {}}
             />
 
             {/* 6. Body Fat Trend */}
@@ -2169,6 +2350,14 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: FontSize.sm },
   singleValue: { fontSize: 26, fontWeight: FontWeight.black },
   goalLabel: { fontSize: 9, marginTop: 4, fontWeight: FontWeight.bold },
+  wStats: { flexDirection: 'row', marginTop: 12, gap: 8 },
+  wStat: { flex: 1, gap: 2 },
+  wStatLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.3 },
+  wStatValue: { fontSize: FontSize.base, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
+  wStatHint: { fontSize: 10, fontWeight: FontWeight.medium, marginTop: 2 },
+  wNote: { fontSize: 9.5, marginTop: 6, lineHeight: 13 },
+  wPeriodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 8 },
+  wPeriodChange: { fontSize: 10, textAlign: 'right', flexShrink: 1, lineHeight: 14 },
 
   showHistoryBtn: {
     flexDirection: 'row',
