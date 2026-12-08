@@ -165,7 +165,7 @@ export function transcribeOutcome(status: number, body: Record<string, unknown> 
   if (error === 'bad_audio') return fail('bad_audio');
   if (status === 429) {
     // A visitor's limits (device, address, the day's total) carry no wait.
-    if (body?.retry_after_seconds == null) return fail('rate_limited');
+    if (body?.visitor === true || body?.retry_after_seconds == null) return fail('rate_limited');
     const secs = Number(body?.retry_after_seconds ?? 0) || 60;
     const wait = secs >= 3600 ? `${Math.ceil(secs / 3600)} h` : `${Math.max(1, Math.ceil(secs / 60))} min`;
     return { ok: false, kind: 'rate_limited', message: `That's a lot of talking for now. Try the mic again in ${wait}.` };

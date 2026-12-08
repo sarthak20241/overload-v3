@@ -986,6 +986,7 @@ Deno.test("visitor: over a limit is a 429 with its reason, and nothing is paid",
   const r = await call(visitorRequest(), d);
   assertEquals(r.status, 429);
   assertEquals(r.body.reason, "device_day");
+  assertEquals(r.body.visitor, true);
   assertEquals(d.provider.calls.length, 0);
   const broken = visitorDeps({}, { error: "db down" });
   assertEquals((await call(visitorRequest(), broken.d)).status, 503);

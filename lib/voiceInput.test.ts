@@ -241,6 +241,9 @@ Deno.test('a visitor over a limit or with voice off gets plain words, no made-up
     assertEquals(over.kind, 'rate_limited');
     assertEquals(over.message.includes('min'), false);
   }
+  // The server marks a visitor's 429. The mark decides, not a missing wait.
+  const marked = transcribeOutcome(429, { error: 'voice_rate_limited', reason: 'device_day', visitor: true, retry_after_seconds: 90 });
+  assertEquals(!marked.ok && marked.message.includes('min'), false);
   const off = transcribeOutcome(403, { error: 'visitor_voice_off' });
   assertEquals(off.ok ? null : off.kind, 'unavailable');
 });
