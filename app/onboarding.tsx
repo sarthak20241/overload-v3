@@ -110,7 +110,7 @@ import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMI
 import { structuredToPlan } from '@/lib/generatedPlan';
 import { ProgramRoad, REVEAL_SKY } from '@/components/program/ProgramRoad';
 import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
-import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, withAnswerTarget } from '@/lib/planEdit';
+import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget } from '@/lib/planEdit';
 import { haptics } from '@/lib/haptics';
 import { getDeviceId } from '@/lib/deviceId';
 import { setPendingOnboarding, saveOnboardingProgram } from '@/lib/pendingOnboarding';
@@ -888,7 +888,7 @@ export default function OnboardingScreen() {
       // program: drop it, the Goal screen builds the new one after sign-up.
       beginPrebuildGeneration();
       haptics.success();
-      say(reply);
+      say(shortReply(reply));
       track('onboarding_plan_edit_done', { ok: true, ms: Date.now() - startedAt, phases: mapped.phases.length });
     } catch (e) {
       const kind = e instanceof PlanEditError ? e.kind : 'failed';

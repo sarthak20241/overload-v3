@@ -188,3 +188,15 @@ export async function requestPlanEdit(args: {
 export function withAnswerTarget<P extends { target_weight_kg?: number }>(program: P, goalWeightKg: number | null | undefined): P {
   return goalWeightKg != null ? { ...program, target_weight_kg: goalWeightKg } : program;
 }
+
+/**
+ * Drona's reply under the box, cut to its first sentence. The box is one line
+ * high and the plan above already shows the change, so one sentence is enough.
+ * A dot between digits ("4.5 weeks") does not end a sentence.
+ */
+export function shortReply(text: string): string {
+  const t = text.trim();
+  if (!t) return PLAN_EDIT_DONE_FALLBACK;
+  const m = t.match(/^.*?[.!?](?=\s|$)/s);
+  return m ? m[0].trim() : t;
+}
