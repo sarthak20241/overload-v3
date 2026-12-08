@@ -16,7 +16,7 @@
  * "near enough" thresholds.
  */
 
-import { legacyDayOf, type WeightUnit } from './bodyLog';
+import { KG_PER_LB, legacyDayOf, type WeightUnit } from './bodyLog';
 
 export type { WeightUnit };
 export type GoalDirection = 'lose' | 'gain' | 'hold';
@@ -50,7 +50,7 @@ const HOLD_BAND_KG = 0.5;      // goal this close to the average = hold
 const TINY_PACE_KG = 0.05;     // a pace this small is no news either way
 const HOLD_DRIFT_KG = 0.25;    // a hold that moves more than this a week is off
 
-const scale = (unit: WeightUnit) => (unit === 'lbs' ? 2.20462 : 1);
+const scale = (unit: WeightUnit) => (unit === 'lbs' ? 1 / KG_PER_LB : 1);
 
 /**
  * The calendar day of a date, as a whole number that steps by 1 a day (DST-safe).
