@@ -23,6 +23,8 @@ import { pickProvider } from "./stt.ts";
 //                      detect, the default until scripts/voice-eval says otherwise
 //   ANTHROPIC_API_KEY  already set for ai-coach; turns on the chat cleanup and
 //                      the Latin-letter step for Devanagari transcripts
+//   ANON_VOICE         optional: "off" turns off voice for visitors with no
+//                      account (the plan reveal's mic). On by default.
 //
 // Auth model: same as ai-coach. The gateway rejects Clerk JWTs, so
 // config.toml sets verify_jwt = false and the JWT is verified here.
@@ -187,5 +189,20 @@ Deno.serve(async (req) => {
       })
       : null,
     log: (e) => console.log("[transcribe]", JSON.stringify(e)),
+    // Visitors (no account): their own limits, service role only
+    // (migration 20261208120000_anon_voice_usage).
+    visitor: Deno.env.get("ANON_VOICE") === "off" ? null : {
+      reserve: async (deviceId, ip) => {
+        const { data, error } = await admin.rpc("reserve_anon_voice_slot", { p_device_id: deviceId, p_ip: ip });
+        if (error) return { error: error.message ?? "reserve failed" };
+        const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+        if (row?.allowed === true && row.slot_id != null) return { ok: true, slotId: Number(row.slot_id) };
+        return { ok: false, reason: typeof row?.reason === "string" ? row.reason : "unknown" };
+      },
+      release: async (slotId) => {
+        const { error } = await admin.rpc("release_anon_voice_slot", { p_slot_id: slotId });
+        if (error) throw new Error(error.message ?? "release failed");
+      },
+    },
   });
 });

@@ -11,7 +11,7 @@
 //
 // Real: the multipart parse, the size, format and length caps, the access
 // and rate-limit order, the vocabulary, the response shape. Fake: the JWT
-// (any Bearer passes), access (free), the slot (always free), and the words
+// (any Bearer passes), access (free), the slot (always free, a visitor's too), and the words
 // (a fixed sentence per purpose, so a run shows the text landing in the box).
 
 import { handleTranscribe } from "../../supabase/functions/transcribe/handler.ts";
@@ -33,6 +33,8 @@ Deno.serve({ port }, (req) =>
     reserve: async () => ({ ok: true, slotId: 0 }),
     userFoods: async () => [],
     release: async () => false,
+    // The plan reveal's no-account mic: its slot is always free here too.
+    visitor: { reserve: async () => ({ ok: true, slotId: 0 }), release: async () => {} },
     provider: {
       ...fake,
       transcribe: async (clip, opts) => {

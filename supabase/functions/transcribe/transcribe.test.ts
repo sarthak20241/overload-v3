@@ -909,3 +909,93 @@ const _wisprShaped: SttProvider = {
   formats: ["wav"],
   transcribe: async (c) => ({ ok: true, text: "", audioSeconds: c.seconds, model: "wispr-flow" }),
 };
+
+// ── visitors (no account): the plan reveal's Drona box ──────────────────────
+// A visitor has no Clerk token. The app sends its device id instead, and the
+// clip runs against the visitor's own limits (anon_voice_usage), never a
+// user's. Chat purpose only; ANON_VOICE=off (visitor: null) turns it off.
+
+type VisitorCalls = { reserved: Array<{ deviceId: string; ip: string }>; released: number[] };
+
+function visitorDeps(over: Partial<TranscribeDeps> = {}, gate: { ok: true; slotId: number } | { ok: false; reason: string } | { error: string } = { ok: true, slotId: 7 }) {
+  const calls: VisitorCalls = { reserved: [], released: [] };
+  const d = deps({
+    verify: async () => { throw new Error("a visitor clip must not verify a token"); },
+    access: async () => { throw new Error("a visitor clip must not read access"); },
+    userFoods: async () => { throw new Error("a visitor has no foods"); },
+    visitor: {
+      reserve: async (deviceId: string, ip: string) => {
+        calls.reserved.push({ deviceId, ip });
+        return gate;
+      },
+      release: async (slotId: number) => {
+        calls.released.push(slotId);
+      },
+    },
+    ...over,
+  });
+  return { d, calls };
+}
+
+function visitorRequest(opts: { device?: string; purpose?: string; forwarded?: string; bytes?: Uint8Array } = {}): Request {
+  const form = new FormData();
+  form.append("audio", new File([(opts.bytes ?? m4a(3)) as Uint8Array<ArrayBuffer>], "clip.m4a", { type: "audio/mp4" }));
+  form.append("purpose", opts.purpose ?? "chat");
+  const headers: Record<string, string> = { Authorization: "Bearer anon-key", "x-visitor-device": opts.device ?? "dev_abcdef123456" };
+  if (opts.forwarded !== undefined) headers["x-forwarded-for"] = opts.forwarded;
+  return new Request("http://local/transcribe", { method: "POST", body: form, headers });
+}
+
+Deno.test("visitor: a clip comes back as text on the visitor's own limits", async () => {
+  const { d, calls } = visitorDeps();
+  const r = await call(visitorRequest({ forwarded: "203.0.113.7, 10.0.0.1" }), d);
+  assertEquals(r.status, 200);
+  assertEquals(r.body.text, "I had panir and two roti");
+  assertEquals(calls.reserved, [{ deviceId: "dev_abcdef123456", ip: "203.0.113.7" }]);
+  assertEquals(d.reserved, 0);
+  assertEquals(d.provider.calls[0].opts.purpose, "chat");
+  assertFalse(JSON.stringify(d.logs).includes("dev_abcdef123456"));
+});
+
+Deno.test("visitor: no forwarded address shares one bucket", async () => {
+  const { d, calls } = visitorDeps();
+  await call(visitorRequest(), d);
+  assertEquals(calls.reserved[0].ip, "unknown");
+});
+
+Deno.test("visitor: switched off, nothing runs", async () => {
+  const { d } = visitorDeps({ visitor: null });
+  const r = await call(visitorRequest(), d);
+  assertEquals(r.status, 403);
+  assertEquals(r.body.error, "visitor_voice_off");
+  assertEquals(d.provider.calls.length, 0);
+});
+
+Deno.test("visitor: a bad device id or a food clip is refused before a slot", async () => {
+  for (const req of [visitorRequest({ device: "x" }), visitorRequest({ device: "has spaces in it" }), visitorRequest({ purpose: "food" })]) {
+    const { d, calls } = visitorDeps();
+    const r = await call(req, d);
+    assertEquals(r.status, 400);
+    assertEquals(calls.reserved.length, 0);
+    assertEquals(d.provider.calls.length, 0);
+  }
+});
+
+Deno.test("visitor: over a limit is a 429 with its reason, and nothing is paid", async () => {
+  const { d } = visitorDeps({}, { ok: false, reason: "device_day" });
+  const r = await call(visitorRequest(), d);
+  assertEquals(r.status, 429);
+  assertEquals(r.body.reason, "device_day");
+  assertEquals(r.body.visitor, true);
+  assertEquals(d.provider.calls.length, 0);
+  const broken = visitorDeps({}, { error: "db down" });
+  assertEquals((await call(visitorRequest(), broken.d)).status, 503);
+});
+
+Deno.test("visitor: an engine that was busy gives the visitor's slot back", async () => {
+  const { d, calls } = visitorDeps({ provider: fakeProvider({ fail: "vendor_busy" }) });
+  const r = await call(visitorRequest(), d);
+  assertEquals(r.status, 502);
+  assertEquals(calls.released, [7]);
+  assertEquals(d.released, 0);
+});
