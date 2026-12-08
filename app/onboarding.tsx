@@ -83,6 +83,7 @@ import { displayFromKg, kgFromDisplay, LBS_PER_KG, WEIGHT_WHEEL } from '@/lib/we
 import { FrequencyStory } from '@/components/onboarding/FrequencyStory';
 import { PaceWarning } from '@/components/onboarding/PaceWarning';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
+import { PaceDate } from '@/components/onboarding/PaceDate';
 import { CommitmentHold } from '@/components/onboarding/CommitmentHold';
 import { Celebration } from '@/components/ui/Celebration';
 import { BuildMoment } from '@/components/onboarding/BuildMoment';
@@ -102,6 +103,7 @@ import {
   markOnboardingDone,
   onboardingIdentity,
 } from '@/lib/onboarding';
+import { paceDurationText } from '@/lib/paceBand';
 import { goalDateRate, paceFacts } from '@/lib/paceFacts';
 import { PLACE_OPTIONS } from '@/lib/trainingPlace';
 import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSION_LENGTH_OPTIONS, customSessionSub, isPresetSessionMinutes } from '@/lib/sessionLength';
@@ -409,6 +411,19 @@ export default function OnboardingScreen() {
     const [y, m, day] = iso.split('-').map(Number);
     const d = new Date(y, m - 1, day);
     return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
+  }, [paceCtx, weeklyRate, pace]);
+
+  // The same goal date as a length of time: "6 months".
+  const paceIn = useMemo(() => {
+    if (!paceCtx || weeklyRate == null) return null;
+    const rate = goalDateRate(pace, weeklyRate);
+    if (rate == null) return null;
+    const iso = projectGoalDateIso(paceCtx.draft, rate);
+    if (!iso) return null;
+    const [y, m, day] = iso.split('-').map(Number);
+    const now = new Date();
+    const days = (new Date(y, m - 1, day).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000;
+    return paceDurationText(days);
   }, [paceCtx, weeklyRate, pace]);
 
   const pacedPreview = useMemo(() => {
@@ -1507,27 +1522,24 @@ export default function OnboardingScreen() {
                       max={paceCtx.bounds.max}
                       recommended={paceCtx.bounds.recommended}
                       value={weeklyRate}
-                      unitLabel="kg"
+                      unitLabel={weightUnit}
+                      onUnitChange={setWeightUnitTo}
+                      tone={pace?.tone}
+                      caption={paceCtx.direction === 'loss' ? 'Weight loss a week' : 'Weight gain a week'}
                       onChange={setWeeklyRate}
                     />
-                    <View style={[s.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                      <Text style={[s.paceCardTitle, { color: C.foreground }]}>
-                        {pace?.floored && pace.realRateKg == null
-                          ? 'No goal date yet'
-                          : <>Goal by <Text style={{ color: C.accentText }}>{paceDate ?? '...'}</Text></>}
-                      </Text>
+                    <View style={s.paceCard}>
+                      {pace?.floored && pace.realRateKg == null
+                        ? <Text style={[s.paceCardTitle, { color: C.foreground }]}>No goal date yet</Text>
+                        : <PaceDate lead="Goal in about" date={paceIn ?? '...'} tone={pace?.tone} textStyle={s.paceCardTitle} />}
+                      {paceDate && !(pace?.floored && pace.realRateKg == null) && (
+                        <Text style={[s.paceCardSub, { color: C.textMuted }]}>By {paceDate}</Text>
+                      )}
                       {pacedPreview && (
                         <Text style={[s.paceCardSub, { color: C.textMuted }]}>
                           Eat about {pacedPreview.kcal.toLocaleString()} calories and {pacedPreview.protein}g protein a day
                         </Text>
                       )}
-                      {!pace?.tone && <Text style={[s.paceCardLine, { color: C.textDim }]}>
-                        {weeklyRate < paceCtx.bounds.recommended - 0.05
-                          ? 'Slower, but easier to keep up on busy weeks.'
-                          : weeklyRate > paceCtx.bounds.recommended + 0.05
-                            ? 'Fast. You will need enough protein and good sleep.'
-                            : 'A steady speed most people can keep up.'}
-                      </Text>}
                     </View>
                     <PaceWarning pace={pace} />
                   </Animated.View>
@@ -1744,9 +1756,6 @@ const s = StyleSheet.create({
     marginTop: Spacing.md,
   },
   paceCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: Spacing.lg,
     marginTop: Spacing.xl,
     alignItems: 'center',
     gap: 4,
@@ -1756,7 +1765,6 @@ const s = StyleSheet.create({
     fontSize: 22,
   },
   paceCardSub: { fontSize: FontSize.md },
-  paceCardLine: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 2 },
 
   // Plan
   fuelCard: {
