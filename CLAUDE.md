@@ -217,6 +217,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_p
 # Send a guide to one person (next app open; how-to and copy rules: top of supabase/migrations/20261130140000_guide_requests.sql):
 #   insert into guide_requests (user_id, tour_id, note) values ('user_...', 'intro', 'why');
 #   insert into guide_requests (user_id, custom) values ('user_...', '{"screen":"home","steps":[{"target":"today_card","title":"...","body":"..."}]}');
+deno test --allow-all lib/commitHold.test.ts    # onboarding commit hold: 3.2 s hold, haptic ticks speed up, the lime flood grows at one steady speed
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
 deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
