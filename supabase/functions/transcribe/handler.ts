@@ -63,12 +63,11 @@ export interface VisitorVoice {
 export const VISITOR_HEADER = "x-visitor-device";
 const VISITOR_ID = /^[A-Za-z0-9_-]{8,128}$/;
 
-/** The caller's address for the visitor limits. With none, every such call
- *  shares one bucket ("unknown"), so the address limits still hold. */
-/** The caller's address: the first x-forwarded-for entry, the same rule as
- *  ai-coach's anonEditCallerIp. The Supabase gateway puts the real client
- *  address first; if a caller could choose it, the device and IP caps would
- *  lean on the 1000-a-day total, and ANON_VOICE=off is the stop. */
+/** The caller's address for the visitor limits: the first x-forwarded-for
+ *  entry, the same rule as ai-coach's anonEditCallerIp. With none, every
+ *  such call shares one bucket ("unknown"), so the address limits still hold.
+ *  If a caller could choose it, the device and IP caps would lean on the
+ *  1000-a-day total, and ANON_VOICE=off is the stop. */
 export function visitorIp(forwarded: string | null): string {
   return (forwarded ?? "").split(",")[0].trim() || "unknown";
 }
