@@ -1,6 +1,6 @@
 /**
  * The Analytics Weight Trend card's numbers, pure so
- * `deno test --allow-all lib/weightTrend.test.ts` covers them.
+ * `deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts` covers them.
  *
  * A daily weigh-in moves 1-2 kg with water and salt, so the raw line reads as
  * noise. The card shows:
@@ -16,7 +16,9 @@
  * "near enough" thresholds.
  */
 
-export type WeightUnit = 'kg' | 'lbs';
+import { legacyDayOf, type WeightUnit } from './bodyLog';
+
+export type { WeightUnit };
 export type GoalDirection = 'lose' | 'gain' | 'hold';
 export type PaceTone = 'good' | 'bad' | 'neutral';
 
@@ -50,10 +52,16 @@ const HOLD_DRIFT_KG = 0.25;    // a hold that moves more than this a week is off
 
 const scale = (unit: WeightUnit) => (unit === 'lbs' ? 2.20462 : 1);
 
-/** The local calendar day of a date, as a whole number that steps by 1 a day (DST-safe). */
+/**
+ * The calendar day of a date, as a whole number that steps by 1 a day (DST-safe).
+ * The day is legacyDayOf's (lib/bodyLog.ts): a moment's local day, except a
+ * date-only day stored as UTC midnight, which is that date in every zone.
+ */
 export function dayIndex(iso: string): number {
-  const t = new Date(iso);
-  return Math.round(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 86_400_000);
+  const day = legacyDayOf(iso);
+  if (!day) return NaN;
+  const [y, m, d] = day.split('-').map((n) => parseInt(n, 10));
+  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
 }
 
 export function weightTrend(entries: { date: string; value: number }[]): WeightTrend {
@@ -64,6 +72,7 @@ export function weightTrend(entries: { date: string; value: number }[]): WeightT
     const t = new Date(e.date).getTime();
     if (!Number.isFinite(t)) continue;
     const day = dayIndex(e.date);
+    if (!Number.isFinite(day)) continue;
     const prev = byDay.get(day);
     if (!prev || t >= prev.t) byDay.set(day, { date: e.date, value: e.value, t });
   }
@@ -112,11 +121,19 @@ export function goalDirection(goal: number | null | undefined, avg: number | nul
   return gap < 0 ? 'lose' : 'gain';
 }
 
-/** Is this weekly pace good news for this goal? Never red without a goal. */
-export function paceTone(rate: number | null, dir: GoalDirection | null, unit: WeightUnit): PaceTone {
+/**
+ * Is this weekly pace good news for this goal? Never red without a goal.
+ * `gap` (goal minus the average) lets a hold tell the last steps toward the
+ * goal (good) from drifting away (bad when fast).
+ */
+export function paceTone(rate: number | null, dir: GoalDirection | null, unit: WeightUnit, gap?: number | null): PaceTone {
   if (rate == null || dir == null) return 'neutral';
   const s = scale(unit);
-  if (dir === 'hold') return Math.abs(rate) <= HOLD_DRIFT_KG * s ? 'good' : 'bad';
+  if (dir === 'hold') {
+    if (Math.abs(rate) <= HOLD_DRIFT_KG * s) return 'good';
+    if (gap != null && gap !== 0 && Math.sign(rate) === Math.sign(gap)) return 'good';
+    return 'bad';
+  }
   if (Math.abs(rate) < TINY_PACE_KG * s) return 'neutral';
   return (dir === 'lose') === (rate < 0) ? 'good' : 'bad';
 }

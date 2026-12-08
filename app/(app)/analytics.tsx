@@ -698,7 +698,8 @@ function WeightTrendCard({
   const trend = useMemo(() => weightTrend(sorted), [sorted]);
   const latest = sorted[sorted.length - 1];
   const dir = goalDirection(goal, trend.latestAvg, unit);
-  const tone = paceTone(trend.weeklyRate, dir, unit);
+  const gap = goal != null && trend.latestAvg != null ? goal - trend.latestAvg : null;
+  const tone = paceTone(trend.weeklyRate, dir, unit, gap);
   const toneColor = tone === 'good' ? C.successText : tone === 'bad' ? C.dangerText : C.textMuted;
   const one = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
   const toGo = goal != null && trend.latestAvg != null ? Math.abs(goal - trend.latestAvg) : null;
@@ -707,7 +708,7 @@ function WeightTrendCard({
   const today = dayIndex(new Date().toISOString());
   const shown = useMemo(() => inPeriod(trend.points, period, today), [trend.points, period, today]);
   const change = periodChange(shown);
-  const changeTone = paceTone(periodRate(shown), dir, unit);
+  const changeTone = paceTone(periodRate(shown), dir, unit, gap);
   const changeColor = changeTone === 'good' ? C.successText : changeTone === 'bad' ? C.dangerText : C.textMuted;
   const periodWords = period === 'ALL' && shown.length > 0
     ? `since ${formatDateShort(shown[0].date)}`
@@ -786,7 +787,7 @@ function WeightTrendCard({
                     <Text style={{ color: changeColor, fontWeight: FontWeight.bold }}>
                       {change > 0 ? '+' : change < 0 ? '−' : ''}{one(Math.abs(change))} {unit}
                     </Text>
-                    {`\n${periodWords}`}
+                    {`\n${periodWords}, by the line`}
                   </Text>
                 )}
               </View>

@@ -125,7 +125,7 @@ deno test --allow-all lib/foodReads.test.ts     # meals with entries, saved meal
 deno test --allow-all --unstable-sloppy-imports lib/profileReads.test.ts # one shared user_profiles / goal history / day-goal read; every write clears it
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/dashboardCards.test.ts # dashboard Drona cards + bell count from one read
 deno test --allow-all lib/chartScale.test.ts   # Goal screen chart: readings width, goal ring at the program end
-deno test --allow-all lib/weightTrend.test.ts  # Analytics weight card: one reading a day on its real date, 7-day average, weekly pace (last 4 weeks), pace color follows the goal, 1M-All period counted back from today
+deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts  # Analytics weight card: one reading a day on its real date, 7-day average, weekly pace (last 4 weeks), pace color follows the goal, 1M-All period counted back from today
 deno test --allow-all lib/phasePick.test.ts    # the active phase by seq, never by list index
 deno test --allow-all lib/fitnessGoals.test.ts
 deno test --allow-all --unstable-sloppy-imports lib/goalIntake.test.ts # new goal: the question screens, what Drona is sent, ask before build

@@ -1,4 +1,4 @@
-// deno test --allow-all lib/weightTrend.test.ts
+// deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts
 import { assertEquals, assertAlmostEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { weightTrend, goalDirection, paceTone, dayIndex } from './weightTrend.ts';
 
@@ -154,4 +154,28 @@ Deno.test('period pace: the change per week across the period, so +0.2 over 3 mo
   assertAlmostEquals(r, 0.2 * 7 / 91, 1e-9);
   assertEquals(paceTone(r, 'lose', 'kg'), 'neutral');
   assertEquals(periodRate(pts.slice(0, 1)), null);
+});
+
+// ─── Review fixes (PR #463) ──────────────────────────────────────────────────
+// Run this file under a zone west of UTC too:
+//   TZ=America/Los_Angeles deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts
+
+Deno.test('a date-only day stored as UTC midnight stays on its own day in every zone', () => {
+  // legacyDayOf's rule (lib/bodyLog.ts): "2026-09-10T00:00:00.000Z" means Sep 10.
+  assertEquals(dayIndex('2026-09-10T00:00:00.000Z'), dayIndex(d(2026, 9, 10)));
+  assertEquals(dayIndex('2026-09-10T00:00:00Z'), dayIndex(d(2026, 9, 10)));
+  const t = weightTrend([
+    { date: '2026-09-10T00:00:00.000Z', value: 80 },
+    { date: d(2026, 9, 9, 20), value: 81 },
+  ]);
+  assertEquals(t.points.length, 2); // two days, not collapsed into one
+});
+
+Deno.test('near the goal, moving toward it is good, not red', () => {
+  // 0.4 kg above a lose goal (inside the hold band), still losing 0.4 kg a week.
+  assertEquals(paceTone(-0.4, 'hold', 'kg', 52 - 52.4), 'good');
+  // Moving away fast inside the band is still off.
+  assertEquals(paceTone(0.6, 'hold', 'kg', 52 - 52.4), 'bad');
+  // Staying put is good.
+  assertEquals(paceTone(0.1, 'hold', 'kg', 52 - 52.4), 'good');
 });
