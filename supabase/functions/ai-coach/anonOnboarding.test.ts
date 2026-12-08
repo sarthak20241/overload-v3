@@ -438,3 +438,11 @@ Deno.test("anon edit: each phase's goals reach the model", () => {
   const msg = buildAnonEditMessage(sanitizeAnonIntake({ goal: "hypertrophy", frequency: 3 }), program, "No running", "2026-12-08");
   assertStringIncludes(msg, "Goals: bodyweight down to 74 kg");
 });
+
+// The reply shows under a one-line box: Drona says what changed in one short
+// sentence and does not list what stayed the same.
+Deno.test("anon edit: the reply is asked for in one short sentence", () => {
+  const msg = buildAnonEditMessage(sanitizeAnonIntake({ goal: "hypertrophy", frequency: 3 }), null, "More upper body", "2026-12-08");
+  assertStringIncludes(msg, "one short sentence");
+  assert(!msg.includes("one or two short sentences"));
+});

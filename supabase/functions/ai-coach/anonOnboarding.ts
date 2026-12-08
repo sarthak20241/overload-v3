@@ -483,7 +483,7 @@ export function buildAnonEditMessage(
     ...(history.length ? [`- Keep the changes I asked for before, unless this change says to undo one.`] : []),
     `- Days a week (${s.frequency}), my goal weight and phase 1's daily fuel numbers come from my earlier answers and stay as they are. If I ask to change them, keep them and tell me to change that answer in the earlier questions.`,
     `- If the change is unsafe for my goal or my notes, or is not about my program, keep the program as it is and say why.`,
-    `- First write one or two short sentences to me: what you changed, in plain words. Then emit the whole program with generate_program.`,
+    `- First write one short sentence to me, at most 15 words: what you changed, in plain words. Do not list what stayed the same. Then emit the whole program with generate_program.`,
   ].join("\n");
 }
 

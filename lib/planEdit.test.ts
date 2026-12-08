@@ -11,6 +11,7 @@ import {
   planEditSignUpCopy,
   PlanEditError,
   planEditFailureCopy,
+  shortReply,
   withAnswerTarget,
   planEditFailureFor,
   requestPlanEdit,
@@ -144,4 +145,16 @@ Deno.test('an edited program keeps the visitor\'s goal weight', () => {
   assertEquals(withAnswerTarget(none, 74).target_weight_kg, 74);
   // No goal weight answered (a strength goal): the program's own value stays.
   assertEquals(withAnswerTarget(prog, null).target_weight_kg, 70);
+});
+
+// Drona's reply under the box is one short line: the first sentence only.
+Deno.test('the reply under the box is its first sentence', () => {
+  assertEquals(
+    shortReply('I shifted the emphasis to upper body in every phase. The days, fuel numbers and phase lengths stay as they were.'),
+    'I shifted the emphasis to upper body in every phase.',
+  );
+  assertEquals(shortReply('Done! Less running now.'), 'Done!');
+  assertEquals(shortReply('No running, more rows'), 'No running, more rows');
+  assertEquals(shortReply('Phase 2 is 4.5 weeks now. Rest stays.'), 'Phase 2 is 4.5 weeks now.');
+  assertEquals(shortReply('   '), PLAN_EDIT_DONE_FALLBACK);
 });
