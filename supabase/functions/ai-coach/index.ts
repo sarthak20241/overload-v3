@@ -173,10 +173,15 @@ import type { MatchCandidate, MatchItem } from "./preciseMatch.ts";
 import {
   type AnonIntake,
   ANON_GOAL_LABEL,
+  buildAnonEditMessage,
   buildAnonPhaseMessage,
   buildAnonProgramMessage,
+  anonEditCallerIp,
+  sanitizeAnonChange,
+  sanitizeAnonHistory,
   sanitizeAnonIntake,
   sanitizeAnonPhase,
+  sanitizeAnonProgram,
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
 import {
@@ -4717,6 +4722,145 @@ async function handleAnonOnboardingProgram(args: {
   return respond({ program: { name: "generate_program", input: toolUse.input } }, 200);
 }
 
+// ── Anonymous program change (the plan reveal's Drona button) ──────────────
+// The visitor types one change and gets the whole program back with it, plus
+// Drona's one or two lines on what changed. Same guards as the routes around
+// it: the brief is built here from bounded, fenced input, its own rate limit
+// (reserve_anon_edit_slot, 20261205120000) reserved BEFORE the model runs,
+// and no writes but the counter. ANON_PLAN_EDIT=off turns it off without a
+// deploy; the app then says Drona cannot change it right now.
+const ANON_PLAN_EDIT_ENABLED = Deno.env.get("ANON_PLAN_EDIT") !== "off";
+
+async function handleAnonProgramEdit(args: {
+  admin: any;
+  body: Record<string, unknown>;
+  req: Request;
+  trace: CoachTrace;
+  startedAtMs: number;
+  respond: (body: unknown, status: number) => Promise<Response>;
+}): Promise<Response> {
+  const { admin, body, req, trace, startedAtMs, respond } = args;
+  trace.mode = "onboarding_edit";
+  if (!ANON_PLAN_EDIT_ENABLED) {
+    trace.status = "unauthorized";
+    trace.error_message = "anon_plan_edit_off";
+    return respond({ error: "disabled" }, 403);
+  }
+
+  const deviceId = typeof body.device_id === "string" ? body.device_id.trim().slice(0, 128) : "";
+  if (!deviceId) return respond({ error: "device_id required" }, 400);
+  const intake = body.intake;
+  if (!intake || typeof intake !== "object") return respond({ error: "intake required" }, 400);
+  const change = sanitizeAnonChange(body.change);
+  if (!change) return respond({ error: "change required" }, 400);
+
+  const ip = anonEditCallerIp(req.headers.get("x-forwarded-for"));
+  trace.user_id = `anon:${deviceId.slice(0, 12)}`;
+  trace.spans = { anon: true, edit: true };
+
+  // Built before the slot, so nothing that can throw sits between the
+  // reservation and the try below.
+  const message = buildAnonEditMessage(
+    sanitizeAnonIntake(intake as AnonIntake),
+    sanitizeAnonProgram(body.program),
+    change,
+    new Date().toISOString().slice(0, 10),
+    // The changes made before this one, so a new change does not undo them.
+    sanitizeAnonHistory(body.history),
+  );
+  const { system, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" });
+
+  const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_edit_slot", { p_device_id: deviceId, p_ip: ip });
+  if (gateErr) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_edit_quota_err: ${gateErr.message}`.slice(0, 200);
+    // Still refused, but not a 429: the app reads 429 as "out of changes"
+    // and shows the sign-up ask. A fault in the check can be tried again.
+    return respond({ error: "rate_check_failed" }, 503);
+  }
+  const row = Array.isArray(gate) ? gate[0] : gate;
+  if (!row?.allowed) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_edit_limit: ${row?.reason ?? "unknown"}`;
+    return respond({ error: "rate_limited", reason: row?.reason ?? "unknown" }, 429);
+  }
+  const slotId = row.slot_id as number | null;
+  const finish = async (ok: boolean) => {
+    if (slotId == null) return;
+    const { error } = await admin.rpc("finish_anon_edit_slot", { p_slot_id: slotId, p_ok: ok });
+    if (error) console.log("[ai-coach] anon edit slot finish failed:", error.message);
+  };
+
+  type Block = { type: string; name?: string; text?: string; input?: Record<string, unknown> };
+  const messages: AnthropicMessage[] = [{ role: "user", content: message }, requireTool("generate_program")];
+  let toolUse: Block | undefined;
+  let reply = "";
+  try {
+    for (let attempt = 0; attempt < 2 && !toolUse; attempt++) {
+      const apiResult = await callAnthropic({
+        model: MODEL,
+        max_tokens: GENERATE_PROGRAM_MAX_TOKENS,
+        system,
+        tools,
+        messages,
+        ...SONNET_SETTINGS,
+      });
+      if (!apiResult.ok) {
+        await finish(false);
+        trace.status = "anthropic_error";
+        trace.error_message = `anon_edit_anthropic_${apiResult.status}: ${preview(apiResult.body) ?? ""}`;
+        return respond({ error: "generation_failed" }, 502);
+      }
+      const usage = apiResult.data.usage ?? {};
+      trace.input_tokens = (trace.input_tokens ?? 0) + (usage.input_tokens ?? 0);
+      trace.output_tokens = (trace.output_tokens ?? 0) + (usage.output_tokens ?? 0);
+      const blocks: Block[] = apiResult.data.content ?? [];
+      const stop = apiResult.data.stop_reason;
+      const said = blocks.filter((b) => b.type === "text" && b.text).map((b) => b.text!.trim()).join(" ").trim();
+      if (said) reply = said;
+      toolUse = blocks.find((b) => b.type === "tool_use" && b.name === "generate_program");
+      if (toolUse && stop === "max_tokens") {
+        await finish(false);
+        trace.status = "internal_error";
+        trace.error_message = "anon_edit: generate_program truncated at max_tokens";
+        return respond({ error: "no_program" }, 502);
+      }
+      if (toolUse) break;
+      if (stop !== "end_turn" || !said) {
+        trace.error_message = `anon_edit: no generate_program (stop_reason ${stop ?? "none"})`;
+        break;
+      }
+      messages.push({ role: "assistant", content: blocks }, retryTool("generate_program"));
+    }
+  } catch (e) {
+    await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = `anon_edit_threw: ${String(e)}`.slice(0, 200);
+    return respond({ error: "no_program" }, 502);
+  }
+  void logTokenUsage(admin, {
+    pipeline: "coach",
+    provider: "anthropic",
+    model: MODEL,
+    input_tokens: trace.input_tokens ?? 0,
+    output_tokens: trace.output_tokens ?? 0,
+    latency_ms: Date.now() - startedAtMs,
+    status: toolUse?.input ? "success" : "error",
+    metadata: { mode: "onboarding_edit", anon: true },
+  });
+  if (!toolUse?.input) {
+    await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = trace.error_message ?? "anon_edit: no generate_program tool_use";
+    return respond({ error: "no_program" }, 502);
+  }
+  await finish(true);
+  trace.status = "success";
+  trace.tool_calls.push("generate_program");
+  // Plain words only, and short: it shows as one chat bubble.
+  return respond({ program: { name: "generate_program", input: toolUse.input }, reply: reply.slice(0, 400) || null }, 200);
+}
+
 // ── Anonymous phase 1 workouts (flag phase1-build-timing = before_signup) ───
 // The app may ask for phase 1's workouts while the visitor reads their
 // program, before there is an account (lib/phasePrebuild.ts), so the week is
@@ -4930,6 +5074,10 @@ Deno.serve(async (req) => {
     // Phase 1's workouts before sign-up (flag phase1-build-timing).
     if (anonBody && anonBody.mode === "onboarding_phase1") {
       return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
+    }
+    // One change to the program from the plan reveal's Drona button.
+    if (anonBody && anonBody.mode === "onboarding_edit") {
+      return handleAnonProgramEdit({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
     trace.status = "unauthorized";
     trace.error_message = auth.reason;

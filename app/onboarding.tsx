@@ -86,8 +86,6 @@ import { PaceSlider } from '@/components/onboarding/PaceSlider';
 import { CommitmentHold } from '@/components/onboarding/CommitmentHold';
 import { Celebration } from '@/components/ui/Celebration';
 import { BuildMoment } from '@/components/onboarding/BuildMoment';
-import { ProjectedCurve } from '@/components/onboarding/ProjectedCurve';
-import { DronaMark } from '@/components/coach/DronaMark';
 import { DronaHeroOrb } from '@/components/coach/DronaHeroOrb';
 import { DemoLoop } from '@/components/onboarding/DemoLoop';
 import {
@@ -108,7 +106,10 @@ import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSIO
 import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
 import { structuredToPlan } from '@/lib/generatedPlan';
-import { ClampedText, ProgramRoad } from '@/components/program/ProgramRoad';
+import { ProgramRoad, REVEAL_SKY } from '@/components/program/ProgramRoad';
+import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
+import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, withAnswerTarget } from '@/lib/planEdit';
+import { haptics } from '@/lib/haptics';
 import { getDeviceId } from '@/lib/deviceId';
 import { setPendingOnboarding, saveOnboardingProgram } from '@/lib/pendingOnboarding';
 import {
@@ -198,7 +199,7 @@ const GOAL_PHRASES: Record<CoachGoal, string> = {
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
   const { user, isSignedIn, isLoaded, getToken } = useClerkUser();
   const { isGuest, isLoaded: guestLoaded } = useGuestMode();
   // A fresh visitor (no account, not an explicit guest) is the guest-first
@@ -340,6 +341,36 @@ export default function OnboardingScreen() {
   // The goal program (phases to the target date), same two-author contract:
   // Drona's when generation succeeds, the deterministic road otherwise.
   const [dronaProgram, setDronaProgram] = useState<GeneratedProgram | null>(null);
+  // The reveal's Drona text box (lib/planEdit.ts): one change at a time, the
+  // road shows the new program as soon as it lands. `planVersion` replays the
+  // road's entrance so the change is seen. `editReply` is Drona's last answer.
+  const [editReply, setEditReply] = useState<string | null>(null);
+  // The changes that landed, oldest first: sent with the next one so Drona
+  // keeps them ("no running", then "more cardio" stays run-free).
+  const editHistory = useRef<string[]>([]);
+  // Goes up each time the screen changes step. A change sent from the reveal
+  // is dropped if the visitor left it (Back to pace) before the answer came:
+  // that program was built from answers that may be old now.
+  const editVisit = useRef(0);
+  useEffect(() => { editVisit.current += 1; }, [step]);
+  const [editBusy, setEditBusy] = useState(false);
+  // The box is pinned above the main button. With the keyboard up the buttons
+  // step aside, so only the box sits above the keys.
+  const editOpenedTracked = useRef(false);
+  const [planKbHeight, setPlanKbHeight] = useState(0);
+  useEffect(() => {
+    if (step !== 'plan') { setPlanKbHeight(0); return; }
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvt, (e) => setPlanKbHeight(e.endCoordinates?.height ?? 0));
+    const hideSub = Keyboard.addListener(hideEvt, () => setPlanKbHeight(0));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [step]);
+  const [planVersion, setPlanVersion] = useState(0);
+  // The server said this phone or address used its changes (429).
+  const [editServerLimit, setEditServerLimit] = useState(false);
+  // 10 changes per onboarding run (successful ones), then Drona asks to sign up.
+  const editGate = planEditGate({ editsDone: planVersion, serverLimit: editServerLimit });
 
   // Live pace context for the target step: uses the DRAFT target value (not
   // yet committed to answers) so the outcome card updates as the ruler moves.
@@ -411,6 +442,16 @@ export default function OnboardingScreen() {
     return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
   }, [paceCtx, weeklyRate, pace]);
 
+  // After a change with Drona the program may end on another day ("shorter
+  // phases"): the chart then shows the program's own end date.
+  const planEndDate = useMemo(() => {
+    const iso = planVersion > 0 ? finalProgram?.target_date : null;
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const [y, m, day] = iso.split('-').map(Number);
+    const d = new Date(y, m - 1, day);
+    return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
+  }, [planVersion, finalProgram]);
+
   const pacedPreview = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
     return paceAdjustedTargets(paceCtx.draft, weeklyRate);
@@ -420,6 +461,11 @@ export default function OnboardingScreen() {
   // Cal AI's "Lose 11 lbs by August 19" beat). Weight-direction users get
   // their own number and date; holding-steady users get the 12-week strength
   // horizon instead of the old undated PLAN_TITLES tagline.
+  // The 12-week horizon a strength goal is dated to (the title and the chart).
+  const strengthHorizon = useMemo(() => {
+    const h = new Date(Date.now() + 84 * 24 * 3600 * 1000);
+    return dayMonthLabel(h, h.getFullYear() !== new Date().getFullYear());
+  }, []);
   const revealTitle = useMemo(() => {
     if (paceCtx && paceDate) {
       // Diff computed in the DISPLAY unit — targetVal/weightVal are already
@@ -428,12 +474,10 @@ export default function OnboardingScreen() {
       // weightUnit, misrepresenting lbs users' delta on the funnel's
       // highest-stakes screen. Mirrors targetHint's approach further down.
       const diff = Math.abs(targetVal - weightVal).toFixed(1).replace(/\.0$/, '');
-      return `${paceCtx.direction === 'loss' ? 'Down' : 'Up'} ${diff} ${weightUnit} by ${paceDate}.`;
+      return `${paceCtx.direction === 'loss' ? 'Down' : 'Up'} ${diff} ${weightUnit} by ${planEndDate ?? paceDate}.`;
     }
-    const h = new Date(Date.now() + 84 * 24 * 3600 * 1000);
-    const horizon = dayMonthLabel(h, h.getFullYear() !== new Date().getFullYear());
-    return `Visibly stronger by ${horizon}.`;
-  }, [paceCtx, paceDate, targetVal, weightVal, weightUnit]);
+    return `Visibly stronger by ${strengthHorizon}.`;
+  }, [paceCtx, paceDate, planEndDate, targetVal, weightVal, weightUnit, strengthHorizon]);
 
   // Fire Drona generation the moment the commit step mounts: the hold ritual
   // and confetti buy ~4 s of overlap before the build screen even appears,
@@ -789,6 +833,65 @@ export default function OnboardingScreen() {
     [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit],
   );
 
+  // A change to the plan with Drona, from the reveal's text box.
+  const sendPlanEdit = useCallback(async (change: string) => {
+    if (editBusy || finishing || editGate === 'sign_up') return;
+    const visit = editVisit.current;
+    setEditBusy(true);
+    const startedAt = Date.now();
+    track('onboarding_plan_edit_sent', { chars: change.length, edits_before: planVersion, from_drona: dronaProgram != null });
+    const say = (text: string) => setEditReply(text);
+    try {
+      const direction =
+        answers.goalWeightKg && answers.weightKg && Math.abs(answers.goalWeightKg - answers.weightKg) >= 1
+          ? answers.goalWeightKg < answers.weightKg ? 'loss' as const : 'gain' as const
+          : null;
+      const targetsPayload = targets
+        ? { kcal: targets.kcal, protein: targets.protein, carb: targets.carb, fat: targets.fat }
+        : null;
+      const { program: raw, reply } = await requestPlanEdit({
+        deviceId: await getDeviceId(),
+        intake: buildAnonIntake(answers, { weeklyRateKg: planRate, direction, targets: targetsPayload }),
+        program: finalProgram,
+        change,
+        history: editHistory.current,
+      });
+      // Same mapping and pins as the first build: days a week and phase 1's
+      // calories stay the answers. A program that fails them is not shown.
+      if (visit !== editVisit.current) {
+        track('onboarding_plan_edit_done', { ok: false, kind: 'left', ms: Date.now() - startedAt });
+        return;
+      }
+      const mapped = dronaProgramFromStructured(raw, answers, { weeklyRateKg: planRate, targets });
+      if (!mapped) throw new PlanEditError('failed', 'program failed validation');
+      // The goal weight is the visitor's own answer, and the headline and the
+      // chart show it: a change with Drona never moves it.
+      setDronaProgram(withAnswerTarget(mapped, answers.goalWeightKg));
+      editHistory.current = [...editHistory.current, change];
+      setPlanVersion((v) => v + 1);
+      // Phase 1's early build (flag phase1-build-timing) was for the old
+      // program: drop it, the Goal screen builds the new one after sign-up.
+      beginPrebuildGeneration();
+      haptics.success();
+      say(reply);
+      track('onboarding_plan_edit_done', { ok: true, ms: Date.now() - startedAt, phases: mapped.phases.length });
+    } catch (e) {
+      const kind = e instanceof PlanEditError ? e.kind : 'failed';
+      haptics.warning();
+      // A used-up limit is the sign-up ask (the box shows it), not an error.
+      if (kind === 'limit') setEditServerLimit(true);
+      else say(planEditFailureCopy(kind));
+      track('onboarding_plan_edit_done', {
+        ok: false,
+        kind,
+        ms: Date.now() - startedAt,
+        error: (e instanceof Error ? e.message : String(e)).slice(0, 80),
+      });
+    } finally {
+      setEditBusy(false);
+    }
+  }, [editBusy, finishing, editGate, planVersion, dronaProgram, answers, targets, planRate, finalProgram]);
+
   // Reveal CTA. A fresh visitor has no identity yet, so we stash the finished
   // intake and hand off to the auth screen; the (app) layout saves it under
   // whoever they become (signed-in or guest). Guests / signed-in users
@@ -967,7 +1070,13 @@ export default function OnboardingScreen() {
           />
         </>
       )}
-      <SafeAreaView style={[s.safeArea, { backgroundColor: welcome ? 'transparent' : C.background }]}>
+      {/* The plan reveal sits on a soft sky (ProgramRoad's REVEAL_SKY). */}
+      {step === 'plan' && (
+        <Animated.View entering={FadeIn.duration(500)} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <LinearGradient colors={REVEAL_SKY[mode]} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      )}
+      <SafeAreaView style={[s.safeArea, { backgroundColor: welcome || step === 'plan' ? 'transparent' : C.background }]}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           {showHeader && (
             <OnboardingHeader
@@ -1600,102 +1709,90 @@ export default function OnboardingScreen() {
             <QuestionStep
               stepKey="plan"
               question={revealTitle}
-              sub={`${finalProgram.phases.length} ${finalProgram.phases.length === 1 ? 'phase' : 'phases'}, ${answers.frequency ?? 3} ${(answers.frequency ?? 3) === 1 ? 'day' : 'days'} a week${targets ? ', daily calories set' : ''}.`}
-              footer={
+              // The numbers are in the plan's icon row; this line only frames them.
+              sub="Here is the whole road, start to finish."
+              keyboardTaps
+              footer={(
                 <>
-                  <PrimaryCta
-                    label={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
-                    onPress={() => finishOnboarding(REVEAL_CHOICES.plan)}
-                    loading={finishing}
-                    accessibilityLabel={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                  {/* Change it with Drona before saving (lib/planEdit.ts). */}
+                  <PlanEditBox
+                    busy={editBusy}
+                    reply={editReply}
+                    signUpText={editGate === 'sign_up' ? planEditSignUpCopy(isFreshVisitor).text : null}
+                    leftCopy={planEditLeftCopy(planVersion)}
+                    onSend={sendPlanEdit}
+                    onFocus={() => {
+                      if (editOpenedTracked.current) return;
+                      editOpenedTracked.current = true;
+                      track('onboarding_plan_edit_opened', { edits_before: planVersion });
+                    }}
                   />
-                  <TouchableOpacity
-                    onPress={() => finishOnboarding(REVEAL_CHOICES.own_routines)}
-                    disabled={finishing}
-                    style={s.ghostLink}
-                    accessibilityRole="button"
-                    accessibilityLabel="Build my own routines"
-                  >
-                    <Text style={[s.ghostLinkText, { color: C.textMuted }]}>I'll build my own routines</Text>
-                  </TouchableOpacity>
+                  {/* Typing a change: the buttons step aside so the box has room. */}
+                  {planKbHeight <= 0 && (
+                    <>
+                      <PrimaryCta
+                        label={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                        onPress={() => {
+                          // Out of changes: Drona's ask above points at this button.
+                          if (editGate === 'sign_up') track('onboarding_plan_edit_sign_up', { edits: planVersion, server_limit: editServerLimit, fresh: isFreshVisitor });
+                          void finishOnboarding(REVEAL_CHOICES.plan);
+                        }}
+                        loading={finishing}
+                        // Drona is still changing the plan: saving now would keep the old one.
+                        disabled={editBusy}
+                        accessibilityLabel={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                      />
+                      <TouchableOpacity
+                        onPress={() => finishOnboarding(REVEAL_CHOICES.own_routines)}
+                        disabled={finishing || editBusy}
+                        style={s.ghostLink}
+                        accessibilityRole="button"
+                        accessibilityLabel="Build my own routines"
+                      >
+                        <Text style={[s.ghostLinkText, { color: C.textMuted }]}>I'll build my own routines</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
                 </>
-              }
+              )}
             >
-                {paceCtx && paceDate && (
-                  <Animated.View entering={FadeInDown.delay(80).duration(400)}>
-                    <ProjectedCurve
-                      direction={paceCtx.direction}
-                      startLabel={`Now · ${weightVal} ${weightUnit}`}
-                      endLabel={`${paceDate} · ${targetVal} ${weightUnit}`}
-                    />
-                  </Animated.View>
-                )}
-
                 {/* The road: the program's phases, so the reveal shows the whole
                     route to the goal and not just week one. */}
-                {/* Phase 1 starts open (owner, 2026-11-09): it is the part that starts now. */}
-                <ProgramRoad program={finalProgram} openFirst />
+                {/* Phase 1 shows first: it is the part that starts now. */}
+                <ProgramRoad
+                  key={`road-${planVersion}`}
+                  program={finalProgram}
+                  look="reveal"
+                  // A weight goal plots its own numbers; a strength goal has no
+                  // number to plot, so the line only says the direction.
+                  trajectory={
+                    paceCtx && paceDate
+                      ? { direction: paceCtx.direction, startLabel: `Now · ${weightVal} ${weightUnit}`, endLabel: `${planEndDate ?? paceDate} · ${targetVal} ${weightUnit}` }
+                      : { direction: null, startLabel: 'Today', endLabel: strengthHorizon }
+                  }
+                />
 
-                {/* Daily fuel targets: the diet half of the intake payoff */}
+                {/* The calories live in phase 1 of the plan above. These lines only
+                    cover what the plan cannot say. */}
                 {targets ? (
-                  <Animated.View
-                    entering={FadeInDown.delay(320).duration(400)}
-                    style={[s.fuelCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
-                  >
-                    <Text style={[s.fuelEyebrow, { color: C.textMuted }]}>EAT EACH DAY</Text>
-                    <View style={s.fuelKcalRow}>
-                      <Text style={[s.fuelKcal, { color: C.foreground }]}>{targets.kcal.toLocaleString()}</Text>
-                      <Text style={[s.fuelKcalUnit, { color: C.textMuted }]}>calories a day</Text>
-                    </View>
-                    <View style={s.macroRow}>
-                      {(
-                        [
-                          { key: 'protein', label: 'Protein', grams: targets.protein },
-                          { key: 'carbs', label: 'Carbs', grams: targets.carb },
-                          { key: 'fat', label: 'Fat', grams: targets.fat },
-                        ] as const
-                      ).map((m) => (
-                        <View key={m.key} style={s.macroItem}>
-                          <View style={[s.macroDot, { backgroundColor: C.macro[m.key] }]} />
-                          <Text style={[s.macroText, { color: C.textSecondary }]}>
-                            {m.label} <Text style={{ color: C.foreground, fontWeight: FontWeight.semibold }}>{m.grams}g</Text>
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
+                  <>
+                    {finalProgram.phases[0]?.diet.calories == null && (
+                      <Text style={[s.fuelSkipped, { color: C.textSecondary }]}>
+                        Eat {targets.kcal.toLocaleString()} calories a day. Protein {targets.protein}g, carbs {targets.carb}g, fat {targets.fat}g.
+                      </Text>
+                    )}
                     {!isSignedIn && (
-                      <Text style={[s.fuelNote, { color: C.textDim }]}>
+                      <Text style={[s.fuelSkipped, { color: C.textMuted }]}>
                         Guest targets live on this screen only. Sign in and they follow you to the nutrition tab.
                       </Text>
                     )}
-                  </Animated.View>
+                  </>
                 ) : (
-                  <Animated.Text
-                    entering={FadeInDown.delay(320).duration(400)}
-                    style={[s.fuelSkipped, { color: C.textDim }]}
-                  >
+                  <Text style={[s.fuelSkipped, { color: C.textMuted }]}>
                     Skipped the stats, so no calorie targets yet. Add age and weight in Profile and I will size them.
-                  </Animated.Text>
+                  </Text>
                 )}
 
-                {/* Expectation setting, from the narrator */}
-                <Animated.View
-                  entering={FadeInDown.delay(440).duration(400)}
-                  style={[s.coachCard, { backgroundColor: C.primaryMuted, borderColor: C.primaryBorder }]}
-                >
-                  <View style={[s.coachIcon, { backgroundColor: C.muted }]}>
-                    <DronaMark size={12} state="static" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <ClampedText
-                      lines={3}
-                      style={[s.coachText, { color: C.foreground }]}
-                      text={dronaProgram?.rationale ??
-                        `Log every session, even the rough ones. I read your sets, watch the trend, and tell you when to add weight. ${targets ? 'Eat to your targets, show' : 'Show'} up ${answers.frequency ?? 3} days a week and the numbers take care of themselves.`}
-                    />
-                    <Text style={[s.coachSig, { color: C.accentText }]}>COACH DRONA</Text>
-                  </View>
-                </Animated.View>
             </QuestionStep>
           )}
         </KeyboardAvoidingView>
@@ -1759,65 +1856,10 @@ const s = StyleSheet.create({
   paceCardLine: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 2 },
 
   // Plan
-  fuelCard: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.lg,
-    marginTop: Spacing.md,
-  },
-  fuelEyebrow: {
-    fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
-    letterSpacing: LetterSpacing.eyebrow,
-  },
-  fuelKcalRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: Spacing.sm,
-    marginTop: Spacing.sm,
-  },
-  fuelKcal: {
-    fontSize: FontSize.xxxl,
-    fontWeight: FontWeight.black,
-    letterSpacing: LetterSpacing.tight,
-  },
-  fuelKcalUnit: { fontSize: FontSize.sm },
-  macroRow: {
-    flexDirection: 'row',
-    gap: Spacing.lg,
-    marginTop: Spacing.md,
-    flexWrap: 'wrap',
-  },
-  macroItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  macroDot: { width: 8, height: 8, borderRadius: 4 },
-  macroText: { fontSize: FontSize.sm },
-  fuelNote: { fontSize: FontSize.xs, lineHeight: 16, marginTop: Spacing.md },
   fuelSkipped: {
     fontSize: FontSize.sm,
     lineHeight: 19,
     marginTop: Spacing.lg,
-  },
-  coachCard: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.lg,
-    marginTop: Spacing.xl,
-  },
-  coachIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: Radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coachText: { fontSize: FontSize.base, lineHeight: 21 },
-  coachSig: {
-    fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
-    letterSpacing: LetterSpacing.eyebrow,
-    marginTop: Spacing.sm,
   },
 
   // Footer / CTAs
