@@ -123,9 +123,10 @@ export function BorderBeam({
     layout.width > 0 && layout.height > 0
       ? Math.min(wantedRadius, Math.min(layout.width, layout.height) / 2)
       : wantedRadius;
-  // A duration of 0 or less would divide by zero: use the default then.
+  // Below 0.1 s (0, negative, NaN, a tiny number) the angle math breaks: use
+  // the default then.
   const finalDuration =
-    (duration != null && duration > 0 ? duration : undefined) ??
+    (duration != null && Number.isFinite(duration) && duration >= 0.1 ? duration : undefined) ??
     (size === 'line'
       ? beamSpec.defaults.duration.line
       : isPulse

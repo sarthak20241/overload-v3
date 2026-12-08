@@ -36,7 +36,7 @@ export interface BorderBeamProps {
   /** Disable the hue-shift animation for static colors. @default false */
   staticColors?: boolean;
 
-  /** Rotation/travel duration in seconds. @default 1.96 (rotate) / 3.1 (line) / 2.3 (pulse) */
+  /** Rotation/travel duration in seconds, 0.1 or more (a smaller or non-finite value uses the default). @default 1.96 (rotate) / 3.1 (line) / 2.3 (pulse) */
   duration?: number;
 
   /** Whether the animation is active. @default true */
