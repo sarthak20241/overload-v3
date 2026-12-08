@@ -4774,7 +4774,9 @@ async function handleAnonProgramEdit(args: {
   if (gateErr) {
     trace.status = "rate_limited";
     trace.error_message = `anon_edit_quota_err: ${gateErr.message}`.slice(0, 200);
-    return respond({ error: "rate_check_failed" }, 429);
+    // Still refused, but not a 429: the app reads 429 as "out of changes"
+    // and shows the sign-up ask. A fault in the check can be tried again.
+    return respond({ error: "rate_check_failed" }, 503);
   }
   const row = Array.isArray(gate) ? gate[0] : gate;
   if (!row?.allowed) {

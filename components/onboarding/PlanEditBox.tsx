@@ -118,9 +118,10 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
         staticColors
         theme={mode}
         borderRadius={PILL_RADIUS}
-        // Waiting: a slow, soft pass. Working: the full beam.
+        // Waiting: a soft pass. Working: the full beam. The speed stays the
+        // same, so the light does not jump when Drona starts.
         strength={busy ? 1 : 0.8}
-        duration={busy ? undefined : 4.5}
+        duration={4.5}
         active={!reduceMotion}
       >
         <View style={[s.field, { backgroundColor: well.fill, borderColor: well.edge }]}>

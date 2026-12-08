@@ -348,6 +348,11 @@ export default function OnboardingScreen() {
   // The changes that landed, oldest first: sent with the next one so Drona
   // keeps them ("no running", then "more cardio" stays run-free).
   const editHistory = useRef<string[]>([]);
+  // Goes up each time the screen changes step. A change sent from the reveal
+  // is dropped if the visitor left it (Back to pace) before the answer came:
+  // that program was built from answers that may be old now.
+  const editVisit = useRef(0);
+  useEffect(() => { editVisit.current += 1; }, [step]);
   const [editBusy, setEditBusy] = useState(false);
   // The box is pinned above the main button. With the keyboard up the buttons
   // step aside, so only the box sits above the keys.
@@ -436,6 +441,16 @@ export default function OnboardingScreen() {
     const d = new Date(y, m - 1, day);
     return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
   }, [paceCtx, weeklyRate, pace]);
+
+  // After a change with Drona the program may end on another day ("shorter
+  // phases"): the chart then shows the program's own end date.
+  const planEndDate = useMemo(() => {
+    const iso = planVersion > 0 ? finalProgram?.target_date : null;
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const [y, m, day] = iso.split('-').map(Number);
+    const d = new Date(y, m - 1, day);
+    return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
+  }, [planVersion, finalProgram]);
 
   const pacedPreview = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
@@ -823,7 +838,8 @@ export default function OnboardingScreen() {
   // whoever they become (signed-in or guest). Guests / signed-in users
   // re-onboarding save directly through the existing path.
   const sendPlanEdit = useCallback(async (change: string) => {
-    if (editBusy || editGate === 'sign_up') return;
+    if (editBusy || finishing || editGate === 'sign_up') return;
+    const visit = editVisit.current;
     setEditBusy(true);
     const startedAt = Date.now();
     track('onboarding_plan_edit_sent', { chars: change.length, edits_before: planVersion, from_drona: dronaProgram != null });
@@ -845,6 +861,10 @@ export default function OnboardingScreen() {
       });
       // Same mapping and pins as the first build: days a week and phase 1's
       // calories stay the answers. A program that fails them is not shown.
+      if (visit !== editVisit.current) {
+        track('onboarding_plan_edit_done', { ok: false, kind: 'left', ms: Date.now() - startedAt });
+        return;
+      }
       const mapped = dronaProgramFromStructured(raw, answers, { weeklyRateKg: planRate, targets });
       if (!mapped) throw new PlanEditError('failed', 'program failed validation');
       setDronaProgram(mapped);
@@ -871,7 +891,7 @@ export default function OnboardingScreen() {
     } finally {
       setEditBusy(false);
     }
-  }, [editBusy, editGate, planVersion, dronaProgram, answers, targets, planRate, finalProgram]);
+  }, [editBusy, finishing, editGate, planVersion, dronaProgram, answers, targets, planRate, finalProgram]);
 
   const finishOnboarding = useCallback(
     async (opts: { createPlan: boolean; dest: '/(app)' | '/(app)/routines' }) => {
@@ -1715,11 +1735,13 @@ export default function OnboardingScreen() {
                           void finishOnboarding(REVEAL_CHOICES.plan);
                         }}
                         loading={finishing}
+                        // Drona is still changing the plan: saving now would keep the old one.
+                        disabled={editBusy}
                         accessibilityLabel={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
                       />
                       <TouchableOpacity
                         onPress={() => finishOnboarding(REVEAL_CHOICES.own_routines)}
-                        disabled={finishing}
+                        disabled={finishing || editBusy}
                         style={s.ghostLink}
                         accessibilityRole="button"
                         accessibilityLabel="Build my own routines"
@@ -1742,7 +1764,7 @@ export default function OnboardingScreen() {
                   // number to plot, so the line only says the direction.
                   trajectory={
                     paceCtx && paceDate
-                      ? { direction: paceCtx.direction, startLabel: `Now · ${weightVal} ${weightUnit}`, endLabel: `${paceDate} · ${targetVal} ${weightUnit}` }
+                      ? { direction: paceCtx.direction, startLabel: `Now · ${weightVal} ${weightUnit}`, endLabel: `${planEndDate ?? paceDate} · ${targetVal} ${weightUnit}` }
                       : { direction: null, startLabel: 'Today', endLabel: strengthHorizon }
                   }
                 />

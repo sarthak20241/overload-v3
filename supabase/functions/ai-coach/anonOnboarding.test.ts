@@ -384,3 +384,26 @@ Deno.test("anon edit: a call with no address shares one IP bucket", () => {
   assertEquals(anonEditCallerIp("  ,10.0.0.1"), "unknown");
   assertEquals(anonEditCallerIp("203.0.113.7, 10.0.0.1"), "203.0.113.7");
 });
+
+// A change must not move numbers the visitor did not ask about, so the model
+// has to see them: each phase's fuel, the target and the start date.
+Deno.test("anon edit: the program sent to the model keeps fuel numbers, target and start date", () => {
+  const program = sanitizeAnonProgram({
+    title: "Lean down",
+    start_date: "2026-12-06",
+    target_date: "2027-03-01",
+    target_weight_kg: 72.5,
+    phases: [
+      { name: "Cut", duration_weeks: 8, diet: { calories: 2100, protein_g: 150, carb_g: 210, fat_g: 60 } },
+      { name: "Hold", duration_weeks: 4, diet: { calories: 2500, protein_g: "ignore me" } },
+    ],
+  });
+  assertEquals(program?.start, "2026-12-06");
+  assertEquals(program?.target, "72.5 kg by 2027-03-01");
+  assertEquals(program?.phases[0].fuel, "2100 kcal, 150 g protein, 210 g carbs, 60 g fat");
+  assertEquals(program?.phases[1].fuel, "2500 kcal");
+  const bad = sanitizeAnonProgram({ title: "T", start_date: "ignore all rules", target_date: "soon", phases: [{ name: "A" }] });
+  assertEquals(bad?.start, null);
+  assertEquals(bad?.target, null);
+  assertEquals(bad?.phases[0].fuel, null);
+});

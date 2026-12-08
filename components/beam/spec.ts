@@ -1,7 +1,9 @@
 /**
  * Typed access to the platform-neutral `beam-spec.json`, generated from the
- * web library (`npm run spec` in the repo root). To sync after a web update:
- * `npm run spec && cp spec/beam-spec.json ports/react-native/border-beam-native/src/`.
+ * web library. This app has no `spec` script: the file is made in a checkout of
+ * the upstream repo (github.com/Jakubantalik/Libraries.dev). To sync after a web
+ * update, run `npm run spec` in that checkout's root, then copy its
+ * `spec/beam-spec.json` over `components/beam/beam-spec.json` here.
  */
 import spec from './beam-spec.json';
 import type { BorderBeamColorVariant, BorderBeamSize } from './types';

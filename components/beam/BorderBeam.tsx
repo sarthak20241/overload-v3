@@ -77,7 +77,13 @@ export function BorderBeam({
   // Fade in/out with completion callbacks (web: 0.6 s in / 0.5 s out, ease).
   useEffect(() => {
     if (prevActive.current === active) return;
+    // A beam that starts inactive has nothing to fade out: no callback.
+    const startsInactive = prevActive.current == null && !active;
     prevActive.current = active;
+    if (startsInactive) {
+      setMounted(false);
+      return;
+    }
 
     if (active) {
       setMounted(true);
@@ -91,6 +97,8 @@ export function BorderBeam({
       );
     } else {
       const unmount = () => {
+        // Turned on again before this ran: stay mounted.
+        if (prevActive.current) return;
         setMounted(false);
         onDeactivate?.();
       };
@@ -108,9 +116,16 @@ export function BorderBeam({
   const preset = sizePreset(size);
   const colors = themePreset(size, resolvedTheme);
   const isPulse = size === 'pulse-inner' || size === 'pulse-outside';
-  const finalRadius = borderRadius ?? preset.borderRadius;
+  const wantedRadius = borderRadius ?? preset.borderRadius;
+  // The child's corners cannot be rounder than half its short side (Android
+  // clamps them), so the beam follows the same limit once it is measured.
+  const finalRadius =
+    layout.width > 0 && layout.height > 0
+      ? Math.min(wantedRadius, Math.min(layout.width, layout.height) / 2)
+      : wantedRadius;
+  // A duration of 0 or less would divide by zero: use the default then.
   const finalDuration =
-    duration ??
+    (duration != null && duration > 0 ? duration : undefined) ??
     (size === 'line'
       ? beamSpec.defaults.duration.line
       : isPulse
