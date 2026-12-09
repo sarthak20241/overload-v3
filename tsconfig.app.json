@@ -3,6 +3,9 @@
   // the bundle. tsconfig.json also takes in Deno functions, the admin site and
   // scripts, which have their own runtimes and checks.
   "extends": "./tsconfig.json",
+  // Shared rules under supabase/functions/_shared are imported by the app too,
+  // and Deno imports carry their .ts extension (Metro resolves them).
+  "compilerOptions": { "allowImportingTsExtensions": true, "noEmit": true },
   "exclude": [
     "**/*.test.ts",
     "workers/**",
