@@ -56,6 +56,8 @@ import { actionTarget } from '@/lib/dronaRules';
 import { todayReason } from '@/lib/todayReason';
 import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
+import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
+import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
 import { groupSetsByExercise } from '@/lib/workoutSummary';
 import { useTodayNutrition, useNutritionTargets } from '@/lib/dietData';
@@ -544,6 +546,9 @@ export default function DashboardScreen() {
   // pop up (pending, not put off with Later).
   const shownCards = useRef(new Set<string>());
   const [savedPick, setSavedPick] = useState<SavedSuggestion | null>(null);
+  // Today's own workout from Drona (planned_days.workout), shown over the pick.
+  const [dayPlan, setDayPlan] = useState<{ day: string; routine_id: string | null; workout: DayWorkout } | null>(null);
+  const [planTick, setPlanTick] = useState(0);
   const [savedRead, setSavedRead] = useState(false);
   const [requestingPick, setRequestingPick] = useState(false);
   const requestedBases = useRef(new Set<string>());
@@ -561,16 +566,55 @@ export default function DashboardScreen() {
       await hydrateCache(clerkId);
       const cached = readCache<{ row: SavedSuggestion | null }>('todayPick', clerkId);
       if (!cancelled && cached?.row?.day === day) setSavedPick(cached.row);
-      const row = await readSavedSuggestion(supabase, clerkId, day);
+      // Today's own workout is cached beside the pick, so offline or on a cold
+      // start the card and Start still open Drona's workout, not the routine.
+      const cachedPlan = readCache<{ day: string; plan: { day: string; routine_id: string | null; workout: DayWorkout } | null }>('todayPlan', clerkId);
+      if (!cancelled && cachedPlan?.day === day) setDayPlan(cachedPlan.plan);
+      const [row, plan] = await Promise.all([
+        readSavedSuggestion(supabase, clerkId, day),
+        // Fail-soft: no table yet, or offline, keeps whatever is shown.
+        Promise.resolve(supabase.from('planned_days').select('day, routine_id, workout').eq('user_id', clerkId).eq('day', day).maybeSingle())
+          .then(({ data, error }) => (error ? undefined : data), () => undefined),
+      ]);
       if (cancelled) return;
       if (row !== undefined) {
         setSavedPick(row);
         writeCache('todayPick', clerkId, { row });
       }
+      if (plan !== undefined) {
+        const next = plan && plan.workout ? { day: plan.day, routine_id: plan.routine_id ?? null, workout: plan.workout as DayWorkout } : null;
+        setDayPlan(next);
+        writeCache('todayPlan', clerkId, { day, plan: next });
+      }
       setSavedRead(true);
     })();
     return () => { cancelled = true; };
-  }, [user?.id, isGuestSession, clerkLoaded, focusTick]);
+  }, [user?.id, isGuestSession, clerkLoaded, focusTick, planTick]);
+
+  // Drona's schedule card remade today's pick while the coach sheet sat over
+  // this screen (no refocus). Take it as the saved pick at once; the sheet has
+  // already written it to the cache.
+  useEffect(() => onTodayPickChanged((row) => {
+    if (row.day !== localDayISO()) return;
+    track('today_pick_announced', { kind: row.kind });
+    setSavedPick(row);
+    setSavedRead(true);
+    // A day's own workout may have come with it: read today's plan again.
+    setPlanTick((t) => t + 1);
+  }), []);
+  // A day's own workout saved for today, with or without a new pick.
+  useEffect(() => onTodayPlanChanged(() => setPlanTick((t) => t + 1)), []);
+
+  // Today's own workout in the routine shape the card, the preview sheet and
+  // the workout screen read. Exercises this device knows keep their ids.
+  const dayRoutine = useMemo<DayWorkoutRoutine | null>(() => {
+    const clerkId = user?.id;
+    if (!clerkId || !dayPlan || dayPlan.day !== localDayISO()) return null;
+    const own = readCache<{ id: string; name: string; muscle_group: string; category: string; metric_type?: string | null }[]>('exercises', clerkId) ?? [];
+    const known = (name: string) =>
+      own.find((e) => typeof e.id === 'string' && !e.id.startsWith('local-ex-') && e.name.toLowerCase() === name.toLowerCase()) ?? null;
+    return dayWorkoutRoutine(dayPlan.day, dayPlan.workout, dayPlan.routine_id, clerkId, known);
+  }, [dayPlan, user?.id]);
 
   const signedIn = !isGuestSession && !!user?.id;
   const today = useMemo(
@@ -800,6 +844,18 @@ export default function DashboardScreen() {
   //               phase's split counts, in day order. Else every routine.
   //   new      -> no routines yet, offer to build one
   const todaySuggestion = useMemo(() => {
+    // Drona set today's own workout: it is today's session, unless one is
+    // already done today (that still shows as done).
+    if (dayRoutine && today.view.kind !== 'complete') {
+      return {
+        kind: 'planned' as const,
+        routine: dayRoutine as any,
+        fromProgram: false,
+        reason: dayRoutine.id === 'new'
+          ? 'Set for today with Drona. Your saved routines stay as they are.'
+          : 'Changed for today with Drona. Your saved routine stays as it is.',
+      };
+    }
     const pick = today.view;
     if (pick.kind === 'preparing') {
       return { kind: 'preparing' as const, routine: null as any, fromProgram: false };
@@ -831,7 +887,7 @@ export default function DashboardScreen() {
       fromProgram: pick.fromProgram,
       reason: todayReason({ routine: pick.routine as any, workouts: workouts as any }),
     };
-  }, [today.view, workouts]);
+  }, [today.view, workouts, dayRoutine]);
 
   // What the done-today sheet offers next: the same pick, run from tomorrow.
   // Only worth computing once today is done. With a week pattern it is really
@@ -1713,6 +1769,12 @@ export default function DashboardScreen() {
           setDetailRoutine(null);
           if (r) {
             markWorkoutSource('today_card');
+            // Today's own workout from Drona: handed over once, so the screen
+            // builds the session from it, not from the saved routine.
+            if ((r as Partial<DayWorkoutRoutine>).day_workout) {
+              setDayWorkoutStart(r as unknown as DayWorkoutRoutine);
+              track('today_day_workout_shown', { started: true, one_off: r.id === 'new' });
+            }
             // Swaps are for this session only: handed to the workout screen
             // one time, the routine itself unchanged (lib/sessionSwaps).
             setSessionSwaps(r.id, swaps);

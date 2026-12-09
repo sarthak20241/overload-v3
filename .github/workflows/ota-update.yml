@@ -1,0 +1,180 @@
+name: OTA update
+
+# Publishes the app's JavaScript as an over-the-air update (EAS Update,
+# production channel) when app code lands on main, so nobody has to run
+# `eas update` from a laptop.
+#
+#   pull_request -> type check only (npx tsc --noEmit -p tsconfig.app.json). Nothing is published.
+#   push to main -> type check, then publish, unless a guard below says no.
+#   Run workflow -> the same, for main as it is now (say, after a server
+#                   deploy that a push was held back for).
+#
+# Guards (scripts/ota/guard.mjs, tested by scripts/ota/guard.test.mjs):
+#   - No EXPO_TOKEN secret: the job says so and stops, green. Nothing published.
+#   - Native change since the oldest finished production store build of this
+#     app version (native files, or a direct dependency with native code):
+#     phones on that build lack it, so it fails. It does not see lockfile-only
+#     transitive bumps.
+#     runtimeVersion follows the app version, so an OTA reaches every phone on
+#     that version, and those phones lack anything native added since.
+#   - A server change (supabase/functions or migrations) since the last
+#     published update: pushes are held back, because merging never deploys
+#     them (see CLAUDE.md, deploy:yes). Deploy them, then Run workflow here.
+#   - A production key missing, or a dev-only switch set: fails. Keys come from
+#     the EAS "production" environment plus eas.json's production env. A
+#     variable stored as "secret" in EAS is not returned by env:pull, so keep
+#     EXPO_PUBLIC_* ones as plain or sensitive.
+#
+# Setup, once: expo.dev -> Account settings -> Access tokens -> Create, then
+# GitHub repo -> Settings -> Secrets and variables -> Actions -> New repository
+# secret named EXPO_TOKEN.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**'
+      - '!supabase/**'
+      - '!admin/**'
+      - '!docs/**'
+      - '!workers/**'
+      - '!mcp-proxy/**'
+      - '!tools/**'
+      - '!**/*.md'
+  push:
+    branches: [main]
+    # .github/ and scripts/ are left out: merging this workflow, or a script
+    # change, publishes nothing.
+    paths:
+      - '**'
+      - '!supabase/**'
+      - '!admin/**'
+      - '!docs/**'
+      - '!workers/**'
+      - '!mcp-proxy/**'
+      - '!tools/**'
+      - '!scripts/**'
+      - '!.github/**'
+      - '!**/*.md'
+  workflow_dispatch:
+    inputs:
+      skip_native_check:
+        description: 'Publish even when the store build check cannot confirm every phone has the native code (owner decision only)'
+        type: boolean
+        default: false
+
+# One publish at a time, never cancelled half way.
+concurrency:
+  group: ota-update-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  # A newer PR run replaces an old type check; a publish is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # EXPO_TOKEN is given only to the publish steps, never to npm ci, the tests
+    # or tsc, which run a PR's own code.
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Guard tests
+        run: node --test scripts/ota/guard.test.mjs
+
+      - name: Type check
+        run: npx tsc --noEmit -p tsconfig.app.json
+
+      - name: Token present?
+        id: token
+        if: env.PUBLISH == 'true'
+        env:
+          HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::notice title=OTA not published::No EXPO_TOKEN secret. Add one (see the top of this workflow) to publish."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Not main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: echo "::notice title=OTA not published::Run workflow publishes from main only."
+
+      - uses: expo/expo-github-action@v8
+        if: steps.token.outputs.ok == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Baseline: the commit of the oldest finished production build of this
+      # app version (iOS and Android; a build need not be submitted to count,
+      # which only makes this stricter). Until both platforms have one, every
+      # publish stops. Every phone on this version has at
+      # least that build's native code; anything native added since needs a
+      # new store build.
+      - name: Native check skipped by hand
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'workflow_dispatch' && inputs.skip_native_check
+        run: echo "::warning title=Native check skipped::Run by hand with skip_native_check; phones on older store builds may lack native code this update uses."
+
+      - name: No native change since the store builds of this version
+        if: steps.token.outputs.ok == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.skip_native_check)
+        run: |
+          version=$(jq -r '.expo.version' app.json)
+          eas build:list --status finished --build-profile production --app-version "$version" --platform all --limit 50 --json --non-interactive > builds.json
+          base=$(node scripts/ota/guard.mjs build-base builds.json "$version")
+          echo "Oldest $version store build is from $base"
+          node scripts/ota/guard.mjs native "$base"
+
+      # Pushes only: everything since the last published update must be free of
+      # server changes, so a held-back change stays held back. Run workflow is
+      # how a person publishes once the server is live.
+      - name: No server change since the last published update
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A failed list fails the run: falling back to this push alone could
+          # let an earlier held-back server change through.
+          eas update:list --branch production --limit 1 --json --non-interactive > updates.json
+          last=$(node scripts/ota/guard.mjs last-published updates.json)
+          if [ -z "$last" ]; then
+            # Nothing published from this history yet: this push is all there is.
+            if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then echo "No previous commit."; exit 1; fi
+            last="$BEFORE"
+          fi
+          echo "Comparing with ${last:-(nothing)}"
+          node scripts/ota/guard.mjs server "$last" "$GITHUB_SHA"
+
+      - name: Production keys
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          eas env:pull --environment production --non-interactive
+          # eas.json's production build env (public keys) applies to builds
+          # only; give the update the same values. Read as data, never sourced.
+          jq -r '.build.production.env // {} | to_entries[] | select(.key | startswith("EXPO_PUBLIC_")) | select((.value | tostring | test("\n")) | not) | "\(.key)=\(.value)"' eas.json > .env.eas-json
+          cat .env.eas-json >> "$GITHUB_ENV"
+          node scripts/ota/guard.mjs env .env.local .env.eas-json
+
+      - name: Publish
+        if: steps.token.outputs.ok == 'true'
+        env:
+          MESSAGE: ${{ github.event.head_commit.message || format('Manual run on {0}', github.sha) }}
+        run: |
+          eas update --channel production --environment production --non-interactive \
+            --message "$(printf '%s' "$MESSAGE" | head -n 1 | cut -c1-200)"

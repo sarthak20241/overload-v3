@@ -10,7 +10,12 @@ import {
 } from '@/lib/activeWorkoutPersistence';
 
 /** Identity metadata stamped onto a persisted session, set at start time. */
-type WorkoutOwnerMeta = { ownerId: string | null; isGuestSession: boolean };
+type WorkoutOwnerMeta = {
+  ownerId: string | null;
+  isGuestSession: boolean;
+  /** Set when the session is a day's own workout from Drona (lib/dayWorkout): its day. */
+  dayWorkout?: string | null;
+};
 
 interface WorkoutContextType {
   isActive: boolean;
@@ -39,6 +44,12 @@ interface WorkoutContextType {
     meta?: WorkoutOwnerMeta,
   ) => void;
   finishWorkout: () => void;
+  /**
+   * True when the live session is a day's own workout from Drona. Read from the
+   * start meta, so it survives a crash resume (it rides the snapshot): finishing
+   * such a session never offers to update the saved routine.
+   */
+  isDayWorkout: () => boolean;
   /** Restore a persisted session after a crash / OS-kill / swipe-away. */
   hydrateFromSnapshot: (snap: ActiveWorkoutSnapshot) => void;
   /**
@@ -86,6 +97,7 @@ const WorkoutContext = createContext<WorkoutContextType>({
   setCurrentIdx: () => {},
   startWorkout: () => {},
   finishWorkout: () => {},
+  isDayWorkout: () => false,
   hydrateFromSnapshot: () => {},
   setCaptureState: () => {},
   flushCapture: () => {},
@@ -188,7 +200,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     });
     startTimeRef.current = snap.startTimeEpochMs;
     pausedElapsedRef.current = snap.pausedElapsedSeconds;
-    metaRef.current = { ownerId: snap.ownerId, isGuestSession: snap.isGuestSession };
+    metaRef.current = { ownerId: snap.ownerId, isGuestSession: snap.isGuestSession, dayWorkout: snap.dayWorkout ?? null };
     setRoutineId(snap.routineId);
     setRoutineName(snap.routineName);
     setExercises(snap.exercises);
@@ -251,6 +263,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     schema: 1,
     ownerId: metaRef.current.ownerId,
     isGuestSession: metaRef.current.isGuestSession,
+    dayWorkout: metaRef.current.dayWorkout ?? null,
     workoutScreenId: routineId ?? 'new',
     routineId,
     routineName,
@@ -267,6 +280,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
 
   // Always keep a ref to the latest snapshot builder so the once-mounted
   // AppState listener can persist current state without re-subscribing.
+  const isDayWorkout = useCallback(() => !!metaRef.current.dayWorkout, []);
   const buildSnapshotRef = useRef(buildSnapshot);
   buildSnapshotRef.current = buildSnapshot;
   const isActiveRef = useRef(isActive);
@@ -308,12 +322,12 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     isActive, isPaused, routineId, routineName, elapsed, exercises,
     exerciseStarted, exerciseFinished, setExerciseStarted, setExerciseFinished,
     currentIdx, setCurrentIdx,
-    startWorkout, finishWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, updateExercises,
+    startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,
   }), [
     isActive, isPaused, routineId, routineName, elapsed, exercises,
     exerciseStarted, exerciseFinished, currentIdx,
-    startWorkout, finishWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, updateExercises,
+    startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,
   ]);
 

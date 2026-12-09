@@ -10,6 +10,12 @@
 //         when it finds no row for today, or a row made from stale data (a new
 //         program, a split just built, a workout that synced late). It also
 //         keeps user_profiles.timezone current, which is what cron runs on.
+//   plan  the app posts {"mode":"plan","tz":...,"changes":[...]} with its
+//         Clerk JWT when the user taps a schedule card Drona made in chat
+//         ("make today Pull", "move it to tomorrow", "3 sets of bench today",
+//         "a hotel gym workout for Friday"). Each change is checked
+//         (../_shared/plannedDays.ts), written to planned_days, and today's
+//         pick is made again at once, so the TODAY card shows it right away.
 //
 // Rules live in ../_shared (the same files the app runs offline).
 // Deploy with verify_jwt = false (config.toml): Clerk JWTs are verified here.
@@ -18,7 +24,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { buildSuggestion, type SuggestionProgram, type SuggestionRow } from "../_shared/dailySuggestion.ts";
-import { isTimeZone } from "../_shared/wallClock.ts";
+import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
+import { addDaysISO, cleanPlanChanges, PLAN_DAYS_AHEAD, type PlannedDay } from "../_shared/plannedDays.ts";
 import { readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 
@@ -67,6 +74,13 @@ async function generate(
   source: "cron" | "app",
 ): Promise<{ row: SuggestionRow | null; saved: boolean; error?: string }> {
   const since = new Date(now.getTime() - WORKOUT_WINDOW_DAYS * 86_400_000).toISOString();
+  // Days planned by hand. Read fail-soft: before the planned_days migration
+  // (or on any error) the pick is the rotation's, exactly as before. A day
+  // either side of UTC's covers every zone's "today".
+  const plannedRead = retried(() => db.from("planned_days").select("day, kind, routine_id, workout").eq("user_id", userId)
+    .gte("day", new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10))
+    .lte("day", new Date(now.getTime() + (PLAN_DAYS_AHEAD + 2) * 86_400_000).toISOString().slice(0, 10)))
+    .then((r) => (r.error ? [] : (r.data ?? []) as PlannedDay[]), () => [] as PlannedDay[]);
   const [routinesRes, workoutsRes, programRes] = await Promise.all([
     retried(() => db.from("routines")
       .select("id, name, created_at, program_phase_id, routine_exercises(exercises(muscle_group))").eq("user_id", userId)
@@ -99,6 +113,7 @@ async function generate(
     program,
     timeZone,
     now,
+    planned: await plannedRead,
   });
   if (!row) return { row: null, saved: false, error: "unknown time zone" };
 
@@ -176,6 +191,79 @@ async function runApp(req: Request, body: Record<string, unknown>): Promise<Resp
   return json({ suggestion: result.row, saved: result.saved });
 }
 
+/** The user's planned days from `today` on, with routine names, for the app and Drona. */
+async function upcomingPlan(db: SupabaseClient, userId: string, today: string) {
+  const { data, error } = await db.from("planned_days").select("day, kind, routine_id, workout, routines(name)")
+    .eq("user_id", userId).gte("day", today).order("day", { ascending: true }).limit(60);
+  if (error) return null;
+  // deno-lint-ignore no-explicit-any
+  return (data ?? []).map((r: any) => ({
+    day: r.day, kind: r.kind, routine_id: r.routine_id, workout: r.workout ?? null,
+    routine_name: (Array.isArray(r.routines) ? r.routines[0]?.name : r.routines?.name) ?? null,
+  }));
+}
+
+/**
+ * Mode "plan": the user tapped Drona's schedule card. Check every change,
+ * write them, then make today's pick again so the card can show it now. Every
+ * change is checked before any is written: one bad day refuses the whole card.
+ */
+async function runPlan(req: Request, body: Record<string, unknown>): Promise<Response> {
+  const userId = await clerkUserId(req.headers.get("Authorization"));
+  if (!userId) return json({ error: "Unauthorized" }, 401);
+  const tz = body.tz;
+  if (!isTimeZone(tz)) return json({ error: "tz must be an IANA time zone" }, 400);
+  const now = new Date();
+  const today = wallClock(now, tz)?.slice(0, 10);
+  if (!today) return json({ error: "unknown time zone" }, 400);
+
+  const db = admin();
+  const { data: own, error: ownErr } = await retried(() => db.from("routines").select("id").eq("user_id", userId));
+  if (ownErr) return json({ error: ownErr.message }, 500);
+  const cleaned = cleanPlanChanges(body.changes, today, new Set((own ?? []).map((r: { id: string }) => r.id)));
+  if ("error" in cleaned) return json({ error: cleaned.error }, 400);
+
+  const stamp = new Date().toISOString();
+  const upserts = cleaned.changes.flatMap((c) =>
+    c.action === "clear" ? [] : [{
+      user_id: userId,
+      day: c.day,
+      kind: c.action === "rest" ? "rest" : "session",
+      routine_id: c.action === "session" || c.action === "workout" ? c.routine_id : null,
+      // A plain session or a rest clears any workout set for that day before.
+      workout: c.action === "workout" ? c.workout : null,
+      source: "coach",
+      updated_at: stamp,
+    }]
+  );
+  const clears = cleaned.changes.filter((c) => c.action === "clear").map((c) => c.day);
+  // Two writes, not one transaction. A failure between them leaves part of
+  // the card saved; the app says so and a second tap sets the same days again.
+  if (upserts.length > 0) {
+    const { error } = await retried(() => db.from("planned_days").upsert(upserts, { onConflict: "user_id,day" }));
+    // The table is not there yet (function deployed before the migration):
+    // 42P01 from Postgres, PGRST205 from PostgREST's schema cache.
+    const missing = error?.code === "42P01" || error?.code === "PGRST205";
+    if (error) return json({ error: missing ? "Planning days is not available yet." : error.message }, missing ? 503 : 500);
+  }
+  if (clears.length > 0) {
+    const { error } = await retried(() => db.from("planned_days").delete().eq("user_id", userId).in("day", clears));
+    if (error) return json({ error: error.message }, 500);
+  }
+
+  // Today's row only: a future day's row is made at that day's midnight, from
+  // the plan as it stands then. Keep the zone current, as mode "app" does.
+  await db.from("user_profiles").update({ timezone: tz }).eq("clerk_user_id", userId).neq("timezone", tz);
+  const result = await generate(db, userId, tz, now, "app");
+  return json({
+    suggestion: result.row,
+    saved: result.saved,
+    today,
+    planned: await upcomingPlan(db, userId, today),
+    last_day: addDaysISO(today, PLAN_DAYS_AHEAD),
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -199,5 +287,6 @@ Deno.serve(async (req) => {
     if (ok !== true) return json({ error: "Unauthorized" }, 401);
     return await runCron();
   }
+  if (body.mode === "plan") return await runPlan(req, body);
   return await runApp(req, body);
 });
