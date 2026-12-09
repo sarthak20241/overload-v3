@@ -310,6 +310,21 @@ alongside the next fix.
 When reporting eval results, say which mode was used — a latency number must
 never be quoted from a CLI run.
 
+## Publishing app updates (OTA)
+
+`.github/workflows/ota-update.yml` type-checks every app PR (`npx tsc --noEmit -p tsconfig.app.json`, the bundle only)
+and publishes an EAS Update to the `production` channel when app code lands on
+main. It needs an `EXPO_TOKEN` repo secret (without it the job stays green and
+publishes nothing). It refuses a native change since app.json's version last
+changed (that needs a store build), holds back a push that also changes
+`supabase/functions` or migrations (deploy those, then Actions -> "OTA update"
+-> Run workflow), and fails when a production key is missing. Merging a change
+to `.github/` or `scripts/` alone publishes nothing.
+
+```bash
+node --test scripts/ota/guard.test.mjs   # the workflow's guards: native change, server change, production keys
+```
+
 ## Environment Setup
 
 Copy `.env.local.example` to `.env.local` and fill in:
