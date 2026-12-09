@@ -44,6 +44,8 @@ export interface TitleTier {
   minLevel: number;
   maxLevel: number;
   title: string;
+  /** Do not draw this on a screen directly: Legend is white, which hides on a light
+   *  screen. Use tierDisplayColor(), which swaps it for the theme's text colour. */
   color: string;
   icon: string;
 }
