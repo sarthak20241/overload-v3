@@ -59,3 +59,14 @@ Deno.test('an assisted exercise counts reps: more help is not progress', () => {
   assertEquals(p.unit, 'reps');
   assertEquals(p.points.map((x) => x.value), [5, 8]);
 });
+
+Deno.test('one unit for the whole line: after weight is added, the earlier no-weight sessions are left out', () => {
+  const p = exerciseProgress([
+    { started_at: '2026-09-01T10:00:00Z', workout_sets: [set('Pull Up', 0, 8)] },
+    { started_at: '2026-09-08T10:00:00Z', workout_sets: [set('Pull Up', 5, 6)] },
+    { started_at: '2026-09-15T10:00:00Z', workout_sets: [set('Pull Up', 10, 5)] },
+  ], { name: 'Pull Up' });
+  assertEquals(p.unit, 'kg');
+  assertEquals(p.points.map((x) => x.value), [5, 10]);
+  assertEquals(p.change, 5);
+});

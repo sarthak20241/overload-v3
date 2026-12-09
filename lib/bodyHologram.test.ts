@@ -69,3 +69,10 @@ Deno.test("only 'F' switches to the girl body", () => {
   assertEquals(hologramBody(null), 'm');
   assertEquals(hologramBody('other'), 'm');
 });
+
+Deno.test('a two-word group goes to the area of its muscle, not of its first word', () => {
+  assertEquals(
+    ['Rear Delts', 'Upper Chest', 'Lower Back', 'Hip Flexors'].map(areaOfGroup),
+    ['shoulders', 'chest', 'back', 'legs'],
+  );
+});
