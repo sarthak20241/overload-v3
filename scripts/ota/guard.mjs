@@ -10,16 +10,24 @@
 //     code (ios/, android/, a podspec or expo-module.config.json). JS-only
 //     dependency changes pass. Run after `npm ci`.
 //   node scripts/ota/guard.mjs server <from-ref> <to-ref>
-//     Fails when the change also touches supabase/functions or migrations:
+//     Fails when supabase/functions or migrations changed between the two:
 //     those go live separately (deploy:yes / Run workflow), so the app must
-//     not reach phones first. Publish it by hand once the server is live.
-//   node scripts/ota/guard.mjs env <dotenv-file>
+//     not reach phones first. <from-ref> is the commit of the last published
+//     update, so a held-back change stays held back on later pushes. Publish
+//     by hand (Run workflow) once the server is live.
+//   node scripts/ota/guard.mjs version-base
+//     Prints the newest main-line commit that changed app.json's expo.version
+//     (the runtime version phones on that build carry), or nothing.
+//   node scripts/ota/guard.mjs last-published <eas-update-list.json>
+//     Prints the git commit of the newest published update, or nothing.
+//   node scripts/ota/guard.mjs env <dotenv-file>...
 //     Fails when a key the app needs is empty, or a dev-only switch is set.
 //
 // Pure helpers are exported for scripts/ota/guard.test.mjs.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 /** Paths whose change needs a new store build, not an OTA. */
 export const NATIVE_PATHS = [
@@ -70,6 +78,31 @@ export function parseDotenv(text) {
   return out;
 }
 
+/** The newest gitCommitHash in `eas update:list --json` output, or null. */
+export function lastPublishedCommit(json) {
+  let found = null;
+  const walk = (v) => {
+    if (found || v == null) return;
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (typeof v === 'object') {
+      if (typeof v.gitCommitHash === 'string' && /^[0-9a-f]{7,40}$/.test(v.gitCommitHash)) {
+        found = v.gitCommitHash;
+        return;
+      }
+      Object.values(v).forEach(walk);
+    }
+  };
+  walk(json);
+  return found;
+}
+
+/** Files first, later ones winning; then the process env, but never an empty value over a set one. */
+export function mergeEnv(files, processEnv) {
+  const out = Object.assign({}, ...files);
+  for (const [k, v] of Object.entries(processEnv)) if ((v ?? '').trim()) out[k] = v;
+  return out;
+}
+
 export function envProblems(env) {
   const missing = REQUIRED_ENV.filter((k) => !(env[k] ?? '').trim());
   const dev = DEV_ONLY_ENV.filter((k) => (env[k] ?? '').trim());
@@ -89,6 +122,7 @@ const fail = (title, lines) => {
 
 function main([mode, a, b]) {
   if (mode === 'native') {
+    if (!a) fail('No app version baseline', ['could not find the commit where app.json\'s version last changed']);
     const files = changedFiles(a, 'HEAD');
     const problems = nativePathChanges(files).map((f) => `${f} changed`);
     if (files.includes('package.json')) {
@@ -101,12 +135,32 @@ function main([mode, a, b]) {
     if (problems.length) fail('Needs a new store build, not an OTA', problems);
     console.log(`No native change since ${a}.`);
   } else if (mode === 'server') {
+    if (!a) fail('No commit to compare with', ['no last published update and no previous push']);
     const hits = serverChanges(changedFiles(a, b));
-    if (hits.length) fail('Server change in the same push', [`${hits.length} server file(s) changed, e.g. ${hits[0]}. Deploy them, then run this workflow by hand.`]);
-    console.log('No server change in this push.');
+    if (hits.length) fail('Server change not yet published with the app', [`${hits.length} server file(s) changed since ${a.slice(0, 8)}, e.g. ${hits[0]}. Deploy them, then run this workflow by hand.`]);
+    console.log(`No server change since ${a.slice(0, 8)}.`);
+  } else if (mode === 'version-base') {
+    const versionAt = (ref) => {
+      try { return JSON.parse(git('show', `${ref}:app.json`))?.expo?.version ?? null; } catch { return null; }
+    };
+    for (const sha of git('log', '--first-parent', '--format=%H', '--', 'app.json').split('\n').filter(Boolean)) {
+      if (versionAt(sha) !== versionAt(`${sha}^1`)) {
+        console.log(sha);
+        break;
+      }
+    }
+  } else if (mode === 'last-published') {
+    const text = a && existsSync(a) ? readFileSync(a, 'utf8') : '';
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* no list: nothing published yet, or the CLI failed */ }
+    const sha = json ? lastPublishedCommit(json) : null;
+    if (sha) {
+      try { git('cat-file', '-e', `${sha}^{commit}`); } catch { process.exit(0); }
+      console.log(sha);
+    }
   } else if (mode === 'env') {
-    const fromFile = a && existsSync(a) ? parseDotenv(readFileSync(a, 'utf8')) : {};
-    const problems = envProblems({ ...fromFile, ...process.env });
+    const files = [a, b].filter((f) => f && existsSync(f)).map((f) => parseDotenv(readFileSync(f, 'utf8')));
+    const problems = envProblems(mergeEnv(files, process.env));
     if (problems.length) fail('Production keys missing', problems);
     console.log('All production keys present.');
   } else {
@@ -115,4 +169,4 @@ function main([mode, a, b]) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));

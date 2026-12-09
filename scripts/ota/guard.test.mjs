@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { REQUIRED_ENV, changedDeps, envProblems, hasNativeCode, nativePathChanges, parseDotenv, serverChanges } from './guard.mjs';
+import { REQUIRED_ENV, changedDeps, envProblems, hasNativeCode, lastPublishedCommit, mergeEnv, nativePathChanges, parseDotenv, serverChanges } from './guard.mjs';
 
 test('native paths need a store build; app code does not', () => {
   assert.deepEqual(nativePathChanges(['app/(app)/index.tsx', 'app.json', 'plugins/x.js', 'lib/a.ts', 'modules/m/index.ts']), ['app.json', 'plugins/x.js', 'modules/m/index.ts']);
@@ -41,4 +41,16 @@ test('env: every required key present, no dev switch', () => {
 
 test('dotenv: quotes, export and comments', () => {
   assert.deepEqual(parseDotenv('# c\nA=1\nexport B="two"\nC=\'3\'\nnot a line'), { A: '1', B: 'two', C: '3' });
+});
+
+test('last published commit: the newest update in the list, whatever the wrapper', () => {
+  const list = { currentPage: [{ group: 'g1', gitCommitHash: 'abc1234def', platform: 'ios' }, { gitCommitHash: '0000000aaaa' }] };
+  assert.equal(lastPublishedCommit(list), 'abc1234def');
+  assert.equal(lastPublishedCommit([{ updates: [{ gitCommitHash: 'deadbeef' }] }]), 'deadbeef');
+  assert.equal(lastPublishedCommit({ currentPage: [] }), null);
+  assert.equal(lastPublishedCommit({ gitCommitHash: 'not a sha' }), null);
+});
+
+test('env merge: an empty process value never hides one from a file', () => {
+  assert.deepEqual(mergeEnv([{ A: 'file', B: 'one' }, { B: 'two' }], { A: '', C: 'proc' }), { A: 'file', B: 'two', C: 'proc' });
 });

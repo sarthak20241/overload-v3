@@ -15,11 +15,13 @@ name: OTA update
 #     dependency with native code): needs a new store build, so it fails.
 #     runtimeVersion follows the app version, so an OTA reaches every phone on
 #     that version, and those phones lack anything native added since.
-#   - A push that also changes supabase/functions or migrations: held back,
-#     because merging never deploys them (see CLAUDE.md, deploy:yes). Deploy
-#     them, then Run workflow here.
+#   - A server change (supabase/functions or migrations) since the last
+#     published update: pushes are held back, because merging never deploys
+#     them (see CLAUDE.md, deploy:yes). Deploy them, then Run workflow here.
 #   - A production key missing, or a dev-only switch set: fails. Keys come from
-#     the EAS "production" environment plus eas.json's production env.
+#     the EAS "production" environment plus eas.json's production env. A
+#     variable stored as "secret" in EAS is not returned by env:pull, so keep
+#     EXPO_PUBLIC_* ones as plain or sensitive.
 #
 # Setup, once: expo.dev -> Account settings -> Access tokens -> Create, then
 # GitHub repo -> Settings -> Secrets and variables -> Actions -> New repository
@@ -66,8 +68,9 @@ jobs:
   ota:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # EXPO_TOKEN is given only to the publish steps, never to npm ci, the tests
+    # or tsc, which run a PR's own code.
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     steps:
       - uses: actions/checkout@v4
@@ -91,30 +94,26 @@ jobs:
       - name: Token present?
         id: token
         if: env.PUBLISH == 'true'
+        env:
+          HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then
+          if [ "$HAS_TOKEN" != "true" ]; then
             echo "::notice title=OTA not published::No EXPO_TOKEN secret. Add one (see the top of this workflow) to publish."
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Not main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: echo "::notice title=OTA not published::Run workflow publishes from main only."
+
       - name: No native change since the app version
         if: steps.token.outputs.ok == 'true'
         run: |
-          base=$(git log -1 --format=%H -G'"version":' -- app.json)
-          echo "App version last changed in $base"
+          base=$(node scripts/ota/guard.mjs version-base)
+          echo "App version last changed in ${base:-(not found)}"
           node scripts/ota/guard.mjs native "$base"
-
-      - name: No server change in this push
-        if: steps.token.outputs.ok == 'true' && github.event_name == 'push'
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            echo "No previous commit to compare with."; exit 1
-          fi
-          node scripts/ota/guard.mjs server "$BEFORE" "$GITHUB_SHA"
 
       - uses: expo/expo-github-action@v8
         if: steps.token.outputs.ok == 'true'
@@ -122,16 +121,29 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      # Pushes only: everything since the last published update must be free of
+      # server changes, so a held-back change stays held back. Run workflow is
+      # how a person publishes once the server is live.
+      - name: No server change since the last published update
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          eas update:list --branch production --limit 1 --json --non-interactive > updates.json || true
+          last=$(node scripts/ota/guard.mjs last-published updates.json)
+          if [ -z "$last" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then last="$BEFORE"; fi
+          echo "Comparing with ${last:-(nothing)}"
+          node scripts/ota/guard.mjs server "$last" "$GITHUB_SHA"
+
       - name: Production keys
         if: steps.token.outputs.ok == 'true'
         run: |
           eas env:pull --environment production --non-interactive
           # eas.json's production build env (public keys) applies to builds
-          # only; give the update the same values.
-          jq -r '.build.production.env // {} | to_entries[] | "\(.key)=\(.value)"' eas.json >> "$GITHUB_ENV"
+          # only; give the update the same values. Read as data, never sourced.
           jq -r '.build.production.env // {} | to_entries[] | "\(.key)=\(.value)"' eas.json > .env.eas-json
-          set -a; . ./.env.eas-json; set +a
-          node scripts/ota/guard.mjs env .env.local
+          cat .env.eas-json >> "$GITHUB_ENV"
+          node scripts/ota/guard.mjs env .env.local .env.eas-json
 
       - name: Publish
         if: steps.token.outputs.ok == 'true'
