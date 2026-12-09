@@ -38,8 +38,9 @@ interface Props {
   gender?: string | null;
 }
 
-/** The second choice beside today's button: a round outline "+" that opens the
- *  start sheet (a blank workout or any routine). Quiet, so today's button leads. */
+/** The second choice beside today's button: a "Custom" outline pill that opens
+ *  the start sheet (a blank workout or any routine). Quieter than today's button
+ *  (smaller text, no bold), so today's button leads. */
 function CustomStart() {
   const { C } = useTheme();
   return (
@@ -50,7 +51,7 @@ function CustomStart() {
       accessibilityRole="button"
       accessibilityLabel="Start a different workout"
     >
-      <Icon name="plus" size={18} color={C.foreground} />
+      <Text style={[s.customText, { color: C.foreground }]}>Custom</Text>
     </Pressable>
   );
 }
@@ -248,10 +249,11 @@ const s = StyleSheet.create({
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
   heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
   heroTitleDone: { flexShrink: 1, marginTop: 0 },
-  // Today's button and the round second button, side by side.
+  // Today's button and the Custom button, side by side.
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 },
   heroPillInRow: { marginTop: 0, paddingHorizontal: 18 },
-  customBtn: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  customBtn: { height: 46, paddingHorizontal: 18, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  customText: { fontSize: FontSize.md, fontWeight: FontWeight.semibold },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   // No box: the body is drawn clear on the hero surface (BodyHologram).
   heroArt: { width: 150, height: 194 },
