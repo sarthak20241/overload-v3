@@ -1632,10 +1632,10 @@ export default function DashboardScreen() {
                             )}
                           </View>
                           {/* Right side: the time on top; volume, its change and the open
-                              arrow at the bottom. One fixed column, so the icons line up. */}
+                              arrow under them. Each icon sits in one fixed box, so they line up. */}
                           <View style={styles.workoutSide}>
                             <View style={styles.workoutStat}>
-                              <Icon name="clock" size={12} color={C.mutedFg} />
+                              <View style={styles.workoutStatIcon}><Icon name="clock" size={12} color={C.mutedFg} /></View>
                               <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
                                 {w.duration_seconds ? formatDuration(w.duration_seconds) : '-'}
                               </Text>
@@ -1644,7 +1644,7 @@ export default function DashboardScreen() {
                               <View style={{ gap: 4 }}>
                                 {w.total_volume_kg ? (
                                   <View style={styles.workoutStat}>
-                                    <Icon name="dumbbell" size={12} color={C.mutedFg} />
+                                    <View style={styles.workoutStatIcon}><Icon name="dumbbell" size={12} color={C.mutedFg} /></View>
                                     <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
                                       {abbreviateNumber(w.total_volume_kg)} kg
                                     </Text>
@@ -1652,11 +1652,14 @@ export default function DashboardScreen() {
                                 ) : null}
                                 {delta !== undefined && Math.round(delta) !== 0 && (
                                   <View style={styles.workoutStat}>
-                                    <Icon
-                                      name={delta > 0 ? 'trending-up' : 'trending-down'}
-                                      size={12}
-                                      color={delta > 0 ? C.successText : C.dangerText}
-                                    />
+                                    <View style={styles.workoutStatIcon}>
+                                      {/* A flat shape: one size up, so it looks as big as the other two. */}
+                                      <Icon
+                                        name={delta > 0 ? 'trending-up' : 'trending-down'}
+                                        size={14}
+                                        color={delta > 0 ? C.successText : C.dangerText}
+                                      />
+                                    </View>
                                     <Text style={[
                                       styles.deltaText,
                                       { color: delta > 0 ? C.successText : C.dangerText },
@@ -1670,6 +1673,7 @@ export default function DashboardScreen() {
                                 name={isExpanded ? 'chevron-up' : 'chevron-down'}
                                 size={16}
                                 color={C.foreground}
+                                style={{ alignSelf: 'flex-end' }}
                               />
                             </View>
                           </View>
@@ -1986,7 +1990,8 @@ const styles = StyleSheet.create({
   workoutDuration: { fontSize: FontSize.sm },
   workoutCount: { fontSize: FontSize.sm, marginTop: 8 },
   workoutSide: { alignSelf: 'stretch', justifyContent: 'space-between', gap: 20 },
-  workoutSideFoot: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 4 },
+  workoutSideFoot: { gap: 8 },
+  workoutStatIcon: { width: 14, alignItems: 'center' },
   workoutStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // PR badge
   workoutNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
