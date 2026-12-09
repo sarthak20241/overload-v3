@@ -12,7 +12,9 @@ name: OTA update
 # Guards (scripts/ota/guard.mjs, tested by scripts/ota/guard.test.mjs):
 #   - No EXPO_TOKEN secret: the job says so and stops, green. Nothing published.
 #   - Native change since app.json's version last changed (native files, or a
-#     dependency with native code): needs a new store build, so it fails.
+#     direct dependency with native code): needs a new store build, so it fails.
+#     This assumes each store build carries its own app version bump; it does
+#     not see lockfile-only transitive bumps.
 #     runtimeVersion follows the app version, so an OTA reaches every phone on
 #     that version, and those phones lack anything native added since.
 #   - A server change (supabase/functions or migrations) since the last
@@ -59,7 +61,8 @@ on:
 # One publish at a time, never cancelled half way.
 concurrency:
   group: ota-update-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
-  cancel-in-progress: false
+  # A newer PR run replaces an old type check; a publish is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -147,7 +150,7 @@ jobs:
           eas env:pull --environment production --non-interactive
           # eas.json's production build env (public keys) applies to builds
           # only; give the update the same values. Read as data, never sourced.
-          jq -r '.build.production.env // {} | to_entries[] | select((.value | tostring | test("\n")) | not) | "\(.key)=\(.value)"' eas.json > .env.eas-json
+          jq -r '.build.production.env // {} | to_entries[] | select(.key | startswith("EXPO_PUBLIC_")) | select((.value | tostring | test("\n")) | not) | "\(.key)=\(.value)"' eas.json > .env.eas-json
           cat .env.eas-json >> "$GITHUB_ENV"
           node scripts/ota/guard.mjs env .env.local .env.eas-json
 

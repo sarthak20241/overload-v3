@@ -150,12 +150,16 @@ function main([mode, a, b]) {
       }
     }
   } else if (mode === 'last-published') {
-    const text = a && existsSync(a) ? readFileSync(a, 'utf8') : '';
-    let json = null;
-    try { json = JSON.parse(text); } catch { /* no list: nothing published yet, or the CLI failed */ }
-    const sha = json ? lastPublishedCommit(json) : null;
+    // Prints nothing only when the list is truly empty. A list it cannot read,
+    // or a published commit missing from this history, fails: the caller would
+    // otherwise compare with this push alone.
+    const text = a && existsSync(a) ? readFileSync(a, 'utf8').trim() : '';
+    if (!text) fail('No update list', ['eas update:list wrote nothing']);
+    let json;
+    try { json = JSON.parse(text); } catch { fail('Unreadable update list', ['eas update:list did not print JSON']); }
+    const sha = lastPublishedCommit(json);
     if (sha) {
-      try { git('cat-file', '-e', `${sha}^{commit}`); } catch { process.exit(0); }
+      try { git('cat-file', '-e', `${sha}^{commit}`); } catch { fail('Published commit not in history', [`${sha.slice(0, 8)} is not in this clone`]); }
       console.log(sha);
     }
   } else if (mode === 'env') {
