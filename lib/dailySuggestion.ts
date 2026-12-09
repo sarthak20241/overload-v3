@@ -143,7 +143,7 @@ export async function requestPlanChange(
     // A server from before mode "plan" reads the request as mode "app": it
     // answers 200 with today's pick and saves no plan. Only the plan reply
     // carries `planned`, so its absence is that server, not a success.
-    if (!body || !('planned' in body)) {
+    if (!body || typeof body !== 'object' || !('planned' in body)) {
       return { suggestion: null, error: 'Moving sessions is not switched on yet.' };
     }
     return { suggestion: body.saved === true ? asSaved(body.suggestion) : null, error: null };

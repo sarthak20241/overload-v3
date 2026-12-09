@@ -95,10 +95,12 @@ import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { ScheduleChangeCard, type ScheduleApplyResult } from './ScheduleChangeCard';
 import { OutsideWorkoutCard, type OutsideWorkoutResult } from './OutsideWorkoutCard';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
-import { buildOutsideWorkoutEntry, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
+import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
+import { stableClientId } from '@/lib/hevyImport';
 import { deviceTimeZone, localDayISO, requestPlanChange } from '@/lib/dailySuggestion';
 import { announceTodayPick } from '@/lib/todayPickBus';
-import { enqueueWorkout, type PendingWorkout } from '@/lib/syncQueue';
+import { enqueueWorkout, getPendingWorkouts, type PendingWorkout } from '@/lib/syncQueue';
+
 import { readCache, writeCache } from '@/lib/localCache';
 import { useSync } from '@/components/SyncProvider';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
@@ -118,6 +120,9 @@ import {
   type CoachWorkoutEdit,
   type CoachWorkoutEditOp,
 } from '@/lib/workoutCoachEdit';
+
+/** The outside workout is already queued or in History: nothing to save. */
+class AlreadySaved extends Error {}
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 // Keep in step with CoachBackScreen in lib/coachBack.ts (a copy there so its
@@ -1393,11 +1398,13 @@ function ChatScreen({
 
   // The user's routines by id and name, for Drona's schedule and outside
   // workout cards: the shared cache first, else one read.
-  const loadRoutineRefs = useCallback(async (): Promise<RoutineRef[]> => {
+  // `wanted`: routine names Drona used. One the cache lacks (a routine made
+  // since it was written) costs one read rather than a card that cannot apply.
+  const loadRoutineRefs = useCallback(async (wanted: string[] = []): Promise<RoutineRef[]> => {
     if (!userId) return [];
-    const cached = readCache<RoutineRef[]>('routines', userId);
-    if (cached && cached.length > 0) return cached.filter((r) => typeof r?.id === 'string');
-    if (!supabase) return [];
+    const cached = (readCache<RoutineRef[]>('routines', userId) ?? []).filter((r) => typeof r?.id === 'string');
+    if (cached.length > 0 && wanted.every((n) => !!matchRoutine(n, cached))) return cached;
+    if (!supabase) return cached;
     try {
       const { data } = await supabase.from('routines').select('id, name').eq('user_id', userId);
       return (data as RoutineRef[] | null) ?? [];
@@ -1605,7 +1612,12 @@ function ChatScreen({
         // user's routines are needed first, to show the card with real names.
         if (name === 'change_schedule' || name === 'log_outside_workout') {
           const today = localDayISO();
-          void loadRoutineRefs().then((routines) => {
+          const wanted = (name === 'change_schedule'
+            ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
+            : [input.routine_name])
+            .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+            .map((n) => n.trim());
+          void loadRoutineRefs(wanted).then((routines) => {
             if (name === 'change_schedule') {
               const schedule = parseCoachSchedule(input, routines, today);
               if (!schedule) return;
@@ -2054,10 +2066,18 @@ function ChatScreen({
     setOutsides((prev) => prev.map((e) => (e.messageId === messageId ? { ...e, busy: true } : e)));
     let error: string | null = null;
     try {
-      const routines = entry.log.routineName ? await loadRoutineRefs() : [];
+      // One id per session, so the same session tapped twice (a new chat, a
+      // restart) is caught here instead of saved, and earning XP, twice.
+      const clientId = stableClientId(outsideSessionKey(entry.log));
+      const queuedAlready = getPendingWorkouts(userId).some((w) => w.clientId === clientId);
+      const { data: savedAlready } = queuedAlready || !supabase
+        ? { data: null }
+        : await supabase.from('workouts').select('id').eq('client_id', clientId).maybeSingle();
+      if (queuedAlready || savedAlready) throw new AlreadySaved();
+      const routines = entry.log.routineName ? await loadRoutineRefs([entry.log.routineName]) : [];
       const routine = entry.log.routineName ? matchRoutine(entry.log.routineName, routines) : null;
       const queued: PendingWorkout = buildOutsideWorkoutEntry(entry.log, {
-        clientId: newClientId(),
+        clientId,
         ownerId: userId,
         now: new Date(),
         routineId: routine?.id ?? null,
@@ -2065,9 +2085,13 @@ function ChatScreen({
       });
       await enqueueWorkout(userId, queued);
       void flushNow();
-    } catch {
-      error = 'Could not save it just now. Try again.';
-      outsideRef.current.delete(messageId);
+    } catch (e) {
+      if (e instanceof AlreadySaved) {
+        error = 'This session is already in your History.';
+      } else {
+        error = 'Could not save it just now. Try again.';
+        outsideRef.current.delete(messageId);
+      }
     }
     track('drona_outside_workout_saved', { ok: !error, linked: entry.routineMatched });
     setOutsides((prev) => prev.map((e) => (e.messageId === messageId ? { ...e, busy: false, result: { error } } : e)));

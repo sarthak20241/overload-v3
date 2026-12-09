@@ -7,6 +7,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import {
   buildOutsideWorkoutEntry,
   estimateMinutes,
+  outsideSessionKey,
   parseCoachWorkoutLog,
   setLabel,
   startedAtFor,
@@ -100,4 +101,15 @@ Deno.test("the queue entry: linked to its routine (the rotation counts it), cata
   assertEquals(entry.exercises.flatMap((e) => e.sets.map((s) => s.order)), [0, 1, 2, 3, 4]);
   assertEquals(entry.exercises[0].sets[0].set_type, "warmup");
   assertEquals(entry.exercises.every((e) => e.resolvedExerciseId === null), true);
+});
+
+Deno.test("the same session twice has one key; a changed set or day is another session", () => {
+  const a = parseCoachWorkoutLog(bevelPush, TODAY)!;
+  const again = parseCoachWorkoutLog({ ...bevelPush, summary: "Said differently" }, TODAY)!;
+  assertEquals(outsideSessionKey(a), outsideSessionKey(again));
+  const otherDay = parseCoachWorkoutLog({ ...bevelPush, date: "2026-12-06" }, TODAY)!;
+  assertEquals(outsideSessionKey(a) === outsideSessionKey(otherDay), false);
+  const heavier = structuredClone(bevelPush);
+  (heavier.exercises[0].sets[1] as { weight_kg: number }).weight_kg = 22.5;
+  assertEquals(outsideSessionKey(a) === outsideSessionKey(parseCoachWorkoutLog(heavier, TODAY)!), false);
 });

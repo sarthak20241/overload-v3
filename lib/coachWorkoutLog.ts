@@ -273,6 +273,19 @@ export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEnt
   };
 }
 
+/**
+ * What makes two logs the same session: its day, name and every set. The app
+ * turns it into the workout's client id (lib/hevyImport stableClientId), so a
+ * second tap on the same session, from a new chat or after a restart, is
+ * caught as already saved instead of saving it (and its XP) twice.
+ */
+export function outsideSessionKey(log: CoachWorkoutLog): string {
+  const sets = log.exercises
+    .map((e) => `${e.name.toLowerCase()}:${e.sets.map((s) => `${s.weightKg}x${s.reps}/${s.durationSeconds ?? 0}/${s.distanceM ?? 0}`).join(',')}`)
+    .join('|');
+  return `drona-outside:${log.day}:${log.name.toLowerCase()}:${sets}`;
+}
+
 /** One set as the card writes it: "80 kg x 8", "12 reps", "1.2 km in 6:00". */
 export function setLabel(s: OutsideSet): string {
   const parts: string[] = [];
