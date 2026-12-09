@@ -2590,7 +2590,7 @@ export default function NutritionScreen() {
           </Pressable>
           {streak > 0 && (
             <View style={[s.streak, { marginLeft: Spacing.md }]}>
-              <Icon name="flame" size={12} color={Colors.stat.streak} />
+              <Icon name="flame" size={FontSize.xl} color={C.foreground} />
               <Text style={s.streakTxt}>{streak}</Text>
             </View>
           )}
