@@ -312,7 +312,7 @@ never be quoted from a CLI run.
 
 ## Publishing app updates (OTA)
 
-`.github/workflows/ota-update.yml` type-checks every app PR (`npx tsc --noEmit`)
+`.github/workflows/ota-update.yml` type-checks every app PR (`npx tsc --noEmit -p tsconfig.app.json`, the bundle only)
 and publishes an EAS Update to the `production` channel when app code lands on
 main. It needs an `EXPO_TOKEN` repo secret (without it the job stays green and
 publishes nothing). It refuses a native change since app.json's version last

@@ -4,7 +4,7 @@ name: OTA update
 # production channel) when app code lands on main, so nobody has to run
 # `eas update` from a laptop.
 #
-#   pull_request -> type check only (npx tsc --noEmit). Nothing is published.
+#   pull_request -> type check only (npx tsc --noEmit -p tsconfig.app.json). Nothing is published.
 #   push to main -> type check, then publish, unless a guard below says no.
 #   Run workflow -> the same, for main as it is now (say, after a server
 #                   deploy that a push was held back for).
@@ -86,7 +86,7 @@ jobs:
         run: node --test scripts/ota/guard.test.mjs
 
       - name: Type check
-        run: npx tsc --noEmit
+        run: npx tsc --noEmit -p tsconfig.app.json
 
       - name: Token present?
         id: token

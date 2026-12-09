@@ -1,0 +1,16 @@
+{
+  // The app's own type check (.github/workflows/ota-update.yml): what ships in
+  // the bundle. tsconfig.json also takes in Deno functions, the admin site and
+  // scripts, which have their own runtimes and checks.
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "**/*.test.ts",
+    "workers/**",
+    "supabase/**",
+    "admin/**",
+    "scripts/**",
+    "tools/**",
+    "mcp-proxy/**",
+    "node_modules/**"
+  ]
+}
