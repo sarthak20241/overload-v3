@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing } from 'react-native-reanimated';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight, FontFamily, Shadow, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
@@ -1214,7 +1214,16 @@ export default function DashboardScreen() {
   // grid is in view: to the top when the grid fits there (most phones), else
   // far enough down (a small screen, or extra cards above the grid). A
   // dashboard left scrolled down still gets the guide.
-  const dashScrollRef = useRef<ScrollView>(null);
+  const dashScrollRef = useRef<any>(null);
+  // The top of the page (greeting, today's session) stays where it is while the
+  // black sheet rises over it. It dims a little as it is covered. A pull down
+  // (below 0) moves the page as before.
+  const dashY = useSharedValue(0);
+  const onDashScroll = useAnimatedScrollHandler((e) => { dashY.value = e.contentOffset.y; });
+  const heroPin = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.max(0, dashY.value) }],
+    opacity: interpolate(dashY.value, [0, 420], [1, 0.25], Extrapolation.CLAMP),
+  }));
   const dashViewH = useRef(0);
   const statsGridBox = useRef<{ y: number; height: number } | null>(null);
   // The box under today's session: the words go to Drona as a chat topic.
@@ -1263,8 +1272,10 @@ export default function DashboardScreen() {
         colors={C.hero}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 640 }}
       />
-      <ScrollView
+      <Animated.ScrollView
         ref={dashScrollRef}
+        onScroll={onDashScroll}
+        scrollEventThrottle={16}
         onLayout={(e) => { dashViewH.current = e.nativeEvent.layout.height; }}
         showsVerticalScrollIndicator={false}
         // Room under the last card for the floating log button.
@@ -1272,6 +1283,7 @@ export default function DashboardScreen() {
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <RefreshOrb refreshing={refreshing} />
+        <Animated.View style={heroPin}>
         {/* Header */}
         <View style={styles.header}>
           {/* The profile photo from the account (or the first letter), on the
@@ -1371,6 +1383,8 @@ export default function DashboardScreen() {
             )}
           </View>
         </View>
+
+        </Animated.View>
 
         {/* The sheet: everything below today's session sits on the screen
             colour, with round top corners, and rises over the hero. */}
@@ -1736,7 +1750,7 @@ export default function DashboardScreen() {
           </Animated.View>
         </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* Log food from home: opens Drona's food box on Nutrition. Out of the
           way while a popup, the coach or a live workout (its mini bar sits
