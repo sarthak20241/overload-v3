@@ -1272,6 +1272,59 @@ export default function DashboardScreen() {
         colors={C.hero}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 640 }}
       />
+      {/* The greeting row stays at the top, on the hero colour. Everything
+          else scrolls under it. */}
+      {/* Header */}
+      <View style={styles.header}>
+        {/* The profile photo from the account (or the first letter), on the
+            left. It opens the profile. */}
+        <TouchableOpacity
+          onPress={() => router.push('/(app)/profile')}
+          style={[styles.avatarBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Open your profile"
+        >
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
+          ) : (
+            <Text style={[styles.avatarText, { color: C.foreground }]}>
+              {userName.charAt(0).toUpperCase()}
+            </Text>
+          )}
+        </TouchableOpacity>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.greeting, { color: C.textMuted }]}>{greeting}</Text>
+          <Text style={[styles.userName, { color: C.foreground }]} numberOfLines={1}>{userName}</Text>
+          <XPBar xp={userXP} />
+        </View>
+        <View style={styles.headerRight}>
+          {/* What Drona left for later: Later cards and finished builds. */}
+          {!isGuestSession && user?.id ? (
+            <InboxBell
+              cardsWaiting={cardsWaiting}
+              onPress={() => {
+                track('drona_inbox_opened', { from: 'dashboard' });
+                router.push({ pathname: '/(app)/from-drona', params: { from: 'dashboard' } } as any);
+              }}
+            />
+          ) : null}
+          {/* Goal & Plan entry (replaces the redundant Start button — a workout
+              still starts from the center ▶ tab and the coach's Quick Workout).
+              Leads to the coach-built program and this phase's targets. */}
+          <View ref={goalTarget} collapsable={false}>
+            <PressableScale
+              style={[styles.roundBtn, { backgroundColor: C.primaryMuted }]}
+              onPress={() => router.push('/goal-plan' as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Goal and plan"
+            >
+              <Icon name="target" size={20} color={C.foreground} />
+            </PressableScale>
+          </View>
+        </View>
+      </View>
+
       <Animated.ScrollView
         ref={dashScrollRef}
         onScroll={onDashScroll}
@@ -1284,57 +1337,6 @@ export default function DashboardScreen() {
       >
         <RefreshOrb refreshing={refreshing} />
         <Animated.View style={heroPin}>
-        {/* Header */}
-        <View style={styles.header}>
-          {/* The profile photo from the account (or the first letter), on the
-              left. It opens the profile. */}
-          <TouchableOpacity
-            onPress={() => router.push('/(app)/profile')}
-            style={[styles.avatarBtn, { backgroundColor: C.muted, borderColor: C.border }]}
-            activeOpacity={0.7}
-            accessibilityRole="button"
-            accessibilityLabel="Open your profile"
-          >
-            {avatarUrl ? (
-              <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
-            ) : (
-              <Text style={[styles.avatarText, { color: C.foreground }]}>
-                {userName.charAt(0).toUpperCase()}
-              </Text>
-            )}
-          </TouchableOpacity>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.greeting, { color: C.textMuted }]}>{greeting}</Text>
-            <Text style={[styles.userName, { color: C.foreground }]} numberOfLines={1}>{userName}</Text>
-            <XPBar xp={userXP} />
-          </View>
-          <View style={styles.headerRight}>
-            {/* What Drona left for later: Later cards and finished builds. */}
-            {!isGuestSession && user?.id ? (
-              <InboxBell
-                cardsWaiting={cardsWaiting}
-                onPress={() => {
-                  track('drona_inbox_opened', { from: 'dashboard' });
-                  router.push({ pathname: '/(app)/from-drona', params: { from: 'dashboard' } } as any);
-                }}
-              />
-            ) : null}
-            {/* Goal & Plan entry (replaces the redundant Start button — a workout
-                still starts from the center ▶ tab and the coach's Quick Workout).
-                Leads to the coach-built program and this phase's targets. */}
-            <View ref={goalTarget} collapsable={false}>
-              <PressableScale
-                style={[styles.roundBtn, { backgroundColor: C.primaryMuted }]}
-                onPress={() => router.push('/goal-plan' as any)}
-                accessibilityRole="button"
-                accessibilityLabel="Goal and plan"
-              >
-                <Icon name="target" size={20} color={C.foreground} />
-              </PressableScale>
-            </View>
-          </View>
-        </View>
-
         {/* Today's suggestion (Element 2) — the coach's pick for today is the
             PRIMARY action, so it leads above the coach card (lead with the
             directive). Lime outline marks it as the primary action. */}

@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { openStartSheet } from '@/lib/startSheet';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, FontFamily, IconSize, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -35,6 +36,23 @@ interface Props {
   onPress: () => void;
   /** `user_profiles.gender`: 'F' shows the female body in the hero. */
   gender?: string | null;
+}
+
+/** The second choice beside today's button: a round outline "+" that opens the
+ *  start sheet (a blank workout or any routine). Quiet, so today's button leads. */
+function CustomStart() {
+  const { C } = useTheme();
+  return (
+    <Pressable
+      onPress={openStartSheet}
+      hitSlop={6}
+      style={({ pressed }) => [s.customBtn, { borderColor: colorWithAlpha(C.foreground, 0.25) }, pressed && { opacity: 0.6 }]}
+      accessibilityRole="button"
+      accessibilityLabel="Start a different workout"
+    >
+      <Icon name="plus" size={18} color={C.foreground} />
+    </Pressable>
+  );
 }
 
 export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
@@ -93,9 +111,12 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
               <Icon name="check-circle" size={24} color={C.successText} />
             </Text>
           )}
-          <View style={[s.heroPill, s.heroPillQuiet, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
-            <Text style={[s.heroPillText, { color: C.foreground }]}>See session</Text>
-            <Icon name="chevron-right" size={14} color={C.foreground} />
+          <View style={s.actions}>
+            <View style={[s.heroPill, s.heroPillQuiet, s.heroPillInRow, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
+              <Text style={[s.heroPillText, { color: C.foreground }]}>See session</Text>
+              <Icon name="chevron-right" size={14} color={C.foreground} />
+            </View>
+            <CustomStart />
           </View>
         </View>
         <View style={s.heroArt}>
@@ -168,9 +189,12 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
           <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={3}>{reason}</Text>
         ) : null}
         {/* The one filled action of the screen. */}
-        <View style={[s.heroPill, { backgroundColor: C.accent }]}>
-          <Icon name={isNew ? 'plus' : 'play'} size={14} color={C.accentFg} />
-          <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
+        <View style={s.actions}>
+          <View style={[s.heroPill, s.heroPillInRow, { backgroundColor: C.accent }]}>
+            <Icon name={isNew ? 'plus' : 'play'} size={14} color={C.accentFg} />
+            <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
+          </View>
+          {isNew ? null : <CustomStart />}
         </View>
       </View>
       <View style={s.heroArt}>
@@ -224,6 +248,10 @@ const s = StyleSheet.create({
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
   heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
   heroTitleDone: { flexShrink: 1, marginTop: 0 },
+  // Today's button and the round second button, side by side.
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 },
+  heroPillInRow: { marginTop: 0, paddingHorizontal: 18 },
+  customBtn: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   // No box: the body is drawn clear on the hero surface (BodyHologram).
   heroArt: { width: 150, height: 194 },
