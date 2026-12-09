@@ -74,3 +74,10 @@ Deno.test("the bus hands a new pick to every listener until it unsubscribes", ()
   announceTodayPick(row);
   assertEquals(seen, ["r-pull"]);
 });
+
+Deno.test("every reason shows at once", () => {
+  const s = parseCoachSchedule({
+    changes: [{ date: "2026-12-08", action: "rest" }, { date: TODAY, action: "session", routine_name: "Arms" }],
+  }, routines, TODAY)!;
+  assertEquals(s.problem, 'Yesterday has passed. You have no saved routine called "Arms".');
+});

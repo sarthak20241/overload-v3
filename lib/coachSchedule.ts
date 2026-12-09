@@ -87,7 +87,8 @@ export function parseCoachSchedule(
   return {
     summary,
     changes: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)),
-    problem: problems.length > 0 ? problems[0] : null,
+    // Every reason at once, so fixing one never reveals the next.
+    problem: problems.length > 0 ? [...new Set(problems)].join(' ') : null,
   };
 }
 
