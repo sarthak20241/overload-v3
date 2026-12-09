@@ -346,6 +346,8 @@ export default function ProfileScreen() {
 
   const { level, xpInLevel, xpNeeded } = getLevelInfo(totalXP);
   const tier = getTierForLevel(level);
+  // Legend's colour is white: on the light theme it takes the text colour, so it stays readable.
+  const tierColor = tier.color.toLowerCase() === '#ffffff' ? C.foreground : tier.color;
 
   // Subscription state for the PRO chip + Plan row. After paying, this screen
   // is where people come looking for proof; it used to have none.
@@ -829,8 +831,8 @@ export default function ProfileScreen() {
                   <Text style={styles.guestBadgeText}>GUEST</Text>
                 </View>
               ) : (
-                <View style={[styles.levelBadge, { backgroundColor: tier.color }]}>
-                  <Text style={styles.levelBadgeText}>{level}</Text>
+                <View style={[styles.levelBadge, { backgroundColor: tierColor }]}>
+                  <Text style={[styles.levelBadgeText, tierColor === C.foreground && { color: C.background }]}>{level}</Text>
                 </View>
               )}
             </View>
@@ -874,12 +876,12 @@ export default function ProfileScreen() {
                   same thing in different words, so they now share one row
                   with the bar underneath. */}
               <View style={styles.xpHeader}>
-                <View style={[styles.xpAvatar, { backgroundColor: withAlpha(tier.color, '20') }]}>
-                  <Text style={[styles.xpAvatarText, { color: tier.color }]}>{level}</Text>
+                <View style={[styles.xpAvatar, { backgroundColor: withAlpha(tierColor, '20') }]}>
+                  <Text style={[styles.xpAvatarText, { color: tierColor }]}>{level}</Text>
                 </View>
                 <View style={styles.xpTitleRow}>
                   <Text style={styles.xpIcon}>{tier.icon}</Text>
-                  <Text style={[styles.xpTitle, { color: tier.color }]}>{tier.title}</Text>
+                  <Text style={[styles.xpTitle, { color: tierColor }]}>{tier.title}</Text>
                 </View>
                 <View style={{ flex: 1 }} />
                 {/* Two numbers that answer different questions, so both earn

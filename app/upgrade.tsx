@@ -1102,7 +1102,7 @@ export default function UpgradeScreen() {
               <PressableScale
                 onPress={handlePurchase}
                 disabled={purchasing || verifying || loading || pendingOrder || activationPending || !selectedPrice}
-                style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn, { backgroundColor: glass.lime }, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
+                style={[u.cta, { backgroundColor: C.primary }, Shadow.playBtn, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
                 accessibilityRole="button"
                 accessibilityLabel={ctaLabel}
               >
