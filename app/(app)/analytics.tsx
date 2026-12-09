@@ -712,7 +712,9 @@ function WeightTrendCard({
   onDelete: (date: string) => void;
 }) {
   const { C } = useTheme();
-  const color = '#10b981';
+  // The same colour as the other graphs: white on dark, near-black on light.
+  // Green or red is kept for the pace pill, where it means good or bad.
+  const color = C.primary;
   const [historyOpen, setHistoryOpen] = useState(false);
   // Same day rule as the chart (dayIndex), then time, so the header value is the last chart point.
   const sorted = useMemo(
@@ -748,8 +750,7 @@ function WeightTrendCard({
 
   return (
     <>
-      <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-        <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.04 }]} />
+      <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
         <View style={styles.trendHeader}>
           <View style={styles.trendHeaderLeft}>
             <Icon name="trending-up" size={14} color={color} />
