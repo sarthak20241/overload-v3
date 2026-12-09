@@ -1378,7 +1378,7 @@ export default function DashboardScreen() {
             until they open their AI from it or close the card. */}
         {!isGuestSession && user?.id ? (
           <ConnectNudgeCard
-            containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}
+            containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}
             userId={user.id}
             hasConnector={coachAccess.state === 'paid' || coachAccess.state === 'trialing' || coachAccess.connect === true}
           />
@@ -1389,7 +1389,7 @@ export default function DashboardScreen() {
             Switched off for now (START_GUIDE_ENABLED in lib/startGuide). */}
         {START_GUIDE_ENABLED && !isGuestSession && user?.id ? (
             <StartGuideCard
-              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}
+              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}
               supabase={supabase}
               userId={user.id}
               createdAtMs={user.createdAt ? new Date(user.createdAt).getTime() : null}
@@ -1402,7 +1402,7 @@ export default function DashboardScreen() {
             (as a draft to review and save), announced for free. */}
         {!isGuestSession && activeProgram ? (
             <NextPhaseCard
-              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}
+              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}
               program={activeProgram}
               isPro={coachAccess.state === 'paid' || coachAccess.state === 'trialing'}
               accessKnown={coachAccess.state !== 'unknown'}
@@ -1464,7 +1464,7 @@ export default function DashboardScreen() {
         </View>
 
         {/* AI Coach Hero Card */}
-        <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}>
+        <View style={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => { setAiCoachTopic(undefined); setAiCoachInitialScreen('menu'); setAiCoachSource('hero_card'); setAiCoachOpen(true); }}
@@ -1480,7 +1480,7 @@ export default function DashboardScreen() {
 
               {/* Text */}
               <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
                   <Text style={[styles.aiCoachTitle, { color: C.foreground }]}>Drona AI</Text>
                   <View style={[styles.newBadge, { backgroundColor: C.primaryMuted }]}>
                     <Text style={[styles.newBadgeText, { color: C.accentText }]}>{coachBadge}</Text>
@@ -1498,7 +1498,7 @@ export default function DashboardScreen() {
             </View>
 
             {/* Quick action chips */}
-            <View style={styles.aiChipsRow}>
+            <View style={[styles.aiChipsRow, { borderTopColor: C.borderSubtle }]}>
               {([
                 { icon: 'message-circle' as const, label: 'Chat' },
                 { icon: 'fast-forward' as const, label: 'Quick workout' },
@@ -1850,6 +1850,9 @@ function MainTile({ glyph, color, label, value, caption, progress }: {
   );
 }
 
+// One gap between every block on the dashboard sheet, so the page has one even rhythm.
+const DASH_GAP = Spacing.xxl;
+
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   scrollClip: { flex: 1, borderTopLeftRadius: 36, borderTopRightRadius: 36, overflow: 'hidden' },
@@ -1893,12 +1896,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
-    // xl like every other section (was the page's one xxl outlier) — the strip
-    // below must peek above the fold so "Coach noticed" lures the scroll.
-    marginBottom: Spacing.xl,
+    marginBottom: DASH_GAP,
   },
-  tileRow: { flexDirection: 'row', gap: 10, paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl },
-  tile: { flex: 1, borderRadius: 28, padding: 14, gap: 2 },
+  tileRow: { flexDirection: 'row', gap: Spacing.md, paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP },
+  tile: { flex: 1, borderRadius: 28, padding: Spacing.lg, gap: 2 },
   tileGlyph: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   tileLabel: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
   tileValue: { fontSize: 26, lineHeight: 30, fontFamily: FontFamily.display, letterSpacing: -0.5 },
@@ -1943,7 +1944,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: 28,
     borderWidth: 0,
-    padding: Spacing.lg,
+    padding: Spacing.xl,
     overflow: 'hidden',
   },
   recentGlow: {
@@ -2048,21 +2049,18 @@ const styles = StyleSheet.create({
   aiCoachCard: {
     borderRadius: 28,
     borderWidth: 0,
-    // Slightly tighter vertically than lg: the hero is the tallest block on the
-    // dashboard and every pt here pushes Coach noticed below the fold.
-    paddingVertical: 14,
-    paddingHorizontal: Spacing.lg,
+    padding: Spacing.xl,
     overflow: 'hidden',
     position: 'relative',
   },
   aiCoachRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: Spacing.lg,
   },
   aiCoachIconWrap: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2084,7 +2082,8 @@ const styles = StyleSheet.create({
   },
   aiCoachSub: {
     fontSize: FontSize.sm,
-    marginTop: 2,
+    lineHeight: 20,
+    marginTop: Spacing.xs,
   },
   aiCoachArrow: {
     width: 28,
@@ -2094,10 +2093,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  // The three things Drona does, under a thin line, so the card reads as a
+  // head and a foot instead of one packed block.
   aiChipsRow: {
     flexDirection: 'row',
-    gap: 16,
-    marginTop: 12,
+    gap: Spacing.xl,
+    marginTop: Spacing.lg,
+    paddingTop: Spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   aiChip: {
     flexDirection: 'row',

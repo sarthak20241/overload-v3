@@ -131,16 +131,14 @@ export function InsightsStrip({
 
 const styles = StyleSheet.create({
   wrap: {
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.xxl,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: Spacing.xl,
-    // sm (not md): the header hugs its cards so the first card's title line
-    // clears the tab bar when the strip is the last thing above the fold.
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   headerText: {
     fontSize: FontSize.base,

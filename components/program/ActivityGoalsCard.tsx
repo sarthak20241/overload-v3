@@ -100,7 +100,7 @@ export function ActivityGoalsCard() {
   const stepsColor = Colors.stat.steps;
   const cardioColor = Colors.stat.streak;
   return (
-    <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}>
+    <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xxl }}>
       <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
         {data.steps && (
           <PressableScale
