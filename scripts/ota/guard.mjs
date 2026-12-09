@@ -19,9 +19,6 @@
 //     Prints the commit of the oldest finished production store build of this
 //     app version on either platform: phones on this version have at least
 //     that native code. Fails when a platform has no such build.
-//   node scripts/ota/guard.mjs version-base
-//     Prints the newest main-line commit that changed app.json's expo.version
-//     (the runtime version phones on that build carry), or nothing.
 //   node scripts/ota/guard.mjs last-published <eas-update-list.json>
 //     Prints the git commit of the newest published update, or nothing.
 //   node scripts/ota/guard.mjs env <dotenv-file>...
@@ -38,6 +35,8 @@ export const NATIVE_PATHS = [
   /^ios\//, /^android\//, /^plugins\//, /^modules\//, /^patches\//,
   /^app\.json$/, /^app\.config\.(js|ts)$/, /^eas\.json$/, /^google-services\.json$/, /^GoogleService-Info\.plist$/,
 ];
+/** The workflow's eas build:list --limit; a list this long may be cut off. */
+export const BUILD_LIST_LIMIT = 50;
 /** Keys every production bundle needs (process.env.EXPO_PUBLIC_* in the app). */
 export const REQUIRED_ENV = [
   'EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY', 'EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY',
@@ -111,7 +110,8 @@ export function buildBaseline(builds, version, platforms = ['ios', 'android']) {
   for (const p of platforms) {
     const mine = list
       .filter((b) => String(b?.platform ?? '').toLowerCase() === p && b?.appVersion === version
-        && String(b?.status ?? '').toLowerCase() === 'finished' && typeof b?.gitCommitHash === 'string')
+        && String(b?.status ?? '').toLowerCase() === 'finished' && typeof b?.gitCommitHash === 'string'
+        && !Number.isNaN(Date.parse(b?.createdAt)))
       .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     if (mine.length === 0) return null;
     picks.push(mine[0]);
@@ -166,20 +166,12 @@ function main([mode, a, b]) {
   } else if (mode === 'build-base') {
     let builds;
     try { builds = JSON.parse(readFileSync(a, 'utf8')); } catch { fail('Unreadable build list', ['eas build:list did not print JSON']); }
+    // The list is capped; a full page may have cut off the oldest build.
+    if (Array.isArray(builds) && builds.length >= BUILD_LIST_LIMIT) fail('Build list may be cut off', [`${builds.length} builds listed; narrow the query`]);
     const sha = buildBaseline(builds, b);
     if (!sha) fail('No store build of this version', [`no finished production build of ${b} on both iOS and Android`]);
     try { git('cat-file', '-e', `${sha}^{commit}`); } catch { fail('Build commit not in history', [`${sha.slice(0, 8)} is not in this clone`]); }
     console.log(sha);
-  } else if (mode === 'version-base') {
-    const versionAt = (ref) => {
-      try { return JSON.parse(git('show', `${ref}:app.json`))?.expo?.version ?? null; } catch { return null; }
-    };
-    for (const sha of git('log', '--first-parent', '--format=%H', '--', 'app.json').split('\n').filter(Boolean)) {
-      if (versionAt(sha) !== versionAt(`${sha}^1`)) {
-        console.log(sha);
-        break;
-      }
-    }
   } else if (mode === 'last-published') {
     // Prints nothing only when the list is truly empty. A list it cannot read,
     // or a published commit missing from this history, fails: the caller would

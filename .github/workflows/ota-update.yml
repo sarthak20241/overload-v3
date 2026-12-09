@@ -117,15 +117,17 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      # Baseline: the commit of the oldest finished production store build of
-      # this app version (iOS and Android). Every phone on this version has at
+      # Baseline: the commit of the oldest finished production build of this
+      # app version (iOS and Android; a build need not be submitted to count,
+      # which only makes this stricter). Until both platforms have one, every
+      # publish stops. Every phone on this version has at
       # least that build's native code; anything native added since needs a
       # new store build.
       - name: No native change since the store builds of this version
         if: steps.token.outputs.ok == 'true'
         run: |
           version=$(jq -r '.expo.version' app.json)
-          eas build:list --status finished --build-profile production --platform all --limit 50 --json --non-interactive > builds.json
+          eas build:list --status finished --build-profile production --app-version "$version" --platform all --limit 50 --json --non-interactive > builds.json
           base=$(node scripts/ota/guard.mjs build-base builds.json "$version")
           echo "Oldest $version store build is from $base"
           node scripts/ota/guard.mjs native "$base"

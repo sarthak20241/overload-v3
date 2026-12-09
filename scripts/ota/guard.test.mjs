@@ -67,4 +67,6 @@ test('build baseline: the oldest finished production build of this version, acro
   assert.equal(buildBaseline(builds, '1.0.6'), 'ios1');
   assert.equal(buildBaseline(builds.filter((x) => x.platform === 'IOS'), '1.0.6'), null);
   assert.equal(buildBaseline({}, '1.0.6'), null);
+  assert.equal(buildBaseline([...builds, b('IOS', '1.0.6', undefined, 'nodate')], '1.0.6'), 'ios1');
+  assert.equal(buildBaseline(builds.filter((x) => x.platform === 'ANDROID'), '1.0.6'), null);
 });
