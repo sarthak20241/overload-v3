@@ -3256,8 +3256,9 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     dayArrow: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
     dayLabelBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2, minWidth: 92, justifyContent: 'center' },
     title: { fontSize: FontSize.xl, fontWeight: FontWeight.regular, color: C.foreground },
-    streak: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 'auto' },
-    streakTxt: { fontSize: FontSize.sm, color: C.textSecondary, fontVariant: ['tabular-nums'], fontWeight: FontWeight.semibold },
+    streak: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
+    // Same size, weight and colour as the day title, so the flame and number read as one unit beside it.
+    streakTxt: { fontSize: FontSize.xl, color: C.foreground, fontVariant: ['tabular-nums'], fontWeight: FontWeight.regular },
 
     weekList: { marginTop: Spacing.xs, flexGrow: 0 },
     weekStrip: { flexDirection: 'row', paddingHorizontal: Spacing.xl, gap: 4 },
