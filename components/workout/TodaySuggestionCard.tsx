@@ -79,11 +79,20 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
       >
         <View style={s.heroText}>
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
-          <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>{title}</Text>
-          <View style={s.heroDoneRow}>
-            <Icon name="check-circle" size={IconSize.sm} color={C.textSecondary} />
-            <Text style={[s.heroMeta, { color: C.textSecondary, marginTop: 0 }]}>Done for today</Text>
-          </View>
+          {/* Done: a green tick right after the name says it, no extra line. */}
+          {title.length <= 14 ? (
+            // A short name: one line, a little smaller if it must, the tick right after it.
+            <View style={s.heroTitleRow}>
+              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{title}</Text>
+              <Icon name="check-circle" size={24} color={C.successText} />
+            </View>
+          ) : (
+            // A long name wraps; the tick stays joined to its last word.
+            <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>
+              {title}{'\u00A0'}
+              <Icon name="check-circle" size={24} color={C.successText} />
+            </Text>
+          )}
           <View style={[s.heroPill, s.heroPillQuiet, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
             <Text style={[s.heroPillText, { color: C.foreground }]}>See session</Text>
             <Icon name="chevron-right" size={14} color={C.foreground} />
@@ -213,6 +222,8 @@ const s = StyleSheet.create({
   },
   heroPillText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
+  heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  heroTitleDone: { flexShrink: 1, marginTop: 0 },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   // No box: the body is drawn clear on the hero surface (BodyHologram).
   heroArt: { width: 150, height: 194 },
