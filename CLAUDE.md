@@ -315,8 +315,8 @@ never be quoted from a CLI run.
 `.github/workflows/ota-update.yml` type-checks every app PR (`npx tsc --noEmit -p tsconfig.app.json`, the bundle only)
 and publishes an EAS Update to the `production` channel when app code lands on
 main. It needs an `EXPO_TOKEN` repo secret (without it the job stays green and
-publishes nothing). It refuses a native change since app.json's version last
-changed (that needs a store build), holds back a push that also changes
+publishes nothing). It refuses a native change since the oldest finished
+production store build of the current app version (that needs a store build), holds back a push that also changes
 `supabase/functions` or migrations (deploy those, then Actions -> "OTA update"
 -> Run workflow), and fails when a production key is missing. Merging a change
 to `.github/` or `scripts/` alone publishes nothing.

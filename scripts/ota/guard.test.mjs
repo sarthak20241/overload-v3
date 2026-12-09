@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { REQUIRED_ENV, changedDeps, envProblems, hasNativeCode, lastPublishedCommit, mergeEnv, nativePathChanges, parseDotenv, serverChanges } from './guard.mjs';
+import { REQUIRED_ENV, buildBaseline, changedDeps, envProblems, hasNativeCode, lastPublishedCommit, mergeEnv, nativePathChanges, parseDotenv, serverChanges } from './guard.mjs';
 
 test('native paths need a store build; app code does not', () => {
   assert.deepEqual(nativePathChanges(['app/(app)/index.tsx', 'app.json', 'plugins/x.js', 'lib/a.ts', 'modules/m/index.ts']), ['app.json', 'plugins/x.js', 'modules/m/index.ts']);
@@ -53,4 +53,20 @@ test('last published commit: the newest update in the list, whatever the wrapper
 
 test('env merge: an empty process value never hides one from a file', () => {
   assert.deepEqual(mergeEnv([{ A: 'file', B: 'one' }, { B: 'two' }], { A: '', C: 'proc' }), { A: 'file', B: 'two', C: 'proc' });
+});
+
+test('build baseline: the oldest finished production build of this version, across both platforms', () => {
+  const b = (platform, appVersion, createdAt, gitCommitHash, status = 'FINISHED') => ({ platform, appVersion, createdAt, gitCommitHash, status });
+  const builds = [
+    b('IOS', '1.0.6', '2026-11-30T10:00:00Z', 'ios2'),
+    b('IOS', '1.0.6', '2026-11-29T12:00:00Z', 'ios1'),
+    b('ANDROID', '1.0.6', '2026-11-29T13:00:00Z', 'and1'),
+    b('ANDROID', '1.0.5', '2026-11-01T00:00:00Z', 'old'),
+    b('ANDROID', '1.0.6', '2026-11-28T00:00:00Z', 'errored', 'ERRORED'),
+  ];
+  assert.equal(buildBaseline(builds, '1.0.6'), 'ios1');
+  assert.equal(buildBaseline(builds.filter((x) => x.platform === 'IOS'), '1.0.6'), null);
+  assert.equal(buildBaseline({}, '1.0.6'), null);
+  assert.equal(buildBaseline([...builds, b('IOS', '1.0.6', undefined, 'nodate')], '1.0.6'), 'ios1');
+  assert.equal(buildBaseline(builds.filter((x) => x.platform === 'ANDROID'), '1.0.6'), null);
 });

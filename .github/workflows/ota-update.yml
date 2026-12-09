@@ -11,10 +11,10 @@ name: OTA update
 #
 # Guards (scripts/ota/guard.mjs, tested by scripts/ota/guard.test.mjs):
 #   - No EXPO_TOKEN secret: the job says so and stops, green. Nothing published.
-#   - Native change since app.json's version last changed (native files, or a
-#     direct dependency with native code): needs a new store build, so it fails.
-#     This assumes each store build carries its own app version bump; it does
-#     not see lockfile-only transitive bumps.
+#   - Native change since the oldest finished production store build of this
+#     app version (native files, or a direct dependency with native code):
+#     phones on that build lack it, so it fails. It does not see lockfile-only
+#     transitive bumps.
 #     runtimeVersion follows the app version, so an OTA reaches every phone on
 #     that version, and those phones lack anything native added since.
 #   - A server change (supabase/functions or migrations) since the last
@@ -111,18 +111,26 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
         run: echo "::notice title=OTA not published::Run workflow publishes from main only."
 
-      - name: No native change since the app version
-        if: steps.token.outputs.ok == 'true'
-        run: |
-          base=$(node scripts/ota/guard.mjs version-base)
-          echo "App version last changed in ${base:-(not found)}"
-          node scripts/ota/guard.mjs native "$base"
-
       - uses: expo/expo-github-action@v8
         if: steps.token.outputs.ok == 'true'
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+
+      # Baseline: the commit of the oldest finished production build of this
+      # app version (iOS and Android; a build need not be submitted to count,
+      # which only makes this stricter). Until both platforms have one, every
+      # publish stops. Every phone on this version has at
+      # least that build's native code; anything native added since needs a
+      # new store build.
+      - name: No native change since the store builds of this version
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          version=$(jq -r '.expo.version' app.json)
+          eas build:list --status finished --build-profile production --app-version "$version" --platform all --limit 50 --json --non-interactive > builds.json
+          base=$(node scripts/ota/guard.mjs build-base builds.json "$version")
+          echo "Oldest $version store build is from $base"
+          node scripts/ota/guard.mjs native "$base"
 
       # Pushes only: everything since the last published update must be free of
       # server changes, so a held-back change stays held back. Run workflow is
