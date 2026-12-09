@@ -9,7 +9,7 @@ const BIG: TitleSize = { fontSize: 40, lineHeight: 44 };
 const MID: TitleSize = { fontSize: 32, lineHeight: 36 };
 const SMALL: TitleSize = { fontSize: 26, lineHeight: 30 };
 
-/** Lines the name may take. Three lines of the small size hold about 50 letters. */
+/** Lines the name may take. Four lines of the small size hold about 60 letters. */
 export const TITLE_MAX_LINES = 4;
 
 /** A name fits on one line with the done tick beside it. */
