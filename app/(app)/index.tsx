@@ -1325,6 +1325,9 @@ export default function DashboardScreen() {
         </View>
       </View>
 
+      {/* The scroll area keeps the sheet's round top corners, so the sheet is
+          never cut flat under the greeting row. */}
+      <View style={styles.scrollClip}>
       <Animated.ScrollView
         ref={dashScrollRef}
         onScroll={onDashScroll}
@@ -1753,6 +1756,7 @@ export default function DashboardScreen() {
         </View>
         </View>
       </Animated.ScrollView>
+      </View>
 
       {/* Log food from home: opens Drona's food box on Nutrition. Out of the
           way while a popup, the coach or a live workout (its mini bar sits
@@ -1864,6 +1868,7 @@ function MainTile({ glyph, color, label, value, caption, progress }: {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  scrollClip: { flex: 1, borderTopLeftRadius: 36, borderTopRightRadius: 36, overflow: 'hidden' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
