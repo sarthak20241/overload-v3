@@ -129,9 +129,15 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          eas update:list --branch production --limit 1 --json --non-interactive > updates.json || true
+          # A failed list fails the run: falling back to this push alone could
+          # let an earlier held-back server change through.
+          eas update:list --branch production --limit 1 --json --non-interactive > updates.json
           last=$(node scripts/ota/guard.mjs last-published updates.json)
-          if [ -z "$last" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then last="$BEFORE"; fi
+          if [ -z "$last" ]; then
+            # Nothing published from this history yet: this push is all there is.
+            if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then echo "No previous commit."; exit 1; fi
+            last="$BEFORE"
+          fi
           echo "Comparing with ${last:-(nothing)}"
           node scripts/ota/guard.mjs server "$last" "$GITHUB_SHA"
 
@@ -141,7 +147,7 @@ jobs:
           eas env:pull --environment production --non-interactive
           # eas.json's production build env (public keys) applies to builds
           # only; give the update the same values. Read as data, never sourced.
-          jq -r '.build.production.env // {} | to_entries[] | "\(.key)=\(.value)"' eas.json > .env.eas-json
+          jq -r '.build.production.env // {} | to_entries[] | select((.value | tostring | test("\n")) | not) | "\(.key)=\(.value)"' eas.json > .env.eas-json
           cat .env.eas-json >> "$GITHUB_ENV"
           node scripts/ota/guard.mjs env .env.local .env.eas-json
 
