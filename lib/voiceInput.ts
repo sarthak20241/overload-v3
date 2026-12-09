@@ -164,11 +164,15 @@ export function transcribeOutcome(status: number, body: Record<string, unknown> 
   if (error === 'too_large') return fail('too_large');
   if (error === 'bad_audio') return fail('bad_audio');
   if (status === 429) {
+    // A visitor's limits (device, address, the day's total) carry no wait.
+    if (body?.visitor === true || body?.retry_after_seconds == null) return fail('rate_limited');
     const secs = Number(body?.retry_after_seconds ?? 0) || 60;
     const wait = secs >= 3600 ? `${Math.ceil(secs / 3600)} h` : `${Math.max(1, Math.ceil(secs / 60))} min`;
     return { ok: false, kind: 'rate_limited', message: `That's a lot of talking for now. Try the mic again in ${wait}.` };
   }
   if (status === 402) return fail('no_access');
+  // Visitor voice switched off on the server (ANON_VOICE=off).
+  if (status === 403 && error === 'visitor_voice_off') return fail('unavailable');
   if (status === 503) return fail('unavailable');
   // The speech service itself said it is busy (its own rate limit).
   if (body?.reason === 'vendor_busy') return fail('busy');
@@ -180,7 +184,7 @@ const MESSAGES: Record<Exclude<TranscribeOutcome, { ok: true }>['kind'], string>
   too_long: 'That ran past a minute. Keep it shorter and tap again.',
   too_large: 'That clip was too big to send. Keep it shorter and tap again.',
   bad_audio: "That recording didn't come through. Tap the mic and try again.",
-  rate_limited: "That's a lot of talking for now. Try the mic again soon.",
+  rate_limited: "That's a lot of talking for now. Type it, or try the mic again later.",
   busy: 'Voice is busy right now. Try again in a minute, or type it.',
   signed_out: 'Your sign-in ran out. Sign in again to use the mic, or type it.',
   no_access: "Voice comes with in-app AI, and your plan doesn't include it. You can still type.",
@@ -214,3 +218,12 @@ export const MIC_COPY = {
   settingsLater: 'Not now',
   deniedToast: 'No problem. Typing works just as well.',
 } as const;
+
+/**
+ * Headers for a visitor's clip (the plan reveal's mic, before sign-up). No
+ * account, so no user token: the public key and this phone's id, and the
+ * server counts the clip on the visitor limits (anon_voice_usage).
+ */
+export function visitorHeaders(deviceId: string, anonKey: string): Record<string, string> {
+  return { Authorization: `Bearer ${anonKey}`, apikey: anonKey, 'x-visitor-device': deviceId };
+}

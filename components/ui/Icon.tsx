@@ -24,6 +24,7 @@ import IAlertTriangle from 'lucide-react-native/icons/alert-triangle';
 import IAnchor from 'lucide-react-native/icons/anchor';
 import IApple from 'lucide-react-native/icons/apple';
 import IArrowDown from 'lucide-react-native/icons/arrow-down';
+import IArrowDownRight from 'lucide-react-native/icons/arrow-down-right';
 import IArrowLeft from 'lucide-react-native/icons/arrow-left';
 import IArrowRight from 'lucide-react-native/icons/arrow-right';
 import IArrowUp from 'lucide-react-native/icons/arrow-up';
@@ -173,6 +174,7 @@ const ICONS = {
   'anchor': IAnchor,
   'apple': IApple,
   'arrow-down': IArrowDown,
+  'arrow-down-right': IArrowDownRight,
   'arrow-left': IArrowLeft,
   'arrow-right': IArrowRight,
   'arrow-up': IArrowUp,

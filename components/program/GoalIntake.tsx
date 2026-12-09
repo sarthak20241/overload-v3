@@ -28,6 +28,7 @@ import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { WEIGHT_WHEEL, displayFromKg, kgFromDisplay } from '@/lib/weightWheel';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
 import { PaceWarning } from '@/components/onboarding/PaceWarning';
+import { PaceDate } from '@/components/onboarding/PaceDate';
 import { EMPTY_ANSWERS, maintenanceKcal, paceBounds } from '@/lib/onboarding';
 import { goalDateRate, paceFacts } from '@/lib/paceFacts';
 import { weightLog as serverWeightLog } from '@/lib/bodyLogSync';
@@ -36,7 +37,7 @@ import { Colors, FontFamily, FontSize, FontWeight, Radius, Spacing } from '@/con
 import { loadProfileRow } from '@/lib/profileReads';
 import {
   DAY_CHOICES, INTAKE_STEPS, MINUTE_CHOICES, PLACE_LABELS, TIMELINE_CHOICES, TIMELINE_LABELS,
-  afterEdit, dronaLead, formatWeight, toggleIntakeGoal, paceDateText, paceDirection, paceLine, paceWeeks, planIntakeAnswers, usesPace, intakeFromProfile, isWeightGoal, reviewRows, stepDone, suggestedTargetKg, targetPrompt,
+  afterEdit, dronaLead, formatWeight, toggleIntakeGoal, paceDateText, paceDirection, paceInText, planIntakeAnswers, usesPace, intakeFromProfile, isWeightGoal, reviewRows, stepDone, suggestedTargetKg, targetPrompt,
   timelineDetail, wheelStartKg,
   type GoalIntakeAnswers, type IntakeGoal, type IntakePlace, type IntakeStep, type IntakeTimeline,
 } from '@/lib/goalIntake';
@@ -408,17 +409,17 @@ export function GoalIntake({
                 max={bounds.max}
                 recommended={bounds.recommended}
                 value={a.weeklyRateKg}
-                unitLabel="kg"
+                unitLabel={a.unit}
+                onUnitChange={(u) => set({ unit: u })}
+                tone={pace?.tone}
+                caption={paceDirection(a) === 'loss' ? 'Weight loss a week' : 'Weight gain a week'}
                 onChange={(rate) => { rateTouched.current = true; set({ weeklyRateKg: rate }); }}
               />
-              <View style={[st.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Text style={[st.paceCardTitle, { color: C.foreground }]}>
-                  {paceShown
-                    ? <>{formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{paceDateText(paceShown, today) ?? '...'}</Text></>
-                    : `${formatWeight(a.targetKg!, a.unit)}, no date yet`}
-                </Text>
-                {paceShown && <Text style={[st.paceCardSub, { color: C.textMuted }]}>About {paceWeeks(paceShown)} weeks</Text>}
-                {!pace?.tone && <Text style={[st.paceCardLine, { color: C.textDim }]}>{paceLine(a.weeklyRateKg, bounds.recommended)}</Text>}
+              <View style={st.paceCard}>
+                {paceShown
+                  ? <PaceDate lead={`${formatWeight(a.targetKg!, a.unit)} in about`} date={paceInText(paceShown) ?? '...'} tone={pace?.tone} textStyle={st.paceCardTitle} />
+                  : <Text style={[st.paceCardTitle, { color: C.foreground }]}>{`${formatWeight(a.targetKg!, a.unit)}, no date yet`}</Text>}
+                {paceShown && <Text style={[st.paceCardSub, { color: C.textMuted }]}>By {paceDateText(paceShown, today)}</Text>}
               </View>
               <PaceWarning pace={pace} />
             </Question>
@@ -670,10 +671,9 @@ const st = StyleSheet.create({
   suggest: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', marginTop: Spacing.md, height: 36, paddingHorizontal: 14, borderRadius: Radius.full, borderWidth: 1 },
   suggestText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   skipTarget: { alignSelf: 'center', marginTop: Spacing.lg },
-  paceCard: { borderRadius: 20, borderWidth: 1, padding: Spacing.lg, marginTop: Spacing.xl, alignItems: 'center', gap: 4 },
+  paceCard: { marginTop: Spacing.xl, alignItems: 'center', gap: 4 },
   paceCardTitle: { fontFamily: FontFamily.display, fontSize: 22 },
   paceCardSub: { fontSize: FontSize.md },
-  paceCardLine: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 2 },
   skipTargetText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, textDecorationLine: 'underline' },
   reviewValue: { flex: 1, fontSize: FontSize.md, fontWeight: FontWeight.semibold },
   footer: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm, paddingBottom: Spacing.lg },

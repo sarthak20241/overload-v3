@@ -107,19 +107,23 @@ interface Props {
   /** True from the tap until the text is back (starting, recording,
    *  sending). The food box keeps the mic mounted while this holds. */
   onBusyChange?: (busy: boolean) => void;
+  /** No account yet (the plan reveal's Drona box). The mic shows on any
+   *  build that has it, and the clip goes on the visitor limits. */
+  visitor?: boolean;
 }
 
 /** This build, account and plan have the mic: MicButton would render. For a
  *  screen that lays its row out differently with and without it. */
-export function useMicAvailable(): boolean {
+export function useMicAvailable(visitor = false): boolean {
   const { isSignedIn } = useClerkUser();
   const { access } = useCoachAccess();
+  if (visitor) return BINARY_HAS_MIC && !!loadAudio();
   const hasAi = access.state === 'paid' || access.state === 'trialing' || access.state === 'free';
   return BINARY_HAS_MIC && !!isSignedIn && hasAi && !access.aiBlocked && !!loadAudio();
 }
 
 export function MicButton(props: Props) {
-  const available = useMicAvailable();
+  const available = useMicAvailable(props.visitor);
   const audio = available ? loadAudio() : null;
   if (!audio) return null;
   return <MicButtonLive {...props} audio={audio} />;
@@ -127,7 +131,7 @@ export function MicButton(props: Props) {
 
 type Phase = 'idle' | 'starting' | 'recording' | 'sending';
 
-function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style, fill, onBusyChange, audio }: Props & { audio: ExpoAudio }) {
+function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style, fill, onBusyChange, visitor = false, audio }: Props & { audio: ExpoAudio }) {
   const { C } = useTheme();
   const toast = useToast();
   const recorder = audio.useAudioRecorder(VOICE_RECORDING as unknown as Parameters<ExpoAudio['useAudioRecorder']>[0]);
@@ -271,13 +275,13 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     }
     const upload = new AbortController();
     uploadRef.current = upload;
-    const out = await transcribeClip(uri, purpose, upload.signal, voicedMsRef.current);
+    const out = await transcribeClip(uri, purpose, upload.signal, voicedMsRef.current, visitor);
     uploadRef.current = null;
     if (!mounted.current) return;
     setP('idle');
     if (out.ok) onTextRef.current(out.text);
     else toast.show({ type: out.kind === 'nothing_heard' ? 'info' : 'error', text: out.message, durationMs: 4000 });
-  }, [audio, recorder, purpose]);
+  }, [audio, recorder, purpose, visitor]);
   finishRef.current = finish;
 
   // The screen may disable the mic (a send started) while the permission

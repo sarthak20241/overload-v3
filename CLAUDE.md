@@ -130,6 +130,7 @@ deno test --allow-all lib/foodReads.test.ts     # meals with entries, saved meal
 deno test --allow-all --unstable-sloppy-imports lib/profileReads.test.ts # one shared user_profiles / goal history / day-goal read; every write clears it
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/dashboardCards.test.ts # dashboard Drona cards + bell count from one read
 deno test --allow-all lib/chartScale.test.ts   # Goal screen chart: readings width, goal ring at the program end
+deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts  # Analytics weight card: one reading a day on its real date, 7-day average, weekly pace (last 4 weeks), pace color follows the goal, 1M-All period counted back from today
 deno test --allow-all lib/phasePick.test.ts    # the active phase by seq, never by list index
 deno test --allow-all lib/fitnessGoals.test.ts
 deno test --allow-all --unstable-sloppy-imports lib/goalIntake.test.ts # new goal: the question screens, what Drona is sent, ask before build
@@ -182,7 +183,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_th
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_card_lines_recipe.check.ts # food_card_lines.recipe: a dish keeps its parts in the thread store (PGlite; not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/exercise_swap_tags.check.ts # exercises.target_muscle + swap_pattern: catalog names tagged, muscle_group untouched (PGlite; not in CI)
 deno test --allow-all lib/appPermissions.test.ts # no photo-library prompt or storage permission: a gallery photo comes through the phone's own picker (expo-image-picker with NO config plugin, which would block the camera and mic); the mic declared with an honest iOS string
-deno test --allow-all supabase/functions/transcribe/ # voice input: clip length read from the file (longest reading, bytes-per-second ceiling), body read with a byte limit, one engine interface (fake, OpenAI, Gemini), Devanagari written in Latin letters, cleanup never adds words, auth and caps before any paid call, no transcript in logs, Flash-Lite backup when the main engine is busy (only on a clip the app heard a voice in)
+deno test --allow-all supabase/functions/transcribe/ # voice input: clip length read from the file (longest reading, bytes-per-second ceiling), body read with a byte limit, one engine interface (fake, OpenAI, Gemini), Devanagari written in Latin letters, cleanup never adds words, auth and caps before any paid call, no transcript in logs, Flash-Lite backup when the main engine is busy (only on a clip the app heard a voice in), a visitor (no account, plan reveal) on its own limits, chat only, ANON_VOICE=off shuts it
 deno test --allow-all lib/voiceInput.test.ts   # voice in the app: text goes after what is typed, mic ask + Settings, mic only on a 1.0.6+ binary, read-aloud text, voiced time sent with the clip
 deno test --allow-all lib/chatAttach.test.ts    # Drona chat box: paperclip + one round button (mic when empty, send with words or a file, stop while replying); caps equal the server's; only this turn's files are sent
 deno test --allow-all supabase/functions/ai-coach/chatAttachments.test.ts # chat photos + PDFs: type checked against the bytes, 4 files / 4.5 MB, blocks on the last user turn only, never in a trace
@@ -222,12 +223,16 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_p
 # Send a guide to one person (next app open; how-to and copy rules: top of supabase/migrations/20261130140000_guide_requests.sql):
 #   insert into guide_requests (user_id, tour_id, note) values ('user_...', 'intro', 'why');
 #   insert into guide_requests (user_id, custom) values ('user_...', '{"screen":"home","steps":[{"target":"today_card","title":"...","body":"..."}]}');
+deno test --allow-all lib/commitHold.test.ts    # onboarding commit hold: 3.2 s hold, haptic ticks speed up, the lime flood grows at one steady speed
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
 deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
 deno test --allow-all lib/routineSave.test.ts    # coach split save: sign-up's Continue closes into the paywall only once saved; failed + stalled saves go to PostHog
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
+deno test --allow-all lib/planEdit.test.ts       # plan reveal: change the plan with Drona before saving, 10 changes a run, then a polite sign-up ask
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_edit_usage.check.ts # the no-account plan edit's own rate limit on PGlite (not in CI)
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_voice_usage.check.ts # the no-account mic (plan reveal) own rate limit on PGlite: device day + life, IP hour + day, all visitors a day (not in CI)
 deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
 deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one; yearly per-month + save tag; a price struck only for a real offer
@@ -238,6 +243,7 @@ deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect pr
 deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referral_codes.check.ts # referral + campaign codes on PGlite: both get a month, no cap, no own code, old-app rules kept (not in CI)
+deno test --allow-all lib/paceBand.test.ts      # pace slider bands: which speed picture lights up, where a tap on one puts the slider, each band on the slider under its own picture
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs
 deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/onboardingSave.test-import-map.json lib/onboardingSave.test.ts # the profile save on a fake table: a kit answer never loses saved training notes (failed read, 500 characters)

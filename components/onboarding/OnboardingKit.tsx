@@ -107,7 +107,8 @@ export function QuestionStep({
 }: {
   stepKey: string;
   question: string;
-  sub: string;
+  /** Line under the question; leave out for none. */
+  sub?: string;
   children?: React.ReactNode;
   /** Quiet one-liner under the content (e.g. "Most lifters start here."). */
   caption?: string;
@@ -130,7 +131,9 @@ export function QuestionStep({
         keyboardShouldPersistTaps={keyboardTaps ? 'handled' : 'never'}
       >
         <Text style={[k.question, { color: C.foreground }]}>{question}</Text>
-        <Text style={[k.questionSub, compact && k.questionSubCompact, { color: C.textMuted }]}>{sub}</Text>
+        {sub ? (
+          <Text style={[k.questionSub, compact && k.questionSubCompact, { color: C.textMuted }]}>{sub}</Text>
+        ) : null}
         {children}
         {caption != null && (
           <Text style={[k.caption, { color: C.textDim }]}>{caption}</Text>

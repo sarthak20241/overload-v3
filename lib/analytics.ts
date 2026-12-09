@@ -88,6 +88,12 @@ export type AnalyticsEvent =
   | 'onboarding_session_custom_opened'
   | 'onboarding_plan_generated'
   | 'onboarding_plan_failed'
+  // The plan reveal's Drona button (lib/planEdit.ts): sheet opened, a change
+  // sent, and how it came back.
+  | 'onboarding_plan_edit_opened'
+  | 'onboarding_plan_edit_sent'
+  | 'onboarding_plan_edit_done'
+  | 'onboarding_plan_edit_sign_up'
   | 'onboarding_completed'
   | 'onboarding_pending_drained'
   // ── Auth ─────────────────────────────────────────────────────────────────
