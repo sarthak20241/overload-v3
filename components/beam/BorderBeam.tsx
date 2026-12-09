@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, View, useColorScheme, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View, useColorScheme, type LayoutChangeEvent } from 'react-native';
 import { useClock } from '@shopify/react-native-skia';
 import {
   Easing,
@@ -145,40 +145,49 @@ export function BorderBeam({
   return (
     <View style={style} onLayout={handleLayout}>
       {children}
+      {/* The glow is drawn over the child, so it must never take a tap. The
+          Skia Canvas carries pointerEvents="none" too, but on the plan
+          reveal the Drona box under it took no taps at all (no keyboard, no
+          mic), and the glow is the one thing on top of it. A plain View
+          with pointerEvents="none" does not depend on Skia passing it on. */}
       {mounted && hasSize && (size === 'sm' || size === 'md') && (
-        <RotateBeam
-          size={size}
-          variant={colorVariant}
-          theme={resolvedTheme}
-          staticColors={finalStatic}
-          duration={finalDuration}
-          borderRadius={finalRadius}
-          brightness={finalBrightness}
-          saturation={finalSaturation}
-          hueRange={finalHueRange}
-          strength={clampedStrength}
-          width={layout.width}
-          height={layout.height}
-          clock={clock}
-          fade={fade}
-        />
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <RotateBeam
+            size={size}
+            variant={colorVariant}
+            theme={resolvedTheme}
+            staticColors={finalStatic}
+            duration={finalDuration}
+            borderRadius={finalRadius}
+            brightness={finalBrightness}
+            saturation={finalSaturation}
+            hueRange={finalHueRange}
+            strength={clampedStrength}
+            width={layout.width}
+            height={layout.height}
+            clock={clock}
+            fade={fade}
+          />
+        </View>
       )}
       {mounted && hasSize && size === 'line' && (
-        <LineBeam
-          variant={colorVariant}
-          theme={resolvedTheme}
-          staticColors={finalStatic}
-          duration={finalDuration}
-          borderRadius={finalRadius}
-          brightness={finalBrightness}
-          saturation={finalSaturation}
-          hueRange={finalHueRange}
-          strength={clampedStrength}
-          width={layout.width}
-          height={layout.height}
-          clock={clock}
-          fade={fade}
-        />
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <LineBeam
+            variant={colorVariant}
+            theme={resolvedTheme}
+            staticColors={finalStatic}
+            duration={finalDuration}
+            borderRadius={finalRadius}
+            brightness={finalBrightness}
+            saturation={finalSaturation}
+            hueRange={finalHueRange}
+            strength={clampedStrength}
+            width={layout.width}
+            height={layout.height}
+            clock={clock}
+            fade={fade}
+          />
+        </View>
       )}
       {mounted && hasSize && isPulse && (
         <PulseBeam
