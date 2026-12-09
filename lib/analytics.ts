@@ -236,6 +236,18 @@ export type AnalyticsEvent =
   // read we have on whether the cards are worth showing.
   | 'drona_food_create_proposed'
   | 'drona_food_create_applied'
+  // Drona's schedule card (change_schedule) and a session done elsewhere
+  // (log_outside_workout): proposed vs applied, the same read as the food cards.
+  | 'drona_schedule_proposed'
+  | 'drona_schedule_applied'
+  | 'drona_day_workout_proposed'
+  | 'drona_day_workout_applied'
+  | 'drona_outside_workout_proposed'
+  | 'drona_outside_workout_saved'
+  // The TODAY card took a new pick from Drona's schedule card.
+  | 'today_pick_announced'
+  // The TODAY card showed, or started, a day's own workout from Drona.
+  | 'today_day_workout_shown'
   | 'ask_drona_tapped'
   | 'ask_drona_result'
   | 'saved_meal_saved'

@@ -91,6 +91,8 @@ export interface ActiveWorkoutSnapshot {
   ownerId: string | null;
   /** Which save path this session is on (guest store vs Supabase). */
   isGuestSession: boolean;
+  /** The day, when the session is a day's own workout from Drona (lib/dayWorkout). Optional: older snapshots lack it. */
+  dayWorkout?: string | null;
   /** The `[id]` route param the workout opened with ('new' or a routine id). */
   workoutScreenId: string;
   routineId: string | null;
