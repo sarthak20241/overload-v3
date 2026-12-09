@@ -1406,10 +1406,11 @@ function ChatScreen({
     if (cached.length > 0 && wanted.every((n) => !!matchRoutine(n, cached))) return cached;
     if (!supabase) return cached;
     try {
-      const { data } = await supabase.from('routines').select('id, name').eq('user_id', userId);
-      return (data as RoutineRef[] | null) ?? [];
+      const { data, error } = await supabase.from('routines').select('id, name').eq('user_id', userId);
+      // A failed read keeps what the cache had rather than calling every routine missing.
+      return error || !data ? cached : (data as RoutineRef[]);
     } catch {
-      return [];
+      return cached;
     }
   }, [userId, supabase]);
 
@@ -2070,10 +2071,12 @@ function ChatScreen({
       // restart) is caught here instead of saved, and earning XP, twice.
       const clientId = stableClientId(outsideSessionKey(entry.log));
       const queuedAlready = getPendingWorkouts(userId).some((w) => w.clientId === clientId);
-      const { data: savedAlready } = queuedAlready || !supabase
-        ? { data: null }
+      const check = queuedAlready || !supabase
+        ? { data: null, error: null }
         : await supabase.from('workouts').select('id').eq('client_id', clientId).maybeSingle();
-      if (queuedAlready || savedAlready) throw new AlreadySaved();
+      if (queuedAlready || check.data) throw new AlreadySaved();
+      // Could not tell: saving now could count the session (and its XP) twice.
+      if (check.error) throw new Error('could not check History');
       const routines = entry.log.routineName ? await loadRoutineRefs([entry.log.routineName]) : [];
       const routine = entry.log.routineName ? matchRoutine(entry.log.routineName, routines) : null;
       const queued: PendingWorkout = buildOutsideWorkoutEntry(entry.log, {
