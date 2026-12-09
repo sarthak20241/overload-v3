@@ -25,7 +25,7 @@ export type HologramBody = 'm' | 'f';
 // Order matters: 'Lower Back' must reach "back" before a looser word could.
 const AREA_WORDS: Array<[HologramArea, RegExp]> = [
   ['chest', /chest|\bpecs?\b|pectoral/],
-  ['back', /back|\blats?\b|latissimus|trap|rhomboid/],
+  ['back', /\bback\b|\blats?\b|latissimus|\btrap|rhomboid/],
   ['shoulders', /shoulder|delt/],
   ['arms', /bicep|tricep|brachi|forearm|wrist|grip|\barms?\b/],
   ['core', /\bcore\b|\babs\b|abdom|oblique/],
