@@ -38,20 +38,28 @@ interface Props {
   gender?: string | null;
 }
 
-/** The second choice beside today's button: a "Custom" outline pill that opens
- *  the start sheet (a blank workout or any routine). Quieter than today's button
- *  (smaller text, no bold), so today's button leads. */
+/** Type size for a short done-session name, so it fits on one line beside the tick. */
+function doneTitleSize(title: string): { fontSize: number; lineHeight: number } {
+  if (title.length <= 9) return { fontSize: 40, lineHeight: 44 };
+  if (title.length <= 11) return { fontSize: 34, lineHeight: 38 };
+  return { fontSize: 26, lineHeight: 30 };
+}
+
+/** The second choice, under today's button: one quiet line of text that opens
+ *  the start sheet (a blank workout or any routine). No box, soft colour, and
+ *  it starts where the button's words start, so it reads as a note to the button. */
 function CustomStart() {
   const { C } = useTheme();
   return (
     <Pressable
       onPress={openStartSheet}
-      hitSlop={6}
-      style={({ pressed }) => [s.customBtn, { borderColor: colorWithAlpha(C.foreground, 0.25) }, pressed && { opacity: 0.6 }]}
+      hitSlop={10}
+      style={({ pressed }) => [s.customLink, pressed && { opacity: 0.5 }]}
       accessibilityRole="button"
-      accessibilityLabel="Start a different workout"
+      accessibilityLabel="Start a custom workout"
     >
-      <Text style={[s.customText, { color: C.foreground }]}>Custom</Text>
+      <Text style={[s.customText, { color: colorWithAlpha(C.foreground, 0.6) }]}>Custom workout</Text>
+      <Icon name="chevron-right" size={12} color={colorWithAlpha(C.foreground, 0.6)} />
     </Pressable>
   );
 }
@@ -100,9 +108,11 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
           {/* Done: a green tick right after the name says it, no extra line. */}
           {title.length <= 14 ? (
-            // A short name: one line, a little smaller if it must, the tick right after it.
+            // A short name: one line, the tick right after it. The size is set here
+            // from the name's length. iOS's own shrink-to-fit drew this name a few
+            // pixels tall when it sat in a row, so it is not used.
             <View style={s.heroTitleRow}>
-              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{title}</Text>
+              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }, doneTitleSize(title)]} numberOfLines={1}>{title}</Text>
               <Icon name="check-circle" size={24} color={C.successText} />
             </View>
           ) : (
@@ -247,13 +257,14 @@ const s = StyleSheet.create({
   },
   heroPillText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
-  heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  // The row may run 14 px into the gap before the body, so a 9-letter name fits at full size.
+  heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginRight: -14 },
   heroTitleDone: { flexShrink: 1, marginTop: 0 },
-  // Today's button and the Custom button, side by side.
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 },
-  heroPillInRow: { marginTop: 0, paddingHorizontal: 18 },
-  customBtn: { height: 46, paddingHorizontal: 18, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  customText: { fontSize: FontSize.md, fontWeight: FontWeight.semibold },
+  // Today's button, and the Custom line under it.
+  actions: { alignItems: 'flex-start', marginTop: 18 },
+  heroPillInRow: { marginTop: 0 },
+  customLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 12, marginLeft: 20 },
+  customText: { fontSize: 13, fontWeight: FontWeight.medium },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   // No box: the body is drawn clear on the hero surface (BodyHologram).
   heroArt: { width: 150, height: 194 },
