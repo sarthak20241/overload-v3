@@ -110,7 +110,10 @@ export interface PlanChangeRequest {
  * Apply Drona's schedule card: the daily-suggestion function checks and saves
  * the planned days, then remakes today's pick and returns it. `error` is the
  * server's own reason (a day that passed, a routine that is gone), or a plain
- * one when the request never got an answer. Nothing is saved on an error.
+ * one when the request never got an answer. A refused change saves nothing;
+ * a failure after the check may have saved part of the card, and tapping again
+ * is safe (each day is set to the same value). `suggestion` is null unless the
+ * server saved today's new pick.
  */
 export async function requestPlanChange(
   timeZone: string,
@@ -143,7 +146,7 @@ export async function requestPlanChange(
     if (!body || !('planned' in body)) {
       return { suggestion: null, error: 'Moving sessions is not switched on yet.' };
     }
-    return { suggestion: asSaved(body?.suggestion), error: null };
+    return { suggestion: body.saved === true ? asSaved(body.suggestion) : null, error: null };
   } catch {
     return { suggestion: null, error: 'No connection. Try again when you are online.' };
   } finally {

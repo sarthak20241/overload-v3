@@ -16,6 +16,8 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 
 export interface ScheduleApplyResult {
   error: string | null;
+  /** The new TODAY pick reached the dashboard. False: Home shows it on its next open. */
+  pickShown?: boolean;
 }
 
 export function ScheduleChangeCard({
@@ -64,7 +66,11 @@ export function ScheduleChangeCard({
       {blocked && <Text style={[s.note, { color: C.textMuted }]}>{schedule.problem}</Text>}
       {result?.error && <Text style={[s.note, { color: C.textMuted }]}>{result.error}</Text>}
       {done && (
-        <Text style={[s.note, { color: C.textDim }]}>Your TODAY card follows this now. The rest of the week stays on your rotation.</Text>
+        <Text style={[s.note, { color: C.textDim }]}>
+          {result?.pickShown === false
+            ? 'Saved. Your TODAY card shows it next time you open Home. The other days stay on your rotation.'
+            : 'Your TODAY card follows this now. The other days stay on your rotation.'}
+        </Text>
       )}
 
       {!done && !blocked && (

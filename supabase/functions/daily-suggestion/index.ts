@@ -232,6 +232,8 @@ async function runPlan(req: Request, body: Record<string, unknown>): Promise<Res
     updated_at: stamp,
   }));
   const clears = cleaned.changes.filter((c) => c.action === "clear").map((c) => c.day);
+  // Two writes, not one transaction. A failure between them leaves part of
+  // the card saved; the app says so and a second tap sets the same days again.
   if (upserts.length > 0) {
     const { error } = await retried(() => db.from("planned_days").upsert(upserts, { onConflict: "user_id,day" }));
     // The table is not there yet (function deployed before the migration):

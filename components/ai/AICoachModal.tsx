@@ -1391,8 +1391,6 @@ function ChatScreen({
     return () => sub.remove();
   }, [showHistory]);
 
-  // Set by a suggestion chip right before it calls handleSend; any other
-  // override reads as 'auto'. Openings (topic, review) report 'opening'.
   // The user's routines by id and name, for Drona's schedule and outside
   // workout cards: the shared cache first, else one read.
   const loadRoutineRefs = useCallback(async (): Promise<RoutineRef[]> => {
@@ -1408,6 +1406,8 @@ function ChatScreen({
     }
   }, [userId, supabase]);
 
+  // Set by a suggestion chip right before it calls handleSend; any other
+  // override reads as 'auto'. Openings (topic, review) report 'opening'.
   const sendTriggerRef = useRef<'chip' | 'auto'>('auto');
   // An opening means Drona speaks first: no user bubble. A topic's hidden
   // context starts the chat over as its first turn. The workout review adds
@@ -2026,14 +2026,17 @@ function ChatScreen({
     const { suggestion, error } = tz
       ? await requestPlanChange(tz, planChangesForRequest(entry.schedule))
       : { suggestion: null, error: 'Your phone did not say its time zone, so nothing changed.' };
-    if (suggestion && userId && suggestion.day === localDayISO()) {
-      writeCache('todayPick', userId, { row: suggestion });
-      announceTodayPick(suggestion);
+    // Only a pick the server saved goes to the dashboard: an unsaved one could
+    // be replaced by the next read. Without it, Home picks it up on its next open.
+    const pickShown = !!suggestion && !!userId && suggestion.day === localDayISO();
+    if (pickShown) {
+      writeCache('todayPick', userId!, { row: suggestion! });
+      announceTodayPick(suggestion!);
     }
     // A failure wrote nothing, so the card can be tapped again.
     if (error) schedulingRef.current.delete(messageId);
     track('drona_schedule_applied', { days: entry.schedule.changes.length, ok: !error });
-    setSchedules((prev) => prev.map((e) => (e.messageId === messageId ? { ...e, busy: false, result: { error } } : e)));
+    setSchedules((prev) => prev.map((e) => (e.messageId === messageId ? { ...e, busy: false, result: { error, pickShown } } : e)));
   }, [schedules, userId]);
 
   // Save a session done elsewhere: queued exactly like a finished workout, so
