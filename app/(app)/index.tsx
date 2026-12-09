@@ -19,7 +19,7 @@ import { metricTypeOf, supports1RM } from '@/lib/exercises';
 import { setLabel, setBestValue, type DisplaySet } from '@/lib/setDisplay';
 import { getGuestWorkoutsDetailed, getGuestRoutines, getGuestProfile } from '@/lib/guestStore';
 import type { Workout } from '@/lib/types';
-import { getLevelInfo, getXpForWorkout, isMaxLevel } from '@/lib/xp';
+import { getLevelInfo, getXpForWorkout, isMaxLevel, tierDisplayColor } from '@/lib/xp';
 import { ReadinessCard } from '@/components/ui/ReadinessCard';
 import { ActivityGoalsCard } from '@/components/program/ActivityGoalsCard';
 import { AICoachModal } from '@/components/ai/AICoachModal';
@@ -121,37 +121,6 @@ function StatCard({
   );
 }
 
-function XPBar({ xp }: { xp: number }) {
-  const { C } = useTheme();
-  const { level, xpInLevel, xpNeeded } = getLevelInfo(xp);
-  const progress = xpNeeded > 0 ? xpInLevel / xpNeeded : 0;
-  const atMaxLevel = isMaxLevel(level);
-  const progressWidth = useSharedValue(0);
-
-  useEffect(() => {
-    progressWidth.value = withTiming(progress, { duration: 800 });
-  }, [progress]);
-
-  const barStyle = useAnimatedStyle(() => ({
-    width: `${progressWidth.value * 100}%` as any,
-  }));
-
-  return (
-    <View style={styles.xpRow}>
-      <View style={[styles.levelCircle, { backgroundColor: C.muted, borderWidth: 1, borderColor: C.border }]}>
-        <Text style={[styles.levelNum, { color: C.foreground }]}>{level}</Text>
-      </View>
-      <View style={styles.xpBarWrap}>
-        <View style={[styles.xpTrack, { backgroundColor: `${C.primary}18` }]}>
-          <Animated.View style={[styles.xpFill, { backgroundColor: C.primary }, barStyle]} />
-        </View>
-      </View>
-      <Text style={[styles.xpText, { color: C.textDim }]}>
-        {atMaxLevel ? 'MAX' : `${xpInLevel}/${xpNeeded}`}
-      </Text>
-    </View>
-  );
-}
 
 /**
  * The moment to keep in state after a read: never swap a moment under the
@@ -1190,6 +1159,8 @@ export default function DashboardScreen() {
   // The account's own photo (Google, Apple or uploaded). Clerk's stand-in
   // picture does not count: the first letter is drawn instead.
   const avatarUrl = !isGuestSession && user?.hasImage ? user.imageUrl : null;
+  const userLevel = getLevelInfo(userXP).level;
+  const levelColor = tierDisplayColor(userLevel, C.foreground);
 
   // The spotlight intro: today's workout, log food, Goal. Once per new account,
   // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
@@ -1280,23 +1251,31 @@ export default function DashboardScreen() {
             left. It opens the profile. */}
         <TouchableOpacity
           onPress={() => router.push('/(app)/profile')}
-          style={[styles.avatarBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+          style={styles.avatarWrap}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel="Open your profile"
+          accessibilityLabel={isGuestSession ? 'Open your profile' : `Open your profile, level ${userLevel}`}
         >
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
-          ) : (
-            <Text style={[styles.avatarText, { color: C.foreground }]}>
-              {userName.charAt(0).toUpperCase()}
-            </Text>
-          )}
+          <View style={[styles.avatarBtn, { backgroundColor: C.muted, borderColor: C.border }]}>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
+            ) : (
+              <Text style={[styles.avatarText, { color: C.foreground }]}>
+                {userName.charAt(0).toUpperCase()}
+              </Text>
+            )}
+          </View>
+          {/* The level, as on Profile: a small badge in the tier colour. The bar
+              to the next level lives on Profile only. */}
+          {!isGuestSession ? (
+            <View style={[styles.levelBadge, { backgroundColor: levelColor, borderColor: C.hero[0] }]}>
+              <Text style={[styles.levelBadgeText, { color: levelColor === C.foreground ? C.background : '#0a0a0a' }]}>{userLevel}</Text>
+            </View>
+          ) : null}
         </TouchableOpacity>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.greeting, { color: C.textMuted }]}>{greeting}</Text>
           <Text style={[styles.userName, { color: C.foreground }]} numberOfLines={1}>{userName}</Text>
-          <XPBar xp={userXP} />
         </View>
         <View style={styles.headerRight}>
           {/* What Drona left for later: Later cards and finished builds. */}
@@ -1882,7 +1861,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xl,
   },
   greeting: { fontSize: FontSize.md, marginBottom: 2 },
-  userName: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, letterSpacing: -0.5, marginBottom: 6 },
+  userName: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, letterSpacing: -0.5 },
   sheet: { borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingTop: 28, minHeight: 600 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
   roundBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
@@ -1893,21 +1872,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     flexShrink: 0,
   },
+  avatarWrap: { position: 'relative', flexShrink: 0 },
   avatarImg: { width: 52, height: 52 },
-  avatarText: { fontSize: FontSize.xl, fontWeight: FontWeight.black },
-  // XP
-  xpRow: { flexDirection: 'row', alignItems: 'center', gap: 0, maxWidth: 200 },
-  levelCircle: {
-    width: 24, height: 24, borderRadius: 12,
-    backgroundColor: Colors.primary,
+  // Same badge as Profile's: bottom right of the photo, the tier colour.
+  levelBadge: {
+    position: 'absolute', bottom: -4, right: -4,
+    minWidth: 20, height: 20, paddingHorizontal: 5,
+    borderRadius: 10, borderWidth: 2,
     alignItems: 'center', justifyContent: 'center',
-    zIndex: 1,
   },
-  levelNum: { fontSize: 10, fontWeight: FontWeight.black, color: Colors.primaryFg },
-  xpBarWrap: { flex: 1, marginLeft: -4 },
-  xpTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  xpFill: { height: '100%', borderRadius: 4 },
-  xpText: { fontSize: 8, fontWeight: FontWeight.bold, marginLeft: 6 },
+  levelBadgeText: { fontSize: 10, fontWeight: FontWeight.black },
+  avatarText: { fontSize: FontSize.xl, fontWeight: FontWeight.black },
   // Calendar
   // Stats
   statsGrid: {

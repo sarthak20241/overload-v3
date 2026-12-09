@@ -63,6 +63,13 @@ export function getTierForLevel(level: number): TitleTier {
   return TITLE_TIERS.find((t) => level >= t.minLevel && level <= t.maxLevel) || TITLE_TIERS[0];
 }
 
+/** The tier colour to draw on screen. Legend is white, so on a light screen it
+ *  takes the theme's text colour (`foreground`) and stays readable. */
+export function tierDisplayColor(level: number, foreground: string): string {
+  const color = getTierForLevel(level).color;
+  return color.toLowerCase() === '#ffffff' ? foreground : color;
+}
+
 export function getLevelInfo(totalXp: number): { level: number; xpInLevel: number; xpNeeded: number } {
   let level = 1;
   let accumulated = 0;

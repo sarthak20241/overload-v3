@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   BackHandler,
   Keyboard,
+  Image,
   Platform,
   Pressable,
   ScrollView,
@@ -33,7 +34,7 @@ import { openStorePage } from '@/lib/storeReview';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { getGuestWorkouts, getGuestProfile, updateGuestProfile, type GuestProfile } from '@/lib/guestStore';
 import { invalidateCustomExercisesCache } from '@/components/routines/ExercisePickerSheet';
-import { getLevelInfo, getTierForLevel, isMaxLevel } from '@/lib/xp';
+import { getLevelInfo, getTierForLevel, isMaxLevel, tierDisplayColor } from '@/lib/xp';
 import type { CoachGoal, ExperienceLevel } from '@/lib/types';
 import { selectedGoals, toggleGoal } from '@/lib/fitnessGoals';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -346,8 +347,8 @@ export default function ProfileScreen() {
 
   const { level, xpInLevel, xpNeeded } = getLevelInfo(totalXP);
   const tier = getTierForLevel(level);
-  // Legend's colour is white: on the light theme it takes the text colour, so it stays readable.
-  const tierColor = tier.color.toLowerCase() === '#ffffff' ? C.foreground : tier.color;
+  const tierColor = tierDisplayColor(level, C.foreground);
+  const avatarUrl = !isGuest && user?.hasImage ? user.imageUrl : null;
 
   // Subscription state for the PRO chip + Plan row. After paying, this screen
   // is where people come looking for proof; it used to have none.
@@ -824,7 +825,12 @@ export default function ProfileScreen() {
                   borderColor: mode === 'light' ? withAlpha(C.accentText, '33') : 'transparent',
                 },
               ]}>
-                <Text style={[styles.avatarLetter, { color: C.circleFg }]}>{initials}</Text>
+                {/* The account photo, the same one the dashboard shows. */}
+                {avatarUrl ? (
+                  <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
+                ) : (
+                  <Text style={[styles.avatarLetter, { color: C.circleFg }]}>{initials}</Text>
+                )}
               </View>
               {isGuest ? (
                 <View style={styles.guestBadge}>
@@ -1821,7 +1827,9 @@ const styles = StyleSheet.create({
   avatar: {
     width: 80, height: 80, borderRadius: 24,
     alignItems: 'center', justifyContent: 'center',
+    overflow: 'hidden',
   },
+  avatarImg: { width: 80, height: 80 },
   avatarLetter: { fontSize: 24, fontWeight: FontWeight.black },
   guestBadge: {
     position: 'absolute', bottom: -6, right: -6,
