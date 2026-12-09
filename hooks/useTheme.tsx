@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, useMemo, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useMemo, ReactNode, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Colors, VoltPalette } from '@/constants/theme';
 import { type ThemeName, isThemeName, themeMode } from '@/lib/themeNames';
@@ -41,17 +41,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // Nothing draws until the saved theme is read, so a light or volt phone
   // never shows one dark frame first. A failed read keeps dark.
   const [ready, setReady] = useState(false);
+  // A pick made before the saved theme is read wins over that late read.
+  const picked = useRef(false);
 
   useEffect(() => {
     // A read that never answers must not leave a blank app: draw in dark after 300 ms.
     const cap = setTimeout(() => setReady(true), 300);
     AsyncStorage.getItem(THEME_KEY).then((stored) => {
-      if (isThemeName(stored)) setThemeState(stored);
+      // After the 300 ms cap this can still switch dark to light once. That is
+      // kept on purpose: the wrong theme for a whole session is worse.
+      if (isThemeName(stored) && !picked.current) setThemeState(stored);
     }).catch(() => {}).finally(() => { clearTimeout(cap); setReady(true); });
     return () => clearTimeout(cap);
   }, []);
 
   const setTheme = useCallback((next: ThemeName) => {
+    picked.current = true;
     setThemeState(next);
     AsyncStorage.setItem(THEME_KEY, next).catch(() => {});
   }, []);
