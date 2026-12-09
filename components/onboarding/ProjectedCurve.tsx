@@ -72,12 +72,12 @@ export function ProjectedCurve({
               style="stroke"
               strokeWidth={3.5}
               strokeCap="round"
-              color={Colors.primary}
+              color={C.primary}
               start={0}
               end={progress}
             />
             <Circle cx={x0} cy={y0} r={5} color={C.border} />
-            <Circle cx={x1} cy={y1} r={6} color={Colors.primary} />
+            <Circle cx={x1} cy={y1} r={6} color={C.primary} />
           </Canvas>
           <Text
             style={[

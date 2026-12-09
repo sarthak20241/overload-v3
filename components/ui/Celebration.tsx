@@ -18,9 +18,9 @@ import { StyleSheet, View } from 'react-native';
 import { CannonConfetti } from 'react-native-fast-confetti';
 import { Portal } from '@/components/ui/Portal';
 
-// A party, not a brand moment: many bright hues, with the lime in the mix.
+// A party, not a brand moment: many bright hues.
 const COLORS = [
-  '#c8ff00', // lime
+  '#ffffff', // white
   '#ff4d6d', // pink-red
   '#ffb703', // amber
   '#3a86ff', // blue

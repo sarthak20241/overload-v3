@@ -8,7 +8,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { Icon } from '@/components/ui/Icon';
 import {
   Colors,
   FontFamily,
@@ -74,6 +75,7 @@ export default function ReferScreen() {
 
   return (
     <SafeAreaView style={[s.root, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
+      <HeroWash fade />
       <View style={s.topBar}>
         <TouchableOpacity
           onPress={leave}
@@ -82,7 +84,7 @@ export default function ReferScreen() {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={[s.closeBtn, { backgroundColor: C.card }]}
         >
-          <Feather name="x" size={IconSize.md} color={C.textMuted} />
+          <Icon name="x" size={IconSize.md} color={C.textMuted} />
         </TouchableOpacity>
       </View>
 
@@ -130,11 +132,11 @@ export default function ReferScreen() {
           <PressableScale
             onPress={share}
             disabled={!mine?.ok}
-            style={[s.cta, Shadow.playBtn, !mine?.ok && { opacity: 0.5 }]}
+            style={[[s.cta, { backgroundColor: C.primary }], Shadow.playBtn, !mine?.ok && { opacity: 0.5 }]}
             accessibilityRole="button"
             accessibilityLabel="Share my link"
           >
-            <Text style={s.ctaText}>Share my link</Text>
+            <Text style={[s.ctaText, { color: C.primaryFg }]}>Share my link</Text>
           </PressableScale>
           <TouchableOpacity
             onPress={() => router.push('/invite' as any)}

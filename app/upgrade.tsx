@@ -65,7 +65,8 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   Easing,
   FadeIn,
@@ -112,7 +113,7 @@ import {
 import { countdown, parseTime, QUICK_OFFER_MS, quickOfferLeft, serverNow } from '@/lib/quickOffer';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
-import { ExampleCard, Features, PAYWALL_LIME, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
+import { ExampleCard, Features, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
 import { useToast } from '@/components/ui/Toast';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -865,6 +866,7 @@ export default function UpgradeScreen() {
   }, [side, period, layout, plannedKey]);
   return (
     <SafeAreaView style={[u.safeArea, { backgroundColor: C.background }]}>
+      <HeroWash fade />
       {/* No iOS swipe-back past a locked paywall. */}
       <Stack.Screen options={{ gestureEnabled: !lockedNow }} />
       {step === 'warmup' && (
@@ -895,12 +897,12 @@ export default function UpgradeScreen() {
             <NoPaymentRow color={C.foreground} />
             <PressableScale
               onPress={() => { track('paywall_step_advanced', { from: 'warmup', to: 'reminder', context }); setStep('reminder'); }}
-              style={[u.cta, Shadow.playBtn]}
+              style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
               accessibilityRole="button"
               accessibilityLabel="Sounds good"
             >
               {/* The buyer's answer to Drona's promise, not a sales verb. */}
-              <Text style={u.ctaText}>Sounds good</Text>
+              <Text style={[u.ctaText, { color: C.primaryFg }]}>Sounds good</Text>
             </PressableScale>
             <Text style={[u.ctaNote, { color: C.textMuted }]}>
               With a free trial, billing starts only after it ends, unless you cancel.
@@ -918,7 +920,7 @@ export default function UpgradeScreen() {
               accessibilityLabel="Back"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Feather name="chevron-left" size={IconSize.lg} color={C.textMuted} />
+              <Icon name="chevron-left" size={IconSize.lg} color={C.textMuted} />
             </TouchableOpacity>
             <View style={{ width: IconSize.lg }} />
           </View>
@@ -938,7 +940,7 @@ export default function UpgradeScreen() {
             </Animated.Text>
             <Animated.View entering={FadeInDown.delay(240).duration(400)} style={u.bellWrap}>
               <View style={[u.bellCircle, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Feather name="bell" size={40} color={C.textMuted} />
+                <Icon name="bell" size={40} color={C.textMuted} />
               </View>
               <View style={u.bellBadge}>
                 <Text style={u.bellBadgeText}>1</Text>
@@ -949,11 +951,11 @@ export default function UpgradeScreen() {
             <NoPaymentRow color={C.foreground} />
             <PressableScale
               onPress={advanceFromReminder}
-              style={[u.cta, Shadow.playBtn]}
+              style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
               accessibilityRole="button"
               accessibilityLabel="Continue"
             >
-              <Text style={u.ctaText}>Continue</Text>
+              <Text style={[u.ctaText, { color: C.primaryFg }]}>Continue</Text>
             </PressableScale>
           </Animated.View>
         </Animated.View>
@@ -994,7 +996,7 @@ export default function UpgradeScreen() {
               disabled={purchasing || verifying || restoring}
               style={[u.closeBtn, { backgroundColor: C.card }, (purchasing || verifying || restoring) && { opacity: 0.4 }]}
             >
-              <Feather name="x" size={IconSize.md} color={C.textMuted} />
+              <Icon name="x" size={IconSize.md} color={C.textMuted} />
             </TouchableOpacity>
             )}
           </View>
@@ -1100,7 +1102,7 @@ export default function UpgradeScreen() {
               <PressableScale
                 onPress={handlePurchase}
                 disabled={purchasing || verifying || loading || pendingOrder || activationPending || !selectedPrice}
-                style={[u.cta, Shadow.playBtn, { backgroundColor: PAYWALL_LIME }, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
+                style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn, { backgroundColor: glass.lime }, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
                 accessibilityRole="button"
                 accessibilityLabel={ctaLabel}
               >
@@ -1111,20 +1113,20 @@ export default function UpgradeScreen() {
                     a caption underneath read as "tap again". */}
                 {purchasing ? (
                   <>
-                    <OrbLoader size="small" color={Colors.primaryFg} />
-                    <Text style={u.ctaText}>Confirming with {STORE_NAME}…</Text>
+                    <OrbLoader size="small" color={C.primaryFg} />
+                    <Text style={[u.ctaText, { color: C.primaryFg }]}>Confirming with {STORE_NAME}…</Text>
                   </>
                 ) : verifying ? (
                   <>
-                    <OrbLoader size="small" color={Colors.primaryFg} />
-                    <Text style={u.ctaText}>{buyingConnect ? 'Activating…' : 'Activating Pro…'}</Text>
+                    <OrbLoader size="small" color={C.primaryFg} />
+                    <Text style={[u.ctaText, { color: C.primaryFg }]}>{buyingConnect ? 'Activating…' : 'Activating Pro…'}</Text>
                   </>
                 ) : pendingOrder ? (
-                  <Text style={u.ctaText}>Waiting for your bank</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Waiting for your bank</Text>
                 ) : activationPending ? (
-                  <Text style={u.ctaText}>Payment received</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Payment received</Text>
                 ) : (
-                  <Text style={u.ctaText}>{ctaLabel}</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>{ctaLabel}</Text>
                 )}
               </PressableScale>
             </Animated.View>
@@ -1248,7 +1250,7 @@ export default function UpgradeScreen() {
                   style={[u.unlockRow, i > 0 && { borderTopWidth: 1, borderTopColor: C.borderSubtle }]}
                 >
                   <View style={[u.unlockIcon, { backgroundColor: C.primaryMuted }]}>
-                    <Feather name="check" size={11} color={C.accentText} />
+                    <Icon name="check" size={11} color={C.accentText} />
                   </View>
                   <Text style={[u.unlockText, { color: C.foreground }]}>{line}</Text>
                 </View>
@@ -1263,11 +1265,11 @@ export default function UpgradeScreen() {
               <>
                 <PressableScale
                   onPress={() => { track('paywall_success_cta', { destination: 'connect_ai' }); router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any); }}
-                  style={[u.cta, Shadow.playBtn]}
+                  style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
                   accessibilityRole="button"
                   accessibilityLabel="Connect your AI"
                 >
-                  <Text style={u.ctaText}>Connect your AI</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Connect your AI</Text>
                 </PressableScale>
                 <TouchableOpacity
                   onPress={async () => {
@@ -1287,11 +1289,11 @@ export default function UpgradeScreen() {
             ) : (
               <PressableScale
                 onPress={() => { track('paywall_success_cta', { destination: fromCap ? 'back' : 'dashboard' }); (fromCap ? finish : goToDashboard)(); }}
-                style={[u.cta, Shadow.playBtn]}
+                style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
                 accessibilityRole="button"
                 accessibilityLabel="Continue"
               >
-                <Text style={u.ctaText}>Continue</Text>
+                <Text style={[u.ctaText, { color: C.primaryFg }]}>Continue</Text>
               </PressableScale>
             )}
           </Animated.View>
@@ -1304,7 +1306,7 @@ export default function UpgradeScreen() {
 function NoPaymentRow({ color }: { color: string }) {
   return (
     <View style={u.noPayRow}>
-      <Feather name="check" size={IconSize.sm} color={color} />
+      <Icon name="check" size={IconSize.sm} color={color} />
       <Text style={[u.noPayText, { color }]}>No payment today</Text>
     </View>
   );
@@ -1456,7 +1458,7 @@ const u = StyleSheet.create({
     color: Colors.primaryFg,
     fontSize: 9,
     fontWeight: FontWeight.black,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
   planNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   planName: { fontSize: FontSize.base, fontWeight: FontWeight.bold },

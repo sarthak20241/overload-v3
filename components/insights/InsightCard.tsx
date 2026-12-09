@@ -1,25 +1,19 @@
 /**
  * InsightCard — one card in the dashboard's "Coach noticed" strip.
  *
- * Visual language: the accent (icon + kicker + glow) encodes the insight TYPE
- * so the user pre-attends to whether it's a win, a plateau, a warning, or a tip
- * before reading a word. The "Ask Drona" CTA is always the same Drona purple,
- * regardless of accent, so the deep-dive affordance stays learnable — tapping
- * anywhere on the card opens Coach Drona seeded with the insight's question.
+ * Visual language: every card is one quiet tone, and the icon and the short
+ * label say what kind it is. Only a warning keeps a colour. A tap anywhere on
+ * the card opens Drona with the insight's question.
  */
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { Insight, InsightType } from '@/lib/insights';
 import { DronaMark } from '@/components/coach/DronaMark';
 
-// Drona's brand color — the CTA is always this, so "Ask Drona" reads the same
-// on every card no matter the accent.
-const DRONA = '#a855f7';
-
-type Feature = React.ComponentProps<typeof Feather>['name'];
+type Feature = IconName;
 
 const TYPE_STYLE: Record<InsightType, { color: string; icon: Feature; kicker: string }> = {
   victory: { color: Colors.success, icon: 'award', kicker: 'WIN' },
@@ -45,20 +39,19 @@ export function InsightCard({
   const ts = TYPE_STYLE[insight.type];
   // Theme-aware accent for the semantic types so the icon + kicker stay legible
   // on the light theme (the bright base colors fail WCAG AA on white).
-  const accent = insight.type === 'victory' ? C.successText
-    : insight.type === 'plateau' ? C.warningText
-    : ts.color;
+  // One quiet tone for every card: the words say what kind it is. Only a
+  // warning keeps its colour, because that one asks for attention.
+  const accent = insight.type === 'warning' ? ts.color : C.textSecondary;
   const icon = (insight.icon as Feature) || ts.icon;
-  const kicker = insight.kicker || ts.kicker;
+  // "NEW PR" -> "New PR": normal case, like the rest of the app.
+  const rawKicker = insight.kicker || ts.kicker;
+  const kicker = rawKicker.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()).replace(/\bpr(s?)\b/g, 'PR$1');
 
   return (
     <Animated.View
       entering={FadeInDown.delay(index * 60).duration(320)}
       style={[styles.card, { width, backgroundColor: C.card, borderColor: C.borderSubtle }]}
     >
-      {/* Accent glow — same trick as the dashboard stat cards, tinted by type. */}
-      <View style={[styles.glow, { backgroundColor: accent, opacity: 0.05 }]} />
-
       {/* Dismiss sits above the card press target so it can't trigger onAsk. */}
       <TouchableOpacity
         onPress={() => onDismiss(insight.id)}
@@ -67,14 +60,14 @@ export function InsightCard({
         accessibilityRole="button"
         accessibilityLabel="Dismiss insight"
       >
-        <Feather name="x" size={13} color={C.textDim} />
+        <Icon name="x" size={13} color={C.textDim} />
       </TouchableOpacity>
 
       <TouchableOpacity activeOpacity={0.85} onPress={() => onAsk(insight)} style={styles.pressable}>
         {/* Kicker row */}
         <View style={styles.kickerRow}>
-          <View style={[styles.iconChip, { backgroundColor: `${accent}1f` }]}>
-            <Feather name={icon} size={13} color={accent} />
+          <View style={[styles.iconChip, { backgroundColor: C.muted }]}>
+            <Icon name={icon} size={13} color={accent} />
           </View>
           <Text style={[styles.kicker, { color: accent }]}>{kicker}</Text>
         </View>
@@ -91,9 +84,9 @@ export function InsightCard({
 
         {/* Deep-dive CTA — always Drona purple. */}
         <View style={styles.ctaRow}>
-          <DronaMark size={12} color={DRONA} state="static" />
-          <Text style={[styles.cta, { color: DRONA }]}>Ask Drona AI</Text>
-          <Feather name="chevron-right" size={13} color={DRONA} />
+          <DronaMark size={12} state="static" />
+          <Text style={[styles.cta, { color: C.foreground }]}>Ask Drona AI</Text>
+          <Icon name="chevron-right" size={13} color={C.textSecondary} />
         </View>
       </TouchableOpacity>
     </Animated.View>
@@ -106,14 +99,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
     minHeight: 156,
-  },
-  glow: {
-    position: 'absolute',
-    top: -24,
-    right: -24,
-    width: 96,
-    height: 96,
-    borderRadius: 48,
   },
   dismiss: {
     position: 'absolute',
@@ -145,13 +130,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   kicker: {
-    fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
-    letterSpacing: 0.8,
+    fontSize: FontSize.sm,
+    fontWeight: FontWeight.regular,
   },
   title: {
     fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
     letterSpacing: -0.3,
   },
   body: {
@@ -167,6 +151,6 @@ const styles = StyleSheet.create({
   },
   cta: {
     fontSize: FontSize.sm,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
 });

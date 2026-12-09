@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   FadeInDown,
   SlideInDown,
@@ -28,12 +28,15 @@ import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow, colorWithAlpha }
 import { track, trackError, markWorkoutSource } from '@/lib/analytics';
 import { haptics } from '@/lib/haptics';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { supabase, useSupabaseClient } from '@/lib/supabase';
-import { getGuestRoutines, addGuestRoutine, updateGuestRoutine, removeGuestRoutine, findGuestRoutine } from '@/lib/guestStore';
+import { getGuestRoutines, addGuestRoutine, updateGuestRoutine, removeGuestRoutine, findGuestRoutine, getGuestProfile } from '@/lib/guestStore';
 import { useIsGuestSession } from '@/lib/guestMode';
+import { MuscleThumb } from '@/components/ui/MuscleThumb';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { newClientId } from '@/lib/syncQueue';
 import { enqueueRoutine, applyRoutineToCache, mergePendingRoutines, type PendingRoutine } from '@/lib/routineQueue';
@@ -71,7 +74,6 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 
-const ROUTINE_COLORS = Colors.routineColors;
 
 interface RoutineExerciseRaw {
   exercise_id: string;
@@ -222,7 +224,12 @@ function RoutineCard({
   onMenu: () => void;
 }) {
   const { C } = useTheme();
-  const dotColor = ROUTINE_COLORS[colorIndex % ROUTINE_COLORS.length];
+  const { user } = useClerkUser();
+  const isGuestSession = useIsGuestSession();
+  // The body's silhouette, from the profile the Profile screen caches.
+  const gender = isGuestSession || !user?.id
+    ? getGuestProfile().gender ?? null
+    : readCache<{ profile: { gender?: string | null } | null }>('profile', user.id)?.profile?.gender ?? null;
   const exerciseNames = routine.routine_exercises
     .sort((a, b) => a.order - b.order)
     .map((re) => re.exercises?.name)
@@ -250,9 +257,10 @@ function RoutineCard({
         entering={FadeInDown.delay(colorIndex * 60).duration(350)}
         style={[styles.routineCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
       >
-        <View style={[styles.dotWrap, { backgroundColor: `${dotColor}18` }]}>
-          <View style={[styles.dot, { backgroundColor: dotColor }]} />
-        </View>
+        <MuscleThumb
+          groups={routine.routine_exercises.map((re) => re.exercises?.muscle_group)}
+          gender={gender}
+        />
         <View style={styles.routineContent}>
           <Text style={[styles.routineName, { color: C.foreground }]} numberOfLines={1}>
             {routine.name}
@@ -280,7 +288,7 @@ function RoutineCard({
             accessibilityRole="button"
             accessibilityLabel={`Start ${routine.name}`}
           >
-            <Feather name="play" size={14} color={C.accentText} />
+            <Icon name="play" size={14} color={C.accentText} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={(e) => { e.stopPropagation?.(); onMenu(); }}
@@ -289,7 +297,7 @@ function RoutineCard({
             accessibilityRole="button"
             accessibilityLabel={`${routine.name} options`}
           >
-            <Feather name="more-vertical" size={16} color={C.textMuted} />
+            <Icon name="more-vertical" size={16} color={C.textMuted} />
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -530,7 +538,7 @@ function ExerciseEditorCard({
           per-side border on this rounded overflow-hidden card reconfigures its Android
           drawable and (Fabric bug) stops the children painting — split a superset and
           the card went blank until relinked. A mounted/unmounted child is safe. */}
-      {grouped && <View pointerEvents="none" style={styles.groupAccent} />}
+      {grouped && <View pointerEvents="none" style={[styles.groupAccent, { backgroundColor: C.primary }]} />}
       {/* Header - always visible. The grip is the drag handle (hold to grab);
           the rest of the row still taps to expand / collapse. */}
       <View style={styles.editorHeader}>
@@ -543,7 +551,7 @@ function ExerciseEditorCard({
             accessibilityRole="button"
             accessibilityLabel={`Reorder ${exercise.name || 'exercise'}`}
           >
-            <Feather name="menu" size={16} color={isActive ? C.accentText : C.textDim} />
+            <Icon name="menu" size={16} color={isActive ? C.accentText : C.textDim} />
           </Pressable>
         ) : (
           <View style={styles.dragHandleSpacer} />
@@ -563,7 +571,7 @@ function ExerciseEditorCard({
                 .join(' · ')}
             </Text>
           </View>
-          <Feather
+          <Icon
             name={showBody ? 'chevron-up' : 'chevron-down'}
             size={14}
             color={C.textMuted}
@@ -575,7 +583,7 @@ function ExerciseEditorCard({
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={styles.editorRemoveBtn}
         >
-          <Feather name="x" size={13} color={C.textMuted} />
+          <Icon name="x" size={13} color={C.textMuted} />
         </TouchableOpacity>
       </View>
 
@@ -600,7 +608,7 @@ function ExerciseEditorCard({
               >
                 {exercise.name || 'Select exercise...'}
               </Text>
-              <Feather name="chevron-down" size={14} color={C.textMuted} />
+              <Icon name="chevron-down" size={14} color={C.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -703,7 +711,7 @@ function ExerciseEditorCard({
 
           {stickyNote ? (
             <View style={styles.editorStickyNoteRow}>
-              <Feather name="bookmark" size={11} color={C.textMuted} style={styles.editorStickyNoteIcon} />
+              <Icon name="bookmark" size={11} color={C.textMuted} style={styles.editorStickyNoteIcon} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.editorStickyNoteLabel, { color: C.textMuted }]}>
                   Your note on this exercise, in every routine
@@ -1152,17 +1160,17 @@ function RoutineEditorSheet({
                 onPress={handleClose}
                 style={[styles.sheetCloseBtn, { backgroundColor: C.glowBg }]}
               >
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
               <Text style={[styles.sheetTitle, { color: C.foreground }]}>
                 {editingRoutine?.id ? 'Edit Routine' : 'New Routine'}
               </Text>
               <TouchableOpacity
                 onPress={handleSave}
-                style={styles.sheetSaveBtn}
+                style={[styles.sheetSaveBtn, { backgroundColor: C.primary }]}
               >
-                <Feather name="check" size={13} color={Colors.primaryFg} />
-                <Text style={styles.sheetSaveBtnText}>Save</Text>
+                <Icon name="check" size={13} color={C.primaryFg} />
+                <Text style={[styles.sheetSaveBtnText, { color: C.primaryFg }]}>Save</Text>
               </TouchableOpacity>
             </View>
 
@@ -1170,9 +1178,9 @@ function RoutineEditorSheet({
                 Portal-based ThemedAlert renders BEHIND it (invisible) — show the
                 reminder inline here instead so the user actually sees it. */}
             {errorMsg ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingVertical: 10, paddingHorizontal: 12, borderRadius: Radius.md, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.4)' }}>
-                <Feather name="alert-circle" size={14} color="#ef4444" />
-                <Text style={{ color: '#ef4444', fontSize: FontSize.sm, fontWeight: FontWeight.semibold, flex: 1 }}>{errorMsg}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingVertical: 10, paddingHorizontal: 12, borderRadius: Radius.md, backgroundColor: 'rgba(212,87,78,0.12)', borderWidth: 1, borderColor: 'rgba(212,87,78,0.4)' }}>
+                <Icon name="alert-circle" size={14} color={Colors.danger} />
+                <Text style={{ color: Colors.danger, fontSize: FontSize.sm, fontWeight: FontWeight.semibold, flex: 1 }}>{errorMsg}</Text>
               </View>
             ) : null}
 
@@ -1237,13 +1245,13 @@ function RoutineEditorSheet({
                   {i > 0 && (
                     <TouchableOpacity
                       onPress={() => toggleSupersetLink(i)}
-                      style={[styles.linkRow, linkedAbove && { backgroundColor: colorWithAlpha(Colors.primary, 0.12) }]}
+                      style={[styles.linkRow, linkedAbove && { backgroundColor: colorWithAlpha(C.primary, 0.12) }]}
                       hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
                       accessibilityRole="button"
                       accessibilityLabel={linkedAbove ? 'Split this superset' : 'Make a superset with the exercise above'}
                     >
-                      <Feather name={linkedAbove ? 'link' : 'link-2'} size={11} color={linkedAbove ? Colors.primary : C.textMuted} />
-                      <Text style={[styles.linkRowText, { color: linkedAbove ? Colors.primary : C.textMuted }]}>
+                      <Icon name={linkedAbove ? 'link' : 'link-2'} size={11} color={linkedAbove ? C.primary : C.textMuted} />
+                      <Text style={[styles.linkRowText, { color: linkedAbove ? C.primary : C.textMuted }]}>
                         {linkedAbove ? 'Superset — tap to split' : 'Superset with above'}
                       </Text>
                     </TouchableOpacity>
@@ -1283,7 +1291,7 @@ function RoutineEditorSheet({
                   onPress={() => setExercises((prev) => [...prev, newExercise()])}
                   style={[styles.addExerciseBtn, { borderColor: C.border }]}
                 >
-                  <Feather name="plus" size={14} color={C.textMuted} />
+                  <Icon name="plus" size={14} color={C.textMuted} />
                   <Text style={[styles.addExerciseBtnText, { color: C.textMuted }]}>Add Exercise</Text>
                 </TouchableOpacity>
               }
@@ -1363,14 +1371,14 @@ function RoutineMenuModal({
                 onPress={() => { onClose(); onEdit(); }}
                 style={[styles.menuItem, { borderColor: C.border }]}
               >
-                <Feather name="edit-2" size={16} color={C.mutedFg} />
+                <Icon name="edit-2" size={16} color={C.mutedFg} />
                 <Text style={[styles.menuItemText, { color: C.foreground }]}>Edit</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setShowDeleteConfirm(true)}
                 style={[styles.menuItem, { borderColor: C.border }]}
               >
-                <Feather name="trash-2" size={16} color={C.dangerText} />
+                <Icon name="trash-2" size={16} color={C.dangerText} />
                 <Text style={[styles.menuItemText, { color: C.dangerText }]}>Delete</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1388,7 +1396,7 @@ function RoutineMenuModal({
       <ThemedAlert
         visible={showDeleteConfirm}
         icon="trash-2"
-        iconColor="#ef4444"
+        iconColor={Colors.danger}
         title="Delete Routine"
         message={`Are you sure you want to delete "${routineName}"? This cannot be undone.`}
         buttons={[
@@ -1407,7 +1415,7 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
   return (
     <View style={styles.emptyWrap}>
       <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
-        <Feather name="plus" size={24} color={C.textDim} />
+        <Icon name="plus" size={24} color={C.textDim} />
       </View>
       <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No routines yet</Text>
       <Text style={[styles.emptySub, { color: C.textDim }]}>
@@ -1424,7 +1432,7 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
           onPress={onAI}
           style={[styles.emptyBtnAI, { borderColor: C.primaryBorder, backgroundColor: C.primaryMuted }]}
         >
-          <DronaMark size={13} color={C.accentText} state="static" />
+          <DronaMark size={13} state="static" />
           <Text style={[styles.emptyBtnAIText, { color: C.accentText }]}>Build with Drona AI</Text>
         </TouchableOpacity>
       </View>
@@ -1531,6 +1539,9 @@ async function findOrCreateExercise(ex: EditorExercise): Promise<string> {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function RoutinesScreen() {
+  // From the hook: right on the first frame. SafeAreaView's own inset comes
+  // late, so the tab's first open drew the title under the clock.
+  const safeTop = useSafeAreaInsets().top;
   const router = useRouter();
   const { C } = useTheme();
   const { user, isLoaded: clerkLoaded } = useClerkUser();
@@ -1661,7 +1672,8 @@ export default function RoutinesScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
+      <HeroWash />
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -1672,29 +1684,30 @@ export default function RoutinesScreen() {
             // typed-routes hasn't regenerated for /exercises yet — cast is
             // fine, route exists at runtime (same as /admin/research).
             onPress={() => router.push('/exercises' as any)}
-            style={[styles.libBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+            style={[styles.libBtn, { backgroundColor: C.washFill, borderColor: C.border }]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Feather name="book-open" size={14} color={C.foreground} />
+            <Icon name="book-open" size={14} color={C.foreground} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { setAiCoachSource('routines_header'); setAiCoachOpen(true); }}
             style={[styles.aiBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
           >
-            <DronaMark size={13} color={C.accentText} state="static" />
+            <DronaMark size={13} state="static" />
             <Text style={[styles.aiBtnText, { color: C.accentText }]}>AI</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={openCreate}
-            style={[styles.newBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+            style={[styles.newBtn, { backgroundColor: C.washFill, borderColor: C.border }]}
           >
-            <Feather name="plus" size={14} color={C.foreground} />
+            <Icon name="plus" size={14} color={C.foreground} />
             <Text style={[styles.newBtnText, { color: C.foreground }]}>New</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {/* List */}
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -1726,6 +1739,8 @@ export default function RoutinesScreen() {
           ))
         )}
       </ScrollView>
+
+  </PageSheet>
 
       {/* Modals */}
       <RoutineDetailSheet
@@ -1790,8 +1805,7 @@ const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   screenTitle: {
     fontSize: FontSize.xxl,
-    fontWeight: FontWeight.black,
-    letterSpacing: -0.5,
+    fontWeight: FontWeight.regular,
   },
   aiBtn: {
     flexDirection: 'row',
@@ -1802,7 +1816,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  aiBtnText: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
+  aiBtnText: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
   newBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1812,7 +1826,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  newBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  newBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.regular },
   libBtn: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1842,7 +1856,7 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     padding: Spacing.lg,
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
   },
   dotWrap: {
     width: 42,
@@ -1857,7 +1871,7 @@ const styles = StyleSheet.create({
   routineContent: { flex: 1, gap: 3 },
   routineName: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
     letterSpacing: -0.2,
   },
   routineMuscles: { fontSize: FontSize.sm },
@@ -1927,7 +1941,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  emptyBtnOutlineText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  emptyBtnOutlineText: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
   emptyBtnAI: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1937,7 +1951,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  emptyBtnAIText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  emptyBtnAIText: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
 
   // Modals
   backdrop: {
@@ -1962,7 +1976,7 @@ const styles = StyleSheet.create({
   // Menu
   menuTitle: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.md,
   },
@@ -1983,7 +1997,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     alignItems: 'center',
   },
-  menuCancelText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  menuCancelText: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
 
   // ─── Routine Editor Sheet ──────────────────────────────────────────
   editorSafe: { flex: 1 },
@@ -2004,7 +2018,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   sheetSaveBtn: {
     flexDirection: 'row',
@@ -2017,7 +2031,7 @@ const styles = StyleSheet.create({
   },
   sheetSaveBtnText: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
     color: Colors.primaryFg,
   },
   // Pinned Name/Description/label above the reorderable list.
@@ -2035,14 +2049,14 @@ const styles = StyleSheet.create({
   // Spacing between exercise cards (the list renders items flush).
   cardWrap: { marginBottom: 8 },
   linkRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 4, paddingVertical: 3, paddingHorizontal: 10, borderRadius: Radius.full, marginBottom: 4 },
-  linkRowText: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
+  linkRowText: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
   sheetInput: {
     paddingHorizontal: Spacing.lg,
     paddingVertical: 14,
     borderRadius: Radius.xl,
     borderWidth: 1,
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
 
   // Exercises section
@@ -2051,15 +2065,14 @@ const styles = StyleSheet.create({
   },
   exercisesLabel: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
+    fontWeight: FontWeight.regular,
+    letterSpacing: 0,
   },
 
   // Exercise Editor Card
   editorCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     overflow: 'hidden',
   },
   // Lime left strip marking a superset member. Absolute overlay (the card's
@@ -2098,7 +2111,7 @@ const styles = StyleSheet.create({
   },
   editorExName: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
   editorExSub: {
     fontSize: FontSize.xs,
@@ -2174,7 +2187,7 @@ const styles = StyleSheet.create({
   },
   editorRangeSep: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
 
   // Add Exercise Button

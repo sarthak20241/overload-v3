@@ -102,7 +102,7 @@ export function CommitmentHold({
               style="stroke"
               strokeWidth={STROKE}
               strokeCap="round"
-              color={Colors.primary}
+              color={C.primary}
               start={0}
               end={progress}
             />

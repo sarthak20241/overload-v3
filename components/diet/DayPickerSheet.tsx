@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -75,11 +75,11 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
             {/* Month header */}
             <View style={s.head}>
               <TouchableOpacity onPress={() => stepMonth(-1)} hitSlop={10} style={[s.navBtn, { backgroundColor: C.muted }]}>
-                <Feather name="chevron-left" size={18} color={C.foreground} />
+                <Icon name="chevron-left" size={18} color={C.foreground} />
               </TouchableOpacity>
               <Text style={[s.month, { color: C.foreground }]}>{MONTHS[month]} {year}</Text>
               <TouchableOpacity onPress={() => canGoNext && stepMonth(1)} disabled={!canGoNext} hitSlop={10} style={[s.navBtn, { backgroundColor: C.muted, opacity: canGoNext ? 1 : 0.35 }]}>
-                <Feather name="chevron-right" size={18} color={C.foreground} />
+                <Icon name="chevron-right" size={18} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
@@ -104,10 +104,10 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
                     onPress={() => { haptics.selection(); onPick(cellDate); onClose(); }}
                     style={s.cell}
                   >
-                    <View style={[s.dayInner, isSel && { backgroundColor: Colors.primary }]}>
+                    <View style={[s.dayInner, isSel && { backgroundColor: C.primary }]}>
                       <Text style={[
                         s.dayTxt,
-                        { color: pastLatest ? C.textDim : isSel ? Colors.primaryFg : C.foreground },
+                        { color: pastLatest ? C.textDim : isSel ? C.primaryFg : C.foreground },
                         isToday && !isSel && { color: C.accentText, fontWeight: FontWeight.bold },
                       ]}>{d}</Text>
                     </View>

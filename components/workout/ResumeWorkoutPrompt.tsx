@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/useTheme';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -22,6 +23,7 @@ import {
  * loaded, so the owner comparison below sees a stable user id.
  */
 export function ResumeWorkoutPrompt() {
+  const { C } = useTheme();
   const router = useRouter();
   const workout = useWorkout();
   const { user } = useClerkUser();
@@ -82,7 +84,7 @@ export function ResumeWorkoutPrompt() {
     <ThemedAlert
       visible={!!snap}
       icon="rotate-ccw"
-      iconColor={Colors.primary}
+      iconColor={C.primary}
       title="Resume your workout?"
       message={`Looks like ${label} is still going. Everything you logged is saved.`}
       stats={[

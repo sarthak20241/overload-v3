@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark, type DronaMarkState } from '@/components/coach/DronaMark';
@@ -35,7 +35,7 @@ export default function DronaMarkPreview() {
           accessibilityLabel="Go back"
           hitSlop={12}
         >
-          <Feather name="arrow-left" size={22} color={C.foreground} />
+          <Icon name="arrow-left" size={22} color={C.foreground} />
         </Pressable>
         <Text style={[styles.title, { color: C.foreground }]}>DronaMark preview</Text>
         <View style={{ width: 22 }} />

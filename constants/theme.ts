@@ -1,8 +1,10 @@
 // Exact colors from Figma Make design system
 export const Colors = {
-  // Primary accent - lime green (same in both themes)
-  primary: '#c8ff00',
-  primaryFg: '#0a0a0a',
+  // The dark theme's main action colour (white on black). The neon lime
+  // (#c8ff00) is gone. In a component read C.primary from useTheme() instead:
+  // the light theme's is near-black.
+  primary: '#ffffff',
+  primaryFg: '#000000',
 
   // Sign in with Apple — brand-locked per Apple HIG, theme-independent.
   // The "Sign in with Apple" button must be solid black or solid white;
@@ -11,40 +13,68 @@ export const Colors = {
   appleBg: '#000000',
   appleFg: '#ffffff',
 
-  // Dark theme
+  // Dark theme. Black and white: true-black screens, soft charcoal cards with a
+  // hairline edge, white type and white main buttons. No accent hue, so colour
+  // on a screen is data (macros, status) or Drona's ring of light.
   dark: {
-    background: '#0a0a0a',
+    primary: '#ffffff',
+    primaryFg: '#000000',
+    // The accent marks the ONE main thing on a screen: the start button,
+    // today's session, your progress line. It is a single flat colour. The
+    // two-stop "gradient" is the same colour a little deeper, for depth only:
+    // never a blend of two hues (a blue to purple blend reads as generic AI art).
+    // Not for body text, borders or every button.
+    accent: '#ffffff',
+    accentFg: '#0b0b0c',
+    accentGradient: ['#ffffff', '#d9d7cf'] as const,
+    // The top area of a main screen (the "hero"): a lighter surface, top to
+    // bottom. The page's sheet, in the background colour, rises over it.
+    hero: ['#0c1018', '#171c2a'] as const,
+    // The soft colour at the top of every OTHER main screen (HeroWash). Only
+    // the dashboard is bold; the rest stay calm so the content leads.
+    // Three stops down the WHOLE screen, like a night sky: blue-black at the
+    // top, lifting to a soft slate at the foot. Low contrast on purpose.
+    heroWash: ['#0c1018', '#161b28', '#3a3b41'] as readonly [string, string, string],
+    // The spinning body on the dashboard (BodyHologram): the body's colour and
+    // the lit area's colour. Empty = the clip's own light blue and white.
+    hologramBody: '',
+    hologramLit: '',
+    background: '#000000',
     foreground: '#ffffff',
-    card: '#1c1c1e',
+    card: '#111112',
+    // Cards on a screen that has the full-screen wash (HeroWash): see-through,
+    // so they take the colour behind them and do not look like holes in it.
+    washCard: 'rgba(255,255,255,0.07)',
+    washFill: 'rgba(255,255,255,0.08)',
     cardFg: '#ffffff',
-    muted: '#242428',
-    mutedFg: '#a1a1aa',
-    border: 'rgba(255,255,255,0.14)',
-    borderSubtle: 'rgba(255,255,255,0.10)',
-    borderLight: 'rgba(255,255,255,0.12)',
-    inputBg: '#242428',
-    elevated: '#1c1c1e',
-    navBg: 'rgba(10,10,10,0.95)',
+    muted: '#1b1b1d',
+    mutedFg: '#a0a0a8',
+    border: 'rgba(255,255,255,0.12)',
+    borderSubtle: 'rgba(255,255,255,0.08)',
+    borderLight: 'rgba(255,255,255,0.10)',
+    inputBg: '#1b1b1d',
+    elevated: '#18181a',
+    navBg: '#141416',
     textMuted: '#8a8a93',
-    textDim: '#6a6a72',
-    textSecondary: '#a1a1aa',
-    accentText: '#c8ff00',
+    textDim: '#66666e',
+    textSecondary: '#a0a0a8',
+    accentText: '#ffffff',
     // Status colors as TEXT. On dark the bright base colors already pass WCAG AA,
     // so these equal the base; the light theme overrides them with darker values.
     successText: '#10b981',
     warningText: '#f59e0b',
-    dangerText: '#ef4444',
-    primaryMuted: 'rgba(200,255,0,0.10)',
-    primarySubtle: 'rgba(200,255,0,0.05)',
-    primaryBorder: 'rgba(200,255,0,0.20)',
-    circleBg: '#c8ff00',
-    circleFg: '#0a0a0a',
-    surfaceHover: '#222222',
+    dangerText: '#e0736a',
+    primaryMuted: 'rgba(255,255,255,0.08)',
+    primarySubtle: 'rgba(255,255,255,0.04)',
+    primaryBorder: 'rgba(255,255,255,0.18)',
+    circleBg: '#ffffff',
+    circleFg: '#000000',
+    surfaceHover: '#202022',
     // Theme-aware UI tokens
     handle: 'rgba(255,255,255,0.20)',
     overlay: 'rgba(0,0,0,0.70)',
     closeBtn: 'rgba(255,255,255,0.06)',
-    glowBg: 'rgba(255,255,255,0.03)',
+    glowBg: 'rgba(255,255,255,0.04)',
     legendDivider: 'rgba(255,255,255,0.10)',
     legendBorder: 'rgba(255,255,255,0.06)',
     statusBar: 'light' as const,
@@ -57,9 +87,23 @@ export const Colors = {
 
   // Light theme
   light: {
-    background: '#f7f6f1',
+    primary: '#111112',
+    primaryFg: '#ffffff',
+    accent: '#111112',
+    accentFg: '#ffffff',
+    accentGradient: ['#2c2c2f', '#111112'] as const,
+    // The first two stops of heroWash, the same as in dark: the dashboard and
+    // every other screen share one sky.
+    hero: ['#c9d9f2', '#e8e6f3'] as const,
+    heroWash: ['#c9d9f2', '#e8e6f3', '#f6e4d8'] as readonly [string, string, string],
+    // On a light surface the body is drawn dark, and the lit area darker.
+    hologramBody: '#8a8a93',
+    hologramLit: '#0b0b0c',
+    background: '#f6f6f4',
     foreground: '#1a1a1a',
     card: '#ffffff',
+    washCard: 'rgba(255,255,255,0.6)',
+    washFill: 'rgba(255,255,255,0.5)',
     cardFg: '#1a1a1a',
     muted: '#efeee8',
     mutedFg: '#6b6b6b',
@@ -68,21 +112,21 @@ export const Colors = {
     borderLight: 'rgba(0,0,0,0.12)',
     inputBg: '#f0efe9',
     elevated: '#ffffff',
-    navBg: 'rgba(255,255,255,0.92)',
+    navBg: '#ffffff',
     textMuted: '#6b7280',
     textDim: '#9ca3af',
     textSecondary: '#645d58',
-    accentText: '#4d7a00',
+    accentText: '#111112',
     // Darker status-text variants that pass WCAG AA on cream/white (the bright
     // base colors fail: success 2.54, warning 2.15, danger 3.76 on white).
     successText: '#047857',
     warningText: '#b45309',
     dangerText: '#c2371f',
-    primaryMuted: 'rgba(77,122,0,0.08)',
-    primarySubtle: 'rgba(77,122,0,0.10)',
-    primaryBorder: 'rgba(77,122,0,0.20)',
+    primaryMuted: 'rgba(0,0,0,0.05)',
+    primarySubtle: 'rgba(0,0,0,0.04)',
+    primaryBorder: 'rgba(0,0,0,0.16)',
     circleBg: '#ffffff',
-    circleFg: '#4d7a00',
+    circleFg: '#111112',
     surfaceHover: '#f5f4ef',
     // Theme-aware UI tokens
     handle: 'rgba(0,0,0,0.15)',
@@ -158,8 +202,10 @@ export const Colors = {
   paused: '#fbbf24',
 
   // Semantic
-  danger: '#ef4444',
-  dangerBg: 'rgba(239,68,68,0.10)',
+  // A calm brick red, not a signal red: the app is quiet, and a warning
+  // must not shout. dangerText (per theme) is the readable one for words.
+  danger: '#d4574e',
+  dangerBg: 'rgba(212,87,78,0.12)',
   success: '#10b981',
   warning: '#f59e0b',
 };
@@ -168,6 +214,43 @@ export const Colors = {
 // shade of this data hue on this surface" instead of stacking translucent layers:
 // an alpha of a colour drawn OVER that same solid colour is a pixel-identical
 // no-op, and stacked translucency needs per-theme hand tuning.
+// Volt, a trial theme (owner's reference: black, electric blue, lime). Dark
+// screens like `dark`; the top of a main screen is electric blue, and lime marks
+// the one main action. Everything not listed here is the dark theme's value.
+export const VoltPalette = {
+  ...Colors.dark,
+  primary: '#eeff00',
+  primaryFg: '#0a0c10',
+  accent: '#eeff00',
+  accentFg: '#0a0c10',
+  accentGradient: ['#eeff00', '#cfde00'] as readonly [string, string],
+  hero: ['#4a2fff', '#2f1cc4'] as readonly [string, string],
+  // The same quiet navy sky as dark: the lime and the blue hero carry Volt.
+  heroWash: ['#0c1018', '#161b28', '#3a3b41'] as readonly [string, string, string],
+  // A white body on the blue top; the lit area takes the lime.
+  hologramBody: '#ffffff',
+  hologramLit: '#eeff00',
+  // Greys lifted so small text reads on the blue top as well as on black.
+  textSecondary: '#dcdcf5',
+  mutedFg: '#c6c8e0',
+  textMuted: '#b9bbd6',
+  textDim: '#8d90aa',
+  // Data colours tuned to the blue and lime: lime, violet, cyan, orange.
+  macro: { calories: '#9a8cff', protein: '#eeff00', carbs: '#5ad1ff', fat: '#ff9d5c' },
+  card: '#0d0f16',
+  muted: '#161a26',
+  inputBg: '#161a26',
+  elevated: '#12141d',
+  navBg: '#0a0c10',
+  surfaceHover: '#1b2030',
+  accentText: '#eeff00',
+  primaryMuted: 'rgba(238,255,0,0.12)',
+  primarySubtle: 'rgba(238,255,0,0.06)',
+  primaryBorder: 'rgba(238,255,0,0.30)',
+  circleBg: '#eeff00',
+  circleFg: '#0a0c10',
+};
+
 export function mixHex(a: string, b: string, t: number): string {
   const ch = (hex: string) => {
     const h = hex.replace('#', '');
@@ -192,10 +275,11 @@ export function colorWithAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-// Icon size scale — mirrors FontSize so the app's deliberately compact icon
-// convention (11–16px inline, 20–24px standalone) is enforced, not guessed.
+// Icon size scale. The app's icons are deliberately compact (12 to 16 px inline,
+// 20 to 24 px standalone). Draw every icon with <Icon> (components/ui/Icon),
+// which snaps any size to its scale, so these are the sizes that reach the screen.
 export const IconSize = {
-  xs: 11,
+  xs: 12,
   sm: 14,
   md: 16,
   lg: 20,
@@ -265,8 +349,10 @@ export const LetterSpacing = {
   snug: -0.2, // subtitles, large body
   normal: 0,
   label: 0.6, // stat-card labels
-  eyebrow: 1.5, // section labels (all-caps)
-  caps: 2, // greeting / wide all-caps
+  // All-caps labels get only a little air. They used to be 1.5 and 2, and wide
+  // tracked capitals on every card made the app look like a template.
+  eyebrow: 0.6, // section labels (all-caps)
+  caps: 0.8, // greeting / the few wide all-caps lines
 };
 
 // Shadow presets
@@ -285,11 +371,13 @@ export const Shadow = {
     shadowRadius: 12,
     elevation: 6,
   },
+  // The main action button. A plain soft drop shadow: it used to be a lime glow
+  // (shadowColor #c8ff00, 0.30, radius 16), which read as a neon effect on dark.
   playBtn: {
-    shadowColor: '#c8ff00',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.30,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    elevation: 4,
   },
 };

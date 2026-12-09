@@ -22,7 +22,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/useTheme';
@@ -320,7 +320,7 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
         >
           <Animated.View pointerEvents="none" style={[s.ring, { backgroundColor: C.accentText }, ring]} />
           <Animated.View style={[s.orb, { backgroundColor: phase === 'listening' ? C.accentText : C.card, borderColor: C.accentText }, orb]}>
-            <Feather
+            <Icon
               name={phase === 'speaking' ? 'volume-2' : phase === 'listening' ? 'mic' : 'more-horizontal'}
               size={28}
               color={phase === 'listening' ? C.background : C.accentText}
@@ -332,7 +332,7 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
         <View style={{ flex: 1 }} />
         <Text style={[s.privacy, { color: C.textDim }]}>{TALK_COPY.privacy}</Text>
         <Pressable onPress={onClose} style={[s.end, { backgroundColor: C.card, borderColor: C.border }]} accessibilityRole="button" accessibilityLabel="End talk mode">
-          <Feather name="x" size={14} color={C.foreground} />
+          <Icon name="x" size={14} color={C.foreground} />
           <Text style={[s.endText, { color: C.foreground }]}>{TALK_COPY.end}</Text>
         </Pressable>
       </View>

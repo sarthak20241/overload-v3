@@ -31,7 +31,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet, Linking,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { track, setUserProps } from '@/lib/analytics';
@@ -349,7 +349,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
           style={[s.closeCircle, { backgroundColor: C.muted }]}
           accessibilityLabel="Close paywall"
         >
-          <Feather name="x" size={16} color={C.foreground} />
+          <Icon name="x" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.title, { color: C.foreground }]}>Choose your plan</Text>
         <TouchableOpacity
@@ -409,7 +409,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
                     s.planCard,
                     {
                       backgroundColor: highlight ? C.primarySubtle : C.card,
-                      borderColor: highlight ? Colors.primary : C.borderSubtle,
+                      borderColor: highlight ? C.primary : C.borderSubtle,
                       borderWidth: highlight ? 2 : 1,
                       opacity: !pkg ? 0.5 : 1,
                     },
@@ -420,12 +420,12 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
                     {copy.badge && (
                       <View style={[
                         s.badge,
-                        { backgroundColor: highlight ? Colors.primary : C.muted },
+                        { backgroundColor: highlight ? C.primary : C.muted },
                       ]}>
                         <Text
                           style={[
                             s.badgeText,
-                            { color: highlight ? Colors.primaryFg : C.foreground },
+                            { color: highlight ? C.primaryFg : C.foreground },
                           ]}
                         >
                           {copy.badge}
@@ -445,7 +445,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
                   <Text style={[s.planSub, { color: C.mutedFg }]}>{sub}</Text>
                   {isThisPurchasing && (
                     <View style={s.purchasingOverlay}>
-                      <OrbLoader color={Colors.primaryFg} />
+                      <OrbLoader color={C.primaryFg} />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -454,7 +454,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
 
             {!purchasesUsable && (
               <View style={[s.expoGoNote, { backgroundColor: C.muted }]}>
-                <Feather name="info" size={14} color={C.mutedFg} />
+                <Icon name="info" size={14} color={C.mutedFg} />
                 <Text style={[s.expoGoText, { color: C.mutedFg }]}>
                   In-app purchases need the {STORE_NAME} version of Overload.
                   The buttons above will explain this when tapped.

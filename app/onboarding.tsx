@@ -46,7 +46,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type AnyIconName, type IconName } from '@/components/ui/Icon';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import {
   Colors,
@@ -162,15 +162,15 @@ const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'source', 'frequenc
 // Steps counted by the progress header (welcome and the build moment hide it).
 const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
 
-const GOAL_OPTIONS: { value: CoachGoal; icon: keyof typeof Feather.glyphMap; title: string }[] = [
-  { value: 'hypertrophy', icon: 'layers', title: 'Build muscle' },
-  { value: 'strength', icon: 'zap', title: 'Get stronger' },
-  { value: 'fat_loss', icon: 'wind', title: 'Lose fat' },
+const GOAL_OPTIONS: { value: CoachGoal; icon: IconName; title: string }[] = [
+  { value: 'hypertrophy', icon: 'biceps-flexed', title: 'Build muscle' },
+  { value: 'strength', icon: 'dumbbell', title: 'Get stronger' },
+  { value: 'fat_loss', icon: 'flame', title: 'Lose fat' },
   { value: 'endurance', icon: 'repeat', title: 'Build endurance' },
   { value: 'general', icon: 'compass', title: 'Overall fitness' },
 ];
 
-const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: keyof typeof Feather.glyphMap; title: string; sub: string }[] = [
+const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: IconName; title: string; sub: string }[] = [
   { value: 'beginner', icon: 'sunrise', title: 'Beginner', sub: 'Less than 1 year' },
   { value: 'intermediate', icon: 'trending-up', title: 'Intermediate', sub: '1 to 3 years' },
   { value: 'advanced', icon: 'award', title: 'Advanced', sub: 'More than 3 years' },
@@ -178,7 +178,7 @@ const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: keyof typeof Feather.g
 
 // "How did you find us?" Android installs also carry Play's install referrer
 // (lib/installSource.ts); iOS has nothing else, so this is its only signal.
-const SOURCE_OPTIONS: { value: string; icon: keyof typeof Feather.glyphMap; title: string }[] = [
+const SOURCE_OPTIONS: { value: string; icon: AnyIconName; title: string }[] = [
   { value: 'instagram', icon: 'instagram', title: 'Instagram' },
   { value: 'youtube', icon: 'youtube', title: 'YouTube' },
   { value: 'chatgpt', icon: 'message-circle', title: 'ChatGPT' },
@@ -1557,7 +1557,7 @@ export default function OnboardingScreen() {
                         entering={FadeInDown.delay(260 + idx * 120).duration(400)}
                         style={s.claimRow}
                       >
-                        <Feather name="check" size={IconSize.xs} color={C.accentText} />
+                        <Icon name="check" size={IconSize.xs} color={C.accentText} />
                         <Text style={[s.claimText, { color: C.textSecondary }]}>{line}</Text>
                       </Animated.View>
                     ))}

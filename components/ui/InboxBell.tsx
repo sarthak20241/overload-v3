@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { Colors, FontWeight } from '@/constants/theme';
 import { readyInbox } from '@/lib/readyInbox';
@@ -44,10 +44,10 @@ export function InboxBell({ cardsWaiting, onPress }: { cardsWaiting: number; onP
       accessibilityLabel={count > 0 ? `From Drona AI, ${count} waiting` : 'From Drona AI'}
     >
       <Animated.View style={[s.bell, { backgroundColor: C.muted, borderColor: C.borderSubtle }, bump]}>
-        <Feather name="bell" size={16} color={C.foreground} />
+        <Icon name="bell" size={16} color={C.foreground} />
         {count > 0 && (
-          <View style={[s.badge, { borderColor: C.background }]}>
-            <Text style={s.badgeText}>{count > 9 ? '9+' : count}</Text>
+          <View style={[[s.badge, { backgroundColor: C.primary }], { borderColor: C.background }]}>
+            <Text style={[s.badgeText, { color: C.primaryFg }]}>{count > 9 ? '9+' : count}</Text>
           </View>
         )}
       </Animated.View>

@@ -8,7 +8,7 @@
  */
 import { useState } from 'react';
 import { View, Text, Pressable, FlatList, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -53,7 +53,7 @@ export function PastChatsList({
         keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={s.empty}>
-            <Feather name="message-circle" size={24} color={C.textMuted} />
+            <Icon name="message-circle" size={24} color={C.textMuted} />
             <Text style={[s.emptyTitle, { color: C.foreground }]}>Nothing here yet</Text>
             <Text style={[s.emptySub, { color: C.textSecondary }]}>
               Every chat with Drona AI lands here once you send a message.
@@ -89,7 +89,7 @@ export function PastChatsList({
                 accessibilityLabel="Delete this chat"
                 style={({ pressed }) => [s.trash, { backgroundColor: pressed ? C.muted : 'transparent' }]}
               >
-                <Feather name="trash-2" size={14} color={C.textMuted} />
+                <Icon name="trash-2" size={14} color={C.textMuted} />
               </Pressable>
             </Pressable>
           );

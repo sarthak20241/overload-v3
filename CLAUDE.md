@@ -103,6 +103,11 @@ deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the Ch
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
 deno test --allow-all lib/xp.test.ts
+deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
+deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black) and light; an unknown stored name keeps the default
+deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and routine cards: front or back view from the muscles trained
+deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)
+deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big exercise view: the best set of each session, warm-ups left out, reps or seconds when there is no weight
 deno test --allow-all lib/tiers.test.ts
 deno test --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/readiness.test.ts
 deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
@@ -340,7 +345,19 @@ Supabase (PostgreSQL) with 6 tables: `user_profiles`, `exercises`, `routines`, `
 
 ### Design System
 
-All design tokens live in `constants/theme.ts`: colors (lime green `#c8ff00` primary accent), spacing scale, font sizes, border radii, and shadow presets. The app has a dark and a light theme (`ThemeProvider` / `useTheme()` in `hooks/useTheme.tsx`), and it starts in dark. Read colors from the `C` object that `useTheme()` returns. Do not hard-code one theme's tokens: `Colors.light.muted`, for example, shows a light fill in the default dark UI. Use Feather icons (`@expo/vector-icons`). The app's icon scale is deliberately compact: inline/row icons match the surrounding text size (10–16px, e.g. 11px glyphs inside the 24x24 `rowIcon` tiles); reserve 24px+ for standalone icons such as tab bar items or empty states.
+All design tokens live in `constants/theme.ts`: colors (black and white surfaces, the neon lime is gone; one accent, `C.accent` (`C.accentGradient` is the same colour a little deeper, never a blend of two hues; `C.hero` is the two-stop surface behind the top of the dashboard), marks the single main thing on a screen: the start button, today's session, a progress line; other colour is for data), spacing scale, font sizes, border radii, and shadow presets. The app has a dark and a light theme (`ThemeProvider` / `useTheme()` in `hooks/useTheme.tsx`), and it starts in dark. Read colors from the `C` object that `useTheme()` returns. That includes the main action colour: use `C.primary` / `C.primaryFg`, not `Colors.primary`, because the two themes differ (white on dark, near-black on light). Do not hard-code one theme's tokens: `Colors.light.muted`, for example, shows a light fill in the default dark UI. Draw every icon with `<Icon name size color />` from `components/ui/Icon.tsx` (Lucide line icons; Feather's names still work, plus gym and food ones such as `dumbbell`, `utensils`, `flame`, `footprints`). Do not import `Feather` or another icon set in a screen: `Icon` gives one family, snaps the size to one scale (10, 12, 14, 16, 18, 20, 24, 28, 32, 40) and keeps the line weight even. A new icon needs one import and one line in `ICONS` there. Brand logos (Apple, Instagram, YouTube) and the three solid glyphs on the dashboard's main tiles (`components/ui/SolidGlyph.tsx`) are the only exceptions. The app's icon scale is deliberately compact: inline/row icons match the surrounding text size (12–16px, e.g. 12px glyphs inside the 24x24 `rowIcon` tiles); reserve 24px+ for standalone icons such as tab bar items or empty states.
+
+### Page shape
+
+Every screen has one shape: a sky on top, and a rounded sheet below it.
+
+- The sky is `<HeroWash />` (`components/ui/HeroWash.tsx`), the first child of the root `SafeAreaView`. It paints `C.heroWash` over the full screen. The title and the one main thing of the screen sit on the sky.
+- The rest of the page sits on `<PageSheet>` (`components/ui/PageSheet.tsx`): the plain screen colour (`C.background`), round top corners, solid cards. Use `fill` when the sheet is in a scroll view and its content can be short.
+- A screen with no sheet (paywall, sign-in, invite, refer, connect, a loading view) uses `<HeroWash fade />`: the sky fades into `C.background` at the foot, so no hard grey band shows.
+- The dashboard paints its own sky from `C.hero`. Keep `C.hero` equal to the first two stops of `C.heroWash` in each theme, so all screens share one sky.
+- One tone: the dashboard is bold (big type, the spinning body). All other screens are calm: no second accent, no loud fills.
+- On a tab screen, read the top gap from `useSafeAreaInsets().top` and set it as `paddingTop` with `edges={[]}`. `SafeAreaView edges={['top']}` gives 0 on the first frame of a tab, and the title then draws under the clock.
+- Check a new screen in the light theme too. A fixed white or black (for example a button fill next to `C.primaryFg` text) can hide the words in one theme.
 
 ### XP/Leveling
 
@@ -354,4 +371,4 @@ All design tokens live in `constants/theme.ts`: colors (lime green `#c8ff00` pri
 
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
-- `components/ui/` is intentionally empty — the UI kit has not been built out yet.
+- `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.

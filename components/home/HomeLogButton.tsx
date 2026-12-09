@@ -64,7 +64,7 @@ export function HomeLogButton({ hidden, onLog, targetRef }: Props) {
         accessibilityHint="Opens the food box. Type what you ate."
       >
         {/* Dark ink on the light dark-theme blue; white on the deep light-theme blue. */}
-        <SaladIcon size={28} strokeWidth={2} color={mode === 'dark' ? Colors.primaryFg : '#ffffff'} />
+        <SaladIcon size={28} strokeWidth={2} color={mode === 'dark' ? C.primaryFg : '#ffffff'} />
       </PressableScale>
     </View>
   );

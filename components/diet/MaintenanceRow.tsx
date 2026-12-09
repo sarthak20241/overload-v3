@@ -22,7 +22,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, BackHandler } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { FontSize, FontWeight, LetterSpacing, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -97,12 +97,12 @@ export function MaintenanceRow() {
             <Text style={{ color: C.textDim }}>{`  ${view.label.toLowerCase()}`}</Text>
           </Text>
           {/* Measured: no counters, so the way into the details sits here. */}
-          {shown.length === 0 && <Feather name="chevron-right" size={12} color={C.textDim} />}
+          {shown.length === 0 && <Icon name="chevron-right" size={12} color={C.textDim} />}
         </View>
         {shown.length > 0 && (
           <View style={s.counters}>
             {shown.map((c) => <Counter key={c.key} c={c} />)}
-            <Feather name="chevron-right" size={12} color={C.textDim} />
+            <Icon name="chevron-right" size={12} color={C.textDim} />
           </View>
         )}
       </Pressable>
@@ -116,7 +116,7 @@ export function MaintenanceRow() {
         accessibilityRole="button"
         accessibilityLabel="Log a weigh-in"
       >
-        <Feather name="plus" size={11} color={C.accentText} />
+        <Icon name="plus" size={11} color={C.accentText} />
         <Text style={[s.chipTxt, { color: C.accentText }]}>Weigh in</Text>
       </Pressable>
       <MaintenanceSheet open={open} view={view} onClose={() => setOpen(false)} />
@@ -204,7 +204,7 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
             <Text style={[s.caption, { color: C.textDim }]}>Counted over the last 4 weeks. A full day is one where you logged everything you ate.</Text>
 
             <View style={s.nextRow}>
-              <Feather name="arrow-right" size={12} color={C.accentText} style={{ marginTop: 3 }} />
+              <Icon name="arrow-right" size={12} color={C.accentText} style={{ marginTop: 3 }} />
               <Text style={[s.next, { color: C.foreground }]}>{view.next}</Text>
             </View>
 

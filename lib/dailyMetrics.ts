@@ -45,7 +45,7 @@ export interface DailyMetricDef {
   unit: string;
   /** Canonical stored unit; what daily_metrics.value holds for this type. */
   storedUnit: string;
-  /** Feather glyph (provisional; revisit in the icon polish pass). */
+  /** A name the app's Icon component draws (components/ui/Icon). */
   icon: string;
   /** Key to add to Colors.stat in constants/theme.ts in the UI phase (one color per metric). */
   colorKey: string;
@@ -64,7 +64,7 @@ const intUnit = (unit: string) => (v: number) => `${Math.round(v)} ${unit}`;
 export const DAILY_METRICS: DailyMetricDef[] = [
   {
     type: 'steps', label: 'Steps', shortLabel: 'Steps', unit: 'steps', storedUnit: 'count',
-    icon: 'activity', colorKey: 'steps', aggregation: 'sum', grantsXp: false, derived: false,
+    icon: 'footprints', colorKey: 'steps', aggregation: 'sum', grantsXp: false, derived: false,
     format: (v) => `${abbreviateNumber(v)} steps`,
   },
   {
@@ -99,12 +99,12 @@ export const DAILY_METRICS: DailyMetricDef[] = [
   },
   {
     type: 'hrv_sdnn_ms', label: 'Heart rate variability', shortLabel: 'HRV', unit: 'ms', storedUnit: 'ms',
-    icon: 'wind', colorKey: 'hrv', aggregation: 'last', grantsXp: false, derived: false,
+    icon: 'heart-pulse', colorKey: 'hrv', aggregation: 'last', grantsXp: false, derived: false,
     format: intUnit('ms'),
   },
   {
     type: 'active_energy_kcal', label: 'Active energy', shortLabel: 'Energy', unit: 'kcal', storedUnit: 'kcal',
-    icon: 'zap', colorKey: 'active_energy', aggregation: 'sum', grantsXp: false, derived: false,
+    icon: 'flame', colorKey: 'active_energy', aggregation: 'sum', grantsXp: false, derived: false,
     format: (v) => `${abbreviateNumber(v)} kcal`,
   },
   {

@@ -289,6 +289,7 @@ export type AnalyticsEvent =
   | 'coach_routines_cleanup_failed'
   | 'coach_program_applied'
   | 'insight_tapped'
+  | 'today_tell_drona'
   | 'insight_dismissed'
   // ── Programs (Drona-managed goal plans) ──────────────────────────────────
   | 'program_viewed'

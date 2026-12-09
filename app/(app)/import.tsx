@@ -18,11 +18,13 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { track, trackError } from '@/lib/analytics';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -194,7 +196,7 @@ export default function ImportScreen() {
         <Header C={C} onBack={() => router.back()} />
         <View style={styles.guestWrap}>
           <View style={[styles.guestIcon, { backgroundColor: C.glowBg }]}>
-            <Feather name="lock" size={22} color={C.mutedFg} />
+            <Icon name="lock" size={22} color={C.mutedFg} />
           </View>
           <Text style={[styles.guestTitle, { color: C.foreground }]}>Sign in to import</Text>
           <Text style={[styles.guestBody, { color: C.mutedFg }]}>
@@ -203,9 +205,9 @@ export default function ImportScreen() {
           <TouchableOpacity
             onPress={() => router.replace('/(auth)')}
             activeOpacity={0.85}
-            style={[styles.primaryBtn, { backgroundColor: Colors.primary }]}
+            style={[styles.primaryBtn, { backgroundColor: C.primary }]}
           >
-            <Text style={[styles.primaryBtnText, { color: Colors.primaryFg }]}>Sign in</Text>
+            <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>Sign in</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -214,7 +216,9 @@ export default function ImportScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <HeroWash />
       <Header C={C} onBack={() => router.back()} />
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
       <ScrollView
         contentContainerStyle={{ padding: Spacing.xl, paddingBottom: insets.bottom + 40 }}
         keyboardShouldPersistTaps="handled"
@@ -223,8 +227,8 @@ export default function ImportScreen() {
         {SOURCES.map((src) => (
           <View key={src.key} style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
             <View style={styles.srcRow}>
-              <View style={[styles.srcBadge, { backgroundColor: `${Colors.primary}22` }]}>
-                <Feather name="download-cloud" size={16} color={C.accentText} />
+              <View style={[styles.srcBadge, { backgroundColor: `${C.primary}22` }]}>
+                <Icon name="download-cloud" size={16} color={C.accentText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.srcName, { color: C.foreground }]}>{src.name}</Text>
@@ -235,8 +239,8 @@ export default function ImportScreen() {
         ))}
 
         {parseError && (
-          <Animated.View entering={FadeIn} style={[styles.errorCard, { borderColor: 'rgba(239,68,68,0.25)', backgroundColor: 'rgba(239,68,68,0.08)' }]}>
-            <Feather name="alert-triangle" size={13} color="#f87171" />
+          <Animated.View entering={FadeIn} style={[styles.errorCard, { borderColor: 'rgba(212,87,78,0.25)', backgroundColor: 'rgba(212,87,78,0.08)' }]}>
+            <Icon name="alert-triangle" size={13} color={Colors.danger} />
             <Text style={[styles.errorText, { color: C.foreground }]}>{parseError}</Text>
           </Animated.View>
         )}
@@ -248,7 +252,7 @@ export default function ImportScreen() {
             activeOpacity={0.85}
             style={[styles.pickBtn, { borderColor: C.border, backgroundColor: C.muted }]}
           >
-            <Feather name="upload" size={16} color={C.accentText} />
+            <Icon name="upload" size={16} color={C.accentText} />
             <Text style={[styles.pickBtnText, { color: C.foreground }]}>Choose Hevy CSV file</Text>
           </TouchableOpacity>
         )}
@@ -257,11 +261,11 @@ export default function ImportScreen() {
           <Animated.View entering={FadeInDown}>
             {/* File chip */}
             <View style={[styles.fileChip, { backgroundColor: C.muted, borderColor: C.border }]}>
-              <Feather name="file-text" size={13} color={C.mutedFg} />
+              <Icon name="file-text" size={13} color={C.mutedFg} />
               <Text style={[styles.fileName, { color: C.foreground }]} numberOfLines={1}>{fileName}</Text>
               {phase === 'parsed' && (
                 <TouchableOpacity onPress={reset} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Feather name="x" size={14} color={C.textMuted} />
+                  <Icon name="x" size={14} color={C.textMuted} />
                 </TouchableOpacity>
               )}
             </View>
@@ -277,9 +281,9 @@ export default function ImportScreen() {
                     onPress={() => setUnit(u)}
                     disabled={phase === 'importing'}
                     activeOpacity={0.85}
-                    style={[styles.unitBtn, active && { backgroundColor: Colors.primary }]}
+                    style={[styles.unitBtn, active && { backgroundColor: C.primary }]}
                   >
-                    <Text style={[styles.unitBtnText, { color: active ? Colors.primaryFg : C.mutedFg }]}>{u}</Text>
+                    <Text style={[styles.unitBtnText, { color: active ? C.primaryFg : C.mutedFg }]}>{u}</Text>
                   </TouchableOpacity>
                 );
               })}
@@ -314,17 +318,17 @@ export default function ImportScreen() {
               onPress={runImport}
               disabled={phase === 'importing' || summary.workoutCount === 0}
               activeOpacity={0.85}
-              style={[styles.primaryBtn, { backgroundColor: Colors.primary, marginTop: Spacing.xl, opacity: phase === 'importing' ? 0.7 : 1 }]}
+              style={[styles.primaryBtn, { backgroundColor: C.primary, marginTop: Spacing.xl, opacity: phase === 'importing' ? 0.7 : 1 }]}
             >
               {phase === 'importing' ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <OrbLoader size="small" color={Colors.primaryFg} />
-                  <Text style={[styles.primaryBtnText, { color: Colors.primaryFg }]}>
+                  <OrbLoader size="small" color={C.primaryFg} />
+                  <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>
                     Importing… {syncedSoFar}/{summary.workoutCount}
                   </Text>
                 </View>
               ) : (
-                <Text style={[styles.primaryBtnText, { color: Colors.primaryFg }]}>
+                <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>
                   Import {summary.workoutCount} workout{summary.workoutCount === 1 ? '' : 's'}
                 </Text>
               )}
@@ -335,8 +339,8 @@ export default function ImportScreen() {
         {/* Result */}
         {phase === 'done' && outcome && (
           <Animated.View entering={FadeInDown} style={[styles.doneCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-            <View style={[styles.doneIcon, { backgroundColor: `${Colors.primary}22` }]}>
-              <Feather name="check" size={22} color={C.accentText} />
+            <View style={[styles.doneIcon, { backgroundColor: `${C.primary}22` }]}>
+              <Icon name="check" size={22} color={C.accentText} />
             </View>
             <Text style={[styles.doneTitle, { color: C.foreground }]}>
               Imported {outcome.synced} workout{outcome.synced === 1 ? '' : 's'}
@@ -350,9 +354,9 @@ export default function ImportScreen() {
               <TouchableOpacity
                 onPress={() => router.replace('/(app)/history')}
                 activeOpacity={0.85}
-                style={[styles.primaryBtn, { backgroundColor: Colors.primary, flex: 1 }]}
+                style={[styles.primaryBtn, { backgroundColor: C.primary, flex: 1 }]}
               >
-                <Text style={[styles.primaryBtnText, { color: Colors.primaryFg }]}>View History</Text>
+                <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>View History</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={reset}
@@ -365,6 +369,7 @@ export default function ImportScreen() {
           </Animated.View>
         )}
       </ScrollView>
+      </PageSheet>
     </SafeAreaView>
   );
 }
@@ -378,7 +383,7 @@ function Header({ C, onBack }: { C: any; onBack: () => void }) {
         style={[styles.backBtn, { backgroundColor: C.muted, borderColor: C.border }]}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
-        <Feather name="chevron-left" size={18} color={C.foreground} />
+        <Icon name="chevron-left" size={18} color={C.foreground} />
       </TouchableOpacity>
       <View style={{ flex: 1 }}>
         <Text style={[styles.title, { color: C.foreground }]}>Import Data</Text>
@@ -400,7 +405,7 @@ function Stat({ C, label, value }: { C: any; label: string; value: string }) {
 function Note({ C, icon, text }: { C: any; icon: any; text: string }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Feather name={icon} size={12} color={C.textMuted} />
+      <Icon name={icon} size={12} color={C.textMuted} />
       <Text style={{ fontSize: FontSize.xs, color: C.mutedFg }}>{text}</Text>
     </View>
   );
@@ -434,7 +439,7 @@ const styles = StyleSheet.create({
   },
   fileName: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.medium },
 
-  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1.5, marginBottom: 6 },
+  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginBottom: 6 },
   unitRow: { flexDirection: 'row', borderWidth: 1, borderRadius: Radius.md, padding: 3, gap: 3 },
   unitBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: Radius.sm },
   unitBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, textTransform: 'uppercase' },
@@ -446,7 +451,7 @@ const styles = StyleSheet.create({
   },
   statDiv: { width: 1, alignSelf: 'stretch', marginVertical: 4 },
   statValue: { fontSize: FontSize.xl, fontWeight: FontWeight.black, letterSpacing: -0.5 },
-  statLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1, marginTop: 2, textTransform: 'uppercase' },
+  statLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginTop: 2, textTransform: 'uppercase' },
 
   primaryBtn: { alignItems: 'center', justifyContent: 'center', borderRadius: Radius.lg, paddingVertical: 15 },
   primaryBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.bold },

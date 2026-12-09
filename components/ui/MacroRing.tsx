@@ -42,6 +42,8 @@ interface MacroRingProps {
   display?: 'progress' | 'remaining';
   name?: string;
   centerFontSize?: number;
+  /** Normal weights in the middle (no black or bold), for the calm screens. */
+  plain?: boolean;
   showSubline?: boolean;
   /** render the same-hue second-lap cap when over target (calorie hero). */
   overshoot?: boolean;
@@ -69,7 +71,7 @@ function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: nu
 export function MacroRing({
   value, target, color, label, unit = '', size = 72, thickness = 6,
   valueColor, trackColor, animate = true, display = 'progress', name,
-  centerFontSize, showSubline = true, overshoot = false, gapColor, belowCaption,
+  centerFontSize, plain = false, showSubline = true, overshoot = false, gapColor, belowCaption,
 }: MacroRingProps) {
   const { C } = useTheme();
   const reduced = useReducedMotion();
@@ -204,14 +206,14 @@ export function MacroRing({
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
-                style={[styles.value, { color: heroColor, fontSize: resolvedCenterFontSize, maxWidth: centerMaxWidth }]}
+                style={[styles.value, plain && { fontWeight: FontWeight.medium }, { color: heroColor, fontSize: resolvedCenterFontSize, maxWidth: centerMaxWidth }]}
               />
               <Animated.Text
                 key={isOverBudget ? 'OVER' : 'LEFT'}
                 entering={snap ? undefined : FadeIn.duration(160)}
-                style={[styles.caption, { color: C.textMuted }]}
+                style={[styles.caption, plain && { fontWeight: FontWeight.regular, letterSpacing: 0 }, { color: C.textMuted }]}
               >
-                {isOverBudget ? 'OVER' : 'LEFT'}
+                {isOverBudget ? 'over' : 'left'}
               </Animated.Text>
             </>
           ) : (
@@ -223,10 +225,10 @@ export function MacroRing({
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.7}
-                style={[styles.value, { color: heroColor, fontSize: baseCenterFontSize, maxWidth: centerMaxWidth }]}
+                style={[styles.value, plain && { fontWeight: FontWeight.medium }, { color: heroColor, fontSize: baseCenterFontSize, maxWidth: centerMaxWidth }]}
               />
               {showSubline && (
-                <Text style={[styles.subline, { color: C.textMuted }]}>of {fmtInt(target)}{unit ? ` ${unit}` : ''}</Text>
+                <Text style={[styles.subline, plain && { fontWeight: FontWeight.regular }, { color: C.textMuted }]}>of {fmtInt(target)}{unit ? ` ${unit}` : ''}</Text>
               )}
             </>
           )}

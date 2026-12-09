@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
@@ -138,7 +138,7 @@ export function StartGuideCard({ containerStyle, supabase, userId, createdAtMs, 
         </Pressable>
       </View>
       <View style={[s.bar, { backgroundColor: C.muted }]}>
-        <View style={[s.fill, { width: `${Math.max(4, (view.doneCount / view.steps.length) * 100)}%`, backgroundColor: Colors.primary }]} />
+        <View style={[s.fill, { width: `${Math.max(4, (view.doneCount / view.steps.length) * 100)}%`, backgroundColor: C.primary }]} />
       </View>
       {view.steps.map((st) => {
         const isNext = st.id === view.nextId;
@@ -156,10 +156,10 @@ export function StartGuideCard({ containerStyle, supabase, userId, createdAtMs, 
                 s.check,
                 st.done
                   ? { backgroundColor: C.primaryMuted, borderColor: 'transparent' }
-                  : { borderColor: isNext ? Colors.primary : C.border },
+                  : { borderColor: isNext ? C.primary : C.border },
               ]}
             >
-              {st.done && <Feather name="check" size={10} color={C.accentText} />}
+              {st.done && <Icon name="check" size={10} color={C.accentText} />}
             </View>
             <View style={{ flex: 1 }}>
               <Text
@@ -174,7 +174,7 @@ export function StartGuideCard({ containerStyle, supabase, userId, createdAtMs, 
               </Text>
               {!st.done && isNext && <Text style={[s.tip, { color: C.mutedFg }]}>{st.tip}</Text>}
             </View>
-            {!st.done && <Feather name="chevron-right" size={13} color={C.textDim} />}
+            {!st.done && <Icon name="chevron-right" size={13} color={C.textDim} />}
           </Pressable>
         );
       })}

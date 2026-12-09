@@ -8,7 +8,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -106,13 +106,13 @@ export function GoalMetricsCard({ chartWidth }: Props) {
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <Pressable style={s.head} onPress={() => router.push('/goal-plan' as any)} accessibilityRole="button" accessibilityLabel="Open Goal and Plan">
         <View style={[s.icon, { backgroundColor: C.primarySubtle }]}>
-          <Feather name="target" size={14} color={C.accentText} />
+          <Icon name="target" size={14} color={C.accentText} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: C.foreground }]}>Goal metrics</Text>
           <Text style={[s.sub, { color: C.mutedFg }]} numberOfLines={1}>{program.title} · {phase.name}</Text>
         </View>
-        <Feather name="chevron-right" size={14} color={C.textMuted} />
+        <Icon name="chevron-right" size={14} color={C.textMuted} />
       </Pressable>
 
       {items.map(({ metric, series }, i) => {

@@ -72,12 +72,12 @@ export function MuscleGroupPicker({ value, onChange }: Props) {
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               style={[styles.chip, {
-                backgroundColor: active ? Colors.primary : C.muted,
-                borderColor: active || familyActive ? Colors.primary : C.border,
+                backgroundColor: active ? C.primary : C.muted,
+                borderColor: active || familyActive ? C.primary : C.border,
               }]}
             >
               <Text style={[styles.chipText, {
-                color: active ? Colors.primaryFg : familyActive ? C.foreground : C.textMuted,
+                color: active ? C.primaryFg : familyActive ? C.foreground : C.textMuted,
               }]}>
                 {mg}
               </Text>
@@ -87,7 +87,7 @@ export function MuscleGroupPicker({ value, onChange }: Props) {
       </View>
 
       {heads.length > 0 && (
-        <View style={[styles.refine, { borderLeftColor: Colors.primary }]}>
+        <View style={[styles.refine, { borderLeftColor: C.primary }]}>
           <Text style={[styles.refineLabel, { color: C.textDim }]}>
             DIAL IT IN (OPTIONAL)
           </Text>
@@ -105,11 +105,11 @@ export function MuscleGroupPicker({ value, onChange }: Props) {
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                   style={[styles.chip, {
-                    backgroundColor: active ? Colors.primary : C.muted,
-                    borderColor: active ? Colors.primary : C.border,
+                    backgroundColor: active ? C.primary : C.muted,
+                    borderColor: active ? C.primary : C.border,
                   }]}
                 >
-                  <Text style={[styles.chipText, { color: active ? Colors.primaryFg : C.textMuted }]}>
+                  <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>
                     {label}
                   </Text>
                 </TouchableOpacity>
@@ -128,5 +128,5 @@ const styles = StyleSheet.create({
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.full, borderWidth: 1 },
   chipText: { fontSize: 11, fontWeight: FontWeight.semibold },
   refine: { borderLeftWidth: 2, paddingLeft: 12, gap: 6 },
-  refineLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1.5 },
+  refineLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6 },
 });

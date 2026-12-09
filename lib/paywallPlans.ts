@@ -67,7 +67,7 @@ export type FeatureIcon =
   | 'message-circle'
   | 'refresh-cw'
   | 'bar-chart-2'
-  | 'activity'
+  | 'dumbbell'
   | 'link'
   | 'trending-up';
 
@@ -86,12 +86,12 @@ export function sideFeatures(side: PaywallSide): Feature[] {
       { icon: 'message-circle', label: 'Ask your coach', included: true },
       { icon: 'refresh-cw', label: 'A plan that adapts to you', included: true },
       { icon: 'bar-chart-2', label: 'Weekly insights', included: true },
-      { icon: 'activity', label: 'Food and workout tracker', included: true },
+      { icon: 'dumbbell', label: 'Food and workout tracker', included: true },
       { icon: 'link', label: 'Log in ChatGPT, Claude, more', included: true },
     ];
   }
   return [
-    { icon: 'activity', label: 'Food and workout tracker', included: true },
+    { icon: 'dumbbell', label: 'Food and workout tracker', included: true },
     { icon: 'link', label: 'Log in ChatGPT, Claude, more', included: true },
     { icon: 'trending-up', label: 'Charts and history', included: true },
     { icon: 'message-circle', label: 'Coach in the app', included: false },

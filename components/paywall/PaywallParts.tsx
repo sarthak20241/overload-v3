@@ -16,7 +16,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { FontFamily } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import {
@@ -30,8 +30,8 @@ import {
   type StorePrice,
 } from '@/lib/paywallPlans';
 
-/** The softer lime of this screen (the app lime is #c8ff00). */
-export const PAYWALL_LIME = '#bfe84a';
+/** This screen's highlight on dark. It was a lime; it is white now, like the app's main buttons. */
+export const PAYWALL_LIME = '#ffffff';
 
 /** Glass tones for the current theme: white tints on dark, ink tints on light. */
 export function useGlass() {
@@ -52,9 +52,9 @@ export function useGlass() {
     bubbleMine: tint(dark ? 0.2 : 0.08),
     bubbleTheirs: dark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.9)',
     track: dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.08)',
-    lime: dark ? PAYWALL_LIME : '#4d7a00',
+    lime: dark ? PAYWALL_LIME : '#111112',
     /** Text and icons on a lime fill. */
-    onLime: dark ? '#1a2400' : '#ffffff',
+    onLime: dark ? '#000000' : '#ffffff',
     dashed: tint(dark ? 0.14 : 0.14),
   };
 }
@@ -200,7 +200,7 @@ export function Features({ side, layout }: { side: PaywallSide; layout: PaywallL
                   : { borderColor: g.dashed, borderStyle: 'dashed' },
               ]}
             >
-              <Feather name={f.included ? f.icon : 'lock'} size={12} color={f.included ? g.C.foreground : g.C.textMuted} />
+              <Icon name={f.included ? f.icon : 'lock'} size={12} color={f.included ? g.C.foreground : g.C.textMuted} />
             </View>
             <Text style={[s.listText, { color: f.included ? g.C.foreground : g.C.textMuted }]}>{f.label}</Text>
           </View>
@@ -222,7 +222,7 @@ export function Features({ side, layout }: { side: PaywallSide; layout: PaywallL
               : { borderColor: g.dashed, borderStyle: 'dashed' },
           ]}
         >
-          <Feather name={f.included ? f.icon : 'lock'} size={14} color={f.included ? g.C.foreground : g.C.textMuted} />
+          <Icon name={f.included ? f.icon : 'lock'} size={14} color={f.included ? g.C.foreground : g.C.textMuted} />
           <Text
             numberOfLines={3}
             style={[s.tileText, { color: f.included ? g.C.foreground : g.C.textMuted }]}
@@ -279,7 +279,7 @@ export function PriceBoxes({ periods, prices, selected, onSelect, disabled }: {
           >
             {box.tag && (
               <View style={[s.priceTag, { backgroundColor: g.lime }]}>
-                <Text style={s.priceTagText} numberOfLines={1}>{box.tag}</Text>
+                <Text style={[s.priceTagText, { color: g.onLime }]} numberOfLines={1}>{box.tag}</Text>
               </View>
             )}
             <Text style={[s.priceLabel, { color: g.C.textSecondary }]}>{PERIOD_LABEL[p]}</Text>

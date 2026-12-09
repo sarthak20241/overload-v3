@@ -11,7 +11,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { Icon } from '@/components/ui/Icon';
 import { FontFamily, IconSize, Shadow } from '@/constants/theme';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -115,6 +116,7 @@ export default function ConnectAiScreen() {
 
   return (
     <SafeAreaView style={[s.root, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
+      <HeroWash fade />
       <View style={s.topBar}>
         <TouchableOpacity
           onPress={leave}
@@ -123,7 +125,7 @@ export default function ConnectAiScreen() {
           style={s.closeHit}
         >
           <View style={[s.closeBtn, { backgroundColor: g.quietFill }]}>
-            <Feather name="x" size={IconSize.md} color={C.textSecondary} />
+            <Icon name="x" size={IconSize.md} color={C.textSecondary} />
           </View>
         </TouchableOpacity>
       </View>
@@ -199,7 +201,7 @@ export default function ConnectAiScreen() {
               >
                 <View style={[s.stepDot, { backgroundColor: next || done ? g.lime : g.selectedPill }]}>
                   {done ? (
-                    <Feather name="check" size={IconSize.xs} color={g.onLime} />
+                    <Icon name="check" size={IconSize.xs} color={g.onLime} />
                   ) : (
                     <Text style={[s.stepNum, { color: next ? g.onLime : C.foreground }]}>{i + 1}</Text>
                   )}
@@ -219,7 +221,7 @@ export default function ConnectAiScreen() {
                   )}
                 </View>
                 {i === 0 && copied && !needsPlan && (
-                  <Feather name="copy" size={IconSize.sm} color={C.textSecondary} />
+                  <Icon name="copy" size={IconSize.sm} color={C.textSecondary} />
                 )}
               </TouchableOpacity>
             );
@@ -234,7 +236,7 @@ export default function ConnectAiScreen() {
           style={[s.moreRow, { borderColor: g.quietEdge }]}
         >
           <Text style={[s.moreText, { color: C.foreground }]}>Full steps and what it can change</Text>
-          <Feather name={details ? 'chevron-up' : 'chevron-down'} size={IconSize.md} color={C.textSecondary} />
+          <Icon name={details ? 'chevron-up' : 'chevron-down'} size={IconSize.md} color={C.textSecondary} />
         </TouchableOpacity>
 
         {details && (

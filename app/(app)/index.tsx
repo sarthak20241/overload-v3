@@ -1,12 +1,16 @@
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { insertTranscript } from '@/lib/voiceInput';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, AppState,
+  View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
+import { todayEditTopic } from '@/lib/coachTopic';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing } from 'react-native-reanimated';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme';
+import { Colors, Spacing, Radius, FontSize, FontWeight, FontFamily, Shadow, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -37,6 +41,7 @@ import { detectInsights } from '@/lib/insights';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
+import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { DronaCardPopup } from '@/components/coach/DronaCardPopup';
@@ -53,8 +58,6 @@ import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
 import { groupSetsByExercise } from '@/lib/workoutSummary';
-import { MacroRing } from '@/components/ui/MacroRing';
-import { MacroBar } from '@/components/diet/MacroBar';
 import { useTodayNutrition, useNutritionTargets } from '@/lib/dietData';
 import { fuelOn } from '@/lib/fuelDays';
 import { RoutineDetailSheet, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
@@ -66,12 +69,12 @@ import { pendingToDashboardWorkout, pendingXp } from '@/lib/pendingAdapters';
 import { applyEditsToDashboardRows } from '@/lib/editQueue';
 import { useSync } from '@/components/SyncProvider';
 import { DronaMark } from '@/components/coach/DronaMark';
+import { MuscleThumb } from '@/components/ui/MuscleThumb';
 import { fetchDashboardData } from '@/lib/dashboardData';
 import { consumeCoachOpen } from '@/lib/coachLaunch';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { ConnectNudgeCard } from '@/components/ConnectNudgeCard';
 
-const ROUTINE_COLORS = Colors.routineColors;
 
 function formatDuration(sec: number) {
   const m = Math.floor(sec / 60);
@@ -96,7 +99,7 @@ function formatDate(iso: string) {
 function StatCard({
   icon, label, value, caption, color,
 }: {
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   label: string;
   value: string | number;
   caption: string;
@@ -106,9 +109,8 @@ function StatCard({
   return (
     <View style={[styles.statCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       {/* Subtle radial glow */}
-      <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.05 }]} />
       <View style={[styles.statIconChip, { backgroundColor: `${color}22` }]}>
-        <Feather name={icon} size={16} color={color} />
+        <Icon name={icon} size={16} color={color} />
       </View>
       <Text style={[styles.statValue, { color: C.foreground }]}>{value}</Text>
       <Text style={[styles.statLabel, { color: C.textSecondary }]}>{label}</Text>
@@ -134,12 +136,12 @@ function XPBar({ xp }: { xp: number }) {
 
   return (
     <View style={styles.xpRow}>
-      <View style={styles.levelCircle}>
-        <Text style={styles.levelNum}>{level}</Text>
+      <View style={[styles.levelCircle, { backgroundColor: C.muted, borderWidth: 1, borderColor: C.border }]}>
+        <Text style={[styles.levelNum, { color: C.foreground }]}>{level}</Text>
       </View>
       <View style={styles.xpBarWrap}>
-        <View style={[styles.xpTrack, { backgroundColor: `${Colors.primary}18` }]}>
-          <Animated.View style={[styles.xpFill, { backgroundColor: Colors.primary }, barStyle]} />
+        <View style={[styles.xpTrack, { backgroundColor: `${C.primary}18` }]}>
+          <Animated.View style={[styles.xpFill, { backgroundColor: C.primary }, barStyle]} />
         </View>
       </View>
       <Text style={[styles.xpText, { color: C.textDim }]}>
@@ -176,9 +178,6 @@ export default function DashboardScreen() {
   // glow orbs were removed in the design polish: the coach's own menu is flat/lime,
   // so the dashboard entry now matches the room it opens into (and survives light mode).
   const aiBorderColor = C.primaryBorder;
-  const aiChipBg = C.muted;
-  const aiChipBorder = C.border;
-  const aiChipFg = C.foreground;
   const { user, isLoaded: clerkLoaded, getToken } = useClerkUser();
   const isGuestSession = useIsGuestSession();
   const supabase = useSupabaseClient();
@@ -860,6 +859,11 @@ export default function DashboardScreen() {
 
   // The body map's silhouette. Read when the sheet opens, from the profile the
   // Profile/Analytics screens cache; no fetch of its own, null draws the default.
+  // The same read for the small bodies on the Recent Workouts rows.
+  const bodyGender = useMemo(() => {
+    if (isGuestSession || !user?.id) return getGuestProfile().gender ?? null;
+    return readCache<{ profile: { gender?: string | null } | null }>('profile', user.id)?.profile?.gender ?? null;
+  }, [isGuestSession, user?.id]);
   const doneSheetGender = useMemo(() => {
     if (!doneSheetOpen) return null;
     if (isGuestSession || !user?.id) return getGuestProfile().gender ?? null;
@@ -1127,6 +1131,9 @@ export default function DashboardScreen() {
     && !workoutActive
     && !aiCoachOpen;
   const showLogButton = !isGuestSession && !!user?.id;
+  // The account's own photo (Google, Apple or uploaded). Clerk's stand-in
+  // picture does not count: the first letter is drawn instead.
+  const avatarUrl = !isGuestSession && user?.hasImage ? user.imageUrl : null;
 
   // The spotlight intro: today's workout, log food, Goal. Once per new account,
   // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
@@ -1154,6 +1161,27 @@ export default function DashboardScreen() {
   const dashScrollRef = useRef<ScrollView>(null);
   const dashViewH = useRef(0);
   const statsGridBox = useRef<{ y: number; height: number } | null>(null);
+  // The box under today's session: the words go to Drona as a chat topic.
+  const [tellText, setTellText] = useState('');
+  // The mic writes what it hears into the box; it never sends. It shows while
+  // the box is empty, and stays while a clip is in progress.
+  const micReady = useMicAvailable();
+  const [micBusy, setMicBusy] = useState(false);
+  const sendTell = () => {
+    const r = todaySuggestion.routine;
+    const typed = tellText.trim();
+    Keyboard.dismiss();
+    track('today_tell_drona', { has_text: !!typed });
+    setAiCoachTopic(todayEditTopic({ name: r?.name ?? null, exerciseCount: r?.routine_exercises?.length ?? 0 }, typed));
+    setAiCoachInitialScreen('chat');
+    setAiCoachSource('today_tell');
+    setAiCoachOpen(true);
+    setTellText('');
+  };
+  // Calories still to eat today.
+  const kcalLeft = Math.max(0, Math.round(fuelTargets.kcal - fuel.totals.kcal));
+  // The grid sits inside the sheet, so its y needs the sheet's y added.
+  const sheetY = useRef(0);
   const showStatsGrid = useCallback(() => {
     const g = statsGridBox.current;
     // Room kept free at the bottom for the floating tab bar.
@@ -1172,6 +1200,13 @@ export default function DashboardScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      {/* The hero: a lighter surface behind the top of the screen. It stays
+          put; the page's sheet (below) scrolls up over it. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={C.hero}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 640 }}
+      />
       <ScrollView
         ref={dashScrollRef}
         onLayout={(e) => { dashViewH.current = e.nativeEvent.layout.height; }}
@@ -1183,9 +1218,26 @@ export default function DashboardScreen() {
         <RefreshOrb refreshing={refreshing} />
         {/* Header */}
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.greeting, { color: C.textDim }]}>{greeting}</Text>
-            <Text style={[styles.userName, { color: C.foreground }]}>{userName}</Text>
+          {/* The profile photo from the account (or the first letter), on the
+              left. It opens the profile. */}
+          <TouchableOpacity
+            onPress={() => router.push('/(app)/profile')}
+            style={[styles.avatarBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="Open your profile"
+          >
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
+            ) : (
+              <Text style={[styles.avatarText, { color: C.foreground }]}>
+                {userName.charAt(0).toUpperCase()}
+              </Text>
+            )}
+          </TouchableOpacity>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.greeting, { color: C.textMuted }]}>{greeting}</Text>
+            <Text style={[styles.userName, { color: C.foreground }]} numberOfLines={1}>{userName}</Text>
             <XPBar xp={userXP} />
           </View>
           <View style={styles.headerRight}>
@@ -1204,38 +1256,69 @@ export default function DashboardScreen() {
                 Leads to the coach-built program and this phase's targets. */}
             <View ref={goalTarget} collapsable={false}>
               <PressableScale
-                style={styles.startBtn}
+                style={[styles.roundBtn, { backgroundColor: C.primaryMuted }]}
                 onPress={() => router.push('/goal-plan' as any)}
                 accessibilityRole="button"
                 accessibilityLabel="Goal and plan"
               >
-                <Feather name="target" size={16} color={Colors.primaryFg} />
-                <Text style={styles.startBtnText}>Goal</Text>
+                <Icon name="target" size={20} color={C.foreground} />
               </PressableScale>
             </View>
-            {/* Avatar */}
-            <TouchableOpacity
-              onPress={() => router.push('/(app)/profile')}
-              style={[styles.avatarBtn, { backgroundColor: C.circleBg, borderColor: C.primaryBorder }]}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Open your profile"
-            >
-              <Text style={[styles.avatarText, { color: C.circleFg }]}>
-                {userName.charAt(0).toUpperCase()}
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
 
         {/* Today's suggestion (Element 2) — the coach's pick for today is the
             PRIMARY action, so it leads above the coach card (lead with the
             directive). Lime outline marks it as the primary action. */}
-        <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}>
+        <View style={{ paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, paddingBottom: 28 }}>
           <View ref={todayTarget} collapsable={false}>
-            <TodaySuggestionCard suggestion={todaySuggestion} onPress={handleTodayPress} />
+            <TodaySuggestionCard suggestion={todaySuggestion} onPress={handleTodayPress} gender={bodyGender} />
+          </View>
+
+          {/* Tell Drona what to change today, in your own words. One round
+              button: the mic while the box is empty (it writes what it hears
+              into the box), the send arrow once there are words. With no mic
+              on this build or plan, it is always the send arrow. */}
+          <View style={[styles.tellBox, { backgroundColor: colorWithAlpha(C.foreground, 0.08) }]}>
+            <DronaMark size={20} state="idle" />
+            <TextInput
+              value={tellText}
+              onChangeText={setTellText}
+              placeholder="Tell Drona what to change today"
+              placeholderTextColor={C.textMuted}
+              style={[styles.tellInput, { color: C.foreground }]}
+              returnKeyType="send"
+              onSubmitEditing={sendTell}
+              maxLength={300}
+              accessibilityLabel="Tell Drona what to change today"
+            />
+            {micReady && (micBusy || !tellText.trim()) ? (
+              <View style={styles.tellBtn}>
+                <MicButton
+                  purpose="chat"
+                  size={34}
+                  fill={C.foreground}
+                  onBusyChange={setMicBusy}
+                  onText={(t) => setTellText((p) => insertTranscript(p, t, 300))}
+                />
+              </View>
+            ) : (
+              <TouchableOpacity
+                onPress={sendTell}
+                activeOpacity={0.8}
+                style={[styles.tellBtn, { backgroundColor: tellText.trim() ? C.accent : colorWithAlpha(C.foreground, 0.1) }]}
+                accessibilityRole="button"
+                accessibilityLabel={tellText.trim() ? 'Send to Drona' : 'Open the chat with Drona'}
+              >
+                <Icon name="arrow-up" size={16} color={tellText.trim() ? C.accentFg : C.foreground} />
+              </TouchableOpacity>
+            )}
           </View>
         </View>
+
+        {/* The sheet: everything below today's session sits on the screen
+            colour, with round top corners, and rises over the hero. */}
+        <View style={[styles.sheet, { backgroundColor: C.background }]} onLayout={(e) => { sheetY.current = e.nativeEvent.layout.y; }}>
 
         {/* After "Do it later" on the paywall: the ChatGPT / Claude setup,
             until they open their AI from it or close the card. */}
@@ -1280,6 +1363,52 @@ export default function DashboardScreen() {
         ) : null}
 
 
+        {/* The three main places, each with today's number. One tile is both
+            the door and the reading, so nothing is shown twice. */}
+        <View
+          style={styles.tileRow}
+          // A direct child of the sheet: sheet y + layout.y is its scroll
+          // position (showStatsGrid). Keep it that way, or measure instead.
+          onLayout={(e) => { statsGridBox.current = { y: sheetY.current + e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }; }}
+        >
+          <PressableScale
+            haptic="tap"
+            onPress={() => router.push('/(app)/routines' as any)}
+            style={[styles.tile, { backgroundColor: C.card }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Workouts, ${weekWorkouts.length} in the last 7 days`}
+          >
+            <MainTile glyph="workouts" color={C.foreground} label="Workouts" value={String(weekWorkouts.length)} caption="last 7 days" />
+          </PressableScale>
+
+          <PressableScale
+            ref={fuelTarget}
+            haptic="tap"
+            onPress={() => router.push('/nutrition' as any)}
+            style={[styles.tile, { backgroundColor: C.card }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Nutrition, ${kcalLeft} calories left`}
+          >
+            <MainTile
+              glyph="nutrition" color={C.foreground} label="Nutrition"
+              value={kcalLeft.toLocaleString()} caption={todayFuel ? `kcal left · fuel day` : 'kcal left'}
+              progress={fuelTargets.kcal > 0 ? fuel.totals.kcal / fuelTargets.kcal : 0}
+            />
+          </PressableScale>
+
+          <ReadinessCard
+            targetRef={readinessTarget}
+            tileStyle={[styles.tile, { backgroundColor: C.card }]}
+            renderTile={(r) => (
+              <MainTile
+                glyph="recovery" color={C.foreground} label="Recovery"
+                value={r.value} caption={r.caption}
+                progress={r.score != null ? r.score / 100 : undefined}
+              />
+            )}
+          />
+        </View>
+
         {/* AI Coach Hero Card */}
         <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}>
           <TouchableOpacity
@@ -1288,10 +1417,10 @@ export default function DashboardScreen() {
             style={[styles.aiCoachCard, { backgroundColor: C.card, borderColor: aiBorderColor }]}
           >
             <View style={styles.aiCoachRow}>
-              {/* Icon — the lime bolt is the coach's signature mark, gently breathing */}
+              {/* Icon: Drona's ring of light, turning slowly */}
               <Animated.View style={boltStyle}>
-                <View style={[styles.aiCoachIconWrap, { backgroundColor: Colors.primary }]}>
-                  <DronaMark size={18} color={Colors.primaryFg} state="static" />
+                <View style={[styles.aiCoachIconWrap, { backgroundColor: C.muted }]}>
+                  <DronaMark size={24} state="idle" />
                 </View>
               </Animated.View>
 
@@ -1310,81 +1439,26 @@ export default function DashboardScreen() {
 
               {/* Arrow */}
               <View style={[styles.aiCoachArrow, { backgroundColor: C.muted }]}>
-                <Feather name="chevron-right" size={14} color={C.textMuted} />
+                <Icon name="chevron-right" size={14} color={C.textMuted} />
               </View>
             </View>
 
             {/* Quick action chips */}
             <View style={styles.aiChipsRow}>
               {([
-                { icon: 'message-circle' as const, label: 'Chat', screen: 'chat' as const },
-                { icon: 'fast-forward' as const, label: 'Quick Workout', screen: 'workout' as const },
-                { icon: 'activity' as const, label: 'Full Plan', screen: 'plan' as const },
-              ]).map(({ icon, label, screen }) => (
-                <TouchableOpacity
-                  key={label}
-                  onPress={() => { setAiCoachTopic(undefined); setAiCoachInitialScreen(screen); setAiCoachSource('quick_chip'); setAiCoachOpen(true); }}
-                  style={[styles.aiChip, { backgroundColor: aiChipBg, borderColor: aiChipBorder }]}
-                  activeOpacity={0.7}
-                >
-                  <Feather name={icon} size={10} color={C.accentText} />
-                  <Text style={[styles.aiChipText, { color: aiChipFg }]}>{label}</Text>
-                </TouchableOpacity>
+                { icon: 'message-circle' as const, label: 'Chat' },
+                { icon: 'fast-forward' as const, label: 'Quick workout' },
+                { icon: 'activity' as const, label: 'Full plan' },
+              ]).map(({ icon, label }) => (
+                // Not buttons: they say what Drona does. A tap anywhere on the
+                // card opens Drona's menu, where each of these is a choice.
+                <View key={label} style={styles.aiChip}>
+                  <Icon name={icon} size={12} color={C.textMuted} />
+                  <Text style={[styles.aiChipText, { color: C.textMuted }]}>{label}</Text>
+                </View>
               ))}
             </View>
           </TouchableOpacity>
-        </View>
-
-        {/* Stats grid */}
-        <View
-          style={styles.statsGrid}
-          // A direct child of the ScrollView, so layout.y is its scroll
-          // position (showStatsGrid). Keep it that way, or measure instead.
-          onLayout={(e) => { statsGridBox.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }; }}
-        >
-          {/* FUEL — one ink calorie ring (kcal LEFT) + three baseline-aligned P/C/F
-              bars (the decided encoding; NOT concentric rings). Taps to the diary.
-              The ring + bars fill on first appear and tween the delta when a food is
-              logged. Replaces the Volume card (volume still lives in Analytics). */}
-          <PressableScale
-            ref={fuelTarget}
-            haptic="tap"
-            onPress={() => router.push('/nutrition' as any)}
-            style={[styles.statCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
-          >
-            <View style={[styles.cardGlow, { backgroundColor: C.macro.calories, opacity: 0.05 }]} />
-            <View style={styles.statHeader}>
-              <Feather name="zap" size={12} color={C.macro.calories} />
-              <Text style={[styles.statLabel, { color: C.macro.calories }]}>FUEL</Text>
-              {todayFuel && (
-                <Text
-                  style={[styles.statLabel, { color: C.macro.calories, opacity: 0.7 }]}
-                  accessibilityLabel={`Fuel day, ${todayFuel.kcal} extra calories today`}
-                >
-                  +{todayFuel.kcal}
-                </Text>
-              )}
-              <View style={{ flex: 1 }} />
-              <Feather name="chevron-right" size={13} color={C.textDim} />
-            </View>
-            <View style={{ alignItems: 'center', marginTop: 2 }}>
-              {/* No eaten/target caption: the ring already says LEFT and the bars
-                  itemize consumption — the line restated both and cost the strip
-                  below the fold. The full eaten/goal readout lives in the diary. */}
-              <MacroRing
-                value={fuel.totals.kcal} target={fuelTargets.kcal} color={C.macro.calories} valueColor={C.macro.calories}
-                display="remaining" overshoot name="Calories" size={88} thickness={10} centerFontSize={21}
-              />
-            </View>
-            <View style={styles.fuelBars}>
-              <MacroBar label="P" name="Protein" value={fuel.totals.protein_g} target={fuelTargets.protein} color={C.macro.protein} delayMs={0} />
-              <MacroBar label="C" name="Carbs" value={fuel.totals.carb_g} target={fuelTargets.carb} color={C.macro.carbs} delayMs={70} />
-              <MacroBar label="F" name="Fat" value={fuel.totals.fat_g} target={fuelTargets.fat} color={C.macro.fat} delayMs={140} />
-            </View>
-          </PressableScale>
-
-          {/* Readiness card (muscle breakdown moved to Analytics). */}
-          <ReadinessCard targetRef={readinessTarget} />
         </View>
 
         {/* Steps today and cardio this week vs the phase's movement goals.
@@ -1413,13 +1487,11 @@ export default function DashboardScreen() {
             entering={FadeInDown.delay(200).duration(400)}
             style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
           >
-            {/* Subtle glow */}
-            <View style={[styles.recentGlow, { backgroundColor: C.accentText }]} />
 
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
-                <Feather name="clock" size={14} color={C.accentText} />
-                <Text style={[styles.sectionTitle, { color: C.accentText }]}>Recent Workouts</Text>
+                <Icon name="clock" size={14} color={C.textSecondary} />
+                <Text style={[styles.sectionTitle, { color: C.foreground }]}>Recent workouts</Text>
               </View>
               {workouts.length > 0 && (
                 <TouchableOpacity
@@ -1430,7 +1502,7 @@ export default function DashboardScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="View all workouts"
                 >
-                  <Feather name="chevron-right" size={12} color={C.accentText} />
+                  <Icon name="chevron-right" size={12} color={C.accentText} />
                 </TouchableOpacity>
               )}
             </View>
@@ -1444,7 +1516,7 @@ export default function DashboardScreen() {
             ) : recentWorkouts.length === 0 ? (
               <View style={styles.emptyState}>
                 <View style={[styles.emptyIcon, { backgroundColor: C.glowBg }]}>
-                  <Feather name="activity" size={22} color={C.textDim} />
+                  <Icon name="activity" size={22} color={C.textDim} />
                 </View>
                 <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No workouts yet</Text>
                 <Text style={[styles.emptySub, { color: C.textDim }]}>
@@ -1456,7 +1528,6 @@ export default function DashboardScreen() {
                 {recentWorkouts.map((w, idx) => {
                   const prs = workoutPRs[w.id] || [];
                   const isExpanded = expandedId === w.id;
-                  const dotColor = ROUTINE_COLORS[idx % ROUTINE_COLORS.length];
                   const delta = volumeDeltas[w.id];
 
                     // Sets by exercise, in session order. The raw set rows carry
@@ -1480,18 +1551,19 @@ export default function DashboardScreen() {
                             },
                           ]}
                         >
-                          <View style={[styles.workoutDotWrap, { backgroundColor: `${dotColor}15` }]}>
-                            <View style={[styles.workoutDot, { backgroundColor: dotColor }]} />
-                          </View>
+                          <MuscleThumb
+                            groups={(w.sets || []).map((s: any) => s.exercises?.muscle_group)}
+                            gender={bodyGender}
+                          />
                           <View style={{ flex: 1 }}>
                             <View style={styles.workoutNameRow}>
                               <Text style={[styles.workoutName, { color: C.foreground }]} numberOfLines={1}>
                                 {w.name}
                               </Text>
                               {prs.length > 0 && (
-                                <View style={styles.prBadge}>
-                                  <Feather name="award" size={9} color={Colors.primaryFg} />
-                                  <Text style={styles.prBadgeText}>
+                                <View style={[styles.prBadge, { backgroundColor: C.primary }]}>
+                                  <Icon name="award" size={9} color={C.primaryFg} />
+                                  <Text style={[styles.prBadgeText, { color: C.primaryFg }]}>
                                     PR{prs.length > 1 ? ` ×${prs.length}` : ''}
                                   </Text>
                                 </View>
@@ -1510,7 +1582,7 @@ export default function DashboardScreen() {
                           </View>
                           <View style={{ alignItems: 'flex-end', gap: 4 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Feather name="clock" size={10} color={C.mutedFg} />
+                              <Icon name="clock" size={10} color={C.mutedFg} />
                               <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
                                 {w.duration_seconds ? formatDuration(w.duration_seconds) : '-'}
                               </Text>
@@ -1522,7 +1594,7 @@ export default function DashboardScreen() {
                             ) : null}
                             {delta !== undefined && Math.round(delta) !== 0 && (
                               <View style={styles.deltaRow}>
-                                <Feather
+                                <Icon
                                   name={delta > 0 ? 'trending-up' : 'trending-down'}
                                   size={9}
                                   color={delta > 0 ? C.successText : C.dangerText}
@@ -1535,7 +1607,7 @@ export default function DashboardScreen() {
                                 </Text>
                               </View>
                             )}
-                            <Feather
+                            <Icon
                               name={isExpanded ? 'chevron-up' : 'chevron-down'}
                               size={14}
                               color={C.textDim}
@@ -1569,9 +1641,9 @@ export default function DashboardScreen() {
                                         {g.name}
                                       </Text>
                                       {isPR && (
-                                        <View style={styles.prBadgeSm}>
-                                          <Feather name="award" size={8} color={Colors.primaryFg} />
-                                          <Text style={styles.prBadgeTextSm}>PR</Text>
+                                        <View style={[styles.prBadgeSm, { backgroundColor: C.primary }]}>
+                                          <Icon name="award" size={8} color={C.primaryFg} />
+                                          <Text style={[styles.prBadgeTextSm, { color: C.primaryFg }]}>PR</Text>
                                         </View>
                                       )}
                                       <Text style={[styles.expandedExCount, { color: C.textDim }]}>
@@ -1606,6 +1678,7 @@ export default function DashboardScreen() {
               </View>
             )}
           </Animated.View>
+        </View>
         </View>
       </ScrollView>
 
@@ -1690,36 +1763,53 @@ export default function DashboardScreen() {
   );
 }
 
+/** One main tile: a solid glyph, the place's name, today's number. */
+function MainTile({ glyph, color, label, value, caption, progress }: {
+  glyph: SolidGlyphName; color: string; label: string; value: string; caption: string; progress?: number;
+}) {
+  const { C } = useTheme();
+  const fill = progress == null ? null : Math.max(0, Math.min(1, progress));
+  return (
+    <>
+      <View style={[styles.tileGlyph, { backgroundColor: colorWithAlpha(color, 0.1) }]}>
+        <SolidGlyph name={glyph} size={22} color={color} />
+      </View>
+      <Text style={[styles.tileLabel, { color: C.textMuted }]} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.tileValue, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={[styles.tileCaption, { color: C.textDim }]} numberOfLines={1}>{caption}</Text>
+      <View style={[styles.tileTrack, { backgroundColor: fill == null ? 'transparent' : colorWithAlpha(color, 0.18) }]}>
+        {fill != null ? <View style={{ width: `${fill * 100}%`, height: 4, borderRadius: 2, backgroundColor: color }} /> : null}
+      </View>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: 12,
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.xl,
     // xl (not lg): the week calendar that used to sit between the header and the
     // TODAY card is gone, so the header itself owns the standard section gap.
     paddingBottom: Spacing.xl,
   },
-  greeting: { fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6 },
-  userName: { fontSize: FontSize.xl, fontWeight: FontWeight.black, letterSpacing: -0.5, marginBottom: 4 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20, flexShrink: 0, marginLeft: 12 },
-  startBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    backgroundColor: Colors.primary,
-  },
-  startBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: Colors.primaryFg },
+  greeting: { fontSize: FontSize.md, marginBottom: 2 },
+  userName: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, letterSpacing: -0.5, marginBottom: 6 },
+  sheet: { borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingTop: 28, minHeight: 600 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
+  roundBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatarBtn: {
-    width: 40, height: 40, borderRadius: 20,
+    width: 52, height: 52, borderRadius: 26,
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 1,
+    overflow: 'hidden',
+    flexShrink: 0,
   },
-  avatarText: { fontSize: FontSize.base, fontWeight: FontWeight.black },
+  avatarImg: { width: 52, height: 52 },
+  avatarText: { fontSize: FontSize.xl, fontWeight: FontWeight.black },
   // XP
   xpRow: { flexDirection: 'row', alignItems: 'center', gap: 0, maxWidth: 200 },
   levelCircle: {
@@ -1744,11 +1834,21 @@ const styles = StyleSheet.create({
     // below must peek above the fold so "Coach noticed" lures the scroll.
     marginBottom: Spacing.xl,
   },
+  tileRow: { flexDirection: 'row', gap: 10, paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl },
+  tile: { flex: 1, borderRadius: 28, padding: 14, gap: 2 },
+  tileGlyph: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  tileLabel: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
+  tileValue: { fontSize: 26, lineHeight: 30, fontFamily: FontFamily.display, letterSpacing: -0.5 },
+  tileCaption: { fontSize: FontSize.xs },
+  tileTrack: { height: 4, borderRadius: 2, marginTop: 10, overflow: 'hidden' },
+  tellBox: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, borderRadius: 26, paddingLeft: 16, paddingRight: 6, marginTop: 24 },
+  tellInput: { flex: 1, fontSize: FontSize.base, paddingVertical: 0 },
+  tellBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   statCard: {
     width: '47%',
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    padding: Spacing.md,
+    borderRadius: 28,
+    borderWidth: 0,
+    padding: Spacing.lg,
     gap: 4,
     overflow: 'hidden',
   },
@@ -1769,7 +1869,7 @@ const styles = StyleSheet.create({
     borderRadius: 40,
   },
   statHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  statLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
+  statLabel: { fontSize: FontSize.md, fontWeight: FontWeight.semibold },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   statValue: { fontSize: 24, fontWeight: FontWeight.black, letterSpacing: -0.5 },
   statSuffix: { fontSize: 10, fontWeight: FontWeight.medium },
@@ -1778,8 +1878,8 @@ const styles = StyleSheet.create({
   // Section
   section: { paddingHorizontal: Spacing.xl },
   card: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderRadius: 28,
+    borderWidth: 0,
     padding: Spacing.lg,
     overflow: 'hidden',
   },
@@ -1817,8 +1917,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     borderWidth: 1,
   },
-  workoutDotWrap: { width: 36, height: 36, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  workoutDot: { width: 8, height: 8, borderRadius: 4 },
   workoutName: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   workoutDate: { fontSize: FontSize.sm, marginTop: 2 },
   workoutDuration: { fontSize: FontSize.sm },
@@ -1889,11 +1987,10 @@ const styles = StyleSheet.create({
   },
   expandedSetText: { fontSize: 11, fontWeight: FontWeight.medium },
   // Nutrition card (diet entry point) — protein bar under the calories ring
-  fuelBars: { marginTop: 10, gap: 8 },
   // AI Coach hero card
   aiCoachCard: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderRadius: 28,
+    borderWidth: 0,
     // Slightly tighter vertically than lg: the hero is the tallest block on the
     // dashboard and every pt here pushes Coach noticed below the fold.
     paddingVertical: 14,
@@ -1926,7 +2023,7 @@ const styles = StyleSheet.create({
   newBadgeText: {
     fontSize: 8,
     fontWeight: FontWeight.bold,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   aiCoachSub: {
     fontSize: FontSize.sm,
@@ -1942,20 +2039,16 @@ const styles = StyleSheet.create({
   },
   aiChipsRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
+    gap: 16,
+    marginTop: 12,
   },
   aiChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
+    gap: 5,
   },
   aiChipText: {
-    fontSize: 10,
+    fontSize: FontSize.sm,
     fontWeight: FontWeight.medium,
   },
 });

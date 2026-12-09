@@ -1,17 +1,18 @@
 import { View, Text, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { Spacing, Radius, FontSize, FontWeight, IconSize } from '@/constants/theme';
+import { Icon } from '@/components/ui/Icon';
+import { Spacing, Radius, FontSize, FontWeight, FontFamily, IconSize, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { PressableScale } from '@/components/ui/PressableScale';
-import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbStage } from '@/components/coach/OrbStage';
+import { BodyHologram } from '@/components/workout/BodyHologram';
+import { hologramBody, hologramGlow } from '@/lib/bodyHologram';
+import { muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
 
 // Element 2: the coach's suggestion for today, and the dashboard's PRIMARY action
-// (it leads above the coach card). A LEAN row highlighted by a soft lime TINT fill
-// (C.primaryMuted) + a faint lime edge, NOT a bright lime outline (which read odd).
-// The icon tile is neutral (C.muted) so it stays legible on the tinted card; the
-// lime lives in the fill, the glyph, and the "TODAY" label. The verbs (start /
-// edit / discuss) live in the session preview it opens, never in this card.
+// (it leads above the coach card). A session to do (planned | new) is the
+// screen's hero: big type straight on the hero surface (no box), a spinning
+// body with the area the session trains lit, and one filled Start pill. The other states stay
+// lean rows. The card opens the session preview, where start / edit / discuss live.
 // Five states: preparing (calm, the server is making today's pick), planned |
 // new (lime tint, tappable), complete (calm, tappable:
 // opens DoneTodaySheet), rest (calm, tappable: previews the next session). Rest
@@ -23,7 +24,7 @@ export interface TodaySuggestion {
   /** On a rest day, the session due after it (previewed on tap). */
   next?: any | null;
   /** The most recent workout recorded today, shown once the day is complete. */
-  completedWorkout?: { name?: string | null } | null;
+  completedWorkout?: { name?: string | null; sets?: unknown[] | null; workout_sets?: unknown[] | null } | null;
   /** One line on WHY this session today (lib/todayReason). Absent until the
    *  user has history to reason from; the card just drops the line. */
   reason?: string | null;
@@ -32,125 +33,140 @@ export interface TodaySuggestion {
 interface Props {
   suggestion: TodaySuggestion;
   onPress: () => void;
+  /** `user_profiles.gender`: 'F' shows the female body in the hero. */
+  gender?: string | null;
 }
 
-export function TodaySuggestionCard({ suggestion, onPress }: Props) {
+export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
   const { C } = useTheme();
   const { kind, routine, reason, completedWorkout, next } = suggestion;
 
   if (kind === 'preparing') {
     // The day's pick is being made on the server (it was not ready yet, or the
-    // plan just changed). Calm and not tappable; it resolves in a second or two.
+    // plan just changed). The same hero shape as every other state, so the top
+    // of the screen does not jump when the pick lands a second or two later.
     return (
-      <View
-        style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
-        accessibilityLabel="Just a moment. Setting up today's session."
-      >
-        {/* Drona's orb, thinking: the pick is being made right now. */}
-        <View style={s.iconWrap}>
-          <OrbStage size={28} state="thinking" />
+      <View style={s.hero} accessibilityLabel="Just a moment. Setting up today's session.">
+        <View style={s.heroText}>
+          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
+          <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2}>Just a moment</Text>
+          <View style={s.heroDoneRow}>
+            {/* Drona's orb, thinking: the pick is being made right now. */}
+            <OrbStage size={20} state="thinking" />
+            <Text style={[s.heroMeta, { color: C.textSecondary, marginTop: 0 }]}>Setting up today's session</Text>
+          </View>
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[s.eyebrow, { color: C.textMuted }]}>TODAY</Text>
-          <Text style={[s.title, { color: C.foreground, marginTop: 1 }]}>Just a moment</Text>
-          <Text style={[s.reason, { color: C.textMuted }]} numberOfLines={1}>Setting up today's session.</Text>
+        <View style={s.heroArt}>
+          <BodyHologram body={hologramBody(gender)} />
         </View>
       </View>
     );
   }
 
   if (kind === 'complete') {
-    // Calm card (no lime tint: today's work is done, nothing is asked of the
-    // user), but tappable: it opens what was done and what comes next.
+    // The same hero as a session to do, so the top of the screen keeps its
+    // shape all day: big type, the body with the trained area lit. Nothing is
+    // asked of the user now, so the pill is a quiet outline, not the filled one.
     const title = completedWorkout?.name?.trim() || 'Workout complete';
+    const counts = muscleSetCounts((completedWorkout?.sets ?? completedWorkout?.workout_sets) as SummarySet[] | null | undefined);
+    const groups = Object.entries(counts).flatMap(([g, n]) => Array.from({ length: n }, () => g));
     return (
       <PressableScale
         onPress={onPress}
-        style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
+        style={s.hero}
         accessibilityRole="button"
         accessibilityLabel={`${title}, done for today. See the session and what is next.`}
       >
-        <View style={[s.iconWrap, { backgroundColor: C.primaryMuted }]}>
-          <Feather name="check-circle" size={IconSize.sm} color={C.accentText} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[s.eyebrow, { color: C.accentText }]}>TODAY</Text>
-          <View style={s.titleRow}>
-            <Text style={[s.title, { color: C.foreground, flexShrink: 1 }]} numberOfLines={1}>{title}</Text>
-            <Text style={[s.meta, { color: C.textMuted }]} numberOfLines={1}>  ·  Done for today</Text>
+        <View style={s.heroText}>
+          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
+          <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>{title}</Text>
+          <View style={s.heroDoneRow}>
+            <Icon name="check-circle" size={IconSize.sm} color={C.textSecondary} />
+            <Text style={[s.heroMeta, { color: C.textSecondary, marginTop: 0 }]}>Done for today</Text>
+          </View>
+          <View style={[s.heroPill, s.heroPillQuiet, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
+            <Text style={[s.heroPillText, { color: C.foreground }]}>See session</Text>
+            <Icon name="chevron-right" size={14} color={C.foreground} />
           </View>
         </View>
-        <Feather name="chevron-right" size={IconSize.md} color={C.textMuted} />
+        <View style={s.heroArt}>
+          <BodyHologram glow={hologramGlow(groups)} body={hologramBody(gender)} />
+        </View>
       </PressableScale>
     );
   }
 
   if (kind === 'rest') {
-    // Calm, like a finished day: nothing is asked of the user. Tapping previews
-    // the session after the rest, for anyone who wants to see it or go early.
-    const content = (
+    // Rest keeps the hero too: the body with nothing lit, and why today is a
+    // rest. A tap previews the session after it, when there is one.
+    const body = (
       <>
-        <View style={[s.iconWrap, { backgroundColor: C.muted }]}>
-          <Feather name="moon" size={IconSize.sm} color={C.textMuted} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[s.eyebrow, { color: C.textMuted }]}>TODAY</Text>
-          <View style={s.titleRow}>
-            <Text style={[s.title, { color: C.foreground }]}>Rest day</Text>
-            <Text style={[s.meta, { color: C.textMuted }]}>  ·  recover</Text>
-          </View>
+        <View style={s.heroText}>
+          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
+          <Text style={[s.heroTitle, { color: C.foreground }]}>Rest day</Text>
           {reason ? (
-            <Text style={[s.reason, { color: C.textMuted }]} numberOfLines={2}>{reason}</Text>
+            <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={3}>{reason}</Text>
+          ) : (
+            <Text style={[s.heroMeta, { color: C.textSecondary }]}>Recover</Text>
+          )}
+          {next ? (
+            <View style={[s.heroPill, s.heroPillQuiet, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
+              <Text style={[s.heroPillText, { color: C.foreground }]}>See what is next</Text>
+              <Icon name="chevron-right" size={14} color={C.foreground} />
+            </View>
           ) : null}
+        </View>
+        <View style={s.heroArt}>
+          <BodyHologram body={hologramBody(gender)} />
         </View>
       </>
     );
-    if (!next) {
-      return <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>{content}</View>;
-    }
+    if (!next) return <View style={s.hero}>{body}</View>;
     return (
       <PressableScale
         onPress={onPress}
-        style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
+        style={s.hero}
         accessibilityRole="button"
         accessibilityLabel={`Rest day. ${reason ?? ''}`}
       >
-        {content}
-        <Feather name="chevron-right" size={IconSize.md} color={C.textMuted} />
+        {body}
       </PressableScale>
     );
   }
 
   const isNew = kind === 'new';
+  const exercises: any[] = (routine?.routine_exercises ?? []).map((re: any) => re?.exercises).filter(Boolean);
   const exCount = routine?.routine_exercises?.length ?? 0;
-  const title = isNew ? "Build today's session" : (routine?.name || "Today's session");
-
+  const title = isNew ? 'Build a session' : (routine?.name || "Today's session");
+  // The picture: a spinning body with every area this session trains lit. A new
+  // session (nothing planned) shows the body with nothing lit.
+  const glow = isNew ? undefined : hologramGlow(exercises.map((ex) => ex?.muscle_group));
   return (
     <PressableScale
       onPress={onPress}
-      style={[s.card, { backgroundColor: C.primaryMuted, borderColor: C.primaryBorder }]}
+      accessibilityRole="button"
+      accessibilityLabel={`Today: ${title}. ${reason ?? ''}`}
+      style={s.hero}
     >
-      <View style={[s.iconWrap, { backgroundColor: C.muted }]}>
-        {isNew ? (
-          <DronaMark size={IconSize.sm} color={C.accentText} state="static" />
-        ) : (
-          <Feather name="play" size={IconSize.sm} color={C.accentText} />
-        )}
-      </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[s.eyebrow, { color: C.accentText }]}>TODAY</Text>
-        <View style={s.titleRow}>
-          <Text style={[s.title, { color: C.foreground, flexShrink: 1 }]} numberOfLines={1}>{title}</Text>
-          {!isNew && exCount > 0 ? (
-            <Text style={[s.meta, { color: C.textMuted }]} numberOfLines={1}>  ·  {exCount} ex</Text>
-          ) : null}
-        </View>
+      <View style={s.heroText}>
+        <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
+        <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>{title}</Text>
+        {!isNew && exCount > 0 ? (
+          <Text style={[s.heroMeta, { color: C.textSecondary }]}>{exCount} exercises</Text>
+        ) : null}
         {/* The coaching, not the label: why this one, today. */}
         {!isNew && reason ? (
-          <Text style={[s.reason, { color: C.textMuted }]} numberOfLines={2}>{reason}</Text>
+          <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={3}>{reason}</Text>
         ) : null}
+        {/* The one filled action of the screen. */}
+        <View style={[s.heroPill, { backgroundColor: C.accent }]}>
+          <Icon name={isNew ? 'plus' : 'play'} size={14} color={C.accentFg} />
+          <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
+        </View>
       </View>
-      <Feather name="chevron-right" size={IconSize.md} color={C.textMuted} />
+      <View style={s.heroArt}>
+        <BodyHologram glow={glow} body={hologramBody(gender)} />
+      </View>
     </PressableScale>
   );
 }
@@ -172,9 +188,32 @@ const s = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  eyebrow: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1 },
+  eyebrow: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 1 },
   title: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   meta: { fontSize: FontSize.sm },
   reason: { fontSize: FontSize.xs, lineHeight: 16, marginTop: 3 },
+  // No box: the session sits straight on the screen's hero surface, with room
+  // to breathe. The picture is the only shape.
+  hero: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  heroText: { flex: 1, minWidth: 0 },
+  heroEyebrow: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: -1, marginTop: 4 },
+  heroMeta: { fontSize: FontSize.base, fontWeight: FontWeight.medium, marginTop: 4 },
+  heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 10 },
+  heroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 8,
+    height: 46,
+    paddingHorizontal: 24,
+    borderRadius: 23,
+    marginTop: 18,
+  },
+  heroPillText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
+  heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
+  heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  // No box: the body is drawn clear on the hero surface (BodyHologram).
+  heroArt: { width: 150, height: 194 },
 });

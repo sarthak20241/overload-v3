@@ -93,9 +93,9 @@ export function MacroBar({ label, name, value, target, color, verbose = false, a
         {over && <Animated.View style={[s.fill, overStyle, { backgroundColor: overColor, height: trackH, borderRadius: trackH / 2 }]} />}
       </View>
       <Text style={[verbose ? s.valueVerbose : s.valueCompact, valueMinWidth != null && { minWidth: valueMinWidth }]} numberOfLines={1}>
-        <Text style={{ color, fontWeight: FontWeight.bold }}>{r(value)}</Text>
+        <Text style={{ color, fontWeight: FontWeight.medium }}>{r(value)}</Text>
         <Text style={{ color: C.textMuted }}>{verbose ? ` / ${r(target)} g` : `/${r(target)}`}</Text>
-        {over && <Text style={{ color, fontWeight: FontWeight.semibold }}>{verbose ? ` · +${r(value - target)} over` : ` +${r(value - target)}`}</Text>}
+        {over && <Text style={{ color, fontWeight: FontWeight.regular }}>{verbose ? ` · +${r(value - target)} over` : ` +${r(value - target)}`}</Text>}
       </Text>
     </View>
   );
@@ -103,8 +103,8 @@ export function MacroBar({ label, name, value, target, color, verbose = false, a
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  labelLetter: { width: 10, fontSize: 11, fontWeight: FontWeight.bold, textAlign: 'center' },
-  labelWord: { width: 52, fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  labelLetter: { width: 10, fontSize: 11, fontWeight: FontWeight.medium, textAlign: 'center' },
+  labelWord: { width: 52, fontSize: FontSize.sm, fontWeight: FontWeight.regular },
   track: { flex: 1, overflow: 'hidden' },
   fill: { position: 'absolute', left: 0, top: 0 },
   valueCompact: { minWidth: 76, textAlign: 'right', fontSize: 11, fontVariant: ['tabular-nums'] },

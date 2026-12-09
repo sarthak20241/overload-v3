@@ -21,7 +21,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -161,7 +161,7 @@ export default function FromDronaScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Feather name="chevron-left" size={18} color={C.foreground} />
+          <Icon name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: C.foreground }]}>From Drona AI</Text>
@@ -190,11 +190,11 @@ export default function FromDronaScreen() {
                   track('ready_notice_opened', { channel: 'inbox' });
                   openInboxItem(item, (route) => router.push(route as any));
                 }}
-                style={[s.readyBtn, { backgroundColor: item.failed ? C.muted : Colors.primary }]}
+                style={[s.readyBtn, { backgroundColor: item.failed ? C.muted : C.primary }]}
                 accessibilityRole="button"
                 accessibilityLabel={`Open: ${item.title}`}
               >
-                <Text style={[s.readyBtnText, { color: item.failed ? C.foreground : Colors.primaryFg }]}>Open</Text>
+                <Text style={[s.readyBtnText, { color: item.failed ? C.foreground : C.primaryFg }]}>Open</Text>
               </TouchableOpacity>
             </View>
           ))}
@@ -305,7 +305,7 @@ const s = StyleSheet.create({
   title: { fontSize: FontSize.xl, fontWeight: FontWeight.bold },
   subtitle: { fontSize: FontSize.xs, marginTop: 2 },
   scroll: { paddingHorizontal: Spacing.xl, paddingBottom: 120 },
-  label: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1, marginBottom: Spacing.sm },
+  label: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6, marginBottom: Spacing.sm },
   empty: { fontSize: FontSize.sm, lineHeight: 19, marginBottom: Spacing.sm },
   doneCard: { borderRadius: Radius.lg, borderWidth: 1, overflow: 'hidden' },
   doneRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md, paddingVertical: 12 },

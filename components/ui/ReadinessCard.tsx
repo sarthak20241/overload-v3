@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import type { StyleProp, ViewStyle } from 'react-native';
 /**
  * Dashboard readiness card (holistic tracking, Phase 2).
  *
@@ -17,7 +19,7 @@
 import { useCallback, useState, type RefObject } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -81,7 +83,12 @@ function rowStatus(c: ReadinessContributor): string {
   }
 }
 
-export function ReadinessCard({ targetRef }: { targetRef?: RefObject<View | null> } = {}) {
+export function ReadinessCard({ targetRef, renderTile, tileStyle }: {
+  targetRef?: RefObject<View | null>;
+  /** Draws a small tile instead of the card: the score, or "Log" with no sleep yet. */
+  renderTile?: (r: { value: string; caption: string; score: number | null }) => ReactNode;
+  tileStyle?: StyleProp<ViewStyle>;
+} = {}) {
   const { C } = useTheme();
   const router = useRouter();
   const supabase = useSupabaseClient();
@@ -140,6 +147,25 @@ export function ReadinessCard({ targetRef }: { targetRef?: RefObject<View | null
   const failed = state.error && !hasScore;
   const accent = Colors.stat.readiness;
 
+  if (renderTile) {
+    return (
+      <Pressable
+        ref={targetRef}
+        accessibilityRole="button"
+        accessibilityLabel={hasScore ? `Recovery, readiness ${result!.score}` : 'Recovery, log last night'}
+        onPress={() => {
+          track('readiness_card_tapped', { destination: hasScore || failed ? 'hub' : 'sleep_log', has_score: !!hasScore });
+          router.push(hasScore || failed ? '/health' : { pathname: '/health', params: { log: '1' } });
+        }}
+        style={tileStyle}
+      >
+        {renderTile(hasScore
+          ? { value: String(result!.score), caption: 'readiness', score: result!.score }
+          : { value: state.loading ? '…' : 'Log', caption: 'last night', score: null })}
+      </Pressable>
+    );
+  }
+
   return (
     <Pressable
       ref={targetRef}
@@ -149,14 +175,13 @@ export function ReadinessCard({ targetRef }: { targetRef?: RefObject<View | null
       }}
       style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
     >
-      <View style={[styles.glow, { backgroundColor: accent, opacity: 0.04 }]} />
       <View style={styles.header}>
         <Svg width={12} height={12} viewBox="0 0 24 24">
           <Circle cx={12} cy={12} r={5} fill="none" stroke={accent} strokeWidth={2.5} />
         </Svg>
-        <Text style={[styles.label, { color: accent }]}>READINESS</Text>
+        <Text style={[styles.label, { color: C.foreground }]}>Readiness</Text>
         <View style={{ flex: 1 }} />
-        <Feather name="chevron-right" size={13} color={C.textDim} />
+        <Icon name="chevron-right" size={13} color={C.textDim} />
       </View>
 
       {state.loading ? (
@@ -178,7 +203,7 @@ export function ReadinessCard({ targetRef }: { targetRef?: RefObject<View | null
       ) : failed ? (
         <View style={styles.center}>
           <View style={[styles.emptyChip, { backgroundColor: colorWithAlpha(C.textMuted, 0.12) }]}>
-            <Feather name="cloud-off" size={24} color={C.textMuted} />
+            <Icon name="cloud-off" size={24} color={C.textMuted} />
           </View>
           <Text style={[styles.emptyTitle, { color: C.foreground }]}>Can&apos;t load this</Text>
           <Text style={[styles.emptySub, { color: C.textDim }]}>
@@ -188,7 +213,7 @@ export function ReadinessCard({ targetRef }: { targetRef?: RefObject<View | null
       ) : (
         <View style={styles.center}>
           <View style={[styles.emptyChip, { backgroundColor: colorWithAlpha(accent, 0.12) }]}>
-            <Feather name="moon" size={24} color={accent} />
+            <Icon name="moon" size={24} color={accent} />
           </View>
           <Text style={[styles.emptyTitle, { color: C.foreground }]}>Log last night</Text>
           <Text style={[styles.emptySub, { color: C.textDim }]}>
@@ -273,10 +298,10 @@ function SignalRows({ result, sleepMinutes, C }: {
 }
 
 const styles = StyleSheet.create({
-  card: { width: '47%', borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.md, gap: 4, overflow: 'hidden' },
+  card: { width: '47%', borderRadius: 28, borderWidth: 0, padding: Spacing.lg, gap: 4, overflow: 'hidden' },
   glow: { position: 'absolute', top: -20, left: -20, width: 80, height: 80, borderRadius: 40 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  label: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
+  label: { fontSize: FontSize.md, fontWeight: FontWeight.semibold },
   // flex:1 so the content fills the card height the taller FUEL sibling sets
   // (the row stretches both), centering the state vertically instead of leaving
   // dead space below it. minHeight keeps a floor if the card ever isn't stretched.

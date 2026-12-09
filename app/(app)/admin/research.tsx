@@ -21,7 +21,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -168,7 +168,7 @@ function SourcesPanel({ sources }: { sources: IngestSourceState[] }) {
         activeOpacity={0.7}
         style={s.sourcesHeader}
       >
-        <Feather name="database" size={12} color={hasError ? '#f87171' : C.textMuted} />
+        <Icon name="database" size={12} color={hasError ? '#f87171' : C.textMuted} />
         <Text style={[s.sourcesHeaderLabel, { color: hasError ? '#f87171' : C.textMuted }]}>
           SOURCES ({sources.length})
         </Text>
@@ -176,7 +176,7 @@ function SourcesPanel({ sources }: { sources: IngestSourceState[] }) {
         <Text style={[s.sourcesHeaderSummary, { color: C.mutedFg }]} numberOfLines={1}>
           {summary}
         </Text>
-        <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
+        <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
       </TouchableOpacity>
       {expanded && (
         <View style={s.sourcesList}>
@@ -268,7 +268,7 @@ function PendingCard({
           </Text>
           {contradictCount > 0 && (
             <View style={[s.conflictBadge, { backgroundColor: 'rgba(239,68,68,0.12)', borderColor: 'rgba(239,68,68,0.30)' }]}>
-              <Feather name="alert-triangle" size={9} color="#f87171" />
+              <Icon name="alert-triangle" size={9} color="#f87171" />
               <Text style={[s.conflictBadgeText, { color: '#f87171' }]}>
                 {contradictCount} conflict{contradictCount === 1 ? '' : 's'}
               </Text>
@@ -456,7 +456,7 @@ function PaperDetailSheet({
                 onPress={() => Linking.openURL(paper.url).catch(() => {})}
                 style={[s.sourceLink, { backgroundColor: C.muted, borderColor: C.borderSubtle }]}
               >
-                <Feather name="external-link" size={13} color={C.accentText} />
+                <Icon name="external-link" size={13} color={C.accentText} />
                 <Text style={[s.sourceLinkText, { color: C.accentText }]} numberOfLines={1}>
                   Open source{doi ? ` (DOI: ${doi.slice(0, 30)})` : pmid ? ` (PMID: ${pmid})` : ''}
                 </Text>
@@ -557,7 +557,7 @@ function PaperDetailSheet({
                   disabled={busy}
                   style={[s.actionBtnSecondary, { backgroundColor: 'rgba(239,68,68,0.10)', borderColor: 'rgba(239,68,68,0.20)' }]}
                 >
-                  <Feather name="x" size={14} color="#f87171" />
+                  <Icon name="x" size={14} color="#f87171" />
                   <Text style={[s.actionBtnSecondaryText, { color: '#f87171' }]}>Reject</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -569,7 +569,7 @@ function PaperDetailSheet({
                     <OrbLoader size="small" color={Colors.primaryFg} />
                   ) : (
                     <>
-                      <Feather name="check" size={14} color={Colors.primaryFg} />
+                      <Icon name="check" size={14} color={Colors.primaryFg} />
                       <Text style={s.actionBtnPrimaryText}>
                         {supersedeTargets.size > 0
                           ? `Approve + Replace ${supersedeTargets.size}`
@@ -635,7 +635,7 @@ function ConflictCard({
   return (
     <View style={[s.conflictCard, { backgroundColor: verdictBg, borderColor: verdictBorder }]}>
       <View style={s.conflictHeader}>
-        <Feather name={isContradict ? 'alert-triangle' : 'git-branch'} size={12} color={verdictColor} />
+        <Icon name={isContradict ? 'alert-triangle' : 'git-branch'} size={12} color={verdictColor} />
         <Text style={[s.conflictVerdict, { color: verdictColor }]}>
           {verdictLabel}
         </Text>
@@ -668,7 +668,7 @@ function ConflictCard({
               : { backgroundColor: 'transparent', borderColor: verdictBorder },
           ]}
         >
-          <Feather
+          <Icon
             name={supersedeOn ? 'check-square' : 'square'}
             size={12}
             color={supersedeOn ? '#fff' : verdictColor}
@@ -718,7 +718,7 @@ function AgentActivityCard({
         </View>
         {downgraded && (
           <View style={[s.agentChip, { backgroundColor: 'rgba(210,152,0,0.12)', borderColor: 'rgba(210,152,0,0.30)' }]}>
-            <Feather name="corner-down-right" size={9} color="#d29800" />
+            <Icon name="corner-down-right" size={9} color="#d29800" />
             <Text style={[s.agentChipText, { color: '#d29800' }]}>
               downgraded
             </Text>
@@ -774,7 +774,7 @@ function AgentActivityCard({
           <OrbLoader size="small" color={C.textMuted} />
         ) : (
           <>
-            <Feather name="rotate-ccw" size={11} color={C.foreground} />
+            <Icon name="rotate-ccw" size={11} color={C.foreground} />
             <Text style={[s.revertBtnText, { color: C.foreground }]}>Revert</Text>
           </>
         )}
@@ -977,11 +977,11 @@ export default function ResearchReviewScreen() {
       <SafeAreaView style={[s.container, { backgroundColor: C.background }]} edges={['top']}>
         <View style={s.headerRow}>
           <TouchableOpacity onPress={() => router.back()} style={[s.backBtn, { backgroundColor: C.muted }]}>
-            <Feather name="arrow-left" size={16} color={C.foreground} />
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
         </View>
         <View style={s.noAccessWrap}>
-          <Feather name="lock" size={32} color={C.textMuted} />
+          <Icon name="lock" size={32} color={C.textMuted} />
           <Text style={[s.noAccessTitle, { color: C.foreground }]}>Admin access required</Text>
           <Text style={[s.noAccessSub, { color: C.mutedFg }]}>
             This page is for project administrators only.
@@ -996,7 +996,7 @@ export default function ResearchReviewScreen() {
     <SafeAreaView style={[s.container, { backgroundColor: C.background }]} edges={['top']}>
       <View style={s.headerRow}>
         <TouchableOpacity onPress={() => router.back()} style={[s.backBtn, { backgroundColor: C.muted }]}>
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[s.headerTitle, { color: C.foreground }]}>Research Review</Text>
@@ -1008,7 +1008,7 @@ export default function ResearchReviewScreen() {
           onPress={() => { setRefreshing(true); fetchData(); }}
           style={[s.backBtn, { backgroundColor: C.muted }]}
         >
-          <Feather name="refresh-cw" size={14} color={C.foreground} />
+          <Icon name="refresh-cw" size={14} color={C.foreground} />
         </TouchableOpacity>
       </View>
 
@@ -1022,7 +1022,7 @@ export default function ResearchReviewScreen() {
               : { backgroundColor: 'rgba(239,68,68,0.10)', borderColor: 'rgba(239,68,68,0.25)' },
           ]}
         >
-          <Feather
+          <Icon
             name={banner.kind === 'ok' ? 'check-circle' : 'alert-circle'}
             size={14}
             color={banner.kind === 'ok' ? C.accentText : '#f87171'}
@@ -1054,7 +1054,7 @@ export default function ResearchReviewScreen() {
           </View>
         ) : papers.length === 0 ? (
           <View style={[s.emptyState, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-            <Feather name="inbox" size={28} color={C.textMuted} />
+            <Icon name="inbox" size={28} color={C.textMuted} />
             <Text style={[s.emptyTitle, { color: C.foreground }]}>Nothing waiting</Text>
             <Text style={[s.emptySub, { color: C.mutedFg }]}>
               The queue is clear. The cron will land new papers overnight.

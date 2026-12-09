@@ -111,11 +111,11 @@ export function MilestoneUpsellCard({ insights }: { insights: Insight[] }) {
       <View style={m.actions}>
         <TouchableOpacity
           onPress={handleShowMe}
-          style={m.cta}
+          style={[m.cta, { backgroundColor: C.primary }]}
           accessibilityRole="button"
           accessibilityLabel="Show me Overload Pro"
         >
-          <Text style={m.ctaText}>Show me</Text>
+          <Text style={[m.ctaText, { color: C.primaryFg }]}>Show me</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={handleNotNow}

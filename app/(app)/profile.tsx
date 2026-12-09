@@ -16,13 +16,16 @@ import Constants from 'expo-constants';
 import { PostHogMaskView } from 'posthog-react-native';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, {
   FadeInDown, useSharedValue, useAnimatedStyle, withTiming,
   FadeIn, FadeOut,
 } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
+import { THEME_NAMES } from '@/lib/themeNames';
 import { readCardHistory } from '@/lib/dronaCard';
 import { waitingCount } from '@/lib/dronaInbox';
 import { track, flushAnalytics } from '@/lib/analytics';
@@ -89,11 +92,11 @@ function withAlpha(hex: string, alpha: string) {
 // ─── Section header ──────────────────────────────────────────────────────────
 function SectionLabel({
   icon, children,
-}: { icon?: React.ComponentProps<typeof Feather>['name']; children: React.ReactNode }) {
+}: { icon?: IconName; children: React.ReactNode }) {
   const { C } = useTheme();
   return (
     <View style={styles.sectionLabelRow}>
-      {icon && <Feather name={icon} size={12} color={C.textMuted} />}
+      {icon && <Icon name={icon} size={12} color={C.textMuted} />}
       <Text style={[styles.sectionLabelText, { color: C.textMuted }]}>{children}</Text>
     </View>
   );
@@ -102,7 +105,7 @@ function SectionLabel({
 // ─── Row icon tile ───────────────────────────────────────────────────────────
 function RowIcon({
   name, color,
-}: { name: React.ComponentProps<typeof Feather>['name']; color: string }) {
+}: { name: IconName; color: string }) {
   // Data-field icon colour is decoration, not information, so render muted and
   // let lime stay meaningful for active states. The one exception is the brief
   // "logged" flash, which call sites signal by passing C.successText.
@@ -112,7 +115,7 @@ function RowIcon({
   const bg = isFlash ? withAlpha(C.successText, '15') : C.muted;
   return (
     <View style={[styles.rowIcon, { backgroundColor: bg }]}>
-      <Feather name={name} size={11} color={tint} />
+      <Icon name={name} size={11} color={tint} />
     </View>
   );
 }
@@ -138,7 +141,7 @@ function MiniSegmented<T extends string>({
             activeOpacity={0.85}
             style={[
               styles.segmentedOption,
-              active && { backgroundColor: Colors.primary },
+              active && { backgroundColor: C.primary },
             ]}
           >
             {renderOption ? (
@@ -146,7 +149,7 @@ function MiniSegmented<T extends string>({
             ) : (
               <Text style={[
                 styles.segmentedText,
-                { color: active ? Colors.primaryFg : C.textMuted },
+                { color: active ? C.primaryFg : C.textMuted },
               ]}>
                 {opt}
               </Text>
@@ -175,14 +178,14 @@ function GenderPills({
             style={[
               styles.genderPill,
               {
-                backgroundColor: active ? Colors.primary : 'transparent',
-                borderColor: active ? Colors.primary : C.borderLight,
+                backgroundColor: active ? C.primary : 'transparent',
+                borderColor: active ? C.primary : C.borderLight,
               },
             ]}
           >
             <Text style={[
               styles.genderPillText,
-              { color: active ? Colors.primaryFg : C.textSecondary },
+              { color: active ? C.primaryFg : C.textSecondary },
             ]}>
               {opt}
             </Text>
@@ -223,7 +226,7 @@ function InlineNumberInput({
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { C, mode, toggleTheme } = useTheme();
+  const { C, mode, theme, setTheme } = useTheme();
   const { user, signOut: clerkSignOut, isLoaded: clerkLoaded } = useClerkUser();
   const isGuestSession = useIsGuestSession();
   const supabase = useSupabaseClient();
@@ -782,6 +785,7 @@ export default function ProfileScreen() {
   if (loading) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+        <HeroWash fade />
         <OrbLoader size="large" state="searching" style={{ marginTop: 100 }} />
       </SafeAreaView>
     );
@@ -790,6 +794,7 @@ export default function ProfileScreen() {
   return (
     <>
       <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+        <HeroWash />
         <ScrollView
           ref={scrollRef}
           {...scrollProps}
@@ -802,8 +807,8 @@ export default function ProfileScreen() {
           // (see useKeyboardAwareScroll).
           automaticallyAdjustKeyboardInsets
           contentContainerStyle={[
-            { paddingBottom: 120 },
-            Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
+            { paddingBottom: 0 },
+            Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight },
           ]}
         >
           {/* ─── Hero / Avatar ─── */}
@@ -853,8 +858,8 @@ export default function ProfileScreen() {
                 <Text style={[styles.heroBadgeText, { color: C.accentText }]}>{totalWorkouts} workouts</Text>
               </View>
               {isPro && (
-                <View style={[styles.heroBadge, styles.proBadge]}>
-                  <Text style={[styles.heroBadgeText, styles.proBadgeText]}>PRO</Text>
+                <View style={[styles.heroBadge, [styles.proBadge, { backgroundColor: C.primary, borderColor: C.primary }]]}>
+                  <Text style={[styles.heroBadgeText, [styles.proBadgeText, { color: C.primaryFg }]]}>PRO</Text>
                 </View>
               )}
             </View>
@@ -862,7 +867,7 @@ export default function ProfileScreen() {
 
           {/* ─── XP Card ─── */}
           <View style={styles.section}>
-            <View style={[styles.xpCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
+            <View style={[styles.xpCard, { backgroundColor: C.washCard, borderColor: C.borderSubtle }]}>
               {/* Two rows, not four. The old card stacked a header, a
                   "Level 10 → 11" row, the track, and a "% to next level"
                   line; the level, the tier and the remaining XP all say the
@@ -892,12 +897,13 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               </View>
-              <View style={[styles.xpTrack, { backgroundColor: withAlpha(Colors.primary, '12') }]}>
-                <Animated.View style={[styles.xpFill, { backgroundColor: Colors.primary }, progressStyle]} />
+              <View style={[styles.xpTrack, { backgroundColor: withAlpha(C.primary, '12') }]}>
+                <Animated.View style={[styles.xpFill, { backgroundColor: C.primary }, progressStyle]} />
               </View>
             </View>
           </View>
 
+          <PageSheet fill style={{ marginTop: Spacing.lg, paddingBottom: 120 }}>
           {/* ─── Plan ───
               Sits directly under the hero (Sarthak: "the plan status should be
               above"), and it is a card rather than a settings row because it
@@ -950,8 +956,8 @@ export default function ProfileScreen() {
                       title already says "Overload Pro trial" — showing the chip
                       here while the hero withheld it read as a bug. */}
                   {isPro && (
-                    <View style={styles.planCardChip}>
-                      <Text style={styles.planCardChipText}>PRO</Text>
+                    <View style={[styles.planCardChip, { backgroundColor: C.primary }]}>
+                      <Text style={[styles.planCardChipText, { color: C.primaryFg }]}>PRO</Text>
                     </View>
                   )}
                 </View>
@@ -964,7 +970,7 @@ export default function ProfileScreen() {
                     )}
                     {PLAN_BENEFITS.map((line) => (
                       <View key={line} style={styles.planBenefitRow}>
-                        <Feather
+                        <Icon
                           name={hasSubscription ? 'check' : 'lock'}
                           size={11}
                           color={hasSubscription ? C.accentText : C.textDim}
@@ -987,7 +993,7 @@ export default function ProfileScreen() {
                       >
                         {hasSubscription ? 'See your plan details' : coachAccess.connect ? 'Add Drona AI' : 'Upgrade to Pro'}
                       </Text>
-                      <Feather
+                      <Icon
                         name="chevron-right"
                         size={14}
                         color={hasSubscription ? C.textMuted : C.accentText}
@@ -1008,10 +1014,10 @@ export default function ProfileScreen() {
               >
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                   <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
-                    <Feather name="message-circle" size={11} color={C.mutedFg} />
+                    <Icon name="message-circle" size={11} color={C.mutedFg} />
                   </View>
                   <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Connect to ChatGPT / Claude</Text>
-                  <Feather name="chevron-right" size={14} color={C.textDim} />
+                  <Icon name="chevron-right" size={14} color={C.textDim} />
                 </View>
               </TouchableOpacity>
               {/* Refer a friend (app/refer.tsx): open to everyone, payers too;
@@ -1022,7 +1028,7 @@ export default function ProfileScreen() {
                 accessibilityLabel="Invite friends"
                 style={styles.inviteLink}
               >
-                <Feather name="users" size={12} color={C.accentText} />
+                <Icon name="users" size={12} color={C.accentText} />
                 {/* A store payer earns no months (refer.tsx), so no promise. */}
                 <Text style={[styles.inviteLinkText, { color: C.accentText }]}>
                   {isPro ? 'Invite friends' : 'Invite friends, get a free month each'}
@@ -1037,7 +1043,7 @@ export default function ProfileScreen() {
                   accessibilityLabel="Enter an invite code"
                   style={styles.inviteLink}
                 >
-                  <Feather name="gift" size={12} color={C.textMuted} />
+                  <Icon name="gift" size={12} color={C.textMuted} />
                   <Text style={[styles.inviteLinkText, { color: C.textMuted }]}>Have an invite code?</Text>
                 </TouchableOpacity>
               )}
@@ -1085,7 +1091,7 @@ export default function ProfileScreen() {
               {/* Weight — edits auto-log; the label flashes "Logged" as confirmation */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon
-                  name={loggedFlash === 'weight' ? 'check' : 'anchor'}
+                  name={loggedFlash === 'weight' ? 'check' : 'weight'}
                   color={loggedFlash === 'weight' ? C.successText : Colors.rowIcon.weight}
                 />
                 <Animated.Text
@@ -1188,9 +1194,9 @@ export default function ProfileScreen() {
                     {weight} → {goalWeight} {weightUnit}
                   </Text>
                 </View>
-                <View style={[styles.goalTrack, { backgroundColor: withAlpha(Colors.primary, '15') }]}>
+                <View style={[styles.goalTrack, { backgroundColor: withAlpha(C.primary, '15') }]}>
                   <View style={[styles.goalFill, {
-                    backgroundColor: Colors.primary,
+                    backgroundColor: C.primary,
                     width: `${goalProgress.pct * 100}%`,
                   }]} />
                 </View>
@@ -1239,14 +1245,14 @@ export default function ProfileScreen() {
                       style={[
                         styles.choicePill,
                         {
-                          backgroundColor: active ? Colors.primary : 'transparent',
-                          borderColor: active ? Colors.primary : C.borderLight,
+                          backgroundColor: active ? C.primary : 'transparent',
+                          borderColor: active ? C.primary : C.borderLight,
                         },
                       ]}
                     >
                       <Text style={[
                         styles.choicePillText,
-                        { color: active ? Colors.primaryFg : C.textSecondary },
+                        { color: active ? C.primaryFg : C.textSecondary },
                       ]}>
                         {opt.label}
                       </Text>
@@ -1276,14 +1282,14 @@ export default function ProfileScreen() {
                         style={[
                           styles.expPill,
                           {
-                            backgroundColor: active ? Colors.primary : 'transparent',
-                            borderColor: active ? Colors.primary : C.borderLight,
+                            backgroundColor: active ? C.primary : 'transparent',
+                            borderColor: active ? C.primary : C.borderLight,
                           },
                         ]}
                       >
                         <Text style={[
                           styles.expPillText,
-                          { color: active ? Colors.primaryFg : C.textSecondary },
+                          { color: active ? C.primaryFg : C.textSecondary },
                         ]}>
                           {opt.label.slice(0, 3)}
                         </Text>
@@ -1368,12 +1374,12 @@ export default function ProfileScreen() {
               >
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                   <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
-                    <Feather name="inbox" size={11} color={C.mutedFg} />
+                    <Icon name="inbox" size={11} color={C.mutedFg} />
                   </View>
                   <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>
                     {dronaWaiting ? `${dronaWaiting} waiting for you` : 'Nothing waiting'}
                   </Text>
-                  <Feather name="chevron-right" size={14} color={C.textDim} />
+                  <Icon name="chevron-right" size={14} color={C.textDim} />
                 </View>
               </TouchableOpacity>
             </View>
@@ -1386,18 +1392,18 @@ export default function ProfileScreen() {
               {/* Appearance */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
-                  <Feather name={mode === 'dark' ? 'moon' : 'sun'} size={11} color={C.mutedFg} />
+                  <Icon name={mode === 'dark' ? 'moon' : 'sun'} size={11} color={C.mutedFg} />
                 </View>
                 <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Appearance</Text>
                 <MiniSegmented
-                  options={['dark', 'light'] as const}
-                  value={mode}
-                  onChange={(v) => { if (v !== mode) { track('theme_changed', { mode: v }); toggleTheme(); } }}
+                  options={[...THEME_NAMES]}
+                  value={theme}
+                  onChange={(v) => { if (v !== theme) { track('theme_changed', { mode: v }); setTheme(v); } }}
                   renderOption={(opt, active) => (
-                    <Feather
-                      name={opt === 'dark' ? 'moon' : 'sun'}
+                    <Icon
+                      name={opt === 'dark' ? 'moon' : opt === 'light' ? 'sun' : 'zap'}
                       size={10}
-                      color={active ? Colors.primaryFg : C.textMuted}
+                      color={active ? C.primaryFg : C.textMuted}
                     />
                   )}
                 />
@@ -1406,7 +1412,7 @@ export default function ProfileScreen() {
               {/* Small adjustments Drona may make on its own */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
-                  <Feather name="sliders" size={11} color={C.mutedFg} />
+                  <Icon name="sliders" size={11} color={C.mutedFg} />
                 </View>
                 <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Small adjustments</Text>
                 <MiniSegmented
@@ -1437,7 +1443,7 @@ export default function ProfileScreen() {
               {/* Weight Unit */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
-                  <Feather name="anchor" size={11} color={C.mutedFg} />
+                  <Icon name="weight" size={11} color={C.mutedFg} />
                 </View>
                 <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Weight Unit</Text>
                 <MiniSegmented
@@ -1461,7 +1467,7 @@ export default function ProfileScreen() {
               >
                 <RowIcon name="star" color={Colors.rowIcon.rate} />
                 <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Rate Overload</Text>
-                <Feather name="chevron-right" size={14} color={C.textDim} />
+                <Icon name="chevron-right" size={14} color={C.textDim} />
               </TouchableOpacity>
 
               {/* Report a Bug */}
@@ -1472,7 +1478,7 @@ export default function ProfileScreen() {
               >
                 <RowIcon name="alert-triangle" color={Colors.rowIcon.bug} />
                 <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Report a Bug</Text>
-                <Feather name="chevron-right" size={14} color={C.textDim} />
+                <Icon name="chevron-right" size={14} color={C.textDim} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1485,8 +1491,8 @@ export default function ProfileScreen() {
               activeOpacity={0.85}
               style={[styles.accountBtn, { backgroundColor: C.card, borderColor: C.borderSubtle, marginBottom: Spacing.sm }]}
             >
-              <View style={[styles.rowIcon, { backgroundColor: `${Colors.primary}22` }]}>
-                <Feather name="sliders" size={11} color={C.accentText} />
+              <View style={[styles.rowIcon, { backgroundColor: `${C.primary}22` }]}>
+                <Icon name="sliders" size={11} color={C.accentText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.infoLabel, { color: C.foreground }]}>Workout Settings</Text>
@@ -1494,7 +1500,7 @@ export default function ProfileScreen() {
                   Tune how logging works for you
                 </Text>
               </View>
-              <Feather name="chevron-right" size={14} color={C.textMuted} />
+              <Icon name="chevron-right" size={14} color={C.textMuted} />
             </TouchableOpacity>
             <TouchableOpacity
               // typed-routes hasn't regenerated for /exercises yet — cast is
@@ -1503,8 +1509,8 @@ export default function ProfileScreen() {
               activeOpacity={0.85}
               style={[styles.accountBtn, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
             >
-              <View style={[styles.rowIcon, { backgroundColor: `${Colors.primary}22` }]}>
-                <Feather name="edit-3" size={11} color={C.accentText} />
+              <View style={[styles.rowIcon, { backgroundColor: `${C.primary}22` }]}>
+                <Icon name="edit-3" size={11} color={C.accentText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.infoLabel, { color: C.foreground }]}>My Exercises</Text>
@@ -1512,7 +1518,7 @@ export default function ProfileScreen() {
                   Browse the library, edit the ones you made
                 </Text>
               </View>
-              <Feather name="chevron-right" size={14} color={C.textMuted} />
+              <Icon name="chevron-right" size={14} color={C.textMuted} />
             </TouchableOpacity>
             <TouchableOpacity
               // typed-routes hasn't regenerated for /import yet — cast is fine,
@@ -1521,8 +1527,8 @@ export default function ProfileScreen() {
               activeOpacity={0.85}
               style={[styles.accountBtn, { backgroundColor: C.card, borderColor: C.borderSubtle, marginTop: Spacing.sm }]}
             >
-              <View style={[styles.rowIcon, { backgroundColor: `${Colors.primary}22` }]}>
-                <Feather name="download-cloud" size={11} color={C.accentText} />
+              <View style={[styles.rowIcon, { backgroundColor: `${C.primary}22` }]}>
+                <Icon name="download-cloud" size={11} color={C.accentText} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.infoLabel, { color: C.foreground }]}>Import Data</Text>
@@ -1530,7 +1536,7 @@ export default function ProfileScreen() {
                   Bring your history over from Hevy
                 </Text>
               </View>
-              <Feather name="chevron-right" size={14} color={C.textMuted} />
+              <Icon name="chevron-right" size={14} color={C.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -1546,8 +1552,8 @@ export default function ProfileScreen() {
                   activeOpacity={0.85}
                   style={[styles.accountBtn, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
                 >
-                  <View style={[styles.rowIcon, { backgroundColor: `${Colors.primary}22` }]}>
-                    <Feather name="book-open" size={11} color={C.accentText} />
+                  <View style={[styles.rowIcon, { backgroundColor: `${C.primary}22` }]}>
+                    <Icon name="book-open" size={11} color={C.accentText} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.infoLabel, { color: C.foreground }]}>Research Review</Text>
@@ -1555,7 +1561,7 @@ export default function ProfileScreen() {
                       Approve / reject papers from the ingest queue
                     </Text>
                   </View>
-                  <Feather name="chevron-right" size={14} color={C.textMuted} />
+                  <Icon name="chevron-right" size={14} color={C.textMuted} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -1571,7 +1577,7 @@ export default function ProfileScreen() {
                 style={[styles.accountBtn, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
               >
                 <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
-                  <Feather name="log-out" size={11} color={C.mutedFg} />
+                  <Icon name="log-out" size={11} color={C.mutedFg} />
                 </View>
                 <Text style={[styles.infoLabel, { color: C.foreground }]}>Sign Out</Text>
               </TouchableOpacity>
@@ -1581,19 +1587,19 @@ export default function ProfileScreen() {
                   onPress={() => setDeleteConfirm(true)}
                   activeOpacity={0.85}
                   style={[styles.accountBtn, {
-                    backgroundColor: 'rgba(239,68,68,0.08)',
-                    borderColor: 'rgba(239,68,68,0.18)',
+                    backgroundColor: 'rgba(212,87,78,0.08)',
+                    borderColor: 'rgba(212,87,78,0.18)',
                   }]}
                 >
-                  <View style={[styles.rowIcon, { backgroundColor: 'rgba(239,68,68,0.12)' }]}>
-                    <Feather name="trash-2" size={11} color="#f87171" />
+                  <View style={[styles.rowIcon, { backgroundColor: 'rgba(212,87,78,0.12)' }]}>
+                    <Icon name="trash-2" size={11} color={Colors.danger} />
                   </View>
-                  <Text style={[styles.infoLabel, { color: '#f87171' }]}>Delete Account</Text>
+                  <Text style={[styles.infoLabel, { color: Colors.danger }]}>Delete Account</Text>
                 </TouchableOpacity>
               ) : (
                 <View style={[styles.deleteConfirm, {
-                  backgroundColor: 'rgba(239,68,68,0.10)',
-                  borderColor: 'rgba(239,68,68,0.25)',
+                  backgroundColor: 'rgba(212,87,78,0.10)',
+                  borderColor: 'rgba(212,87,78,0.25)',
                 }]}>
                   <Text style={styles.deleteConfirmText}>
                     This permanently deletes your account and <Text style={{ fontWeight: FontWeight.bold }}>all data</Text>.
@@ -1603,17 +1609,17 @@ export default function ProfileScreen() {
                       onPress={() => setDeleteConfirm(false)}
                       style={[styles.deleteConfirmBtn, { backgroundColor: C.glowBg }]}
                     >
-                      <Feather name="x" size={10} color={C.foreground} />
+                      <Icon name="x" size={10} color={C.foreground} />
                       <Text style={[styles.deleteConfirmBtnText, { color: C.foreground }]}>Cancel</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={confirmDeleteAccount}
                       disabled={deletingAccount}
-                      style={[styles.deleteConfirmBtn, { backgroundColor: '#ef4444', opacity: deletingAccount ? 0.6 : 1 }]}
+                      style={[styles.deleteConfirmBtn, { backgroundColor: Colors.danger, opacity: deletingAccount ? 0.6 : 1 }]}
                     >
                       {deletingAccount
                         ? <OrbLoader size="small" color="#fff" />
-                        : <Feather name="trash-2" size={10} color="#fff" />}
+                        : <Icon name="trash-2" size={10} color="#fff" />}
                       <Text style={[styles.deleteConfirmBtnText, { color: '#fff' }]}>Delete</Text>
                     </TouchableOpacity>
                   </View>
@@ -1627,6 +1633,7 @@ export default function ProfileScreen() {
             <MedicalDisclaimer />
             <Text style={[styles.versionText, { color: C.textDim }]}>Overload v1.0</Text>
           </View>
+          </PageSheet>
         </ScrollView>
       </SafeAreaView>
 
@@ -1672,7 +1679,7 @@ export default function ProfileScreen() {
               <View style={styles.bugHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                   <View style={[styles.bugIconWrap, { backgroundColor: withAlpha(Colors.rowIcon.bug, '15') }]}>
-                    <Feather name="alert-triangle" size={16} color={Colors.rowIcon.bug} />
+                    <Icon name="alert-triangle" size={16} color={Colors.rowIcon.bug} />
                   </View>
                   <View>
                     <Text style={[styles.bugTitle, { color: C.foreground }]}>Report a Bug</Text>
@@ -1685,7 +1692,7 @@ export default function ProfileScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Close"
                 >
-                  <Feather name="x" size={16} color={C.mutedFg} />
+                  <Icon name="x" size={16} color={C.mutedFg} />
                 </TouchableOpacity>
               </View>
 
@@ -1705,12 +1712,12 @@ export default function ProfileScreen() {
                       key={cat.v}
                       onPress={() => setBugCategory(cat.v)}
                       style={[styles.bugCategoryBtn, {
-                        backgroundColor: active ? Colors.primary : 'transparent',
-                        borderColor: active ? Colors.primary : C.borderLight,
+                        backgroundColor: active ? C.primary : 'transparent',
+                        borderColor: active ? C.primary : C.borderLight,
                       }]}
                     >
                       <Text style={[styles.bugCategoryText, {
-                        color: active ? Colors.primaryFg : C.textSecondary,
+                        color: active ? C.primaryFg : C.textSecondary,
                       }]}>{cat.l}</Text>
                     </TouchableOpacity>
                   );
@@ -1749,16 +1756,16 @@ export default function ProfileScreen() {
                 onPress={submitBugReport}
                 disabled={!bugTitle.trim() || bugSubmitting}
                 style={[styles.bugSubmit, {
-                  backgroundColor: Colors.primary,
+                  backgroundColor: C.primary,
                   opacity: !bugTitle.trim() || bugSubmitting ? 0.4 : 1,
                 }]}
               >
                 {bugSubmitting ? (
-                  <OrbLoader color={Colors.primaryFg} />
+                  <OrbLoader color={C.primaryFg} />
                 ) : (
                   <>
-                    <Feather name="send" size={14} color={Colors.primaryFg} />
-                    <Text style={styles.bugSubmitText}>Submit</Text>
+                    <Icon name="send" size={14} color={C.primaryFg} />
+                    <Text style={[styles.bugSubmitText, { color: C.primaryFg }]}>Submit</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -1783,7 +1790,7 @@ export default function ProfileScreen() {
       <ThemedAlert
         visible={!!showErrorAlert}
         icon="alert-circle"
-        iconColor="#ef4444"
+        iconColor={Colors.danger}
         title="Error"
         message={showErrorAlert}
         buttons={[{ text: 'OK', style: 'primary', onPress: () => setShowErrorAlert('') }]}
@@ -1839,7 +1846,7 @@ const styles = StyleSheet.create({
   heroBadgeText: { fontSize: 10, fontWeight: FontWeight.medium },
   planCard: {
     borderRadius: Radius.lg,
-    borderWidth: 1,
+    borderWidth: 0,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -1855,14 +1862,14 @@ const styles = StyleSheet.create({
   planCardChipText: {
     fontSize: 9,
     fontWeight: FontWeight.bold,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     color: Colors.primaryFg,
   },
   planCardRule: { height: 1, marginVertical: 10 },
   planCardLead: {
     fontSize: 9,
     fontWeight: FontWeight.bold,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
     marginBottom: 8,
   },
   planBenefitRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 3 },
@@ -1889,14 +1896,14 @@ const styles = StyleSheet.create({
   // Sections
   section: { paddingHorizontal: Spacing.xl, marginBottom: 16 },
   sectionLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  sectionLabelText: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1.5 },
+  sectionLabelText: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6 },
 
   // XP Card
   // Full width like every other card, but vertically lean: one summary row
   // plus a thin bar, no stacked restatements of the same number.
   xpCard: {
     borderRadius: Radius.lg,
-    borderWidth: 1,
+    borderWidth: 0,
     paddingHorizontal: Spacing.lg,
     paddingVertical: 12,
   },
@@ -1912,7 +1919,7 @@ const styles = StyleSheet.create({
   xpFill: { height: '100%', borderRadius: 3 },
 
   // Info card / rows
-  infoCard: { borderRadius: Radius.lg, borderWidth: 1, overflow: 'hidden' },
+  infoCard: { borderRadius: Radius.lg, borderWidth: 0, overflow: 'hidden' },
   connectRow: { marginTop: Spacing.sm },
   infoRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
@@ -1977,7 +1984,7 @@ const styles = StyleSheet.create({
     padding: 12, borderRadius: Radius.lg, borderWidth: 1,
   },
   deleteConfirm: { padding: 12, borderRadius: Radius.lg, borderWidth: 1 },
-  deleteConfirmText: { fontSize: 11, color: '#f87171', marginBottom: 8 },
+  deleteConfirmText: { fontSize: 11, color: Colors.danger, marginBottom: 8 },
   deleteConfirmBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
     paddingVertical: 8, borderRadius: 12,
@@ -2000,7 +2007,7 @@ const styles = StyleSheet.create({
   bugTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   bugSubtitle: { fontSize: 11, marginTop: 1 },
   bugCloseBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  bugSectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1.5, marginBottom: 8 },
+  bugSectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginBottom: 8 },
   bugCategories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   bugCategoryBtn: {
     paddingHorizontal: 12, paddingVertical: 6,

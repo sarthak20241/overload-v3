@@ -21,7 +21,7 @@ import Animated, {
 import ReorderableList, {
   useIsActive, useReorderableDrag, type ReorderableListReorderEvent,
 } from 'react-native-reorderable-list';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, FontWeight, Radius, Spacing, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -127,22 +127,22 @@ function Pill({
         style={[
           styles.pill,
           {
-            backgroundColor: isCurrent ? Colors.primary : isDone ? C.primarySubtle : C.muted,
+            backgroundColor: isCurrent ? C.primary : isDone ? C.primarySubtle : C.muted,
             // Superset members share a lime outline so the group reads as a
             // bracket at the nav level too (restrained: alpha'd, not filled).
             borderColor: isCurrent
-              ? Colors.primary
+              ? C.primary
               : item.grouped
-                ? colorWithAlpha(Colors.primary, 0.55)
+                ? colorWithAlpha(C.primary, 0.55)
                 : isDone
                   ? C.primaryBorder
                   : C.border,
           },
         ]}
       >
-        {isDone && <Feather name="check" size={10} color={C.accentText} style={{ marginRight: 4 }} />}
+        {isDone && <Icon name="check" size={10} color={C.accentText} style={{ marginRight: 4 }} />}
         <Text
-          style={[styles.pillText, { color: isCurrent ? Colors.primaryFg : isDone ? C.accentText : C.textMuted }]}
+          style={[styles.pillText, { color: isCurrent ? C.primaryFg : isDone ? C.accentText : C.textMuted }]}
           numberOfLines={1}
         >
           {label}
@@ -315,7 +315,7 @@ export const ExercisePillStrip = forwardRef<ExercisePillStripHandle, Props>(func
         accessibilityRole="button"
         accessibilityLabel="Add exercise"
       >
-        <Feather name="plus" size={13} color={C.textMuted} />
+        <Icon name="plus" size={13} color={C.textMuted} />
       </TouchableOpacity>
     </View>
   );
@@ -359,12 +359,12 @@ export const ExercisePillStrip = forwardRef<ExercisePillStripHandle, Props>(func
           <View style={[styles.doneBack, { backgroundColor: C.background }]}>
             <TouchableOpacity
               onPress={() => { haptics.selection(); onReorderModeChange(false); }}
-              style={[styles.donePill, { backgroundColor: Colors.primary }]}
+              style={[styles.donePill, { backgroundColor: C.primary }]}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Done with the exercise order"
             >
-              <Feather name="check" size={14} color={Colors.primaryFg} />
+              <Icon name="check" size={14} color={C.primaryFg} />
             </TouchableOpacity>
           </View>
         </Animated.View>

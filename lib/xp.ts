@@ -56,7 +56,7 @@ export const TITLE_TIERS: readonly TitleTier[] = [
   { minLevel: 20, maxLevel: 29, title: 'Athlete', color: '#a855f7', icon: '🏆' },
   { minLevel: 30, maxLevel: 39, title: 'Warrior', color: '#ef4444', icon: '⚔️' },
   { minLevel: 40, maxLevel: 49, title: 'Elite', color: '#ec4899', icon: '👑' },
-  { minLevel: 50, maxLevel: 999, title: 'Legend', color: '#c8ff00', icon: '🌟' },
+  { minLevel: 50, maxLevel: 999, title: 'Legend', color: '#ffffff', icon: '🌟' },
 ];
 
 export function getTierForLevel(level: number): TitleTier {
