@@ -1631,44 +1631,47 @@ export default function DashboardScreen() {
                               </Text>
                             )}
                           </View>
-                          {/* Numbers on top, the open arrow in the bottom right corner. */}
+                          {/* Right side: the time on top; volume, its change and the open
+                              arrow at the bottom. One fixed column, so the icons line up. */}
                           <View style={styles.workoutSide}>
-                            <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                              <View style={styles.workoutStat}>
-                                <Icon name="clock" size={12} color={C.mutedFg} />
-                                <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
-                                  {w.duration_seconds ? formatDuration(w.duration_seconds) : '-'}
-                                </Text>
-                              </View>
-                              {w.total_volume_kg ? (
-                                <View style={styles.workoutStat}>
-                                  <Icon name="dumbbell" size={12} color={C.mutedFg} />
-                                  <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
-                                    {abbreviateNumber(w.total_volume_kg)} kg
-                                  </Text>
-                                </View>
-                              ) : null}
-                              {delta !== undefined && Math.round(delta) !== 0 && (
-                                <View style={styles.workoutStat}>
-                                  <Icon
-                                    name={delta > 0 ? 'trending-up' : 'trending-down'}
-                                    size={12}
-                                    color={delta > 0 ? C.successText : C.dangerText}
-                                  />
-                                  <Text style={[
-                                    styles.deltaText,
-                                    { color: delta > 0 ? C.successText : C.dangerText },
-                                  ]}>
-                                    {delta > 0 ? '+' : ''}{Math.round(delta)} kg
-                                  </Text>
-                                </View>
-                              )}
+                            <View style={styles.workoutStat}>
+                              <Icon name="clock" size={12} color={C.mutedFg} />
+                              <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
+                                {w.duration_seconds ? formatDuration(w.duration_seconds) : '-'}
+                              </Text>
                             </View>
-                            <Icon
-                              name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                              size={16}
-                              color={C.foreground}
-                            />
+                            <View style={styles.workoutSideFoot}>
+                              <View style={{ gap: 4 }}>
+                                {w.total_volume_kg ? (
+                                  <View style={styles.workoutStat}>
+                                    <Icon name="dumbbell" size={12} color={C.mutedFg} />
+                                    <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
+                                      {abbreviateNumber(w.total_volume_kg)} kg
+                                    </Text>
+                                  </View>
+                                ) : null}
+                                {delta !== undefined && Math.round(delta) !== 0 && (
+                                  <View style={styles.workoutStat}>
+                                    <Icon
+                                      name={delta > 0 ? 'trending-up' : 'trending-down'}
+                                      size={12}
+                                      color={delta > 0 ? C.successText : C.dangerText}
+                                    />
+                                    <Text style={[
+                                      styles.deltaText,
+                                      { color: delta > 0 ? C.successText : C.dangerText },
+                                    ]}>
+                                      {delta > 0 ? '+' : ''}{Math.round(delta)} kg
+                                    </Text>
+                                  </View>
+                                )}
+                              </View>
+                              <Icon
+                                name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                                size={16}
+                                color={C.foreground}
+                              />
+                            </View>
                           </View>
                         </TouchableOpacity>
 
@@ -1972,8 +1975,8 @@ const styles = StyleSheet.create({
   workoutItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    padding: 14,
     borderRadius: Radius.md,
     borderWidth: 1,
   },
@@ -1981,7 +1984,8 @@ const styles = StyleSheet.create({
   workoutDate: { fontSize: FontSize.sm, marginTop: 2 },
   workoutDuration: { fontSize: FontSize.sm },
   workoutCount: { fontSize: FontSize.sm, marginTop: 8 },
-  workoutSide: { alignSelf: 'stretch', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 },
+  workoutSide: { alignSelf: 'stretch', justifyContent: 'space-between', gap: 20 },
+  workoutSideFoot: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 4 },
   workoutStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // PR badge
   workoutNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
