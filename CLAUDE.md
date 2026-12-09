@@ -205,9 +205,10 @@ deno test --allow-all --unstable-sloppy-imports --import-map=lib/coachConversati
 deno test --allow-all lib/backgroundHolds.test.ts # iOS background time: shared task, a hung hold lets go by itself
 deno test --allow-all lib/healthCardio.test.ts  # watch runs -> cardio workouts: cardio types only, long enough, never twice
 deno test --allow-all --unstable-sloppy-imports lib/cardioLog.test.ts # dashboard cardio sheet: a logged session counts, queued ones count before sync
-deno test --allow-all supabase/functions/_shared/plannedDays.test.ts supabase/functions/_shared/dailySuggestion.test.ts # days planned with Drona: today and 4 weeks ahead, own routines only; a planned day replaces that day's TODAY pick only, a planned rest names what follows
+deno test --allow-all supabase/functions/_shared/plannedDays.test.ts supabase/functions/_shared/dailySuggestion.test.ts # days planned with Drona: today and 4 weeks ahead, own routines only, a day's own workout checked and clamped; a planned day replaces that day's TODAY pick only, a planned rest names what follows
 deno test --allow-all supabase/functions/ai-coach/schedule.test.ts # what Drona is told about the TODAY card and the planned days (user_context.schedule)
 deno test --allow-all --unstable-sloppy-imports lib/coachSchedule.test.ts # Drona's schedule card (change_schedule): rows, refusals, what it sends; the TODAY pick handed to the dashboard
+deno test --allow-all --unstable-sloppy-imports lib/dayWorkout.test.ts # a day's own workout from Drona (plan_day_workout): a changed routine or a one-off for one day, saved routine untouched; the routine shape TODAY and Start read; the one-shot start hand-off
 deno test --allow-all lib/coachWorkoutLog.test.ts # a workout from another app or a screenshot (log_outside_workout): sets cleaned, 30 days back, linked to its routine so the rotation moves on
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/planned_days.check.ts # planned_days on PGlite: own reads only, the function writes, a deleted routine or account takes its days (not in CI)
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/parseSpeed.test.ts # food log mode: Quick / Precise, a stored Thorough reads as Quick

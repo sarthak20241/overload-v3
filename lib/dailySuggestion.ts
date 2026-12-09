@@ -99,11 +99,13 @@ export async function requestSuggestion(timeZone: string): Promise<SavedSuggesti
   }
 }
 
-/** One day Drona's schedule card sets (lib/coachSchedule planChangesForRequest). */
+/** One day Drona's schedule or day-workout card sets (lib/coachSchedule, lib/dayWorkout). */
 export interface PlanChangeRequest {
   day: string;
-  action: 'session' | 'rest' | 'clear';
-  routine_id?: string;
+  action: 'session' | 'rest' | 'clear' | 'workout';
+  routine_id?: string | null;
+  /** action 'workout': the day's own workout (lib/dayWorkout). */
+  workout?: unknown;
 }
 
 /**

@@ -1185,6 +1185,49 @@ export const CHANGE_SCHEDULE_TOOL: AnthropicTool = {
   },
 };
 
+export const PLAN_DAY_WORKOUT_TOOL: AnthropicTool = {
+  name: 'plan_day_workout',
+  description:
+    `Set exactly what the user trains on ONE day, for that day only, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead: a changed version of one of their saved routines ("today, swap squats for leg press and do 3 sets of bench") or a brand-new one-off workout ("I'm at a hotel gym today", "build me a quick 30 minute session"). Their saved routines are NEVER changed by it; the day shows this workout on the TODAY card and starts it when they tap Start. To change a routine, first read it (coach_get_user_details routines, or user_context.schedule.today_card.exercises when the day already has its own workout), then send the WHOLE workout with your changes in it, not only the changed lines. Search the catalog for any exercise you bring in. The user taps a card to apply, so emit it as soon as you know what they want. If they want the saved routine itself changed for good, that is a plan refine, not this. No em dashes in any field.`,
+  input_schema: {
+    type: 'object',
+    properties: {
+      summary: {
+        type: 'string',
+        description: 'One short line for the card, written as an OFFER: "Today\'s Push with leg press in for squats and 3 sets of bench. Your saved Push stays as it is." No em dashes.',
+      },
+      date: { type: 'string', description: 'The user\'s local day, YYYY-MM-DD, from user_context.today. Never before today.' },
+      based_on_routine: {
+        type: 'string',
+        description: 'The saved routine this is a changed version of, exactly as saved. The session then still counts as that routine in the rotation. Omit for a brand-new one-off.',
+      },
+      name: { type: 'string', description: 'What the day\'s workout is called: the routine\'s name, or a plain name for a one-off ("Hotel gym full body"). Max 80 characters.' },
+      exercises: {
+        type: 'array',
+        description: 'The whole workout in order, 1 to 20 exercises.',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: 'Exact catalog name (coach_search_exercise_catalog), or the routine\'s own name for an exercise you kept.' },
+            muscle_group: { type: 'string', description: 'The catalog row\'s muscle_group.' },
+            category: { type: 'string', description: 'The catalog row\'s category.' },
+            metric_type: { type: 'string', description: 'The catalog row\'s metric_type.' },
+            sets: { type: 'integer', description: 'Working sets, 1 to 10.' },
+            reps: { type: 'string', description: 'Reps as plain numbers: "8" or "8-12". Omit for a timed or distance exercise.' },
+            rest_seconds: { type: 'integer', description: 'Rest between sets, 15 to 600.' },
+            weight_kg: { type: 'number', description: 'A weight to start each set at, when you are prescribing one. Omit to start from their last session.' },
+            duration_seconds: { type: 'integer', description: 'Target time per set for a timed exercise (a plank, a carry).' },
+            distance_m: { type: 'number', description: 'Target distance in meters for a distance exercise.' },
+            note: { type: 'string', description: 'Optional one-line cue for this exercise today. No em dashes.' },
+          },
+          required: ['name', 'sets'],
+        },
+      },
+    },
+    required: ['summary', 'date', 'name', 'exercises'],
+  },
+};
+
 const OUTSIDE_SET_SCHEMA = {
   type: 'object' as const,
   properties: {
@@ -1251,7 +1294,13 @@ change_schedule, for any request to change a day:
 - "Plan my week": one change per day they named. Leave the other days to the rotation.
 - "Undo that" / "back to normal": clear on those days.
 - Use their saved routines by exact name. Days are the user's own, worked out from user_context.today. Nothing before today, nothing more than ${SCHEDULE_DAYS_AHEAD} days ahead.
-- If they ask for a session that is not one of their routines, say so and offer the nearest routine, or to build one.
+- If they ask for a session that is not one of their routines, build it for that day with plan_day_workout instead.
+
+plan_day_workout, for changing what is IN a day's session, or a workout that is not a saved routine:
+- "Today, swap squats for leg press" / "only 3 sets of bench today" / "make today lighter, I slept badly": read the routine first (coach_get_user_details routines, or today_card.exercises when today already has its own workout), then send the whole workout with only those changes, and based_on_routine set to it.
+- "I'm at a hotel gym", "I have 30 minutes", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
+- It changes that day only. Their saved routine stays exactly as it is, and the card says so. If they want the routine changed for good, that is a refine of their plan, not this.
+- A workout already open on screen is changed with the workout's own chat, not with this.
 
 log_outside_workout, when they trained somewhere the app did not see (another app, a class, on paper, "I did push yesterday but forgot to log it"):
 - Ask for the sets if you have none: a screenshot of the other app's summary works, or they can type them. Do not log a session with made-up sets.
@@ -1261,7 +1310,7 @@ log_outside_workout, when they trained somewhere the app did not see (another ap
 
 Before naming what is in a routine (its exercises, sets or reps), read the routine itself: user_context.active_routines when it lists the exercises, else coach_get_user_details with sections ["routines"] and routine_names. Never list a routine's exercises from memory or from its name.
 
-CRITICAL: never say a day was changed, a session moved, or a workout saved unless that turn contains the tool call, and even then say it as what happens when they tap ("tap to move it"). After the call, one short line is enough.
+CRITICAL: never say a day was changed, a session moved, a workout set for a day, or a workout saved unless that turn contains the tool call, and even then say it as what happens when they tap ("tap to move it"). After the call, one short line is enough.
 </schedule_behavior>`;
 
 // Tool names whose tool_use blocks should NOT be executed server-side. They
@@ -1285,6 +1334,7 @@ export const STRUCTURED_TOOLS = new Set([
   // A card between the model and the write, free tier included: moving your
   // own session or logging one you did is not a Pro feature.
   'change_schedule',
+  'plan_day_workout',
   'log_outside_workout',
 ]);
 
@@ -1625,7 +1675,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
                   : [...COACH_TOOLS];
   if (lean) baseTools.push(GET_USER_DETAILS_TOOL);
   if (!forcedMode) baseTools.push(...FOOD_TOOLS);
-  if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
+  if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, PLAN_DAY_WORKOUT_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
 
   // Memory tools ride every CONVERSATIONAL mode. The forced generate modes
   // pin tool_choice to their one terminal tool, so a memory tool there could

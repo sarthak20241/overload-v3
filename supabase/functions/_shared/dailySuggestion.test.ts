@@ -215,3 +215,11 @@ Deno.test("a session done in another app and logged for yesterday moves the rota
   })!;
   assertEquals(row.routine_id, "Pull A");
 });
+
+Deno.test("a one-off workout keeps the rotation's row; an edited routine names that routine", () => {
+  const at = new Date("2026-09-14T03:00:00Z");
+  const oneOff = [{ day: "2026-09-14", kind: "session" as const, routine_id: null, workout: { name: "Hotel gym", exercises: [] } }];
+  assertEquals(buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: oneOff })!.routine_id, "Push A");
+  const edited = [{ day: "2026-09-14", kind: "session" as const, routine_id: "Pull A", workout: { name: "Pull, lighter", exercises: [] } }];
+  assertEquals(buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: edited })!.routine_id, "Pull A");
+});

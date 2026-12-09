@@ -22,7 +22,35 @@ export interface TodayRow {
 export interface PlannedRow {
   day: string;
   kind: string;
+  /** A day's own workout (plannedDays.ts DayWorkout), when Drona set one. */
+  workout?: { name?: unknown; exercises?: unknown } | null;
   routines?: { name?: string | null } | { name?: string | null }[] | null;
+}
+
+/** "Bench Press 3x8-10 @20kg, rest 120s": one line per exercise of a day's workout. */
+export function dayWorkoutLines(workout: PlannedRow["workout"]): string[] {
+  const list = Array.isArray(workout?.exercises) ? workout!.exercises as Record<string, unknown>[] : [];
+  return list.slice(0, 20).map((e) => {
+    const reps = Number(e.reps_min) > 0
+      ? (e.reps_min === e.reps_max ? `${e.reps_min}` : `${e.reps_min}-${e.reps_max}`)
+      : Number(e.target_duration_seconds) > 0 ? `${e.target_duration_seconds}s` : "";
+    const weight = Number(e.weight_kg) > 0 ? ` @${e.weight_kg}kg` : "";
+    const note = typeof e.note === "string" && e.note ? ` (${e.note})` : "";
+    return `${String(e.name ?? "?")} ${e.sets}x${reps}${weight}, rest ${e.rest_seconds}s${note}`;
+  });
+}
+
+/** How a planned session reads to Drona. */
+function sessionOf(p: PlannedRow): Record<string, unknown> {
+  const routine = nameOf(p.routines);
+  if (p.workout && typeof p.workout.name === "string") {
+    return {
+      session: p.workout.name,
+      ...(routine ? { changed_copy_of: routine } : { one_off: true }),
+      exercises: dayWorkoutLines(p.workout),
+    };
+  }
+  return { session: routine ?? "(deleted routine)" };
 }
 
 const nameOf = (r: TodayRow["routines"]) => (Array.isArray(r) ? r[0]?.name : r?.name) ?? null;
@@ -41,25 +69,29 @@ export function scheduleForContext(
     .filter((p) => p.day >= today)
     .sort((a, b) => a.day.localeCompare(b.day))
     .slice(0, 28)
-    .map((p) => p.kind === "rest"
-      ? { day: p.day, rest: true }
-      : { day: p.day, session: nameOf(p.routines) ?? "(deleted routine)" });
+    .map((p) => p.kind === "rest" ? { day: p.day, rest: true } : { day: p.day, ...sessionOf(p) });
+  const todayPlan = (planned ?? []).find((p) => p.day === today && p.kind === "session" && p.workout);
   const setByPlan = plannedDays.some((p) => p.day === today);
 
   let card: Record<string, unknown> | null = null;
   if (todayRow && todayRow.day === today) {
     const routine = nameOf(todayRow.routines);
-    if (todayRow.kind === "planned" && routine) card = { session: routine };
+    // A day's own workout is what the card shows, over the saved row.
+    if (todayPlan) card = sessionOf(todayPlan);
+    else if (todayRow.kind === "planned" && routine) card = { session: routine };
     else if (todayRow.kind === "rest") card = { rest: true, next: routine, next_on: todayRow.resumes_on };
     else if (todayRow.kind === "new") card = { no_routines: true };
     if (card) card.set_by = setByPlan ? "plan" : "rotation";
   }
+  if (!card && todayPlan) card = { ...sessionOf(todayPlan), set_by: "plan" };
   if (!card && plannedDays.length === 0) return null;
   return {
     ...(card ? { today_card: card } : {}),
     ...(plannedDays.length > 0 ? { planned_days: plannedDays } : {}),
     note: "today_card is what the TODAY card on the home screen offers today. A session the user " +
       "finished today shows there as done instead. planned_days are days set by hand with " +
-      "change_schedule; every other day follows the rotation.",
+      "change_schedule or plan_day_workout; every other day follows the rotation. A session with " +
+      "exercises is that day's own workout; changed_copy_of names the saved routine it was made " +
+      "from, which itself is unchanged.",
   };
 }

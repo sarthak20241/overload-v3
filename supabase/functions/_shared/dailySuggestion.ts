@@ -119,6 +119,9 @@ export function buildSuggestion(input: {
   const planned = plannedFor(input.planned, day, ids);
   if (!planned) return row;
   if (planned.kind === 'session') {
+    // A one-off workout has no routine to name: the row keeps the rotation's
+    // pick, and the app shows the day's own workout over it (planned_days).
+    if (!planned.routine_id) return row;
     return { day, kind: 'planned', routine_id: planned.routine_id, resumes_on: null, scheduled: true, basis };
   }
 
@@ -129,7 +132,7 @@ export function buildSuggestion(input: {
   let next = addDaysISO(day, 1);
   for (let i = 0; i < 28 && input.planned?.some((p) => p.day === next && p.kind === 'rest'); i++) next = addDaysISO(next, 1);
   const then = plannedFor(input.planned, next, ids);
-  if (then?.kind === 'session') {
+  if (then?.kind === 'session' && then.routine_id) {
     return { day, kind: 'rest', routine_id: then.routine_id, resumes_on: next, scheduled: true, basis };
   }
   const later = pickToday({ routines, workouts, program, now: new Date(`${next}T12:00:00`) });

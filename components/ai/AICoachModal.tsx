@@ -94,6 +94,8 @@ import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { ScheduleChangeCard, type ScheduleApplyResult } from './ScheduleChangeCard';
 import { OutsideWorkoutCard, type OutsideWorkoutResult } from './OutsideWorkoutCard';
+import { DayWorkoutCard } from './DayWorkoutCard';
+import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
 import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
 import { stableClientId } from '@/lib/hevyImport';
@@ -1312,6 +1314,10 @@ function ChatScreen({
   const [outsides, setOutsides] = useState<
     { id: string; messageId: string; log: CoachWorkoutLog; today: string; routineMatched: boolean; result: OutsideWorkoutResult | null; busy: boolean }[]
   >([]);
+  // A day's own workout (plan_day_workout): same shape as `schedules`.
+  const [dayPlans, setDayPlans] = useState<
+    { id: string; messageId: string; plan: CoachDayWorkout; today: string; result: ScheduleApplyResult | null; busy: boolean }[]
+  >([]);
   const { flushNow } = useSync();
   // Both kinds, not just 'live': the review chat opens from the finish sheet
   // with the session still unsaved and still editable, so a coach without the
@@ -1330,6 +1336,7 @@ function ChatScreen({
     setCreates([]);
     setSchedules([]);
     setOutsides([]);
+    setDayPlans([]);
     setInput('');
   }, [workoutContext]);
   const [input, setInput] = useState('');
@@ -1611,14 +1618,26 @@ function ChatScreen({
         // Drona changed a day of the plan, or read a session done elsewhere.
         // Both attach a confirm card; nothing is saved until it is tapped. The
         // user's routines are needed first, to show the card with real names.
-        if (name === 'change_schedule' || name === 'log_outside_workout') {
+        if (name === 'change_schedule' || name === 'log_outside_workout' || name === 'plan_day_workout') {
           const today = localDayISO();
           const wanted = (name === 'change_schedule'
             ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
-            : [input.routine_name])
+            : name === 'plan_day_workout' ? [input.based_on_routine] : [input.routine_name])
             .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
             .map((n) => n.trim());
           void loadRoutineRefs(wanted).then((routines) => {
+            if (name === 'plan_day_workout') {
+              const plan = parseCoachDayWorkout(input, routines, today);
+              if (!plan) return;
+              track('drona_day_workout_proposed', {
+                exercises: plan.workout.exercises.length,
+                based_on_routine: !!plan.base,
+                days_ahead: Math.round((Date.parse(plan.day) - Date.parse(today)) / 86_400_000),
+                problem: !!plan.problem,
+              });
+              setDayPlans(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, plan, today, result: null, busy: false }]);
+              return;
+            }
             if (name === 'change_schedule') {
               const schedule = parseCoachSchedule(input, routines, today);
               if (!schedule) return;
@@ -2052,6 +2071,29 @@ function ChatScreen({
     setSchedules((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown } } : e)));
   }, [schedules, userId]);
 
+  // Apply a day's own workout: saved for that day only, never into the routine.
+  const dayPlanningRef = useRef<Set<string>>(new Set());
+  const handleApplyDayPlan = useCallback(async (cardId: string) => {
+    const entry = dayPlans.find((e) => e.id === cardId);
+    if (!entry || (entry.result && !entry.result.error) || entry.plan.problem) return;
+    if (dayPlanningRef.current.has(cardId)) return;
+    dayPlanningRef.current.add(cardId);
+    setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: true } : e)));
+    const tz = deviceTimeZone();
+    const { suggestion, error } = tz
+      ? await requestPlanChange(tz, [dayWorkoutChange(entry.plan)])
+      : { suggestion: null, error: 'Your phone did not say its time zone, so nothing changed.' };
+    // The dashboard re-reads the day's workout when a new pick is announced.
+    const pickShown = !!suggestion && !!userId && suggestion.day === localDayISO();
+    if (pickShown) {
+      writeCache('todayPick', userId!, { row: suggestion! });
+      announceTodayPick(suggestion!);
+    }
+    if (error) dayPlanningRef.current.delete(cardId);
+    track('drona_day_workout_applied', { ok: !error, based_on_routine: !!entry.plan.base });
+    setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown } } : e)));
+  }, [dayPlans, userId]);
+
   // Save a session done elsewhere: queued exactly like a finished workout, so
   // History, stats and the TODAY rotation see it the same way.
   const outsideRef = useRef<Set<string>>(new Set());
@@ -2432,6 +2474,7 @@ function ChatScreen({
           // bubble would otherwise sit above it stuck on "Thinking".
           const create = creates.find((c) => c.messageId === msg.id)
             ?? schedules.find((c) => c.messageId === msg.id)
+            ?? dayPlans.find((c) => c.messageId === msg.id)
             ?? outsides.find((c) => c.messageId === msg.id);
           const bubbleOnlyHoldsTheCard = msg.role === 'assistant' && msg.content === ''
             && (!!edit || !!create);
@@ -2518,6 +2561,16 @@ function ChatScreen({
                   result={c.result}
                   busy={c.busy}
                   onApply={() => void handleApplySchedule(c.id)}
+                />
+              ))}
+              {dayPlans.filter((c) => c.messageId === msg.id).map((c) => (
+                <DayWorkoutCard
+                  key={c.id}
+                  plan={c.plan}
+                  today={c.today}
+                  result={c.result}
+                  busy={c.busy}
+                  onApply={() => void handleApplyDayPlan(c.id)}
                 />
               ))}
               {outsides.filter((c) => c.messageId === msg.id).map((c) => (

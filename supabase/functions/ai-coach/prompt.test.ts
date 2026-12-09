@@ -181,6 +181,7 @@ Deno.test("plain chat carries the schedule tools and their instructions, free ti
     const n = names("chat", free);
     assert(n.includes("change_schedule"), `chat (free=${free}) lacks change_schedule`);
     assert(n.includes("log_outside_workout"), `chat (free=${free}) lacks log_outside_workout`);
+    assert(n.includes("plan_day_workout"), `chat (free=${free}) lacks plan_day_workout`);
   }
   const text = staticBlock("chat");
   assertStringIncludes(text, "<schedule_behavior>");
@@ -189,11 +190,15 @@ Deno.test("plain chat carries the schedule tools and their instructions, free ti
   assertStringIncludes(text, "do not also change the schedule");
   // The routine is read before its exercises are named.
   assertStringIncludes(text, "Never list a routine's exercises from memory or from its name");
+  // A day's own workout never changes the saved routine.
+  assertStringIncludes(text, "Their saved routine stays exactly as it is");
 });
 
 Deno.test("the schedule tools are cards, never run on the server, and stay out of other modes", () => {
   assert(STRUCTURED_TOOLS.has("change_schedule"));
   assert(STRUCTURED_TOOLS.has("log_outside_workout"));
+  assert(STRUCTURED_TOOLS.has("plan_day_workout"));
+  assert(!TERMINAL_TOOLS.has("plan_day_workout"));
   // Not Pro-only: TERMINAL_TOOLS is what the free tier strips.
   assert(!TERMINAL_TOOLS.has("change_schedule"));
   assert(!TERMINAL_TOOLS.has("log_outside_workout"));

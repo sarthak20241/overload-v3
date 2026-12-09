@@ -89,3 +89,15 @@ Deno.test("a deleted routine takes its planned days; a deleted account takes the
   await q(`delete from user_profiles where clerk_user_id = 'u1'`);
   assertEquals((await q(`select * from planned_days`)).length, 0);
 });
+
+Deno.test("a day's own workout: with or without a routine; a rest holds none; size capped", async () => {
+  const { q, as } = await db();
+  await as("service_role");
+  const w = JSON.stringify({ name: "Hotel gym", exercises: [{ name: "Push-Up", sets: 3 }] });
+  await q(`insert into planned_days (user_id, day, kind, workout) values ('u1', '2026-12-09', 'session', $1::jsonb)`, [w]);
+  await q(`insert into planned_days (user_id, day, kind, routine_id, workout) values ('u1', '2026-12-10', 'session', $1, $2::jsonb)`, [PUSH, w]);
+  await assertRejects(() => q(`insert into planned_days (user_id, day, kind, workout) values ('u1', '2026-12-11', 'rest', $1::jsonb)`, [w]));
+  const huge = JSON.stringify({ name: "x", notes: "y".repeat(25000) });
+  await assertRejects(() => q(`insert into planned_days (user_id, day, kind, workout) values ('u1', '2026-12-12', 'session', $1::jsonb)`, [huge]));
+  assertEquals((await q(`select workout->>'name' n from planned_days order by day`)).map((r) => r.n), ["Hotel gym", "Hotel gym"]);
+});

@@ -16,12 +16,42 @@
 
 export type PlannedKind = 'session' | 'rest';
 
+/** One exercise of a day's own workout. */
+export interface DayWorkoutExercise {
+  name: string;
+  muscle_group: string;
+  category: string;
+  metric_type: string;
+  sets: number;
+  reps_min: number;
+  reps_max: number;
+  rest_seconds: number;
+  /** A weight to start each set at, when Drona set one. */
+  weight_kg: number | null;
+  target_duration_seconds: number | null;
+  target_distance_m: number | null;
+  note: string | null;
+}
+
+/**
+ * A workout for one day only: a changed version of a saved routine (the row's
+ * routine_id names it, and the session still counts as that routine in the
+ * rotation) or a brand-new one-off (routine_id null). The saved routine is
+ * never changed by it.
+ */
+export interface DayWorkout {
+  name: string;
+  exercises: DayWorkoutExercise[];
+}
+
 /** A planned_days row, as the pick reads it. */
 export interface PlannedDay {
   day: string; // YYYY-MM-DD, the user's local day
   kind: PlannedKind;
-  /** session: the routine to train. rest: null. */
+  /** session: the routine to train, or the routine a day's own workout was made from. rest: null. */
   routine_id: string | null;
+  /** session: this day's own workout, when Drona set one. Absent: the routine as saved. */
+  workout?: DayWorkout | null;
 }
 
 /** One change Drona asked for, checked. */
@@ -29,12 +59,85 @@ export type PlanChange =
   | { day: string; action: 'session'; routine_id: string }
   | { day: string; action: 'rest' }
   /** Back to the normal pick for that day. */
-  | { day: string; action: 'clear' };
+  | { day: string; action: 'clear' }
+  /** A workout for that day only; routine_id is the routine it was made from, if any. */
+  | { day: string; action: 'workout'; routine_id: string | null; workout: DayWorkout };
 
 /** How far ahead a day can be planned. Four weeks covers "next week's Monday". */
 export const PLAN_DAYS_AHEAD = 28;
 /** Changes in one request: a fortnight planned day by day. */
 export const MAX_PLAN_CHANGES = 14;
+/** Exercises in one day's own workout. */
+export const MAX_DAY_EXERCISES = 20;
+
+const num = (v: unknown): number | null => {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+};
+const words = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
+const METRIC_TYPES = [
+  'weight_reps', 'bodyweight_reps', 'weighted_bodyweight', 'assisted_bodyweight',
+  'duration', 'duration_weight', 'distance_duration', 'weight_distance', 'resistance_duration',
+];
+
+/** "8-12", "10", 10 -> [min, max]; null when it holds no number. */
+export function repRange(v: unknown): [number, number] | null {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return [Math.round(v), Math.round(v)];
+  if (typeof v !== 'string') return null;
+  const m = /(\d+)\s*(?:-|–|to)\s*(\d+)/.exec(v) ?? /(\d+)/.exec(v);
+  if (!m) return null;
+  const a = Number(m[1]);
+  const b = m[2] != null ? Number(m[2]) : a;
+  return a > 0 ? [Math.min(a, b), Math.max(a, b)] : null;
+}
+
+/**
+ * Check and clamp a day's own workout, from Drona's tool input or the app's
+ * request. Each exercise takes reps as reps_min/reps_max or as "8-12". Refused
+ * when it has no name or no exercise, or too many exercises.
+ */
+export function cleanDayWorkout(raw: unknown): { workout: DayWorkout } | { error: string } {
+  const w = (raw ?? {}) as Record<string, unknown>;
+  const name = words(w.name, 80);
+  if (!name) return { error: 'The workout needs a name.' };
+  const list = Array.isArray(w.exercises) ? w.exercises : [];
+  if (list.length === 0) return { error: 'The workout needs at least one exercise.' };
+  if (list.length > MAX_DAY_EXERCISES) return { error: `At most ${MAX_DAY_EXERCISES} exercises in one workout.` };
+  const exercises: DayWorkoutExercise[] = [];
+  for (const [i, item] of list.entries()) {
+    const e = (item ?? {}) as Record<string, unknown>;
+    const exName = words(e.name, 80);
+    if (!exName) return { error: `Exercise ${i + 1} needs a name.` };
+    const sets = num(e.sets);
+    const dur = num(e.target_duration_seconds ?? e.duration_seconds);
+    const dist = num(e.target_distance_m ?? e.distance_m);
+    const lo = num(e.reps_min);
+    const hi = num(e.reps_max);
+    const range: [number, number] | null = lo != null && lo > 0
+      ? [Math.round(lo), Math.round(hi != null && hi >= lo ? hi : lo)]
+      : repRange(e.reps);
+    // A timed or distance slot may have no reps at all.
+    const repsMin = range ? Math.min(range[0], 100) : 0;
+    const repsMax = range ? Math.min(range[1], 100) : 0;
+    const weight = num(e.weight_kg);
+    const rest = num(e.rest_seconds);
+    exercises.push({
+      name: exName,
+      muscle_group: words(e.muscle_group, 40) || 'Other',
+      category: words(e.category, 40) || 'Other',
+      metric_type: METRIC_TYPES.includes(e.metric_type as string) ? (e.metric_type as string) : 'weight_reps',
+      sets: Math.min(Math.max(Math.round(sets ?? 3), 1), 10),
+      reps_min: repsMin,
+      reps_max: repsMax,
+      rest_seconds: Math.min(Math.max(Math.round(rest ?? 90), 15), 600),
+      weight_kg: weight != null && weight > 0 ? Math.round(Math.min(weight, 1000) * 10) / 10 : null,
+      target_duration_seconds: dur != null && dur > 0 ? Math.round(Math.min(dur, 21600)) : null,
+      target_distance_m: dist != null && dist > 0 ? Math.round(Math.min(dist, 200000)) : null,
+      note: words(e.note, 200) || null,
+    });
+  }
+  return { workout: { name, exercises } };
+}
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -83,7 +186,15 @@ export function cleanPlanChanges(
       changes.push({ day, action: c.action });
       continue;
     }
-    if (c.action !== 'session') return { error: `${where}: action must be session, rest or clear.` };
+    if (c.action === 'workout') {
+      const base = c.routine_id == null || c.routine_id === '' ? null : typeof c.routine_id === 'string' ? c.routine_id : '';
+      if (base !== null && !routineIds.has(base)) return { error: `${where}: that routine is not one of this account's routines.` };
+      const w = cleanDayWorkout(c.workout);
+      if ('error' in w) return { error: `${where}: ${w.error}` };
+      changes.push({ day, action: 'workout', routine_id: base, workout: w.workout });
+      continue;
+    }
+    if (c.action !== 'session') return { error: `${where}: action must be session, workout, rest or clear.` };
     const id = typeof c.routine_id === 'string' ? c.routine_id : '';
     if (!id || !routineIds.has(id)) return { error: `${where}: that routine is not one of this account's routines.` };
     changes.push({ day, action: 'session', routine_id: id });
@@ -91,8 +202,9 @@ export function cleanPlanChanges(
   return { changes };
 }
 
-/** The planned row for `day` that still applies: a rest, or a session whose
- *  routine still exists. A deleted routine's day falls back to the rotation. */
+/** The planned row for `day` that still applies: a rest, a session whose
+ *  routine still exists, or a day's own one-off workout. A deleted routine's
+ *  day falls back to the rotation. */
 export function plannedFor(
   planned: ReadonlyArray<PlannedDay> | null | undefined,
   day: string,
@@ -101,5 +213,7 @@ export function plannedFor(
   const p = (planned ?? []).find((x) => x.day === day);
   if (!p) return null;
   if (p.kind === 'rest') return p;
-  return p.kind === 'session' && p.routine_id && routineIds.has(p.routine_id) ? p : null;
+  if (p.kind !== 'session') return null;
+  if (p.routine_id) return routineIds.has(p.routine_id) ? p : null;
+  return p.workout ? p : null;
 }

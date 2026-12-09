@@ -1,5 +1,6 @@
 -- Days planned by hand through Drona: "make today Pull", "move today's
--- session to tomorrow", "skip Saturday", "Legs on Monday".
+-- session to tomorrow", "skip Saturday", "Legs on Monday", "today, 3 sets of
+-- bench instead of 4", "build me a hotel gym workout for Friday".
 --
 -- One row per user per local day. A row replaces the TODAY pick for that day
 -- only (supabase/functions/_shared/plannedDays.ts, dailySuggestion.ts); every
@@ -22,13 +23,20 @@ create table if not exists public.planned_days (
   -- session: the routine to train that day. A deleted routine takes its
   -- planned day with it, and the day falls back to the rotation.
   routine_id  uuid references public.routines (id) on delete cascade,
+  -- session: this day's own workout, when Drona set one (shape:
+  -- _shared/plannedDays.ts DayWorkout). With routine_id it is a changed copy
+  -- of that routine for this day only, and still counts as it in the
+  -- rotation; without, a one-off. The saved routine is never changed.
+  workout     jsonb,
   source      text not null default 'coach' check (source in ('coach')),
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   primary key (user_id, day),
   constraint planned_days_routine_matches_kind check (
-    (kind = 'session' and routine_id is not null) or (kind = 'rest' and routine_id is null)
-  )
+    (kind = 'session' and (routine_id is not null or workout is not null))
+    or (kind = 'rest' and routine_id is null and workout is null)
+  ),
+  constraint planned_days_workout_size check (workout is null or octet_length(workout::text) <= 20000)
 );
 
 create index if not exists planned_days_day_idx on public.planned_days (day);

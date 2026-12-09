@@ -5476,7 +5476,7 @@ Deno.serve(async (req) => {
     if (ctx && todayDate) {
       const [cardRes, plannedRes] = await Promise.all([
         userClient.from("daily_suggestions").select("day, kind, resumes_on, routines(name)").eq("day", todayDate).maybeSingle(),
-        userClient.from("planned_days").select("day, kind, routines(name)").gte("day", todayDate).order("day").limit(28),
+        userClient.from("planned_days").select("day, kind, workout, routines(name)").gte("day", todayDate).order("day").limit(28),
       ]);
       if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
       if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);

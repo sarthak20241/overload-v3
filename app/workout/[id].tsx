@@ -24,6 +24,7 @@ import { getActiveWorkoutSnapshot, clearActiveWorkout, takeResumeCapture, type A
 import { findCatalogExerciseByName, resolveExerciseRow } from '@/lib/exerciseResolve';
 import { enqueueWorkout, newClientId, type PendingWorkout } from '@/lib/syncQueue';
 import { takeCardioStart } from '@/lib/cardioLog';
+import { clearDayWorkoutStart, peekDayWorkoutStart } from '@/lib/dayWorkout';
 import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, swapLiveSlot } from '@/lib/sessionSwaps';
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
@@ -324,6 +325,9 @@ export default function ActiveWorkoutScreen() {
   // the wrong exercise. Only edited values are banked — anything auto-seeded is
   // recomputed on arrival, which keeps late-resolving history in play.
   const inputDraftsRef = useRef<Record<string, InputDraft>>({});
+  // Started from Drona's workout for today (lib/dayWorkout): the saved routine
+  // was meant to stay as it is, so finishing never offers to update it.
+  const fromDayWorkoutRef = useRef(false);
   // Phase A — non-weight/rep axes. inputDuration is "m:ss"; inputDistance is km.
   // Each is only rendered when the exercise's metric_type uses that axis.
   const [inputDuration, setInputDuration] = useState('0:00');
@@ -774,7 +778,11 @@ export default function ActiveWorkoutScreen() {
       inputDraftsRef.current = {};
       editedForExRef.current = null;
       resumePendingRef.current = null;
-      if (id === 'new') {
+      // Today's own workout from Drona, handed over by the TODAY preview
+      // (lib/dayWorkout): built like a routine below, the saved routine untouched.
+      const dayStart = peekDayWorkoutStart(id ?? '');
+      fromDayWorkoutRef.current = !!dayStart;
+      if (id === 'new' && !dayStart) {
         // "Start cardio" from the dashboard hands over one exercise (one-shot,
         // lib/cardioLog). A fallback row without an id resolves like a library
         // add: temp id now, the real row in the background.
@@ -799,10 +807,10 @@ export default function ActiveWorkoutScreen() {
         return;
       }
       try {
-        let routine: any = null;
-        if (isGuestSession) {
+        let routine: any = dayStart;
+        if (!routine && isGuestSession) {
           routine = findGuestRoutine(id!);
-        } else {
+        } else if (!routine) {
           // Starting a workout must not wait on (or hang on) the network. If the
           // routine is cached (the Routines tab / Start modal cache it), use it
           // immediately — its structure rarely changes mid-session. Only hit the
@@ -871,7 +879,10 @@ export default function ActiveWorkoutScreen() {
             return {
               exercise: re.exercises,
               sets: Array.from({ length: re.sets }, (_, i) => ({
-                weight_kg: prev?.[i]?.weight_kg ?? 0,
+                // A weight Drona set for today's own workout leads; else last time's.
+                weight_kg: typeof re.target_weight_kg === 'number' && re.target_weight_kg > 0
+                  ? re.target_weight_kg
+                  : prev?.[i]?.weight_kg ?? 0,
                 reps: prev?.[i]?.reps ?? re.reps_min,
                 completed: false,
               })),
@@ -895,6 +906,18 @@ export default function ActiveWorkoutScreen() {
         // startWorkout seeds the started/finished flags (all false) in context.
         workout.startWorkout(routine.id, routine.name, activeExs, { ownerId: user?.id ?? null, isGuestSession });
         clearSessionSwaps();
+        if (dayStart) {
+          clearDayWorkoutStart();
+          // Exercises the device did not know start on temp ids; find or make
+          // their rows by name, as a library add does.
+          for (const ex of activeExs) {
+            const exId = ex.exercise?.id;
+            if (typeof exId === 'string' && exId.startsWith('temp-')) {
+              const { id: _drop, ...def } = ex.exercise as any;
+              void reconcileExerciseRow(def as ExerciseDef, exId);
+            }
+          }
+        }
 
         if (activeExs.length > 0 && activeExs[0].previousSets?.[0]) {
           setInputWeight(String(activeExs[0].previousSets[0].weight_kg));
@@ -3008,7 +3031,7 @@ export default function ActiveWorkoutScreen() {
       // on the workout row anyway; the two writes are independent.
       let syncOffer: RoutineSyncOffer | null = null;
       try {
-        syncOffer = await buildDbRoutineSyncOffer();
+        syncOffer = fromDayWorkoutRef.current ? null : await buildDbRoutineSyncOffer();
       } catch {
         syncOffer = null;
       }

@@ -37,3 +37,28 @@ Deno.test("yesterday's row is not today's card; nothing at all is null", () => {
   assertEquals(onlyPlan.today_card, undefined);
   assertEquals(onlyPlan.planned_days, [{ day: "2026-12-12", session: "(deleted routine)" }]);
 });
+
+Deno.test("a day's own workout reads as its exercises, and what it was made from", () => {
+  const workout = {
+    name: "Push, lighter",
+    exercises: [
+      { name: "Dumbbell Bench Press", sets: 3, reps_min: 8, reps_max: 10, rest_seconds: 120, weight_kg: 20, note: "slow lowering" },
+      { name: "Plank", sets: 3, reps_min: 0, reps_max: 0, rest_seconds: 60, target_duration_seconds: 45 },
+    ],
+  };
+  const s = scheduleForContext(
+    TODAY,
+    { day: TODAY, kind: "planned", resumes_on: null, routines: { name: "Push" } },
+    [
+      { day: TODAY, kind: "session", workout, routines: { name: "Push" } },
+      { day: "2026-12-11", kind: "session", workout: { name: "Hotel gym", exercises: [] }, routines: null },
+    ],
+  )!;
+  assertEquals(s.today_card, {
+    session: "Push, lighter",
+    changed_copy_of: "Push",
+    exercises: ["Dumbbell Bench Press 3x8-10 @20kg, rest 120s (slow lowering)", "Plank 3x45s, rest 60s"],
+    set_by: "plan",
+  });
+  assertEquals((s.planned_days as Record<string, unknown>[])[1], { day: "2026-12-11", session: "Hotel gym", one_off: true, exercises: [] });
+});

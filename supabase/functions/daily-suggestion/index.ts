@@ -12,7 +12,8 @@
 //         keeps user_profiles.timezone current, which is what cron runs on.
 //   plan  the app posts {"mode":"plan","tz":...,"changes":[...]} with its
 //         Clerk JWT when the user taps a schedule card Drona made in chat
-//         ("make today Pull", "move it to tomorrow"). Each change is checked
+//         ("make today Pull", "move it to tomorrow", "3 sets of bench today",
+//         "a hotel gym workout for Friday"). Each change is checked
 //         (../_shared/plannedDays.ts), written to planned_days, and today's
 //         pick is made again at once, so the TODAY card shows it right away.
 //
@@ -76,7 +77,7 @@ async function generate(
   // Days planned by hand. Read fail-soft: before the planned_days migration
   // (or on any error) the pick is the rotation's, exactly as before. A day
   // either side of UTC's covers every zone's "today".
-  const plannedRead = retried(() => db.from("planned_days").select("day, kind, routine_id").eq("user_id", userId)
+  const plannedRead = retried(() => db.from("planned_days").select("day, kind, routine_id, workout").eq("user_id", userId)
     .gte("day", new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10))
     .lte("day", new Date(now.getTime() + (PLAN_DAYS_AHEAD + 2) * 86_400_000).toISOString().slice(0, 10)))
     .then((r) => (r.error ? [] : (r.data ?? []) as PlannedDay[]), () => [] as PlannedDay[]);
@@ -192,12 +193,12 @@ async function runApp(req: Request, body: Record<string, unknown>): Promise<Resp
 
 /** The user's planned days from `today` on, with routine names, for the app and Drona. */
 async function upcomingPlan(db: SupabaseClient, userId: string, today: string) {
-  const { data, error } = await db.from("planned_days").select("day, kind, routine_id, routines(name)")
+  const { data, error } = await db.from("planned_days").select("day, kind, routine_id, workout, routines(name)")
     .eq("user_id", userId).gte("day", today).order("day", { ascending: true }).limit(60);
   if (error) return null;
   // deno-lint-ignore no-explicit-any
   return (data ?? []).map((r: any) => ({
-    day: r.day, kind: r.kind, routine_id: r.routine_id,
+    day: r.day, kind: r.kind, routine_id: r.routine_id, workout: r.workout ?? null,
     routine_name: (Array.isArray(r.routines) ? r.routines[0]?.name : r.routines?.name) ?? null,
   }));
 }
@@ -223,14 +224,18 @@ async function runPlan(req: Request, body: Record<string, unknown>): Promise<Res
   if ("error" in cleaned) return json({ error: cleaned.error }, 400);
 
   const stamp = new Date().toISOString();
-  const upserts = cleaned.changes.filter((c) => c.action !== "clear").map((c) => ({
-    user_id: userId,
-    day: c.day,
-    kind: c.action as "session" | "rest",
-    routine_id: c.action === "session" ? c.routine_id : null,
-    source: "coach",
-    updated_at: stamp,
-  }));
+  const upserts = cleaned.changes.flatMap((c) =>
+    c.action === "clear" ? [] : [{
+      user_id: userId,
+      day: c.day,
+      kind: c.action === "rest" ? "rest" : "session",
+      routine_id: c.action === "session" || c.action === "workout" ? c.routine_id : null,
+      // A plain session or a rest clears any workout set for that day before.
+      workout: c.action === "workout" ? c.workout : null,
+      source: "coach",
+      updated_at: stamp,
+    }]
+  );
   const clears = cleaned.changes.filter((c) => c.action === "clear").map((c) => c.day);
   // Two writes, not one transaction. A failure between them leaves part of
   // the card saved; the app says so and a second tap sets the same days again.

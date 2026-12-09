@@ -4,7 +4,7 @@
 // routines, each day once. Everything is checked before anything is written.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { addDaysISO, cleanPlanChanges, isISODay, MAX_PLAN_CHANGES, plannedFor } from "./plannedDays.ts";
+import { addDaysISO, cleanDayWorkout, cleanPlanChanges, isISODay, MAX_DAY_EXERCISES, MAX_PLAN_CHANGES, plannedFor, repRange } from "./plannedDays.ts";
 
 const TODAY = "2026-12-09";
 const mine = new Set(["push", "pull", "legs"]);
@@ -57,4 +57,56 @@ Deno.test("a planned session for a deleted routine no longer applies; a rest alw
   assertEquals(plannedFor(rows, "2026-12-10", mine)?.kind, "rest");
   assertEquals(plannedFor(rows, "2026-12-11", mine)?.routine_id, "legs");
   assertEquals(plannedFor(null, TODAY, mine), null);
+});
+
+// A day's own workout (2026-12-09 ask): an edited routine for one day, or a
+// brand-new one-off, never touching the saved routine.
+const todaysPush = {
+  name: "Push, lighter today",
+  exercises: [
+    { name: "Dumbbell Bench Press", muscle_group: "Chest", category: "Dumbbell", metric_type: "weight_reps", sets: 3, reps: "8-10", rest_seconds: 120, weight_kg: 20 },
+    { name: "Push-Up", muscle_group: "Chest", category: "Bodyweight", metric_type: "bodyweight_reps", sets: 2, reps_min: 12, reps_max: 15 },
+    { name: "Plank", muscle_group: "Core", metric_type: "duration", sets: 3, duration_seconds: 45 },
+  ],
+};
+
+Deno.test("a day's workout: reps as a range or numbers, time slots without reps, defaults filled", () => {
+  const r = cleanDayWorkout(todaysPush);
+  if ("error" in r) throw new Error(r.error);
+  const [bench, pushup, plank] = r.workout.exercises;
+  assertEquals([bench.sets, bench.reps_min, bench.reps_max, bench.rest_seconds, bench.weight_kg], [3, 8, 10, 120, 20]);
+  assertEquals([pushup.reps_min, pushup.reps_max, pushup.rest_seconds, pushup.weight_kg], [12, 15, 90, null]);
+  assertEquals([plank.reps_min, plank.target_duration_seconds, plank.category], [0, 45, "Other"]);
+  assertEquals(repRange("6 to 8"), [6, 8]);
+  assertEquals(repRange(5), [5, 5]);
+  assertEquals(repRange("AMRAP"), null);
+});
+
+Deno.test("a day's workout: silly numbers clamped; no name, no exercises or too many refused", () => {
+  const r = cleanDayWorkout({ name: "X", exercises: [{ name: "Squat", sets: 40, reps: "300", rest_seconds: 2, weight_kg: 5000 }] });
+  if ("error" in r) throw new Error(r.error);
+  assertEquals([r.workout.exercises[0].sets, r.workout.exercises[0].reps_max, r.workout.exercises[0].rest_seconds, r.workout.exercises[0].weight_kg], [10, 100, 15, 1000]);
+  assertEquals("error" in cleanDayWorkout({ exercises: [{ name: "Squat" }] }), true);
+  assertEquals("error" in cleanDayWorkout({ name: "Legs", exercises: [] }), true);
+  assertEquals("error" in cleanDayWorkout({ name: "Legs", exercises: [{ sets: 3 }] }), true);
+  const many = Array.from({ length: MAX_DAY_EXERCISES + 1 }, (_, i) => ({ name: `Ex ${i}` }));
+  assertEquals("error" in cleanDayWorkout({ name: "Legs", exercises: many }), true);
+});
+
+Deno.test("a workout change: from one of their routines or a one-off, checked like the rest", () => {
+  const edited = cleanPlanChanges([{ day: TODAY, action: "workout", routine_id: "push", workout: todaysPush }], TODAY, mine);
+  if ("error" in edited) throw new Error(edited.error);
+  assertEquals(edited.changes[0].action, "workout");
+  const oneOff = cleanPlanChanges([{ day: TODAY, action: "workout", workout: { ...todaysPush, name: "Hotel gym" } }], TODAY, mine);
+  if ("error" in oneOff) throw new Error(oneOff.error);
+  assertEquals((oneOff.changes[0] as { routine_id: string | null }).routine_id, null);
+  assertEquals("error" in cleanPlanChanges([{ day: TODAY, action: "workout", routine_id: "theirs", workout: todaysPush }], TODAY, mine), true);
+  assertEquals("error" in cleanPlanChanges([{ day: TODAY, action: "workout", workout: { name: "Empty" } }], TODAY, mine), true);
+});
+
+Deno.test("a one-off workout applies without a routine; an edited routine needs its routine", () => {
+  const w = { name: "Hotel gym", exercises: [] };
+  assertEquals(plannedFor([{ day: TODAY, kind: "session", routine_id: null, workout: w }], TODAY, mine)?.workout?.name, "Hotel gym");
+  assertEquals(plannedFor([{ day: TODAY, kind: "session", routine_id: null }], TODAY, mine), null);
+  assertEquals(plannedFor([{ day: TODAY, kind: "session", routine_id: "gone", workout: w }], TODAY, mine), null);
 });
