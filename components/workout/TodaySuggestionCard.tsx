@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { openStartSheet } from '@/lib/startSheet';
+import { fitsOneLineWithTick, todayTitleSize, TITLE_MAX_LINES } from '@/lib/todayTitle';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, FontFamily, IconSize, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -38,15 +39,8 @@ interface Props {
   gender?: string | null;
 }
 
-/** Type size for a short done-session name, so it fits on one line beside the tick. */
-function doneTitleSize(title: string): { fontSize: number; lineHeight: number } {
-  if (title.length <= 9) return { fontSize: 40, lineHeight: 44 };
-  if (title.length <= 11) return { fontSize: 34, lineHeight: 38 };
-  return { fontSize: 26, lineHeight: 30 };
-}
-
 /** The second choice, under today's button: one quiet line of text that opens
- *  the start sheet (a blank workout or any routine). No box, soft colour, and
+ *  the start sheet (a blank workout or any routine). A small play mark, no box, soft colour, and
  *  it starts where the button's words start, so it reads as a note to the button. */
 function CustomStart() {
   const { C } = useTheme();
@@ -58,8 +52,8 @@ function CustomStart() {
       accessibilityRole="button"
       accessibilityLabel="Start a custom workout"
     >
+      <Icon name="play" size={12} color={colorWithAlpha(C.foreground, 0.6)} />
       <Text style={[s.customText, { color: colorWithAlpha(C.foreground, 0.6) }]}>Custom workout</Text>
-      <Icon name="chevron-right" size={12} color={colorWithAlpha(C.foreground, 0.6)} />
     </Pressable>
   );
 }
@@ -107,19 +101,18 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
         <View style={s.heroText}>
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
           {/* Done: a green tick right after the name says it, no extra line. */}
-          {title.length <= 14 ? (
-            // A short name: one line, the tick right after it. The size is set here
-            // from the name's length. iOS's own shrink-to-fit drew this name a few
-            // pixels tall when it sat in a row, so it is not used.
+          {fitsOneLineWithTick(title) ? (
+            // A short name: one line, the tick right after it.
             <View style={s.heroTitleRow}>
-              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }, doneTitleSize(title)]} numberOfLines={1}>{title}</Text>
+              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }]}>{title}</Text>
               <Icon name="check-circle" size={24} color={C.successText} />
             </View>
           ) : (
-            // A long name wraps; the tick stays joined to its last word.
-            <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>
+            // A longer name wraps and shows in full (lib/todayTitle.ts sets its
+            // size); the tick stays joined to its last word.
+            <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(title)]} numberOfLines={TITLE_MAX_LINES}>
               {title}{'\u00A0'}
-              <Icon name="check-circle" size={24} color={C.successText} />
+              <Icon name="check-circle" size={20} color={C.successText} />
             </Text>
           )}
           <View style={s.actions}>
@@ -191,7 +184,8 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
     >
       <View style={s.heroText}>
         <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
-        <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.6}>{title}</Text>
+        {/* The whole name shows: lib/todayTitle.ts picks a size that fits. */}
+        <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(title)]} numberOfLines={TITLE_MAX_LINES}>{title}</Text>
         {!isNew && exCount > 0 ? (
           <Text style={[s.heroMeta, { color: C.textSecondary }]}>{exCount} exercises</Text>
         ) : null}
@@ -263,7 +257,7 @@ const s = StyleSheet.create({
   // Today's button, and the Custom line under it.
   actions: { alignItems: 'flex-start', marginTop: 18 },
   heroPillInRow: { marginTop: 0 },
-  customLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 12, marginLeft: 20 },
+  customLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, marginLeft: 20 },
   customText: { fontSize: 13, fontWeight: FontWeight.medium },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   // No box: the body is drawn clear on the hero surface (BodyHologram).
