@@ -8,6 +8,7 @@
  * this in the daily_metrics.metric_type check constraint. Plan:
  * .planning/holistic-tracking-plan.md.
  */
+import type { IconName } from '@/components/ui/Icon';
 import { abbreviateNumber, formatSleepMinutes, formatWeight } from './format';
 
 /** The stored scalar metrics. Mirrors the daily_metrics.metric_type check. */
@@ -46,7 +47,7 @@ export interface DailyMetricDef {
   /** Canonical stored unit; what daily_metrics.value holds for this type. */
   storedUnit: string;
   /** A name the app's Icon component draws (components/ui/Icon). */
-  icon: string;
+  icon: IconName;
   /** Key to add to Colors.stat in constants/theme.ts in the UI phase (one color per metric). */
   colorKey: string;
   aggregation: DailyAggregation;

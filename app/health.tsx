@@ -854,7 +854,7 @@ function SignalCard({
       <View style={styles.sigHeadRow}>
         <View style={styles.sigHeadLeft}>
           <View style={[styles.tile, { backgroundColor: C.muted }]}>
-            <Icon name={def.icon as IconName} size={IconSize.sm} color={C.foreground} />
+            <Icon name={def.icon} size={IconSize.sm} color={C.foreground} />
           </View>
           <Text style={[styles.signalLabel, { color: C.textMuted }]}>{def.label}</Text>
         </View>
