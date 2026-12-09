@@ -24,14 +24,14 @@ export type HologramBody = 'm' | 'f';
 
 // Order matters: 'Lower Back' must reach "back" before a looser word could.
 const AREA_WORDS: Array<[HologramArea, RegExp]> = [
-  ['chest', /chest|pec/],
+  ['chest', /chest|\bpecs?\b|pectoral/],
   ['back', /back|\blats?\b|latissimus|trap|rhomboid/],
   ['shoulders', /shoulder|delt/],
   ['arms', /bicep|tricep|brachi|forearm|wrist|grip|\barms?\b/],
-  ['core', /core|abs|abdom|oblique/],
+  ['core', /\bcore\b|\babs\b|abdom|oblique/],
   ['glutes', /glute/],
   ['calves', /cal(f|ves)|gastroc|soleus|tibialis/],
-  ['legs', /quad|hamstring|hip flexor|adductor|abductor|leg/],
+  ['legs', /quad|hamstring|hip flexor|adductor|abductor|\blegs?\b/],
 ];
 
 /** One `exercises.muscle_group` name -> the body area it lights, or null. */
@@ -54,7 +54,7 @@ export function hologramGlow(groups: Array<string | null | undefined>): Hologram
   return counts.map((n) => (n === 0 ? 0 : SOFT + (1 - SOFT) * (n / most)));
 }
 
-/** `user_profiles.gender`: only 'F' switches the body, the same rule as MuscleThumb. */
+/** `user_profiles.gender`: a value that starts with F ('F', 'female') switches the body, the same rule as MuscleThumb. */
 export function hologramBody(gender: string | null | undefined): HologramBody {
   return (gender ?? '').trim().toUpperCase().startsWith('F') ? 'f' : 'm';
 }

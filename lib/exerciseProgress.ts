@@ -20,7 +20,7 @@ export type ExerciseProgress = {
 
 type SetRow = {
   exercise_id?: string | null;
-  exercises?: { id?: string | null; name?: string | null } | null;
+  exercises?: { id?: string | null; name?: string | null; metric_type?: string | null } | null;
   weight_kg?: number | string | null;
   reps?: number | string | null;
   duration_seconds?: number | string | null;
@@ -64,7 +64,10 @@ export function exerciseProgress(
     .filter((s) => s.at && s.sets.length > 0)
     .sort((a, b) => a.at.localeCompare(b.at));
 
-  const anyWeight = sessions.some((s) => s.sets.some((r) => num(r.weight_kg) > 0));
+  // On an assisted exercise the weight is the help: more of it is not progress,
+  // so the line counts reps there.
+  const assisted = sessions.some((s) => s.sets.some((r) => r.exercises?.metric_type === 'assisted_bodyweight'));
+  const anyWeight = !assisted && sessions.some((s) => s.sets.some((r) => num(r.weight_kg) > 0));
   const anyReps = sessions.some((s) => s.sets.some((r) => num(r.reps) > 0));
   const unit: ProgressUnit = anyWeight ? 'kg' : anyReps ? 'reps' : 'sec';
   const read = (r: SetRow) =>

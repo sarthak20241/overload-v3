@@ -49,3 +49,13 @@ Deno.test('only the last 12 sessions are kept', () => {
   const p = exerciseProgress(ws, { name: 'Row' });
   assertEquals([p.points.length, p.points[0].value, p.latest], [12, 48, 59]);
 });
+
+Deno.test('an assisted exercise counts reps: more help is not progress', () => {
+  const a = { metric_type: 'assisted_bodyweight' };
+  const p = exerciseProgress([
+    { started_at: '2026-09-01T10:00:00Z', workout_sets: [set('Assisted Pull-up', 20, 5, { exercises: { id: 'id-Assisted Pull-up', name: 'Assisted Pull-up', ...a } })] },
+    { started_at: '2026-09-08T10:00:00Z', workout_sets: [set('Assisted Pull-up', 40, 8, { exercises: { id: 'id-Assisted Pull-up', name: 'Assisted Pull-up', ...a } })] },
+  ], { id: 'id-Assisted Pull-up', name: 'Assisted Pull-up' });
+  assertEquals(p.unit, 'reps');
+  assertEquals(p.points.map((x) => x.value), [5, 8]);
+});
