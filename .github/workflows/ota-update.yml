@@ -1,0 +1,142 @@
+name: OTA update
+
+# Publishes the app's JavaScript as an over-the-air update (EAS Update,
+# production channel) when app code lands on main, so nobody has to run
+# `eas update` from a laptop.
+#
+#   pull_request -> type check only (npx tsc --noEmit). Nothing is published.
+#   push to main -> type check, then publish, unless a guard below says no.
+#   Run workflow -> the same, for main as it is now (say, after a server
+#                   deploy that a push was held back for).
+#
+# Guards (scripts/ota/guard.mjs, tested by scripts/ota/guard.test.mjs):
+#   - No EXPO_TOKEN secret: the job says so and stops, green. Nothing published.
+#   - Native change since app.json's version last changed (native files, or a
+#     dependency with native code): needs a new store build, so it fails.
+#     runtimeVersion follows the app version, so an OTA reaches every phone on
+#     that version, and those phones lack anything native added since.
+#   - A push that also changes supabase/functions or migrations: held back,
+#     because merging never deploys them (see CLAUDE.md, deploy:yes). Deploy
+#     them, then Run workflow here.
+#   - A production key missing, or a dev-only switch set: fails. Keys come from
+#     the EAS "production" environment plus eas.json's production env.
+#
+# Setup, once: expo.dev -> Account settings -> Access tokens -> Create, then
+# GitHub repo -> Settings -> Secrets and variables -> Actions -> New repository
+# secret named EXPO_TOKEN.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**'
+      - '!supabase/**'
+      - '!admin/**'
+      - '!docs/**'
+      - '!workers/**'
+      - '!mcp-proxy/**'
+      - '!tools/**'
+      - '!**/*.md'
+  push:
+    branches: [main]
+    # .github/ and scripts/ are left out: merging this workflow, or a script
+    # change, publishes nothing.
+    paths:
+      - '**'
+      - '!supabase/**'
+      - '!admin/**'
+      - '!docs/**'
+      - '!workers/**'
+      - '!mcp-proxy/**'
+      - '!tools/**'
+      - '!scripts/**'
+      - '!.github/**'
+      - '!**/*.md'
+  workflow_dispatch:
+
+# One publish at a time, never cancelled half way.
+concurrency:
+  group: ota-update-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Guard tests
+        run: node --test scripts/ota/guard.test.mjs
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Token present?
+        id: token
+        if: env.PUBLISH == 'true'
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice title=OTA not published::No EXPO_TOKEN secret. Add one (see the top of this workflow) to publish."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: No native change since the app version
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          base=$(git log -1 --format=%H -G'"version":' -- app.json)
+          echo "App version last changed in $base"
+          node scripts/ota/guard.mjs native "$base"
+
+      - name: No server change in this push
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            echo "No previous commit to compare with."; exit 1
+          fi
+          node scripts/ota/guard.mjs server "$BEFORE" "$GITHUB_SHA"
+
+      - uses: expo/expo-github-action@v8
+        if: steps.token.outputs.ok == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Production keys
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          eas env:pull --environment production --non-interactive
+          # eas.json's production build env (public keys) applies to builds
+          # only; give the update the same values.
+          jq -r '.build.production.env // {} | to_entries[] | "\(.key)=\(.value)"' eas.json >> "$GITHUB_ENV"
+          jq -r '.build.production.env // {} | to_entries[] | "\(.key)=\(.value)"' eas.json > .env.eas-json
+          set -a; . ./.env.eas-json; set +a
+          node scripts/ota/guard.mjs env .env.local
+
+      - name: Publish
+        if: steps.token.outputs.ok == 'true'
+        env:
+          MESSAGE: ${{ github.event.head_commit.message || format('Manual run on {0}', github.sha) }}
+        run: |
+          eas update --channel production --environment production --non-interactive \
+            --message "$(printf '%s' "$MESSAGE" | head -n 1 | cut -c1-200)"
