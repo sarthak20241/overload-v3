@@ -42,6 +42,7 @@ import { appGateStep, drainMarksAccount, drainOnce, isHardPaywallAccount, mustPa
 import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
+import { onOpenStartSheet } from '@/lib/startSheet';
 
 
 // Switching between the bottom-nav tabs: the new screen slides a little from
@@ -281,6 +282,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
 
 export default function AppLayout() {
   const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => onOpenStartSheet(() => { track('start_workout_modal_opened'); setModalOpen(true); }), []);
   const { isSignedIn, isLoaded, user } = useClerkUser();
   const { isGuest, isLoaded: guestLoaded } = useGuestMode();
   const { C } = useTheme();

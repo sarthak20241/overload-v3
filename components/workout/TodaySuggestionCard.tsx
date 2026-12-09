@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { openStartSheet } from '@/lib/startSheet';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, FontFamily, IconSize, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -35,6 +36,25 @@ interface Props {
   onPress: () => void;
   /** `user_profiles.gender`: 'F' shows the female body in the hero. */
   gender?: string | null;
+}
+
+/** "Custom": a plain link under the main pill that opens the start sheet
+ *  (blank workout or any routine). No box, the food button's colour. */
+function CustomStart() {
+  const { C } = useTheme();
+  const blue = C.macro.calories;
+  return (
+    <Pressable
+      onPress={openStartSheet}
+      hitSlop={10}
+      style={({ pressed }) => [s.custom, pressed && { opacity: 0.6 }]}
+      accessibilityRole="button"
+      accessibilityLabel="Start a custom workout"
+    >
+      <Text style={[s.customText, { color: blue }]}>Custom</Text>
+      <Icon name="play" size={14} color={blue} fill={blue} />
+    </Pressable>
+  );
 }
 
 export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
@@ -88,6 +108,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
             <Text style={[s.heroPillText, { color: C.foreground }]}>See session</Text>
             <Icon name="chevron-right" size={14} color={C.foreground} />
           </View>
+          <CustomStart />
         </View>
         <View style={s.heroArt}>
           <BodyHologram glow={hologramGlow(groups)} body={hologramBody(gender)} />
@@ -115,6 +136,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
               <Icon name="chevron-right" size={14} color={C.foreground} />
             </View>
           ) : null}
+          <CustomStart />
         </View>
         <View style={s.heroArt}>
           <BodyHologram body={hologramBody(gender)} />
@@ -163,6 +185,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
           <Icon name={isNew ? 'plus' : 'play'} size={14} color={C.accentFg} />
           <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
         </View>
+        <CustomStart />
       </View>
       <View style={s.heroArt}>
         <BodyHologram glow={glow} body={hologramBody(gender)} />
@@ -213,6 +236,8 @@ const s = StyleSheet.create({
   },
   heroPillText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
+  custom: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 14 },
+  customText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   // No box: the body is drawn clear on the hero surface (BodyHologram).
   heroArt: { width: 150, height: 194 },
