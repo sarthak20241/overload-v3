@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, usePathname } from 'expo-router';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, {
@@ -336,7 +337,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
         <View ref={startTarget} collapsable={false} style={styles.centerBtnWrap}>
           <TouchableOpacity
             onPress={handleCenterPress}
-            style={[styles.playBtn, { borderColor: C.background, backgroundColor: C.background }]}
+            style={[styles.playBtn, { borderColor: C.background, shadowColor: centerPaused ? Colors.paused : C.accent }]}
             activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={
@@ -345,19 +346,16 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
               : isOnWorkout ? 'Pause workout' : 'Open active workout'
             }
           >
-            {/* The app's main action, drawn like the dashboard's "See session"
-                pill: a thin line, no fill, the icon in the text colour. It stands
+            {/* The app's main action: a disc in the accent colour that stands
                 half out of the bar. Amber while a session is paused. */}
-            <View
-              style={[
-                styles.playDisc,
-                centerPaused
-                  ? { backgroundColor: Colors.paused }
-                  : { borderWidth: 1, borderColor: colorWithAlpha(C.foreground, 0.25) },
-              ]}
+            <LinearGradient
+              colors={centerPaused ? [Colors.paused, Colors.paused] : C.accentGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.playDisc}
             >
-              <Icon name={getCenterIcon()} size={20} color={centerPaused ? '#1a1a1a' : C.foreground} />
-            </View>
+              <Icon name={getCenterIcon()} size={20} color={centerPaused ? '#1a1a1a' : C.accentFg} />
+            </LinearGradient>
             {workout.isActive && !isOnWorkout && (
               <View style={[styles.activeDot, { borderColor: C.background, backgroundColor: '#ffffff' }]} />
             )}
@@ -422,6 +420,10 @@ const styles = StyleSheet.create({
     borderRadius: 29,
     borderWidth: 4,
     marginTop: -34,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
