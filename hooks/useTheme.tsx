@@ -51,12 +51,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => {
-      const next = themeMode(prev) === 'dark' ? 'light' : 'dark';
-      AsyncStorage.setItem(THEME_KEY, next).catch(() => {});
-      return next;
-    });
-  }, []);
+    // The write sits outside the updater: React may run an updater twice.
+    setTheme(themeMode(theme) === 'dark' ? 'light' : 'dark');
+  }, [theme, setTheme]);
 
   const mode = themeMode(theme);
   const C = PALETTES[theme];
