@@ -58,6 +58,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   Text,
   TouchableOpacity,
   View,
@@ -183,6 +184,9 @@ function entitlementOnTrial(customerInfo: RevenueCatCustomerInfo | null | undefi
 export default function UpgradeScreen() {
   const router = useRouter();
   const { C } = useTheme();
+  // A tall phone has spare height on the paywall: the type and boxes grow
+  // into it (PaywallParts `roomy`). Short phones keep the compact scale.
+  const roomy = useWindowDimensions().height >= 850;
   const glass = useGlass();
   const toast = useToast();
   const { user, signOut, isLoaded: userLoaded } = useClerkUser();
@@ -1016,13 +1020,13 @@ export default function UpgradeScreen() {
                 .planning/connect-plan-paywall.md section 3): one title, a
                 switch between Drona (Pro) and Your own AI (Connect), one
                 concrete example, what each side includes, then its prices. */}
-            <Text style={[u.pwTitle, { color: C.foreground }]}>{SIDE_TITLE[side]}</Text>
+            <Text style={[u.pwTitle, roomy && u.pwTitleRoomy, { color: C.foreground }]}>{SIDE_TITLE[side]}</Text>
             <PlanSwitch side={side} onChange={switchSide} disabled={purchasing || verifying} />
-            <Text style={[u.pwSub, { color: C.textSecondary }]}>{SIDE_SUB[side]}</Text>
-            <ExampleCard side={side} />
+            <Text style={[u.pwSub, roomy && u.pwSubRoomy, { color: C.textSecondary }]}>{SIDE_SUB[side]}</Text>
+            <ExampleCard side={side} roomy={roomy} />
             <View style={u.pwGap} />
             <View style={{ opacity: layoutReady ? 1 : 0 }}>
-              <Features side={side} layout={layout} />
+              <Features side={side} layout={layout} roomy={roomy} />
             </View>
 
             <View style={u.planSpacer} />
@@ -1095,6 +1099,7 @@ export default function UpgradeScreen() {
                   selected={period}
                   onSelect={selectPeriod}
                   disabled={purchasing || verifying}
+                  roomy={roomy}
                 />
               </View>
             )}
@@ -1500,6 +1505,9 @@ const u = StyleSheet.create({
   },
   pwSub: { fontSize: 12, textAlign: 'center', marginTop: 6, marginBottom: 10, fontFamily: FontFamily.onboardingBody },
   pwGap: { height: 10 },
+  // A tall phone (see `roomy`): bigger title and more air.
+  pwTitleRoomy: { fontSize: 26, lineHeight: 31, marginBottom: 14 },
+  pwSubRoomy: { fontSize: 13, marginTop: 8, marginBottom: 14 },
   pwPrices: { marginBottom: 10 },
   quickLine: { fontSize: 12, textAlign: 'center', marginBottom: 12, fontFamily: FontFamily.onboardingHeading },
   pwPriceLine: { fontSize: 11, textAlign: 'center', marginTop: 6, fontFamily: FontFamily.onboardingBody },

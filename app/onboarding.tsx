@@ -71,7 +71,6 @@ import { getFlagVariant, setUserPropsOnce, track } from '@/lib/analytics';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { useSync } from '@/components/SyncProvider';
 import { useToast } from '@/components/ui/Toast';
-import { PressableScale } from '@/components/ui/PressableScale';
 import {
   OnboardingHeader,
   OptionCard,
@@ -1442,42 +1441,26 @@ export default function OnboardingScreen() {
               question="What is your sex?"
               sub="It helps us set your calories and your plan."
             >
-                <Animated.View entering={FadeInDown.delay(100).duration(400)} style={s.genderCol}>
-                  {(
-                    [
-                      { value: 'M', label: 'Male' },
-                      { value: 'F', label: 'Female' },
-                      { value: 'O', label: 'Other' },
-                    ] as const
-                  ).map((g) => {
-                    const selected = answers.gender === g.value;
-                    return (
-                      <PressableScale
-                        key={g.value}
-                        onPress={() => selectAndAdvance({ gender: g.value })}
-                        style={[
-                          s.genderChip,
-                          {
-                            backgroundColor: selected ? revealSurface(mode).thumb : revealSurface(mode).card,
-                            borderColor: selected ? C.foreground : revealSurface(mode).line,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={g.label}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          style={[
-                            s.genderChipText,
-                            { color: C.foreground },
-                          ]}
-                        >
-                          {g.label}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </Animated.View>
+              {/* The same rows as every other choice step (icon, name, radio). */}
+              <View style={s.options}>
+                {(
+                  [
+                    { value: 'M', label: 'Male' },
+                    { value: 'F', label: 'Female' },
+                    { value: 'O', label: 'Other' },
+                  ] as const
+                ).map((g, idx) => (
+                  <OptionCard
+                    key={g.value}
+                    index={idx}
+                    icon="user"
+                    title={g.label}
+                    compact
+                    selected={answers.gender === g.value}
+                    onPress={() => selectAndAdvance({ gender: g.value })}
+                  />
+                ))}
+              </View>
             </QuestionStep>
           )}
 
@@ -1690,8 +1673,10 @@ export default function OnboardingScreen() {
                         entering={FadeInDown.delay(260 + idx * 120).duration(400)}
                         style={s.claimRow}
                       >
-                        <Icon name="check" size={IconSize.xs} color={C.accentText} />
-                        <Text style={[s.claimText, { color: C.textSecondary }]}>{line}</Text>
+                        <View style={[s.claimMark, { backgroundColor: revealSurface(mode).chip }]}>
+                          <Icon name="check" size={IconSize.xs} color={C.accentText} />
+                        </View>
+                        <Text style={[s.claimText, { color: C.foreground }]}>{line}</Text>
                       </Animated.View>
                     ))}
                   </View>
@@ -1854,14 +1839,6 @@ const s = StyleSheet.create({
 
 
   // Body basics + target
-  genderCol: { gap: Spacing.md, marginTop: Spacing.lg },
-  genderChip: {
-    paddingVertical: Spacing.lg,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  genderChipText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   heroCenter: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
   wheelUnit: { fontSize: FontSize.base, marginTop: -Spacing.sm },
   // A value wheel (or two) and the unit wheel beside it.
@@ -1898,6 +1875,7 @@ const s = StyleSheet.create({
   claimList: { gap: Spacing.lg, marginTop: Spacing.xxl, alignSelf: 'stretch' },
   // Left-aligned rows: centered rows put each check mark in a different place.
   claimRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  claimMark: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   claimText: { fontFamily: FontFamily.onboardingBody, fontSize: 16, lineHeight: 22, flexShrink: 1 },
   // The welcome screen's second choice: quiet glass on the film, so the lime
   // button stays the one loud thing.
