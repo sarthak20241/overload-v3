@@ -43,9 +43,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    // A read that never answers must not leave a blank app: draw in dark after 300 ms.
+    const cap = setTimeout(() => setReady(true), 300);
     AsyncStorage.getItem(THEME_KEY).then((stored) => {
       if (isThemeName(stored)) setThemeState(stored);
-    }).catch(() => {}).finally(() => setReady(true));
+    }).catch(() => {}).finally(() => { clearTimeout(cap); setReady(true); });
+    return () => clearTimeout(cap);
   }, []);
 
   const setTheme = useCallback((next: ThemeName) => {
