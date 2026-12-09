@@ -57,6 +57,11 @@ on:
       - '!.github/**'
       - '!**/*.md'
   workflow_dispatch:
+    inputs:
+      skip_native_check:
+        description: 'Publish even when the store build check cannot confirm every phone has the native code (owner decision only)'
+        type: boolean
+        default: false
 
 # One publish at a time, never cancelled half way.
 concurrency:
@@ -123,8 +128,12 @@ jobs:
       # publish stops. Every phone on this version has at
       # least that build's native code; anything native added since needs a
       # new store build.
+      - name: Native check skipped by hand
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'workflow_dispatch' && inputs.skip_native_check
+        run: echo "::warning title=Native check skipped::Run by hand with skip_native_check; phones on older store builds may lack native code this update uses."
+
       - name: No native change since the store builds of this version
-        if: steps.token.outputs.ok == 'true'
+        if: steps.token.outputs.ok == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.skip_native_check)
         run: |
           version=$(jq -r '.expo.version' app.json)
           eas build:list --status finished --build-profile production --app-version "$version" --platform all --limit 50 --json --non-interactive > builds.json
