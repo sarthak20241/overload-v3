@@ -798,6 +798,9 @@ export default function ProfileScreen() {
     <>
       <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
         <HeroWash />
+        {/* The scroll area has the sheet's round top corners, as on the
+            dashboard: a scrolled sheet bends at the top, never cut flat. */}
+        <View style={styles.scrollClip}>
         <ScrollView
           ref={scrollRef}
           {...scrollProps}
@@ -1643,6 +1646,7 @@ export default function ProfileScreen() {
           </View>
           </PageSheet>
         </ScrollView>
+        </View>
       </SafeAreaView>
 
       <WorkoutSettingsSheet
@@ -1820,6 +1824,7 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  scrollClip: { flex: 1, borderTopLeftRadius: 36, borderTopRightRadius: 36, overflow: 'hidden' },
 
   // Hero
   hero: { alignItems: 'center', paddingTop: 24, paddingBottom: 16, paddingHorizontal: Spacing.xl },
