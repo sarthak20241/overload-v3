@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { openStartSheet } from '@/lib/startSheet';
-import { fitsOneLineWithTick, todayTitleSize, TITLE_MAX_LINES } from '@/lib/todayTitle';
+import { fitsOneLineWithTick, splitTodayTitle, todayTitleSize, TITLE_MAX_LINES } from '@/lib/todayTitle';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, FontFamily, IconSize, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -89,6 +89,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
     // shape all day: big type, the body with the trained area lit. Nothing is
     // asked of the user now, so the pill is a quiet outline, not the filled one.
     const title = completedWorkout?.name?.trim() || 'Workout complete';
+    const parts = splitTodayTitle(title);
     const counts = muscleSetCounts((completedWorkout?.sets ?? completedWorkout?.workout_sets) as SummarySet[] | null | undefined);
     const groups = Object.entries(counts).flatMap(([g, n]) => Array.from({ length: n }, () => g));
     return (
@@ -99,22 +100,25 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
         accessibilityLabel={`${title}, done for today. See the session and what is next.`}
       >
         <View style={s.heroText}>
-          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
+          {/* The name is cut at its own marks (lib/todayTitle.ts): the day label
+              joins "Today", the note in brackets goes under the name. */}
+          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? `Today · ${parts.lead}` : 'Today'}</Text>
           {/* Done: a green tick right after the name says it, no extra line. */}
-          {fitsOneLineWithTick(title) ? (
+          {fitsOneLineWithTick(parts.main) ? (
             // A short name: one line, the tick right after it.
             <View style={s.heroTitleRow}>
-              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }]}>{title}</Text>
+              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }]}>{parts.main}</Text>
               <Icon name="check-circle" size={24} color={C.successText} />
             </View>
           ) : (
             // A longer name wraps and shows in full (lib/todayTitle.ts sets its
             // size); the tick stays joined to its last word.
-            <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(title)]} numberOfLines={TITLE_MAX_LINES}>
-              {title}{'\u00A0'}
+            <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(parts.main)]} numberOfLines={TITLE_MAX_LINES}>
+              {parts.main}{'\u00A0'}
               <Icon name="check-circle" size={20} color={C.successText} />
             </Text>
           )}
+          {parts.note ? <Text style={[s.heroNote, { color: C.textSecondary }]} numberOfLines={2}>{parts.note}</Text> : null}
           <View style={s.actions}>
             <View style={[s.heroPill, s.heroPillQuiet, s.heroPillInRow, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
               <Text style={[s.heroPillText, { color: C.foreground }]}>See session</Text>
@@ -172,6 +176,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
   const exercises: any[] = (routine?.routine_exercises ?? []).map((re: any) => re?.exercises).filter(Boolean);
   const exCount = routine?.routine_exercises?.length ?? 0;
   const title = isNew ? 'Build a session' : (routine?.name || "Today's session");
+  const parts = splitTodayTitle(title);
   // The picture: a spinning body with every area this session trains lit. A new
   // session (nothing planned) shows the body with nothing lit.
   const glow = isNew ? undefined : hologramGlow(exercises.map((ex) => ex?.muscle_group));
@@ -183,9 +188,10 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
       style={s.hero}
     >
       <View style={s.heroText}>
-        <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
-        {/* The whole name shows: lib/todayTitle.ts picks a size that fits. */}
-        <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(title)]} numberOfLines={TITLE_MAX_LINES}>{title}</Text>
+        <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? `Today · ${parts.lead}` : 'Today'}</Text>
+        {/* The whole name shows: lib/todayTitle.ts cuts it at its own marks and picks a size that fits. */}
+        <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(parts.main)]} numberOfLines={TITLE_MAX_LINES}>{parts.main}</Text>
+        {parts.note ? <Text style={[s.heroNote, { color: C.textSecondary }]} numberOfLines={2}>{parts.note}</Text> : null}
         {!isNew && exCount > 0 ? (
           <Text style={[s.heroMeta, { color: C.textSecondary }]}>{exCount} exercises</Text>
         ) : null}
@@ -254,6 +260,7 @@ const s = StyleSheet.create({
   // The row may run 14 px into the gap before the body, so a 9-letter name fits at full size.
   heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginRight: -14 },
   heroTitleDone: { flexShrink: 1, marginTop: 0 },
+  heroNote: { fontSize: FontSize.lg, fontWeight: FontWeight.medium, marginTop: 4 },
   // Today's button, and the Custom line under it.
   actions: { alignItems: 'flex-start', marginTop: 18 },
   heroPillInRow: { marginTop: 0 },

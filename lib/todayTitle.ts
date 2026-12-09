@@ -25,3 +25,28 @@ export function todayTitleSize(title: string): TitleSize {
   if (longestWord <= 12 && t.length <= 36) return MID;
   return SMALL;
 }
+
+export type TitleParts = { lead: string | null; main: string; note: string | null };
+
+/** Cut a name at its own marks, so no line breaks in the middle of a phrase.
+ *  "Day 1 — Upper Power (Shoulder Emphasis)" gives the day label "Day 1", the
+ *  name "Upper Power" and the note "Shoulder Emphasis". A first part longer than
+ *  10 letters is part of the name, not a label, so the name then stays whole. */
+export function splitTodayTitle(title: string): TitleParts {
+  let main = title.trim();
+  let lead: string | null = null;
+  let note: string | null = null;
+
+  const bracket = main.match(/^(.+?)\s*\(([^()]+)\)$/);
+  if (bracket) {
+    main = bracket[1].trim();
+    note = bracket[2].trim();
+  }
+  // A dash with a space on each side, or a colon with a space after it.
+  const mark = main.match(/^(.{1,10}?)(?:\s+[—–-]\s+|:\s+)(.+)$/);
+  if (mark) {
+    lead = mark[1].trim();
+    main = mark[2].trim();
+  }
+  return { lead, main, note };
+}
