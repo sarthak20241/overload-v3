@@ -138,9 +138,11 @@ export function envProblems(env) {
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
 const changedFiles = (from, to) => git('diff', '--name-only', `${from}`, `${to}`).split('\n').filter(Boolean);
+// Errors go to stderr: several modes print a commit on stdout, which the
+// workflow captures, and an error there would be swallowed with it.
 const fail = (title, lines) => {
-  console.log(`::error title=${title}::${lines.join('; ')}`);
-  for (const l of lines) console.log(`  - ${l}`);
+  console.error(`::error title=${title}::${lines.join('; ')}`);
+  for (const l of lines) console.error(`  - ${l}`);
   process.exit(1);
 };
 
@@ -169,7 +171,11 @@ function main([mode, a, b]) {
     // The list is capped; a full page may have cut off the oldest build.
     if (Array.isArray(builds) && builds.length >= BUILD_LIST_LIMIT) fail('Build list may be cut off', [`${builds.length} builds listed; narrow the query`]);
     const sha = buildBaseline(builds, b);
-    if (!sha) fail('No store build of this version', [`no finished production build of ${b} on both iOS and Android`]);
+    if (!sha) {
+      const seen = (Array.isArray(builds) ? builds : []).slice(0, 10)
+        .map((x) => `${x?.platform}/${x?.appVersion}/${x?.status}/${String(x?.gitCommitHash ?? '').slice(0, 8)}/${x?.createdAt}`);
+      fail('No store build of this version', [`no finished production build of ${b} on both iOS and Android`, `listed ${Array.isArray(builds) ? builds.length : typeof builds}: ${seen.join(', ') || 'none'}`]);
+    }
     try { git('cat-file', '-e', `${sha}^{commit}`); } catch { fail('Build commit not in history', [`${sha.slice(0, 8)} is not in this clone`]); }
     console.log(sha);
   } else if (mode === 'last-published') {
