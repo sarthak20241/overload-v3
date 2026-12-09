@@ -59,6 +59,7 @@ import {
   LetterSpacing,
   Shadow,
 } from '@/constants/theme';
+import { HeroWash } from '@/components/ui/HeroWash';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -108,7 +109,7 @@ import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSIO
 import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
 import { structuredToPlan } from '@/lib/generatedPlan';
-import { ProgramRoad, REVEAL_SKY } from '@/components/program/ProgramRoad';
+import { ProgramRoad, REVEAL_SKY, revealSurface } from '@/components/program/ProgramRoad';
 import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
 import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget } from '@/lib/planEdit';
 import { haptics } from '@/lib/haptics';
@@ -1094,13 +1095,15 @@ export default function OnboardingScreen() {
           />
         </>
       )}
+      {/* Every question step sits on the app's sky, faded into the screen colour. */}
+      {!welcome && step !== 'plan' && <HeroWash fade />}
       {/* The plan reveal sits on a soft sky (ProgramRoad's REVEAL_SKY). */}
       {step === 'plan' && (
         <Animated.View entering={FadeIn.duration(500)} style={StyleSheet.absoluteFill} pointerEvents="none">
           <LinearGradient colors={REVEAL_SKY[mode]} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
         </Animated.View>
       )}
-      <SafeAreaView style={[s.safeArea, { backgroundColor: welcome || step === 'plan' ? 'transparent' : C.background }]}>
+      <SafeAreaView style={[s.safeArea, { backgroundColor: 'transparent' }]}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           {showHeader && (
             <OnboardingHeader
@@ -1455,8 +1458,8 @@ export default function OnboardingScreen() {
                         style={[
                           s.genderChip,
                           {
-                            backgroundColor: selected ? C.primaryMuted : C.card,
-                            borderColor: selected ? C.primaryBorder : C.borderSubtle,
+                            backgroundColor: selected ? revealSurface(mode).thumb : revealSurface(mode).card,
+                            borderColor: selected ? C.foreground : revealSurface(mode).line,
                           },
                         ]}
                         accessibilityRole="button"
@@ -1466,7 +1469,7 @@ export default function OnboardingScreen() {
                         <Text
                           style={[
                             s.genderChipText,
-                            { color: selected ? C.accentText : C.textSecondary },
+                            { color: C.foreground },
                           ]}
                         >
                           {g.label}

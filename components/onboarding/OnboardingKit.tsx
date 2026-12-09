@@ -43,6 +43,7 @@ import {
   Spacing,
 } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { revealSurface } from '@/components/program/ProgramRoad';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -166,7 +167,9 @@ export function OptionCard({
   /** One-line card (no sub) for lists that must fit one screen. */
   compact?: boolean;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
+  // Glass on the sky: see-through, with a thin edge.
+  const glass = revealSurface(mode);
   return (
     <Animated.View entering={FadeInDown.delay(100 + index * 60).duration(400)}>
       <PressableScale
@@ -178,15 +181,15 @@ export function OptionCard({
           k.option,
           compact && k.optionCompact,
           {
-            backgroundColor: selected ? C.primaryMuted : C.card,
-            borderColor: selected ? C.primaryBorder : 'transparent',
+            backgroundColor: selected ? glass.thumb : glass.card,
+            borderColor: selected ? C.foreground : glass.line,
           },
         ]}
         accessibilityRole={multiple ? 'checkbox' : 'button'}
         accessibilityLabel={title}
         accessibilityState={multiple ? { checked: selected } : { selected }}
       >
-        <View style={[k.optionIcon, compact && k.optionIconCompact, { backgroundColor: C.muted }]}>
+        <View style={[k.optionIcon, compact && k.optionIconCompact, { backgroundColor: glass.chip }]}>
           <Icon name={icon} size={IconSize.sm} color={selected ? C.accentText : C.textMuted} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -231,7 +234,9 @@ export function TextAreaField({
   /** Two-line box with no counter, for a screen that must not scroll. */
   compact?: boolean;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
+  // Glass on the sky: see-through, with a thin edge.
+  const glass = revealSurface(mode);
   return (
     <Animated.View entering={FadeInDown.delay(100).duration(400)} style={[k.textAreaWrap, compact && k.textAreaWrapCompact]}>
       <TextInput
@@ -246,7 +251,7 @@ export function TextAreaField({
         style={[
           k.textArea,
           compact && k.textAreaCompact,
-          { backgroundColor: C.card, borderColor: C.borderSubtle, color: C.foreground },
+          { backgroundColor: glass.card, borderColor: glass.line, color: C.foreground },
         ]}
         accessibilityLabel={accessibilityLabel}
       />

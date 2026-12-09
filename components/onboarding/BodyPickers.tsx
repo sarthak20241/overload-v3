@@ -11,6 +11,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import WheelPicker from '@quidone/react-native-wheel-picker';
 import { FontFamily, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { revealSurface } from '@/components/program/ProgramRoad';
 import { haptics } from '@/lib/haptics';
 import { joinWeight, splitWeight, tenthsMax } from '@/lib/weightWheel';
 
@@ -40,7 +41,7 @@ export function NumberWheel({
   fontSize?: number;
   accessibilityLabel: string;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
   const data = useMemo(
     () => Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: String(min + i) })),
     [min, max],
@@ -68,9 +69,8 @@ export function NumberWheel({
           color: C.foreground,
         }}
         overlayItemStyle={{
-          backgroundColor: C.muted,
+          backgroundColor: revealSurface(mode).chip,
           borderRadius: Radius.lg,
-          opacity: 0.55,
         }}
       />
     </View>
@@ -97,7 +97,7 @@ export function UnitWheel<T extends string>({
   width?: number;
   accessibilityLabel: string;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
   const data = useMemo(() => options.map((o) => ({ value: o.value, label: o.label })), [options]);
   return (
     <View style={{ width }} accessibilityLabel={accessibilityLabel}>
@@ -121,9 +121,8 @@ export function UnitWheel<T extends string>({
           color: C.foreground,
         }}
         overlayItemStyle={{
-          backgroundColor: C.muted,
+          backgroundColor: revealSurface(mode).chip,
           borderRadius: Radius.lg,
-          opacity: 0.55,
         }}
       />
     </View>
