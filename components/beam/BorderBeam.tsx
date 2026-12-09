@@ -145,11 +145,13 @@ export function BorderBeam({
   return (
     <View style={style} onLayout={handleLayout}>
       {children}
-      {/* The glow is drawn over the child, so it must never take a tap. The
-          Skia Canvas carries pointerEvents="none" too, but on the plan
-          reveal the Drona box under it took no taps at all (no keyboard, no
-          mic), and the glow is the one thing on top of it. A plain View
-          with pointerEvents="none" does not depend on Skia passing it on. */}
+      {/* The glow is drawn over the child, so it must never take a tap.
+          pointerEvents="none" on the Skia Canvas itself does nothing on
+          Android: Skia 2.2's view manager sets props through its codegen
+          delegate, and RN's BaseViewManagerDelegate has no pointerEvents
+          case, so the prop is dropped and the Canvas takes every tap. That
+          left the plan reveal's Drona box dead on Android (no keyboard, no
+          mic). A plain View with pointerEvents="none" works on both. */}
       {mounted && hasSize && (size === 'sm' || size === 'md') && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <RotateBeam
