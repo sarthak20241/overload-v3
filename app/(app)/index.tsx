@@ -51,6 +51,7 @@ import { actionTarget } from '@/lib/dronaRules';
 import { todayReason } from '@/lib/todayReason';
 import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
+import { onTodayPickChanged } from '@/lib/todayPickBus';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
 import { groupSetsByExercise } from '@/lib/workoutSummary';
 import { MacroRing } from '@/components/ui/MacroRing';
@@ -572,6 +573,16 @@ export default function DashboardScreen() {
     })();
     return () => { cancelled = true; };
   }, [user?.id, isGuestSession, clerkLoaded, focusTick]);
+
+  // Drona's schedule card remade today's pick while the coach sheet sat over
+  // this screen (no refocus). Take it as the saved pick at once; the sheet has
+  // already written it to the cache.
+  useEffect(() => onTodayPickChanged((row) => {
+    if (row.day !== localDayISO()) return;
+    track('today_pick_announced', { kind: row.kind });
+    setSavedPick(row);
+    setSavedRead(true);
+  }), []);
 
   const signedIn = !isGuestSession && !!user?.id;
   const today = useMemo(

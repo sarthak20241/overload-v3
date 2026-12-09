@@ -6,7 +6,7 @@
 // about the app and about memory, and which modes carry the memory tools.
 
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
-import { buildSystemPrompt, CATALOG_MODES, MEMORY_TOOL_NAMES, TERMINAL_TOOLS, withExerciseCatalog } from "./prompt.ts";
+import { buildSystemPrompt, CATALOG_MODES, MEMORY_TOOL_NAMES, STRUCTURED_TOOLS, TERMINAL_TOOLS, withExerciseCatalog } from "./prompt.ts";
 import { APP_GUIDE_TOPICS } from "./appGuide.ts";
 
 type Mode = NonNullable<Parameters<typeof buildSystemPrompt>[0]["mode"]>;
@@ -170,5 +170,35 @@ Deno.test("a lean chat gets the details tool and the note that explains it", () 
   for (const other of ["live_workout", "discuss_program", "refine_plan", "generate_plan"] as Mode[]) {
     const b = buildSystemPrompt({ userContext: null, mode: other, leanContext: true });
     assert(!b.tools.some((t) => t.name === "coach_get_user_details"), other);
+  }
+});
+
+// The schedule tools (2026-12-09). A trial user did Push in another app, asked
+// to make today Pull and then to move Pull to tomorrow, and Drona had no way
+// to do either. Both are cards the user taps, free tier included.
+Deno.test("plain chat carries the schedule tools and their instructions, free tier too", () => {
+  for (const free of [false, true]) {
+    const n = names("chat", free);
+    assert(n.includes("change_schedule"), `chat (free=${free}) lacks change_schedule`);
+    assert(n.includes("log_outside_workout"), `chat (free=${free}) lacks log_outside_workout`);
+  }
+  const text = staticBlock("chat");
+  assertStringIncludes(text, "<schedule_behavior>");
+  // Moving a session is two changes, and a session done elsewhere is a log.
+  assertStringIncludes(text, "today rest, tomorrow session");
+  assertStringIncludes(text, "do not also change the schedule");
+  // The routine is read before its exercises are named.
+  assertStringIncludes(text, "Never list a routine's exercises from memory or from its name");
+});
+
+Deno.test("the schedule tools are cards, never run on the server, and stay out of other modes", () => {
+  assert(STRUCTURED_TOOLS.has("change_schedule"));
+  assert(STRUCTURED_TOOLS.has("log_outside_workout"));
+  // Not Pro-only: TERMINAL_TOOLS is what the free tier strips.
+  assert(!TERMINAL_TOOLS.has("change_schedule"));
+  assert(!TERMINAL_TOOLS.has("log_outside_workout"));
+  for (const mode of ["live_workout", "refine_plan", "discuss_program", "generate_plan"] as Mode[]) {
+    assert(!names(mode).includes("change_schedule"), `${mode} carries change_schedule`);
+    assert(!staticBlock(mode).includes("<schedule_behavior>"), `${mode} carries the schedule block`);
   }
 });

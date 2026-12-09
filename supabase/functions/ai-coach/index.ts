@@ -184,6 +184,7 @@ import {
   sanitizeAnonProgram,
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
+import { scheduleForContext } from "./schedule.ts";
 import {
   buildFoodBarTraceRow,
   createFoodBarTrace,
@@ -5462,6 +5463,32 @@ Deno.serve(async (req) => {
       if (!userContext || typeof userContext !== "object") userContext = {};
       (userContext as Record<string, unknown>).session_minutes = minutes;
     }
+  }
+
+  // 4e. The schedule: what the TODAY card offers today (daily_suggestions) and
+  // the days planned by hand (planned_days, 20261209120000). Drona changes
+  // them with change_schedule, so it has to see them. Only when 4c knows the
+  // user's date, and best effort: a database without planned_days costs only
+  // that list.
+  try {
+    const ctx = userContext as Record<string, unknown> | null;
+    const todayDate = (ctx?.today as { date?: string } | undefined)?.date;
+    if (ctx && todayDate) {
+      const [cardRes, plannedRes] = await Promise.all([
+        userClient.from("daily_suggestions").select("day, kind, resumes_on, routines(name)").eq("day", todayDate).maybeSingle(),
+        userClient.from("planned_days").select("day, kind, routines(name)").gte("day", todayDate).order("day").limit(28),
+      ]);
+      if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
+      if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);
+      const schedule = scheduleForContext(
+        todayDate,
+        cardRes.error ? null : cardRes.data,
+        plannedRes.error ? null : plannedRes.data,
+      );
+      if (schedule) ctx.schedule = schedule;
+    }
+  } catch (e) {
+    console.log("[ai-coach] schedule fetch threw:", String(e));
   }
 
   // 4d. Fuel days (0139). Two reads, both best effort like 4c: a database

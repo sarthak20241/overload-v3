@@ -12,6 +12,7 @@
 import { BASIS_DAYS, pickToday, planKey, suggestionBasis, type PickProgram, type PickRoutine, type PickSet } from './todayPick.ts';
 import { weekPatternFor } from './weekPattern.ts';
 import { wallClock } from './wallClock.ts';
+import { addDaysISO, plannedFor, type PlannedDay } from './plannedDays.ts';
 
 export interface SuggestionRoutine {
   id: string;
@@ -51,6 +52,9 @@ export function buildSuggestion(input: {
   program: SuggestionProgram | null;
   timeZone: string;
   now: Date;
+  /** Days planned by hand (plannedDays.ts). The row for this day, if any,
+   *  replaces the rotation's pick for this day only. */
+  planned?: PlannedDay[] | null;
 }): SuggestionRow | null {
   const { timeZone } = input;
   const nowWall = wallClock(input.now, timeZone);
@@ -96,16 +100,48 @@ export function buildSuggestion(input: {
   // Runtime-local reading of the user's wall clock (see wallClock).
   const now = new Date(nowWall);
   const pick = pickToday({ routines, workouts, program, now });
+  // A planned day never moves the basis: the app's basis cannot see it, and a
+  // basis it cannot match would make every open ask again. The plan request
+  // remakes the day's row itself (daily-suggestion, mode "plan").
   const basis = suggestionBasis(planKey(program, routines, now), latestMs);
 
+  let row: SuggestionRow;
   if (pick.kind === 'planned') {
-    return { day, kind: 'planned', routine_id: pick.routine.id, resumes_on: null, scheduled: pick.scheduled, basis };
+    row = { day, kind: 'planned', routine_id: pick.routine.id, resumes_on: null, scheduled: pick.scheduled, basis };
+  } else if (pick.kind === 'rest') {
+    row = { day, kind: 'rest', routine_id: pick.next.id, resumes_on: localISO(pick.resumesOn), scheduled: true, basis };
+  } else {
+    // 'complete' cannot happen (today's sessions were filtered out); 'new' = no routines.
+    return { day, kind: 'new', routine_id: null, resumes_on: null, scheduled: false, basis };
   }
-  if (pick.kind === 'rest') {
-    const r = pick.resumesOn;
-    const resumes = `${r.getFullYear()}-${String(r.getMonth() + 1).padStart(2, '0')}-${String(r.getDate()).padStart(2, '0')}`;
-    return { day, kind: 'rest', routine_id: pick.next.id, resumes_on: resumes, scheduled: true, basis };
+
+  const ids = new Set(routines.map((r) => r.id));
+  const planned = plannedFor(input.planned, day, ids);
+  if (!planned) return row;
+  if (planned.kind === 'session') {
+    return { day, kind: 'planned', routine_id: planned.routine_id, resumes_on: null, scheduled: true, basis };
   }
-  // 'complete' cannot happen (today's sessions were filtered out); 'new' = no routines.
-  return { day, kind: 'new', routine_id: null, resumes_on: null, scheduled: false, basis };
+
+  // A planned rest day. It names the session that comes after it and when:
+  // the first day after this one that is not planned as rest too. That day's
+  // planned session wins; otherwise the rotation's pick for it, which may
+  // itself be a rest day of the phase's week pattern.
+  let next = addDaysISO(day, 1);
+  for (let i = 0; i < 28 && input.planned?.some((p) => p.day === next && p.kind === 'rest'); i++) next = addDaysISO(next, 1);
+  const then = plannedFor(input.planned, next, ids);
+  if (then?.kind === 'session') {
+    return { day, kind: 'rest', routine_id: then.routine_id, resumes_on: next, scheduled: true, basis };
+  }
+  const later = pickToday({ routines, workouts, program, now: new Date(`${next}T12:00:00`) });
+  if (later.kind === 'rest') {
+    return { day, kind: 'rest', routine_id: later.next.id, resumes_on: localISO(later.resumesOn), scheduled: true, basis };
+  }
+  if (later.kind === 'planned') {
+    return { day, kind: 'rest', routine_id: later.routine.id, resumes_on: next, scheduled: true, basis };
+  }
+  return { ...row, kind: 'rest', routine_id: row.routine_id, resumes_on: next, scheduled: true };
 }
+
+/** A runtime-local Date as YYYY-MM-DD (todayPick hands its days out that way). */
+const localISO = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

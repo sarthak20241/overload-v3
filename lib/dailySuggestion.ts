@@ -98,3 +98,55 @@ export async function requestSuggestion(timeZone: string): Promise<SavedSuggesti
     clearTimeout(timer);
   }
 }
+
+/** One day Drona's schedule card sets (lib/coachSchedule planChangesForRequest). */
+export interface PlanChangeRequest {
+  day: string;
+  action: 'session' | 'rest' | 'clear';
+  routine_id?: string;
+}
+
+/**
+ * Apply Drona's schedule card: the daily-suggestion function checks and saves
+ * the planned days, then remakes today's pick and returns it. `error` is the
+ * server's own reason (a day that passed, a routine that is gone), or a plain
+ * one when the request never got an answer. Nothing is saved on an error.
+ */
+export async function requestPlanChange(
+  timeZone: string,
+  changes: PlanChangeRequest[],
+): Promise<{ suggestion: SavedSuggestion | null; error: string | null }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const token = await getSupabaseAccessToken();
+    if (!token) return { suggestion: null, error: 'Sign in to change your plan.' };
+    const res = await sendWithFreshTokenRetry(
+      (t) =>
+        fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/daily-suggestion`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'plan', tz: timeZone, changes }),
+          signal: controller.signal,
+        }),
+      token,
+      getFreshSupabaseAccessToken,
+    );
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      const reason = typeof body?.error === 'string' && res.status === 400 ? body.error : null;
+      return { suggestion: null, error: reason ?? 'Could not change it just now. Try again in a moment.' };
+    }
+    // A server from before mode "plan" reads the request as mode "app": it
+    // answers 200 with today's pick and saves no plan. Only the plan reply
+    // carries `planned`, so its absence is that server, not a success.
+    if (!body || !('planned' in body)) {
+      return { suggestion: null, error: 'Moving sessions is not switched on yet.' };
+    }
+    return { suggestion: asSaved(body?.suggestion), error: null };
+  } catch {
+    return { suggestion: null, error: 'No connection. Try again when you are online.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

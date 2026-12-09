@@ -513,6 +513,8 @@ export const APP_GUIDE = {
     }],
     instructions: `TODAY and weekly cards (Home).
 - TODAY card: one pick for the day, made on the server at the user's local midnight from the program phase's week pattern and which routine is most due. It reads "Today's session" with a routine and a one-line reason, "Rest day, recover", "Build today's session" when there are no routines, or "{name}, done for today" after they train.
+- Changing a day: in chat, Drona can put another routine on today or a later day (up to 4 weeks ahead), make a day a rest day, move a session to another day, or put a day back on the rotation (change_schedule). The user taps the card to apply, and the TODAY card shows it at once.
+- A session done in another app or not logged: Drona can add it from what the user tells it or from a screenshot of the other app (log_outside_workout), today or up to 30 days back. Linked to the routine it was, it moves the rotation on, so the TODAY card offers the next day.
 - Weekly card: at most one per week, marked DRONA ASKS, DRONA SUGGESTS, DRONA NOTICED or DRONA ADJUSTED, with 2 to 4 evidence chips. Kinds: a request (log a weigh-in, log food, see what is due), a notice, or a proposal with "Make it the plan" and "Keep the plan". Most weeks there is no card. The user's answer (applied, dismissed, done) is a decision; user_context.recent_coach_cards lists them.
 - Permanent swap: when the user keeps doing exercise B in place of planned exercise A, the app can make B the plan. Four swaps in a row applies it automatically with a notice and Undo; three asks first. Profile > "Small adjustments" turns the automatic part off.`,
     sources: [
@@ -607,7 +609,7 @@ export const APP_GUIDE = {
     title: "Import",
     summary:
       "Import Hevy CSV workout history from Profile, preserving set types, supersets and effort ratings.",
-    aliases: ["import", "imports", "hevy", "csv", "strong"],
+    aliases: ["import", "imports", "hevy", "csv", "strong", "bevel", "screenshot", "other app"],
     availability: [{
       "capability": "Hevy CSV import",
       "signIn": "required",
@@ -616,7 +618,8 @@ export const APP_GUIDE = {
     }],
     instructions:
       `Import (Profile > Import Data, "Bring your history in from another app").
-- Hevy only, today: "Choose Hevy CSV file", pick the weight unit used in Hevy (kg or lbs), preview Workouts, Sets and Exercises, import. Set types, supersets and RPE are kept. Imported sessions are ordinary workouts in History and in your tools. Guests must sign in first.`,
+- One session at a time from any app (Bevel, Strong, Apple Fitness, paper): send Drona a screenshot or the sets in chat, and it adds the workout after the user taps to save (log_outside_workout).
+- Whole history, Hevy only, today: "Choose Hevy CSV file", pick the weight unit used in Hevy (kg or lbs), preview Workouts, Sets and Exercises, import. Set types, supersets and RPE are kept. Imported sessions are ordinary workouts in History and in your tools. Guests must sign in first.`,
     sources: ["app/(app)/import.tsx"],
   },
 
