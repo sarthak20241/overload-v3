@@ -15,6 +15,10 @@
 //     not reach phones first. <from-ref> is the commit of the last published
 //     update, so a held-back change stays held back on later pushes. Publish
 //     by hand (Run workflow) once the server is live.
+//   node scripts/ota/guard.mjs build-base <eas-build-list.json> <app-version>
+//     Prints the commit of the oldest finished production store build of this
+//     app version on either platform: phones on this version have at least
+//     that native code. Fails when a platform has no such build.
 //   node scripts/ota/guard.mjs version-base
 //     Prints the newest main-line commit that changed app.json's expo.version
 //     (the runtime version phones on that build carry), or nothing.
@@ -96,6 +100,26 @@ export function lastPublishedCommit(json) {
   return found;
 }
 
+/**
+ * The commit every phone on `version` has: of each platform's finished builds
+ * of that version, the oldest; then the older of the two platforms. Builds
+ * from the eas build:list --json output. Null when a platform has none.
+ */
+export function buildBaseline(builds, version, platforms = ['ios', 'android']) {
+  const list = Array.isArray(builds) ? builds : [];
+  const picks = [];
+  for (const p of platforms) {
+    const mine = list
+      .filter((b) => String(b?.platform ?? '').toLowerCase() === p && b?.appVersion === version
+        && String(b?.status ?? '').toLowerCase() === 'finished' && typeof b?.gitCommitHash === 'string')
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    if (mine.length === 0) return null;
+    picks.push(mine[0]);
+  }
+  picks.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  return picks[0].gitCommitHash;
+}
+
 /** Files first, later ones winning; then the process env, but never an empty value over a set one. */
 export function mergeEnv(files, processEnv) {
   const out = Object.assign({}, ...files);
@@ -139,6 +163,13 @@ function main([mode, a, b]) {
     const hits = serverChanges(changedFiles(a, b));
     if (hits.length) fail('Server change not yet published with the app', [`${hits.length} server file(s) changed since ${a.slice(0, 8)}, e.g. ${hits[0]}. Deploy them, then run this workflow by hand.`]);
     console.log(`No server change since ${a.slice(0, 8)}.`);
+  } else if (mode === 'build-base') {
+    let builds;
+    try { builds = JSON.parse(readFileSync(a, 'utf8')); } catch { fail('Unreadable build list', ['eas build:list did not print JSON']); }
+    const sha = buildBaseline(builds, b);
+    if (!sha) fail('No store build of this version', [`no finished production build of ${b} on both iOS and Android`]);
+    try { git('cat-file', '-e', `${sha}^{commit}`); } catch { fail('Build commit not in history', [`${sha.slice(0, 8)} is not in this clone`]); }
+    console.log(sha);
   } else if (mode === 'version-base') {
     const versionAt = (ref) => {
       try { return JSON.parse(git('show', `${ref}:app.json`))?.expo?.version ?? null; } catch { return null; }
