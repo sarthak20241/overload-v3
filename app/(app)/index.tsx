@@ -1641,7 +1641,8 @@ export default function DashboardScreen() {
                               </Text>
                             </View>
                             <View style={styles.workoutSideFoot}>
-                              <View style={{ gap: 4 }}>
+                              {/* Room for two lines always, so every card is the same height. */}
+                              <View style={styles.workoutStats}>
                                 {w.total_volume_kg ? (
                                   <View style={styles.workoutStat}>
                                     <View style={styles.workoutStatIcon}><Icon name="dumbbell" size={12} color={C.mutedFg} /></View>
@@ -1991,6 +1992,7 @@ const styles = StyleSheet.create({
   workoutCount: { fontSize: FontSize.sm, marginTop: 8 },
   workoutSide: { alignSelf: 'stretch', justifyContent: 'space-between', gap: 20 },
   workoutSideFoot: { gap: 8 },
+  workoutStats: { gap: 4, minHeight: 40, justifyContent: 'flex-end' },
   workoutStatIcon: { width: 14, alignItems: 'center' },
   workoutStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // PR badge
