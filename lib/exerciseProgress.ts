@@ -28,7 +28,7 @@ type SetRow = {
   set_type?: string | null;
 };
 
-type WorkoutRow = {
+export type WorkoutRow = {
   started_at?: string | null;
   workout_sets?: SetRow[] | null;
   sets?: SetRow[] | null;

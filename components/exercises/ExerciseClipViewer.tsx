@@ -35,7 +35,7 @@ import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { getGuestWorkoutsDetailed } from '@/lib/guestStore';
 import { loadRecentWorkouts } from '@/lib/recentWorkouts';
-import { exerciseProgress, type ExerciseProgress } from '@/lib/exerciseProgress';
+import { exerciseProgress, type ExerciseProgress, type WorkoutRow } from '@/lib/exerciseProgress';
 import { formatWeight } from '@/lib/format';
 
 // Above the coach sheets and every screen's own sheet (layer 0); below the
@@ -98,7 +98,7 @@ function useProgress(openKey: string | null, ex: { id?: string | null; name?: st
     (async () => {
       try {
         const workouts = guest || !userId ? getGuestWorkoutsDetailed() : await loadRecentWorkouts(supabase, userId);
-        if (alive) setProgress(exerciseProgress(workouts as any[], ex));
+        if (alive) setProgress(exerciseProgress(workouts as WorkoutRow[], ex));
       } catch {
         // Offline: the clip and the steps still show.
       }
