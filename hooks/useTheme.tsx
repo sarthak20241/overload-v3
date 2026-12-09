@@ -38,11 +38,14 @@ const ThemeContext = createContext<ThemeContextType>({
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeName>('dark');
+  // Nothing draws until the saved theme is read, so a light or volt phone
+  // never shows one dark frame first. A failed read keeps dark.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     AsyncStorage.getItem(THEME_KEY).then((stored) => {
       if (isThemeName(stored)) setThemeState(stored);
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => setReady(true));
   }, []);
 
   const setTheme = useCallback((next: ThemeName) => {
@@ -65,7 +68,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeContext.Provider value={value}>
-      {children}
+      {ready ? children : null}
     </ThemeContext.Provider>
   );
 }

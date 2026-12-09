@@ -27,7 +27,7 @@ const AREA_WORDS: Array<[HologramArea, RegExp]> = [
   ['chest', /chest|pec/],
   ['back', /back|\blats?\b|latissimus|trap|rhomboid/],
   ['shoulders', /shoulder|delt/],
-  ['arms', /bicep|tricep|brachi|forearm|wrist|grip|arm/],
+  ['arms', /bicep|tricep|brachi|forearm|wrist|grip|\barms?\b/],
   ['core', /core|abs|abdom|oblique/],
   ['glutes', /glute/],
   ['calves', /cal(f|ves)|gastroc|soleus|tibialis/],

@@ -98,7 +98,8 @@ function HologramPlayer({ glow, body }: { glow: HologramGlow; body: HologramBody
   }, []);
   // After a long time in the background the canvas can lose its drawing
   // surface and paint a black box. A new canvas on each return to the app
-  // brings the body back.
+  // brings the body back. The cost: each return re-reads the clip file and
+  // starts it from its first frame, a few milliseconds.
   const [epoch, setEpoch] = useState(0);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {

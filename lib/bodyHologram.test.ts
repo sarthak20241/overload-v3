@@ -9,6 +9,9 @@ Deno.test('each muscle group name lights its body area', () => {
   assertEquals(areaOfGroup('Rear Delts'), 'shoulders');
   assertEquals(areaOfGroup('Lateral Delts'), 'shoulders');
   assertEquals(areaOfGroup('Lat'), 'back');
+  assertEquals(areaOfGroup('Forearms'), 'arms');
+  assertEquals(areaOfGroup('Arms'), 'arms');
+  assertEquals(areaOfGroup('Pharmacy stretch'), null);
   assertEquals(areaOfGroup('Triceps Long Head'), 'arms');
   assertEquals(areaOfGroup('Brachioradialis'), 'arms');
   assertEquals(areaOfGroup('Lower Abs'), 'core');
