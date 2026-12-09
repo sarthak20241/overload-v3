@@ -38,3 +38,27 @@ export function announceTodayPick(row: AnnouncedPick): void {
     }
   }
 }
+
+// A day's own workout was saved for today, whether or not a new pick came
+// with it (the pick can fail to save while the plan row did). The dashboard
+// reads today's plan again on this.
+const planListeners = new Set<() => void>();
+
+/** Listen for a saved change to today's plan. Returns the unsubscribe. */
+export function onTodayPlanChanged(fn: () => void): () => void {
+  planListeners.add(fn);
+  return () => {
+    planListeners.delete(fn);
+  };
+}
+
+/** Tell every listener that today's plan changed. A listener that throws never stops the others. */
+export function announceTodayPlan(): void {
+  for (const fn of [...planListeners]) {
+    try {
+      fn();
+    } catch {
+      // A broken screen must not keep the change from the rest.
+    }
+  }
+}

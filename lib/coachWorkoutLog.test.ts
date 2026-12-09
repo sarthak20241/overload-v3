@@ -113,3 +113,23 @@ Deno.test("the same session twice has one key; a changed set or day is another s
   (heavier.exercises[0].sets[1] as { weight_kg: number }).weight_kg = 22.5;
   assertEquals(outsideSessionKey(a) === outsideSessionKey(parseCoachWorkoutLog(heavier, TODAY)!), false);
 });
+
+Deno.test("XP stays sane: weight and reps capped per set, a session past the volume cap is refused", () => {
+  const big = parseCoachWorkoutLog({
+    name: "Typo",
+    exercises: [{ name: "Squat", sets: [{ weight_kg: 9000, reps: 9000 }] }],
+  }, TODAY)!;
+  assertEquals(big.exercises[0].sets[0].weightKg, 500);
+  assertEquals(big.exercises[0].sets[0].reps, 200);
+  assertEquals(volumeOf(big), 100_000);
+  assertEquals(typeof big.problem, "string");
+  const many = parseCoachWorkoutLog({
+    name: "Long",
+    exercises: Array.from({ length: 40 }, (_, i) => ({ name: `Ex ${i}`, sets: Array.from({ length: 40 }, () => ({ weight_kg: 20, reps: 10 })) })),
+  }, TODAY)!;
+  assertEquals(many.exercises.length, 20);
+  assertEquals(many.exercises[0].sets.length, 20);
+  assertEquals(volumeOf(many), 80_000);
+  assertEquals(typeof many.problem, "string");
+  assertEquals(parseCoachWorkoutLog(bevelPush, TODAY)!.problem, null);
+});

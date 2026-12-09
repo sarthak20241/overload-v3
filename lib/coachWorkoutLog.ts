@@ -20,8 +20,14 @@
 
 /** How far back a session can be added. */
 export const OUTSIDE_DAYS_BACK = 30;
-const MAX_EXERCISES = 30;
-const MAX_SETS = 50;
+const MAX_EXERCISES = 20;
+const MAX_SETS = 20;
+/** Highest weight and reps one set can hold. XP comes from volume, so a typed
+ *  or misread number must not mint a huge amount. */
+export const OUTSIDE_MAX_WEIGHT_KG = 500;
+export const OUTSIDE_MAX_REPS = 200;
+/** Above this working volume a session is refused as a likely misread. */
+export const OUTSIDE_MAX_VOLUME_KG = 60_000;
 const SET_TYPES = ['normal', 'warmup', 'dropset', 'failure'] as const;
 type OutsideSetType = (typeof SET_TYPES)[number];
 const METRIC_TYPES = [
@@ -96,8 +102,8 @@ function cleanSet(raw: unknown): OutsideSet | null {
   const dist = num(s.distance_m);
   const rpe = num(s.rpe);
   const set: OutsideSet = {
-    weightKg: weight != null && weight > 0 ? r1(clamp(weight, 0, 1000)) : 0,
-    reps: reps != null && reps > 0 ? Math.round(clamp(reps, 0, 1000)) : 0,
+    weightKg: weight != null && weight > 0 ? r1(clamp(weight, 0, OUTSIDE_MAX_WEIGHT_KG)) : 0,
+    reps: reps != null && reps > 0 ? Math.round(clamp(reps, 0, OUTSIDE_MAX_REPS)) : 0,
     durationSeconds: dur != null && dur > 0 ? Math.round(clamp(dur, 0, 21600)) : null,
     distanceM: dist != null && dist > 0 ? Math.round(clamp(dist, 0, 200000)) : null,
     setType: SET_TYPES.includes(s.set_type as OutsideSetType) ? (s.set_type as OutsideSetType) : 'normal',
@@ -153,6 +159,9 @@ export function parseCoachWorkoutLog(
   let problem: string | null = null;
   if (day > today) problem = 'That day has not happened yet. Log a session once it is done.';
   else if (day < addDays(today, -OUTSIDE_DAYS_BACK)) problem = `Drona can add sessions from the last ${OUTSIDE_DAYS_BACK} days.`;
+  else if (workingVolume(exercises) > OUTSIDE_MAX_VOLUME_KG) {
+    problem = 'Those weights and reps add up to more than one session holds. Check the numbers and ask Drona again.';
+  }
 
   const minutesGiven = num(input.duration_minutes);
   const durationGiven = minutesGiven != null && minutesGiven >= 1;
@@ -179,8 +188,12 @@ export function parseCoachWorkoutLog(
 
 /** Working volume, the app's way: weight x reps over sets that are not warm-ups. */
 export function volumeOf(log: CoachWorkoutLog): number {
+  return workingVolume(log.exercises);
+}
+
+function workingVolume(exercises: ReadonlyArray<OutsideExercise>): number {
   let v = 0;
-  for (const e of log.exercises) {
+  for (const e of exercises) {
     for (const s of e.sets) if (s.setType !== 'warmup') v += s.weightKg * s.reps;
   }
   return Math.round(v * 10) / 10;

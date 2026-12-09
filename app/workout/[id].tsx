@@ -325,9 +325,6 @@ export default function ActiveWorkoutScreen() {
   // the wrong exercise. Only edited values are banked — anything auto-seeded is
   // recomputed on arrival, which keeps late-resolving history in play.
   const inputDraftsRef = useRef<Record<string, InputDraft>>({});
-  // Started from Drona's workout for today (lib/dayWorkout): the saved routine
-  // was meant to stay as it is, so finishing never offers to update it.
-  const fromDayWorkoutRef = useRef(false);
   // Phase A — non-weight/rep axes. inputDuration is "m:ss"; inputDistance is km.
   // Each is only rendered when the exercise's metric_type uses that axis.
   const [inputDuration, setInputDuration] = useState('0:00');
@@ -780,8 +777,10 @@ export default function ActiveWorkoutScreen() {
       resumePendingRef.current = null;
       // Today's own workout from Drona, handed over by the TODAY preview
       // (lib/dayWorkout): built like a routine below, the saved routine untouched.
+      // Used up here, whatever happens next: a load that fails, or a later plain
+      // start of the same routine, must not pick it up.
       const dayStart = peekDayWorkoutStart(id ?? '');
-      fromDayWorkoutRef.current = !!dayStart;
+      clearDayWorkoutStart();
       if (id === 'new' && !dayStart) {
         // "Start cardio" from the dashboard hands over one exercise (one-shot,
         // lib/cardioLog). A fallback row without an id resolves like a library
@@ -904,10 +903,16 @@ export default function ActiveWorkoutScreen() {
           });
 
         // startWorkout seeds the started/finished flags (all false) in context.
-        workout.startWorkout(routine.id, routine.name, activeExs, { ownerId: user?.id ?? null, isGuestSession });
+        // A day's own workout carries its day in the session meta, which rides
+        // the crash snapshot, so a resumed session still never offers to update
+        // the saved routine (workout.isDayWorkout at finish).
+        workout.startWorkout(routine.id, routine.name, activeExs, {
+          ownerId: user?.id ?? null,
+          isGuestSession,
+          dayWorkout: dayStart ? dayStart.day_workout : null,
+        });
         clearSessionSwaps();
         if (dayStart) {
-          clearDayWorkoutStart();
           // Exercises the device did not know start on temp ids; find or make
           // their rows by name, as a library add does.
           for (const ex of activeExs) {
@@ -2940,7 +2945,7 @@ export default function ActiveWorkoutScreen() {
             })),
         });
         // Built before finishWorkout() clears the active session.
-        const guestOffer = buildGuestRoutineSyncOffer();
+        const guestOffer = workout.isDayWorkout() ? null : buildGuestRoutineSyncOffer();
         workout.finishWorkout();
         finishToast();
         if (guestOffer) {
@@ -3031,7 +3036,7 @@ export default function ActiveWorkoutScreen() {
       // on the workout row anyway; the two writes are independent.
       let syncOffer: RoutineSyncOffer | null = null;
       try {
-        syncOffer = fromDayWorkoutRef.current ? null : await buildDbRoutineSyncOffer();
+        syncOffer = workout.isDayWorkout() ? null : await buildDbRoutineSyncOffer();
       } catch {
         syncOffer = null;
       }

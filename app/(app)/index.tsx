@@ -51,7 +51,7 @@ import { actionTarget } from '@/lib/dronaRules';
 import { todayReason } from '@/lib/todayReason';
 import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
-import { onTodayPickChanged } from '@/lib/todayPickBus';
+import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
 import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
 import { groupSetsByExercise } from '@/lib/workoutSummary';
@@ -567,6 +567,10 @@ export default function DashboardScreen() {
       await hydrateCache(clerkId);
       const cached = readCache<{ row: SavedSuggestion | null }>('todayPick', clerkId);
       if (!cancelled && cached?.row?.day === day) setSavedPick(cached.row);
+      // Today's own workout is cached beside the pick, so offline or on a cold
+      // start the card and Start still open Drona's workout, not the routine.
+      const cachedPlan = readCache<{ day: string; plan: { day: string; routine_id: string | null; workout: DayWorkout } | null }>('todayPlan', clerkId);
+      if (!cancelled && cachedPlan?.day === day) setDayPlan(cachedPlan.plan);
       const [row, plan] = await Promise.all([
         readSavedSuggestion(supabase, clerkId, day),
         // Fail-soft: no table yet, or offline, keeps whatever is shown.
@@ -579,7 +583,9 @@ export default function DashboardScreen() {
         writeCache('todayPick', clerkId, { row });
       }
       if (plan !== undefined) {
-        setDayPlan(plan && plan.workout ? { day: plan.day, routine_id: plan.routine_id ?? null, workout: plan.workout as DayWorkout } : null);
+        const next = plan && plan.workout ? { day: plan.day, routine_id: plan.routine_id ?? null, workout: plan.workout as DayWorkout } : null;
+        setDayPlan(next);
+        writeCache('todayPlan', clerkId, { day, plan: next });
       }
       setSavedRead(true);
     })();
@@ -597,6 +603,8 @@ export default function DashboardScreen() {
     // A day's own workout may have come with it: read today's plan again.
     setPlanTick((t) => t + 1);
   }), []);
+  // A day's own workout saved for today, with or without a new pick.
+  useEffect(() => onTodayPlanChanged(() => setPlanTick((t) => t + 1)), []);
 
   // Today's own workout in the routine shape the card, the preview sheet and
   // the workout screen read. Exercises this device knows keep their ids.

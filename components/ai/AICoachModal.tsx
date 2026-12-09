@@ -100,7 +100,7 @@ import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSche
 import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
 import { stableClientId } from '@/lib/hevyImport';
 import { deviceTimeZone, localDayISO, requestPlanChange } from '@/lib/dailySuggestion';
-import { announceTodayPick } from '@/lib/todayPickBus';
+import { announceTodayPick, announceTodayPlan } from '@/lib/todayPickBus';
 import { enqueueWorkout, getPendingWorkouts, type PendingWorkout } from '@/lib/syncQueue';
 
 import { readCache, writeCache } from '@/lib/localCache';
@@ -2083,15 +2083,19 @@ function ChatScreen({
     const { suggestion, error } = tz
       ? await requestPlanChange(tz, [dayWorkoutChange(entry.plan)])
       : { suggestion: null, error: 'Your phone did not say its time zone, so nothing changed.' };
-    // The dashboard re-reads the day's workout when a new pick is announced.
+    // The plan row is saved even when today's pick could not be: tell the
+    // dashboard to read today's plan again either way, so the card shows it now.
+    const isToday = entry.plan.day === localDayISO();
     const pickShown = !!suggestion && !!userId && suggestion.day === localDayISO();
     if (pickShown) {
       writeCache('todayPick', userId!, { row: suggestion! });
       announceTodayPick(suggestion!);
     }
+    if (!error && isToday) announceTodayPlan();
     if (error) dayPlanningRef.current.delete(cardId);
     track('drona_day_workout_applied', { ok: !error, based_on_routine: !!entry.plan.base });
-    setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown } } : e)));
+    // A day ahead never shows on today's card; today's shows now (announced above).
+    setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown: isToday ? true : pickShown } } : e)));
   }, [dayPlans, userId]);
 
   // Save a session done elsewhere: queued exactly like a finished workout, so

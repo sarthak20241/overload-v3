@@ -5,7 +5,7 @@
 
 import { assertEquals } from "jsr:@std/assert@1";
 import { dayLabel, matchRoutine, parseCoachSchedule, planChangesForRequest, scheduleLine } from "./coachSchedule.ts";
-import { announceTodayPick, onTodayPickChanged } from "./todayPickBus.ts";
+import { announceTodayPick, announceTodayPlan, onTodayPickChanged, onTodayPlanChanged } from "./todayPickBus.ts";
 
 const TODAY = "2026-12-09";
 const routines = [{ id: "r-push", name: "Push" }, { id: "r-pull", name: "Pull" }, { id: "r-legs", name: "Legs Day" }];
@@ -80,4 +80,15 @@ Deno.test("every reason shows at once", () => {
     changes: [{ date: "2026-12-08", action: "rest" }, { date: TODAY, action: "session", routine_name: "Arms" }],
   }, routines, TODAY)!;
   assertEquals(s.problem, 'Yesterday has passed. You have no saved routine called "Arms".');
+});
+
+Deno.test("a saved day workout tells the dashboard on its own bus, even with no new pick", () => {
+  let heard = 0;
+  const stop = onTodayPlanChanged(() => { heard++; });
+  const broken = onTodayPlanChanged(() => { throw new Error("broken screen"); });
+  announceTodayPlan();
+  stop();
+  broken();
+  announceTodayPlan();
+  assertEquals(heard, 1);
 });

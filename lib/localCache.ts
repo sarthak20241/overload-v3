@@ -28,6 +28,8 @@ export type CacheEntity =
   | 'dayNutrition'
   | 'activeProgram'
   | 'todayPick'
+  /** Today's own workout from Drona (planned_days.workout), beside todayPick. */
+  | 'todayPlan'
   | 'foodHistory';
 
 const ENTITIES: CacheEntity[] = [
@@ -45,6 +47,7 @@ const ENTITIES: CacheEntity[] = [
   'dayNutrition',
   'activeProgram',
   'todayPick',
+  'todayPlan',
   'foodHistory',
 ];
 const KEY = (entity: CacheEntity, userId: string) => `cache_${entity}_v1::${userId}`;
