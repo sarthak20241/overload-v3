@@ -40,9 +40,10 @@ interface Props {
   gender?: string | null;
 }
 
-/** The second choice, under today's button: one quiet line of text that opens
- *  the start sheet (a blank workout or any routine). A small play mark, no box, soft colour, and
- *  it starts where the button's words start, so it reads as a note to the button. */
+/** The second choice, under today's button: one quiet line that opens the start
+ *  sheet (a blank workout or any routine). It reads on from the button ("Start
+ *  ... or start a custom workout"), with no play mark and no box, so Start stays
+ *  the one button. It sits at the button's left edge. */
 function CustomStart() {
   const { C } = useTheme();
   return (
@@ -53,8 +54,10 @@ function CustomStart() {
       accessibilityRole="button"
       accessibilityLabel="Start a custom workout"
     >
-      <Icon name="play" size={12} filled color={colorWithAlpha(C.foreground, 0.6)} />
-      <Text style={[s.customText, { color: colorWithAlpha(C.foreground, 0.6) }]}>Custom workout</Text>
+      <Text style={[s.customText, { color: colorWithAlpha(C.foreground, 0.6) }]}>
+        or start a <Text style={{ color: C.foreground, fontWeight: FontWeight.semibold }}>custom workout</Text>
+      </Text>
+      <Icon name="chevron-right" size={14} color={colorWithAlpha(C.foreground, 0.6)} />
     </Pressable>
   );
 }
@@ -284,7 +287,7 @@ const s = StyleSheet.create({
   // Today's button, and the Custom line under it.
   actions: { alignItems: 'flex-start', marginTop: 18 },
   heroPillInRow: { marginTop: 0 },
-  customLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, marginLeft: 20 },
+  customLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 12, marginLeft: 4 },
   customText: { fontSize: 13, fontWeight: FontWeight.medium },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   // No box: the body is drawn clear on the hero surface (BodyHologram).
