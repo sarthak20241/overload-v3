@@ -7,7 +7,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { FontFamily } from '@/constants/theme';
 import { useGlass } from '@/components/paywall/PaywallParts';
 import { showConnectNudge } from '@/lib/aiConnect';
@@ -58,13 +58,13 @@ export function ConnectNudgeCard({
           accessibilityLabel="Connect ChatGPT or Claude. Takes 2 minutes."
         >
           <View style={[s.icon, { backgroundColor: g.selectedPill }]}>
-            <Feather name="link" size={14} color={g.C.foreground} />
+            <Icon name="link" size={14} color={g.C.foreground} />
           </View>
           <View style={s.text}>
             <Text style={[s.title, { color: g.C.foreground }]}>Connect ChatGPT or Claude</Text>
             <Text style={[s.sub, { color: g.C.textSecondary }]}>Log and ask from your own AI. 2 minutes.</Text>
           </View>
-          <Feather name="chevron-right" size={16} color={g.C.textSecondary} />
+          <Icon name="chevron-right" size={16} color={g.C.textSecondary} />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={() => {
@@ -77,7 +77,7 @@ export function ConnectNudgeCard({
           accessibilityRole="button"
           accessibilityLabel="Hide this reminder"
         >
-          <Feather name="x" size={14} color={g.C.textSecondary} />
+          <Icon name="x" size={14} color={g.C.textSecondary} />
         </TouchableOpacity>
       </View>
     </View>

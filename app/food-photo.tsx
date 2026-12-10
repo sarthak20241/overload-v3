@@ -32,7 +32,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
@@ -243,11 +243,11 @@ export default function FoodPhotoScreen() {
         )}
         {allowed === false && (
           <View style={styles.centered}>
-            <Feather name="camera-off" size={28} color="#fff" />
+            <Icon name="camera-off" size={28} color="#fff" />
             <Text style={styles.centerLead}>Meal photos aren't on in this version yet.</Text>
             <Text style={styles.centerSub}>Type what you ate in the food box and I'll log it.</Text>
-            <Pressable onPress={close} style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}>
-              <Text style={styles.primaryLabel}>Back</Text>
+            <Pressable onPress={close} style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.primary }], pressed && { opacity: 0.85 }]}>
+              <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>Back</Text>
             </Pressable>
           </View>
         )}
@@ -264,7 +264,7 @@ export default function FoodPhotoScreen() {
           <Camera style={StyleSheet.absoluteFill} isActive={appActive} device={device} outputs={[photoOutput]} onError={() => setProblem('The camera stopped. Close this and try again.')} />
         ) : (
           <View style={styles.centered}>
-            <Feather name={hasPermission ? 'camera-off' : 'camera'} size={28} color="#fff" />
+            <Icon name={hasPermission ? 'camera-off' : 'camera'} size={28} color="#fff" />
             <Text style={styles.centerLead}>
               {!hasPermission
                 ? 'I need the camera to see your meal.'
@@ -280,9 +280,9 @@ export default function FoodPhotoScreen() {
             {!hasPermission && (
               <Pressable
                 onPress={permissionBlocked ? () => void Linking.openSettings() : () => void askForCamera()}
-                style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.primary }], pressed && { opacity: 0.85 }]}
               >
-                <Text style={styles.primaryLabel}>{permissionBlocked ? 'Open Settings' : 'Allow camera'}</Text>
+                <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>{permissionBlocked ? 'Open Settings' : 'Allow camera'}</Text>
               </Pressable>
             )}
             {/* With no camera, a photo already on the phone still works. */}
@@ -297,7 +297,7 @@ export default function FoodPhotoScreen() {
 
         <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
           <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
-            <Feather name="x" size={20} color="#fff" />
+            <Icon name="x" size={20} color="#fff" />
           </Pressable>
           <Text style={styles.title}>{shots.length ? 'Second angle' : 'Snap your meal'}</Text>
           <View style={styles.closeBtn} />
@@ -323,7 +323,7 @@ export default function FoodPhotoScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Choose a photo from your gallery"
                 >
-                  <Feather name="image" size={20} color="#fff" />
+                  <Icon name="image" size={20} color="#fff" />
                 </Pressable>
               ) : (
                 <View style={styles.sideBtn} />
@@ -363,7 +363,7 @@ export default function FoodPhotoScreen() {
         style={[styles.header, { paddingTop: insets.top + Spacing.sm, paddingBottom: Spacing.sm, backgroundColor: C.background }]}
       >
         <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
-          <Feather name="x" size={20} color={C.foreground} />
+          <Icon name="x" size={20} color={C.foreground} />
         </Pressable>
         <Text style={[styles.title, { color: C.foreground }]}>Your meal</Text>
         <View style={styles.closeBtn} />
@@ -399,7 +399,7 @@ export default function FoodPhotoScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Remove photo ${i + 1}`}
               >
-                <Feather name="x" size={14} color="#fff" />
+                <Icon name="x" size={14} color="#fff" />
               </Pressable>
               {shots.length < PHOTO_MAX_IMAGES && (
                 <Pressable
@@ -409,7 +409,7 @@ export default function FoodPhotoScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Add a side angle"
                 >
-                  <Feather name="plus" size={14} color="#fff" />
+                  <Icon name="plus" size={14} color="#fff" />
                   <Text style={styles.addAngleText}>Side angle</Text>
                 </Pressable>
               )}
@@ -460,11 +460,11 @@ export default function FoodPhotoScreen() {
       <View style={[styles.reviewFoot, { paddingBottom: insets.bottom + Spacing.lg }]}>
         <Pressable
           onPress={send}
-          style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.primary }], pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
           accessibilityLabel="Send to Drona AI"
         >
-          <Text style={styles.primaryLabel}>Send to Drona AI</Text>
+          <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>Send to Drona AI</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

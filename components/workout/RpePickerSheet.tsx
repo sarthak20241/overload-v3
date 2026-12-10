@@ -11,7 +11,7 @@ import { useEffect } from 'react';
 import { View, Text, Pressable, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -69,7 +69,7 @@ export function RpePickerSheet({ visible, scale, value, onChange, onClose }: Pro
               <View style={s.header}>
                 <Text style={[s.title, { color: C.foreground }]}>{label}</Text>
                 <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-                  <Feather name="x" size={15} color={C.foreground} />
+                  <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
@@ -77,7 +77,7 @@ export function RpePickerSheet({ visible, scale, value, onChange, onClose }: Pro
               <View style={s.readout}>
                 <View style={s.valueRow}>
                   <Text style={[s.scaleTag, { color: C.textMuted }]}>{label}</Text>
-                  <Text style={[s.value, { color: value == null ? C.textMuted : Colors.primary }]}>{shown}</Text>
+                  <Text style={[s.value, { color: value == null ? C.textMuted : C.primary }]}>{shown}</Text>
                 </View>
                 <Text style={[s.meaningTitle, { color: C.foreground }]}>{m.title}</Text>
                 <Text style={[s.meaningSub, { color: C.textMuted }]}>{m.sub}</Text>
@@ -92,12 +92,12 @@ export function RpePickerSheet({ visible, scale, value, onChange, onClose }: Pro
               <View style={s.footer}>
                 {value != null && (
                   <TouchableOpacity onPress={() => { haptics.selection(); onChange(null); }} style={[s.clearBtn, { borderColor: C.border }]} activeOpacity={0.7}>
-                    <Feather name="x-circle" size={15} color={C.textMuted} />
+                    <Icon name="x-circle" size={15} color={C.textMuted} />
                     <Text style={[s.clearText, { color: C.textMuted }]}>Clear</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity onPress={() => { haptics.selection(); onClose(); }} style={[s.doneBtn, { backgroundColor: Colors.primary }]} activeOpacity={0.85}>
-                  <Text style={s.doneText}>Done</Text>
+                <TouchableOpacity onPress={() => { haptics.selection(); onClose(); }} style={[s.doneBtn, { backgroundColor: C.primary }]} activeOpacity={0.85}>
+                  <Text style={[s.doneText, { color: C.primaryFg }]}>Done</Text>
                 </TouchableOpacity>
               </View>
             </Pressable>
@@ -117,7 +117,7 @@ const s = StyleSheet.create({
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   readout: { alignItems: 'center', paddingVertical: Spacing.lg },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  scaleTag: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 1 },
+  scaleTag: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 0.6 },
   value: { fontSize: 52, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'], lineHeight: 56 },
   meaningTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, marginTop: 6 },
   meaningSub: { fontSize: FontSize.sm, marginTop: 2 },

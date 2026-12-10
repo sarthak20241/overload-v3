@@ -21,8 +21,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFlagVariant, track } from '@/lib/analytics';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, BackHandler, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { readCardHistory } from '@/lib/dronaCard';
 import { waitingCount } from '@/lib/dronaInbox';
@@ -521,11 +523,11 @@ export default function GoalPlanScreen() {
               {hero.kind === 'custom' && (
                 <Pressable
                   onPress={gate('log', () => { haptics.tap(); setLogOpen(true); })}
-                  style={({ pressed }) => [styles.logBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+                  style={({ pressed }) => [styles.logBtn, { backgroundColor: C.primary, opacity: pressed ? 0.85 : 1 }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Log ${heroCapsLabel(hero)}`}
                 >
-                  <Text style={[T.status, { color: Colors.primaryFg }]}>+ Log</Text>
+                  <Text style={[T.status, { color: C.primaryFg }]}>+ Log</Text>
                 </Pressable>
               )}
             </View>
@@ -596,7 +598,7 @@ export default function GoalPlanScreen() {
         {pct != null && (
           <>
             <View style={[styles.jobBar, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
-              <View style={[styles.jobFill, { width: `${Math.max(2, pct)}%`, backgroundColor: Colors.primary }]} />
+              <View style={[styles.jobFill, { width: `${Math.max(2, pct)}%`, backgroundColor: C.primary }]} />
             </View>
             <Text style={[styles.pctText, { color: pal.muted }]}>{pct}% of phase target</Text>
           </>
@@ -633,17 +635,19 @@ export default function GoalPlanScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: pal.bg, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={styles.header}>
         <Pressable onPress={gate('back', back)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.headerBtn}>
           <ChevronLeftIcon size={28} strokeWidth={1.75} color={C.foreground} />
         </Pressable>
         <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold, fontSize: 17, lineHeight: 22 }]}>Goal & Plan</Text>
         <Pressable onPress={gate('menu', openMenu)} hitSlop={12} accessibilityRole="button" accessibilityLabel="More" style={styles.headerBtn}>
-          <Feather name="more-horizontal" size={22} color={C.foreground} />
-          {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: Colors.primary }]} />}
+          <Icon name="more-horizontal" size={22} color={C.foreground} />
+          {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: C.primary }]} />}
         </Pressable>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: S.sm, marginTop: 6 }}>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: S.xl, paddingTop: 6, paddingBottom: program ? FOOTER_H + footerBottom + S.lg : insets.bottom + S.xl }}
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); setFocusTick((t) => t + 1); }} />}
@@ -656,7 +660,7 @@ export default function GoalPlanScreen() {
         ) : !program ? (
           <View style={styles.empty}>
             <View style={[styles.emptyIconWrap, { backgroundColor: C.primarySubtle }]}>
-              <Feather name="target" size={24} color={C.accentText} />
+              <Icon name="target" size={24} color={C.accentText} />
             </View>
             <Text style={[T.cardTitle, { color: C.foreground, marginTop: S.xs }]}>No program yet</Text>
             <Text style={[T.body, { color: C.mutedFg, textAlign: 'center' }]}>
@@ -664,11 +668,11 @@ export default function GoalPlanScreen() {
             </Text>
             <Pressable
               onPress={() => { haptics.tap(); setCoachOpen(true); }}
-              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: C.primary, opacity: pressed ? 0.85 : 1 }]}
               accessibilityRole="button"
               accessibilityLabel="Build a program with Drona AI"
             >
-              <Text style={[T.rowTitle, { color: Colors.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
+              <Text style={[T.rowTitle, { color: C.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
             </Pressable>
             {dronaWaiting > 0 && (
               <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open From Drona AI">
@@ -697,7 +701,7 @@ export default function GoalPlanScreen() {
             {focus ? (
               <Stagger index={7}>
                 <View style={styles.focus}>
-                  <View style={{ marginTop: 0 }}><SparkleIcon size={18} color={Colors.primary} /></View>
+                  <View style={{ marginTop: 0 }}><SparkleIcon size={18} color={C.primary} /></View>
                   <View style={{ flex: 1 }}>
                     <SectionLabel style={styles.focusLabel}>This week's focus</SectionLabel>
                     <Text style={[styles.focusText, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{focus}</Text>
@@ -726,6 +730,7 @@ export default function GoalPlanScreen() {
           })}
         />
       )}
+      </PageSheet>
 
       <AboutGoalSheet
         visible={aboutOpen}

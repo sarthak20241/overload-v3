@@ -16,7 +16,7 @@ import Animated, {
   SlideInDown, SlideOutDown, FadeIn, FadeInDown, Easing,
   useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, runOnJS,
 } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Portal } from '@/components/ui/Portal';
@@ -181,7 +181,7 @@ interface CoachReply {
 // (no animation loops) because several of these render inside scrolling lists.
 function SparkleIcon({
   size = 20,
-  color = '#4d7a00',
+  color = '#111112',
   state = 'static',
 }: { size?: number; color?: string; state?: DronaMarkState }) {
   return <DronaMark size={size} color={color} state={state} />;
@@ -372,7 +372,7 @@ function SentFiles({ files }: { files: SentChatFile[] }) {
           />
         ) : (
           <View key={i} style={[s.sentDoc, { borderColor: C.border }]}>
-            <Feather name={f.kind === 'image' ? 'image' : 'file-text'} size={12} color={C.textSecondary} />
+            <Icon name={f.kind === 'image' ? 'image' : 'file-text'} size={12} color={C.textSecondary} />
             <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>
               {f.kind === 'image' ? 'Photo' : f.name ?? 'PDF'}
             </Text>
@@ -388,7 +388,7 @@ function CitationList({ citations }: { citations: Citation[] }) {
   return (
     <View style={s.citationList}>
       <View style={s.citationHeader}>
-        <Feather name="book-open" size={11} color={C.textMuted} />
+        <Icon name="book-open" size={11} color={C.textMuted} />
         <Text style={[s.citationHeaderText, { color: C.textMuted }]}>
           Sources
         </Text>
@@ -414,7 +414,7 @@ function CitationList({ citations }: { citations: Citation[] }) {
               </Text>
               <Text style={[s.citationMeta, { color: C.textMuted }]}>{meta}</Text>
             </View>
-            {c.url && <Feather name="external-link" size={11} color={C.textMuted} />}
+            {c.url && <Icon name="external-link" size={11} color={C.textMuted} />}
           </Pressable>
         );
       })}
@@ -988,7 +988,7 @@ function DropdownPicker({
         activeOpacity={0.7}
       >
         <Text style={[s.dropdownText, { color: C.foreground }]}>{value}</Text>
-        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
       </TouchableOpacity>
       {open && (
         <View style={[s.dropdownList, { backgroundColor: C.elevated, borderColor: C.border }]}>
@@ -1019,11 +1019,11 @@ function DropdownPicker({
 function MenuScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
   const { C } = useTheme();
 
-  const options: { screen: Screen; icon: string; title: string; sub: string }[] = [
+  const options: { screen: Screen; icon: IconName; title: string; sub: string }[] = [
     { screen: 'chat', icon: 'message-circle', title: 'Chat with Drona AI', sub: 'Talk progress, PRs, plateaus, or anything on your mind' },
     { screen: 'program', icon: 'target', title: 'Build a Program', sub: 'A multi-week plan with diet and training phases toward your goal' },
     { screen: 'plan', icon: 'calendar', title: 'Generate Workout Plan', sub: 'Multi-day program tailored to your goals' },
-    { screen: 'workout', icon: 'activity', title: 'Generate a Workout', sub: 'Single session designed for today' },
+    { screen: 'workout', icon: 'dumbbell', title: 'Generate a Workout', sub: 'Single session designed for today' },
   ];
 
   return (
@@ -1046,13 +1046,13 @@ function MenuScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
             activeOpacity={0.7}
           >
             <View style={[s.optionIconWrap, { backgroundColor: C.primarySubtle }]}>
-              <Feather name={opt.icon as any} size={18} color={C.accentText} />
+              <Icon name={opt.icon} size={18} color={C.accentText} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[s.optionTitle, { color: C.foreground }]}>{opt.title}</Text>
               <Text style={[s.optionSub, { color: C.mutedFg }]}>{opt.sub}</Text>
             </View>
-            <Feather name="chevron-right" size={16} color={C.textMuted} />
+            <Icon name="chevron-right" size={16} color={C.textMuted} />
           </TouchableOpacity>
         </Animated.View>
       ))}
@@ -1097,7 +1097,7 @@ function WorkoutEditCard({
       <View style={s.editOpList}>
         {edit.operations.map((op, i) => (
           <View key={i} style={s.editOpRow}>
-            <View style={[s.editOpDot, { backgroundColor: Colors.primary }]} />
+            <View style={[s.editOpDot, { backgroundColor: C.primary }]} />
             <Text style={[s.editOpText, { color: C.mutedFg }]}>{describeCoachEditOp(op)}</Text>
           </View>
         ))}
@@ -1114,13 +1114,13 @@ function WorkoutEditCard({
       {!result && (
         <TouchableOpacity
           onPress={onApply}
-          style={[s.editApplyBtn, { backgroundColor: Colors.primary }]}
+          style={[s.editApplyBtn, { backgroundColor: C.primary }]}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Apply this change to my workout"
         >
-          <Feather name="check" size={14} color={Colors.primaryFg} />
-          <Text style={s.editApplyText}>Apply to workout</Text>
+          <Icon name="check" size={14} color={C.primaryFg} />
+          <Text style={[s.editApplyText, { color: C.primaryFg }]}>Apply to workout</Text>
         </TouchableOpacity>
       )}
     </Animated.View>
@@ -2359,7 +2359,7 @@ function ChatScreen({
           only shows once there is a conversation to separate from. */}
       <View style={[s.screenHeader, { borderColor: stage === 'chat' ? C.borderSubtle : 'transparent' }]}>
         <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.screenTitle, { color: C.foreground }]}>
           {workoutContext ? 'Drona AI · Live session' : 'Drona AI'}
@@ -2383,7 +2383,7 @@ function ChatScreen({
                 accessibilityLabel="Past chats"
                 hitSlop={8}
               >
-                <Feather name="clock" size={16} color={C.foreground} />
+                <Icon name="clock" size={16} color={C.foreground} />
               </TouchableOpacity>
             )}
             {messages.length > 1 && (
@@ -2398,7 +2398,7 @@ function ChatScreen({
                 accessibilityLabel="Start a new chat"
                 hitSlop={8}
               >
-                <Feather name="plus" size={18} color={C.foreground} />
+                <Icon name="plus" size={18} color={C.foreground} />
               </TouchableOpacity>
             )}
           </View>
@@ -2457,7 +2457,7 @@ function ChatScreen({
                     accessibilityRole="button"
                   >
                     <Text style={[s.heroChipText, { color: C.foreground }]}>{prompt}</Text>
-                    <Feather name="arrow-up-right" size={13} color={C.textDim} />
+                    <Icon name="arrow-up-right" size={13} color={C.textDim} />
                   </TouchableOpacity>
                 ))}
               </View>
@@ -2633,19 +2633,19 @@ function ChatScreen({
         <View style={[s.capBanner, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}>
           {capHit === 'cap' && (
             <View style={s.capMeterRow}>
-              <View style={[s.capPip, { backgroundColor: Colors.primary }]} />
-              <View style={[s.capPip, { backgroundColor: Colors.primary }]} />
-              <View style={[s.capPip, { backgroundColor: Colors.primary }]} />
+              <View style={[s.capPip, { backgroundColor: C.primary }]} />
+              <View style={[s.capPip, { backgroundColor: C.primary }]} />
+              <View style={[s.capPip, { backgroundColor: C.primary }]} />
               <Text style={[s.capMeterText, { color: C.textMuted }]}>3 of 3 free messages used</Text>
             </View>
           )}
           <TouchableOpacity
             onPress={() => onRequestUpgrade(capHit)}
-            style={s.capCta}
+            style={[s.capCta, { backgroundColor: C.primary }]}
             accessibilityRole="button"
             accessibilityLabel="Start my 7 days free"
           >
-            <Text style={s.capCtaText}>Start my 7 days free</Text>
+            <Text style={[s.capCtaText, { color: C.primaryFg }]}>Start my 7 days free</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -2655,7 +2655,7 @@ function ChatScreen({
       {targetProposal && (
         <View style={{ marginHorizontal: Spacing.lg, marginBottom: Spacing.sm, padding: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, backgroundColor: C.card, borderColor: C.primaryBorder, gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Feather name="target" size={13} color={C.accentText} />
+            <Icon name="target" size={13} color={C.accentText} />
             <Text style={{ color: C.accentText, fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.3 }}>NEW TARGETS</Text>
           </View>
           <Text style={{ color: C.foreground, fontSize: FontSize.base, fontWeight: FontWeight.semibold }}>
@@ -2677,10 +2677,10 @@ function ChatScreen({
             <TouchableOpacity
               onPress={applyTargetProposal}
               disabled={applyingTargets}
-              style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: Colors.primary, opacity: applyingTargets ? 0.6 : 1 }}
+              style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: C.primary, opacity: applyingTargets ? 0.6 : 1 }}
             >
-              <Feather name="check" size={14} color={Colors.primaryFg} />
-              <Text style={{ color: Colors.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.semibold }}>Apply</Text>
+              <Icon name="check" size={14} color={C.primaryFg} />
+              <Text style={{ color: C.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.semibold }}>Apply</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -2714,7 +2714,7 @@ function ChatScreen({
                     <Image source={{ uri: f.uri }} style={s.attachThumb} />
                   ) : (
                     <View style={s.attachDoc}>
-                      <Feather name="file-text" size={14} color={C.textSecondary} />
+                      <Icon name="file-text" size={14} color={C.textSecondary} />
                       <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>{f.name ?? 'PDF'}</Text>
                     </View>
                   )}
@@ -2725,7 +2725,7 @@ function ChatScreen({
                     accessibilityLabel={ATTACH_COPY.removeLabel}
                     style={[s.attachRemove, { backgroundColor: C.foreground }]}
                   >
-                    <Feather name="x" size={10} color={C.background} />
+                    <Icon name="x" size={10} color={C.background} />
                   </Pressable>
                 </View>
               ))}
@@ -2742,7 +2742,7 @@ function ChatScreen({
                 accessibilityLabel={ATTACH_COPY.attachLabel}
                 style={[s.attachBtn, { opacity: loading ? 0.4 : 1 }]}
               >
-                <Feather name="paperclip" size={18} color={C.textSecondary} />
+                <Icon name="paperclip" size={18} color={C.textSecondary} />
               </Pressable>
             )}
             <TextInput
@@ -2783,12 +2783,12 @@ function ChatScreen({
                 disabled={!hasSendable(input, pendingFiles)}
                 style={[
                   s.sendBtn,
-                  { backgroundColor: hasSendable(input, pendingFiles) ? Colors.primary : C.muted },
+                  { backgroundColor: hasSendable(input, pendingFiles) ? C.primary : C.muted },
                 ]}
                 accessibilityRole="button"
                 accessibilityLabel="Send"
               >
-                <Feather name="arrow-up" size={17} color={hasSendable(input, pendingFiles) ? Colors.primaryFg : C.textMuted} />
+                <Icon name="arrow-up" size={17} color={hasSendable(input, pendingFiles) ? C.primaryFg : C.textMuted} />
               </TouchableOpacity>
             )}
           </View>
@@ -2830,9 +2830,9 @@ function ChatScreen({
               accessibilityRole="button"
               accessibilityLabel="Back to chat"
             >
-              <Feather name="arrow-left" size={16} color={C.foreground} />
+              <Icon name="arrow-left" size={16} color={C.foreground} />
             </TouchableOpacity>
-            <Feather name="clock" size={16} color={C.accentText} />
+            <Icon name="clock" size={16} color={C.accentText} />
             <Text style={[s.screenTitle, { color: C.foreground }]}>Past chats</Text>
             <TouchableOpacity
               onPress={() => {
@@ -2846,7 +2846,7 @@ function ChatScreen({
               accessibilityLabel="Start a new chat"
               hitSlop={8}
             >
-              <Feather name="plus" size={18} color={C.foreground} />
+              <Icon name="plus" size={18} color={C.foreground} />
             </TouchableOpacity>
           </View>
           <PastChatsList
@@ -2923,7 +2923,7 @@ function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; 
         <Text style={[s.exIndex, { color: C.textMuted }]}>{String(index + 1).padStart(2, '0')}</Text>
         <Text style={[s.exName, { color: C.foreground }]} numberOfLines={open ? undefined : 1}>{ex.name}</Text>
         <Text style={[s.exSets, { color: C.textSecondary }]}>{setsText}</Text>
-        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
         {onSwap ? (
           // Same button as Today's preview: lit once this one is swapped.
           <TouchableOpacity
@@ -2933,7 +2933,7 @@ function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; 
             accessibilityRole="button"
             accessibilityLabel={`Swap ${ex.name}`}
           >
-            <Feather name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
+            <Icon name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -3623,7 +3623,7 @@ function GeneratePlanScreen({
             accessibilityRole="button"
             accessibilityLabel={signup ? 'Change these with Drona AI' : 'Back'}
           >
-            <Feather name="arrow-left" size={16} color={C.foreground} />
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>
@@ -3667,7 +3667,7 @@ function GeneratePlanScreen({
 
           {errorText && (
             <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-              <Feather name="alert-circle" size={14} color={C.textMuted} />
+              <Icon name="alert-circle" size={14} color={C.textMuted} />
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
@@ -3686,18 +3686,18 @@ function GeneratePlanScreen({
             disabled={refining || saving}
             style={[s.secondaryBtn, { backgroundColor: C.muted }, (refining || saving) && { opacity: 0.6 }]}
           >
-            <Feather name="message-circle" size={14} color={C.mutedFg} />
+            <Icon name="message-circle" size={14} color={C.mutedFg} />
             <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{signup ? 'Change something with Drona AI' : phaseId ? 'Talk it through with Drona AI' : 'Refine with AI'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutines(result.workouts)}
             disabled={refining || saving}
-            style={[s.primaryBtn, (refining || saving) && { opacity: 0.6 }]}
+            style={[[s.primaryBtn, { backgroundColor: C.primary }], (refining || saving) && { opacity: 0.6 }]}
           >
             {saving
-              ? <ActivityIndicator size="small" color={Colors.primaryFg} />
-              : <Feather name="check" size={16} color={Colors.primaryFg} />}
-            <Text style={s.primaryBtnText}>{saving ? 'Saving your workouts…' : signup ? 'Continue' : phaseId ? (phaseNumber ? `Save phase ${phaseNumber} workouts` : 'Save these workouts') : 'Save All Routines'}</Text>
+              ? <ActivityIndicator size="small" color={C.primaryFg} />
+              : <Icon name="check" size={16} color={C.primaryFg} />}
+            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{saving ? 'Saving your workouts…' : signup ? 'Continue' : phaseId ? (phaseNumber ? `Save phase ${phaseNumber} workouts` : 'Save these workouts') : 'Save All Routines'}</Text>
           </TouchableOpacity>
           {signup ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
@@ -3725,7 +3725,7 @@ function GeneratePlanScreen({
           {/* Sign-up: the plan is on its way, so no Back (lib/signupBuild.ts). */}
           {!signup && (
             <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-              <Feather name="arrow-left" size={16} color={C.foreground} />
+              <Icon name="arrow-left" size={16} color={C.foreground} />
             </TouchableOpacity>
           )}
           <SparkleIcon size={16} color={C.accentText} />
@@ -3759,7 +3759,7 @@ function GeneratePlanScreen({
     <View style={{ flex: 1 }}>
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
         <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
         <Text style={[s.screenTitle, { color: C.foreground }]}>Generate Plan</Text>
@@ -3769,7 +3769,7 @@ function GeneratePlanScreen({
         {/* Goal */}
         <View style={s.formField}>
           <View style={s.formLabelRow}>
-            <Feather name="target" size={12} color={C.mutedFg} />
+            <Icon name="target" size={12} color={C.mutedFg} />
             <Text style={[s.formLabel, { color: C.mutedFg }]}>Your Goal</Text>
           </View>
           <TextInput
@@ -3787,7 +3787,7 @@ function GeneratePlanScreen({
         <View style={s.formRow}>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="calendar" size={12} color={C.mutedFg} />
+              <Icon name="calendar" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>{seed?.note ? 'Cadence' : 'Days/Week'}</Text>
             </View>
             {/* Same `seed?.note` condition buildInitialPrompt uses, so the
@@ -3803,7 +3803,7 @@ function GeneratePlanScreen({
           </View>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="clock" size={12} color={C.mutedFg} />
+              <Icon name="clock" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>Session Length</Text>
             </View>
             <DropdownPicker
@@ -3827,14 +3827,14 @@ function GeneratePlanScreen({
                 onPress={() => setLevel(lv)}
                 style={[
                   s.levelBtn,
-                  level === lv && { backgroundColor: Colors.primary },
+                  level === lv && { backgroundColor: C.primary },
                   { borderColor: C.border },
                 ]}
               >
                 <Text style={[
                   s.levelBtnText,
                   { color: C.mutedFg },
-                  level === lv && { color: Colors.primaryFg, fontWeight: FontWeight.semibold },
+                  level === lv && { color: C.primaryFg, fontWeight: FontWeight.semibold },
                 ]}>{lv}</Text>
               </TouchableOpacity>
             ))}
@@ -3843,7 +3843,7 @@ function GeneratePlanScreen({
 
         {errorText && (
           <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-            <Feather name="alert-circle" size={14} color={C.textMuted} />
+            <Icon name="alert-circle" size={14} color={C.textMuted} />
             <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
           </View>
         )}
@@ -3852,10 +3852,10 @@ function GeneratePlanScreen({
         <TouchableOpacity
           onPress={handleGenerate}
           disabled={loading}
-          style={[s.primaryBtn]}
+          style={[[s.primaryBtn, { backgroundColor: C.primary }]]}
         >
-          <SparkleIcon size={16} color={Colors.primaryFg} />
-          <Text style={s.primaryBtnText}>Generate Plan</Text>
+          <SparkleIcon size={16} color={C.primaryFg} />
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Plan</Text>
         </TouchableOpacity>
 
         {/* Chat alternative — opens the discuss flow (RefineChatScreen in
@@ -3867,7 +3867,7 @@ function GeneratePlanScreen({
           onPress={() => setShowDiscussChat(true)}
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
-          <Feather name="message-circle" size={14} color={C.mutedFg} />
+          <Icon name="message-circle" size={14} color={C.mutedFg} />
           <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI to refine</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -4000,7 +4000,7 @@ function GenerateProgramScreen({
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
         <Text style={[s.screenTitle, { color: C.foreground }]}>Your Program</Text>
@@ -4044,12 +4044,12 @@ function GenerateProgramScreen({
           onPress={() => setShowRefine(true)}
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
-          <Feather name="message-circle" size={14} color={C.mutedFg} />
+          <Icon name="message-circle" size={14} color={C.mutedFg} />
           <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with Drona AI</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => onApply(result)} style={s.primaryBtn}>
-          <Feather name="check" size={16} color={Colors.primaryFg} />
-          <Text style={s.primaryBtnText}>Apply Program</Text>
+        <TouchableOpacity onPress={() => onApply(result)} style={[s.primaryBtn, { backgroundColor: C.primary }]}>
+          <Icon name="check" size={16} color={C.primaryFg} />
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Apply Program</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -4299,7 +4299,7 @@ function GenerateWorkoutScreen({
             accessibilityRole="button"
             accessibilityLabel="Back"
           >
-            <Feather name="arrow-left" size={16} color={C.foreground} />
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>Your Workout</Text>
@@ -4308,7 +4308,7 @@ function GenerateWorkoutScreen({
           <WorkoutCard workout={result} animated />
           {errorText && (
             <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-              <Feather name="alert-circle" size={14} color={C.textMuted} />
+              <Icon name="alert-circle" size={14} color={C.textMuted} />
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
@@ -4328,16 +4328,16 @@ function GenerateWorkoutScreen({
             disabled={refining}
             style={[s.secondaryBtn, { backgroundColor: C.muted }, refining && { opacity: 0.6 }]}
           >
-            <Feather name="message-circle" size={14} color={C.mutedFg} />
+            <Icon name="message-circle" size={14} color={C.mutedFg} />
             <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with AI</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutine(result)}
             disabled={refining}
-            style={[s.primaryBtn, refining && { opacity: 0.6 }]}
+            style={[[s.primaryBtn, { backgroundColor: C.primary }], refining && { opacity: 0.6 }]}
           >
-            <Feather name="check" size={16} color={Colors.primaryFg} />
-            <Text style={s.primaryBtnText}>Save as Routine</Text>
+            <Icon name="check" size={16} color={C.primaryFg} />
+            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Save as Routine</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -4350,7 +4350,7 @@ function GenerateWorkoutScreen({
       <View style={{ flex: 1 }}>
         <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
           <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-            <Feather name="arrow-left" size={16} color={C.foreground} />
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>Generating…</Text>
@@ -4380,7 +4380,7 @@ function GenerateWorkoutScreen({
     <View style={{ flex: 1 }}>
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
         <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
         <Text style={[s.screenTitle, { color: C.foreground }]}>Generate Workout</Text>
@@ -4390,7 +4390,7 @@ function GenerateWorkoutScreen({
         {/* Focus Area */}
         <View style={s.formField}>
           <View style={s.formLabelRow}>
-            <Feather name="target" size={12} color={C.mutedFg} />
+            <Icon name="target" size={12} color={C.mutedFg} />
             <Text style={[s.formLabel, { color: C.mutedFg }]}>Focus Area</Text>
           </View>
           <TextInput
@@ -4409,13 +4409,13 @@ function GenerateWorkoutScreen({
                 style={[
                   s.quickPick,
                   { borderColor: C.border },
-                  focus === pick && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+                  focus === pick && { backgroundColor: C.primary, borderColor: C.primary },
                 ]}
               >
                 <Text style={[
                   s.quickPickText,
                   { color: C.mutedFg },
-                  focus === pick && { color: Colors.primaryFg },
+                  focus === pick && { color: C.primaryFg },
                 ]}>{pick}</Text>
               </TouchableOpacity>
             ))}
@@ -4426,14 +4426,14 @@ function GenerateWorkoutScreen({
         <View style={s.formRow}>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="clock" size={12} color={C.mutedFg} />
+              <Icon name="clock" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>Duration</Text>
             </View>
             <DropdownPicker options={DURATION_OPTIONS} value={duration} onSelect={setDuration} />
           </View>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="tool" size={12} color={C.mutedFg} />
+              <Icon name="tool" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>Equipment</Text>
             </View>
             <DropdownPicker options={EQUIPMENT_OPTIONS} value={equipment} onSelect={setEquipment} />
@@ -4442,7 +4442,7 @@ function GenerateWorkoutScreen({
 
         {errorText && (
           <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-            <Feather name="alert-circle" size={14} color={C.textMuted} />
+            <Icon name="alert-circle" size={14} color={C.textMuted} />
             <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
           </View>
         )}
@@ -4451,10 +4451,10 @@ function GenerateWorkoutScreen({
         <TouchableOpacity
           onPress={handleGenerate}
           disabled={loading}
-          style={[s.primaryBtn]}
+          style={[[s.primaryBtn, { backgroundColor: C.primary }]]}
         >
-          <SparkleIcon size={16} color={Colors.primaryFg} />
-          <Text style={s.primaryBtnText}>Generate Workout</Text>
+          <SparkleIcon size={16} color={C.primaryFg} />
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Workout</Text>
         </TouchableOpacity>
 
         {/* Chat alternative — opens the discuss flow. See the matching
@@ -4463,7 +4463,7 @@ function GenerateWorkoutScreen({
           onPress={() => setShowDiscussChat(true)}
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
-          <Feather name="message-circle" size={14} color={C.mutedFg} />
+          <Icon name="message-circle" size={14} color={C.mutedFg} />
           <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI first</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -5012,7 +5012,7 @@ function RefineChatScreen({
       {/* Header. The orb is Drona's face, so no mark here (as in ChatScreen). */}
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
         <TouchableOpacity onPress={loading && closeSheet ? closeSheet : onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.screenTitle, { color: C.foreground }]}>
           {kind === 'discuss' ? 'Discuss' : 'Refine'} {mode === 'refine_program' ? 'Program' : mode === 'refine_plan' ? 'Plan' : 'Workout'}
@@ -5088,12 +5088,12 @@ function RefineChatScreen({
         <Animated.View entering={FadeInDown.duration(250)} style={s.confirmRow}>
           <TouchableOpacity
             onPress={() => { haptics.tap(); track('goal_intake_build_tapped'); handleSend({ text: BUILD_IT }); }}
-            style={[s.confirmBtn, { backgroundColor: Colors.primary }]}
+            style={[s.confirmBtn, { backgroundColor: C.primary }]}
             accessibilityRole="button"
             accessibilityLabel="Build this program"
           >
-            <Feather name="check" size={14} color={Colors.primaryFg} />
-            <Text style={[s.confirmText, { color: Colors.primaryFg }]}>Build it</Text>
+            <Icon name="check" size={14} color={C.primaryFg} />
+            <Text style={[s.confirmText, { color: C.primaryFg }]}>Build it</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { haptics.tap(); inputRef.current?.focus(); }}
@@ -5101,7 +5101,7 @@ function RefineChatScreen({
             accessibilityRole="button"
             accessibilityLabel="Change something before building"
           >
-            <Feather name="edit-2" size={13} color={C.foreground} />
+            <Icon name="edit-2" size={13} color={C.foreground} />
             <Text style={[s.confirmText, { color: C.foreground }]}>Change something</Text>
           </TouchableOpacity>
         </Animated.View>
@@ -5156,12 +5156,12 @@ function RefineChatScreen({
               disabled={!input.trim()}
               style={[
                 s.sendBtn,
-                { backgroundColor: input.trim() ? Colors.primary : C.muted },
+                { backgroundColor: input.trim() ? C.primary : C.muted },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Send"
             >
-              <Feather name="arrow-up" size={17} color={input.trim() ? Colors.primaryFg : C.textMuted} />
+              <Icon name="arrow-up" size={17} color={input.trim() ? C.primaryFg : C.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -6038,7 +6038,7 @@ export function CoachSheet({
                     accessibilityRole="button"
                     accessibilityLabel="Close Drona AI"
                   >
-                    <Feather name="x" size={16} color={C.foreground} />
+                    <Icon name="x" size={16} color={C.foreground} />
                   </TouchableOpacity>
                   <View style={s.menuHeaderTitle}>
                     <SparkleIcon size={16} color={C.accentText} />
@@ -6074,7 +6074,7 @@ export function CoachSheet({
                     {typeof access.daysLeft === 'number' && access.daysLeft <= 7 && (
                       <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>Upgrade</Text>
                     )}
-                    <Feather
+                    <Icon
                       name="chevron-right"
                       size={14}
                       color={typeof access.daysLeft === 'number' && access.daysLeft <= 7 ? C.accentText : C.textMuted}
@@ -6108,7 +6108,7 @@ export function CoachSheet({
                   </View>
                   <View style={s.upgradeBannerRight}>
                     <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>Go unlimited</Text>
-                    <Feather name="chevron-right" size={14} color={C.accentText} />
+                    <Icon name="chevron-right" size={14} color={C.accentText} />
                   </View>
                 </TouchableOpacity>
               )}
@@ -6403,7 +6403,7 @@ const s = StyleSheet.create({
   draftCoach: { flexDirection: 'row', gap: Spacing.md, borderRadius: Radius.xl, borderWidth: 1, padding: Spacing.lg, marginTop: Spacing.xl },
   draftCoachIcon: { width: 24, height: 24, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
   draftCoachText: { fontSize: FontSize.base, lineHeight: 21 },
-  draftCoachSig: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1, marginTop: Spacing.sm },
+  draftCoachSig: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6, marginTop: Spacing.sm },
   // Goal intake chat: Build it / Change something under Drona's proposal.
   confirmRow: {
     flexDirection: 'row', gap: 8,
@@ -6482,7 +6482,7 @@ const s = StyleSheet.create({
   heroEyebrow: {
     fontSize: 11,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
   heroGreeting: {
@@ -6935,7 +6935,7 @@ const s = StyleSheet.create({
   rationaleHeaderText: {
     fontSize: 10,
     fontWeight: FontWeight.bold,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   rationaleText: {
     fontSize: FontSize.sm,

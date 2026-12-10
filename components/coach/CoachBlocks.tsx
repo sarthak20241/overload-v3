@@ -8,7 +8,7 @@
  */
 import React, { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -535,13 +535,13 @@ export function ClipsView({ names }: { names: string[] }) {
                 // An older reply's R2-only clip (no bundled still): a film mark,
                 // never a player, so only the newest reply ever plays.
                 <View style={s.clipMark}>
-                  <Feather name="film" size={22} color={clipStageColor(clipId) === CLIP_STAGE.white ? '#00000055' : '#ffffff88'} />
+                  <Icon name="film" size={22} color={clipStageColor(clipId) === CLIP_STAGE.white ? '#00000055' : '#ffffff88'} />
                 </View>
               )}
             </View>
             <View style={s.clipCaption}>
               <Text style={[s.clipName, { color: C.foreground }]} numberOfLines={2}>{name}</Text>
-              <Feather name="maximize-2" size={11} color={C.textMuted} style={s.clipGrow} />
+              <Icon name="maximize-2" size={11} color={C.textMuted} style={s.clipGrow} />
             </View>
           </Pressable>
         );

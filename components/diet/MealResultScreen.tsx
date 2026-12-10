@@ -38,7 +38,7 @@ import {
 } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { Colors, Spacing, Radius, FontWeight, LetterSpacing } from '@/constants/theme';
@@ -205,7 +205,7 @@ export function MealResultScreen(props: Props) {
           </Text>
           {it.verified && (
             <View style={s.verified} accessibilityLabel="Verified by two sources">
-              <Feather name="check" size={10} color={C.accentText} />
+              <Icon name="check" size={10} color={C.accentText} />
             </View>
           )}
           <Text style={s.itemKcal}>{r0(it.kcal)}<Text style={s.unit}> kcal</Text></Text>
@@ -223,7 +223,7 @@ export function MealResultScreen(props: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={`Less ${it.food_name}`}
               >
-                <Feather name="minus" size={12} color={C.textSecondary} />
+                <Icon name="minus" size={12} color={C.textSecondary} />
               </Pressable>
             )}
             <Pressable
@@ -245,7 +245,7 @@ export function MealResultScreen(props: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={`More ${it.food_name}`}
               >
-                <Feather name="plus" size={12} color={C.textSecondary} />
+                <Icon name="plus" size={12} color={C.textSecondary} />
               </Pressable>
             )}
           </View>
@@ -265,7 +265,7 @@ export function MealResultScreen(props: Props) {
               accessibilityRole="button"
               accessibilityLabel={`Remove ${it.food_name}`}
             >
-              <Feather name="x" size={14} color={C.textMuted} />
+              <Icon name="x" size={14} color={C.textMuted} />
             </Pressable>
           )}
         </View>
@@ -311,7 +311,7 @@ export function MealResultScreen(props: Props) {
               </>
             ) : (
               <>
-                <Feather name="search" size={11} color={frozen ? C.textMuted : C.textSecondary} />
+                <Icon name="search" size={11} color={frozen ? C.textMuted : C.textSecondary} />
                 <Text style={[s.textActionTxt, frozen && { color: C.textMuted }]}>Double-check</Text>
               </>
             )}
@@ -356,7 +356,7 @@ export function MealResultScreen(props: Props) {
             accessibilityLabel="Close"
             accessibilityHint="Keeps this meal waiting on Nutrition"
           >
-            <Feather name="chevron-down" size={22} color={C.foreground} />
+            <Icon name="chevron-down" size={22} color={C.foreground} />
           </Pressable>
           <View style={s.headMid}>
             <View style={s.orb}>
@@ -366,7 +366,7 @@ export function MealResultScreen(props: Props) {
           </View>
           {saved ? (
             <View style={s.iconBtn} accessibilityLabel="Saved for next time">
-              <Feather name="check" size={16} color={C.accentText} />
+              <Icon name="check" size={16} color={C.accentText} />
             </View>
           ) : (
             <Pressable
@@ -376,7 +376,7 @@ export function MealResultScreen(props: Props) {
               accessibilityRole="button"
               accessibilityLabel="Save this meal for next time"
             >
-              <Feather name="bookmark" size={16} color={C.textSecondary} />
+              <Icon name="bookmark" size={16} color={C.textSecondary} />
             </Pressable>
           )}
         </View>
@@ -400,11 +400,11 @@ export function MealResultScreen(props: Props) {
               accessibilityHint={onEditWords && !busy ? 'Puts your words back in the box to change and send again' : undefined}
             >
               <Text style={s.words} numberOfLines={2}>{words}</Text>
-              {!!onEditWords && !busy && <Feather name="corner-down-left" size={12} color={C.textMuted} />}
+              {!!onEditWords && !busy && <Icon name="corner-down-left" size={12} color={C.textMuted} />}
             </Pressable>
             {tierFace && (
               <View style={s.tier} accessibilityLabel={`Read with ${tierFace.label}`}>
-                <Feather name={tierFace.icon} size={11} color={tier === 'quick' ? C.textMuted : C.accentText} />
+                <Icon name={tierFace.icon} size={11} color={tier === 'quick' ? C.textMuted : C.accentText} />
                 <Text style={[s.tierTxt, tier !== 'quick' && { color: C.accentText }]}>{tierFace.label}</Text>
               </View>
             )}
@@ -449,7 +449,7 @@ export function MealResultScreen(props: Props) {
                   accessibilityRole="button"
                   accessibilityLabel="Dismiss"
                 >
-                  <Feather name="x" size={14} color={C.textMuted} style={{ marginTop: 2 }} />
+                  <Icon name="x" size={14} color={C.textMuted} style={{ marginTop: 2 }} />
                 </Pressable>
               </View>
               {!!proposalLabel && (
@@ -498,7 +498,7 @@ export function MealResultScreen(props: Props) {
                       accessibilityHint="Move these lines to another meal"
                     >
                       <Text style={s.groupHeadTxt}>{mealLabel(sec)}</Text>
-                      <Feather name={picker === sec ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
+                      <Icon name={picker === sec ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
                     </Pressable>
                     {picker === sec && mealChips(sec, (to) => onMoveGroup(sec, to))}
                   </View>,
@@ -521,7 +521,7 @@ export function MealResultScreen(props: Props) {
                     accessibilityHint="Pick the meal this goes to"
                   >
                     <Text style={s.placeTxt}>{mealLabel(mealType)}</Text>
-                    <Feather name={picker === 'all' ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
+                    <Icon name={picker === 'all' ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
                   </Pressable>
                   <Text style={s.placeDot}>·</Text>
                 </>
@@ -534,7 +534,7 @@ export function MealResultScreen(props: Props) {
                 accessibilityHint="Pick another day for this meal"
               >
                 <Text style={s.placeTxt}>{dayLabel}</Text>
-                <Feather name="chevron-down" size={14} color={C.textMuted} />
+                <Icon name="chevron-down" size={14} color={C.textMuted} />
               </Pressable>
             </View>
             {!multi && picker === 'all' && mealChips(mealType, onMealTypeChange)}
@@ -566,7 +566,7 @@ export function MealResultScreen(props: Props) {
               accessibilityRole="button"
               accessibilityLabel="Send the change to Drona AI"
             >
-              <Feather name="arrow-up" size={14} color={C.background} />
+              <Icon name="arrow-up" size={14} color={C.background} />
             </Pressable>
           </View>
           {kbHeight === 0 && (
@@ -723,9 +723,9 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     discardTxt: { fontSize: T.body, fontWeight: FontWeight.medium, color: C.textSecondary },
     // The one decision, and the one lime surface on the screen.
     primary: {
-      flex: 1, height: BUTTON_HEIGHT, borderRadius: Radius.lg, backgroundColor: Colors.primary,
+      flex: 1, height: BUTTON_HEIGHT, borderRadius: Radius.lg, backgroundColor: C.primary,
       alignItems: 'center', justifyContent: 'center',
     },
-    primaryText: { fontSize: T.body, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    primaryText: { fontSize: T.body, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

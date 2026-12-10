@@ -34,8 +34,8 @@ export interface MetricTypeDef {
   label: string;
   /** One-line column hint, e.g. "Kg · Reps". */
   sublabel: string;
-  /** MaterialCommunityIcons glyph (provisional; revisit in the icon polish pass). */
-  icon: string;
+  /** A name the app's Icon component draws (components/ui/Icon). */
+  icon: 'dumbbell' | 'biceps-flexed' | 'weight' | 'hand-helping' | 'hourglass' | 'timer' | 'footprints' | 'route' | 'bike';
   /** Ordered input axes the set row renders for this type. */
   axes: MetricAxis[];
 }
@@ -43,13 +43,13 @@ export interface MetricTypeDef {
 /** Authoritative descriptor list — drives both the type picker and the set row. */
 export const METRIC_TYPES: MetricTypeDef[] = [
   { value: 'weight_reps', label: 'Weight & Reps', sublabel: 'Kg · Reps', icon: 'dumbbell', axes: ['weight', 'reps'] },
-  { value: 'bodyweight_reps', label: 'Bodyweight Reps', sublabel: 'Reps', icon: 'arm-flex', axes: ['reps'] },
-  { value: 'weighted_bodyweight', label: 'Weighted Bodyweight', sublabel: '+Kg · Reps', icon: 'weight-lifter', axes: ['added_weight', 'reps'] },
-  { value: 'assisted_bodyweight', label: 'Assisted Bodyweight', sublabel: '−Kg · Reps', icon: 'weight', axes: ['assist_weight', 'reps'] },
-  { value: 'duration', label: 'Duration', sublabel: 'Time', icon: 'timer-sand', axes: ['duration'] },
+  { value: 'bodyweight_reps', label: 'Bodyweight Reps', sublabel: 'Reps', icon: 'biceps-flexed', axes: ['reps'] },
+  { value: 'weighted_bodyweight', label: 'Weighted Bodyweight', sublabel: '+Kg · Reps', icon: 'weight', axes: ['added_weight', 'reps'] },
+  { value: 'assisted_bodyweight', label: 'Assisted Bodyweight', sublabel: '−Kg · Reps', icon: 'hand-helping', axes: ['assist_weight', 'reps'] },
+  { value: 'duration', label: 'Duration', sublabel: 'Time', icon: 'hourglass', axes: ['duration'] },
   { value: 'duration_weight', label: 'Duration & Weight', sublabel: 'Kg · Time', icon: 'timer', axes: ['weight', 'duration'] },
-  { value: 'distance_duration', label: 'Distance & Duration', sublabel: 'Km · Time', icon: 'run', axes: ['distance', 'duration'] },
-  { value: 'weight_distance', label: 'Weight & Distance', sublabel: 'Kg · Km', icon: 'walk', axes: ['weight', 'distance'] },
+  { value: 'distance_duration', label: 'Distance & Duration', sublabel: 'Km · Time', icon: 'footprints', axes: ['distance', 'duration'] },
+  { value: 'weight_distance', label: 'Weight & Distance', sublabel: 'Kg · Km', icon: 'route', axes: ['weight', 'distance'] },
   { value: 'resistance_duration', label: 'Resistance & Duration', sublabel: 'Level · Time', icon: 'bike', axes: ['resistance', 'duration'] },
 ];
 

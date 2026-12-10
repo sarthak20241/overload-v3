@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -126,7 +126,7 @@ const s = StyleSheet.create({
     gap: Spacing.sm,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  kicker: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1 },
+  kicker: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6 },
   title: { fontSize: FontSize.lg, lineHeight: 22, fontWeight: FontWeight.bold },
   body: { fontSize: FontSize.base, lineHeight: 21 },
   facts: {

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { usePreferences } from '@/hooks/usePreferences';
@@ -67,7 +67,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
               <Text style={[s.subtitle, { color: C.mutedFg }]}>Tune how logging works for you</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
 
@@ -75,7 +75,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
             <SectionLabel color={C.textMuted}>During workout</SectionLabel>
 
             <ToggleRow
-              icon={<Feather name="sun" size={15} color={C.foreground} />}
+              icon={<Icon name="sun" size={15} color={C.foreground} />}
               tint={C.muted}
               title="Keep screen awake"
               subtitle="Stops your phone sleeping between sets."
@@ -84,7 +84,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
             />
 
             <ToggleRow
-              icon={<Feather name="clock" size={15} color={C.foreground} />}
+              icon={<Icon name="clock" size={15} color={C.foreground} />}
               tint={C.muted}
               title="Stopwatch for timed exercises"
               subtitle="Tap to time planks, holds & cardio. Off = type the time."
@@ -93,7 +93,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
             />
 
             <ToggleRow
-              icon={<Feather name="repeat" size={15} color={C.foreground} />}
+              icon={<Icon name="repeat" size={15} color={C.foreground} />}
               tint={C.muted}
               title="Rest between sides"
               subtitle="A short breather between left and right on unilateral sets."
@@ -102,7 +102,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
             />
 
             <ToggleRow
-              icon={<Feather name="bell" size={15} color={C.foreground} />}
+              icon={<Icon name="bell" size={15} color={C.foreground} />}
               tint={C.muted}
               title="Rest ending heads-up"
               subtitle="Your music dips and the phone buzzes just before the next set."
@@ -113,7 +113,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
             <SectionLabel color={C.textMuted}>Music</SectionLabel>
 
             <ToggleRow
-              icon={<Feather name="music" size={15} color={C.foreground} />}
+              icon={<Icon name="music" size={15} color={C.foreground} />}
               tint={C.muted}
               title="Music shortcut"
               subtitle="A quiet button up top that jumps to your music app."
@@ -135,10 +135,10 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
                       accessibilityLabel={app.label}
                       style={[
                         s.chip,
-                        { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : C.muted },
+                        { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : C.muted },
                       ]}
                     >
-                      <Text style={[s.chipText, { color: active ? Colors.primaryFg : C.textMuted }]}>{app.label}</Text>
+                      <Text style={[s.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{app.label}</Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -148,7 +148,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
             <SectionLabel color={C.textMuted}>Intensity</SectionLabel>
 
             <ToggleRow
-              icon={<Feather name="activity" size={15} color={C.foreground} />}
+              icon={<Icon name="activity" size={15} color={C.foreground} />}
               tint={C.muted}
               title="Track intensity"
               subtitle="Adds an RPE / RIR column to every set."
@@ -158,7 +158,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
 
             {prefs.intensityTrackingEnabled && (
               <ChoiceRow
-                icon={<Feather name="sliders" size={15} color={C.foreground} />}
+                icon={<Icon name="sliders" size={15} color={C.foreground} />}
                 tint={C.muted}
                 title="Scale"
                 subtitle="RIR counts reps left in the tank; RPE rates effort out of 10."
@@ -201,8 +201,8 @@ function ToggleRow({ icon, tint, title, subtitle, value, onValueChange }: Toggle
       <Switch
         value={value}
         onValueChange={(v) => { haptics.selection(); onValueChange(v); }}
-        trackColor={{ true: Colors.primary, false: C.border }}
-        thumbColor={Platform.OS === 'android' ? (value ? Colors.primaryFg : '#f4f4f5') : undefined}
+        trackColor={{ true: C.primary, false: C.border }}
+        thumbColor={Platform.OS === 'android' ? (value ? C.primaryFg : '#f4f4f5') : undefined}
         ios_backgroundColor={C.border}
       />
     </View>
@@ -236,9 +236,9 @@ function ChoiceRow<T extends string>({ icon, tint, title, subtitle, options, val
               key={opt.value}
               onPress={() => { haptics.selection(); onChange(opt.value); }}
               activeOpacity={0.85}
-              style={[s.segOption, active && { backgroundColor: Colors.primary }]}
+              style={[s.segOption, active && { backgroundColor: C.primary }]}
             >
-              <Text style={[s.segText, { color: active ? Colors.primaryFg : C.textMuted }]}>{opt.label}</Text>
+              <Text style={[s.segText, { color: active ? C.primaryFg : C.textMuted }]}>{opt.label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -287,7 +287,7 @@ const s = StyleSheet.create({
     fontSize: FontSize.xs,
     fontWeight: FontWeight.bold,
     textTransform: 'uppercase',
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     marginBottom: Spacing.sm,
   },
   row: {

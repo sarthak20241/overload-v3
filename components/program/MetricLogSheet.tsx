@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -106,13 +106,13 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
                 </Text>
               </View>
               <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
             <View style={s.valueRow}>
               <TouchableOpacity onPress={() => bump(-step)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={`${step} less`}>
-                <Feather name="minus" size={20} color={C.foreground} />
+                <Icon name="minus" size={20} color={C.foreground} />
               </TouchableOpacity>
               <View style={s.readout}>
                 <SheetTextInput
@@ -130,7 +130,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
                 <Text style={[s.unit, { color: C.textMuted }]}>{metric.unit || label}</Text>
               </View>
               <TouchableOpacity onPress={() => bump(step)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={`${step} more`}>
-                <Feather name="plus" size={20} color={C.foreground} />
+                <Icon name="plus" size={20} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
@@ -148,12 +148,12 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
             <TouchableOpacity
               onPress={() => { if (valid) { haptics.selection(); onSave(value, note); } }}
               disabled={saving || !valid}
-              style={[s.saveBtn, { backgroundColor: Colors.primary, opacity: saving || !valid ? 0.6 : 1 }]}
+              style={[s.saveBtn, { backgroundColor: C.primary, opacity: saving || !valid ? 0.6 : 1 }]}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Save today's value"
             >
-              {saving ? <OrbLoader color={Colors.primaryFg} /> : <Text style={s.saveText}>Log it</Text>}
+              {saving ? <OrbLoader color={C.primaryFg} /> : <Text style={[s.saveText, { color: C.primaryFg }]}>Log it</Text>}
             </TouchableOpacity>
           </Pressable>
         </Animated.View>
@@ -174,7 +174,7 @@ const s = StyleSheet.create({
   stepBtn: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   readout: { alignItems: 'center', flex: 1 },
   input: { fontSize: 40, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'], textAlign: 'center', minWidth: 120, padding: 0 },
-  unit: { fontSize: FontSize.sm, marginTop: 2, textTransform: 'uppercase', letterSpacing: 1 },
+  unit: { fontSize: FontSize.sm, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.6 },
   note: { borderRadius: Radius.sm, paddingVertical: 10, paddingHorizontal: 12, fontSize: FontSize.base, marginBottom: Spacing.lg },
   saveBtn: { height: 52, borderRadius: Radius.xl, alignItems: 'center', justifyContent: 'center' },
   saveText: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.primaryFg },

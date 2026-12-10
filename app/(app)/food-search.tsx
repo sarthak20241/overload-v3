@@ -31,10 +31,12 @@ import {
 } from 'react-native';
 import * as Application from 'expo-application';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { getFlagVariant, track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -69,11 +71,11 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: 'quick', label: 'Quick add' },
 ];
 
-const MEALS: { type: MealType; label: string; icon: keyof typeof Feather.glyphMap }[] = [
+const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
   { type: 'lunch', label: 'Lunch', icon: 'sun' },
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'coffee' },
+  { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
 /** The Drona row's mode switch. Same icons as the food box's chip. */
 const SPEEDS: { key: ParseSpeed; icon: 'zap' | 'award' }[] = [
@@ -381,7 +383,7 @@ export default function FoodSearchScreen() {
         >
           {busyKey === key
             ? <OrbLoader size="small" color={C.accentText} />
-            : <Feather name="plus" size={18} color={C.accentText} />}
+            : <Icon name="plus" size={18} color={C.accentText} />}
         </Pressable>
       </View>
     );
@@ -438,7 +440,7 @@ export default function FoodSearchScreen() {
         >
           {busyKey === key
             ? <OrbLoader size="small" color={quiet ? C.textSecondary : C.accentText} />
-            : <Feather name="plus" size={18} color={quiet ? C.textSecondary : C.accentText} />}
+            : <Icon name="plus" size={18} color={quiet ? C.textSecondary : C.accentText} />}
         </Pressable>
       </Pressable>
       </>
@@ -447,17 +449,18 @@ export default function FoodSearchScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
       {/* Header with meal selector */}
       <View style={s.header}>
         {/* Back returns to the diet day view. The (app) group is a Tabs navigator,
             so router.back() pops to the previously focused tab (the Dashboard);
             navigate() jumps straight to the nutrition tab. */}
         <Pressable onPress={() => router.navigate('/nutrition')} hitSlop={12} style={s.back}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Pressable style={s.mealSel} onPress={() => setMealOpen((o) => !o)} hitSlop={8}>
           <Text style={s.mealSelTxt}>Add to {labelOf(meal)}</Text>
-          <Feather name={mealOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textMuted} />
+          <Icon name={mealOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textMuted} />
         </Pressable>
         <View style={s.back} />
       </View>
@@ -470,10 +473,10 @@ export default function FoodSearchScreen() {
               <Pressable
                 key={m.type}
                 onPress={() => { setMeal(m.type); setLogMeal(m.type); setMealOpen(false); haptics.tick(); }}
-                style={[s.mealChip, { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : 'transparent' }]}
+                style={[s.mealChip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
               >
-                <Feather name={m.icon} size={12} color={active ? Colors.primaryFg : C.textSecondary} />
-                <Text style={[s.mealChipTxt, { color: active ? Colors.primaryFg : C.textSecondary }]}>{m.label}</Text>
+                <Icon name={m.icon} size={12} color={active ? C.primaryFg : C.textSecondary} />
+                <Text style={[s.mealChipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{m.label}</Text>
               </Pressable>
             );
           })}
@@ -492,7 +495,7 @@ export default function FoodSearchScreen() {
             {/* Drona's face where a search box has its magnifier: the same
                 mark as his line on the Nutrition screen. */}
             <View style={[s.aiMark, { backgroundColor: C.primarySubtle }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <DronaMark size={12} color={C.accentText} state="static" />
+              <DronaMark size={12} state="static" />
             </View>
             <TextInput
               ref={inputRef}
@@ -516,7 +519,7 @@ export default function FoodSearchScreen() {
             />
             {query.length > 0 && !micBusy && (
               <Pressable onPress={() => setQuery('')} hitSlop={8} style={s.aiClear} accessibilityRole="button" accessibilityLabel="Clear">
-                <Feather name="x" size={16} color={C.textMuted} />
+                <Icon name="x" size={16} color={C.textMuted} />
               </Pressable>
             )}
             {rowSlot === 'mic' ? (
@@ -544,7 +547,7 @@ export default function FoodSearchScreen() {
                 accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
               >
                 {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log</Text>}
-                <Feather name="arrow-up" size={dronaOffer ? 14 : 17} color={C.background} />
+                <Icon name="arrow-up" size={dronaOffer ? 14 : 17} color={C.background} />
               </Pressable>
             )}
           </View>
@@ -568,7 +571,7 @@ export default function FoodSearchScreen() {
                       accessibilityLabel={locked ? `${copy.title}. ${copy.sub} Overload Pro.` : `${copy.title}. ${copy.sub}`}
                       accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
                     >
-                      <Feather name={locked ? 'lock' : m.icon} size={11} color={on ? C.accentText : C.textMuted} />
+                      <Icon name={locked ? 'lock' : m.icon} size={11} color={on ? C.accentText : C.textMuted} />
                       <Text style={[s.modeTxt, { color: on ? C.foreground : C.textMuted }]}>{copy.title}</Text>
                       {locked && <Text style={[s.modePro, { color: C.accentText }]}>PRO</Text>}
                     </Pressable>
@@ -593,13 +596,13 @@ export default function FoodSearchScreen() {
                   accessibilityLabel="Snap your meal. Take a photo and Drona AI reads the food."
                 >
                   <View style={[s.snapIcon, { backgroundColor: C.muted }]}>
-                    <Feather name="camera" size={15} color={C.foreground} />
+                    <Icon name="camera" size={15} color={C.foreground} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.snapTitle}>Snap your meal</Text>
                     <Text style={s.snapSub}>Take a photo. Drona AI reads the food.</Text>
                   </View>
-                  <Feather name="chevron-right" size={16} color={C.textDim} />
+                  <Icon name="chevron-right" size={16} color={C.textDim} />
                 </Pressable>
               )}
             </>
@@ -607,7 +610,7 @@ export default function FoodSearchScreen() {
         </View>
       ) : (
         <View style={[s.search, { backgroundColor: C.inputBg, borderColor: C.border }]}>
-          <Feather name="search" size={16} color={C.textMuted} />
+          <Icon name="search" size={16} color={C.textMuted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -623,12 +626,13 @@ export default function FoodSearchScreen() {
           />
           {query.length > 0 && (
             <Pressable onPress={() => setQuery('')} hitSlop={8}>
-              <Feather name="x" size={16} color={C.textMuted} />
+              <Icon name="x" size={16} color={C.textMuted} />
             </Pressable>
           )}
         </View>
       )}
 
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
       {/* Tabs — All / My Meals / Quick add (MFP model, plus the escape hatch). */}
       <View style={s.tabs}>
         {TABS.map((t) => {
@@ -661,14 +665,14 @@ export default function FoodSearchScreen() {
           ListHeaderComponent={
             <Pressable style={s.createRow} onPress={openBuilder}>
               <View style={[s.createIcon, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
-                <Feather name="plus" size={16} color={C.accentText} />
+                <Icon name="plus" size={16} color={C.accentText} />
               </View>
               <Text style={s.createTxt}>Create a meal</Text>
             </Pressable>
           }
           ListEmptyComponent={
             <View style={s.empty}>
-              <Feather name="bookmark" size={26} color={C.textDim} />
+              <Icon name="bookmark" size={26} color={C.textDim} />
               <Text style={s.emptyTitle}>No meals yet</Text>
               <Text style={s.emptySub}>
                 Tap “Create a meal” to build one, or save one from a meal you logged.
@@ -704,7 +708,7 @@ export default function FoodSearchScreen() {
             <OrbLoader state="searching" style={{ marginTop: 40 }} color={C.textMuted} />
           ) : (
             <View style={s.empty}>
-              <Feather name={showingRecents ? 'clock' : 'search'} size={26} color={C.textDim} />
+              <Icon name={showingRecents ? 'clock' : 'search'} size={26} color={C.textDim} />
               <Text style={s.emptyTitle}>
                 {showingRecents ? 'No recent foods yet' : `No matches for “${query.trim()}”`}
               </Text>
@@ -733,10 +737,11 @@ export default function FoodSearchScreen() {
 
       {toast && (
         <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(200)} style={[s.toast, { bottom: insets.bottom + 20 }]}>
-          <Feather name="check" size={15} color={Colors.primaryFg} />
+          <Icon name="check" size={15} color={C.primaryFg} />
           <Text style={s.toastTxt}>{toast}</Text>
         </Animated.View>
       )}
+      </PageSheet>
     </View>
   );
 }
@@ -810,7 +815,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     modeTxt: { fontSize: 12, fontWeight: FontWeight.semibold },
     modePro: { fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: LetterSpacing.eyebrow },
 
-    toast: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: Colors.primary, paddingHorizontal: Spacing.lg, paddingVertical: 10, borderRadius: Radius.full, ...Shadow.elevated },
-    toastTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    toast: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.primary, paddingHorizontal: Spacing.lg, paddingVertical: 10, borderRadius: Radius.full, ...Shadow.elevated },
+    toastTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

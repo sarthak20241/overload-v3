@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
@@ -42,10 +42,10 @@ import {
   type GoalIntakeAnswers, type IntakeGoal, type IntakePlace, type IntakeStep, type IntakeTimeline,
 } from '@/lib/goalIntake';
 
-const GOAL_OPTIONS: { value: IntakeGoal; title: string; icon: keyof typeof Feather.glyphMap }[] = [
+const GOAL_OPTIONS: { value: IntakeGoal; title: string; icon: IconName }[] = [
   { value: 'fat_loss', title: 'Lose fat', icon: 'trending-down' },
   { value: 'hypertrophy', title: 'Build muscle', icon: 'trending-up' },
-  { value: 'strength', title: 'Get stronger', icon: 'anchor' },
+  { value: 'strength', title: 'Get stronger', icon: 'dumbbell' },
   { value: 'endurance', title: 'Build endurance', icon: 'wind' },
   { value: 'general', title: 'Get fit overall', icon: 'heart' },
   { value: 'other', title: 'Something else', icon: 'edit-3' },
@@ -53,9 +53,9 @@ const GOAL_OPTIONS: { value: IntakeGoal; title: string; icon: keyof typeof Feath
 
 const WEIGHT_UNITS = [{ value: 'kg', label: 'kg' }, { value: 'lbs', label: 'lbs' }] as const;
 
-const PLACE_OPTIONS: { value: IntakePlace; icon: keyof typeof Feather.glyphMap }[] = [
+const PLACE_OPTIONS: { value: IntakePlace; icon: IconName }[] = [
   { value: 'gym', icon: 'home' },
-  { value: 'home', icon: 'box' },
+  { value: 'home', icon: 'house' },
   { value: 'bodyweight', icon: 'user' },
 ];
 
@@ -331,7 +331,7 @@ export function GoalIntake({
                 <Text style={[st.today, { color: C.mutedFg }]}>
                   {a.currentKg != null ? `Today: ${formatWeight(a.currentKg, a.unit)}` : "Add today's weight"}
                 </Text>
-                <Feather name="edit-2" size={12} color={C.mutedFg} />
+                <Icon name="edit-2" size={12} color={C.mutedFg} />
               </Pressable>
               <View style={st.wheelRow}>
                 <WeightWheel
@@ -358,7 +358,7 @@ export function GoalIntake({
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${formatWeight(first, a.unit)} as a first target`}
                 >
-                  <Feather name="target" size={13} color={C.accentText} />
+                  <Icon name="target" size={13} color={C.accentText} />
                   <Text style={[st.suggestText, { color: C.foreground }]}>
                     A good first target: {formatWeight(first, a.unit)}
                   </Text>
@@ -496,7 +496,7 @@ export function GoalIntake({
                 >
                   <Text style={[st.reviewLabel, { color: C.mutedFg }]}>{r.label}</Text>
                   <Text style={[st.reviewValue, { color: C.foreground }]} numberOfLines={2}>{r.value}</Text>
-                  <Feather name="chevron-right" size={14} color={C.textDim} />
+                  <Icon name="chevron-right" size={14} color={C.textDim} />
                 </Pressable>
               ))}
             </View>
@@ -509,10 +509,10 @@ export function GoalIntake({
     <View style={{ flex: 1 }}>
       <View style={st.header}>
         <TouchableOpacity onPress={goBack} style={[st.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={[st.track, { backgroundColor: C.muted }]}>
-          <View style={[st.fill, { width: `${Math.round(progress * 100)}%`, backgroundColor: Colors.primary }]} />
+          <View style={[st.fill, { width: `${Math.round(progress * 100)}%`, backgroundColor: C.primary }]} />
         </View>
         <TouchableOpacity
           onPress={() => { track('goal_intake_skipped', { step }); onSkip(); }}

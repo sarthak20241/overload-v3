@@ -20,9 +20,11 @@ import {
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { LinearGradient } from 'expo-linear-gradient';
 import { getFlagVariant, track } from '@/lib/analytics';
 import * as Application from 'expo-application';
 import { answersPhotoMeal, FOOD_PHOTO_FLAG, photoButtonShows, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
@@ -33,6 +35,7 @@ import { readyInbox } from '@/lib/readyInbox';
 import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import {
   Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow,
+  colorWithAlpha,
 } from '@/constants/theme';
 import { useServerGuide, useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { FOOD_EXAMPLE, isGuideExample } from '@/lib/spotlight';
@@ -277,13 +280,13 @@ const UNDO_MS = 4000;
  *  still finds the rows pending instead of already deleted. */
 const COMMIT_MS = UNDO_MS + 400;
 
-interface MealDef { type: MealType; label: string; icon: keyof typeof Feather.glyphMap }
+interface MealDef { type: MealType; label: string; icon: IconName }
 
 const MEALS: MealDef[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
   { type: 'lunch', label: 'Lunch', icon: 'sun' },
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'coffee' },
+  { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
 
 /** Composer chip face per tier. Kept next to MEALS rather than inline so the
@@ -2548,12 +2551,13 @@ export default function NutritionScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: C.background }]}>
+      <HeroWash height={460} />
       <ScrollView
         // The blurred day behind the open card is out of the screen-reader
         // tree too; the card and the food box (outside this list) stay in it.
         accessibilityElementsHidden={resultOpen}
         importantForAccessibility={resultOpen ? 'no-hide-descendants' : 'auto'}
-        contentContainerStyle={{ paddingTop: insets.top + Spacing.sm, paddingBottom: 150 }}
+        contentContainerStyle={{ paddingTop: insets.top + Spacing.sm, paddingBottom: 0 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         onScroll={onDayScroll}
@@ -2564,29 +2568,29 @@ export default function NutritionScreen() {
         {/* Header — back + a day stepper (‹ Today ›, tap the label for the calendar) */}
         <View style={s.header}>
           <Pressable onPress={() => router.back()} hitSlop={12} style={s.back}>
-            <Feather name="chevron-left" size={22} color={C.foreground} />
+            <Icon name="chevron-left" size={22} color={C.foreground} />
           </Pressable>
           <View style={s.dayNavWrap} pointerEvents="box-none">
             <View style={s.dayNav}>
               <Pressable onPress={() => stepDay(-1)} hitSlop={8} style={s.dayArrow} accessibilityLabel="Previous day">
-                <Feather name="chevron-left" size={18} color={C.textSecondary} />
+                <Icon name="chevron-left" size={18} color={C.textSecondary} />
               </Pressable>
               <Pressable onPress={() => setCalendarOpen(true)} hitSlop={6} style={s.dayLabelBtn} accessibilityLabel="Pick a day">
                 <Text style={s.title}>{dayLabel(viewDate)}</Text>
-                <Feather name="calendar" size={13} color={C.textMuted} />
+                <Icon name="calendar" size={13} color={C.textMuted} />
               </Pressable>
               <Pressable onPress={() => stepDay(1)} disabled={atLatest} hitSlop={8} style={[s.dayArrow, { opacity: atLatest ? 0.3 : 1 }]} accessibilityLabel="Next day">
-                <Feather name="chevron-right" size={18} color={C.textSecondary} />
+                <Icon name="chevron-right" size={18} color={C.textSecondary} />
               </Pressable>
             </View>
           </View>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => setSavedListOpen(true)} hitSlop={10} style={s.headerBtn} accessibilityLabel="Saved meals">
-            <Feather name="bookmark" size={17} color={C.foreground} />
+            <Icon name="bookmark" size={17} color={C.foreground} />
           </Pressable>
           {streak > 0 && (
             <View style={[s.streak, { marginLeft: Spacing.md }]}>
-              <Feather name="zap" size={12} color={Colors.stat.streak} />
+              <Icon name="flame" size={FontSize.xl} color={C.foreground} />
               <Text style={s.streakTxt}>{streak}</Text>
             </View>
           )}
@@ -2649,9 +2653,25 @@ export default function NutritionScreen() {
                       ? `Go to ${dayLabel(d)}, ${round(kcal - goal)} calories over`
                       : `Go to ${dayLabel(d)}`}
                   >
-                    <Text style={[s.weekDayName, selected && { color: C.foreground }]}>
-                      {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
-                    </Text>
+                    {/* The picked day: its letter sits on the accent gradient. */}
+                    {selected ? (
+                      <LinearGradient
+                        colors={C.accentGradient as unknown as [string, string]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={s.weekDayChip}
+                      >
+                        <Text style={[s.weekDayName, s.weekDayNameSelected]}>
+                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                        </Text>
+                      </LinearGradient>
+                    ) : (
+                      <View style={s.weekDayChip}>
+                        <Text style={s.weekDayName}>
+                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                        </Text>
+                      </View>
+                    )}
                     <View style={s.weekDayRing}>
                       <Svg width={36} height={36} style={StyleSheet.absoluteFill}>
                         <Circle cx={18} cy={18} r={R} stroke={C.borderSubtle} strokeWidth={SW} fill="none" />
@@ -2679,8 +2699,17 @@ export default function NutritionScreen() {
                             />
                           </>
                         )}
+                        {/* Today: a dotted ring inside the calorie ring. */}
+                        {iso === todayIso && (
+                          <Circle
+                            cx={18} cy={18} r={12}
+                            stroke={C.foreground} strokeOpacity={0.7} strokeWidth={1.6} fill="none"
+                            strokeLinecap="round"
+                            strokeDasharray="0.01 3.1"
+                          />
+                        )}
                       </Svg>
-                      <View style={[s.weekDayNum, selected && s.weekDayNumSelected]}>
+                      <View style={s.weekDayNum}>
                         <Text style={[s.weekDayNumTxt, selected && s.weekDayNumTxtSelected]}>
                           {d.getDate()}
                         </Text>
@@ -2703,14 +2732,15 @@ export default function NutritionScreen() {
           }}
         >
           <Pressable onPress={() => setGoalOpen(true)} hitSlop={8} style={s.goalBtn} accessibilityLabel="Edit daily goal">
-            <Feather name="sliders" size={12} color={isCustom ? C.textDim : C.accentText} />
+            <Icon name="sliders" size={12} color={isCustom ? C.textDim : C.accentText} />
             <Text style={[s.goalBtnTxt, { color: isCustom ? C.textDim : C.accentText }]}>{isCustom ? 'Goal' : 'Set goal'}</Text>
           </Pressable>
           {dayFailed ? <DayLoadFailed onRetry={reload} /> : dayLoading ? <DaySummaryLoading /> : (
           <View style={s.summaryRow}>
             <MacroRing
-              value={eaten.kcal} target={targets.kcal} color={C.macro.calories} valueColor={C.macro.calories}
-              display="remaining" overshoot name="Calories" size={116} thickness={11} centerFontSize={26}
+              value={eaten.kcal} target={targets.kcal} color={C.foreground} valueColor={C.foreground}
+              trackColor={colorWithAlpha(C.foreground, 0.16)}
+              display="remaining" overshoot plain name="Calories" size={136} thickness={12} centerFontSize={30}
             />
             <View style={s.macroRailSide}>
               <Text style={s.kcalLine}>{calCaption(eaten.kcal, targets.kcal)}</Text>
@@ -2722,15 +2752,15 @@ export default function NutritionScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`${viewFuel.label ?? 'Fuel'} day, ${viewFuel.kcal} extra calories. Edit fuel days`}
                 >
-                  <Feather name="zap" size={10} color={C.accentText} />
+                  <Icon name="zap" size={10} color={C.accentText} />
                   <Text style={[s.fuelTagTxt, { color: C.accentText }]} numberOfLines={1}>
                     {`${viewFuel.label ?? 'Fuel'} day · +${viewFuel.kcal}`}
                   </Text>
                 </Pressable>
               )}
-              <MacroBar label="P" name="Protein" value={eaten.protein} target={targets.protein} color={C.macro.protein} delayMs={0} valueMinWidth={52} />
-              <MacroBar label="C" name="Carbs" value={eaten.carb} target={targets.carb} color={C.macro.carbs} delayMs={70} valueMinWidth={52} />
-              <MacroBar label="F" name="Fat" value={eaten.fat} target={targets.fat} color={C.macro.fat} delayMs={140} valueMinWidth={52} />
+              <MacroBar label="P" name="Protein" value={eaten.protein} target={targets.protein} color={C.foreground} delayMs={0} valueMinWidth={52} />
+              <MacroBar label="C" name="Carbs" value={eaten.carb} target={targets.carb} color={C.foreground} delayMs={70} valueMinWidth={52} />
+              <MacroBar label="F" name="Fat" value={eaten.fat} target={targets.fat} color={C.foreground} delayMs={140} valueMinWidth={52} />
             </View>
           </View>
           )}
@@ -2745,7 +2775,7 @@ export default function NutritionScreen() {
             the same stale-number bug wearing a coach's voice. */}
         {!dayUnknown && (
           <View style={s.drona}>
-            <View style={s.avatar}><DronaMark size={11} color={`${C.accentText}99`} state="static" /></View>
+            <View style={s.avatar}><DronaMark size={11} state="static" /></View>
             <Text style={s.dronaTxt}>{dronaLine}</Text>
           </View>
         )}
@@ -2754,15 +2784,18 @@ export default function NutritionScreen() {
             found by the reconcile). Visible, never silently re-sent: the user
             closed the app trusting it went through, so a miss has to be seen.
             Retry re-sends under the SAME id; the x forgets it. */}
+        {/* The dashboard's shape: the ring sits on the wash, and everything you
+            act on (the meals) sits on one dark sheet below it. */}
+        <View style={s.sheet}>
         {lostSends.map((p) => (
           <View key={p.client_id} style={s.lost}>
-            <Feather name="alert-circle" size={12} color={C.textSecondary} style={{ marginTop: 2 }} />
+            <Icon name="alert-circle" size={12} color={C.textSecondary} style={{ marginTop: 2 }} />
             <Text style={s.lostTxt} numberOfLines={2}>{`Drona AI didn't get: '${p.text}'`}</Text>
             <Pressable onPress={() => onRetryLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry sending this to Drona AI">
               <Text style={s.lostAction}>Retry</Text>
             </Pressable>
             <Pressable onPress={() => void onForgetLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Forget this one">
-              <Feather name="x" size={13} color={C.textMuted} />
+              <Icon name="x" size={13} color={C.textMuted} />
             </Pressable>
           </View>
         ))}
@@ -2781,7 +2814,7 @@ export default function NutritionScreen() {
           return (
             <View key={m.type} style={s.section}>
               <View style={s.sectionHead}>
-                <Feather name={m.icon} size={13} color={C.textDim} />
+                <Icon name={m.icon} size={16} color={C.textSecondary} />
                 <Text style={s.sectionLabel}>{m.label}</Text>
                 <View style={{ flex: 1 }} />
                 {entries.length > 0 && (
@@ -2798,7 +2831,7 @@ export default function NutritionScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Copy ${prevLabel.toLowerCase() === 'yesterday' ? "yesterday's" : `${prevLabel}'s`} ${m.label.toLowerCase()}`}
                   >
-                    <Feather name="clipboard" size={13} color={C.textMuted} />
+                    <Icon name="clipboard" size={13} color={C.textMuted} />
                   </Pressable>
                 )}
               </View>
@@ -2840,7 +2873,7 @@ export default function NutritionScreen() {
                     {/* A line still saving has no row to delete yet, so it does not swipe. */}
                     <SwipeToRemove style={s.entrySwipe} disabled={!!e.pending} onRemove={() => onRemoveEntry(e)}>
                     <Pressable
-                      style={({ pressed }) => [s.entry, { backgroundColor: pressed ? C.muted : C.background }, e.pending && s.entryPending]}
+                      style={({ pressed }) => [s.entry, { backgroundColor: pressed ? C.washFill : 'transparent' }, e.pending && s.entryPending]}
                       onPress={e.pending ? undefined : () => setEditEntry(e)}
                       disabled={e.pending}
                       accessibilityRole="button"
@@ -2858,17 +2891,17 @@ export default function NutritionScreen() {
                         </Text>
                         <View style={s.macros}>
                           <Text style={[s.macroNum, { color: C.foreground }]}>{round(e.kcal)} cal</Text>
-                          <Text style={[s.macroNum, { color: C.macro.protein }]}>{formatMacroGrams(e.protein_g)}g P</Text>
-                          <Text style={[s.macroNum, { color: C.macro.carbs }]}>{formatMacroGrams(e.carb_g)}g C</Text>
-                          <Text style={[s.macroNum, { color: C.macro.fat }]}>{formatMacroGrams(e.fat_g)}g F</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.protein_g)}g P</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.carb_g)}g C</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.fat_g)}g F</Text>
                         </View>
                       </View>
-                      <Feather name="chevron-right" size={14} color={C.textDim} />
+                      <Icon name="chevron-right" size={14} color={C.textDim} />
                     </Pressable>
                     </SwipeToRemove>
                     {dronaRef && (
                       <View style={s.dronaChip}>
-                        <DronaMark size={9} color={`${C.accentText}99`} state="static" />
+                        <DronaMark size={9} state="static" />
                         <Text style={s.dronaChipTxt}>Added by Drona AI</Text>
                         <Text style={s.dronaChipTxt}>·</Text>
                         <Pressable
@@ -2883,7 +2916,7 @@ export default function NutritionScreen() {
                     )}
                     {!dronaRef && relog && (
                       <View style={s.dronaChip}>
-                        <Feather name="check" size={10} color={C.textMuted} />
+                        <Icon name="check" size={10} color={C.textMuted} />
                         <Text style={s.dronaChipTxt}>{relog.label}</Text>
                         <Text style={s.dronaChipTxt}>·</Text>
                         <Pressable
@@ -2911,13 +2944,15 @@ export default function NutritionScreen() {
                 onEdit={(item) => onEditSuggestion(m.type, item)}
               />
 
-              <Pressable style={s.add} hitSlop={8} onPress={() => openSearch(m.type)}>
-                <Feather name="plus" size={14} color={C.textSecondary} />
-                <Text style={s.addTxt}>Add to {m.label.toLowerCase()}</Text>
+              {/* "Add": the card already says which meal. The screen reader still hears it. */}
+              <Pressable style={s.add} hitSlop={8} onPress={() => openSearch(m.type)} accessibilityRole="button" accessibilityLabel={`Add to ${m.label.toLowerCase()}`}>
+                <Icon name="plus" size={14} color={C.textSecondary} />
+                <Text style={s.addTxt}>Add</Text>
               </Pressable>
             </View>
           );
         })}
+        </View>
       </ScrollView>
 
       {/* Bottom logging bar. Signed-in: type free text, Drona parses it and logs
@@ -2928,6 +2963,12 @@ export default function NutritionScreen() {
         s.inputWrap,
         { bottom: kbHeight, paddingBottom: barPadBottom },
       ]}>
+        {/* No hard edge where the bar meets the screen's wash. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[colorWithAlpha(C.background, 0), C.background]}
+          style={{ position: 'absolute', left: 0, right: 0, top: -32, height: 32 }}
+        />
         {saveCard && (
           <View style={{ marginBottom: Spacing.sm }}>
             <FoodCreateCard
@@ -2962,11 +3003,11 @@ export default function NutritionScreen() {
                       ? `${flow.statusLabel}...`
                       : flow.auto ? 'Adding it to your diary...' : 'Working out the macros...'}
                   </Text>
-                  <Feather name="chevron-up" size={15} color={C.textMuted} />
+                  <Icon name="chevron-up" size={15} color={C.textMuted} />
                 </Pressable>
                 {!flow.auto && (
                   <Pressable onPress={onDismiss} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel this meal">
-                    <Feather name="x" size={14} color={C.textMuted} />
+                    <Icon name="x" size={14} color={C.textMuted} />
                   </Pressable>
                 )}
               </View>
@@ -2984,7 +3025,7 @@ export default function NutritionScreen() {
                 The row keeps to three controls (lib/foodBoxRow). */}
             {showPhoto && (
               <Pressable onPress={openPhoto} hitSlop={8} style={s.iconBox} accessibilityRole="button" accessibilityLabel="Log a meal photo">
-                <Feather name="camera" size={16} color={C.textSecondary} />
+                <Icon name="camera" size={16} color={C.textSecondary} />
               </Pressable>
             )}
             <TextInput
@@ -3023,7 +3064,7 @@ export default function NutritionScreen() {
               accessibilityLabel={`Logging mode: ${SPEED_CHIP[runningSpeed].label}`}
               style={s.iconBox}
             >
-              <Feather
+              <Icon
                 name={SPEED_CHIP[runningSpeed].icon}
                 size={14}
                 color={runningSpeed === 'quick' ? C.textSecondary : C.accentText}
@@ -3052,13 +3093,13 @@ export default function NutritionScreen() {
                 // Says what a tap does now: with nothing typed it only opens the field.
                 accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona AI'}
               >
-                <Feather name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
+                <Icon name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
               </Pressable>
             )}
           </View>
         ) : (
           <Pressable style={s.input} onPress={() => openSearch(mealForNow())}>
-            <Feather name="plus-circle" size={16} color={C.accentText} />
+            <Icon name="plus-circle" size={16} color={C.accentText} />
             <Text style={[s.inputText, { color: C.textDim }]}>Add what you ate</Text>
           </Pressable>
         )}
@@ -3239,39 +3280,46 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     dayNav: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     dayArrow: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
     dayLabelBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2, minWidth: 92, justifyContent: 'center' },
-    title: { fontSize: FontSize.xl, fontWeight: FontWeight.black, letterSpacing: LetterSpacing.tight, color: C.foreground },
-    streak: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 'auto' },
-    streakTxt: { fontSize: FontSize.sm, color: C.textSecondary, fontVariant: ['tabular-nums'], fontWeight: FontWeight.semibold },
+    title: { fontSize: FontSize.xl, fontWeight: FontWeight.regular, color: C.foreground },
+    streak: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
+    // Same size, weight and colour as the day title, so the flame and number read as one unit beside it.
+    streakTxt: { fontSize: FontSize.xl, color: C.foreground, fontVariant: ['tabular-nums'], fontWeight: FontWeight.regular },
 
     weekList: { marginTop: Spacing.xs, flexGrow: 0 },
     weekStrip: { flexDirection: 'row', paddingHorizontal: Spacing.xl, gap: 4 },
     weekDay: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 4 },
-    weekDayName: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, color: C.textMuted, letterSpacing: LetterSpacing.eyebrow },
+    weekDayName: { fontSize: FontSize.xs, fontWeight: FontWeight.regular, color: C.textMuted },
     weekDayRing: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
     // overflow:'hidden' is load-bearing on Android: without it the selected day's
     // background paints as a square even though borderRadius is set. iOS rounds
     // it either way. Verified on a Pixel emulator.
     weekDayNum: { width: 26, height: 26, borderRadius: 13, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-    weekDayNumSelected: { backgroundColor: C.foreground },
-    weekDayNumTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: C.textSecondary, fontVariant: ['tabular-nums'] },
-    weekDayNumTxtSelected: { color: C.background, fontWeight: FontWeight.bold },
+    weekDayNumTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.regular, color: C.textSecondary, fontVariant: ['tabular-nums'] },
+    weekDayNumTxtSelected: { color: C.foreground, fontWeight: FontWeight.medium },
+    // The letter's chip: same size on every day, so the strip never shifts.
+    weekDayChip: { minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+    weekDayNameSelected: { color: C.accentFg, fontWeight: FontWeight.semibold },
 
-    summary: { marginHorizontal: Spacing.xl, marginTop: Spacing.sm, backgroundColor: C.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: C.borderSubtle, padding: Spacing.lg, ...Shadow.card },
-    goalBtn: { position: 'absolute', top: Spacing.sm, right: Spacing.sm, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 6 },
-    goalBtnTxt: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase' },
-    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xxxl, marginTop: 0, paddingVertical: Spacing.xs },
+    // No box: the ring and the macro bars sit straight on the screen's hero
+    // surface, like the Today hero on the dashboard.
+    summary: { marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingTop: Spacing.xl, paddingBottom: Spacing.md },
+    goalBtn: { position: 'absolute', top: -Spacing.xs, right: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 6 },
+    goalBtnTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.regular },
+    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xxl, marginTop: 0, paddingVertical: Spacing.xs },
     macroRailSide: { flex: 1, gap: Spacing.md },
-    kcalLine: { fontSize: FontSize.xs, color: C.textMuted, fontVariant: ['tabular-nums'], marginBottom: 2 },
+    kcalLine: { fontSize: FontSize.sm, color: C.textSecondary, fontVariant: ['tabular-nums'], marginBottom: 2 },
     fuelTag: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: -Spacing.sm + 2, alignSelf: 'flex-start' },
-    fuelTagTxt: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
+    fuelTagTxt: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
 
     drona: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: Spacing.xl, marginTop: Spacing.md },
     avatar: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.primarySubtle, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
     dronaTxt: { flex: 1, fontSize: FontSize.sm, lineHeight: 18, color: C.textSecondary },
 
-    section: { marginTop: Spacing.xl, paddingHorizontal: Spacing.xl },
+    sheet: { marginTop: Spacing.xl, paddingTop: Spacing.sm, paddingBottom: 150, minHeight: 560, backgroundColor: C.background, borderTopLeftRadius: 36, borderTopRightRadius: 36 },
+    // One card per meal, like the dashboard's tiles.
+    section: { marginTop: Spacing.md, marginHorizontal: Spacing.lg, paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, paddingBottom: Spacing.sm, backgroundColor: C.card, borderRadius: Radius.xxl },
     sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: Spacing.xs },
-    sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.textDim },
+    sectionLabel: { fontSize: FontSize.base, fontWeight: FontWeight.regular, color: C.foreground },
     sectionSub: { fontSize: 11, color: C.textMuted, fontVariant: ['tabular-nums'] },
 
     // The card and its Drona chip share a wrapper so the chip's Undo can be a
@@ -3298,17 +3346,17 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     copyBtn: { marginLeft: Spacing.sm, padding: 2 },
     // Grey, not lime: four of these per day would spend the accent the food
     // box needs. textSecondary, not textMuted: muted misses 4.5:1 on light.
-    addTxt: { fontSize: FontSize.sm, color: C.textSecondary, fontWeight: FontWeight.medium },
+    addTxt: { fontSize: FontSize.sm, color: C.textSecondary, fontWeight: FontWeight.regular },
 
     // "Just log it". The chip is a receipt line under the row, muted except for
     // the Undo it exists to offer; the miss line sits where Drona's own line
     // does, in the same register, with its two actions on the right.
     dronaChip: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
     dronaChipTxt: { fontSize: FontSize.xs, color: C.textMuted },
-    dronaChipUndo: { fontSize: FontSize.xs, color: C.accentText, fontWeight: FontWeight.semibold },
+    dronaChipUndo: { fontSize: FontSize.xs, color: C.accentText, fontWeight: FontWeight.medium },
     lost: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: Spacing.xl, marginTop: Spacing.sm },
     lostTxt: { flex: 1, fontSize: FontSize.sm, lineHeight: 18, color: C.textSecondary },
-    lostAction: { fontSize: FontSize.sm, lineHeight: 18, color: C.accentText, fontWeight: FontWeight.semibold },
+    lostAction: { fontSize: FontSize.sm, lineHeight: 18, color: C.accentText, fontWeight: FontWeight.medium },
 
     // A parse running with its sheet closed: one line, the card's look.
     waitStrip: {
@@ -3326,7 +3374,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     // The one lime-edged surface on the screen, so it is the first place the
     // eye lands. The edge carries that, not the fill: inputBg is lighter than
     // the card on dark but a grey field on light.
-    input: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.primaryBorder, borderRadius: Radius.xxl, paddingHorizontal: Spacing.lg, paddingVertical: 12, ...Shadow.card },
+    input: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: C.washCard, borderWidth: 1, borderColor: C.primaryBorder, borderRadius: Radius.xxl, paddingHorizontal: Spacing.lg, paddingVertical: 12, ...Shadow.card },
     // maxHeight caps growth (~4 lines) then scrolls; textAlignVertical top for Android multiline.
     // The row bottom-aligns (icons must hug the bottom as the field grows), so
     // at REST the centres drift: the 28pt send circle's centre sits higher than

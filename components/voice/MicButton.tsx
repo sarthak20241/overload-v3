@@ -25,7 +25,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import * as Application from 'expo-application';
 import { requireOptionalNativeModule } from 'expo-modules-core';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
@@ -357,7 +357,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       ) : recording ? (
         <View style={[s.stop, { backgroundColor: C.dangerText }]} />
       ) : (
-        <Feather name="mic" size={16} color={tint} />
+        <Icon name="mic" size={16} color={tint} />
       )}
     </Pressable>
   );

@@ -17,7 +17,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { AccessibilityInfo, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from 'react-native-reanimated';
 import {
   exerciseClipId,
@@ -136,7 +136,7 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
           poster (an R2-only clip): the film mark, so the stage is never blank. */}
       {!playing && poster == null ? (
         <View style={t.noPoster}>
-          <Feather name="film" size={20} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
+          <Icon name="film" size={20} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
         </View>
       ) : null}
       {playing ? (
@@ -223,12 +223,12 @@ export function ExerciseClipThumb({
         <Image source={poster} style={t.fill} resizeMode="cover" />
       ) : (
         <View style={t.noPoster}>
-          <Feather name="film" size={Math.round(size * 0.32)} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
+          <Icon name="film" size={Math.round(size * 0.32)} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
         </View>
       )}
       {/* The tile already moves, so the mark says "tap for the big view". */}
       <View style={t.badge}>
-        <Feather name="maximize-2" size={7} color="#ffffff" />
+        <Icon name="maximize-2" size={7} color="#ffffff" />
       </View>
     </Pressable>
   );
@@ -241,7 +241,7 @@ export function ExerciseClipThumb({
 export function FormLinkMark() {
   return (
     <View style={t.badge} pointerEvents="none">
-      <Feather name="play" size={7} color="#ffffff" />
+      <Icon name="play" size={7} color="#ffffff" />
     </View>
   );
 }

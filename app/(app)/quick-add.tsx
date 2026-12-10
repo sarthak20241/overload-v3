@@ -16,9 +16,11 @@ import {
   View, Text, TextInput, Pressable, ScrollView, StyleSheet, Switch, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -30,11 +32,11 @@ import {
 import { haptics } from '@/lib/haptics';
 import type { MealType } from '@/lib/foods';
 
-const MEALS: { type: MealType; label: string; icon: keyof typeof Feather.glyphMap }[] = [
+const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
   { type: 'lunch', label: 'Lunch', icon: 'sun' },
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'coffee' },
+  { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
 const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
 const round = (n: number) => Math.round(n);
@@ -175,15 +177,17 @@ export default function QuickAddScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={s.header}>
         {/* Reached from food-search; the (app) group is a Tabs navigator, so
             navigate() returns there (back() would pop to the Dashboard). */}
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.hBtn}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={s.hTitle}>Quick add</Text>
         <View style={s.hBtn} />
       </View>
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
@@ -257,10 +261,10 @@ export default function QuickAddScreen() {
               <Pressable
                 key={m.type}
                 onPress={() => { setMeal(m.type); setLogMeal(m.type); haptics.tick(); }}
-                style={[s.mealChip, { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : 'transparent' }]}
+                style={[s.mealChip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
               >
-                <Feather name={m.icon} size={12} color={active ? Colors.primaryFg : C.textSecondary} />
-                <Text style={[s.mealChipTxt, { color: active ? Colors.primaryFg : C.textSecondary }]}>{m.label}</Text>
+                <Icon name={m.icon} size={12} color={active ? C.primaryFg : C.textSecondary} />
+                <Text style={[s.mealChipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{m.label}</Text>
               </Pressable>
             );
           })}
@@ -269,7 +273,7 @@ export default function QuickAddScreen() {
         {/* Keep it for next time */}
         <View style={[s.toggleRow, { borderColor: C.borderSubtle, backgroundColor: C.card }]}>
           <View style={[s.rowIcon, { backgroundColor: saveAsMeal ? C.primarySubtle : C.muted }]}>
-            <Feather name="bookmark" size={11} color={saveAsMeal ? C.accentText : C.textSecondary} />
+            <Icon name="bookmark" size={11} color={saveAsMeal ? C.accentText : C.textSecondary} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.rowTitle}>Save it as a meal</Text>
@@ -278,8 +282,8 @@ export default function QuickAddScreen() {
           <Switch
             value={saveAsMeal}
             onValueChange={(v) => { haptics.selection(); setSaveAsMeal(v); }}
-            trackColor={{ true: Colors.primary, false: C.border }}
-            thumbColor={Platform.OS === 'android' ? (saveAsMeal ? Colors.primaryFg : '#f4f4f5') : undefined}
+            trackColor={{ true: C.primary, false: C.border }}
+            thumbColor={Platform.OS === 'android' ? (saveAsMeal ? C.primaryFg : '#f4f4f5') : undefined}
             ios_backgroundColor={C.border}
             accessibilityLabel="Save it as a meal, so you can re-log it in one tap"
           />
@@ -293,6 +297,7 @@ export default function QuickAddScreen() {
           </Text>
         </Pressable>
       </ScrollView>
+      </PageSheet>
     </View>
   );
 }
@@ -336,7 +341,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
 
     error: { fontSize: FontSize.sm, paddingHorizontal: Spacing.xl, marginTop: Spacing.md, lineHeight: 18 },
 
-    cta: { height: 52, borderRadius: Radius.xl, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
-    ctaTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    cta: { height: 52, borderRadius: Radius.xl, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center', marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
+    ctaTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

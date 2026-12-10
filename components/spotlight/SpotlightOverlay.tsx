@@ -262,11 +262,11 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
           <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
             <Path path={sheet} color={shade} opacity={sheetOpacity} />
             {/* Soft lime glow on the edge, then the crisp edge on top. */}
-            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={Colors.primary} style="stroke" strokeWidth={6} opacity={edgeOpacity}>
+            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={C.primary} style="stroke" strokeWidth={6} opacity={edgeOpacity}>
               <BlurMask blur={10} style="outer" />
             </RoundedRect>
-            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={Colors.primary} style="stroke" strokeWidth={1.5} opacity={edgeOpacity} />
-            <RoundedRect x={ringX} y={ringY} width={ringW} height={ringH} r={ringR} color={Colors.primary} style="stroke" strokeWidth={1.5} opacity={ringOpacity} />
+            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={C.primary} style="stroke" strokeWidth={1.5} opacity={edgeOpacity} />
+            <RoundedRect x={ringX} y={ringY} width={ringW} height={ringH} r={ringR} color={C.primary} style="stroke" strokeWidth={1.5} opacity={ringOpacity} />
           </Canvas>
 
           {/* Touch layer. */}
@@ -295,7 +295,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
                   ]}
                 />
                 <View style={styles.tipHead}>
-                  <View style={styles.dot} />
+                  <View style={[styles.dot, { backgroundColor: C.primary }]} />
                   <Text style={[styles.title, { color: C.foreground }]}>{tip.step.title}</Text>
                 </View>
                 <Text style={[styles.body, { color: C.mutedFg }]}>{tip.step.body}</Text>
@@ -309,7 +309,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
                         {tip.t.steps.map((_, k) => (
                           <View
                             key={k}
-                            style={[styles.stepDot, { backgroundColor: k === tip.i ? Colors.primary : C.border, width: k === tip.i ? 16 : 6 }]}
+                            style={[styles.stepDot, { backgroundColor: k === tip.i ? C.primary : C.border, width: k === tip.i ? 16 : 6 }]}
                           />
                         ))}
                       </View>
@@ -326,10 +326,10 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
                       // Next on a non-last step, Got it on the last, for both kinds
                       // (a multi-step release hint must advance, not end).
                       onPress={press(finish)}
-                      style={({ pressed }) => [styles.cta, { opacity: pressed ? 0.85 : 1 }]}
+                      style={({ pressed }) => [[styles.cta, { backgroundColor: C.primary }], { opacity: pressed ? 0.85 : 1 }]}
                       accessibilityRole="button"
                     >
-                      <Text style={styles.ctaText}>{tip.controls.cta}</Text>
+                      <Text style={[styles.ctaText, { color: C.primaryFg }]}>{tip.controls.cta}</Text>
                     </Pressable>
                   </View>
                 </View>

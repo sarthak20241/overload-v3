@@ -5,13 +5,16 @@ import {
   Platform, Keyboard, AppState,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, {
   FadeInDown,
   useSharedValue, useAnimatedStyle, withTiming, withDelay,
 } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
+import { DronaMark } from '@/components/coach/DronaMark';
 import { track } from '@/lib/analytics';
 import { announceReady } from '@/lib/readyNotice';
 import { readyInbox } from '@/lib/readyInbox';
@@ -121,7 +124,7 @@ function AnimatedBar({ progress, color, bg, delay = 0 }: { progress: number; col
 function MiniAreaCard({
   icon, label, value, format, suffix, color, data, labels, valueSuffix,
 }: {
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   label: string;
   value: number;
   format: (n: number) => string;
@@ -134,11 +137,10 @@ function MiniAreaCard({
   const { C } = useTheme();
   const hasData = data.some((v) => v > 0);
   return (
-    <View style={[styles.miniCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-      <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.04 }]} />
+    <View style={[styles.miniCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <View style={styles.miniHeader}>
-        <Feather name={icon} size={12} color={color} />
-        <Text style={[styles.miniLabel, { color }]}>{label.toUpperCase()}</Text>
+        <Icon name={icon} size={12} color={color} />
+        <Text style={[styles.miniLabel, { color }]}>{label}</Text>
       </View>
       <View style={styles.miniValueRow}>
         <AnimatedNumber value={value} format={format} style={[styles.miniValue, { color: C.foreground }]} />
@@ -170,7 +172,7 @@ function MiniAreaCard({
 function StatMiniCard({
   icon, label, value, suffix, color, progress, target, format = (n: number) => String(Math.round(n)),
 }: {
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   label: string;
   value: number;
   suffix: string;
@@ -181,11 +183,10 @@ function StatMiniCard({
 }) {
   const { C } = useTheme();
   return (
-    <View style={[styles.miniCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-      <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.04 }]} />
+    <View style={[styles.miniCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <View style={styles.miniHeader}>
-        <Feather name={icon} size={12} color={color} />
-        <Text style={[styles.miniLabel, { color }]}>{label.toUpperCase()}</Text>
+        <Icon name={icon} size={12} color={color} />
+        <Text style={[styles.miniLabel, { color }]}>{label}</Text>
       </View>
       <View style={styles.miniValueRow}>
         <AnimatedNumber value={value} format={format} style={[styles.miniValue, { color: C.foreground }]} />
@@ -264,7 +265,7 @@ function ExerciseDropdown({
         <Text style={[styles.dropdownText, { color: C.foreground }]} numberOfLines={1}>
           {selected || 'Select exercise...'}
         </Text>
-        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
       </TouchableOpacity>
 
       <Portal>
@@ -305,7 +306,7 @@ function ExerciseDropdown({
                       <Text style={[styles.dropdownItemText, { color: ex === selected ? C.accentText : C.foreground, fontWeight: ex === selected ? FontWeight.semibold : FontWeight.regular }]}>
                         {ex}
                       </Text>
-                      {ex === selected && <Feather name="check" size={14} color={C.accentText} />}
+                      {ex === selected && <Icon name="check" size={14} color={C.accentText} />}
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
@@ -329,11 +330,11 @@ function SegmentedToggle({
         <TouchableOpacity
           key={opt.key}
           onPress={() => onSelect(opt.key)}
-          style={[styles.segPill, selected === opt.key && { backgroundColor: Colors.primary }]}
+          style={[styles.segPill, selected === opt.key && { backgroundColor: C.primary }]}
         >
           <Text style={[
             styles.segText,
-            { color: selected === opt.key ? Colors.primaryFg : C.textSecondary },
+            { color: selected === opt.key ? C.primaryFg : C.textSecondary },
           ]}>
             {opt.label}
           </Text>
@@ -437,7 +438,7 @@ function AddEntryModal({
   unit: string;
   initial: string;
   color: string;
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   onSave: (value: number) => void;
 }) {
   const { C } = useTheme();
@@ -467,14 +468,14 @@ function AddEntryModal({
     <BottomDrawer visible={visible} onClose={onClose}>
       <View style={styles.addHeader}>
         <View style={[styles.addIcon, { backgroundColor: `${color}26` }]}>
-          <Feather name={icon} size={16} color={color} />
+          <Icon name={icon} size={16} color={color} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.addTitle, { color: C.foreground }]}>{title}</Text>
           <Text style={[styles.addSub, { color: C.textMuted }]}>{formatDateLong(new Date().toISOString())}</Text>
         </View>
         <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
-          <Feather name="x" size={15} color={C.foreground} />
+          <Icon name="x" size={15} color={C.foreground} />
         </TouchableOpacity>
       </View>
       <View style={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.xl }}>
@@ -490,11 +491,11 @@ function AddEntryModal({
         />
         <TouchableOpacity
           onPress={submit}
-          style={[styles.saveBtn, { backgroundColor: Colors.primary }]}
+          style={[styles.saveBtn, { backgroundColor: C.primary }]}
           activeOpacity={0.8}
         >
-          <Feather name="check" size={14} color={Colors.primaryFg} />
-          <Text style={[styles.saveBtnText, { color: Colors.primaryFg }]}>Save Entry</Text>
+          <Icon name="check" size={14} color={C.primaryFg} />
+          <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Entry</Text>
         </TouchableOpacity>
       </View>
     </BottomDrawer>
@@ -511,7 +512,7 @@ function HistoryDrawer({
   entries: { date: string; value: number }[];
   unit: string;
   color: string;
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   onDelete: (date: string) => void;
 }) {
   const { C } = useTheme();
@@ -520,14 +521,14 @@ function HistoryDrawer({
     <BottomDrawer visible={visible} onClose={onClose}>
       <View style={styles.addHeader}>
         <View style={[styles.addIcon, { backgroundColor: `${color}26` }]}>
-          <Feather name={icon} size={16} color={color} />
+          <Icon name={icon} size={16} color={color} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.addTitle, { color: C.foreground }]}>{title}</Text>
           <Text style={[styles.addSub, { color: C.textMuted }]}>{entries.length} entries logged</Text>
         </View>
         <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
-          <Feather name="x" size={15} color={C.foreground} />
+          <Icon name="x" size={15} color={C.foreground} />
         </TouchableOpacity>
       </View>
       <ScrollView
@@ -545,7 +546,7 @@ function HistoryDrawer({
               </Text>
               <View style={styles.historyRight}>
                 {diff !== 0 && (
-                  <View style={[styles.diffBadge, { backgroundColor: diff > 0 ? 'rgba(239,68,68,0.15)' : 'rgba(16,185,129,0.15)' }]}>
+                  <View style={[styles.diffBadge, { backgroundColor: diff > 0 ? 'rgba(212,87,78,0.15)' : 'rgba(16,185,129,0.15)' }]}>
                     <Text style={[styles.diffText, { color: diff > 0 ? C.dangerText : C.successText }]}>
                       {diff > 0 ? '+' : ''}{diff.toFixed(1)}
                     </Text>
@@ -555,7 +556,7 @@ function HistoryDrawer({
                   {entry.value}<Text style={[styles.historyUnit, { color: C.textMuted }]}> {unit}</Text>
                 </Text>
                 <TouchableOpacity onPress={() => onDelete(entry.date)} style={[styles.deleteBtn, { backgroundColor: C.closeBtn }]}>
-                  <Feather name="minus" size={10} color={C.textMuted} />
+                  <Icon name="minus" size={10} color={C.textMuted} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -571,7 +572,7 @@ function TrendCard({
   title, icon, color, unit, log, goal, chartWidth, onAdd, onDelete, onRefreshLog,
 }: {
   title: string;
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   color: string;
   unit: string;
   log: { date: string; value: number }[];
@@ -593,18 +594,17 @@ function TrendCard({
 
   return (
     <>
-      <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-        <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.04 }]} />
+      <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
         <View style={styles.trendHeader}>
           <View style={styles.trendHeaderLeft}>
-            <Feather name={icon} size={14} color={color} />
+            <Icon name={icon} size={14} color={color} />
             <Text style={[styles.trendTitle, { color: C.foreground }]}>{title}</Text>
           </View>
           <View style={styles.trendHeaderRight}>
             {sorted.length === 0 ? null : (
               <>
                 {diff !== 0 && (
-                  <Text style={[styles.diffText, { color: diff > 0 ? C.dangerText : C.successText, fontWeight: FontWeight.bold }]}>
+                  <Text style={[styles.diffText, { color: diff > 0 ? C.dangerText : C.successText, fontWeight: FontWeight.medium }]}>
                     {diff > 0 ? '+' : ''}{diff.toFixed(1)} {unit}
                   </Text>
                 )}
@@ -614,7 +614,7 @@ function TrendCard({
               </>
             )}
             <TouchableOpacity onPress={onAdd} style={[styles.plusBtn, { backgroundColor: `${color}26` }]}>
-              <Feather name="plus" size={14} color={color} />
+              <Icon name="plus" size={14} color={color} />
             </TouchableOpacity>
           </View>
         </View>
@@ -652,7 +652,7 @@ function TrendCard({
             onPress={() => setHistoryOpen(true)}
             style={[styles.showHistoryBtn, { borderTopColor: C.borderSubtle }]}
           >
-            <Feather name="calendar" size={10} color={C.accentText} />
+            <Icon name="calendar" size={10} color={C.accentText} />
             <Text style={[styles.showHistoryText, { color: C.accentText }]}>
               Show history ({sorted.length})
             </Text>
@@ -712,7 +712,9 @@ function WeightTrendCard({
   onDelete: (date: string) => void;
 }) {
   const { C } = useTheme();
-  const color = '#10b981';
+  // The same colour as the other graphs: white on dark, near-black on light.
+  // Green or red is kept for the pace pill, where it means good or bad.
+  const color = C.primary;
   const [historyOpen, setHistoryOpen] = useState(false);
   // Same day rule as the chart (dayIndex), then time, so the header value is the last chart point.
   const sorted = useMemo(
@@ -748,15 +750,14 @@ function WeightTrendCard({
 
   return (
     <>
-      <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-        <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.04 }]} />
+      <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
         <View style={styles.trendHeader}>
           <View style={styles.trendHeaderLeft}>
-            <Feather name="trending-up" size={14} color={color} />
+            <Icon name="trending-up" size={14} color={color} />
             <Text style={[styles.trendTitle, { color: C.foreground }]}>Weight</Text>
           </View>
           <TouchableOpacity onPress={onAdd} style={[styles.plusBtn, { backgroundColor: `${color}26` }]} accessibilityLabel="Log weight">
-            <Feather name="plus" size={14} color={color} />
+            <Icon name="plus" size={14} color={color} />
           </TouchableOpacity>
         </View>
 
@@ -777,12 +778,12 @@ function WeightTrendCard({
               </View>
               {stale ? (
                 <View style={[styles.wPill, { backgroundColor: `${C.warningText}1f` }]}>
-                  <Feather name="clock" size={11} color={C.warningText} />
+                  <Icon name="clock" size={11} color={C.warningText} />
                   <Text style={[styles.wPillText, { color: C.warningText }]}>{daysSince}d ago</Text>
                 </View>
               ) : pace != null ? (
                 <View style={[styles.wPill, { backgroundColor: tone === 'neutral' ? C.elevated : `${toneColor}1f` }]}>
-                  <Feather
+                  <Icon
                     name={paceRounded < 0 ? 'arrow-down-right' : paceRounded > 0 ? 'arrow-up-right' : 'minus'}
                     size={11}
                     color={toneColor}
@@ -794,7 +795,7 @@ function WeightTrendCard({
 
             {goal != null && toGo != null && (
               <View style={styles.wGoalRow}>
-                <Feather name="flag" size={10} color={C.warningText} />
+                <Icon name="flag" size={10} color={C.warningText} />
                 <Text style={[styles.wGoalText, { color: C.textMuted }]}>
                   {dir === 'hold' ? `At your ${one(goal)} ${unit} goal` : `${one(toGo)} ${unit} to ${one(goal)}`}
                 </Text>
@@ -847,7 +848,7 @@ function WeightTrendCard({
             onPress={() => setHistoryOpen(true)}
             style={[styles.showHistoryBtn, { borderTopColor: C.borderSubtle }]}
           >
-            <Feather name="calendar" size={10} color={C.accentText} />
+            <Icon name="calendar" size={10} color={C.accentText} />
             <Text style={[styles.showHistoryText, { color: C.accentText }]}>
               Show history ({sorted.length})
             </Text>
@@ -881,7 +882,7 @@ interface MeasurementField {
 }
 
 const MEASUREMENT_FIELDS: MeasurementField[] = [
-  { key: 'chest', label: 'Chest', shortLabel: 'Chest', color: '#ef4444', group: 'Upper Body' },
+  { key: 'chest', label: 'Chest', shortLabel: 'Chest', color: Colors.danger, group: 'Upper Body' },
   { key: 'shoulders', label: 'Shoulders', shortLabel: 'Shoulders', color: '#f97316', group: 'Upper Body' },
   { key: 'neck', label: 'Neck', shortLabel: 'Neck', color: '#64748b', group: 'Upper Body' },
   { key: 'bicepL', label: 'Bicep (L)', shortLabel: 'Bicep L', color: '#06b6d4', group: 'Arms' },
@@ -917,15 +918,15 @@ function MeasurementHistoryDrawer({
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
       <View style={styles.addHeader}>
-        <View style={[styles.addIcon, { backgroundColor: 'rgba(245,158,11,0.15)' }]}>
-          <Feather name="calendar" size={16} color="#f59e0b" />
+        <View style={[styles.addIcon, { backgroundColor: C.muted }]}>
+          <Icon name="calendar" size={16} color={C.textSecondary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.addTitle, { color: C.foreground }]}>Measurement History</Text>
           <Text style={[styles.addSub, { color: C.textMuted }]}>{data.entries.length} entries logged</Text>
         </View>
         <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
-          <Feather name="x" size={15} color={C.foreground} />
+          <Icon name="x" size={15} color={C.foreground} />
         </TouchableOpacity>
       </View>
       <ScrollView
@@ -951,16 +952,16 @@ function MeasurementHistoryDrawer({
                       accessibilityRole="button"
                       accessibilityLabel="Cancel delete"
                     >
-                      <Feather name="x" size={12} color={C.foreground} />
+                      <Icon name="x" size={12} color={C.foreground} />
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => { onDelete(entry.id); setConfirmId(null); }}
-                      style={[styles.mConfirmBtn, { backgroundColor: 'rgba(239,68,68,0.20)' }]}
+                      style={[styles.mConfirmBtn, { backgroundColor: 'rgba(212,87,78,0.20)' }]}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       accessibilityRole="button"
                       accessibilityLabel="Confirm delete measurement"
                     >
-                      <Feather name="trash-2" size={12} color="#ef4444" />
+                      <Icon name="trash-2" size={12} color={Colors.danger} />
                     </TouchableOpacity>
                   </View>
                 ) : (
@@ -971,7 +972,7 @@ function MeasurementHistoryDrawer({
                     accessibilityRole="button"
                     accessibilityLabel="Delete measurement"
                   >
-                    <Feather name="trash-2" size={12} color={C.textDim} />
+                    <Icon name="trash-2" size={12} color={C.textDim} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -1044,15 +1045,15 @@ function LogMeasurementsDrawer({
   return (
     <BottomDrawer visible={visible} onClose={onClose}>
       <View style={styles.addHeader}>
-        <View style={[styles.addIcon, { backgroundColor: 'rgba(6,182,212,0.18)' }]}>
-          <Feather name="maximize-2" size={16} color="#06b6d4" />
+        <View style={[styles.addIcon, { backgroundColor: C.muted }]}>
+          <Icon name="maximize-2" size={16} color={C.textSecondary} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.addTitle, { color: C.foreground }]}>Log Measurements</Text>
           <Text style={[styles.addSub, { color: C.textMuted }]}>Fill in what you measured ({unit})</Text>
         </View>
         <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
-          <Feather name="x" size={15} color={C.foreground} />
+          <Icon name="x" size={15} color={C.foreground} />
         </TouchableOpacity>
       </View>
       <ScrollView
@@ -1062,7 +1063,7 @@ function LogMeasurementsDrawer({
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={[styles.mGroupLabel, { color: C.textMuted, marginBottom: 6 }]}>DATE</Text>
+        <Text style={[styles.mGroupLabel, { color: C.textMuted, marginBottom: 6 }]}>Date</Text>
         <SheetTextInput
           value={date}
           onChangeText={setDate}
@@ -1073,7 +1074,7 @@ function LogMeasurementsDrawer({
 
         {MEASUREMENT_GROUPS.map((group) => (
           <View key={group} style={{ marginTop: Spacing.lg }}>
-            <Text style={[styles.mGroupLabel, { color: C.textDim }]}>{group.toUpperCase()}</Text>
+            <Text style={[styles.mGroupLabel, { color: C.textDim }]}>{group}</Text>
             <View style={{ gap: 8, marginTop: 8 }}>
               {MEASUREMENT_FIELDS.filter((f) => f.group === group).map((f) => (
                 <View key={f.key} style={styles.mInputRow}>
@@ -1107,11 +1108,11 @@ function LogMeasurementsDrawer({
         <TouchableOpacity
           onPress={submit}
           disabled={!canSave}
-          style={[styles.saveBtn, { backgroundColor: Colors.primary, opacity: canSave ? 1 : 0.4 }]}
+          style={[styles.saveBtn, { backgroundColor: C.primary, opacity: canSave ? 1 : 0.4 }]}
           activeOpacity={0.8}
         >
-          <Feather name="check" size={14} color={Colors.primaryFg} />
-          <Text style={[styles.saveBtnText, { color: Colors.primaryFg }]}>Save Measurements</Text>
+          <Icon name="check" size={14} color={C.primaryFg} />
+          <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Measurements</Text>
         </TouchableOpacity>
       </View>
     </BottomDrawer>
@@ -1242,41 +1243,41 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
               <TouchableOpacity
                 key={u}
                 onPress={() => data.unit !== u && toggleUnit()}
-                style={[styles.mUnitPill, active && { backgroundColor: Colors.primary }]}
+                style={[styles.mUnitPill, active && { backgroundColor: C.primary }]}
               >
-                <Text style={[styles.mUnitText, { color: active ? Colors.primaryFg : C.textMuted }]}>{u}</Text>
+                <Text style={[styles.mUnitText, { color: active ? C.primaryFg : C.textMuted }]}>{u}</Text>
               </TouchableOpacity>
             );
           })}
         </View>
         <TouchableOpacity
           onPress={() => setLogOpen(true)}
-          style={[styles.mLogBtn, { backgroundColor: Colors.primary }]}
+          style={[styles.mLogBtn, { backgroundColor: C.primary }]}
           activeOpacity={0.8}
         >
-          <Feather name="plus" size={12} color={Colors.primaryFg} />
-          <Text style={[styles.mLogBtnText, { color: Colors.primaryFg }]}>Log</Text>
+          <Icon name="plus" size={12} color={C.primaryFg} />
+          <Text style={[styles.mLogBtnText, { color: C.primaryFg }]}>Log</Text>
         </TouchableOpacity>
       </View>
 
       {!hasEntries ? (
-        <View style={[styles.mEmptyCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+        <View style={[styles.mEmptyCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
           <View style={[styles.mEmptyIcon, { backgroundColor: C.muted }]}>
-            <Feather name="maximize-2" size={22} color={C.textDim} />
+            <Icon name="maximize-2" size={22} color={C.textDim} />
           </View>
           <Text style={[styles.mEmptyTitle, { color: C.foreground }]}>No measurements yet</Text>
           <Text style={[styles.mEmptySub, { color: C.textMuted }]}>Track your body changes over time</Text>
           <TouchableOpacity
             onPress={() => setLogOpen(true)}
-            style={[styles.mEmptyBtn, { backgroundColor: Colors.primary }]}
+            style={[styles.mEmptyBtn, { backgroundColor: C.primary }]}
             activeOpacity={0.8}
           >
-            <Feather name="plus" size={12} color={Colors.primaryFg} />
-            <Text style={[styles.mEmptyBtnText, { color: Colors.primaryFg }]}>Log First Measurement</Text>
+            <Icon name="plus" size={12} color={C.primaryFg} />
+            <Text style={[styles.mEmptyBtnText, { color: C.primaryFg }]}>Log First Measurement</Text>
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={[styles.mMainCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+        <View style={[styles.mMainCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
           {/* Dropdown selector */}
           <TouchableOpacity
             onPress={() => setDropdownOpen((v) => !v)}
@@ -1291,7 +1292,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
                 <Text style={[styles.mSelectorUnit, { color: C.textDim }]}> {data.unit}</Text>
               </Text>
             )}
-            <Feather name={dropdownOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textMuted} />
+            <Icon name={dropdownOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textMuted} />
           </TouchableOpacity>
 
           {dropdownOpen && (
@@ -1303,7 +1304,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
                   return (
                     <View key={group}>
                       <Text style={[styles.mGroupHeader, { color: C.textDim, borderBottomColor: C.borderSubtle }]}>
-                        {group.toUpperCase()}
+                        {group}
                       </Text>
                       {fields.map((f) => {
                         const v = latestValues[f.key];
@@ -1339,16 +1340,16 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
           {selectedVal && (
             <View style={styles.mStatsRow}>
               {selectedVal.change !== undefined && selectedVal.change !== 0 && (
-                <View style={[styles.mStatBadge, { backgroundColor: selectedVal.change > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)' }]}>
-                  <Feather name={selectedVal.change > 0 ? 'trending-up' : 'trending-down'} size={10} color={selectedVal.change > 0 ? C.successText : C.dangerText} />
+                <View style={[styles.mStatBadge, { backgroundColor: selectedVal.change > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(212,87,78,0.12)' }]}>
+                  <Icon name={selectedVal.change > 0 ? 'trending-up' : 'trending-down'} size={10} color={selectedVal.change > 0 ? C.successText : C.dangerText} />
                   <Text style={[styles.mStatBadgeText, { color: selectedVal.change > 0 ? C.successText : C.dangerText }]}>
                     {selectedVal.change > 0 ? '+' : ''}{selectedVal.change} last
                   </Text>
                 </View>
               )}
               {selectedVal.totalChange !== undefined && selectedVal.totalChange !== 0 && (
-                <View style={[styles.mStatBadge, { backgroundColor: selectedVal.totalChange > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(239,68,68,0.12)' }]}>
-                  <Feather name={selectedVal.totalChange > 0 ? 'trending-up' : 'trending-down'} size={10} color={selectedVal.totalChange > 0 ? C.successText : C.dangerText} />
+                <View style={[styles.mStatBadge, { backgroundColor: selectedVal.totalChange > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(212,87,78,0.12)' }]}>
+                  <Icon name={selectedVal.totalChange > 0 ? 'trending-up' : 'trending-down'} size={10} color={selectedVal.totalChange > 0 ? C.successText : C.dangerText} />
                   <Text style={[styles.mStatBadgeText, { color: selectedVal.totalChange > 0 ? C.successText : C.dangerText }]}>
                     {selectedVal.totalChange > 0 ? '+' : ''}{selectedVal.totalChange} total
                   </Text>
@@ -1387,7 +1388,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
             onPress={() => setHistoryOpen(true)}
             style={[styles.showHistoryBtn, { borderTopColor: C.borderSubtle }]}
           >
-            <Feather name="calendar" size={10} color={C.accentText} />
+            <Icon name="calendar" size={10} color={C.accentText} />
             <Text style={[styles.showHistoryText, { color: C.accentText }]}>
               Show history ({data.entries.length})
             </Text>
@@ -1464,6 +1465,9 @@ function get7DayDuration(workouts: WorkoutRaw[]): { data: number[]; labels: stri
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function AnalyticsScreen() {
   const { C } = useTheme();
+  // Read from the hook: it is right on the first frame. SafeAreaView's own
+  // inset comes one frame late, so a tab's first open drew the title under the clock.
+  const safeTop = useSafeAreaInsets().top;
   const { user, isLoaded: clerkLoaded } = useClerkUser();
   const toast = useToast();
   const isGuestSession = useIsGuestSession();
@@ -1937,17 +1941,19 @@ export default function AnalyticsScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
+        <HeroWash fade />
         <OrbLoader size="large" state="searching" style={{ marginTop: 60 }} />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
+      <HeroWash />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: 0 }}
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
         <RefreshOrb refreshing={refreshing} />
@@ -1957,10 +1963,11 @@ export default function AnalyticsScreen() {
           <Text style={[styles.screenSub, { color: C.mutedFg }]}>Track your progress over time</Text>
         </View>
 
+        <PageSheet fill style={{ paddingBottom: 120 }}>
         {!hasAny ? (
           <View style={styles.emptyState}>
             <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
-              <Feather name="bar-chart-2" size={24} color={C.textDim} />
+              <Icon name="bar-chart-2" size={24} color={C.textDim} />
             </View>
             <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No data yet</Text>
             <Text style={[styles.emptyHint, { color: C.textDim }]}>Complete workouts or log body stats to see analytics</Text>
@@ -1971,7 +1978,7 @@ export default function AnalyticsScreen() {
             {workouts.length > 0 && (
               <Animated.View
                 entering={FadeInDown.duration(350)}
-                style={[styles.aiCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}
+                style={[styles.aiCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
               >
                 <TouchableOpacity
                   onPress={insightsOpen ? () => setInsightsOpen(false) : runAnalyze}
@@ -1980,7 +1987,7 @@ export default function AnalyticsScreen() {
                   activeOpacity={0.7}
                 >
                   <View style={[styles.aiIcon, { backgroundColor: C.primaryMuted }]}>
-                    <Feather name="star" size={15} color={C.accentText} />
+                    <DronaMark size={18} state="idle" />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.aiTitle, { color: C.foreground }]}>Insights from Drona AI</Text>
@@ -1998,7 +2005,7 @@ export default function AnalyticsScreen() {
                     {insights.map((line, i) => (
                       <View key={i} style={styles.insightRow}>
                         <View style={[styles.insightDot, { backgroundColor: C.primaryMuted }]}>
-                          <View style={[styles.insightDotInner, { backgroundColor: Colors.primary }]} />
+                          <View style={[styles.insightDotInner, { backgroundColor: C.primary }]} />
                         </View>
                         <Text style={[styles.insightText, { color: C.foreground }]}>{line}</Text>
                       </View>
@@ -2024,7 +2031,7 @@ export default function AnalyticsScreen() {
                   value={weekVolume}
                   format={abbreviateNumber}
                   suffix="kg"
-                  color="#06b6d4"
+                  color={C.foreground}
                   data={volumeSeries.data}
                   labels={volumeSeries.labels}
                   valueSuffix="kg"
@@ -2035,7 +2042,7 @@ export default function AnalyticsScreen() {
                   value={avgDurationMin}
                   format={(n) => String(Math.round(n))}
                   suffix="min avg"
-                  color="#a855f7"
+                  color={C.foreground}
                   data={durationSeries.data}
                   labels={durationSeries.labels}
                   valueSuffix="min"
@@ -2051,7 +2058,7 @@ export default function AnalyticsScreen() {
                   label="Sets"
                   value={weekSets}
                   suffix="this week"
-                  color="#10b981"
+                  color={C.foreground}
                   progress={weekSets / 50}
                   target="Target: 50/week"
                 />
@@ -2060,7 +2067,7 @@ export default function AnalyticsScreen() {
                   label="Reps"
                   value={weekReps}
                   suffix="this week"
-                  color="#f59e0b"
+                  color={C.foreground}
                   progress={weekReps / 500}
                   target="Target: 500/week"
                 />
@@ -2069,11 +2076,10 @@ export default function AnalyticsScreen() {
 
             {/* 3.5 Body Distribution (moved here from the dashboard). */}
             {hasMuscleData && (
-              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-                <View style={[styles.cardGlow, { backgroundColor: Colors.stat.muscles, opacity: 0.04 }]} />
+              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
-                    <Feather name="activity" size={14} color={Colors.stat.muscles} />
+                    <Icon name="activity" size={14} color={C.textSecondary} />
                     <Text style={[styles.trendTitle, { color: C.foreground }]}>Body Distribution</Text>
                   </View>
                   {isShareAvailable() && (
@@ -2083,7 +2089,7 @@ export default function AnalyticsScreen() {
                       accessibilityRole="button"
                       accessibilityLabel="Share body distribution"
                     >
-                      <Feather name="share" size={14} color={C.textMuted} />
+                      <Icon name="share" size={14} color={C.textMuted} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -2097,16 +2103,15 @@ export default function AnalyticsScreen() {
 
             {/* 4. Exercise Progress */}
             {allExerciseNames.length > 0 && (
-              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-                <View style={[styles.cardGlow, { backgroundColor: Colors.primary, opacity: 0.04 }]} />
+              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
-                    <Feather name="trending-up" size={14} color={Colors.primary} />
+                    <Icon name="trending-up" size={14} color={C.primary} />
                     <Text style={[styles.trendTitle, { color: C.foreground }]}>Exercise Progress</Text>
                   </View>
                   {pr != null && (
                     <View style={[styles.prBadge, { backgroundColor: C.primaryMuted }]}>
-                      <Feather name="award" size={11} color={C.accentText} />
+                      <Icon name="award" size={11} color={C.accentText} />
                       <Text style={[styles.prText, { color: C.accentText }]}>PR: {prLabel}</Text>
                     </View>
                   )}
@@ -2132,7 +2137,7 @@ export default function AnalyticsScreen() {
 
                 {exerciseSessionData.data.length === 0 ? (
                   <View style={styles.emptyTrend}>
-                    <Feather name="bar-chart-2" size={28} color={C.textDim} />
+                    <Icon name="bar-chart-2" size={28} color={C.textDim} />
                     <Text style={[styles.emptyText, { color: C.textMuted }]}>
                       No data for {selectedExercise}
                     </Text>
@@ -2151,7 +2156,7 @@ export default function AnalyticsScreen() {
                       labels={exerciseSessionData.labels}
                       width={bigChartWidth}
                       height={140}
-                      color={Colors.primary}
+                      color={C.primary}
                       formatValue={formatChartValue}
                       tooltipBgColor={C.elevated}
                       tooltipTextColor={C.foreground}
@@ -2178,7 +2183,7 @@ export default function AnalyticsScreen() {
             <TrendCard
               title="Body Fat %"
               icon="activity"
-              color="#ef4444"
+              color={C.foreground}
               unit="%"
               log={bfEntries}
               chartWidth={bigChartWidth}
@@ -2189,17 +2194,17 @@ export default function AnalyticsScreen() {
 
             {/* 7. Body Measurements */}
             <View style={styles.sectionLabel}>
-              <Feather name="maximize-2" size={12} color={C.textMuted} />
-              <Text style={[styles.sectionLabelText, { color: C.textMuted }]}>BODY MEASUREMENTS</Text>
+              <Icon name="maximize-2" size={12} color={C.textMuted} />
+              <Text style={[styles.sectionLabelText, { color: C.textMuted }]}>Body measurements</Text>
             </View>
             <BodyMeasurementsCard chartWidth={bigChartWidth} />
 
             {/* 8. Personal Records */}
             {personalRecords.length > 0 && (
-              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
-                    <Feather name="award" size={14} color="#f59e0b" />
+                    <Icon name="award" size={14} color={C.textSecondary} />
                     <Text style={[styles.trendTitle, { color: C.foreground }]}>Personal Records</Text>
                   </View>
                 </View>
@@ -2228,6 +2233,7 @@ export default function AnalyticsScreen() {
             )}
           </View>
         )}
+        </PageSheet>
       </ScrollView>
 
       {/* Add Entry modals */}
@@ -2237,7 +2243,7 @@ export default function AnalyticsScreen() {
         title="Log Weight"
         label="Weight"
         unit={weightUnit}
-        color="#10b981"
+        color={C.foreground}
         icon="trending-up"
         initial={shownWeightLog.length > 0 ? String(shownWeightLog[shownWeightLog.length - 1].weight) : ''}
         onSave={addWeight}
@@ -2248,7 +2254,7 @@ export default function AnalyticsScreen() {
         title="Log Body Fat"
         label="Body Fat"
         unit="%"
-        color="#ef4444"
+        color={C.foreground}
         icon="activity"
         initial={bodyFatLog.length > 0 ? String(bodyFatLog[bodyFatLog.length - 1].bodyFat) : ''}
         onSave={addBodyFat}
@@ -2277,12 +2283,12 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.lg,
   },
-  screenTitle: { fontSize: FontSize.xxl, fontWeight: FontWeight.black, letterSpacing: -0.5 },
+  screenTitle: { fontSize: FontSize.xxl, fontWeight: FontWeight.regular },
   screenSub: { fontSize: FontSize.sm, marginTop: 3 },
 
   emptyState: { alignItems: 'center', paddingVertical: 80, paddingHorizontal: Spacing.xxl },
   emptyIcon: { width: 64, height: 64, borderRadius: Radius.xxl, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.lg },
-  emptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  emptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
   emptyHint: { fontSize: FontSize.xs, marginTop: 4, textAlign: 'center' },
 
   // Rows
@@ -2292,7 +2298,7 @@ const styles = StyleSheet.create({
   miniCard: {
     flex: 1,
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     padding: Spacing.md,
     position: 'relative',
     overflow: 'hidden',
@@ -2304,9 +2310,9 @@ const styles = StyleSheet.create({
     borderRadius: 50,
   },
   miniHeader: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 4 },
-  miniLabel: { fontSize: 10, fontWeight: FontWeight.black, letterSpacing: 0.8 },
+  miniLabel: { fontSize: 10, fontWeight: FontWeight.medium, letterSpacing: 0 },
   miniValueRow: { flexDirection: 'row', alignItems: 'baseline', marginBottom: 4 },
-  miniValue: { fontSize: 22, fontWeight: FontWeight.black, letterSpacing: -0.5 },
+  miniValue: { fontSize: 22, fontWeight: FontWeight.medium, letterSpacing: -0.5 },
   miniSuffix: { fontSize: 10, fontWeight: FontWeight.medium, marginLeft: 2 },
   noDataMini: { height: 68, alignItems: 'center', justifyContent: 'center' },
   noDataText: { fontSize: 10 },
@@ -2318,7 +2324,7 @@ const styles = StyleSheet.create({
   // Big card (trend, exercise progress, PRs, measurements)
   bigCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     padding: Spacing.lg,
     position: 'relative',
     overflow: 'hidden',
@@ -2327,7 +2333,7 @@ const styles = StyleSheet.create({
   // AI card
   aiCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     overflow: 'hidden',
   },
   aiRow: {
@@ -2338,9 +2344,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   aiIcon: { width: 36, height: 36, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  aiTitle: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
+  aiTitle: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
   aiSub: { fontSize: 10, marginTop: 2 },
-  aiAction: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  aiAction: { fontSize: FontSize.sm, fontWeight: FontWeight.regular },
   aiInsights: { borderTopWidth: 1, padding: Spacing.lg, gap: 12 },
   insightRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   insightDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
@@ -2352,16 +2358,16 @@ const styles = StyleSheet.create({
   trendHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   trendHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   trendHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  trendTitle: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
-  trendLatest: { fontSize: FontSize.base, fontWeight: FontWeight.black },
+  trendTitle: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
+  trendLatest: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
   trendUnit: { fontSize: 10, fontWeight: FontWeight.medium },
-  diffText: { fontSize: 10, fontWeight: FontWeight.bold },
+  diffText: { fontSize: 10, fontWeight: FontWeight.medium },
   plusBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 
   emptyTrend: { paddingVertical: 24, alignItems: 'center', gap: 6 },
   emptyText: { fontSize: FontSize.sm },
-  singleValue: { fontSize: 26, fontWeight: FontWeight.black },
-  goalLabel: { fontSize: 9, marginTop: 4, fontWeight: FontWeight.bold },
+  singleValue: { fontSize: 26, fontWeight: FontWeight.medium },
+  goalLabel: { fontSize: 9, marginTop: 4, fontWeight: FontWeight.medium },
   wPeriodRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, gap: 8 },
   wPeriodChange: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, fontVariant: ['tabular-nums'] },
   wHero: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 },
@@ -2384,7 +2390,7 @@ const styles = StyleSheet.create({
     marginHorizontal: -Spacing.lg,
     marginBottom: -Spacing.lg,
   },
-  showHistoryText: { fontSize: 10, fontWeight: FontWeight.semibold },
+  showHistoryText: { fontSize: 10, fontWeight: FontWeight.regular },
 
   // Exercise Progress
   dropdownWrap: { position: 'relative' },
@@ -2419,7 +2425,7 @@ const styles = StyleSheet.create({
 
   segWrap: { flexDirection: 'row', borderRadius: Radius.md, padding: 3 },
   segPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.sm },
-  segText: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
+  segText: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
 
   prBadge: {
     flexDirection: 'row',
@@ -2429,7 +2435,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: Radius.full,
   },
-  prText: { fontSize: 10, fontWeight: FontWeight.bold },
+  prText: { fontSize: 10, fontWeight: FontWeight.medium },
 
   // Drawer
   drawerBackdrop: { flex: 1, justifyContent: 'flex-end' },
@@ -2451,18 +2457,18 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.lg,
   },
   addIcon: { width: 36, height: 36, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  addTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
+  addTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.medium },
   addSub: { fontSize: 10, marginTop: 2 },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 
-  fieldLabel: { fontSize: 11, fontWeight: FontWeight.semibold, marginBottom: 6, letterSpacing: 0.5 },
+  fieldLabel: { fontSize: 11, fontWeight: FontWeight.regular, marginBottom: 6, letterSpacing: 0 },
   textInput: {
     height: 52,
     borderRadius: Radius.md,
     borderWidth: 1,
     paddingHorizontal: Spacing.lg,
     fontSize: FontSize.lg,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     marginBottom: Spacing.md,
   },
   saveBtn: {
@@ -2473,7 +2479,7 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: Radius.md,
   },
-  saveBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
+  saveBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
 
   historyRow: {
     flexDirection: 'row',
@@ -2487,7 +2493,7 @@ const styles = StyleSheet.create({
   historyDate: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
   historyRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   diffBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.full },
-  historyValue: { fontSize: FontSize.base, fontWeight: FontWeight.black },
+  historyValue: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
   historyUnit: { fontSize: 10, fontWeight: FontWeight.medium },
   deleteBtn: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 
@@ -2495,34 +2501,34 @@ const styles = StyleSheet.create({
   mHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm },
   mUnitToggle: { flexDirection: 'row', borderRadius: Radius.full, borderWidth: 1, overflow: 'hidden', height: 28 },
   mUnitPill: { paddingHorizontal: 12, height: '100%', alignItems: 'center', justifyContent: 'center' },
-  mUnitText: { fontSize: 10, fontWeight: FontWeight.black, letterSpacing: 0.5 },
+  mUnitText: { fontSize: 10, fontWeight: FontWeight.medium, letterSpacing: 0 },
   mLogBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.md },
-  mLogBtnText: { fontSize: 12, fontWeight: FontWeight.black },
+  mLogBtnText: { fontSize: 12, fontWeight: FontWeight.medium },
 
-  mEmptyCard: { borderRadius: Radius.xl, borderWidth: 1, padding: Spacing.xxl, alignItems: 'center' },
+  mEmptyCard: { borderRadius: Radius.xl, borderWidth: 0, padding: Spacing.xxl, alignItems: 'center' },
   mEmptyIcon: { width: 56, height: 56, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md },
-  mEmptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, marginBottom: 4 },
+  mEmptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.regular, marginBottom: 4 },
   mEmptySub: { fontSize: FontSize.xs, marginBottom: Spacing.lg },
   mEmptyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: Spacing.lg, paddingVertical: 10, borderRadius: Radius.md },
-  mEmptyBtnText: { fontSize: 12, fontWeight: FontWeight.black },
+  mEmptyBtnText: { fontSize: 12, fontWeight: FontWeight.medium },
 
-  mMainCard: { borderRadius: Radius.xl, borderWidth: 1, padding: Spacing.lg, overflow: 'hidden' },
+  mMainCard: { borderRadius: Radius.xl, borderWidth: 0, padding: Spacing.lg, overflow: 'hidden' },
   mSelectorRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   mSelectorDot: { width: 12, height: 12, borderRadius: 6 },
-  mSelectorLabel: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.bold },
-  mSelectorValue: { fontSize: FontSize.lg, fontWeight: FontWeight.black, marginRight: 4 },
+  mSelectorLabel: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.medium },
+  mSelectorValue: { fontSize: FontSize.lg, fontWeight: FontWeight.medium, marginRight: 4 },
   mSelectorUnit: { fontSize: 10, fontWeight: FontWeight.medium },
 
   mDropdownPanel: { marginTop: Spacing.md, borderRadius: Radius.md, borderWidth: 1, overflow: 'hidden' },
-  mGroupHeader: { fontSize: 9, fontWeight: FontWeight.black, letterSpacing: 1.2, paddingHorizontal: Spacing.md, paddingVertical: 6, borderBottomWidth: 1 },
+  mGroupHeader: { fontSize: 9, fontWeight: FontWeight.medium, letterSpacing: 0, paddingHorizontal: Spacing.md, paddingVertical: 6, borderBottomWidth: 1 },
   mDropdownItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: Spacing.md, paddingVertical: 10, borderLeftWidth: 3 },
   mDropdownItemLabel: { flex: 1, fontSize: FontSize.xs, fontWeight: FontWeight.medium },
-  mDropdownItemValue: { fontSize: FontSize.xs, fontWeight: FontWeight.black },
-  mDropdownItemChange: { fontSize: 10, fontWeight: FontWeight.bold, minWidth: 30, textAlign: 'right' },
+  mDropdownItemValue: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
+  mDropdownItemChange: { fontSize: 10, fontWeight: FontWeight.medium, minWidth: 30, textAlign: 'right' },
 
   mStatsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: Spacing.md },
   mStatBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: Radius.full },
-  mStatBadgeText: { fontSize: 11, fontWeight: FontWeight.bold },
+  mStatBadgeText: { fontSize: 11, fontWeight: FontWeight.medium },
   mEntryCount: { fontSize: 10, fontWeight: FontWeight.medium },
 
   mChartEmpty: { paddingVertical: 28, alignItems: 'center' },
@@ -2531,18 +2537,18 @@ const styles = StyleSheet.create({
   mDot: { width: 8, height: 8, borderRadius: 4 },
 
   // History drawer entries
-  mEntryCard: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.md },
+  mEntryCard: { borderRadius: Radius.lg, borderWidth: 0, padding: Spacing.md },
   mEntryHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.sm },
-  mEntryDate: { fontSize: FontSize.sm, fontWeight: FontWeight.bold },
+  mEntryDate: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
   mConfirmBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   mEntryGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   mEntryCell: { flexDirection: 'row', alignItems: 'center', gap: 6, width: '50%', paddingVertical: 3 },
   mCellLabel: { flex: 1, fontSize: FontSize.xs },
-  mCellValue: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
+  mCellValue: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
   mCellUnit: { fontSize: 9, fontWeight: FontWeight.regular },
 
   // Log drawer inputs
-  mGroupLabel: { fontSize: 9, fontWeight: FontWeight.black, letterSpacing: 1.2 },
+  mGroupLabel: { fontSize: 9, fontWeight: FontWeight.medium, letterSpacing: 0 },
   mDateInput: {
     height: 46,
     borderRadius: Radius.md,
@@ -2560,14 +2566,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingRight: 32,
     fontSize: FontSize.sm,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     textAlign: 'right',
   },
   mInputUnit: { position: 'absolute', right: 10, top: 0, bottom: 0, fontSize: 10, textAlignVertical: 'center', lineHeight: 42 },
 
   // Section label
   sectionLabel: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  sectionLabelText: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1.2 },
+  sectionLabelText: { fontSize: 10, fontWeight: FontWeight.regular, letterSpacing: 0 },
 
   // Personal Records
   prRow: {
@@ -2578,6 +2584,6 @@ const styles = StyleSheet.create({
   },
   prName: { flex: 1, fontSize: FontSize.sm, marginRight: 12 },
   prRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  prTrend: { fontSize: 10, fontWeight: FontWeight.semibold },
-  prMax: { fontSize: FontSize.base, fontWeight: FontWeight.black },
+  prTrend: { fontSize: 10, fontWeight: FontWeight.regular },
+  prMax: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
 });

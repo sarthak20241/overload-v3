@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, ScrollView, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -424,7 +424,7 @@ export function NutritionGoalSheet({
               </Text>
             </View>
             <TouchableOpacity onPress={close} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
 
@@ -465,7 +465,7 @@ export function NutritionGoalSheet({
                 accessibilityRole="button"
                 accessibilityLabel="Fuel days"
               >
-                <Feather name="zap" size={13} color={C.accentText} />
+                <Icon name="zap" size={13} color={C.accentText} />
                 <View style={{ flex: 1 }}>
                   <Text style={[s.fuelTitle, { color: C.foreground }]}>Fuel days</Text>
                   <Text style={[s.fuelSub, { color: C.mutedFg }]} numberOfLines={1}>
@@ -474,7 +474,7 @@ export function NutritionGoalSheet({
                       : 'More food on long-run or leg days'}
                   </Text>
                 </View>
-                <Feather name="chevron-right" size={15} color={C.textMuted} />
+                <Icon name="chevron-right" size={15} color={C.textMuted} />
               </Pressable>
             )}
           </ScrollView>
@@ -535,9 +535,9 @@ export function NutritionGoalSheet({
           <Pressable
             onPress={onSave}
             disabled={busy || !phaseReady}
-            style={[s.saveBtn, { opacity: busy || !phaseReady ? 0.5 : 1 }]}
+            style={[[s.saveBtn, { backgroundColor: C.primary }], { opacity: busy || !phaseReady ? 0.5 : 1 }]}
           >
-            <Text style={s.saveTxt}>{saveLabel}</Text>
+            <Text style={[s.saveTxt, { color: C.primaryFg }]}>{saveLabel}</Text>
           </Pressable>
         </Animated.View>
       </View>

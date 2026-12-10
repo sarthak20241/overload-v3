@@ -9,7 +9,7 @@
  */
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import {
   Canvas,
   Circle,
@@ -30,7 +30,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { Colors, FontFamily, FontSize, Spacing } from '@/constants/theme';
+import { Colors, FontFamily, FontSize, Spacing, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 
 const FIST_PATHS = [
@@ -95,10 +95,11 @@ export function CommitReady({ title }: { title: string }) {
           <LinearGradient
             start={vec(PAD, PAD)}
             end={vec(BOX - PAD, BOX - PAD)}
-            colors={['rgba(200,255,0,0.55)', 'rgba(0,209,178,0.35)', 'rgba(200,255,0,0.18)']}
+            colors={[colorWithAlpha(C.foreground, 0.42), colorWithAlpha(C.foreground, 0.2), colorWithAlpha(C.foreground, 0.1)]}
           />
         </Circle>
-        <Circle cx={MID} cy={MID} r={holeR} color={C.background} />
+        {/* The hole takes the sky's colour at this height, so it reads as a ring. */}
+        <Circle cx={MID} cy={MID} r={holeR} color={C.heroWash[1]} />
         {DOTS.map((d, i) => (
           <Circle key={i} cx={d.x} cy={d.y} r={d.s} color={C.textDim} opacity={dotOpacity} />
         ))}
@@ -106,13 +107,13 @@ export function CommitReady({ title }: { title: string }) {
           {FIST_PATHS.map((p, i) => (
             <Stroke key={i} path={p} index={i} draw={draw} color={C.foreground} />
           ))}
-          <Path path={SPARK} style="stroke" strokeWidth={5} strokeCap="round" color={Colors.primary} end={sparkEnd} />
+          <Path path={SPARK} style="stroke" strokeWidth={5} strokeCap="round" color={C.primary} end={sparkEnd} />
         </Group>
       </Canvas>
 
       <Animated.View entering={FadeInDown.delay(250).duration(350)} style={r.doneRow}>
-        <View style={r.check}>
-          <Feather name="check" size={11} color="#0a0a0a" />
+        <View style={[r.check, { backgroundColor: C.primary }]}>
+          <Icon name="check" size={11} color={C.primaryFg} />
         </View>
         <Text style={[r.doneText, { color: C.foreground }]}>All done!</Text>
       </Animated.View>

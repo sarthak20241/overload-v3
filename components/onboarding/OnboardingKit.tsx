@@ -24,7 +24,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type AnyIconName, type IconName } from '@/components/ui/Icon';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -43,6 +43,7 @@ import {
   Spacing,
 } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { revealSurface } from '@/components/program/ProgramRoad';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -79,7 +80,7 @@ export function OnboardingHeader({
         accessibilityLabel="Back"
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
-        <Feather name="chevron-left" size={IconSize.lg} color={C.textMuted} />
+        <Icon name="chevron-left" size={IconSize.lg} color={C.textMuted} />
       </TouchableOpacity>
       <View style={[k.progressTrack, { backgroundColor: C.muted }]}>
         <Animated.View
@@ -156,7 +157,7 @@ export function OptionCard({
   multiple = false,
   compact = false,
 }: {
-  icon: keyof typeof Feather.glyphMap;
+  icon: AnyIconName;
   title: string;
   sub?: string;
   selected: boolean;
@@ -166,7 +167,9 @@ export function OptionCard({
   /** One-line card (no sub) for lists that must fit one screen. */
   compact?: boolean;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
+  // Glass on the sky: see-through, with a thin edge.
+  const glass = revealSurface(mode);
   return (
     <Animated.View entering={FadeInDown.delay(100 + index * 60).duration(400)}>
       <PressableScale
@@ -178,16 +181,16 @@ export function OptionCard({
           k.option,
           compact && k.optionCompact,
           {
-            backgroundColor: selected ? C.primaryMuted : C.card,
-            borderColor: selected ? C.primaryBorder : 'transparent',
+            backgroundColor: selected ? glass.thumb : glass.card,
+            borderColor: selected ? C.foreground : glass.line,
           },
         ]}
         accessibilityRole={multiple ? 'checkbox' : 'button'}
         accessibilityLabel={title}
         accessibilityState={multiple ? { checked: selected } : { selected }}
       >
-        <View style={[k.optionIcon, compact && k.optionIconCompact, { backgroundColor: C.muted }]}>
-          <Feather name={icon} size={IconSize.sm} color={selected ? C.accentText : C.textMuted} />
+        <View style={[k.optionIcon, compact && k.optionIconCompact, { backgroundColor: glass.chip }]}>
+          <Icon name={icon} size={IconSize.sm} color={selected ? C.accentText : C.textMuted} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[k.optionTitle, { color: C.foreground }]}>{title}</Text>
@@ -203,7 +206,7 @@ export function OptionCard({
           ]}
         >
           {selected && (multiple
-            ? <Feather name="check" size={IconSize.xs} color={C.background} />
+            ? <Icon name="check" size={IconSize.xs} color={C.background} />
             : <View style={[k.radioDot, { backgroundColor: C.background }]} />)}
         </View>
       </PressableScale>
@@ -231,7 +234,9 @@ export function TextAreaField({
   /** Two-line box with no counter, for a screen that must not scroll. */
   compact?: boolean;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
+  // Glass on the sky: see-through, with a thin edge.
+  const glass = revealSurface(mode);
   return (
     <Animated.View entering={FadeInDown.delay(100).duration(400)} style={[k.textAreaWrap, compact && k.textAreaWrapCompact]}>
       <TextInput
@@ -246,7 +251,7 @@ export function TextAreaField({
         style={[
           k.textArea,
           compact && k.textAreaCompact,
-          { backgroundColor: C.card, borderColor: C.borderSubtle, color: C.foreground },
+          { backgroundColor: glass.card, borderColor: glass.line, color: C.foreground },
         ]}
         accessibilityLabel={accessibilityLabel}
       />
@@ -274,6 +279,7 @@ export function PrimaryCta({
   loading?: boolean;
   accessibilityLabel?: string;
 }) {
+  const { C } = useTheme();
   return (
     <PressableScale
       onPress={() => {
@@ -281,16 +287,16 @@ export function PrimaryCta({
         onPress();
       }}
       disabled={disabled || loading}
-      style={[k.primaryBtn, Shadow.playBtn, (disabled || loading) && { opacity: 0.7 }]}
+      style={[[k.primaryBtn, { backgroundColor: C.primary }], Shadow.playBtn, (disabled || loading) && { opacity: 0.7 }]}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
     >
       {loading ? (
-        <OrbLoader size="small" color={Colors.primaryFg} />
+        <OrbLoader size="small" color={C.primaryFg} />
       ) : (
         <>
-          <Text style={k.primaryBtnText}>{label}</Text>
-          <Feather name="arrow-right" size={IconSize.sm} color={Colors.primaryFg} />
+          <Text style={[k.primaryBtnText, { color: C.primaryFg }]}>{label}</Text>
+          <Icon name="arrow-right" size={IconSize.sm} color={C.primaryFg} />
         </>
       )}
     </PressableScale>

@@ -1,3 +1,5 @@
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, ScrollView, FlatList,
@@ -6,7 +8,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   FadeIn, FadeOut, FadeInDown, ZoomIn, SlideInRight, SlideInLeft, Easing,
   useSharedValue, useAnimatedStyle, withTiming, withRepeat, withSpring, runOnJS,
@@ -3257,11 +3259,11 @@ export default function ActiveWorkoutScreen() {
               // typing it — mark it, or the bank skips a hold started the usual way
               // (press ▶, never touch the field) and navigating away loses it.
               onPress={() => { haptics.tick(); markEdited(); if (swRunning) { pauseStopwatch(); } else { startStopwatch(); } }}
-              style={[styles.swBtn, { backgroundColor: swRunning ? C.muted : Colors.primary }]}
+              style={[styles.swBtn, { backgroundColor: swRunning ? C.muted : C.primary }]}
               hitSlop={6}
               accessibilityLabel={swRunning ? 'Pause timer' : 'Start timer'}
             >
-              <Feather name={swRunning ? 'pause' : 'play'} size={13} color={swRunning ? C.foreground : Colors.primaryFg} />
+              <Icon name={swRunning ? 'pause' : 'play'} size={13} color={swRunning ? C.foreground : C.primaryFg} />
             </TouchableOpacity>
             {swRunning ? (
               <Text style={[styles.swTime, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatDuration(swElapsed)}</Text>
@@ -3376,7 +3378,7 @@ export default function ActiveWorkoutScreen() {
                   // No clip (custom, or an exercise Drona made up): a plain
                   // tile that opens the YouTube and Google form links.
                   <View style={[styles.noClipTile, { backgroundColor: C.muted }]}>
-                    <Feather name="play-circle" size={16} color={C.textMuted} />
+                    <Icon name="play-circle" size={16} color={C.textMuted} />
                     <FormLinkMark />
                   </View>
                 }
@@ -3408,7 +3410,7 @@ export default function ActiveWorkoutScreen() {
                   const nextName = nextIdx != null ? exercises[nextIdx]?.exercise.name : null;
                   return (
                     <View style={styles.supersetBanner}>
-                      <Feather name="repeat" size={11} color={C.accentText} />
+                      <Icon name="repeat" size={11} color={C.accentText} />
                       <Text style={[styles.supersetBannerText, { color: C.accentText }]} numberOfLines={1}>
                         Superset · {members.map(m => m.exercise.name).join(' + ')}
                         {nextName ? <Text style={styles.supersetNext}>{`   ·   up next: ${nextName}`}</Text> : null}
@@ -3434,7 +3436,7 @@ export default function ActiveWorkoutScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={grouped ? 'Edit superset' : 'Make a superset'}
                       >
-                        <Feather name="link-2" size={10} color={grouped ? C.textMuted : C.accentText} />
+                        <Icon name="link-2" size={10} color={grouped ? C.textMuted : C.accentText} />
                         <Text style={[styles.supersetActionText, { color: grouped ? C.textMuted : C.accentText }]}>
                           {grouped ? 'Edit superset' : 'Superset'}
                         </Text>
@@ -3458,7 +3460,7 @@ export default function ActiveWorkoutScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`Swap ${currentEx.exercise.name}`}
                 >
-                  <Feather name="shuffle" size={13} color={currentEx.swappedFrom ? C.accentText : C.textDim} />
+                  <Icon name="shuffle" size={13} color={currentEx.swappedFrom ? C.accentText : C.textDim} />
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
@@ -3468,7 +3470,7 @@ export default function ActiveWorkoutScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${currentEx.exercise.name}`}
               >
-                <Feather name="trash-2" size={13} color={C.textDim} />
+                <Icon name="trash-2" size={13} color={C.textDim} />
               </TouchableOpacity>
             </View>
 
@@ -3517,10 +3519,10 @@ export default function ActiveWorkoutScreen() {
                   <Animated.View
                     entering={ZoomIn.duration(260)}
                     exiting={FadeOut.duration(200)}
-                    style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, backgroundColor: Colors.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: Radius.full, marginBottom: 10 }}
+                    style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, backgroundColor: C.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: Radius.full, marginBottom: 10 }}
                   >
-                    <Feather name="award" size={13} color={Colors.primaryFg} />
-                    <Text style={{ fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: Colors.primaryFg }}>New PR</Text>
+                    <Icon name="award" size={13} color={C.primaryFg} />
+                    <Text style={{ fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: C.primaryFg }}>New PR</Text>
                   </Animated.View>
                 )}
                 <View style={styles.setHeadRow}>
@@ -3552,10 +3554,10 @@ export default function ActiveWorkoutScreen() {
                       <Text key={a} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.doneVal, styles.colVal, { color: C.textSecondary }]}>{axisDoneValue(a, s)}</Text>
                     ))}
                     {isFinished ? (
-                      <View style={styles.colCheck}><Feather name="check" size={14} color={C.accentText} /></View>
+                      <View style={styles.colCheck}><Icon name="check" size={14} color={C.accentText} /></View>
                     ) : (
                       <TouchableOpacity onPress={() => handleDeleteSet(realIdx)} style={styles.colCheck} hitSlop={6} accessibilityLabel={`Delete set ${i + 1}`}>
-                        <Feather name="x" size={12} color={Colors.danger} />
+                        <Icon name="x" size={12} color={Colors.danger} />
                       </TouchableOpacity>
                     )}
                   </Animated.View>
@@ -3574,14 +3576,14 @@ export default function ActiveWorkoutScreen() {
                           hitSlop={8}
                           accessibilityLabel="Swap which side you log first"
                         >
-                          <Feather name="repeat" size={12} color={C.accentText} />
+                          <Icon name="repeat" size={12} color={C.accentText} />
                           <Text style={[styles.sideHintText, { color: C.accentText }]}>
                             {sideEntering === 'left' ? 'Left side first' : 'Right side first'} · tap to swap
                           </Text>
                         </TouchableOpacity>
                       ) : (
                         <View style={styles.sideHint}>
-                          <Feather name="corner-down-right" size={12} color={C.accentText} />
+                          <Icon name="corner-down-right" size={12} color={C.accentText} />
                           <Text style={[styles.sideHintText, { color: C.accentText }]}>
                             Now {sideEntering} side · carried over, edit if different
                           </Text>
@@ -3605,7 +3607,7 @@ export default function ActiveWorkoutScreen() {
                         accessibilityLabel="Set type"
                       >
                         <SetTypeBadge type={activeSetType} num={countsAsWorkingSet(activeSetType) ? completedWorking + 1 : undefined} numColor={C.accentText} />
-                        <Feather name="chevron-down" size={9} color={C.textMuted} style={{ marginTop: 1 }} />
+                        <Icon name="chevron-down" size={9} color={C.textMuted} style={{ marginTop: 1 }} />
                       </TouchableOpacity>
 
                       {/* Intensity (RPE / RIR) — a tappable value that opens the picker. */}
@@ -3624,8 +3626,8 @@ export default function ActiveWorkoutScreen() {
                           until tapped; tapping focuses it (keypad) and reveals its −/+. */}
                       {axes.map((a) => renderAxisInput(a))}
 
-                      <TouchableOpacity onPress={() => { Keyboard.dismiss(); handleLogSet(); setEditField(null); }} style={[styles.colCheck, styles.commitBtn]} accessibilityLabel={`Log set ${doneCount + 1}`}>
-                        <Feather name="check" size={18} color={Colors.primaryFg} />
+                      <TouchableOpacity onPress={() => { Keyboard.dismiss(); handleLogSet(); setEditField(null); }} style={[styles.colCheck, [styles.commitBtn, { backgroundColor: C.primary }]]} accessibilityLabel={`Log set ${doneCount + 1}`}>
+                        <Icon name="check" size={18} color={C.primaryFg} />
                       </TouchableOpacity>
                     </View>
 
@@ -3637,7 +3639,7 @@ export default function ActiveWorkoutScreen() {
                         style={styles.resetTimerBtn}
                         accessibilityLabel="Reset timer"
                       >
-                        <Feather name="rotate-ccw" size={13} color={C.textMuted} />
+                        <Icon name="rotate-ccw" size={13} color={C.textMuted} />
                         <Text style={[styles.resetTimerText, { color: C.textMuted }]}>Reset timer</Text>
                       </TouchableOpacity>
                     )}
@@ -3670,9 +3672,9 @@ export default function ActiveWorkoutScreen() {
             {/* Start Exercise Button (when not started) */}
             {!isStarted && !isFinished && (
               <View style={styles.startArea}>
-                <TouchableOpacity onPress={handleStartExercise} style={styles.startBtn}>
-                  <Feather name="play" size={18} color={Colors.primaryFg} />
-                  <Text style={styles.startBtnText}>Start Exercise</Text>
+                <TouchableOpacity onPress={handleStartExercise} style={[styles.startBtn, { backgroundColor: C.primary }]}>
+                  <Icon name="play" size={18} color={C.primaryFg} />
+                  <Text style={[styles.startBtnText, { color: C.primaryFg }]}>Start Exercise</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -3681,7 +3683,7 @@ export default function ActiveWorkoutScreen() {
             {isFinished && (
               <View style={styles.finishedBadge}>
                 <View style={[styles.finishedIcon, { backgroundColor: C.primarySubtle, borderWidth: 1, borderColor: C.primaryBorder }]}>
-                  <Feather name="check" size={28} color={C.accentText} />
+                  <Icon name="check" size={28} color={C.accentText} />
                 </View>
                 <Text style={[styles.finishedText, { color: C.foreground }]}>Done</Text>
                 <Text style={[styles.finishedSub, { color: C.textMuted }]}>
@@ -3763,8 +3765,8 @@ export default function ActiveWorkoutScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={`Save ${n.a11y}`}
                       >
-                        <Feather name="check" size={13} color={Colors.primary} />
-                        <Text style={[styles.stickyNoteDoneText, { color: Colors.primary }]}>Done</Text>
+                        <Icon name="check" size={13} color={C.primary} />
+                        <Text style={[styles.stickyNoteDoneText, { color: C.primary }]}>Done</Text>
                       </TouchableOpacity>
                     </View>
                     <TextInput
@@ -3793,7 +3795,7 @@ export default function ActiveWorkoutScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={hasNote ? `Edit ${n.a11y}` : `Add ${n.a11y}`}
                 >
-                  <Feather name={hasNote ? n.icon : 'plus'} size={10} color={C.textMuted} />
+                  <Icon name={hasNote ? n.icon : 'plus'} size={10} color={C.textMuted} />
                   <Text
                     numberOfLines={1}
                     style={[styles.stickyNoteText, { color: hasNote ? C.mutedFg : C.textMuted }]}
@@ -3817,7 +3819,7 @@ export default function ActiveWorkoutScreen() {
       style={styles.settingsLink}
       accessibilityLabel="Workout settings"
     >
-      <Feather name="sliders" size={13} color={C.textMuted} />
+      <Icon name="sliders" size={13} color={C.textMuted} />
       <Text style={[styles.settingsLinkText, { color: C.textMuted }]}>Workout settings</Text>
     </TouchableOpacity>
   );
@@ -3839,6 +3841,7 @@ export default function ActiveWorkoutScreen() {
       // changes the native view under a finger that is already down.
       onTouchStart={() => { const inRow = pillStripRef.current?.touchedInside(); if (pillReorderMode && !inRow) setPillReorderMode(false); }}
     >
+      <HeroWash />
       {/* TOP BAR */}
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
         <View style={styles.topCluster}>
@@ -3852,7 +3855,7 @@ export default function ActiveWorkoutScreen() {
             accessibilityRole="button"
             accessibilityLabel="Minimize workout"
           >
-            <Feather name="chevron-down" size={16} color={C.mutedFg} />
+            <Icon name="chevron-down" size={16} color={C.mutedFg} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={handleCancel}
@@ -3861,7 +3864,7 @@ export default function ActiveWorkoutScreen() {
             accessibilityRole="button"
             accessibilityLabel="Cancel workout"
           >
-            <Feather name="x" size={14} color={Colors.danger} />
+            <Icon name="x" size={14} color={Colors.danger} />
           </TouchableOpacity>
         </View>
 
@@ -3870,7 +3873,7 @@ export default function ActiveWorkoutScreen() {
             {workout.routineName}
           </Text>
           <View style={styles.timerRow}>
-            <Feather name="clock" size={11} color={workout.isPaused ? Colors.paused : C.textDim} />
+            <Icon name="clock" size={11} color={workout.isPaused ? Colors.paused : C.textDim} />
             <Text style={[styles.timerText, { color: workout.isPaused ? Colors.paused : C.textMuted }]}>{fmt(workout.elapsed)}</Text>
             {workout.isPaused && (
               <View style={styles.pausedBadge}>
@@ -3892,21 +3895,21 @@ export default function ActiveWorkoutScreen() {
               accessibilityRole="button"
               accessibilityLabel="Open your music app"
             >
-              <Feather name="music" size={13} color={C.mutedFg} />
+              <Icon name="music" size={13} color={C.mutedFg} />
             </TouchableOpacity>
           )}
           <TouchableOpacity
             onPress={handleFinishWorkout}
             disabled={saving}
             hitSlop={6}
-            style={[styles.finishBtn, saving && { opacity: 0.6 }]}
+            style={[[styles.finishBtn, { backgroundColor: C.primary }], saving && { opacity: 0.6 }]}
           >
             {saving ? (
-              <OrbLoader size="small" color={Colors.primaryFg} />
+              <OrbLoader size="small" color={C.primaryFg} />
             ) : (
               <>
-                <Feather name="check" size={12} color={Colors.primaryFg} />
-                <Text style={styles.finishBtnText}>Finish</Text>
+                <Icon name="check" size={12} color={C.primaryFg} />
+                <Text style={[styles.finishBtnText, { color: C.primaryFg }]}>Finish</Text>
               </>
             )}
           </TouchableOpacity>
@@ -3928,6 +3931,9 @@ export default function ActiveWorkoutScreen() {
         />
       )}
 
+      {/* The sheet: the same page shape as the main tabs. The top bar and the
+          exercise pills sit on the sky; the work itself sits on the sheet. */}
+      <PageSheet style={styles.workSheet}>
       {/* MAIN CONTENT — horizontal exercise pager (see renderExerciseBody) */}
       {exercises.length === 0 ? (
         <ScrollView
@@ -3937,13 +3943,13 @@ export default function ActiveWorkoutScreen() {
         >
           <View style={styles.emptyState}>
             <View style={[styles.emptyIcon, { backgroundColor: C.muted }]}>
-              <Feather name="target" size={28} color={C.textDim} />
+              <Icon name="target" size={28} color={C.textDim} />
             </View>
             <Text style={[styles.emptyTitle, { color: C.foreground }]}>No exercises yet</Text>
             <Text style={[styles.emptySub, { color: C.textMuted }]}>Pick your first move and let's get to work.</Text>
-            <TouchableOpacity onPress={() => setShowAddExercise(true)} style={styles.addExerciseBtn}>
-              <Feather name="plus" size={15} color={Colors.primaryFg} />
-              <Text style={styles.addExerciseBtnText}>Add Exercise</Text>
+            <TouchableOpacity onPress={() => setShowAddExercise(true)} style={[styles.addExerciseBtn, { backgroundColor: C.primary }]}>
+              <Icon name="plus" size={15} color={C.primaryFg} />
+              <Text style={[styles.addExerciseBtnText, { color: C.primaryFg }]}>Add Exercise</Text>
             </TouchableOpacity>
             {renderSettingsLink()}
           </View>
@@ -3989,11 +3995,13 @@ export default function ActiveWorkoutScreen() {
         </GestureDetector>
       )}
 
+      </PageSheet>
+
       {/* BOTTOM PROGRESS BAR — sits above nav bar */}
       {exercises.length > 0 && (
         <View
           onLayout={(e) => setBottomBarH(e.nativeEvent.layout.height)}
-          style={[styles.bottomBar, { paddingBottom: 8, marginBottom: insets.bottom, backgroundColor: C.background, borderTopColor: C.borderSubtle }]}
+          style={[styles.bottomBar, { paddingBottom: 8 + insets.bottom, backgroundColor: C.background, borderTopColor: C.borderSubtle }]}
         >
           <TouchableOpacity
             onPress={() => goTo(currentIdx - 1)}
@@ -4001,21 +4009,21 @@ export default function ActiveWorkoutScreen() {
             hitSlop={4}
             style={[styles.navArrow, { backgroundColor: C.muted }, currentIdx === 0 && { opacity: 0.2 }]}
           >
-            <Feather name="chevron-left" size={18} color={C.mutedFg} />
+            <Icon name="chevron-left" size={18} color={C.mutedFg} />
           </TouchableOpacity>
 
           {isResting && exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] ? (
             /* RESTING — the bottom bar morphs into a slim rest strip. Same row,
                nav arrows still flank it, no tall card stealing the screen. */
             <View style={styles.restStrip}>
-              <Feather name="clock" size={14} color={restDone ? Colors.primary : C.accentText} />
-              <Animated.Text style={[styles.restStripTime, { color: restDone ? Colors.primary : C.foreground }, restPulseStyle]}>{restDisplay}</Animated.Text>
+              <Icon name="clock" size={14} color={restDone ? C.primary : C.accentText} />
+              <Animated.Text style={[styles.restStripTime, { color: restDone ? C.primary : C.foreground }, restPulseStyle]}>{restDisplay}</Animated.Text>
               <View style={[styles.restStripTrack, { backgroundColor: C.muted }]}>
-                <View style={{ flex: restPct, backgroundColor: restDone ? Colors.primary : C.accentText }} />
+                <View style={{ flex: restPct, backgroundColor: restDone ? C.primary : C.accentText }} />
                 <View style={{ flex: 100 - restPct }} />
               </View>
               <TouchableOpacity onPress={handleSkipRest} hitSlop={8}>
-                <Text style={[styles.restStripSkip, { color: restDone ? Colors.primary : C.textMuted }]}>
+                <Text style={[styles.restStripSkip, { color: restDone ? C.primary : C.textMuted }]}>
                   {restDone ? 'Done' : 'Skip'}
                 </Text>
               </TouchableOpacity>
@@ -4047,7 +4055,7 @@ export default function ActiveWorkoutScreen() {
             hitSlop={4}
             style={[styles.navArrow, { backgroundColor: C.muted }, currentIdx >= exercises.length - 1 && { opacity: 0.2 }]}
           >
-            <Feather name="chevron-right" size={18} color={C.mutedFg} />
+            <Icon name="chevron-right" size={18} color={C.mutedFg} />
           </TouchableOpacity>
         </View>
       )}
@@ -4211,7 +4219,7 @@ export default function ActiveWorkoutScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Close finish workout"
                 >
-                  <Feather name="x" size={15} color={C.foreground} />
+                  <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
@@ -4289,8 +4297,8 @@ export default function ActiveWorkoutScreen() {
                     },
                   ]}
                 >
-                  <View style={[styles.routineToggleIcon, { backgroundColor: saveAsRoutine ? Colors.primary : C.elevated }]}>
-                    <Feather name="repeat" size={14} color={saveAsRoutine ? Colors.primaryFg : C.textMuted} />
+                  <View style={[styles.routineToggleIcon, { backgroundColor: saveAsRoutine ? C.primary : C.elevated }]}>
+                    <Icon name="repeat" size={14} color={saveAsRoutine ? C.primaryFg : C.textMuted} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.routineToggleTitle, { color: C.foreground }]}>Save as routine</Text>
@@ -4302,12 +4310,12 @@ export default function ActiveWorkoutScreen() {
                     style={[
                       styles.routineCheckbox,
                       {
-                        borderColor: saveAsRoutine ? Colors.primary : C.border,
-                        backgroundColor: saveAsRoutine ? Colors.primary : 'transparent',
+                        borderColor: saveAsRoutine ? C.primary : C.border,
+                        backgroundColor: saveAsRoutine ? C.primary : 'transparent',
                       },
                     ]}
                   >
-                    {saveAsRoutine && <Feather name="check" size={12} color={Colors.primaryFg} />}
+                    {saveAsRoutine && <Icon name="check" size={12} color={C.primaryFg} />}
                   </View>
                 </TouchableOpacity>
 
@@ -4339,15 +4347,15 @@ export default function ActiveWorkoutScreen() {
                   disabled={!finishName.trim() || saving}
                   style={[
                     styles.formSaveBtn,
-                    { backgroundColor: Colors.primary, opacity: finishName.trim() && !saving ? 1 : 0.4 },
+                    { backgroundColor: C.primary, opacity: finishName.trim() && !saving ? 1 : 0.4 },
                   ]}
                 >
                   {saving ? (
-                    <OrbLoader size="small" color={Colors.primaryFg} />
+                    <OrbLoader size="small" color={C.primaryFg} />
                   ) : (
                     <>
-                      <Feather name="check" size={15} color={Colors.primaryFg} />
-                      <Text style={styles.formSaveBtnText}>
+                      <Icon name="check" size={15} color={C.primaryFg} />
+                      <Text style={[styles.formSaveBtnText, { color: C.primaryFg }]}>
                         {saveAsRoutine ? 'Save Workout & Routine' : 'Save Workout'}
                       </Text>
                     </>
@@ -4374,7 +4382,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={showCancelAlert}
         icon="alert-triangle"
-        iconColor="#f97316"
+        iconColor={C.foreground}
         title="Cancel Workout?"
         message="Your progress won't be saved if you cancel now."
         buttons={[
@@ -4387,7 +4395,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={showNoSetsAlert}
         icon="info"
-        iconColor="#3b82f6"
+        iconColor={C.foreground}
         title="No Sets Logged"
         message="Log at least one set before finishing."
         buttons={[{ text: 'OK', style: 'primary', onPress: () => setShowNoSetsAlert(false) }]}
@@ -4401,7 +4409,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={showSwitchAlert}
         icon="alert-triangle"
-        iconColor="#f97316"
+        iconColor={C.foreground}
         title="Finish this one first?"
         message={`You're still in the middle of ${
           workout.routineName ? `“${workout.routineName}”` : 'a workout'
@@ -4420,7 +4428,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={!!routineSync}
         icon="refresh-cw"
-        iconColor={Colors.primary}
+        iconColor={C.primary}
         title="Update Routine?"
         message={routineSync ? buildRoutineSyncMessage(routineSync) : ''}
         buttons={[
@@ -4455,7 +4463,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={!!showErrorAlert}
         icon="alert-circle"
-        iconColor="#ef4444"
+        iconColor={Colors.danger}
         title="Error"
         message={showErrorAlert}
         buttons={[{
@@ -4484,12 +4492,12 @@ export default function ActiveWorkoutScreen() {
           styles.coachFab,
           {
             bottom: insets.bottom + (exercises.length > 0 ? bottomBarH + 12 : 24),
-            backgroundColor: Colors.primary,
+            backgroundColor: C.primary,
           },
         ]}
       >
-        <DronaMark size={15} color={Colors.primaryFg} state="static" />
-        <Text style={styles.coachFabText}>Coach</Text>
+        <DronaMark size={15} color={C.primaryFg} state="static" />
+        <Text style={[styles.coachFabText, { color: C.primaryFg }]}>Coach</Text>
       </TouchableOpacity>
 
       {/* In-workout AI coach — reuses the full Coach Drona sheet (access gate,
@@ -4550,7 +4558,7 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.semibold,
     color: Colors.paused,
     textTransform: 'uppercase',
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
   finishBtn: {
     flexDirection: 'row',
@@ -4579,6 +4587,7 @@ const styles = StyleSheet.create({
   coachFabText: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: Colors.primaryFg },
 
   // Main
+  workSheet: { flex: 1, paddingTop: 8, marginTop: 6 },
   mainScroll: { flex: 1 },
   mainContent: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.lg, paddingBottom: 180 },
   pager: { flex: 1, overflow: 'hidden' },
@@ -4606,7 +4615,7 @@ const styles = StyleSheet.create({
   // Exercise header
   noClipTile: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   exerciseHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: Spacing.xl },
-  muscleLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 4 },
+  muscleLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 },
   exerciseName: { fontSize: FontSize.xxl, fontWeight: FontWeight.black, letterSpacing: -0.5 },
   exerciseMeta: { fontSize: 11, marginTop: 4 },
   // Phase 2.5: AI Coach's per-exercise cue surfaced on the active workout
@@ -4636,7 +4645,7 @@ const styles = StyleSheet.create({
   },
   timerBlock: { alignItems: 'flex-start' },
   timerValue: { fontSize: FontSize.lg, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
-  timerLabel: { fontSize: 9, fontWeight: FontWeight.medium, textTransform: 'uppercase', letterSpacing: 2, marginTop: 2 },
+  timerLabel: { fontSize: 9, fontWeight: FontWeight.medium, textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 2 },
 
   // Rest timer card
   restCard: {
@@ -4647,7 +4656,7 @@ const styles = StyleSheet.create({
   },
   restCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   restCardLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 },
-  restCardLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1.5 },
+  restCardLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },
   restCardValue: { fontSize: FontSize.xxxl, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
   skipRestBtn: {
     flexDirection: 'row',
@@ -4675,10 +4684,10 @@ const styles = StyleSheet.create({
 
   // Previous session
   prevSection: { marginBottom: Spacing.xl },
-  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 10 },
+  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
   prevTable: { borderRadius: Radius.xl, overflow: 'hidden', borderWidth: 1 },
   prevHeader: { flexDirection: 'row', paddingHorizontal: Spacing.lg, paddingVertical: 8 },
-  prevHeaderText: { fontSize: 9, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1 },
+  prevHeaderText: { fontSize: 9, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },
   prevRow: { flexDirection: 'row', paddingHorizontal: Spacing.lg, paddingVertical: 12, borderTopWidth: 1 },
   prevCell: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
   prevCellBold: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
@@ -4703,7 +4712,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: Radius.lg,
-    backgroundColor: 'rgba(239,68,68,0.1)',
+    backgroundColor: 'rgba(212,87,78,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 'auto',
@@ -4719,7 +4728,7 @@ const styles = StyleSheet.create({
   },
   inputRow: { flexDirection: 'row', gap: 0 },
   inputGroup: { flex: 1 },
-  inputLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 8 },
+  inputLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 },
   inputControls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   inputDivider: { width: 1, alignSelf: 'stretch', marginHorizontal: 16, marginTop: 20 },
   inputStepBtn: { width: 36, height: 44, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },
@@ -4794,7 +4803,7 @@ const styles = StyleSheet.create({
   stickyNoteEditorLabel: {
     fontSize: 10,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
   stickyNoteDone: {
     flexDirection: 'row',
@@ -4831,7 +4840,7 @@ const styles = StyleSheet.create({
   // Unified set table (header · done rows · active row) — one shared grid.
   setTable: { marginBottom: Spacing.xl },
   setHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6, paddingBottom: 8 },
-  setHeadCell: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1.5, textAlign: 'center' },
+  setHeadCell: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, textAlign: 'center' },
   colSet: { width: 30, textAlign: 'center', alignItems: 'center', justifyContent: 'center' },
   colVal: { flex: 1, alignItems: 'center', minWidth: 0 },
   colCheck: { width: 44, alignItems: 'center', justifyContent: 'center' },
@@ -4883,7 +4892,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: FontWeight.semibold,
     textTransform: 'uppercase',
-    letterSpacing: 1.5,
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
   formInput: {

@@ -15,7 +15,7 @@
  * come from lib/phaseMetricHeadline.ts, the same on every screen.
  */
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { haptics } from '@/lib/haptics';
@@ -104,7 +104,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
 
   const isPast = (s: number) => (program.currentPhaseSeq != null ? s < program.currentPhaseSeq : ended);
   // The rail below a node: lime-tinted once that phase is done.
-  const railColor = (done: boolean) => (done ? colorWithAlpha(Colors.primary, 0.35) : C.border);
+  const railColor = (done: boolean) => (done ? colorWithAlpha(C.primary, 0.35) : C.border);
   const lastIdx = program.phases.length - 1;
   const showViewing = !isCur && program.currentPhaseSeq != null;
   const hasDetail = showViewing || !!job || (isCur && unbuilt) || !!line;
@@ -141,16 +141,16 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
                   style={[
                     styles.node,
                     cur
-                      ? { backgroundColor: Colors.primary, borderColor: sel ? C.foreground : Colors.primary }
+                      ? { backgroundColor: C.primary, borderColor: sel ? C.foreground : C.primary }
                       : past
                         ? { backgroundColor: C.primaryMuted, borderColor: sel ? C.foreground : 'transparent' }
                         : { borderColor: sel ? C.foreground : C.border },
                   ]}
                 >
                   {past && !cur ? (
-                    <Feather name="check" size={12} color={C.accentText} />
+                    <Icon name="check" size={12} color={C.accentText} />
                   ) : (
-                    <Text style={[T.dayLetter, { fontSize: 12 }, cur ? { color: Colors.primaryFg, fontWeight: FontWeight.bold } : { color: sel ? C.foreground : C.textDim }]}>
+                    <Text style={[T.dayLetter, { fontSize: 12 }, cur ? { color: C.primaryFg, fontWeight: FontWeight.bold } : { color: sel ? C.foreground : C.textDim }]}>
                       {i + 1}
                     </Text>
                   )}
@@ -176,7 +176,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
                     </View>
                     {pPct != null && (
                       <View style={[styles.jobBar, { backgroundColor: C.borderSubtle }]}>
-                        <View style={[styles.jobFill, { width: `${Math.max(2, pPct)}%`, backgroundColor: Colors.primary }]} />
+                        <View style={[styles.jobFill, { width: `${Math.max(2, pPct)}%`, backgroundColor: C.primary }]} />
                       </View>
                     )}
                   </View>
@@ -192,7 +192,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
         <View style={styles.rail}>
           <View style={[styles.railTop, { backgroundColor: lastIdx >= 0 ? railColor(isPast(program.phases[lastIdx].seq)) : 'transparent' }]} />
           <View style={[styles.node, { backgroundColor: C.primaryMuted, borderColor: 'transparent' }]}>
-            <Feather name="flag" size={12} color={C.accentText} />
+            <Icon name="flag" size={12} color={C.accentText} />
           </View>
         </View>
         <View style={styles.rowBody}>
@@ -229,7 +229,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
 
       {isCur && unbuilt && (
         <View style={[styles.notice, { backgroundColor: colorWithAlpha(Colors.warning, 0.12) }]}>
-          <Feather name="alert-circle" size={12} color={C.warningText} />
+          <Icon name="alert-circle" size={12} color={C.warningText} />
           <Text style={[T.status, { color: C.warningText, flex: 1, fontWeight: FontWeight.semibold }]}>
             This phase has no workouts yet. Build them before your next session.
           </Text>
@@ -238,8 +238,8 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
 
       {line && (
         <View style={styles.coachRow} accessibilityLabel={`Drona AI: ${line}`}>
-          <View style={[styles.coachAv, { backgroundColor: Colors.primary }]}>
-            <Feather name="navigation" size={10} color={Colors.primaryFg} />
+          <View style={[styles.coachAv, { backgroundColor: C.primary }]}>
+            <Icon name="navigation" size={10} color={C.primaryFg} />
           </View>
           <Text style={[T.body, { color: C.foreground, flex: 1, fontSize: 14, lineHeight: 19 }]}>{line}</Text>
         </View>

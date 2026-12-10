@@ -23,9 +23,11 @@ import {
   Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import Svg, { Circle } from 'react-native-svg';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -364,14 +366,16 @@ export default function HealthScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
-          <Feather name="chevron-left" size={IconSize.lg} color={C.foreground} />
+          <Icon name="chevron-left" size={IconSize.lg} color={C.foreground} />
         </Pressable>
         <Text style={[styles.headerTitle, { color: C.foreground }]}>Readiness</Text>
         <View style={styles.iconBtn} />
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ padding: Spacing.xl, paddingBottom: insets.bottom + Spacing.xxxl, gap: Spacing.lg }}
@@ -393,12 +397,11 @@ export default function HealthScreen() {
             )}
             {/* HERO */}
             <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-              <View style={[styles.cardGlow, { backgroundColor: accent }]} />
               <View style={styles.cardHeaderRow}>
                 <Svg width={12} height={12} viewBox="0 0 24 24">
-                  <Circle cx={12} cy={12} r={5} fill="none" stroke={accent} strokeWidth={2.5} />
+                  <Circle cx={12} cy={12} r={5} fill="none" stroke={C.mutedFg} strokeWidth={2.5} />
                 </Svg>
-                <Text style={[styles.cardLabel, { color: accent }]}>READINESS</Text>
+                <Text style={[styles.cardLabel, { color: C.mutedFg }]}>READINESS</Text>
               </View>
 
               {hasScore ? (
@@ -424,9 +427,9 @@ export default function HealthScreen() {
                     onPress={() => askAction(result!)}
                     style={({ pressed }) => [styles.actionLine, { borderColor: C.borderSubtle }, pressed && { opacity: 0.7 }]}
                   >
-                    <Feather name="message-circle" size={IconSize.sm} color={C.accentText} />
+                    <Icon name="message-circle" size={IconSize.sm} color={C.accentText} />
                     <Text style={[styles.actionText, { color: C.foreground }]}>{actionLine(result!.band!).text}</Text>
-                    <Feather name="chevron-right" size={IconSize.sm} color={C.textMuted} />
+                    <Icon name="chevron-right" size={IconSize.sm} color={C.textMuted} />
                   </Pressable>
                 </View>
               ) : loadError ? (
@@ -435,7 +438,7 @@ export default function HealthScreen() {
                 // have made; the retry banner above owns the recovery path.
                 <View style={styles.heroBody}>
                   <ReadinessRing score={0} color={C.textMuted} track={C.muted} size={140} stroke={12}>
-                    {working ? <OrbLoader color={accent} /> : <Feather name="cloud-off" size={26} color={C.textMuted} />}
+                    {working ? <OrbLoader color={accent} /> : <Icon name="cloud-off" size={26} color={C.textMuted} />}
                   </ReadinessRing>
                   <Text style={[styles.emptyTitle, { color: C.foreground }]}>Can&apos;t load your readiness</Text>
                   <Text style={[styles.emptySub, { color: C.textMuted }]}>
@@ -448,7 +451,7 @@ export default function HealthScreen() {
                 // lives below in the connect block, never as the hero.
                 <View style={styles.heroBody}>
                   <ReadinessRing score={0} color={accent} track={C.muted} size={140} stroke={12}>
-                    {working ? <OrbLoader color={accent} /> : <Feather name="moon" size={26} color={C.textMuted} />}
+                    {working ? <OrbLoader color={accent} /> : <Icon name="moon" size={26} color={C.textMuted} />}
                   </ReadinessRing>
                   <Text style={[styles.emptyTitle, { color: C.foreground }]}>Log last night</Text>
                   <Text style={[styles.emptySub, { color: C.textMuted }]}>
@@ -456,10 +459,10 @@ export default function HealthScreen() {
                   </Text>
                   <Pressable
                     onPress={openSleepSheet}
-                    style={({ pressed }) => [styles.cta, styles.heroCta, { backgroundColor: Colors.primary }, pressed && { opacity: 0.85 }]}
+                    style={({ pressed }) => [styles.cta, styles.heroCta, { backgroundColor: C.primary }, pressed && { opacity: 0.85 }]}
                   >
-                    <Feather name="moon" size={IconSize.md} color={Colors.primaryFg} />
-                    <Text style={[styles.ctaText, { color: Colors.primaryFg }]}>Log last night</Text>
+                    <Icon name="moon" size={IconSize.md} color={C.primaryFg} />
+                    <Text style={[styles.ctaText, { color: C.primaryFg }]}>Log last night</Text>
                   </Pressable>
                 </View>
               )}
@@ -481,7 +484,7 @@ export default function HealthScreen() {
                     <OrbLoader color={C.foreground} />
                   ) : (
                     <>
-                      <Feather name="link" size={IconSize.md} color={C.foreground} />
+                      <Icon name="link" size={IconSize.md} color={C.foreground} />
                       <Text style={[styles.ghostText, { color: C.foreground }]}>Connect {HUB_LABEL}</Text>
                     </>
                   )}
@@ -516,7 +519,7 @@ export default function HealthScreen() {
                     labels={history.map((p) => p.date.slice(5))}
                     width={CHART_W}
                     height={72}
-                    color={accent}
+                    color={C.foreground}
                     autoScale
                     refLines={[40, 66]}
                     lastPointColor={bandColor(bandForScore(history[history.length - 1].value))}
@@ -582,7 +585,7 @@ export default function HealthScreen() {
                     <OrbLoader color={C.foreground} />
                   ) : (
                     <>
-                      <Feather name="activity" size={IconSize.md} color={C.foreground} />
+                      <Icon name="activity" size={IconSize.md} color={C.foreground} />
                       <Text style={[styles.ghostText, { color: C.foreground }]}>Allow workouts</Text>
                     </>
                   )}
@@ -598,7 +601,7 @@ export default function HealthScreen() {
                   <OrbLoader color={C.foreground} />
                 ) : (
                   <>
-                    <Feather name="refresh-cw" size={IconSize.md} color={C.foreground} />
+                    <Icon name="refresh-cw" size={IconSize.md} color={C.foreground} />
                     <Text style={[styles.ghostText, { color: C.foreground }]}>Sync now</Text>
                   </>
                 )}
@@ -639,6 +642,7 @@ export default function HealthScreen() {
 
         <MedicalDisclaimer variant="line" style={{ marginTop: Spacing.xl }} />
       </ScrollView>
+      </PageSheet>
 
       <SleepLogSheet
         visible={sheetOpen}
@@ -744,7 +748,7 @@ function SharpenSection({
   // Diet is factored in only when the user logs food (a 'diet' contributor exists).
   const dietContrib = result.contributors.find((c) => c.key === 'diet');
 
-  const rows: { icon: keyof typeof Feather.glyphMap; label: string; state: SharpenState; note: string; onEdit?: () => void }[] = [
+  const rows: { icon: IconName; label: string; state: SharpenState; note: string; onEdit?: () => void }[] = [
     {
       icon: 'moon',
       label: 'Sleep',
@@ -761,14 +765,14 @@ function SharpenSection({
         : 'Needs a heart rate wearable.',
     },
     {
-      icon: 'wind',
+      icon: 'heart-pulse',
       label: 'HRV',
       state: hrvState,
       note: hrvState === 'active' ? 'Tuning how recovered you are.'
         : hrvState === 'building' ? 'Coming in. A few more days.'
         : 'Needs a tracker worn overnight.',
     },
-    { icon: 'activity', label: 'Training load', state: 'active', note: 'From your workouts.' },
+    { icon: 'dumbbell', label: 'Training load', state: 'active', note: 'From your workouts.' },
     {
       icon: 'pie-chart',
       label: 'Nutrition',
@@ -781,12 +785,12 @@ function SharpenSection({
     <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
       <Text style={[styles.sectionTitle, { color: C.foreground, marginBottom: Spacing.sm }]}>Sharpen the read</Text>
       {rows.map((row) => {
-        const statusColor = row.state === 'active' ? C.successText : row.state === 'building' ? C.warningText : C.textMuted;
-        const statusIcon: keyof typeof Feather.glyphMap = row.state === 'active' ? 'check-circle' : row.state === 'building' ? 'clock' : 'plus-circle';
+        const statusColor = row.state === 'active' ? C.foreground : row.state === 'building' ? C.warningText : C.textMuted;
+        const statusIcon: IconName = row.state === 'active' ? 'check-circle' : row.state === 'building' ? 'clock' : 'plus-circle';
         return (
           <View key={row.label} style={styles.sharpRow}>
-            <View style={[styles.sharpTile, { backgroundColor: colorWithAlpha(statusColor, 0.12) }]}>
-              <Feather name={row.icon} size={IconSize.sm} color={statusColor} />
+            <View style={[styles.sharpTile, { backgroundColor: C.muted }]}>
+              <Icon name={row.icon} size={IconSize.sm} color={row.state === 'active' ? C.foreground : C.textMuted} />
             </View>
             <View style={styles.sharpBody}>
               <View style={styles.sharpLabelRow}>
@@ -799,7 +803,7 @@ function SharpenSection({
               </View>
               <Text style={[styles.sharpNote, { color: C.textMuted }]}>{row.note}</Text>
             </View>
-            <Feather name={statusIcon} size={IconSize.sm} color={statusColor} />
+            <Icon name={statusIcon} size={IconSize.sm} color={statusColor} />
           </View>
         );
       })}
@@ -849,13 +853,13 @@ function SignalCard({
     <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
       <View style={styles.sigHeadRow}>
         <View style={styles.sigHeadLeft}>
-          <View style={[styles.tile, { backgroundColor: colorWithAlpha(col, 0.12) }]}>
-            <Feather name={def.icon as keyof typeof Feather.glyphMap} size={IconSize.sm} color={col} />
+          <View style={[styles.tile, { backgroundColor: C.muted }]}>
+            <Icon name={def.icon} size={IconSize.sm} color={C.foreground} />
           </View>
           <Text style={[styles.signalLabel, { color: C.textMuted }]}>{def.label}</Text>
         </View>
         <Pressable onPress={onAsk} hitSlop={8} style={[styles.askChip, { backgroundColor: C.muted }]}>
-          <Feather name="message-circle" size={11} color={C.accentText} />
+          <Icon name="message-circle" size={11} color={C.accentText} />
           <Text style={[styles.askText, { color: C.accentText }]}>Ask Drona AI</Text>
         </Pressable>
       </View>
@@ -874,7 +878,7 @@ function SignalCard({
             labels={pts.map((p) => p.date.slice(5))}
             width={CHART_W}
             height={60}
-            color={col}
+            color={C.foreground}
             autoScale
             baseline={baseline}
             formatValue={def.format}

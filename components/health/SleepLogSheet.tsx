@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -93,21 +93,21 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
               <View style={s.header}>
                 <Text style={[s.title, { color: C.foreground }]}>{editing ? 'Update sleep' : 'Log sleep'}</Text>
                 <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
-                  <Feather name="x" size={15} color={C.foreground} />
+                  <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
               {/* Duration readout with steppers on either side */}
               <View style={s.durationRow}>
                 <TouchableOpacity onPress={() => step(-STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes less">
-                  <Feather name="minus" size={20} color={C.foreground} />
+                  <Icon name="minus" size={20} color={C.foreground} />
                 </TouchableOpacity>
                 <View style={s.readout}>
                   <Text style={[s.value, { color: C.foreground }]}>{formatSleepMinutes(minutes)}</Text>
                   <Text style={[s.readoutSub, { color: C.textMuted }]}>asleep</Text>
                 </View>
                 <TouchableOpacity onPress={() => step(STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes more">
-                  <Feather name="plus" size={20} color={C.foreground} />
+                  <Icon name="plus" size={20} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
@@ -152,13 +152,13 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
               <TouchableOpacity
                 onPress={() => { haptics.selection(); onSave(minutes, quality); }}
                 disabled={saving}
-                style={[s.saveBtn, { backgroundColor: Colors.primary }, saving && { opacity: 0.85 }]}
+                style={[s.saveBtn, { backgroundColor: C.primary }, saving && { opacity: 0.85 }]}
                 activeOpacity={0.85}
               >
                 {saving ? (
-                  <OrbLoader color={Colors.primaryFg} />
+                  <OrbLoader color={C.primaryFg} />
                 ) : (
-                  <Text style={s.saveText}>{editing ? 'Update' : 'Save'}</Text>
+                  <Text style={[s.saveText, { color: C.primaryFg }]}>{editing ? 'Update' : 'Save'}</Text>
                 )}
               </TouchableOpacity>
             </Pressable>
@@ -180,7 +180,7 @@ const s = StyleSheet.create({
   stepBtn: { width: 52, height: 52, borderRadius: 26, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   readout: { alignItems: 'center' },
   value: { fontSize: 40, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'], lineHeight: 44 },
-  readoutSub: { fontSize: FontSize.sm, marginTop: 2, textTransform: 'uppercase', letterSpacing: 1 },
+  readoutSub: { fontSize: FontSize.sm, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.6 },
   chipRow: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: Spacing.lg },
   chip: { paddingHorizontal: 18, paddingVertical: 8, borderRadius: Radius.full, borderWidth: 1 },
   chipText: { fontSize: FontSize.base, fontWeight: FontWeight.bold },

@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, type ViewStyle } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { createSentenceSpeaker, stopAllSpeakers } from '@/components/voice/sentenceSpeaker';
@@ -163,7 +163,7 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
       accessibilityLabel="Read Drona's replies aloud"
       style={[{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.muted }, style]}
     >
-      <Feather name={on ? 'volume-2' : 'volume-x'} size={16} color={on ? C.foreground : C.textMuted} />
+      <Icon name={on ? 'volume-2' : 'volume-x'} size={16} color={on ? C.foreground : C.textMuted} />
     </Pressable>
   );
 }

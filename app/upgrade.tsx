@@ -58,6 +58,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   Text,
   TouchableOpacity,
   View,
@@ -65,7 +66,8 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   Easing,
   FadeIn,
@@ -100,6 +102,7 @@ import {
   planFor,
   introForBuyer,
   priceLine,
+  trialLine,
   storeOffer,
   SIDE_PERIODS,
   SIDE_SUB,
@@ -112,7 +115,7 @@ import {
 import { countdown, parseTime, QUICK_OFFER_MS, quickOfferLeft, serverNow } from '@/lib/quickOffer';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
-import { ExampleCard, Features, PAYWALL_LIME, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
+import { ExampleCard, Features, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
 import { useToast } from '@/components/ui/Toast';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -182,6 +185,9 @@ function entitlementOnTrial(customerInfo: RevenueCatCustomerInfo | null | undefi
 export default function UpgradeScreen() {
   const router = useRouter();
   const { C } = useTheme();
+  // A tall phone has spare height on the paywall: the type and boxes grow
+  // into it (PaywallParts `roomy`). Short phones keep the compact scale.
+  const roomy = useWindowDimensions().height >= 870;
   const glass = useGlass();
   const toast = useToast();
   const { user, signOut, isLoaded: userLoaded } = useClerkUser();
@@ -865,6 +871,7 @@ export default function UpgradeScreen() {
   }, [side, period, layout, plannedKey]);
   return (
     <SafeAreaView style={[u.safeArea, { backgroundColor: C.background }]}>
+      <HeroWash fade />
       {/* No iOS swipe-back past a locked paywall. */}
       <Stack.Screen options={{ gestureEnabled: !lockedNow }} />
       {step === 'warmup' && (
@@ -895,12 +902,12 @@ export default function UpgradeScreen() {
             <NoPaymentRow color={C.foreground} />
             <PressableScale
               onPress={() => { track('paywall_step_advanced', { from: 'warmup', to: 'reminder', context }); setStep('reminder'); }}
-              style={[u.cta, Shadow.playBtn]}
+              style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
               accessibilityRole="button"
               accessibilityLabel="Sounds good"
             >
               {/* The buyer's answer to Drona's promise, not a sales verb. */}
-              <Text style={u.ctaText}>Sounds good</Text>
+              <Text style={[u.ctaText, { color: C.primaryFg }]}>Sounds good</Text>
             </PressableScale>
             <Text style={[u.ctaNote, { color: C.textMuted }]}>
               With a free trial, billing starts only after it ends, unless you cancel.
@@ -918,7 +925,7 @@ export default function UpgradeScreen() {
               accessibilityLabel="Back"
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Feather name="chevron-left" size={IconSize.lg} color={C.textMuted} />
+              <Icon name="chevron-left" size={IconSize.lg} color={C.textMuted} />
             </TouchableOpacity>
             <View style={{ width: IconSize.lg }} />
           </View>
@@ -938,7 +945,7 @@ export default function UpgradeScreen() {
             </Animated.Text>
             <Animated.View entering={FadeInDown.delay(240).duration(400)} style={u.bellWrap}>
               <View style={[u.bellCircle, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Feather name="bell" size={40} color={C.textMuted} />
+                <Icon name="bell" size={40} color={C.textMuted} />
               </View>
               <View style={u.bellBadge}>
                 <Text style={u.bellBadgeText}>1</Text>
@@ -949,11 +956,11 @@ export default function UpgradeScreen() {
             <NoPaymentRow color={C.foreground} />
             <PressableScale
               onPress={advanceFromReminder}
-              style={[u.cta, Shadow.playBtn]}
+              style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
               accessibilityRole="button"
               accessibilityLabel="Continue"
             >
-              <Text style={u.ctaText}>Continue</Text>
+              <Text style={[u.ctaText, { color: C.primaryFg }]}>Continue</Text>
             </PressableScale>
           </Animated.View>
         </Animated.View>
@@ -994,7 +1001,7 @@ export default function UpgradeScreen() {
               disabled={purchasing || verifying || restoring}
               style={[u.closeBtn, { backgroundColor: C.card }, (purchasing || verifying || restoring) && { opacity: 0.4 }]}
             >
-              <Feather name="x" size={IconSize.md} color={C.textMuted} />
+              <Icon name="x" size={IconSize.md} color={C.textMuted} />
             </TouchableOpacity>
             )}
           </View>
@@ -1014,13 +1021,13 @@ export default function UpgradeScreen() {
                 .planning/connect-plan-paywall.md section 3): one title, a
                 switch between Drona (Pro) and Your own AI (Connect), one
                 concrete example, what each side includes, then its prices. */}
-            <Text style={[u.pwTitle, { color: C.foreground }]}>{SIDE_TITLE[side]}</Text>
+            <Text style={[u.pwTitle, roomy && u.pwTitleRoomy, { color: C.foreground }]}>{SIDE_TITLE[side]}</Text>
             <PlanSwitch side={side} onChange={switchSide} disabled={purchasing || verifying} />
-            <Text style={[u.pwSub, { color: C.textSecondary }]}>{SIDE_SUB[side]}</Text>
-            <ExampleCard side={side} />
+            <Text style={[u.pwSub, roomy && u.pwSubRoomy, { color: C.textSecondary }]}>{SIDE_SUB[side]}</Text>
+            <ExampleCard side={side} roomy={roomy} />
             <View style={u.pwGap} />
             <View style={{ opacity: layoutReady ? 1 : 0 }}>
-              <Features side={side} layout={layout} />
+              <Features side={side} layout={layout} roomy={roomy} />
             </View>
 
             <View style={u.planSpacer} />
@@ -1093,6 +1100,7 @@ export default function UpgradeScreen() {
                   selected={period}
                   onSelect={selectPeriod}
                   disabled={purchasing || verifying}
+                  roomy={roomy}
                 />
               </View>
             )}
@@ -1100,7 +1108,7 @@ export default function UpgradeScreen() {
               <PressableScale
                 onPress={handlePurchase}
                 disabled={purchasing || verifying || loading || pendingOrder || activationPending || !selectedPrice}
-                style={[u.cta, Shadow.playBtn, { backgroundColor: PAYWALL_LIME }, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
+                style={[u.cta, { backgroundColor: C.primary }, Shadow.playBtn, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
                 accessibilityRole="button"
                 accessibilityLabel={ctaLabel}
               >
@@ -1111,28 +1119,37 @@ export default function UpgradeScreen() {
                     a caption underneath read as "tap again". */}
                 {purchasing ? (
                   <>
-                    <OrbLoader size="small" color={Colors.primaryFg} />
-                    <Text style={u.ctaText}>Confirming with {STORE_NAME}…</Text>
+                    <OrbLoader size="small" color={C.primaryFg} />
+                    <Text style={[u.ctaText, { color: C.primaryFg }]}>Confirming with {STORE_NAME}…</Text>
                   </>
                 ) : verifying ? (
                   <>
-                    <OrbLoader size="small" color={Colors.primaryFg} />
-                    <Text style={u.ctaText}>{buyingConnect ? 'Activating…' : 'Activating Pro…'}</Text>
+                    <OrbLoader size="small" color={C.primaryFg} />
+                    <Text style={[u.ctaText, { color: C.primaryFg }]}>{buyingConnect ? 'Activating…' : 'Activating Pro…'}</Text>
                   </>
                 ) : pendingOrder ? (
-                  <Text style={u.ctaText}>Waiting for your bank</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Waiting for your bank</Text>
                 ) : activationPending ? (
-                  <Text style={u.ctaText}>Payment received</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Payment received</Text>
                 ) : (
-                  <Text style={u.ctaText}>{ctaLabel}</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>{ctaLabel}</Text>
                 )}
               </PressableScale>
             </Animated.View>
-            {selectedPrice && (
+            {/* One line under the button. A plan with a free trial (and no
+                discount offer) says "No payment today" and the price after,
+                together: the owner asked for the first on 2026-12-10 and for
+                less text the same day. True only with a store trial. */}
+            {selectedPrice && selectedTrial > 0 && !selectedOffer && period !== 'lifetime' ? (
+              <View style={u.pwNoPay}>
+                <Icon name="check" size={IconSize.xs} color={C.textSecondary} />
+                <Text style={[u.pwNoPayText, { color: C.textSecondary }]}>{trialLine(period, selectedPrice)}</Text>
+              </View>
+            ) : selectedPrice ? (
               <Text style={[u.pwPriceLine, { color: C.textSecondary }]}>
                 {priceLine(period, selectedPrice, selectedTrial, selectedOffer)}
               </Text>
-            )}
+            ) : null}
             {/* 2026-10-23: the trust line ("No payment today · Miss your goal?
                 Full refund.") is gone at the owner's call to cut clutter. The
                 trial still reads off the badges and the CTA, and the goal
@@ -1248,7 +1265,7 @@ export default function UpgradeScreen() {
                   style={[u.unlockRow, i > 0 && { borderTopWidth: 1, borderTopColor: C.borderSubtle }]}
                 >
                   <View style={[u.unlockIcon, { backgroundColor: C.primaryMuted }]}>
-                    <Feather name="check" size={11} color={C.accentText} />
+                    <Icon name="check" size={11} color={C.accentText} />
                   </View>
                   <Text style={[u.unlockText, { color: C.foreground }]}>{line}</Text>
                 </View>
@@ -1263,11 +1280,11 @@ export default function UpgradeScreen() {
               <>
                 <PressableScale
                   onPress={() => { track('paywall_success_cta', { destination: 'connect_ai' }); router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any); }}
-                  style={[u.cta, Shadow.playBtn]}
+                  style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
                   accessibilityRole="button"
                   accessibilityLabel="Connect your AI"
                 >
-                  <Text style={u.ctaText}>Connect your AI</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Connect your AI</Text>
                 </PressableScale>
                 <TouchableOpacity
                   onPress={async () => {
@@ -1287,11 +1304,11 @@ export default function UpgradeScreen() {
             ) : (
               <PressableScale
                 onPress={() => { track('paywall_success_cta', { destination: fromCap ? 'back' : 'dashboard' }); (fromCap ? finish : goToDashboard)(); }}
-                style={[u.cta, Shadow.playBtn]}
+                style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
                 accessibilityRole="button"
                 accessibilityLabel="Continue"
               >
-                <Text style={u.ctaText}>Continue</Text>
+                <Text style={[u.ctaText, { color: C.primaryFg }]}>Continue</Text>
               </PressableScale>
             )}
           </Animated.View>
@@ -1304,7 +1321,7 @@ export default function UpgradeScreen() {
 function NoPaymentRow({ color }: { color: string }) {
   return (
     <View style={u.noPayRow}>
-      <Feather name="check" size={IconSize.sm} color={color} />
+      <Icon name="check" size={IconSize.sm} color={color} />
       <Text style={[u.noPayText, { color }]}>No payment today</Text>
     </View>
   );
@@ -1456,7 +1473,7 @@ const u = StyleSheet.create({
     color: Colors.primaryFg,
     fontSize: 9,
     fontWeight: FontWeight.black,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
   planNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   planName: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
@@ -1498,8 +1515,13 @@ const u = StyleSheet.create({
   },
   pwSub: { fontSize: 12, textAlign: 'center', marginTop: 6, marginBottom: 10, fontFamily: FontFamily.onboardingBody },
   pwGap: { height: 10 },
+  // A tall phone (see `roomy`): bigger title and more air.
+  pwTitleRoomy: { fontSize: 26, lineHeight: 31, marginBottom: 14 },
+  pwSubRoomy: { fontSize: 13, marginTop: 8, marginBottom: 14 },
   pwPrices: { marginBottom: 10 },
   quickLine: { fontSize: 12, textAlign: 'center', marginBottom: 12, fontFamily: FontFamily.onboardingHeading },
+  pwNoPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 10 },
+  pwNoPayText: { fontSize: 12, fontFamily: FontFamily.onboardingBody },
   pwPriceLine: { fontSize: 11, textAlign: 'center', marginTop: 6, fontFamily: FontFamily.onboardingBody },
   hero: {
     fontFamily: FontFamily.display,

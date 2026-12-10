@@ -211,7 +211,7 @@ export function PaceSlider({
           {trackW > 0 && (
             <View style={[p.recMark, { left: recLeft, backgroundColor: C.border }]} />
           )}
-          <Animated.View style={[p.thumb, { backgroundColor: Colors.primary }, thumbStyle]} />
+          <Animated.View style={[p.thumb, { backgroundColor: C.primary }, thumbStyle]} />
         </View>
       </GestureDetector>
 

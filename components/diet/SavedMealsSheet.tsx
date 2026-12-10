@@ -10,7 +10,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler, Keyboard } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -97,7 +97,7 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
                 <Text style={[s.subtitle, { color: C.mutedFg }]}>Tap to log into {mealLabel}</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
@@ -105,7 +105,7 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
               <Text style={[s.empty, { color: C.textDim }]}>Loading...</Text>
             ) : meals.length === 0 ? (
               <View style={s.emptyWrap}>
-                <Feather name="bookmark" size={22} color={C.textMuted} />
+                <Icon name="bookmark" size={22} color={C.textMuted} />
                 <Text style={[s.emptyTitle, { color: C.foreground }]}>No saved meals yet</Text>
                 <Text style={[s.empty, { color: C.textDim }]}>Log a meal, then tap Save on the card to keep it here for next time.</Text>
               </View>
@@ -127,15 +127,15 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
                         </Text>
                       </View>
                       <TouchableOpacity onPress={() => onDelete(m)} hitSlop={8} style={s.trash} accessibilityLabel="Delete saved meal">
-                        <Feather name="trash-2" size={15} color={C.textMuted} />
+                        <Icon name="trash-2" size={15} color={C.textMuted} />
                       </TouchableOpacity>
                       <Pressable
                         onPress={() => onLog(m)}
                         disabled={!!busyId}
-                        style={[s.logBtn, { backgroundColor: logged ? C.macro.protein : Colors.primary }]}
+                        style={[s.logBtn, { backgroundColor: logged ? C.macro.protein : C.primary }]}
                       >
-                        <Feather name={logged ? 'check' : 'plus'} size={15} color={Colors.primaryFg} />
-                        <Text style={s.logTxt}>{logged ? 'Added' : 'Log'}</Text>
+                        <Icon name={logged ? 'check' : 'plus'} size={15} color={C.primaryFg} />
+                        <Text style={[s.logTxt, { color: C.primaryFg }]}>{logged ? 'Added' : 'Log'}</Text>
                       </Pressable>
                     </View>
                   );

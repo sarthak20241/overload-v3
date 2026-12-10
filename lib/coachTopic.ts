@@ -20,7 +20,8 @@ export type CoachTopicSource =
   | 'drona_card'
   | 'readiness'
   | 'metric'
-  | 'routine_preview';
+  | 'routine_preview'
+  | 'today_edit';
 
 export interface CoachTopic {
   /** Which surface the user tapped. Tells Drona where they came from. */
@@ -39,6 +40,7 @@ const WHERE: Record<CoachTopicSource, string> = {
   readiness: "today's readiness line on the Health screen",
   metric: 'one of their health numbers on the Health screen',
   routine_preview: 'the Ask Drona AI button on a session preview',
+  today_edit: "the box under today's session on their dashboard, where they tell you what to change today",
 };
 
 /** Marks the hidden turn. The chat UI keys off the message flag, not this text. */
@@ -114,5 +116,20 @@ export function dronaCardTopic(card: {
       ...(card.evidence ?? []).map((e) => `${e.label}: ${e.value}`),
     ],
     ask: card.payload?.prompt || card.title,
+  };
+}
+
+/** The dashboard box under today's session: what the user wants changed today. */
+export function todayEditTopic(session: { name: string | null; exerciseCount: number }, typed: string): CoachTopic {
+  const said = typed.trim();
+  const name = session.name?.trim() || null;
+  return {
+    source: 'today_edit',
+    title: name ? `Change today: ${name}` : 'Change today',
+    facts: [
+      name ? `Today's session is ${name}, ${session.exerciseCount} exercises.` : 'No session is planned for today.',
+      said ? `They wrote this in the box: "${said}"` : 'They opened the box with nothing written.',
+    ],
+    ask: said || "I want to change today's workout.",
   };
 }
