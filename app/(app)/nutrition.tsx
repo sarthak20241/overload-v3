@@ -2653,9 +2653,25 @@ export default function NutritionScreen() {
                       ? `Go to ${dayLabel(d)}, ${round(kcal - goal)} calories over`
                       : `Go to ${dayLabel(d)}`}
                   >
-                    <Text style={[s.weekDayName, selected && { color: C.foreground }]}>
-                      {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
-                    </Text>
+                    {/* The picked day: its letter sits on the accent gradient. */}
+                    {selected ? (
+                      <LinearGradient
+                        colors={C.accentGradient as unknown as [string, string]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={s.weekDayChip}
+                      >
+                        <Text style={[s.weekDayName, s.weekDayNameSelected]}>
+                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                        </Text>
+                      </LinearGradient>
+                    ) : (
+                      <View style={s.weekDayChip}>
+                        <Text style={s.weekDayName}>
+                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                        </Text>
+                      </View>
+                    )}
                     <View style={s.weekDayRing}>
                       <Svg width={36} height={36} style={StyleSheet.absoluteFill}>
                         <Circle cx={18} cy={18} r={R} stroke={C.borderSubtle} strokeWidth={SW} fill="none" />
@@ -2683,8 +2699,17 @@ export default function NutritionScreen() {
                             />
                           </>
                         )}
+                        {/* Today: a dotted ring inside the calorie ring. */}
+                        {iso === todayIso && (
+                          <Circle
+                            cx={18} cy={18} r={12}
+                            stroke={C.foreground} strokeOpacity={0.7} strokeWidth={1.6} fill="none"
+                            strokeLinecap="round"
+                            strokeDasharray="0.01 3.1"
+                          />
+                        )}
                       </Svg>
-                      <View style={[s.weekDayNum, selected && s.weekDayNumSelected]}>
+                      <View style={s.weekDayNum}>
                         <Text style={[s.weekDayNumTxt, selected && s.weekDayNumTxtSelected]}>
                           {d.getDate()}
                         </Text>
@@ -3269,9 +3294,11 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     // background paints as a square even though borderRadius is set. iOS rounds
     // it either way. Verified on a Pixel emulator.
     weekDayNum: { width: 26, height: 26, borderRadius: 13, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-    weekDayNumSelected: { backgroundColor: C.foreground },
     weekDayNumTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.regular, color: C.textSecondary, fontVariant: ['tabular-nums'] },
-    weekDayNumTxtSelected: { color: C.background, fontWeight: FontWeight.medium },
+    weekDayNumTxtSelected: { color: C.foreground, fontWeight: FontWeight.medium },
+    // The letter's chip: same size on every day, so the strip never shifts.
+    weekDayChip: { minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+    weekDayNameSelected: { color: C.accentFg, fontWeight: FontWeight.semibold },
 
     // No box: the ring and the macro bars sit straight on the screen's hero
     // surface, like the Today hero on the dashboard.
