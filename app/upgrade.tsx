@@ -102,6 +102,7 @@ import {
   planFor,
   introForBuyer,
   priceLine,
+  trialLine,
   storeOffer,
   SIDE_PERIODS,
   SIDE_SUB,
@@ -1135,19 +1136,20 @@ export default function UpgradeScreen() {
                 )}
               </PressableScale>
             </Animated.View>
-            {/* Back on 2026-12-10 at the owner's call: one short line, shown only
-                when the store gives this plan a free trial, so it is always true. */}
-            {selectedPrice && selectedTrial > 0 && !selectedOffer && (
-              <View style={u.pwNoPay} accessible accessibilityLabel="No payment today">
-                <Icon name="check" size={IconSize.xs} color={C.foreground} />
-                <Text style={[u.pwNoPayText, { color: C.foreground }]}>No payment today</Text>
+            {/* One line under the button. A plan with a free trial (and no
+                discount offer) says "No payment today" and the price after,
+                together: the owner asked for the first on 2026-12-10 and for
+                less text the same day. True only with a store trial. */}
+            {selectedPrice && selectedTrial > 0 && !selectedOffer && period !== 'lifetime' ? (
+              <View style={u.pwNoPay}>
+                <Icon name="check" size={IconSize.xs} color={C.textSecondary} />
+                <Text style={[u.pwNoPayText, { color: C.textSecondary }]}>{trialLine(period, selectedPrice)}</Text>
               </View>
-            )}
-            {selectedPrice && (
+            ) : selectedPrice ? (
               <Text style={[u.pwPriceLine, { color: C.textSecondary }]}>
                 {priceLine(period, selectedPrice, selectedTrial, selectedOffer)}
               </Text>
-            )}
+            ) : null}
             {/* 2026-10-23: the trust line ("No payment today · Miss your goal?
                 Full refund.") is gone at the owner's call to cut clutter. The
                 trial still reads off the badges and the CTA, and the goal
@@ -1518,8 +1520,8 @@ const u = StyleSheet.create({
   pwSubRoomy: { fontSize: 13, marginTop: 8, marginBottom: 14 },
   pwPrices: { marginBottom: 10 },
   quickLine: { fontSize: 12, textAlign: 'center', marginBottom: 12, fontFamily: FontFamily.onboardingHeading },
-  pwNoPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 8 },
-  pwNoPayText: { fontSize: 13, fontFamily: FontFamily.onboardingHeading },
+  pwNoPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 10 },
+  pwNoPayText: { fontSize: 12, fontFamily: FontFamily.onboardingBody },
   pwPriceLine: { fontSize: 11, textAlign: 'center', marginTop: 6, fontFamily: FontFamily.onboardingBody },
   hero: {
     fontFamily: FontFamily.display,

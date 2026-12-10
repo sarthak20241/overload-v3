@@ -111,6 +111,12 @@ export function ctaLabel(side: PaywallSide, period: PaywallPeriod, trialDays: nu
   return 'Continue';
 }
 
+/** A plan with a free trial and no discount offer: the one line under the
+ *  button. It keeps the price after the trial in view, in few words. */
+export function trialLine(period: 'annual' | 'monthly', price: string): string {
+  return `No payment today, then ${price} ${period === 'annual' ? 'a year' : 'a month'}`;
+}
+
 /** The one line under the button. `price` is the store's localized string.
  *  With a store discount offer it says what is paid now and what after. */
 export function priceLine(

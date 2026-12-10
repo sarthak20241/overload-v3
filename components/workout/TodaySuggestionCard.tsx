@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { openStartSheet } from '@/lib/startSheet';
 import { fitsOneLineWithTick, splitTodayTitle, todayTitleSize, TITLE_MAX_LINES } from '@/lib/todayTitle';
@@ -60,6 +61,9 @@ function CustomStart() {
 
 export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
   const { C } = useTheme();
+  // A tap on the coaching line opens it in full; a second tap folds it back.
+  // The tap stays on the line, so it does not also open the session.
+  const [reasonOpen, setReasonOpen] = useState(false);
   const { kind, routine, reason, completedWorkout, next } = suggestion;
 
   if (kind === 'preparing') {
@@ -143,7 +147,15 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
           <Text style={[s.heroTitle, { color: C.foreground }]}>Rest day</Text>
           {reason ? (
-            <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={2}>{reason}</Text>
+            <Text
+              style={[s.heroReason, { color: C.textSecondary }]}
+              numberOfLines={reasonOpen ? undefined : 2}
+              onPress={() => setReasonOpen((o) => !o)}
+              suppressHighlighting
+              accessibilityHint="Shows the full note"
+            >
+              {reason}
+            </Text>
           ) : (
             <Text style={[s.heroMeta, { color: C.textSecondary }]}>Recover</Text>
           )}
@@ -197,7 +209,15 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
         ) : null}
         {/* The coaching, not the label: why this one, today. */}
         {!isNew && reason ? (
-          <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={2}>{reason}</Text>
+          <Text
+              style={[s.heroReason, { color: C.textSecondary }]}
+              numberOfLines={reasonOpen ? undefined : 2}
+              onPress={() => setReasonOpen((o) => !o)}
+              suppressHighlighting
+              accessibilityHint="Shows the full note"
+            >
+              {reason}
+            </Text>
         ) : null}
         {/* The one filled action of the screen. */}
         <View style={s.actions}>

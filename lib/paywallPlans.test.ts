@@ -11,6 +11,7 @@ import {
   introForBuyer,
   priceBox,
   priceLine,
+  trialLine,
   storeOffer,
   SIDE_PERIODS,
   sideFeatures,
@@ -238,4 +239,9 @@ Deno.test('a paid store discount shows on iPhone only for a buyer Apple says can
   // A free trial is left as it is (the trial words have their own rule).
   const trial = { ...paid, introPrice: { ...paid.introPrice, price: 0, priceString: '$0.00' } };
   assertEquals(introForBuyer(trial, 1, 'ios').introPrice?.price, 0);
+});
+
+Deno.test('trial plan: one line says no payment today and the price after', () => {
+  assertEquals(trialLine('annual', '$49.99'), 'No payment today, then $49.99 a year');
+  assertEquals(trialLine('monthly', '$9.99'), 'No payment today, then $9.99 a month');
 });
