@@ -44,16 +44,14 @@ export function useGlass() {
     quietFill: tint(dark ? 0.055 : 0.035),
     quietEdge: tint(dark ? 0.11 : 0.08),
     quietTop: tint(dark ? 0.08 : 0.04),
-    strongFrom: tint(dark ? 0.15 : 0.06),
-    strongTo: tint(dark ? 0.04 : 0.015),
+    // A solid card, not a fading one: it is the main thing on the paywall.
+    strongFrom: tint(dark ? 0.2 : 0.07),
+    strongTo: tint(dark ? 0.13 : 0.04),
     strongEdge: tint(dark ? 0.16 : 0.1),
     strongEdgeLit: tint(dark ? 0.34 : 0.16),
     selectedPill: tint(dark ? 0.12 : 0.07),
     bubbleMine: tint(dark ? 0.2 : 0.08),
-    // The coach's words are the point of the card: a light glass bubble that
-    // lifts off the card, not a dark one that sinks into it.
-    bubbleTheirs: dark ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.9)',
-    bubbleEdge: dark ? 'rgba(255,255,255,0.30)' : 'rgba(20,30,60,0.08)',
+    bubbleTheirs: dark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.9)',
     track: dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.08)',
     lime: dark ? PAYWALL_LIME : '#111112',
     /** Text and icons on a lime fill. */
@@ -112,7 +110,7 @@ export function Bubble({ text, mine, roomy }: { text: string; mine?: boolean; ro
   const g = useGlass();
   return (
     <View style={[s.bubbleRow, { justifyContent: mine ? 'flex-end' : 'flex-start' }]}>
-      <View style={[s.bubble, roomy && r.bubble, { backgroundColor: mine ? g.bubbleMine : g.bubbleTheirs, borderColor: mine ? 'transparent' : g.bubbleEdge }]}>
+      <View style={[s.bubble, roomy && r.bubble, { backgroundColor: mine ? g.bubbleMine : g.bubbleTheirs }]}>
         <Text style={[s.bubbleText, roomy && r.bubbleText, { color: g.C.foreground }]}>{text}</Text>
       </View>
     </View>
@@ -338,7 +336,7 @@ const s = StyleSheet.create({
   goalFill: { width: '62%', height: 5, borderRadius: 3 },
   caption: { fontSize: 11, marginBottom: 6, fontFamily: FontFamily.onboardingBody },
   bubbleRow: { flexDirection: 'row', marginBottom: 5 },
-  bubble: { maxWidth: '86%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, borderWidth: StyleSheet.hairlineWidth },
+  bubble: { maxWidth: '86%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
   bubbleText: { fontSize: 13, lineHeight: 17, fontFamily: FontFamily.onboardingBody },
 
   tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 },
