@@ -1,4 +1,4 @@
-import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assertEquals } from 'jsr:@std/assert';
 import { THEME_NAMES, isThemeName, themeLabel, themeMode } from './themeNames.ts';
 
 Deno.test('a stored theme name is kept, anything else keeps the default', () => {

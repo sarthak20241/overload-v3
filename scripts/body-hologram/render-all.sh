@@ -12,7 +12,7 @@
 #
 # Run from the repo root: sh scripts/body-hologram/render-all.sh [extra render.py flags]
 set -e
-BLENDER=/Applications/Blender.app/Contents/MacOS/Blender
+BLENDER=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
 FFMPEG=${FFMPEG:-/opt/homebrew/bin/ffmpeg}
 OUT=assets/body-hologram
 mkdir -p "$OUT"
