@@ -2,14 +2,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark } from '@/components/coach/DronaMark';
+import { useSync } from '@/components/SyncProvider';
+import { getPendingRoutines } from '@/lib/routineQueue';
+import { getPendingEdit } from '@/lib/editQueue';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { describeCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
 import { applyCoachAppAction, coachAppActionRoute, loadAppActionTarget, type AppActionTarget } from '@/lib/coachAppActionApply';
 
 type ActionRoute = NonNullable<ReturnType<typeof coachAppActionRoute>>;
-type Preview = { status: 'loading' } | { status: 'ready'; target: AppActionTarget | null } | { status: 'error' };
+type Preview = { status: 'loading' } | { status: 'ready'; target: AppActionTarget | null } | { status: 'error'; message: string };
 
 export function AppActionCard({ action, db, userId, onOpen }: {
   action: CoachAppAction;
@@ -17,17 +21,28 @@ export function AppActionCard({ action, db, userId, onOpen }: {
   userId: string;
   onOpen: (route: ActionRoute) => void;
 }) {
-  const { C } = useTheme();
+  const { C, setTheme } = useTheme();
+  const { setWeightUnit, setGoalWeight } = useBasicInfo();
+  const { flushNow, syncedTick } = useSync();
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<'pending' | 'saving' | 'done' | 'dismissed' | 'error'>('pending');
+  const [status, setStatus] = useState<'pending' | 'saving' | 'done' | 'queued' | 'dismissed' | 'error'>('pending');
+  const [applyMessage, setApplyMessage] = useState('');
   const inFlight = useRef(false);
+  useEffect(() => {
+    if (status !== 'queued' || preview.status !== 'ready') return;
+    const pending = action.kind === 'update_finished_workout'
+      ? getPendingEdit(userId, action.edit.id)
+      : getPendingRoutines(userId).some((entry) => entry.routineId === preview.target?.id);
+    if (!pending) setStatus('done');
+  }, [syncedTick, status, action, userId, preview]);
   useEffect(() => {
     let current = true;
     setPreview({ status: 'loading' });
     loadAppActionTarget(db, userId, action).then(
       (target) => { if (current) setPreview({ status: 'ready', target }); },
-      () => { if (current) setPreview({ status: 'error' }); },
+      (error: unknown) => { if (current) setPreview({ status: 'error',
+        message: error instanceof Error ? error.message : 'Couldn’t find this item in your account.' }); },
     );
     return () => { current = false; };
   }, [db, userId, action, attempt]);
@@ -44,9 +59,18 @@ export function AppActionCard({ action, db, userId, onOpen }: {
         return;
       }
       setStatus('saving');
-      await applyCoachAppAction(db, userId, action, preview.target);
-      setStatus('done');
-    } catch {
+      if (action.kind === 'set_theme' || action.kind === 'set_weight_unit') {
+        if (action.kind === 'set_theme') setTheme(action.theme);
+        else setWeightUnit(action.unit);
+        setStatus('done');
+        return;
+      }
+      const result = await applyCoachAppAction(db, userId, action, preview.target);
+      if (action.kind === 'set_goal_weight') setGoalWeight(action.kg);
+      setStatus(result === 'queued' ? 'queued' : 'done');
+      if (result === 'queued') void flushNow();
+    } catch (error) {
+      setApplyMessage(error instanceof Error ? error.message : 'Couldn’t confirm the change. Check Overload before trying again.');
       setStatus('error');
     } finally {
       inFlight.current = false;
@@ -63,15 +87,16 @@ export function AppActionCard({ action, db, userId, onOpen }: {
       {preview.status === 'loading' && <Text style={{ color: C.textMuted }}>Checking the details…</Text>}
       {preview.status === 'error' && (
         <>
-          <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Couldn’t find this item in your account.</Text>
+          <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{preview.message}</Text>
           <TouchableOpacity accessibilityRole="button" onPress={() => setAttempt((n) => n + 1)} style={styles.secondary}>
             <Text style={{ color: C.foreground }}>Check again</Text>
           </TouchableOpacity>
         </>
       )}
       {status === 'done' && <Text accessibilityLiveRegion="polite" style={{ color: C.accentText }}>{coachAppActionRoute(action, preview.status === 'ready' ? preview.target : null) ? 'Opened' : 'Applied'}</Text>}
+      {status === 'queued' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Saved on this device · Syncing</Text>}
       {status === 'dismissed' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Dismissed</Text>}
-      {status === 'error' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Couldn’t confirm the change. Check Overload before trying again.</Text>}
+      {status === 'error' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{applyMessage}</Text>}
       {preview.status === 'ready' && (status === 'pending' || status === 'saving') && (
         <View style={styles.buttons}>
           <TouchableOpacity

@@ -224,3 +224,14 @@ Deno.test('app action cards are opt-in and available in signed-in free chat', ()
   assertEquals(STRUCTURED_TOOLS.has('propose_app_action'), true);
   assertEquals(TERMINAL_TOOLS.has('propose_app_action'), false);
 });
+
+Deno.test('finished-workout mutations are offered only to apps that can confirm and apply them', () => {
+  for (const newer of [false, true]) {
+    const { system, tools } = buildSystemPrompt({ mode: 'chat', userContext: null, appActions: true, appActionsV2: newer, freeTier: true });
+    const app = tools.find((tool) => tool.name === 'propose_app_action');
+    assert(app);
+    assertEquals(JSON.stringify(app.input_schema).includes('update_finished_workout'), newer);
+    assertEquals(tools.some((tool) => tool.name === 'coach_get_finished_workout_sets'), newer);
+    assertEquals(system.some((block) => block.text.includes('<finished_workout_actions>')), newer);
+  }
+});

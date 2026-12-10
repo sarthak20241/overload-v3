@@ -1332,11 +1332,26 @@ async function executeTool(
   // What the user LOGGED on one day. The day is resolved in their own zone
   // (user_profiles.timezone, kept current by the app), because "yesterday" on
   // a UTC server moves an Indian dinner onto the wrong date. See loggedMeals.ts.
+  if (name === "coach_get_finished_workout_sets") {
+    const id = input.workout_id;
+    if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return { error: "Use a workout ID from coach_get_recent_workouts." };
+    }
+    // Both the header and embedded sets are scoped by the signed-in user's RLS.
+    const { data, error } = await userClient.from("workouts")
+      .select("id, name, started_at, notes, workout_sets(id, exercise_id, order, weight_kg, reps, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, weight_kg_right, rpe_right, exercises(name, metric_type))")
+      .eq("id", id).not("finished_at", "is", null).order("order", { referencedTable: "workout_sets" }).maybeSingle();
+    return error ? { error: error.message } : data ?? { error: "Finished workout not found." };
+  }
+
   if (name === "coach_find_routines") {
     const query = String(input.name ?? "").trim().slice(0, 80);
     if (!query) return { error: "Give the name of the routine." };
+    const columns = input.include_exercises === true
+      ? "id, name, description, routine_exercises(exercise_id, order, sets, reps_min, reps_max, rest_seconds, note, superset_group, target_duration_seconds, target_distance_m, exercises(name, metric_type))"
+      : "id, name, description";
     const { data, error } = await userClient.from("routines")
-      .select("id, name, description")
+      .select(columns)
       .ilike("name", `%${query.replace(/[%_\\]/g, "\\$&")}%`)
       .order("name").limit(20);
     return error ? { error: error.message } : { routines: data ?? [] };
@@ -5892,6 +5907,7 @@ Deno.serve(async (req) => {
   // drawn blocks (voiceTurn.ts). Nothing on screen is read out.
   const voiceTurn = isVoiceTurn(body, mode, forceTool);
   const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
+  const appActionsV2 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v2");
   const appActions = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v1");
   const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
   // Form clips for exercises Drona names (ui: ["clips_v1"]); never on a spoken turn.
@@ -5903,7 +5919,7 @@ Deno.serve(async (req) => {
   const leanHeld: HeldSections | null = leaned?.held ?? null;
   let { system, tools } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext, appActions,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext, appActions, appActionsV2,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
