@@ -47,8 +47,8 @@ export function FoodCreateCard({
   const partial = !!result?.error && !!result.savedMealId;
 
   const title = result
-    ? (partial ? 'Saved, not logged' : result.error ? 'Not saved' : (result.logged ? 'Saved and logged' : 'Saved to My Meals'))
-    : (create.kind === 'meal' ? 'Save this meal' : 'Save this food');
+    ? (partial ? 'Saved, not logged' : result.error ? (create.logOnly ? 'Not logged' : 'Not saved') : (result.logged ? (create.logOnly ? 'Logged' : 'Saved and logged') : 'Saved to My Meals'))
+    : (create.logOnly ? 'Log this food' : create.kind === 'meal' ? 'Save this meal' : 'Save this food');
 
   const anyEstimate = create.estimated.length > 0 || create.lines.some((l) => l.estimated);
   const label = createActionLabel(create, fallbackMeal);
@@ -76,6 +76,7 @@ export function FoodCreateCard({
         <Text style={[s.summary, { color: C.foreground }]}>{create.summary}</Text>
       )}
 
+      {create.logDay && <Text style={[s.note, { color: C.textMuted }]}>Diary date {create.logDay}</Text>}
       <View style={s.header}>
         <Text style={[s.name, { color: C.foreground }]} numberOfLines={2}>{create.name}</Text>
         <Text style={[s.total, { color: C.textMuted }]}>

@@ -1,0 +1,34 @@
+import { assertEquals } from 'jsr:@std/assert@1';
+import { describeCoachAppAction, parseCoachAppAction } from './coachAppAction.ts';
+
+const today = '2026-12-10';
+const parse = (input: Record<string, unknown>) => parseCoachAppAction(input, today);
+const id = '12345678-1234-1234-1234-123456789abc';
+
+Deno.test('Drona weight displays the supplied units and stores kilograms on the local day', () => {
+  assertEquals(parse({ action: 'log_weight', value: 176.4, unit: 'lbs' }), {
+    kind: 'log_weight', value: 80.01, display: '176.4 lbs', day: today,
+  });
+  assertEquals(parse({ action: 'log_weight', value: 75 }), null);
+  assertEquals(parse({ action: 'log_weight', value: 5, unit: 'kg' }), null);
+  assertEquals(parse({ action: 'log_weight', value: 75, unit: 'kg', date: '2026-12-11' }), null);
+});
+
+Deno.test('Drona validates the actual day and each input before it can be applied', () => {
+  assertEquals(parse({ action: 'log_sleep', date: '2026-02-30', minutes: 420 }), null);
+  assertEquals(parse({ action: 'log_sleep', minutes: 420, quality: 6 }), null);
+  assertEquals(parse({ action: 'log_sleep', minutes: 420 }), { kind: 'log_sleep', minutes: 420, day: today });
+  assertEquals(parse({ action: 'log_measurement', site: 'waist', value: 30, unit: 'in' }), {
+    kind: 'log_measurement', site: 'waist', cm: 76.2, display: '30 in', day: today,
+  });
+  assertEquals(parse({ action: 'set_day_targets', calories: 2200, protein_g: 140 }), null);
+});
+
+Deno.test('Drona accepts only app routes and binds item actions to a valid ID', () => {
+  assertEquals(parse({ action: 'open_screen', screen: 'https://example.com' }), null);
+  assertEquals(parse({ action: 'open_screen', screen: 'constructor' }), null);
+  assertEquals(parse({ action: 'delete_routine', id: 'Upper A' }), null);
+  const action = parse({ action: 'delete_routine', id });
+  assertEquals(action, { kind: 'delete_routine', id });
+  assertEquals(action && describeCoachAppAction(action, 'Upper A').destructive, true);
+});
