@@ -337,9 +337,11 @@ interface IconProps {
   style?: StyleProp<ViewStyle>;
   /** Keep the size as given (a size computed from a parent box). */
   exact?: boolean;
+  /** Fill the shape with the colour too (a solid play mark). Outline by default. */
+  filled?: boolean;
 }
 
-export function Icon({ name, size = 16, color, style, exact }: IconProps) {
+export function Icon({ name, size = 16, color, style, exact, filled }: IconProps) {
   const px = exact ? size : snapIconSize(size);
   if (!isIconName(name)) {
     // A brand logo. An unknown name draws nothing instead of crashing.
@@ -349,5 +351,5 @@ export function Icon({ name, size = 16, color, style, exact }: IconProps) {
   const Glyph = ICONS[name];
   // Lucide's strokeWidth is in its 24-unit grid; convert from screen px.
   const strokeWidth = (iconStrokePx(px) * 24) / px;
-  return <Glyph size={px} color={color} strokeWidth={strokeWidth} style={style} />;
+  return <Glyph size={px} color={color} strokeWidth={strokeWidth} fill={filled ? color : 'none'} style={style} />;
 }

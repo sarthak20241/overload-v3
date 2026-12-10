@@ -52,7 +52,7 @@ function CustomStart() {
       accessibilityRole="button"
       accessibilityLabel="Start a custom workout"
     >
-      <Icon name="play" size={12} color={colorWithAlpha(C.foreground, 0.6)} />
+      <Icon name="play" size={12} filled color={colorWithAlpha(C.foreground, 0.6)} />
       <Text style={[s.customText, { color: colorWithAlpha(C.foreground, 0.6) }]}>Custom workout</Text>
     </Pressable>
   );
@@ -143,7 +143,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
           <Text style={[s.heroTitle, { color: C.foreground }]}>Rest day</Text>
           {reason ? (
-            <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={3}>{reason}</Text>
+            <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={2}>{reason}</Text>
           ) : (
             <Text style={[s.heroMeta, { color: C.textSecondary }]}>Recover</Text>
           )}
@@ -197,12 +197,12 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
         ) : null}
         {/* The coaching, not the label: why this one, today. */}
         {!isNew && reason ? (
-          <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={3}>{reason}</Text>
+          <Text style={[s.heroReason, { color: C.textSecondary }]} numberOfLines={2}>{reason}</Text>
         ) : null}
         {/* The one filled action of the screen. */}
         <View style={s.actions}>
           <View style={[s.heroPill, s.heroPillInRow, { backgroundColor: C.accent }]}>
-            <Icon name={isNew ? 'plus' : 'play'} size={14} color={C.accentFg} />
+            <Icon name={isNew ? 'plus' : 'play'} size={14} filled={!isNew} color={C.accentFg} />
             <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
           </View>
           {isNew ? null : <CustomStart />}
@@ -244,7 +244,7 @@ const s = StyleSheet.create({
   heroEyebrow: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: -1, marginTop: 4 },
   heroMeta: { fontSize: FontSize.base, fontWeight: FontWeight.medium, marginTop: 4 },
-  heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 10 },
+  heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 8 },
   heroPill: {
     flexDirection: 'row',
     alignItems: 'center',
