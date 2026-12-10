@@ -95,6 +95,8 @@ import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { ScheduleChangeCard, type ScheduleApplyResult } from './ScheduleChangeCard';
 import { OutsideWorkoutCard, type OutsideWorkoutResult } from './OutsideWorkoutCard';
 import { DayWorkoutCard } from './DayWorkoutCard';
+import { AppActionCard } from './AppActionCard';
+import { parseCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
 import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
 import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
@@ -562,6 +564,7 @@ interface StreamingOptions {
   freshToken?: () => Promise<string | null>;
   // Photos and PDFs on this turn only (lib/chatAttach, ai-coach/chatAttachments.ts).
   attachments?: ReturnType<typeof attachmentsPayload>;
+  appActions?: boolean;
 }
 
 // The stream's `freshToken`: a token straight from Clerk with the cache
@@ -670,7 +673,7 @@ function callAICoachStreaming(
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
           // and plays form clips for exercises Drona names (clips_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1'],
+          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
           ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
@@ -1268,6 +1271,8 @@ function ChatScreen({
 }) {
   const { C } = useTheme();
   const supabase = useSupabaseClient();
+  const router = useRouter();
+  const closeCoach = useContext(CoachCloseContext);
   // Clerk getToken \u2014 used directly to authenticate the streaming SSE fetch.
   // Falls back to null in guest mode (no Clerk key).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -1318,6 +1323,7 @@ function ChatScreen({
   const [dayPlans, setDayPlans] = useState<
     { id: string; messageId: string; plan: CoachDayWorkout; today: string; result: ScheduleApplyResult | null; busy: boolean }[]
   >([]);
+  const [appActions, setAppActions] = useState<Record<string, { owner: string; action: CoachAppAction | null }>>({});
   const { flushNow } = useSync();
   // Both kinds, not just 'live': the review chat opens from the finish sheet
   // with the session still unsaved and still editable, so a coach without the
@@ -1554,6 +1560,13 @@ function ChatScreen({
     // Per-invocation flag: did the live `structured` event already deliver this
     // turn's workout edit? Guards the onDone fallback against a double card.
     let handledEdit = false;
+    let handledAppAction = false;
+    const showAppAction = (payload: Record<string, unknown>) => {
+      if (!userId || workoutContext || handledAppAction) return;
+      handledAppAction = true;
+      const action = parseCoachAppAction(payload, localDayISO());
+      setAppActions((prev) => ({ ...prev, [assistantId]: { owner: userId, action } }));
+    };
     // An opening: Drona's "let me check your numbers" line before his first
     // tool call would sit above the greeting he writes once he has them, so
     // it is dropped and the bubble shows what he is checking instead. Only
@@ -1584,6 +1597,10 @@ function ChatScreen({
       // on the same object literal, where the second silently shadowed the
       // first and target proposals stopped rendering.
       onStructured: ({ name, input }) => {
+        if (name === 'propose_app_action') {
+          showAppAction(input);
+          return;
+        }
         // Live-workout edits: the coach emitted edit_active_workout, which
         // ends its turn. Attach a confirm card to this assistant message;
         // nothing changes on the workout screen until the user taps Apply.
@@ -1713,6 +1730,7 @@ function ChatScreen({
         phaseShown = true;
       },
       onDone: ({ citations, structured }) => {
+        if (structured?.name === 'propose_app_action') showAppAction(structured.input);
         // Defensive fallback, mirroring the generate screens: if the live
         // `structured` event was missed, the same payload rides the done event.
         if (canEditWorkout && !handledEdit && structured?.name === 'edit_active_workout') {
@@ -1773,6 +1791,7 @@ function ChatScreen({
       // when we can actually apply the result — a review chat (session already
       // over) and the ordinary coach chat both stay plain chat mode.
       ...(canEditWorkout ? { mode: LIVE_WORKOUT_MODE } : {}),
+      appActions: !!userId && !workoutContext,
       // Phase 1: persist this turn server-side under the active conversation
       // (ordinary chat only; the in-workout chat stays ephemeral, so no id).
       conversationId: workoutContext ? undefined : ensureActiveConversationId(userId),
@@ -1993,6 +2012,7 @@ function ChatScreen({
     if (!hydrated || loading) return;
     openedTopicRef.current = topic;
     onTopicOpened?.(topic);
+    setAppActions({});
     startNewChat();
     handleSend(undefined, {
       kind: 'topic',
@@ -2391,6 +2411,7 @@ function ChatScreen({
                 onPress={() => {
                   track('coach_new_chat_started', { messages_count: messages.length });
                   handleStop();
+                  setAppActions({});
                   startNewChat();
                 }}
                 style={[s.headerBtn, { backgroundColor: C.muted }]}
@@ -2480,11 +2501,14 @@ function ChatScreen({
             ?? schedules.find((c) => c.messageId === msg.id)
             ?? dayPlans.find((c) => c.messageId === msg.id)
             ?? outsides.find((c) => c.messageId === msg.id);
+          const proposal = appActions[msg.id];
+          const hasAppAction = !!proposal && proposal.owner === userId;
+          const appAction = hasAppAction ? proposal.action : null;
           const bubbleOnlyHoldsTheCard = msg.role === 'assistant' && msg.content === ''
-            && (!!edit || !!create);
+            && (!!edit || !!create || hasAppAction);
           // A reply with no words yet: the orb says what Drona is doing, so
           // the thread shows nothing until the first word lands.
-          if (msg.role === 'assistant' && msg.content === '' && !edit && !create) return null;
+          if (msg.role === 'assistant' && msg.content === '' && !edit && !create && !hasAppAction) return null;
           // No copy icon under a reply still being written: it would copy half
           // a sentence. It appears the moment the turn finishes.
           // While a turn runs, its assistant bubble is always the last message.
@@ -2539,6 +2563,24 @@ function ChatScreen({
                 </View>
               )}
               </>
+              )}
+              {hasAppAction && (
+                appAction && userId ? (
+                  <AppActionCard
+                    key={userId}
+                    action={appAction}
+                    db={supabase}
+                    userId={userId}
+                    onOpen={(route) => {
+                      (closeCoach ?? onBack)();
+                      router.push(route);
+                    }}
+                  />
+                ) : (
+                  <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>
+                    Drona couldn’t prepare this action. Check the details and ask again.
+                  </Text>
+                )
               )}
               {edit && (
                 <WorkoutEditCard
@@ -2838,6 +2880,7 @@ function ChatScreen({
               onPress={() => {
                 track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
                 handleStop();
+                setAppActions({});
                 startNewChat();
                 setShowHistory(false);
               }}
@@ -2856,6 +2899,7 @@ function ChatScreen({
               track('coach_conversation_opened', { is_active: id === activeId });
               // A reply still streaming belongs to the thread being left.
               handleStop();
+              setAppActions({});
               openConversation(id);
               questionPin.reset();
               setShowHistory(false);

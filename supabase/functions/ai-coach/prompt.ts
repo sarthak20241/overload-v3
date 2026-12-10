@@ -3,6 +3,7 @@
 // request-handling logic, and so future eval harnesses can import the same
 // builder used in production.
 
+import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
 import { APP_FEATURES, APP_GUIDE_TOPICS } from './appGuide.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 
@@ -40,6 +41,7 @@ export interface PromptContext {
   // Only then is Drona taught the format: an older app would show the raw
   // fenced JSON, so the teaching rides on what the client says it can draw.
   richReplies?: boolean;
+  appActions?: boolean;
   // The client plays form clips (it sent ui: clips_v1). Same reasoning: an
   // older app would show the clip fence as text.
   clipReplies?: boolean;
@@ -496,7 +498,7 @@ export const COACH_TOOLS: AnthropicTool[] = [
   {
     name: 'coach_search_exercise_catalog',
     description:
-      'Search the app\'s exercise catalog by name or muscle group. Use this whenever you need the EXACT name of an exercise as the app knows it — before proposing a substitution, and ALWAYS before naming an exercise in edit_active_workout. The catalog has ~800 entries with inconsistent phrasing ("Seated Cable Row" and "Seated Cable Rows" both exist, "T-Bar Row" is hyphenated, there is no "Chest Supported Row"), so a name you invent will not match and creates a junk duplicate in the user\'s history. Returns name, muscle_group, category and metric_type for each match.',
+      'Search the app\'s exercise catalog by name or muscle group. Use this whenever you need the EXACT name of an exercise as the app knows it — before proposing a substitution, and ALWAYS before naming an exercise in edit_active_workout. The catalog has ~800 entries with inconsistent phrasing ("Seated Cable Row" and "Seated Cable Rows" both exist, "T-Bar Row" is hyphenated, there is no "Chest Supported Row"), so a name you invent will not match and creates a junk duplicate in the user\'s history. Returns id, name, muscle_group, category and metric_type for each match.',
     input_schema: {
       type: 'object',
       properties: {
@@ -1336,6 +1338,7 @@ export const STRUCTURED_TOOLS = new Set([
   'change_schedule',
   'plan_day_workout',
   'log_outside_workout',
+  APP_ACTION_TOOL.name,
 ]);
 
 // Phase 4: prepended to the system prompt when get_user_coach_context()'s
@@ -1611,7 +1614,9 @@ export function buildSystemPrompt(ctx: PromptContext): {
   // its own job.
   const carriesSchedule = mode === 'chat';
   const scheduleBlock = carriesSchedule ? `\n\n${SCHEDULE_BEHAVIOR}` : '';
-  const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${behaviorBlock}`;
+  const carriesAppActions = ctx.appActions === true && carriesSchedule;
+  const appActionBlock = carriesAppActions ? `\n\n${APP_ACTION_BEHAVIOR}` : '';
+  const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
   const blocks: AnthropicSystemBlock[] = [
     {
       type: 'text',
@@ -1674,7 +1679,21 @@ export function buildSystemPrompt(ctx: PromptContext): {
                   ? [...COACH_TOOLS, PROPOSE_TARGETS_TOOL]
                   : [...COACH_TOOLS];
   if (lean) baseTools.push(GET_USER_DETAILS_TOOL);
-  if (!forcedMode) baseTools.push(...FOOD_TOOLS);
+  if (!forcedMode) baseTools.push(...FOOD_TOOLS.map((tool) => {
+    if (!carriesAppActions || (tool.name !== 'create_custom_food' && tool.name !== 'create_custom_meal')) return tool;
+    return {
+      ...tool,
+      input_schema: {
+        ...tool.input_schema,
+        properties: {
+          ...tool.input_schema.properties,
+          log_only: { type: 'boolean', description: 'Log to the diary without creating a saved item in My Meals. Use when the user only asks to log food.' },
+          log_date: { type: 'string', description: 'Diary date in the user’s local YYYY-MM-DD. Include for a dated or backdated log.' },
+        },
+      },
+    };
+  }));
+  if (carriesAppActions) baseTools.push(APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
   if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, PLAN_DAY_WORKOUT_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
 
   // Memory tools ride every CONVERSATIONAL mode. The forced generate modes

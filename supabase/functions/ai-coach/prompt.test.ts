@@ -207,3 +207,20 @@ Deno.test("the schedule tools are cards, never run on the server, and stay out o
     assert(!staticBlock(mode).includes("<schedule_behavior>"), `${mode} carries the schedule block`);
   }
 });
+
+Deno.test('app action cards are opt-in and available in signed-in free chat', () => {
+  const modes = [
+    { mode: 'chat' as const, appActions: true, freeTier: true, available: true },
+    { mode: 'chat' as const, appActions: false, available: false },
+    { mode: 'live_workout' as const, appActions: true, available: false },
+    { mode: 'generate_workout' as const, appActions: true, available: false },
+  ];
+  for (const { available, ...options } of modes) {
+    const { system, tools } = buildSystemPrompt({ userContext: null, ...options });
+    assertEquals(tools.some((tool) => tool.name === 'propose_app_action'), available);
+    assertEquals(tools.some((tool) => tool.name === 'coach_find_routines'), available);
+    assertEquals(system.some((block) => block.text.includes('<app_actions>')), available);
+  }
+  assertEquals(STRUCTURED_TOOLS.has('propose_app_action'), true);
+  assertEquals(TERMINAL_TOOLS.has('propose_app_action'), false);
+});

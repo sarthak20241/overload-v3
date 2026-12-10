@@ -1121,7 +1121,7 @@ async function recordTrace(
 function loggedMealsStore(userClient: SupabaseClient): LoggedMealsStore {
   return {
     async mealsBetween(startIso, endIso) {
-      const cols = "food_id, source, food_name, quantity, serving_unit, grams_logged, kcal, protein_g, carb_g, fat_g, fiber_g, position";
+      const cols = "id, food_id, source, food_name, quantity, serving_unit, grams_logged, kcal, protein_g, carb_g, fat_g, fiber_g, position";
       const read = (entryCols: string) => userClient
         .from("meals")
         .select(`meal_type, logged_at, meal_entries(${entryCols})`)
@@ -1302,8 +1302,7 @@ async function executeTool(
     try {
       let query = userClient
         .from("exercises")
-        .select("name, muscle_group, category, metric_type")
-        .is("created_by", null);
+        .select("id, name, muscle_group, category, metric_type");
       // Escape PostgREST's LIKE wildcards so a query like "50%" searches for
       // the literal string instead of matching everything.
       if (q) query = query.ilike("name", `%${q.replace(/[%_]/g, "\\$&")}%`);
@@ -1333,6 +1332,16 @@ async function executeTool(
   // What the user LOGGED on one day. The day is resolved in their own zone
   // (user_profiles.timezone, kept current by the app), because "yesterday" on
   // a UTC server moves an Indian dinner onto the wrong date. See loggedMeals.ts.
+  if (name === "coach_find_routines") {
+    const query = String(input.name ?? "").trim().slice(0, 80);
+    if (!query) return { error: "Give the name of the routine." };
+    const { data, error } = await userClient.from("routines")
+      .select("id, name, description")
+      .ilike("name", `%${query.replace(/[%_\\]/g, "\\$&")}%`)
+      .order("name").limit(20);
+    return error ? { error: error.message } : { routines: data ?? [] };
+  }
+
   if (name === "coach_list_logged_meals") {
     try {
       const clock = await coachDayClock(userClient);
@@ -5883,6 +5892,7 @@ Deno.serve(async (req) => {
   // drawn blocks (voiceTurn.ts). Nothing on screen is read out.
   const voiceTurn = isVoiceTurn(body, mode, forceTool);
   const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
+  const appActions = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v1");
   const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
   // Form clips for exercises Drona names (ui: ["clips_v1"]); never on a spoken turn.
   const clipReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("clips_v1");
@@ -5893,7 +5903,7 @@ Deno.serve(async (req) => {
   const leanHeld: HeldSections | null = leaned?.held ?? null;
   let { system, tools } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext, appActions,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
