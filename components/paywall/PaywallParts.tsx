@@ -50,7 +50,10 @@ export function useGlass() {
     strongEdgeLit: tint(dark ? 0.34 : 0.16),
     selectedPill: tint(dark ? 0.12 : 0.07),
     bubbleMine: tint(dark ? 0.2 : 0.08),
-    bubbleTheirs: dark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.9)',
+    // The coach's words are the point of the card: a light glass bubble that
+    // lifts off the card, not a dark one that sinks into it.
+    bubbleTheirs: dark ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.9)',
+    bubbleEdge: dark ? 'rgba(255,255,255,0.30)' : 'rgba(20,30,60,0.08)',
     track: dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.08)',
     lime: dark ? PAYWALL_LIME : '#111112',
     /** Text and icons on a lime fill. */
@@ -109,7 +112,7 @@ export function Bubble({ text, mine, roomy }: { text: string; mine?: boolean; ro
   const g = useGlass();
   return (
     <View style={[s.bubbleRow, { justifyContent: mine ? 'flex-end' : 'flex-start' }]}>
-      <View style={[s.bubble, roomy && r.bubble, { backgroundColor: mine ? g.bubbleMine : g.bubbleTheirs }]}>
+      <View style={[s.bubble, roomy && r.bubble, { backgroundColor: mine ? g.bubbleMine : g.bubbleTheirs, borderColor: mine ? 'transparent' : g.bubbleEdge }]}>
         <Text style={[s.bubbleText, roomy && r.bubbleText, { color: g.C.foreground }]}>{text}</Text>
       </View>
     </View>
@@ -335,7 +338,7 @@ const s = StyleSheet.create({
   goalFill: { width: '62%', height: 5, borderRadius: 3 },
   caption: { fontSize: 11, marginBottom: 6, fontFamily: FontFamily.onboardingBody },
   bubbleRow: { flexDirection: 'row', marginBottom: 5 },
-  bubble: { maxWidth: '86%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
+  bubble: { maxWidth: '86%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, borderWidth: StyleSheet.hairlineWidth },
   bubbleText: { fontSize: 13, lineHeight: 17, fontFamily: FontFamily.onboardingBody },
 
   tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 },
