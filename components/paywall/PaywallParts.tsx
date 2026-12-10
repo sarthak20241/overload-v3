@@ -374,7 +374,7 @@ const s = StyleSheet.create({
 // and the boxes grow into it. The compact scale above stays for short phones
 // and for the connect screen.
 const r = StyleSheet.create({
-  hero: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 9 },
+  hero: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 7 },
   goalRow: { marginBottom: 8 },
   goalText: { fontSize: 14 },
   goalTrack: { marginBottom: 14 },
@@ -382,12 +382,12 @@ const r = StyleSheet.create({
   bubble: { maxWidth: '94%', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   bubbleText: { fontSize: 14, lineHeight: 19 },
   tiles: { rowGap: 8 },
-  tile: { minHeight: 66, borderRadius: 14, paddingVertical: 8, gap: 5 },
+  tile: { minHeight: 60, borderRadius: 14, paddingVertical: 6, gap: 5 },
   tileText: { fontSize: 12, lineHeight: 16 },
   listRow: { paddingVertical: 9 },
   listText: { fontSize: 15 },
   prices: { gap: 8 },
-  price: { minHeight: 64, borderRadius: 14, paddingVertical: 10 },
+  price: { minHeight: 56, borderRadius: 14, paddingVertical: 8 },
   priceSmall: { fontSize: 12 },
   priceValue: { fontSize: 18, marginTop: 2 },
 });

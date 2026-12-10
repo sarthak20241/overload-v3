@@ -186,7 +186,7 @@ export default function UpgradeScreen() {
   const { C } = useTheme();
   // A tall phone has spare height on the paywall: the type and boxes grow
   // into it (PaywallParts `roomy`). Short phones keep the compact scale.
-  const roomy = useWindowDimensions().height >= 850;
+  const roomy = useWindowDimensions().height >= 870;
   const glass = useGlass();
   const toast = useToast();
   const { user, signOut, isLoaded: userLoaded } = useClerkUser();
@@ -1135,6 +1135,14 @@ export default function UpgradeScreen() {
                 )}
               </PressableScale>
             </Animated.View>
+            {/* Back on 2026-12-10 at the owner's call: one short line, shown only
+                when the store gives this plan a free trial, so it is always true. */}
+            {selectedPrice && selectedTrial > 0 && !selectedOffer && (
+              <View style={u.pwNoPay} accessible accessibilityLabel="No payment today">
+                <Icon name="check" size={IconSize.xs} color={C.foreground} />
+                <Text style={[u.pwNoPayText, { color: C.foreground }]}>No payment today</Text>
+              </View>
+            )}
             {selectedPrice && (
               <Text style={[u.pwPriceLine, { color: C.textSecondary }]}>
                 {priceLine(period, selectedPrice, selectedTrial, selectedOffer)}
@@ -1510,6 +1518,8 @@ const u = StyleSheet.create({
   pwSubRoomy: { fontSize: 13, marginTop: 8, marginBottom: 14 },
   pwPrices: { marginBottom: 10 },
   quickLine: { fontSize: 12, textAlign: 'center', marginBottom: 12, fontFamily: FontFamily.onboardingHeading },
+  pwNoPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 8 },
+  pwNoPayText: { fontSize: 13, fontFamily: FontFamily.onboardingHeading },
   pwPriceLine: { fontSize: 11, textAlign: 'center', marginTop: 6, fontFamily: FontFamily.onboardingBody },
   hero: {
     fontFamily: FontFamily.display,
