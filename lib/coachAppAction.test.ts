@@ -17,6 +17,10 @@ Deno.test('Drona weight displays the supplied units and stores kilograms on the 
 Deno.test('Drona validates the actual day and each input before it can be applied', () => {
   assertEquals(parse({ action: 'log_sleep', date: '2026-02-30', minutes: 420 }), null);
   assertEquals(parse({ action: 'log_sleep', minutes: 420, quality: 6 }), null);
+  assertEquals(parse({ action: 'log_sleep', minutes: 435, days_ago: 1 }), {
+    kind: 'log_sleep', minutes: 435, day: '2026-12-09',
+  });
+  assertEquals(parse({ action: 'log_sleep', minutes: 420, date: today, days_ago: 1 }), null);
   assertEquals(parse({ action: 'log_sleep', minutes: 420 }), { kind: 'log_sleep', minutes: 420, day: today });
   assertEquals(parse({ action: 'log_measurement', site: 'waist', value: 30, unit: 'in' }), {
     kind: 'log_measurement', site: 'waist', cm: 76.2, display: '30 in', day: today,

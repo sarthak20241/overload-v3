@@ -55,7 +55,10 @@ function text(value: unknown, max: number): string | null {
 
 export function parseCoachAppAction(input: Record<string, unknown>, today: string): CoachAppAction | null {
   const kind = input.action;
-  const day = date(input.date ?? today);
+  const daysAgo = input.days_ago == null ? 0 : number(input.days_ago, -30, 36500, true);
+  if (daysAgo == null || (input.days_ago != null && input.date != null)) return null;
+  const todayMs = Date.parse(today);
+  const day = date(input.date ?? new Date(todayMs - daysAgo * 86_400_000).toISOString().slice(0, 10));
   const throughToday = day && day >= '1900-01-01' && day <= today ? day : null;
   const id = typeof input.id === 'string' && UUID.test(input.id) ? input.id : null;
   const value = number(input.value, 0, 1000);
