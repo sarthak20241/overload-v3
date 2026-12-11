@@ -114,6 +114,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_to
 deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
+deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab is shown on the tap itself, an unbuilt one waits for the library; two quick taps never flick back; a tap that led nowhere lets go
 deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and routine cards: front or back view from the muscles trained
 deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name, never the phone's shrink-to-fit
 deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)

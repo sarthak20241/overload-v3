@@ -1,12 +1,11 @@
-import { useState, useEffect, useRef, startTransition } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions, Easing as RNEasing, type Animated as RNAnimated } from 'react-native';
+import { useState, useEffect, useRef, startTransition, type ReactElement } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, {
   Easing,
   useSharedValue,
   useAnimatedStyle,
-  useReducedMotion,
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
@@ -18,7 +17,8 @@ import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { getGuestRoutines } from '@/lib/guestStore';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { mergePendingRoutines } from '@/lib/routineQueue';
-import { BottomNav, TAB_SWITCH_MS } from '@/components/ui/BottomNav';
+import { BottomNav } from '@/components/ui/BottomNav';
+import { TabScene } from '@/components/ui/TabScene';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
@@ -45,43 +45,27 @@ import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
 import { onOpenStartSheet } from '@/lib/startSheet';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
-
-// Switching between the bottom-nav tabs: the new screen fades in over the old
-// one, which stays solid under it. No slide, and never two see-through screens
-// at once.
+// The five main tabs switch at once, with no fade. Each stays built and laid
+// out while it is off screen, and its wrapper (TabScene) shows it on the tap
+// itself: see lib/tabShown.ts. A fade run by the tab library started only when
+// the library's own render was done (up to a second after the tap on a busy
+// phone), and it started again on each render of this layout, which hid the
+// old tab at once and left a black frame.
 //
-// `progress` is 0 for the tab on screen and -1 or 1 for the others. A tab is
-// solid for the half of the range next to 0, so over one run of the timing the
-// new tab fades in during the first half (the old one still solid below it),
-// and the old one fades out during the second half, hidden under the new one.
-// The tab library animates with RN's Animated, so this is RN's Easing, not
-// Reanimated's. The hidden screens (nutrition, food search, ...) keep their
-// instant switch.
-//
-// These options also keep a tab laid out while it is off screen (at opacity 0,
-// which Android and iOS skip when drawing). Coming back to it is then one
-// property change, not a new layout and a first draw of the whole screen.
-function tabFade({ current }: { current: { progress: RNAnimated.Value } }) {
-  return {
-    sceneStyle: {
-      opacity: current.progress.interpolate({
-        inputRange: [-1, -0.5, 0, 0.5, 1],
-        outputRange: [0, 1, 1, 1, 0],
-      }),
-    },
-  };
-}
-const tabSwitch = (ms: number) => ({
-  sceneStyleInterpolator: tabFade,
-  transitionSpec: {
-    animation: 'timing',
-    // Twice the fade: each screen fades for half of the run.
-    config: { duration: ms * 2, easing: RNEasing.linear },
-  },
-} as const);
-const TAB_SWITCH = tabSwitch(TAB_SWITCH_MS);
-// "Reduce Motion": the same hiding, no fade.
-const TAB_SWITCH_STILL = tabSwitch(0);
+// A transitionSpec is set only because the library keeps a screen laid out
+// (not `display: none`) when it has one. The scene is see-through: the scene
+// of the tab you leave stays on top until the library catches up, and
+// TabScene paints the fill. The hidden screens (nutrition, food search, ...)
+// keep the library's own instant switch.
+const TAB_SCENE = {
+  sceneStyleInterpolator: () => ({ sceneStyle: {} }),
+  transitionSpec: { animation: 'timing', config: { duration: 0 } },
+  sceneStyle: { backgroundColor: 'transparent' },
+} as const;
+const TAB_SCENE_BUILT = { ...TAB_SCENE, lazy: false } as const;
+const MAIN_TABS = new Set(['index', 'routines', 'history', 'analytics', 'profile']);
+const tabSceneLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
+  (MAIN_TABS.has(route.name) ? <TabScene name={route.name}>{children}</TabScene> : children);
 
 // Routines, History and Analytics are built ahead of their first visit, one at
 // a time, once the dashboard has been on screen for a moment. The first tap on
@@ -588,12 +572,9 @@ export default function AppLayout() {
   // returns below (rules of hooks).
   useForegroundProgramSync();
 
-  // "Reduce Motion" on the phone turns the tab fade off.
-  const reduceMotion = useReducedMotion();
-  const tabOptions = reduceMotion ? TAB_SWITCH_STILL : TAB_SWITCH;
   // How many of Routines, History, Analytics are built ahead (TabWarmUp).
   const [warmTabs, setWarmTabs] = useState(0);
-  const warmOptions = (nth: number) => (warmTabs >= nth ? { ...tabOptions, lazy: false } : tabOptions);
+  const warmOptions = (nth: number) => (warmTabs >= nth ? TAB_SCENE_BUILT : TAB_SCENE);
 
   // Wait for both auth and guest-flag reads on cold start; otherwise we may
   // briefly redirect a signed-in user (Clerk hasn't restored from SecureStore
@@ -661,27 +642,27 @@ export default function AppLayout() {
 
   return (
     <>
-      {/* Mid-switch both screens are see-through, so the space behind them
-          and each scene's own fill must be the app background. Otherwise the
-          navigation library's light grey default flashes through. */}
+      {/* The main tabs' scenes are see-through (TAB_SCENE), so the space
+          behind them must be the app background. Otherwise the navigation
+          library's light grey default shows through. */}
       <View style={{ flex: 1, backgroundColor: C.background }}>
         {/* Screens stay in the view tree when they are off screen. Taking a
             tab out and putting it back cost a full layout and first draw on
-            every switch, and on Android the old tab could come back on top
-            for a moment when the fade ended. */}
+            every switch. */}
         <Tabs
           detachInactiveScreens={false}
+          screenLayout={tabSceneLayout}
           screenOptions={{
             headerShown: false,
             tabBarStyle: { display: 'none' },
             sceneStyle: { backgroundColor: C.background },
           }}
         >
-          <Tabs.Screen name="index" options={tabOptions} />
+          <Tabs.Screen name="index" options={TAB_SCENE} />
           <Tabs.Screen name="routines" options={warmOptions(1)} />
           <Tabs.Screen name="history" options={warmOptions(2)} />
           <Tabs.Screen name="analytics" options={warmOptions(3)} />
-          <Tabs.Screen name="profile" options={tabOptions} />
+          <Tabs.Screen name="profile" options={TAB_SCENE} />
           {/*
             Exercise Library management screen. Hidden from the bottom nav —
             reached via the Routines header book icon or Profile > My Exercises.
