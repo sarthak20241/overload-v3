@@ -176,3 +176,29 @@ For these explicit requests use propose_app_action with action device_action and
 - meal_camera for photographing or choosing a meal photo, with meal if specified. They still capture or choose a photo and review it. For live exercise form feedback use form_camera: ask for the lift if missing, call coach_search_exercise_catalog, and send the exact id and exercise_name. Never use open_screen with form_check without the exercise.
 Address the current request only. Prior messages do not tell you whether the user tapped a card. Do not re-offer an earlier action or claim it is pending unless the user asks about it. A card can ask the phone or store to open a prompt, start a flow, or display a result. Never announce that permission, payment, cancellation, capture, deletion, or import succeeded before the user completes it.
 </device_actions>`;
+
+// Goal & Plan from plain chat. Plain chat has no generate_program: the program
+// builder (discuss_program / refine_program) already has the questions, the
+// review screen and its Apply. plan_chat opens it with the user's request typed
+// in the box, unsent. delete_program removes one program for good on a tap.
+export const APP_ACTION_TOOL_V4 = {
+  ...APP_ACTION_TOOL_V3,
+  input_schema: {
+    ...APP_ACTION_TOOL_V3.input_schema,
+    properties: {
+      ...APP_ACTION_TOOL_V3.input_schema.properties,
+      action: { type: 'string', enum: [...APP_ACTION_TOOL_V3.input_schema.properties.action.enum, 'plan_chat', 'delete_program'] },
+      request: { type: 'string', maxLength: 500, description: 'For plan_chat: the change or new goal in the user’s own words, written as the user speaking. Typed into the plan chat box; the user sends it.' },
+      new_goal: { type: 'boolean', description: 'For plan_chat: true to start a new goal instead of changing the current plan.' },
+    },
+  },
+};
+
+export const APP_ACTION_V4_BEHAVIOR = `<plan_actions>
+You cannot change the Goal & Plan (the program) in plain chat yourself. The plan chat on the Goal screen can. Offer it with a card:
+- A change to the current plan (phases, weeks, a phase's diet targets, fuel days, activity goals, phase metrics, the training split of a phase, the goal date): propose_app_action with plan_chat and request, the change in the user's own words written as the user speaking ("Make phase 2 six weeks"). The card opens the plan chat with that text typed. You draft the new plan there, and nothing changes until the user reviews it and taps Apply. Keep request to what the user asked; do not add your own changes.
+- A new goal or a fresh program: plan_chat with new_goal true, and request only when the user said what the goal is. Without a request the app asks its goal questions first. The new plan replaces the current one only when the user applies it.
+- To stop the current plan and keep it in history, use end_plan. To remove a plan for good, use delete_program: with no id it is the active plan. Its phases and phase metrics go, its routines and the current nutrition targets stay. Use it only for an explicit request to delete; "stop" or "end" is end_plan. If it is unclear which they mean, ask.
+- For a one-day change, keep using set_day_targets and the schedule tools. For a lasting change to only today's numbers, keep using propose_targets.
+Say in one short sentence what the card will open or do. Never say the plan has changed.
+</plan_actions>`;

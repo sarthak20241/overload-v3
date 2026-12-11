@@ -100,6 +100,8 @@ deno test --allow-all supabase/functions/session-refresh/   # who may get a sign
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
+deno test --allow-all supabase/functions/_shared/dronaReflect.test.ts # Drona's nightly think: notes + chat + workouts in, at most 8 save/end changes, an injury, diet or constraint note never ended alone
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_memory_life.check.ts # coach_memory kind + last day, replaces_key ends the old note, ended vs forgotten, who is due a think (PGlite; not in CI)
 deno test --allow-all supabase/functions/drona-push/ # server push run: claim before send, one push per food lapse, dead tokens dropped
 # Our own push to chosen accounts (or "all": true). Secret = private.runtime_config
 # drona_push_cron_secret. One copy per person per campaign; dry_run first.
@@ -119,6 +121,8 @@ deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big 
 deno test --allow-all lib/tiers.test.ts
 deno test --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/readiness.test.ts
 deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
+deno test --allow-all lib/chatCards.test.ts lib/coachTurns.test.ts # Drona's chat cards are kept with their message: back after the app is closed, tappable if unused, done if used, never applied twice; a reply with no words (a card only) is never sent to the model
+deno test --allow-all --unstable-sloppy-imports lib/netRetry.test.ts # a coach reply or food parse lost to a lock or the background: sent once more when the app is back on screen, never after a card was shown; why it failed goes to coach_failed / meal_parse_failed
 deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy; a new account counts as signed_up
 deno test --allow-all lib/installReferrer.test.ts # Android install source from Play's referrer (sent once as install_attributed)
 deno test --allow-all lib/authEventOnce.test.ts  # a Google/Apple sign-in is reported once, by sso-callback or runSSO
