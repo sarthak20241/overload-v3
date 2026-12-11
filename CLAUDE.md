@@ -114,7 +114,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_to
 deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
-deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event
+deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event; a tab settles (its body and Drona ring may move) only after its slide
 deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen: render time summed per screen, list rows counted; sent with tab_switch as `renders` and `after`
 deno test --allow-all lib/growList.test.ts # long lists (Routines, History) are drawn a few cards at a time: the first 8 with the screen, then 10 a step; a month keeps its place and its real count
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/localCache.test.ts # saved data at launch: the first screen's entries are read first, a named wait ends on its own entries, one read per key, sign-out reads again

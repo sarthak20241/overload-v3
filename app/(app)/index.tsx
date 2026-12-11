@@ -2,7 +2,7 @@ import { useRenderCost } from '@/hooks/useRenderCost';
 import { DronaChatAnnouncement } from '@/components/dashboard/DronaChatAnnouncement';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { insertTranscript } from '@/lib/voiceInput';
-import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode } from 'react';
 import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard,
 } from 'react-native';
@@ -11,7 +11,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing } from 'react-native-reanimated';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
+import { useTabLive } from '@/components/ui/TabScene';
 import { Colors, Spacing, Radius, FontSize, FontWeight, FontFamily, Shadow, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
@@ -134,6 +135,27 @@ function keepWaitingMoment(prev: SavedDronaCard | null, next: SavedDronaCard | n
   if (prev?.id === next?.id) return prev;
   const prevWaiting = !!prev && prev.status === 'pending' && !prev.deferred_at;
   return next && prevWaiting ? prev : next;
+}
+
+// A slow, subtle "breathing" on the coach's icon: the coach is present and
+// alive. Its own component, so the loop can stop while the dashboard is off
+// screen or sliding (useTabLive) without redrawing the dashboard.
+function Breathing({ children }: { children: ReactNode }) {
+  const live = useTabLive();
+  const scale = useSharedValue(1);
+  useEffect(() => {
+    if (!live) {
+      cancelAnimation(scale);
+      return;
+    }
+    scale.value = withRepeat(
+      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
+  }, [live, scale]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 function DashboardScreen() {
@@ -1088,16 +1110,6 @@ function DashboardScreen() {
   // Which dashboard surface opened the coach; reported on coach_opened.
   const [aiCoachSource, setAiCoachSource] = useState('dashboard');
   const [aiCoachInitialScreen, setAiCoachInitialScreen] = useState<'menu' | 'chat' | 'plan' | 'workout'>('menu');
-  // A slow, subtle "breathing" on the coach's bolt — the coach is present and alive.
-  const boltScale = useSharedValue(1);
-  useEffect(() => {
-    boltScale.value = withRepeat(
-      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-  }, []);
-  const boltStyle = useAnimatedStyle(() => ({ transform: [{ scale: boltScale.value }] }));
   // Set when the coach opens on a topic (an insight card, a Drona card, a
   // session preview): Drona opens the chat on it. Cleared (undefined) for
   // every other coach entry point.
@@ -1507,11 +1519,11 @@ function DashboardScreen() {
           >
             <View style={styles.aiCoachRow}>
               {/* Icon: Drona's ring of light, turning slowly */}
-              <Animated.View style={boltStyle}>
+              <Breathing>
                 <View style={[styles.aiCoachIconWrap, { backgroundColor: C.muted }]}>
                   <DronaMark size={24} state="idle" />
                 </View>
-              </Animated.View>
+              </Breathing>
 
               {/* Text */}
               <View style={{ flex: 1 }}>

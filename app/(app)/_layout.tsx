@@ -1,5 +1,5 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useRef, startTransition, type ReactElement } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
@@ -340,14 +340,39 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   );
 }
 
-export default function AppLayout() {
-  useRenderCost('layout');
+// The tab bar, the start-workout sheet and the resume prompt. They follow the
+// path, so they live here and not in the layout: a tab switch redraws this
+// small part only.
+function WorkoutChrome() {
   const [modalOpen, setModalOpen] = useState(false);
   useEffect(() => onOpenStartSheet(() => { track('start_workout_modal_opened'); setModalOpen(true); }), []);
+  const openModal = useCallback(() => { track('start_workout_modal_opened'); setModalOpen(true); }, []);
+  const closeModal = useCallback(() => setModalOpen(false), []);
+  const pathname = usePathname();
+  // The nutrition day view is a focused full screen with its own bottom input
+  // (Journable model). Hide the workout tab bar + workout overlays there so the
+  // input is reachable and the screen reads as its own destination.
+  const hideWorkoutChrome =
+    pathname === '/nutrition' || pathname === '/food-search' || pathname === '/food-detail'
+    || pathname === '/meal-builder' || pathname === '/quick-add';
+  if (hideWorkoutChrome) return null;
+  return (
+    <>
+      <BottomNav onOpenModal={openModal} />
+      <StartWorkoutModal visible={modalOpen} onClose={closeModal} />
+      <ResumeWorkoutPrompt />
+    </>
+  );
+}
+
+export default function AppLayout() {
+  useRenderCost('layout');
   const { isSignedIn, isLoaded, user } = useClerkUser();
   const { isGuest, isLoaded: guestLoaded } = useGuestMode();
   const { C } = useTheme();
-  const pathname = usePathname();
+  // No usePathname here: it changes on every tab switch, and reading it
+  // redrew this whole layout (and with it the tab library's options) on each
+  // one. The bar and the workout overlays read it themselves (WorkoutChrome).
   const router = useRouter();
   const { flushNow } = useSync();
 
@@ -582,12 +607,6 @@ export default function AppLayout() {
       clearTimeout(timeout);
     };
   }, [isLoaded, guestLoaded, isSignedIn, isGuest, user?.id, onboardingCheckClient, flushNow, router]);
-  // The nutrition day view is a focused full screen with its own bottom input
-  // (Journable model). Hide the workout tab bar + workout overlays there so the
-  // input is reachable and the screen reads as its own destination.
-  const hideWorkoutChrome =
-    pathname === '/nutrition' || pathname === '/food-search' || pathname === '/food-detail'
-    || pathname === '/meal-builder' || pathname === '/quick-add';
 
   // Mirror health-hub data + recompute readiness on app-open / foreground.
   // No-op for guests and when no hub adapter exists. Called before the early
@@ -604,6 +623,13 @@ export default function AppLayout() {
   // How many of Routines, History, Analytics are built ahead (TabWarmUp).
   const [warmTabs, setWarmTabs] = useState(0);
   const warmOptions = (nth: number) => (warmTabs >= nth ? TAB_SCENE_BUILT : TAB_SCENE);
+  // One options object per theme, not a new one per render: the tab library
+  // re-reads every screen's options when this changes.
+  const screenOptions = useMemo(() => ({
+    headerShown: false,
+    tabBarStyle: { display: 'none' as const },
+    sceneStyle: { backgroundColor: C.background },
+  }), [C.background]);
 
   // Wait for both auth and guest-flag reads on cold start; otherwise we may
   // briefly redirect a signed-in user (Clerk hasn't restored from SecureStore
@@ -681,11 +707,7 @@ export default function AppLayout() {
         <Tabs
           detachInactiveScreens={false}
           screenLayout={tabSceneLayout}
-          screenOptions={{
-            headerShown: false,
-            tabBarStyle: { display: 'none' },
-            sceneStyle: { backgroundColor: C.background },
-          }}
+          screenOptions={screenOptions}
         >
           <Tabs.Screen name="index" options={TAB_SCENE} />
           <Tabs.Screen name="routines" options={warmOptions(1)} />
@@ -737,11 +759,7 @@ export default function AppLayout() {
       </View>
       <TabWarmUp onWarm={setWarmTabs} />
 
-      {!hideWorkoutChrome && <BottomNav onOpenModal={() => { track('start_workout_modal_opened'); setModalOpen(true); }} />}
-      {!hideWorkoutChrome && (
-        <StartWorkoutModal visible={modalOpen} onClose={() => setModalOpen(false)} />
-      )}
-      {!hideWorkoutChrome && <ResumeWorkoutPrompt />}
+      <WorkoutChrome />
       <OfflineBanner />
       {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
       {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
