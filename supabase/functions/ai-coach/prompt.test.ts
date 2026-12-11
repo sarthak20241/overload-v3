@@ -208,6 +208,30 @@ Deno.test("the schedule tools are cards, never run on the server, and stay out o
   }
 });
 
+// Follow-through (2026-12-11): what the user says in passing (a knee that is
+// out for two weeks, a weight that differs from the log) gets the knock-on
+// change offered as a card, and nothing unrelated. Plain chat only.
+Deno.test("plain chat checks what the user said for a knock-on change, other modes do not", () => {
+  const text = staticBlock("chat");
+  assertStringIncludes(text, "<follow_through>");
+  // Beyond tomorrow: a lasting limit reaches every planned day it touches.
+  assertStringIncludes(text, "not only tomorrow");
+  // A stated number that differs from the record gets the log card.
+  assertStringIncludes(text, "offer the log_weight card");
+  // Lasting changes reach the saved routines and the goal.
+  assertStringIncludes(text, "I joined a gym");
+  assertStringIncludes(text, "I only have 30 minutes now");
+  assertStringIncludes(text, "I have a bad shoulder");
+  assertStringIncludes(text, "I want to bulk now");
+  // A wrong logged number gets the finished-workout fix.
+  assertStringIncludes(text, "offer update_finished_workout with only that change");
+  // No extras: an unrelated message gets no change.
+  assertStringIncludes(text, "Do NOT offer a change when");
+  for (const mode of ["live_workout", "refine_plan", "discuss_program", "generate_plan"] as Mode[]) {
+    assert(!staticBlock(mode).includes("<follow_through>"), `${mode} carries the follow-through block`);
+  }
+});
+
 Deno.test('app action cards are opt-in and available in signed-in free chat', () => {
   const modes = [
     { mode: 'chat' as const, appActions: true, freeTier: true, available: true },
