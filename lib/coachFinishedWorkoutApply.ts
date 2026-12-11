@@ -14,10 +14,23 @@ const SET_FIELDS = 'id, exercise_id, weight_kg, reps, order, duration_seconds, d
 export async function loadFinishedWorkout(db: SupabaseClient, userId: string, id: string): Promise<WorkoutForEdit> {
   await hydrateEditQueue(userId);
   if (getPendingEdit(userId, id)) throw new Error('This workout has an edit syncing. Let it finish and check again.');
-  const { data, error } = await db.from('workouts')
-    .select(`id, name, notes, started_at, source, total_volume_kg, workout_sets(${SET_FIELDS}, exercises(${EXERCISE_FIELDS})), workout_exercise_notes(exercise_id, note, exercises(${EXERCISE_FIELDS}))`)
-    .eq('user_id', userId).eq('id', id).not('finished_at', 'is', null).maybeSingle();
-  if (error) throw error;
+  const read = async () => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      return await db.from('workouts')
+        .select(`id, name, notes, started_at, source, total_volume_kg, workout_sets(${SET_FIELDS}, exercises(${EXERCISE_FIELDS})), workout_exercise_notes(exercise_id, note, exercises(${EXERCISE_FIELDS}))`)
+        .eq('user_id', userId).eq('id', id).not('finished_at', 'is', null).abortSignal(controller.signal).maybeSingle();
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+  // Both the preview and the fresh check are reads. A connection failure can
+  // be retried once without applying the edit or using an unverified snapshot.
+  let result = await read();
+  if (result.error && (result.status === 0 || result.status >= 500)) result = await read();
+  const { data, error } = result;
+  if (error) throw new Error('Couldn’t check this workout. Check your connection and ask Drona for a fresh card.');
   if (!data) throw new Error('Couldn’t find that finished workout.');
   const exercises = new Map<string, WorkoutExercise>();
   const ensureExercise = (exerciseId: string, rows: unknown) => {
