@@ -230,6 +230,9 @@ Deno.test("plain chat checks what the user said for a knock-on change, other mod
   assertStringIncludes(text, "The goal itself");
   // A wrong logged number gets the finished-workout fix.
   assertStringIncludes(text, "offer update_finished_workout with only that change");
+  // Drona reads the data to find what a message touches; small talk needs no read.
+  assertStringIncludes(text, "Read before you decide");
+  assertStringIncludes(text, "Small talk, thanks and general questions need no read");
   // No extras: an unrelated message gets no change.
   assertStringIncludes(text, "Do NOT offer a change when");
   // remember_fact is memory, not a change: the block says so.
@@ -252,7 +255,7 @@ Deno.test("follow-through names only tools and cards the signed-in chat carries"
   const card = tools.find((t) => t.name === "propose_app_action") as unknown as { input_schema: { properties: { action: { enum: string[] } } } };
   const actions = new Set(card.input_schema.properties.action.enum);
   // snake_case words in the block that are data keys or tool fields, not tools.
-  const keys = new Set(["user_context", "recent_plan_changes", "recent_coach_cards", "include_exercises", "schedule_behavior", "follow_through"]);
+  const keys = new Set(["user_context", "recent_plan_changes", "recent_coach_cards", "include_exercises", "schedule_behavior", "follow_through", "on_request"]);
   const named = [...new Set(block.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])];
   assert(named.length > 10, `found only ${named.length} names`);
   const unknown = named.filter((n) => !toolNames.has(n) && !actions.has(n) && !keys.has(n));

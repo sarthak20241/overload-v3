@@ -159,6 +159,9 @@ const CASES: Case[] = [
   { id: "fx-wrong-set", door: "chat", expect: "card", cards: ["update_finished_workout"], check: (i) => JSON.stringify(i.operations ?? []).includes('"weight_kg":15'), said: "Yesterday's pull-ups were with 15 kg on the belt, not 10, I typed it wrong." },
   { id: "fx-goal", door: "chat", expect: "card", cards: ["open_screen", "set_goal_weight"], said: "Done with growing for now. I want to cut down to 72 for the summer." },
   { id: "fx-week-off", door: "chat", expect: "card", cards: ["change_schedule", "set_day_targets", "propose_targets"], said: "Family trip next week, Monday to Sunday, no gym anywhere near." },
+  // Needs a read to find what it touches: which routine loads the area, how many days they train.
+  { id: "fx-elbow", door: "chat", expect: "card", cards: ["edit_routine", "plan_day_workout", "change_schedule"], said: "My right elbow has been cranky for a couple of months now, anything where I bend it under load sets it off." },
+  { id: "fx-sessions", door: "chat", expect: "card", cards: ["set_weekly_sessions"], check: (i) => i.sessions === 3, said: "With the new baby I can only get to the gym three times a week, and that's how it will be for a long while." },
   { id: "fx-none-chat", door: "chat", expect: "none", cards: [], said: "Watched a video on grip width for bench, interesting stuff. Do you have a view on it?" },
   { id: "fx-none-weight-noise", door: "chat", expect: "none", cards: [], said: "78.3 on the scale today, basically flat." },
   { id: "fx-none-old-injury", door: "chat", expect: "none", cards: [], said: "Funny, back in 2019 I tore a hamstring and couldn't run for months. Fully healed now." },
