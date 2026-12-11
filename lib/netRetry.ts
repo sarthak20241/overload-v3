@@ -115,12 +115,17 @@ export function whenActive(app: AppStateLike, signal?: AbortSignal, settleMs = R
 }
 
 /** Did the app leave the screen at any point since this was made? */
-export function backgroundWatch(app: AppStateLike): { left(): boolean; stop(): void } {
+export function backgroundWatch(app: AppStateLike): { left(): boolean; since(): number | null; stop(): void } {
   // 'inactive' (Control Center, a notification pulled down) is not away: the
   // app keeps running and its sockets stay open.
   let left = app.currentState === 'background';
-  const sub = app.addEventListener('change', (s) => { if (s === 'background') left = true; });
-  return { left: () => left, stop: () => sub.remove() };
+  // When it last left. iOS reports a dead socket only when the app wakes, so
+  // time away is counted from here, never from when the drop was seen.
+  let since: number | null = left ? Date.now() : null;
+  const sub = app.addEventListener('change', (s) => {
+    if (s === 'background') { left = true; since = Date.now(); }
+  });
+  return { left: () => left, since: () => since, stop: () => sub.remove() };
 }
 
 /**
@@ -138,6 +143,18 @@ export async function resendDropOnce<T>(o: {
   alreadyResent?: boolean;
   maxWaitMs?: number;
 }): Promise<{ result: T; retried: boolean; aborted: boolean }> {
+  const watch = backgroundWatch(o.app);
+  try {
+    return await resendWatched(o, watch);
+  } finally {
+    watch.stop();
+  }
+}
+
+async function resendWatched<T>(
+  o: Parameters<typeof resendDropOnce<T>>[0],
+  watch: ReturnType<typeof backgroundWatch>,
+): Promise<{ result: T; retried: boolean; aborted: boolean }> {
   const first = await o.run();
   if (o.alreadyResent) return { result: first, retried: true, aborted: false };
   const detail = o.dropDetail(first);
@@ -147,7 +164,7 @@ export async function resendDropOnce<T>(o: {
   if (!(await whenActive(o.app, o.signal, o.settleMs ?? RESUME_SETTLE_MS))) {
     return { result: first, retried: false, aborted: true };
   }
-  if (awayTooLong(since, Date.now(), (o.maxWaitMs ?? RESEND_MAX_WAIT_MS) + (o.settleMs ?? RESUME_SETTLE_MS))) {
+  if (awayTooLong(watch.since() ?? since, Date.now(), (o.maxWaitMs ?? RESEND_MAX_WAIT_MS) + (o.settleMs ?? RESUME_SETTLE_MS))) {
     return { result: first, retried: false, aborted: false };
   }
   return { result: await o.run(), retried: true, aborted: false };

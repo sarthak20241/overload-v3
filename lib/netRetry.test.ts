@@ -230,3 +230,32 @@ Deno.test("awayTooLong: the limit is 5 minutes", () => {
   assertEquals(awayTooLong(1000, 1000 + RESEND_MAX_WAIT_MS), false);
   assertEquals(awayTooLong(1000, 1001 + RESEND_MAX_WAIT_MS), true);
 });
+
+// iOS reports the dead socket only when the app wakes up. So the time away is
+// counted from when the app LEFT the screen, not from when the drop was seen.
+Deno.test("resendDropOnce: time away counts from when the app left, not from the drop", async () => {
+  const app = fakeAppState("active");
+  let calls = 0;
+  let release: (v: number) => void = () => {};
+  const p = resendDropOnce({
+    app, settleMs: 0, maxWaitMs: 20,
+    run: () => (++calls === 1 ? new Promise<number>((r) => { release = r; }) : Promise.resolve(calls)),
+    dropDetail: () => "Network error: The network connection was lost.",
+  });
+  app.move("background");
+  await new Promise((r) => setTimeout(r, 60)); // away, past the limit
+  app.move("active");
+  release(1); // the drop shows up only now, on the return
+  assertEquals(await p, { result: 1, retried: false, aborted: false });
+  assertEquals(calls, 1);
+});
+
+Deno.test("backgroundWatch.since: when the app last left the screen", () => {
+  const app = fakeAppState("active");
+  const w = backgroundWatch(app);
+  assertEquals(w.since(), null);
+  const t = Date.now();
+  app.move("background");
+  assert((w.since() ?? 0) >= t);
+  w.stop();
+});

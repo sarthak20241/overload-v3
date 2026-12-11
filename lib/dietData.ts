@@ -1185,6 +1185,11 @@ export async function parseMealStreaming(
 
   const now = new Date();
   const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // When the app left the screen during this send (lib/netRetry). Its one
+  // listener is dropped after ten minutes at most; no path here runs longer
+  // and still resends.
+  const streamWatch = backgroundWatch(AppState);
+  setTimeout(() => streamWatch.stop(), 10 * 60_000);
 
   try {
     // Clerk owns the session; nothing is ever written to Supabase auth, so
@@ -1301,7 +1306,7 @@ export async function parseMealStreaming(
       // before it is back only fails again (lib/netRetry).
       const waitFrom = Date.now();
       if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
-      if (awayTooLong(waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
+      if (awayTooLong(streamWatch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
       return parseMeal(supabase, { ...args, signal, resent: true });
     }
     return final;
@@ -1328,7 +1333,7 @@ export async function parseMealStreaming(
     if (isDropped(String((e as { message?: string })?.message ?? e))) {
       const waitFrom = Date.now();
       if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
-      if (awayTooLong(waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
+      if (awayTooLong(streamWatch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
     }
     return parseMeal(supabase, { ...args, signal, resent: true });
   }

@@ -870,7 +870,7 @@ function callAICoachStreaming(
           const waitFrom = Date.now();
           if (!(await whenActive(AppState, controller.signal))) return;
           // Away too long: the error line, and the user decides (lib/netRetry).
-          if (awayTooLong(waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) {
+          if (awayTooLong(watch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) {
             fail(dropped);
             return;
           }
