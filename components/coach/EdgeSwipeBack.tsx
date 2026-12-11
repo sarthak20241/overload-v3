@@ -16,7 +16,7 @@
  * no button sits under it, and it stays put while the content slides.
  */
 import { type ReactNode, useEffect } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
@@ -36,6 +36,7 @@ export function EdgeSwipeBack({
 }) {
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
+  const back = () => { Keyboard.dismiss(); onBack(); };
 
   // The strip goes away while the screen is covered (the chats drawer). A
   // drag cut off that way never ends, so put the content back in place.
@@ -54,7 +55,7 @@ export function EdgeSwipeBack({
       const go = e.translationX > width / 3 || (e.velocityX > FLICK && e.translationX > 40);
       if (go) {
         x.value = withTiming(width, { duration: 160 }, () => {
-          runOnJS(onBack)();
+          runOnJS(back)();
           // Back usually unmounts this screen. If it doesn't, come back in
           // after the sheet has had time to move, never in the same frame.
           x.value = withDelay(400, withTiming(0, { duration: 0 }));
@@ -68,7 +69,7 @@ export function EdgeSwipeBack({
 
   return (
     // VoiceOver's escape gesture (two-finger scrub) goes back too.
-    <View style={styles.fill} onAccessibilityEscape={onBack}>
+    <View style={styles.fill} onAccessibilityEscape={back}>
       <Animated.View style={[styles.fill, style]}>{children}</Animated.View>
       {enabled && (
         <GestureDetector gesture={pan}>
@@ -79,7 +80,48 @@ export function EdgeSwipeBack({
   );
 }
 
+/**
+ * EdgeBackStrip — the same left-edge swipe as EdgeSwipeBack, for a screen that
+ * iOS gives no swipe back: a hidden tab route (Nutrition, food search, Plan
+ * and the rest live in the (app) Tabs navigator, which has no swipe) or a
+ * full-screen Portal page. Drop it in as the LAST child of the screen's root,
+ * so it sits above the screen's scroll views and inputs.
+ *
+ * iOS only: Android's own back gesture and button already reach these screens
+ * through router history or a BackHandler. Nothing slides; past a third of the
+ * width, or on a quick flick, it closes the keyboard and calls onBack, which
+ * should do exactly what the screen's on-screen back does.
+ *
+ * `top` keeps the strip below the header, so a back button's hit area near
+ * the edge still takes its taps.
+ */
+export function EdgeBackStrip({
+  onBack,
+  enabled = true,
+  top = 120,
+}: {
+  onBack: () => void;
+  enabled?: boolean;
+  top?: number;
+}) {
+  const { width } = useWindowDimensions();
+  if (Platform.OS !== 'ios' || !enabled) return null;
+  const back = () => { Keyboard.dismiss(); onBack(); };
+  const pan = Gesture.Pan()
+    .activeOffsetX(12)
+    .failOffsetY([-14, 14])
+    .onEnd((e) => {
+      if (e.translationX > width / 3 || (e.velocityX > FLICK && e.translationX > 40)) runOnJS(back)();
+    });
+  return (
+    <GestureDetector gesture={pan}>
+      <View style={[styles.edge, { top }]} collapsable={false} accessible={false} importantForAccessibility="no" />
+    </GestureDetector>
+  );
+}
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: EDGE },
+  // zIndex: drawn above the screen's scroll views wherever it sits among them.
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: EDGE, zIndex: 20 },
 });

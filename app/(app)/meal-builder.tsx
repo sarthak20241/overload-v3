@@ -30,6 +30,7 @@ import { defaultServing, resolveBaseAmount, nutrientsForAmount, formatServing, t
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const round = (n: number) => Math.round(n);
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -267,6 +268,8 @@ export default function MealBuilderScreen() {
     return (
       <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
         <HeroWash />
+        {/* iOS has no swipe back on a tab route: this strip gives one. */}
+        <EdgeBackStrip onBack={closePicker} />
         <View style={s.header}>
           <Pressable onPress={closePicker} hitSlop={12} style={s.hBtn}>
             <Icon name="chevron-left" size={24} color={C.foreground} />
@@ -328,6 +331,8 @@ export default function MealBuilderScreen() {
     return (
       <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
         <HeroWash />
+        {/* iOS has no swipe back on a tab route: this strip gives one. */}
+        <EdgeBackStrip onBack={() => { setAdding(false); setQuery(''); }} />
         <View style={s.header}>
           <Pressable onPress={() => { setAdding(false); setQuery(''); }} hitSlop={12} style={s.hBtn}>
             <Icon name="chevron-left" size={24} color={C.foreground} />
@@ -385,6 +390,8 @@ export default function MealBuilderScreen() {
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
       <HeroWash />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.navigate('/food-search')} />
       <View style={s.header}>
         {/* Reached from food-search; navigate() returns there (router.back() would
             pop to the Dashboard in this Tabs navigator). */}

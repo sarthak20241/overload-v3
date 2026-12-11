@@ -52,6 +52,7 @@ import { optionAt, swapLabel } from '@/lib/variantSwap';
 import { addLabel } from '@/lib/mealReady';
 import type { ParseSpeed } from '@/lib/parseSpeed';
 import { uncertain, provenance } from './ParsedMealCard';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
   { value: 'breakfast', label: 'Breakfast' },
@@ -347,6 +348,9 @@ export function MealResultScreen(props: Props) {
         exiting={SlideOutDown.duration(220)}
         style={[s.root, { paddingTop: insets.top }]}
       >
+        {/* A full-screen Portal page: iOS gives it no swipe back, so the
+            left-edge swipe does what the close button does. */}
+        <EdgeBackStrip onBack={onClose} />
         {/* 1. One header row */}
         <View style={s.header}>
           <Pressable

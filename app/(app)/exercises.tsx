@@ -48,6 +48,7 @@ import { useToast } from '@/components/ui/Toast';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 /** Most library tiles that play their loop at the same time. */
 const MAX_LIVE_CLIPS = 8;
@@ -494,6 +495,8 @@ export default function ExerciseLibraryScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
       <HeroWash />
       {/* Header */}
+      {/* iOS has no swipe back on a tab route: this strip gives one. Off while the edit sheet is up. */}
+      <EdgeBackStrip onBack={() => router.back()} enabled={!editTarget} />
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => router.back()}
