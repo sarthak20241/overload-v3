@@ -20,8 +20,8 @@ export function SheetHandle({ style, onClose }: { style: StyleProp<ViewStyle>; o
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const enabled = !!onClose;
+  const close = useMemo(() => () => { Keyboard.dismiss(); closeRef.current?.(); }, []);
   const pan = useMemo(() => {
-    const close = () => { Keyboard.dismiss(); closeRef.current?.(); };
     return Gesture.Pan()
       .enabled(enabled)
       .activeOffsetY(8)
@@ -29,7 +29,7 @@ export function SheetHandle({ style, onClose }: { style: StyleProp<ViewStyle>; o
       .onEnd((e) => {
         if (e.translationY > 60 || (e.velocityY > 600 && e.translationY > 20)) runOnJS(close)();
       });
-  }, [enabled]);
+  }, [enabled, close]);
   return (
     <GestureDetector gesture={pan}>
       <View
@@ -37,7 +37,7 @@ export function SheetHandle({ style, onClose }: { style: StyleProp<ViewStyle>; o
         collapsable={false}
         accessibilityRole={enabled ? 'button' : undefined}
         accessibilityLabel={enabled ? 'Close' : undefined}
-        onAccessibilityTap={enabled ? () => closeRef.current?.() : undefined}
+        onAccessibilityTap={enabled ? close : undefined}
       >
         <View style={style} />
       </View>
