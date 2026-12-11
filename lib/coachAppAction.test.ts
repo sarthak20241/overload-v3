@@ -41,6 +41,9 @@ Deno.test('device cards accept only known operations and specific purchase and c
   const device = (input: Record<string, unknown>) => parse({ action: 'device_action', ...input });
   assertEquals(device({ operation: 'constructor' }), null);
   assertEquals(device({ operation: 'buy_plan', plan: 'external' }), null);
+  assertEquals(device({ operation: 'buy_plan', plan: 'pro', period: 'lifetime' }), null);
+  assertEquals(device({ operation: 'buy_plan', period: 'lifetime' }),
+    { kind: 'device_action', device: { operation: 'buy_plan', plan: 'connect', period: 'lifetime' } });
   assertEquals(device({ operation: 'meal_camera', meal: 'any' }), null);
   assertEquals(device({ operation: 'form_camera', id: 'bench press', exercise_name: 'Bench Press' }), null);
   assertEquals(device({ operation: 'form_camera', id, exercise_name: 'Bench Press' }), {

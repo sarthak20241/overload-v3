@@ -50,6 +50,7 @@ export function parseDeviceAction(input: Record<string, unknown>): DeviceAction 
     const { plan, period } = input;
     if (plan != null && plan !== 'pro' && plan !== 'connect') return null;
     if (period != null && period !== 'monthly' && period !== 'annual' && period !== 'lifetime') return null;
+    if (plan === 'pro' && period === 'lifetime') return null;
     const selectedPlan = period === 'lifetime' && plan == null ? 'connect' : plan;
     return { operation, ...(selectedPlan == null ? {} : { plan: selectedPlan }), ...(period == null ? {} : { period }) };
   }

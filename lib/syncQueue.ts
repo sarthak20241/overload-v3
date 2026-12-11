@@ -368,10 +368,10 @@ export async function flushPendingWorkout(
     }).eq('id', serverWorkoutId);
     const { data: finalized, error } = entry.importSource
       ? await update.is('finished_at', null).select('id').maybeSingle()
-      : { ...await update, data: true };
+      : await update;
     if (error) throw error;
     // Only the queue that finalized the row awards XP.
-    if (finalized) {
+    if (!entry.importSource || finalized) {
       try {
         const setCount = entry.exercises.reduce((n, e) => n + e.sets.length, 0);
         await upsertXp(supabase, getXpForWorkout(setCount, entry.totalVolumeKg));
