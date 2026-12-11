@@ -28,6 +28,7 @@ const MARKER_WIDTH = 20;
 // Analytics. The marker's slot math needs every slot at `flex: 1` and no
 // horizontal padding on navBar; change either and the marker drifts.
 const SLOT_COUNT = 5;
+const TAB_ROUTES = ['/(app)', '/(app)/routines', '/(app)/history', '/(app)/analytics'];
 
 function fmt(seconds: number) {
   const h = Math.floor(seconds / 3600);
@@ -151,8 +152,18 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   // changes once the new screen is up, which on a busy phone is a beat later,
   // and a bar that answers late reads as a missed tap. The switch starts on
   // the next frame, so the icon is drawn first.
+  const onPath = (route: string) => {
+    if (route === '/(app)') return pathname === '/' || pathname === '/(app)' || pathname === '/(app)/index';
+    return pathname.includes(route.replace('/(app)/', ''));
+  };
   const [tapped, setTapped] = useState<string | null>(null);
-  useEffect(() => { setTapped(null); }, [pathname]);
+  // Let go once the path gets there, or moves on to a screen that is no tab.
+  // Not on a tab passed on the way: after two quick taps the light would
+  // jump back to the first one.
+  useEffect(() => {
+    setTapped((t) => (t && !onPath(t) && TAB_ROUTES.some(onPath) ? t : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onPath reads pathname
+  }, [pathname]);
   // A tap that led nowhere (the tab already open) must not hold the light.
   useEffect(() => {
     if (!tapped) return;
@@ -164,10 +175,6 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
     requestAnimationFrame(() => router.navigate(route as any));
   };
 
-  const onPath = (route: string) => {
-    if (route === '/(app)') return pathname === '/' || pathname === '/(app)' || pathname === '/(app)/index';
-    return pathname.includes(route.replace('/(app)/', ''));
-  };
   const isActive = (route: string) => (tapped ? tapped === route : onPath(route));
 
   // The marker on the bar's top edge slides to the tab you are on. Off a tab
