@@ -11,3 +11,12 @@ export function sameJson(a: unknown, b: unknown): boolean {
     return false;
   }
 }
+
+/**
+ * A state updater that keeps the old value when the new one holds the same
+ * data: `setRows(unlessSame(next))`. React then skips the redraw, so a read
+ * that brings nothing new (a screen's refresh on focus) costs no render.
+ */
+export function unlessSame<T>(next: T): <P>(prev: P) => P | T {
+  return <P,>(prev: P): P | T => (sameJson(prev, next) ? prev : next);
+}
