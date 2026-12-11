@@ -98,6 +98,7 @@ import { OutsideWorkoutCard, type OutsideWorkoutResult } from './OutsideWorkoutC
 import { DayWorkoutCard } from './DayWorkoutCard';
 import { AppActionCard } from './AppActionCard';
 import { parseCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
+import { cardKey, cardsToRestore, isKeptTool, withCard, withCardDone, type StoredCard } from '@/lib/chatCards';
 import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
 import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
@@ -1415,7 +1416,7 @@ function ChatScreen({
   // same reason: the card is attached to the message that proposed it, so a
   // conversation with two proposals keeps them straight.
   const [creates, setCreates] = useState<
-    { messageId: string; create: CoachFoodCreate; result: CoachFoodCreateResult | null; busy: boolean }[]
+    { messageId: string; cardKey: string; create: CoachFoodCreate; result: CoachFoodCreateResult | null; busy: boolean }[]
   >([]);
   // Drona's schedule changes and outside workouts (change_schedule,
   // log_outside_workout). Same shape and reason as `creates`: each card stays
@@ -1430,7 +1431,22 @@ function ChatScreen({
   const [dayPlans, setDayPlans] = useState<
     { id: string; messageId: string; plan: CoachDayWorkout; today: string; result: ScheduleApplyResult | null; busy: boolean }[]
   >([]);
-  const [appActions, setAppActions] = useState<Record<string, { owner: string; action: CoachAppAction | null }>>({});
+  const [appActions, setAppActions] = useState<Record<string, {
+    owner: string; action: CoachAppAction | null; cardKey: string; status?: 'done' | 'dismissed';
+  }>>({});
+  // Cards on screen, by key (lib/chatCards). A stored card not in here is one
+  // to bring back: the app was closed, or another chat was opened.
+  const liveCardKeysRef = useRef<Set<string>>(new Set());
+  const appCardKeysRef = useRef<Set<string>>(new Set());
+  const [restoreTick, setRestoreTick] = useState(0);
+  // App action cards are dropped when the chat on screen changes. Their keys
+  // go too, so they come back from the stored chat when it is opened again.
+  const clearAppCards = useCallback(() => {
+    for (const k of appCardKeysRef.current) liveCardKeysRef.current.delete(k);
+    appCardKeysRef.current.clear();
+    setAppActions({});
+    setRestoreTick((n) => n + 1);
+  }, []);
   const { flushNow } = useSync();
   // Both kinds, not just 'live': the review chat opens from the finish sheet
   // with the session still unsaved and still editable, so a coach without the
@@ -1533,6 +1549,137 @@ function ChatScreen({
       return cached;
     }
   }, [userId, supabase]);
+
+  // Put one of Drona's confirm cards under its message. Two callers: the live
+  // stream (`restored` false: the card is also stored on the message), and a
+  // stored chat coming back (lib/chatCards). A stored card that was used comes
+  // back as it was, done. One not used yet is built again from the tool call
+  // with today's date, so a day that has passed says so and cannot be applied.
+  const mountCard = useCallback((messageId: string, card: StoredCard, restored: boolean) => {
+    const { key, name, input } = card;
+    const used = restored && !!card.status;
+    const kept = (card.kept ?? null) as Record<string, any> | null;
+    const store = () => { if (!restored) setMessages((prev) => withCard(prev, messageId, { key, name, input })); };
+    if (name === 'propose_app_action') {
+      if (!userId || workoutContext) return;
+      const action = used && kept?.action ? (kept.action as CoachAppAction) : parseCoachAppAction(input, localDayISO());
+      appCardKeysRef.current.add(key);
+      setAppActions((prev) => ({ ...prev, [messageId]: { owner: userId, action, cardKey: key, status: card.status } }));
+      store();
+      return;
+    }
+    // Drona built a food or meal out of what the user said. Attach a
+    // confirm card; nothing reaches My Meals or the diary until it is
+    // tapped. Available in every chat, including the one opened mid-set:
+    // a shake between sets is still food.
+    if (name === 'create_custom_food' || name === 'create_custom_meal') {
+      if (used) {
+        // No record of what it showed: leave it out rather than offer a
+        // second save.
+        if (!kept?.create || !kept.result) return;
+        setCreates((prev) => [...prev, { messageId, cardKey: key, create: kept.create, result: kept.result, busy: false }]);
+        return;
+      }
+      const create = parseCoachFoodCreate(name, input);
+      // A proposal we cannot act on (no calories, no items) stays as plain
+      // text rather than becoming a card with a dead button.
+      if (!create) return;
+      if (!restored) {
+        track('drona_food_create_proposed', {
+          kind: create.kind,
+          item_count: create.lines.length,
+          kcal: create.totals.kcal,
+          log_now: create.logNow,
+          estimated: create.estimated.length > 0 || create.lines.some((l) => l.estimated),
+        });
+      }
+      setCreates((prev) => [...prev, { messageId, cardKey: key, create, result: null, busy: false }]);
+      store();
+      return;
+    }
+    // Drona changed a day of the plan, or read a session done elsewhere.
+    // Both attach a confirm card; nothing is saved until it is tapped. The
+    // user's routines are needed first, to show the card with real names.
+    if (name === 'change_schedule' || name === 'log_outside_workout' || name === 'plan_day_workout') {
+      if (used) {
+        if (!kept?.result) return;
+        if (name === 'plan_day_workout' && kept.plan) {
+          setDayPlans((prev) => [...prev, { id: key, messageId, plan: kept.plan, today: kept.today, result: kept.result, busy: false }]);
+        } else if (name === 'change_schedule' && kept.schedule) {
+          setSchedules((prev) => [...prev, { id: key, messageId, schedule: kept.schedule, today: kept.today, result: kept.result, busy: false }]);
+        } else if (name === 'log_outside_workout' && kept.log) {
+          setOutsides((prev) => [...prev, { id: key, messageId, log: kept.log, today: kept.today, routineMatched: !!kept.routineMatched, result: kept.result, busy: false }]);
+        }
+        return;
+      }
+      const today = localDayISO();
+      const wanted = (name === 'change_schedule'
+        ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
+        : name === 'plan_day_workout' ? [input.based_on_routine] : [input.routine_name])
+        .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+        .map((n) => n.trim());
+      void loadRoutineRefs(wanted).then((routines) => {
+        if (name === 'plan_day_workout') {
+          const plan = parseCoachDayWorkout(input, routines, today);
+          if (!plan) return;
+          if (!restored) {
+            track('drona_day_workout_proposed', {
+              exercises: plan.workout.exercises.length,
+              based_on_routine: !!plan.base,
+              days_ahead: Math.round((Date.parse(plan.day) - Date.parse(today)) / 86_400_000),
+              problem: !!plan.problem,
+            });
+          }
+          setDayPlans((prev) => [...prev, { id: key, messageId, plan, today, result: null, busy: false }]);
+          store();
+          return;
+        }
+        if (name === 'change_schedule') {
+          const schedule = parseCoachSchedule(input, routines, today);
+          if (!schedule) return;
+          if (!restored) {
+            track('drona_schedule_proposed', {
+              days: schedule.changes.length,
+              actions: schedule.changes.map((c) => c.action).join(','),
+              problem: !!schedule.problem,
+            });
+          }
+          setSchedules((prev) => [...prev, { id: key, messageId, schedule, today, result: null, busy: false }]);
+          store();
+          return;
+        }
+        const log = parseCoachWorkoutLog(input, today);
+        if (!log) return;
+        const routineMatched = !!log.routineName && !!matchRoutine(log.routineName, routines);
+        if (!restored) {
+          track('drona_outside_workout_proposed', {
+            exercises: log.exercises.length,
+            sets: log.exercises.reduce((n, e) => n + e.sets.length, 0),
+            source_app: log.sourceApp,
+            routine_matched: routineMatched,
+            days_ago: Math.round((Date.parse(today) - Date.parse(log.day)) / 86_400_000),
+            problem: !!log.problem,
+          });
+        }
+        setOutsides((prev) => [...prev, { id: key, messageId, log, today, routineMatched, result: null, busy: false }]);
+        store();
+      });
+    }
+  }, [userId, workoutContext, loadRoutineRefs, setMessages]);
+  const mountCardRef = useRef(mountCard);
+  mountCardRef.current = mountCard;
+
+  // Bring back the stored cards of the chat on screen (the app was closed, or
+  // a past chat was opened). The workout chat is never stored.
+  useEffect(() => {
+    if (workoutContext) return;
+    for (const { messageId, card } of cardsToRestore(messages, liveCardKeysRef.current)) {
+      // An app action needs the account; it waits for the next pass.
+      if (card.name === 'propose_app_action' && !userId) continue;
+      liveCardKeysRef.current.add(card.key);
+      mountCard(messageId, card, true);
+    }
+  }, [messages, restoreTick, workoutContext, mountCard, userId]);
 
   // Set by a suggestion chip right before it calls handleSend; any other
   // override reads as 'auto'. Openings (topic, review) report 'opening'.
@@ -1667,11 +1814,17 @@ function ChatScreen({
     // turn's workout edit? Guards the onDone fallback against a double card.
     let handledEdit = false;
     let handledAppAction = false;
+    // This turn's confirm cards, in the order Drona sent them (lib/chatCards).
+    let cardSeq = 0;
+    const showCard = (name: string, input: Record<string, unknown>) => {
+      const key = cardKey(assistantId, cardSeq++);
+      liveCardKeysRef.current.add(key);
+      mountCardRef.current(assistantId, { key, name, input }, false);
+    };
     const showAppAction = (payload: Record<string, unknown>) => {
       if (!userId || workoutContext || handledAppAction) return;
       handledAppAction = true;
-      const action = parseCoachAppAction(payload, localDayISO());
-      setAppActions((prev) => ({ ...prev, [assistantId]: { owner: userId, action } }));
+      showCard('propose_app_action', payload);
     };
     // An opening: Drona's "let me check your numbers" line before his first
     // tool call would sit above the greeting he writes once he has them, so
@@ -1719,72 +1872,10 @@ function ChatScreen({
           setEdits(prev => [...prev, { messageId: assistantId, edit, result: null }]);
           return;
         }
-        // Drona built a food or meal out of what the user said. Attach a
-        // confirm card; nothing reaches My Meals or the diary until it is
-        // tapped. Available in every chat, including the one opened mid-set:
-        // a shake between sets is still food.
-        if (name === 'create_custom_food' || name === 'create_custom_meal') {
-          const create = parseCoachFoodCreate(name, input);
-          // A proposal we cannot act on (no calories, no items) stays as plain
-          // text rather than becoming a card with a dead button.
-          if (!create) return;
-          track('drona_food_create_proposed', {
-            kind: create.kind,
-            item_count: create.lines.length,
-            kcal: create.totals.kcal,
-            log_now: create.logNow,
-            estimated: create.estimated.length > 0 || create.lines.some((l) => l.estimated),
-          });
-          setCreates(prev => [...prev, { messageId: assistantId, create, result: null, busy: false }]);
-          return;
-        }
-        // Drona changed a day of the plan, or read a session done elsewhere.
-        // Both attach a confirm card; nothing is saved until it is tapped. The
-        // user's routines are needed first, to show the card with real names.
-        if (name === 'change_schedule' || name === 'log_outside_workout' || name === 'plan_day_workout') {
-          const today = localDayISO();
-          const wanted = (name === 'change_schedule'
-            ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
-            : name === 'plan_day_workout' ? [input.based_on_routine] : [input.routine_name])
-            .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
-            .map((n) => n.trim());
-          void loadRoutineRefs(wanted).then((routines) => {
-            if (name === 'plan_day_workout') {
-              const plan = parseCoachDayWorkout(input, routines, today);
-              if (!plan) return;
-              track('drona_day_workout_proposed', {
-                exercises: plan.workout.exercises.length,
-                based_on_routine: !!plan.base,
-                days_ahead: Math.round((Date.parse(plan.day) - Date.parse(today)) / 86_400_000),
-                problem: !!plan.problem,
-              });
-              setDayPlans(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, plan, today, result: null, busy: false }]);
-              return;
-            }
-            if (name === 'change_schedule') {
-              const schedule = parseCoachSchedule(input, routines, today);
-              if (!schedule) return;
-              track('drona_schedule_proposed', {
-                days: schedule.changes.length,
-                actions: schedule.changes.map((c) => c.action).join(','),
-                problem: !!schedule.problem,
-              });
-              setSchedules(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, schedule, today, result: null, busy: false }]);
-              return;
-            }
-            const log = parseCoachWorkoutLog(input, today);
-            if (!log) return;
-            const routineMatched = !!log.routineName && !!matchRoutine(log.routineName, routines);
-            track('drona_outside_workout_proposed', {
-              exercises: log.exercises.length,
-              sets: log.exercises.reduce((n, e) => n + e.sets.length, 0),
-              source_app: log.sourceApp,
-              routine_matched: routineMatched,
-              days_ago: Math.round((Date.parse(today) - Date.parse(log.day)) / 86_400_000),
-              problem: !!log.problem,
-            });
-            setOutsides(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, log, today, routineMatched, result: null, busy: false }]);
-          });
+        // Food and meal saves, day changes, outside workouts: a confirm card
+        // under this reply, kept with it (mountCard, lib/chatCards).
+        if (isKeptTool(name)) {
+          showCard(name, input);
           return;
         }
         // P4: the coach proposed a nutrition-target change. Surface it as an
@@ -2119,7 +2210,7 @@ function ChatScreen({
     if (!hydrated || loading) return;
     openedTopicRef.current = topic;
     onTopicOpened?.(topic);
-    setAppActions({});
+    clearAppCards();
     startNewChat();
     handleSend(undefined, {
       kind: 'topic',
@@ -2169,6 +2260,11 @@ function ChatScreen({
     setCreates((prev) =>
       prev.map((e) => (e.messageId === messageId ? { ...e, result, busy: false } : e))
     );
+    // Used (anything but a failure that wrote nothing): kept as done, so it
+    // can never be saved a second time after a restart.
+    if (!(result.error && !result.savedMealId)) {
+      setMessages((prev) => withCardDone(prev, entry.cardKey, 'done', { create: entry.create, result }));
+    }
   }, [creates, supabase]);
 
   // Apply Drona's schedule card: the server checks and saves the days and
@@ -2196,6 +2292,9 @@ function ChatScreen({
     if (error) schedulingRef.current.delete(cardId);
     track('drona_schedule_applied', { days: entry.schedule.changes.length, ok: !error });
     setSchedules((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown } } : e)));
+    if (!error) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', { schedule: entry.schedule, today: entry.today, result: { error: null, pickShown } }));
+    }
   }, [schedules, userId]);
 
   // Apply a day's own workout: saved for that day only, never into the routine.
@@ -2223,6 +2322,9 @@ function ChatScreen({
     track('drona_day_workout_applied', { ok: !error, based_on_routine: !!entry.plan.base });
     // A day ahead never shows on today's card; today's shows now (announced above).
     setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown: isToday ? true : pickShown } } : e)));
+    if (!error) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', { plan: entry.plan, today: entry.today, result: { error: null, pickShown: isToday ? true : pickShown } }));
+    }
   }, [dayPlans, userId]);
 
   // Save a session done elsewhere: queued exactly like a finished workout, so
@@ -2239,6 +2341,8 @@ function ChatScreen({
     outsideRef.current.add(cardId);
     setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: true } : e)));
     let error: string | null = null;
+    // Saved now, or found saved already: either way this card is used.
+    let settled = true;
     try {
       // One id per session, so the same session tapped twice (a new chat, a
       // restart) is caught here instead of saved, and earning XP, twice.
@@ -2266,11 +2370,17 @@ function ChatScreen({
         error = 'This session is already in your History.';
       } else {
         error = 'Could not save it just now. Try again.';
+        settled = false;
         outsideRef.current.delete(cardId);
       }
     }
     track('drona_outside_workout_saved', { ok: !error, linked: entry.routineMatched });
     setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error } } : e)));
+    if (settled) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', {
+        log: entry.log, today: entry.today, routineMatched: entry.routineMatched, result: { error },
+      }));
+    }
   }, [outsides, userId, loadRoutineRefs, flushNow]);
 
   // ─── Drona orb ─────────────────────────────────────────────────────────
@@ -2518,7 +2628,7 @@ function ChatScreen({
                 onPress={() => {
                   track('coach_new_chat_started', { messages_count: messages.length });
                   handleStop();
-                  setAppActions({});
+                  clearAppCards();
                   startNewChat();
                 }}
                 style={[s.headerBtn, { backgroundColor: C.muted }]}
@@ -2674,8 +2784,10 @@ function ChatScreen({
               {hasAppAction && (
                 appAction && userId ? (
                   <AppActionCard
-                    key={userId}
+                    key={`${userId}:${proposal.cardKey}`}
                     action={appAction}
+                    initialStatus={proposal.status}
+                    onSettled={(st) => setMessages((prev) => withCardDone(prev, proposal.cardKey, st, { action: appAction }))}
                     db={supabase}
                     userId={userId}
                     onOpen={(route, resumeChat) => {
@@ -2993,7 +3105,7 @@ function ChatScreen({
               onPress={() => {
                 track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
                 handleStop();
-                setAppActions({});
+                clearAppCards();
                 startNewChat();
                 setShowHistory(false);
               }}
@@ -3012,7 +3124,7 @@ function ChatScreen({
               track('coach_conversation_opened', { is_active: id === activeId });
               // A reply still streaming belongs to the thread being left.
               handleStop();
-              setAppActions({});
+              clearAppCards();
               openConversation(id);
               questionPin.reset();
               setShowHistory(false);

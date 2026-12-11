@@ -131,6 +131,9 @@ Deno.test("backgroundWatch: says if the app left the screen during the request",
   const app = fakeAppState("active");
   const w = backgroundWatch(app);
   assertEquals(w.left(), false);
+  app.move("inactive");
+  app.move("active");
+  assertEquals(w.left(), false, "Control Center or a notification pull-down is not away");
   app.move("background");
   app.move("active");
   assertEquals(w.left(), true, "came back, but it did leave");

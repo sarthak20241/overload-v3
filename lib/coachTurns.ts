@@ -28,7 +28,9 @@ export function sentTurns(
   opts: { maxTurns: number; workoutOpener?: string | null; skipIds?: string[] },
 ): SentTurn[] {
   const skip = new Set(opts.skipIds ?? []);
-  const all = chat.filter((m) => !skip.has(m.id));
+  // A reply that was only a card has no words (lib/chatCards keeps it in the
+  // chat). The model refuses an empty turn, so it is never sent.
+  const all = chat.filter((m) => !skip.has(m.id) && !(m.role === 'assistant' && m.content.trim() === ''));
   // A topic chat's hidden context is its first turn: pinned ahead of the
   // window, so a long chat never forgets what it opened on.
   const pinned = all[0]?.context ? all[0] : null;

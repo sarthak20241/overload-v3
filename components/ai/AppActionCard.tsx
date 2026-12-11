@@ -17,11 +17,16 @@ import { applyCoachAppAction, coachAppActionRoute, loadAppActionTarget, type App
 
 type Preview = { status: 'loading' } | { status: 'ready'; target: AppActionTarget | null } | { status: 'error'; message: string };
 
-export function AppActionCard({ action, db, userId, onOpen }: {
+export function AppActionCard({ action, db, userId, onOpen, initialStatus, onSettled }: {
   action: CoachAppAction;
   db: SupabaseClient;
   userId: string;
   onOpen: (route: Href, resumeChat?: boolean) => void;
+  /** A card brought back from a stored chat that was already used or
+   *  dismissed (lib/chatCards): it comes back that way, with no button. */
+  initialStatus?: 'done' | 'dismissed';
+  /** The card was used or dismissed, so the chat can keep it that way. */
+  onSettled?: (status: 'done' | 'dismissed') => void;
 }) {
   const runDeviceAction = useCoachDeviceAction(db, userId);
   const importHevy = action.kind === 'device_action' && action.device.operation === 'import_hevy';
@@ -30,7 +35,17 @@ export function AppActionCard({ action, db, userId, onOpen }: {
   const { flushNow, syncedTick } = useSync();
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [status, setStatus] = useState<'pending' | 'saving' | 'done' | 'queued' | 'dismissed' | 'error'>('pending');
+  const [status, setStatus] = useState<'pending' | 'saving' | 'done' | 'queued' | 'dismissed' | 'error'>(initialStatus ?? 'pending');
+  // Saved on this device and waiting to sync counts as used.
+  const settledAs = status === 'queued' ? 'done' : status === 'done' || status === 'dismissed' ? status : null;
+  const reported = useRef<'done' | 'dismissed' | null>(initialStatus ?? null);
+  const onSettledRef = useRef(onSettled);
+  onSettledRef.current = onSettled;
+  useEffect(() => {
+    if (!settledAs || reported.current === settledAs) return;
+    reported.current = settledAs;
+    onSettledRef.current?.(settledAs);
+  }, [settledAs]);
   const [applyMessage, setApplyMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const inFlight = useRef(false);

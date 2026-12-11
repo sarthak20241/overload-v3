@@ -116,8 +116,10 @@ export function whenActive(app: AppStateLike, signal?: AbortSignal, settleMs = R
 
 /** Did the app leave the screen at any point since this was made? */
 export function backgroundWatch(app: AppStateLike): { left(): boolean; stop(): void } {
-  let left = app.currentState !== 'active';
-  const sub = app.addEventListener('change', (s) => { if (s !== 'active') left = true; });
+  // 'inactive' (Control Center, a notification pulled down) is not away: the
+  // app keeps running and its sockets stay open.
+  let left = app.currentState === 'background';
+  const sub = app.addEventListener('change', (s) => { if (s === 'background') left = true; });
   return { left: () => left, stop: () => sub.remove() };
 }
 
