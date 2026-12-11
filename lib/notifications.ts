@@ -158,6 +158,38 @@ export async function dismissNotification(id: string): Promise<void> {
 }
 
 /**
+ * Without a handler, expo-notifications shows nothing for a notification that
+ * arrives while the app is open: a server push sent while someone is in the
+ * app was dropped without a trace (Dec 9 announcement). This shows the ones
+ * `shouldShow` picks (our server pushes) as a banner and in the list, with
+ * sound; anything else stays hidden, as before. Returns the undo.
+ */
+export function showPushesWhileOpen(shouldShow: (data: Record<string, unknown>) => boolean): () => void {
+  const N = loadNotifications();
+  if (!N?.setNotificationHandler) return () => {};
+  try {
+    N.setNotificationHandler({
+      handleNotification: async (n: { request?: { content?: { data?: unknown } } }) => {
+        const raw = n?.request?.content?.data;
+        const show = !!raw && typeof raw === 'object' && shouldShow(raw as Record<string, unknown>);
+        return {
+          shouldShowBanner: show,
+          shouldShowList: show,
+          shouldShowAlert: show, // older module versions read this one
+          shouldPlaySound: show,
+          shouldSetBadge: false,
+        };
+      },
+    });
+    return () => {
+      try { N.setNotificationHandler(null); } catch { /* module gone */ }
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+/**
  * Calls `onTap` with a tapped notification's data, for taps while the app is
  * running or suspended. A tap that cold-starts the app is not routed: the
  * kept sheet it named died with the app, and routing during start-up races
