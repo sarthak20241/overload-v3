@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { describeCoachAppAction, parseCoachAppAction } from './coachAppAction.ts';
+import { describeCoachAppAction, parseCoachAppAction, planChatRoute, readPlanChatParams } from './coachAppAction.ts';
 
 const today = '2026-12-10';
 const parse = (input: Record<string, unknown>) => parseCoachAppAction(input, today);
@@ -53,4 +53,32 @@ Deno.test('device cards accept only known operations and specific purchase and c
     kind: 'device_action', device: { operation: 'update_account_name', firstName: 'Avery' },
   });
   assertEquals(device({ operation: 'update_account_name', first_name: '' }), null);
+});
+
+Deno.test('Goal & Plan cards: the plan chat carries the request, delete binds to a real program', () => {
+  assertEquals(parse({ action: 'plan_chat', request: '  Make phase 2 six weeks  ' }),
+    { kind: 'plan_chat', request: 'Make phase 2 six weeks', newGoal: false });
+  assertEquals(parse({ action: 'plan_chat', new_goal: true }), { kind: 'plan_chat', request: '', newGoal: true });
+  assertEquals(parse({ action: 'plan_chat' }), null);
+  assertEquals(parse({ action: 'plan_chat', request: 'x'.repeat(501) }), null);
+  assertEquals(parse({ action: 'plan_chat', request: 'Cut', new_goal: 'yes' }), null);
+  assertEquals(parse({ action: 'delete_program' }), { kind: 'delete_program' });
+  assertEquals(parse({ action: 'delete_program', id }), { kind: 'delete_program', id });
+  assertEquals(parse({ action: 'delete_program', id: 'Cut to 76' }), null);
+  const del = parse({ action: 'delete_program' });
+  assertEquals(del && describeCoachAppAction(del, 'Cut to 76').destructive, true);
+  const chat = parse({ action: 'plan_chat', request: 'Add a fuel day on Saturday' });
+  assertEquals(chat && describeCoachAppAction(chat).destructive, undefined);
+});
+
+Deno.test('the plan chat card opens the Goal screen with the request typed, and reads it back once', () => {
+  const change = planChatRoute({ kind: 'plan_chat', request: 'Make phase 2 six weeks & add cardio', newGoal: false });
+  assertEquals(change, '/goal-plan?drona=chat&ask=Make%20phase%202%20six%20weeks%20%26%20add%20cardio');
+  assertEquals(planChatRoute({ kind: 'plan_chat', request: '', newGoal: true }), '/goal-plan?drona=chat&fresh=1');
+  assertEquals(readPlanChatParams({ drona: 'chat', ask: 'Make phase 2 six weeks & add cardio' }),
+    { draft: 'Make phase 2 six weeks & add cardio', fresh: false });
+  assertEquals(readPlanChatParams({ drona: 'chat', fresh: '1' }), { draft: undefined, fresh: true });
+  assertEquals(readPlanChatParams({ drona: 'chat', ask: 'Lose 5 kg by June', fresh: '1' }), { draft: 'Lose 5 kg by June', fresh: true });
+  assertEquals(readPlanChatParams({ drona: 'calories', ask: 'x' }), null);
+  assertEquals(readPlanChatParams({ drona: 'chat', ask: 'x'.repeat(501) }), { draft: undefined, fresh: false });
 });

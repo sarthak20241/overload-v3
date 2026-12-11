@@ -247,3 +247,32 @@ Deno.test('native action cards are offered only when the client advertises the n
     assertEquals(system.some((block) => block.text.includes('<device_actions>')), newer);
   }
 });
+
+Deno.test('Goal & Plan cards (change, new goal, delete) are offered only to an app that can open and apply them', () => {
+  for (const newer of [false, true]) {
+    const { system, tools } = buildSystemPrompt({
+      mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: newer, freeTier: true,
+    });
+    const app = tools.find((tool) => tool.name === 'propose_app_action');
+    assert(app);
+    const schema = JSON.stringify(app.input_schema);
+    assertEquals(schema.includes('plan_chat'), newer);
+    assertEquals(schema.includes('delete_program'), newer);
+    assertEquals(system.some((block) => block.text.includes('<plan_actions>')), newer);
+  }
+  // V4 rides on V3: an app without the device cards never gets the plan cards.
+  const { tools } = buildSystemPrompt({
+    mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: false, appActionsV4: true, freeTier: true,
+  });
+  assertEquals(JSON.stringify(tools.find((tool) => tool.name === 'propose_app_action')?.input_schema).includes('plan_chat'), false);
+});
+
+Deno.test('plain chat still never carries generate_program: a plan change goes through the plan chat card', () => {
+  const { system, tools } = buildSystemPrompt({
+    mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true,
+  });
+  assertEquals(tools.some((tool) => tool.name === 'generate_program'), false);
+  const block = system.map((b) => b.text).join('\n').split('<plan_actions>')[1].split('</plan_actions>')[0];
+  for (const words of ['plan_chat', 'new_goal', 'delete_program', 'end_plan']) assertStringIncludes(block, words);
+  assertEquals(/[—]/.test(block), false);
+});
