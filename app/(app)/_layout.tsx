@@ -18,7 +18,7 @@ import { getGuestRoutines } from '@/lib/guestStore';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { mergePendingRoutines } from '@/lib/routineQueue';
 import { BottomNav } from '@/components/ui/BottomNav';
-import { TabScene } from '@/components/ui/TabScene';
+import { TabScene, TAB_NAV_WAIT_MS } from '@/components/ui/TabScene';
 import { setTabTimingSink, TAB_ORDER } from '@/lib/tabShown';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
@@ -69,7 +69,14 @@ const MAIN_TABS = new Set(TAB_ORDER);
 // the tab focus, and to the JS thread being free after that.
 setTabTimingSink((timing) => {
   const at = Date.now();
-  setTimeout(() => track('tab_switch', { ...timing, settle_ms: timing.focus_ms + (Date.now() - at) }), 0);
+  // A built tab slides first and switches after (BottomNav): `work_ms` is the
+  // switch alone, without that wait.
+  const wait = timing.built ? TAB_NAV_WAIT_MS : 0;
+  setTimeout(() => track('tab_switch', {
+    ...timing,
+    settle_ms: timing.focus_ms + (Date.now() - at),
+    work_ms: Math.max(0, timing.focus_ms - wait),
+  }), 0);
 });
 const tabSceneLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
   (MAIN_TABS.has(route.name) ? <TabScene name={route.name}>{children}</TabScene> : children);

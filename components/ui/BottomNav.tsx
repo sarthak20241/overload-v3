@@ -16,9 +16,9 @@ import { track } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
 import { haptics } from '@/lib/haptics';
 import { showTab } from '@/lib/tabShown';
-import { TAB_SLIDE_MS } from '@/components/ui/TabScene';
+import { TAB_NAV_WAIT_MS, TAB_SLIDE_MS } from '@/components/ui/TabScene';
 import { useSpotlightComplete, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
@@ -174,11 +174,27 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
     const t = setTimeout(() => setTapped(null), 2000);
     return () => clearTimeout(t);
   }, [tapped]);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (navTimer.current) clearTimeout(navTimer.current); }, []);
   const goTab = (route: string) => {
     setTapped(route);
     // The screen too: a built tab slides in now, the library follows.
-    showTab(tabName(route));
-    requestAnimationFrame(() => router.navigate(route as any));
+    const sliding = showTab(tabName(route));
+    // The library's own switch is heavy (0.2 to 0.7 s of work on a phone) and
+    // the slide stalls while it runs. So it starts when the slide is over. A
+    // tab that is not built has no slide to wait for.
+    // A second tap inside the wait replaces the first: the library never
+    // does the switch to a tab that was only passed.
+    if (navTimer.current) clearTimeout(navTimer.current);
+    navTimer.current = null;
+    if (sliding) {
+      navTimer.current = setTimeout(() => {
+        navTimer.current = null;
+        router.navigate(route as any);
+      }, TAB_NAV_WAIT_MS);
+    } else {
+      requestAnimationFrame(() => router.navigate(route as any));
+    }
   };
 
   const isActive = (route: string) => (tapped ? tapped === route : onPath(route));
