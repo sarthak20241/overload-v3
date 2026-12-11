@@ -252,8 +252,13 @@ async function callViaCli(system: unknown, tools: unknown[], messages: { role: s
     try {
       const raw = await runClaude(`${systemText(system)}\n\n${contract}`,
         `${transcript(messages)}\n\n(Answer the next ASSISTANT turn with the JSON object from the output contract only.)`);
-      const json = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
-      const parsed = JSON.parse(json) as { reply?: string; tool_calls?: { name: string; input?: Record<string, unknown> }[] };
+      if (!raw.trim()) throw new Error("claude -p gave an empty reply");
+      // A reply in plain words with no JSON object is a reply with no tool calls.
+      const start = raw.indexOf("{");
+      const end = raw.lastIndexOf("}");
+      const parsed = (start < 0 || end < start
+        ? { reply: raw.trim() }
+        : JSON.parse(raw.slice(start, end + 1))) as { reply?: string; tool_calls?: { name: string; input?: Record<string, unknown> }[] };
       const blocks: Block[] = [];
       if (parsed.reply) blocks.push({ type: "text", text: String(parsed.reply) });
       for (const c of Array.isArray(parsed.tool_calls) ? parsed.tool_calls : []) {
