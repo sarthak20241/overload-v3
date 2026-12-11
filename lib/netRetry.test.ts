@@ -15,6 +15,7 @@ import {
   failureReason,
   isDropped,
   mayRetryDrop,
+  resendDropOnce,
   STREAM_ENDED_EARLY,
   whenActive,
 } from "./netRetry.ts";
@@ -136,4 +137,55 @@ Deno.test("backgroundWatch: says if the app left the screen during the request",
   const w2 = backgroundWatch(fakeAppState("background"));
   assertEquals(w2.left(), true, "started away counts as away");
   w2.stop();
+});
+
+// The wrapper the food log's JSON parse runs through (lib/dietData parseMeal).
+Deno.test("resendDropOnce: a drop is sent once more, after the app is back", async () => {
+  const app = fakeAppState("background");
+  let calls = 0;
+  const p = resendDropOnce({
+    app, settleMs: 0,
+    run: () => Promise.resolve(++calls === 1 ? "drop" : "ok"),
+    dropDetail: (r) => (r === "drop" ? "Network error: The network connection was lost." : null),
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assertEquals(calls, 1, "no resend while away");
+  app.move("active");
+  assertEquals(await p, { result: "ok", retried: true, aborted: false });
+  assertEquals(calls, 2);
+});
+
+Deno.test("resendDropOnce: a server answer is never sent again", async () => {
+  let calls = 0;
+  const out = await resendDropOnce({
+    app: fakeAppState("active"), settleMs: 0,
+    run: () => Promise.resolve(++calls),
+    dropDetail: () => "HTTP 500: internal",
+  });
+  assertEquals(out, { result: 1, retried: false, aborted: false });
+});
+
+Deno.test("resendDropOnce: a second drop is the answer, no third send", async () => {
+  let calls = 0;
+  const out = await resendDropOnce({
+    app: fakeAppState("active"), settleMs: 0,
+    run: () => Promise.resolve(++calls),
+    dropDetail: () => "Network error: Network request failed",
+  });
+  assertEquals(out, { result: 2, retried: true, aborted: false });
+});
+
+Deno.test("resendDropOnce: a cancel while away means no resend when the user returns", async () => {
+  const app = fakeAppState("background");
+  const ctl = new AbortController();
+  let calls = 0;
+  const p = resendDropOnce({
+    app, signal: ctl.signal, settleMs: 0,
+    run: () => Promise.resolve(++calls),
+    dropDetail: () => "Network error: Network request failed",
+  });
+  ctl.abort();
+  app.move("active");
+  assertEquals(await p, { result: 1, retried: false, aborted: true });
+  assertEquals(calls, 1);
 });

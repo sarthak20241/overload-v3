@@ -26,7 +26,7 @@ import { useSupabaseClient, getFreshSupabaseAccessToken, getSupabaseAccessToken 
 import { sendStreamWithFreshTokenRetry } from '@/lib/authRetry';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { coachInvokeError, coachInvokeCapSignal } from '@/lib/coachErrors';
-import { backgroundWatch, failureReason, isDropped, whenActive, type FailureReason } from '@/lib/netRetry';
+import { backgroundWatch, failureReason, isDropped, resendDropOnce, whenActive, type FailureReason } from '@/lib/netRetry';
 import { AppState } from 'react-native';
 import { isMeasurementUnit } from '@/lib/units';
 import { fixWeightLabel } from '@/lib/servingSize';
@@ -1173,7 +1173,7 @@ export async function parseMealStreaming(
   // A correction, question or removal must NOT take the fast path: it needs the
   // full pipeline to read intent. Same rule the server enforces; checked here
   // too so we do not even open a stream we know will be ignored.
-  if (args.previous && args.previous.items.length > 0) return parseMeal(supabase, args);
+  if (args.previous && args.previous.items.length > 0) return parseMeal(supabase, { ...args, signal });
 
   const now = new Date();
   const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -1183,7 +1183,7 @@ export async function parseMealStreaming(
     // `supabase.auth.getSession()` returns null for a signed-in user and every
     // stream fell back to the JSON path below without a trace.
     const token = await getSupabaseAccessToken();
-    if (!token) return parseMeal(supabase, args);
+    if (!token) return parseMeal(supabase, { ...args, signal });
 
     // Region pin, matching what supabase-js sends for FunctionRegion.UsEast1:
     // the x-region header below AND this query parameter. VERIFIED working
@@ -1230,7 +1230,7 @@ export async function parseMealStreaming(
     // A non-2xx is decided before any parse starts (auth, cap, rate limit), so
     // the JSON path can take over safely even in "Just log it": nothing has
     // been written and nothing is still running.
-    if (!res.ok || !res.body) return parseMeal(supabase, args);
+    if (!res.ok || !res.body) return parseMeal(supabase, { ...args, signal });
 
     // Abort releases the socket, which is what tells the edge function nobody
     // is listening. Without it the server finishes the whole model call for a
@@ -1276,7 +1276,7 @@ export async function parseMealStreaming(
           // buffered path would have answered fine became a dead end for the
           // user. The 200 is already sent, so this costs the wait again - the
           // same cost the truncated-stream path below already accepts.
-          return parseMeal(supabase, args);
+          return parseMeal(supabase, { ...args, signal });
         }
       }
     }
@@ -1292,7 +1292,7 @@ export async function parseMealStreaming(
       // A cut stream is nearly always the app leaving the screen. Resending
       // before it is back only fails again (lib/netRetry).
       if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
-      return parseMeal(supabase, args);
+      return parseMeal(supabase, { ...args, signal });
     }
     return final;
   } catch (e) {
@@ -1318,7 +1318,7 @@ export async function parseMealStreaming(
     if (isDropped(String((e as { message?: string })?.message ?? e)) && !(await whenActive(AppState, signal))) {
       return { kind: 'error', message: 'Cancelled.' };
     }
-    return parseMeal(supabase, args);
+    return parseMeal(supabase, { ...args, signal });
   }
 }
 
@@ -1334,16 +1334,19 @@ export async function parseMeal(
   // (lib/netRetry). The server saw no error in these cases; the phone lost the
   // answer. "Just log it" is safe to resend: its clientId makes the server
   // write the diary once.
+  // A non-auto send that was dropped after the server finished counts once
+  // more against a free cap: the same as the user tapping Retry, which is
+  // what they had to do before.
   const watch = backgroundWatch(AppState);
   try {
-    let res = await parseMealOnce(supabase, args);
-    let retried = false;
-    if (res.kind === 'error' && res.detail && isDropped(res.detail)) {
-      console.warn('[parse_meal] dropped, sending again when on screen:', res.detail);
-      retried = true;
-      await whenActive(AppState);
-      res = await parseMealOnce(supabase, args);
-    }
+    const { result: res, retried, aborted } = await resendDropOnce({
+      app: AppState,
+      signal: args.signal,
+      run: () => parseMealOnce(supabase, args),
+      dropDetail: (r) => (r.kind === 'error' ? r.detail ?? null : null),
+    });
+    // Cancelled while away: the caller has moved on.
+    if (aborted) return { kind: 'error', message: 'Cancelled.' };
     if (res.kind !== 'error') return res;
     const { detail, ...rest } = res;
     return detail
@@ -1396,6 +1399,8 @@ type ParseMealArgs = {
     /** Meal photos (lib/foodPhoto), resized and JPEG encoded. `text` is then
      *  the user's note and may be empty. Only the food box sends these. */
     images?: { media_type: 'image/jpeg'; data: string; scale?: PhotoScale }[] | null;
+    /** Cancels a resend that waits for the app to come back. Never sent. */
+    signal?: AbortSignal;
 };
 
 async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<ParseMealResult> {

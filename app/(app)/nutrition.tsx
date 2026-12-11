@@ -1410,11 +1410,11 @@ export default function NutritionScreen() {
     const followUpSpeed = precise ? { speed: 'super' as const } : pending && tier === 'quick' ? { speed: 'fast' as const } : {};
     const res = photo
       // A photo is never streamed: its rows exist only after the read.
-      ? await parseMeal(supabase, { ...args, speed: precise ? 'super' : 'fast', tier: tier === 'precise' ? 'precise' : 'quick' })
+      ? await parseMeal(supabase, { ...args, speed: precise ? 'super' : 'fast', tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
       : pending || tier !== 'quick'
       // `tier` on every message, corrections too: the server routes a Precise
       // thread's later messages on it, while `speed` keeps a correction smart.
-      ? await parseMeal(supabase, { ...args, ...followUpSpeed, tier: tier === 'precise' ? 'precise' : 'quick' })
+      ? await parseMeal(supabase, { ...args, ...followUpSpeed, tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
       : await parseMealStreaming(supabase, args, (rows) => {
         // A stream that resolves after the user has moved on must not repaint
         // the card they are now looking at.

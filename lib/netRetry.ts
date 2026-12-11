@@ -111,3 +111,25 @@ export function backgroundWatch(app: AppStateLike): { left(): boolean; stop(): v
   const sub = app.addEventListener('change', (s) => { if (s !== 'active') left = true; });
   return { left: () => left, stop: () => sub.remove() };
 }
+
+/**
+ * Run `run`; if its answer is a drop (`dropDetail` returns one that isDropped
+ * accepts), send it once more when the app is back on screen. A cancel while
+ * waiting ends with the first answer and `aborted`, and nothing is resent.
+ */
+export async function resendDropOnce<T>(o: {
+  app: AppStateLike;
+  run: () => Promise<T>;
+  dropDetail: (result: T) => string | null;
+  signal?: AbortSignal;
+  settleMs?: number;
+}): Promise<{ result: T; retried: boolean; aborted: boolean }> {
+  const first = await o.run();
+  const detail = o.dropDetail(first);
+  if (!detail || !isDropped(detail)) return { result: first, retried: false, aborted: false };
+  console.warn('[net] dropped, sending again when on screen:', detail);
+  if (!(await whenActive(o.app, o.signal, o.settleMs ?? RESUME_SETTLE_MS))) {
+    return { result: first, retried: false, aborted: true };
+  }
+  return { result: await o.run(), retried: true, aborted: false };
+}

@@ -891,6 +891,11 @@ function callAICoachStreaming(
         streamOpened = false;
         buffer = '';
       }
+    } catch (e: any) {
+      // The retry wait or the token read threw: still end the turn, or the
+      // bubble stays on its dots.
+      if (e?.name === 'AbortError' || controller.signal.aborted) return;
+      fail(`Network error: ${String(e?.message ?? e)}`);
     } finally {
       watch.stop();
     }
@@ -3527,7 +3532,7 @@ function GeneratePlanScreen({
           setRefining(false);
           streamRef.current = null;
         },
-        onRestart: () => setCoachIntent(''),
+        onRestart: () => { setCoachIntent(''); planDaysRef.current = 0; },
         onError: (err) => {
           setErrorText(err);
           setLoading(false);
