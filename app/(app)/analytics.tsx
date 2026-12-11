@@ -1,5 +1,5 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, BackHandler, Pressable, TextInput, useWindowDimensions,
@@ -1464,7 +1464,7 @@ function get7DayDuration(workouts: WorkoutRaw[]): { data: number[]; labels: stri
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function AnalyticsScreen() {
+function AnalyticsScreen() {
   useRenderCost('analytics');
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
@@ -2589,3 +2589,8 @@ const styles = StyleSheet.create({
   prTrend: { fontSize: 10, fontWeight: FontWeight.regular },
   prMax: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(AnalyticsScreen);

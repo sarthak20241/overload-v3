@@ -1,6 +1,8 @@
 import { renderCounted } from '@/lib/renderCost';
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useGrowingCount } from '@/hooks/useGrowingCount';
+import { takeGrouped } from '@/lib/growList';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { sameJson } from '@/lib/sameJson';
 import {
   View,
@@ -538,7 +540,13 @@ function intensityLabel(
   return scale === 'rir' ? `${left}${right} RIR` : `@${left}${right}`;
 }
 
-function SessionCard({
+// Memoised on its data. The three callbacks are new functions on every render
+// of the screen, but each only names this workout and calls stable setters or
+// the router, so an older one does the same thing.
+const SessionCard = memo(SessionCardInner, (a, b) =>
+  a.workout === b.workout && a.gender === b.gender && a.openRowRef === b.openRowRef);
+
+function SessionCardInner({
   workout,
   gender,
   onDelete,
@@ -853,7 +861,7 @@ function SkeletonCards() {
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function HistoryScreen() {
+function HistoryScreen() {
   useRenderCost('history');
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
@@ -1157,6 +1165,11 @@ export default function HistoryScreen() {
     }
     return out;
   }, [filtered]);
+  // The first cards come with the screen, the rest in steps (lib/growList.ts).
+  // A month's count is its real one, also while its cards are still arriving.
+  const shownCards = useGrowingCount(filtered.length);
+  const shownGroups = useMemo(() => takeGrouped(grouped, shownCards), [grouped, shownCards]);
+  const groupCounts = useMemo(() => new Map(grouped.map((g) => [g.key, g.items.length])), [grouped]);
 
   // Summary stats
   const totalVolume = useMemo(
@@ -1318,13 +1331,13 @@ export default function HistoryScreen() {
             )}
           </View>
         ) : (
-          grouped.map((group, gIdx) => (
+          shownGroups.map((group, gIdx) => (
             <Animated.View
               key={group.key}
               entering={FadeInDown.delay(gIdx * 80).duration(350)}
               style={styles.monthGroup}
             >
-              <MonthGroupHeader label={group.label} count={group.items.length} />
+              <MonthGroupHeader label={group.label} count={groupCounts.get(group.key) ?? group.items.length} />
               <View style={styles.groupItems}>
                 {group.items.map((workout, wIdx) => (
                   <SessionCard
@@ -1778,3 +1791,8 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.medium,
   },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(HistoryScreen);
