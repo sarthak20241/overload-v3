@@ -15,7 +15,7 @@
  * reaches the list. The strip is narrower than the screens' side padding, so
  * no button sits under it, and it stays put while the content slides.
  */
-import { type ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
@@ -36,6 +36,12 @@ export function EdgeSwipeBack({
 }) {
   const { width } = useWindowDimensions();
   const x = useSharedValue(0);
+
+  // The strip goes away while the screen is covered (the chats drawer). A
+  // drag cut off that way never ends, so put the content back in place.
+  useEffect(() => {
+    if (!enabled) x.value = 0;
+  }, [enabled, x]);
 
   const pan = Gesture.Pan()
     .enabled(enabled)
