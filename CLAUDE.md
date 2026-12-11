@@ -117,6 +117,7 @@ deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big 
 deno test --allow-all lib/tiers.test.ts
 deno test --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/readiness.test.ts
 deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
+deno test --allow-all --unstable-sloppy-imports lib/netRetry.test.ts # a coach reply or food parse lost to a lock or the background: sent once more when the app is back on screen, never after a card was shown; why it failed goes to coach_failed / meal_parse_failed
 deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy; a new account counts as signed_up
 deno test --allow-all lib/installReferrer.test.ts # Android install source from Play's referrer (sent once as install_attributed)
 deno test --allow-all lib/authEventOnce.test.ts  # a Google/Apple sign-in is reported once, by sso-callback or runSSO

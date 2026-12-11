@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo, createContext
 import {
   View, Text, TouchableOpacity, StyleSheet, BackHandler, Pressable,
   TextInput, ScrollView, FlatList, Keyboard, Platform,
-  Linking, ActivityIndicator, Alert, ActionSheetIOS, Image,
+  Linking, ActivityIndicator, Alert, ActionSheetIOS, Image, AppState,
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
@@ -77,7 +77,8 @@ import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/comp
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
 import { PastChatsList } from '@/components/coach/PastChatsList';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
-import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin } from '@/lib/authRetry';
+import { backgroundWatch, failureReason, isDropped, mayRetryDrop, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
+import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
 import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
@@ -503,8 +504,13 @@ interface StreamingCallbacks {
     structured?: { name: string; input: Record<string, unknown> } | null;
   }) => void;
   // Always receives user-safe copy. Raw failure detail is logged inside
-  // callAICoachStreaming and never handed to the UI.
-  onError: (message: string) => void;
+  // callAICoachStreaming and never handed to the UI. `info` says why, for
+  // analytics only (lib/netRetry).
+  onError: (message: string, info?: StreamFailureInfo) => void;
+  // A dropped stream is about to be sent again (lib/netRetry): wipe the words
+  // shown so far, the resend writes the reply from the start. Without it a
+  // drop is retried only when nothing had reached the screen yet.
+  onRestart?: () => void;
   // Paywall v3: the server answered 402 with error 'free_cap_hit' (free
   // tier's daily allowance spent) or 'pro_required' (free user requested a
   // generate/refine flow). When provided, this fires INSTEAD of onError so
@@ -576,6 +582,38 @@ function freshTokenFrom(
   return () => getToken?.({ skipCache: true }) ?? Promise.resolve(null);
 }
 
+/**
+ * The Clerk token for one turn, bounded like every supabase-js call
+ * (lib/supabase.ts). After the phone sat locked, Clerk refreshes the token
+ * first, and on a weak signal that wait had no end: the turn sat on its
+ * thinking dots. A timeout reads as the connection, not as a sign-out.
+ */
+async function turnToken(getToken: () => Promise<string | null>): Promise<{ token: string | null; timedOut: boolean }> {
+  return tokenWithinTimed(getToken, FRESH_TOKEN_BUDGET_MS);
+}
+
+function noTokenLine(timedOut: boolean): string {
+  return timedOut
+    ? coachErrorMessage(`Auth token timed out after ${FRESH_TOKEN_BUDGET_MS}ms (slow connection?)`)
+    : 'Not signed in. Please sign in again.';
+}
+
+/** Why a streamed turn failed, for analytics. */
+interface StreamFailureInfo {
+  reason: FailureReason;
+  /** The app left the screen during the turn (lock, home, another app). */
+  wentBackground: boolean;
+  /** A dropped stream had already been sent a second time. */
+  retried: boolean;
+}
+
+/** The coach_failed / meal_parse_failed props for a failure. */
+function failureProps(info?: StreamFailureInfo) {
+  return info
+    ? { reason: info.reason, went_background: info.wentBackground, retried: info.retried }
+    : {};
+}
+
 function callAICoachStreaming(
   messages: { role: string; content: string }[],
   initialToken: string,
@@ -583,6 +621,15 @@ function callAICoachStreaming(
   options: StreamingOptions = {},
 ): { abort: () => void } {
   const controller = new AbortController();
+  // Did the app leave the screen during this turn (lib/netRetry)?
+  const watch = backgroundWatch(AppState);
+  // What reached the caller so far, which decides whether a drop may be sent
+  // again (mayRetryDrop): words or plan progress, a card, the end.
+  let progressed = false;
+  let structuredSeen = false;
+  let ended = false;
+  let streamOpened = false;
+  let dropRetried = false;
   // Single choke point for failures: everything below reports raw detail here,
   // and the user only ever sees the mapped copy. Keeps HTTP statuses, JSON
   // error bodies and provider billing notices out of the chat bubble.
@@ -590,8 +637,13 @@ function callAICoachStreaming(
   // nothing that lands late may touch the UI: not the fetch rejecting, not a
   // chunk that was already on the wire. The caller has moved on.
   const fail = (raw: string) => {
+    ended = true;
     if (controller.signal.aborted) return;
-    callbacks.onError(coachErrorMessage(raw));
+    callbacks.onError(coachErrorMessage(raw), {
+      reason: failureReason(raw),
+      wentBackground: watch.left(),
+      retried: dropRetried,
+    });
   };
 
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -622,6 +674,7 @@ function callAICoachStreaming(
       try {
         const parsed = JSON.parse(data);
         if (event === 'delta' && typeof parsed.text === 'string') {
+          progressed = true;
           callbacks.onDelta(parsed.text);
         } else if (event === 'status') {
           callbacks.onStatus?.(parsed.phase ?? 'unknown', parsed);
@@ -629,17 +682,21 @@ function callAICoachStreaming(
           // Phase 2.5: generate_workout / generate_plan tool fired. Live
           // delivery — UI renders the workout card as soon as this arrives.
           if (parsed.name && parsed.input) {
+            structuredSeen = true;
             callbacks.onStructured?.({ name: parsed.name, input: parsed.input });
           }
         } else if (event === 'plan_skeleton') {
           // Fan-out: full plan structure, every exercise named, no
           // prescriptions yet. Arrives at roughly a third of total latency.
-          if (Array.isArray(parsed.days)) callbacks.onPlanSkeleton?.(parsed);
+          if (Array.isArray(parsed.days)) { progressed = true; callbacks.onPlanSkeleton?.(parsed); }
         } else if (event === 'plan_day') {
           if (typeof parsed.index === 'number' && parsed.workout) {
+            progressed = true;
             callbacks.onPlanDay?.(parsed.index, parsed.workout);
           }
         } else if (event === 'done') {
+          ended = true;
+          if (parsed.structured) structuredSeen = true;
           callbacks.onDone({
             citations: Array.isArray(parsed.citations) ? (parsed.citations as Citation[]) : [],
             usage: parsed.usage,
@@ -759,6 +816,7 @@ function callAICoachStreaming(
         return;
       }
 
+      streamOpened = true;
       if (response.body && typeof (response.body as any).getReader === 'function') {
         const reader = (response.body as any).getReader() as {
           read: () => Promise<{ done: boolean; value?: Uint8Array }>;
@@ -783,10 +841,46 @@ function callAICoachStreaming(
     try {
       let mode = options.mode;
       let modeRetried = false;
-      // Each retry kind happens at most once (attempt() and modeRetried see
-      // to that), so this ends in three attempts at worst.
+      // Each retry kind happens at most once (attempt(), modeRetried and
+      // dropRetried see to that), so this ends in four attempts at worst.
       while (true) {
-        const outcome = await attempt(mode);
+        let outcome: Awaited<ReturnType<typeof attempt>> = undefined;
+        let dropped: string | null = null;
+        try {
+          outcome = await attempt(mode);
+          // The body closed with no `done` and no `error`: the socket went
+          // (a lock, the background). Before this the bubble sat on its
+          // thinking dots forever.
+          if (!outcome && streamOpened && !ended && !controller.signal.aborted) dropped = STREAM_ENDED_EARLY;
+        } catch (e: any) {
+          if (e?.name === 'AbortError' || controller.signal.aborted) return;
+          dropped = `Network error: ${String(e?.message ?? e)}`;
+        }
+        if (dropped) {
+          if (!isDropped(dropped) || !mayRetryDrop({
+            retried: dropRetried, structuredSeen, progressed, canRestart: !!callbacks.onRestart,
+          })) {
+            fail(dropped);
+            return;
+          }
+          // Send it again once the app is back on screen and the network is
+          // up (lib/netRetry). A resend the moment iOS wakes the app fails too.
+          console.warn('[coach] stream dropped, sending again when on screen:', dropped);
+          dropRetried = true;
+          if (!(await whenActive(AppState, controller.signal))) return;
+          // The token may have run out while the app was away.
+          if (options.freshToken) {
+            const next = await tokenWithin(options.freshToken, FRESH_TOKEN_BUDGET_MS);
+            if (next) token = next;
+          }
+          if (controller.signal.aborted) return;
+          if (progressed) callbacks.onRestart?.();
+          progressed = false;
+          streamOpened = false;
+          ended = false;
+          buffer = '';
+          continue;
+        }
         if (outcome === 'retry_without_mode' && !modeRetried) {
           // A plain-chat request can't trip the same guard again.
           modeRetried = true;
@@ -794,11 +888,11 @@ function callAICoachStreaming(
         } else if (outcome !== 'retry_fresh_token') {
           return;
         }
+        streamOpened = false;
         buffer = '';
       }
-    } catch (e: any) {
-      if (e?.name === 'AbortError' || controller.signal.aborted) return;
-      fail(`Network error: ${String(e?.message ?? e)}`);
+    } finally {
+      watch.stop();
     }
   })();
 
@@ -1532,15 +1626,14 @@ function ChatScreen({
     }
 
     // Streaming path. Auth header is the current Clerk token.
-    let token: string | null = null;
-    try { token = await getToken(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken);
     // Stopped while the token was being fetched: Stop has already cleaned up
     // this turn, so starting the stream now would bill tokens for a reply that
     // lands in a bubble that no longer exists.
     if (pendingAssistantIdRef.current !== assistantId) return;
     if (!token) {
       setMessages(prev => prev.map(m =>
-        m.id === assistantId ? { ...m, content: 'Not signed in. Please sign in again.' } : m
+        m.id === assistantId ? { ...m, content: noTokenLine(tokenTimedOut) } : m
       ));
       setTurnFailed(true);
       setLoading(false);
@@ -1760,12 +1853,13 @@ function ChatScreen({
           mode: workoutContext ? 'live_workout' : 'chat',
         });
       },
-      onError: (errStr) => {
+      onRestart: () => typewriter.clear(),
+      onError: (errStr, info) => {
         typewriter.fail(fileTurnError(errStr, coachErrorMessage(''), files.length > 0));
         // The files come back to the box, so a retry needs no new pick
         // (unless new ones were added meanwhile).
         if (files.length) setPendingFiles((prev) => (prev.length ? prev : files));
-        track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat' });
+        track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat', ...failureProps(info) });
         setTurnFailed(true);
         setLoading(false);
         streamRef.current = null;
@@ -3356,11 +3450,10 @@ function GeneratePlanScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken!(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken!);
     if (runIdRef.current !== runId) return;
     if (!token) {
-      setErrorText('Not signed in. Please sign in again.');
+      setErrorText(noTokenLine(tokenTimedOut));
       setLoading(false);
       setRefining(false);
       return;
@@ -3434,6 +3527,7 @@ function GeneratePlanScreen({
           setRefining(false);
           streamRef.current = null;
         },
+        onRestart: () => setCoachIntent(''),
         onError: (err) => {
           setErrorText(err);
           setLoading(false);
@@ -4214,11 +4308,10 @@ function GenerateWorkoutScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken!(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken!);
     if (runIdRef.current !== runId) return;
     if (!token) {
-      setErrorText('Not signed in. Please sign in again.');
+      setErrorText(noTokenLine(tokenTimedOut));
       setLoading(false);
       setRefining(false);
       return;
@@ -4266,6 +4359,7 @@ function GenerateWorkoutScreen({
           setRefining(false);
           streamRef.current = null;
         },
+        onRestart: () => setCoachIntent(''),
         onError: (err) => {
           setErrorText(err);
           setLoading(false);
@@ -4804,13 +4898,12 @@ function RefineChatScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken);
     // Stopped while the token was being fetched (see ChatScreen).
     if (pendingAssistantIdRef.current !== assistantId) return;
     if (!token) {
       setMessages(prev => prev.map(m =>
-        m.id === assistantId ? { ...m, content: 'Not signed in. Please sign in again.' } : m
+        m.id === assistantId ? { ...m, content: noTokenLine(tokenTimedOut) } : m
       ));
       setTurnFailed(true);
       setLoading(false);
@@ -4863,6 +4956,7 @@ function RefineChatScreen({
           pendingStructuredRef.current = null;
         });
       },
+      onRestart: () => typewriter.clear(),
       onError: (errStr) => {
         typewriter.fail(errStr);
         setTurnFailed(true);

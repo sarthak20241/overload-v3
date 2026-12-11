@@ -1,0 +1,139 @@
+// Run with: deno test --allow-all lib/netRetry.test.ts
+//
+// A coach reply or a food parse that drops because the phone locked, the app
+// went to the background, or the signal blinked must not end in "try again".
+// The server never saw an error in these cases: the phone lost the request.
+// This file pins the three rules that turn those drops into a quiet retry:
+//   1. which failures are drops (worth one more try) and which are not,
+//   2. the retry waits until the app is on screen again, then a moment more,
+//   3. a retry never repeats something the user already saw act (a card).
+
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import {
+  type AppStateLike,
+  backgroundWatch,
+  failureReason,
+  isDropped,
+  mayRetryDrop,
+  STREAM_ENDED_EARLY,
+  whenActive,
+} from "./netRetry.ts";
+
+/** An AppState that the test moves by hand. */
+function fakeAppState(start: string) {
+  const listeners = new Set<(s: string) => void>();
+  const app: AppStateLike & { move: (s: string) => void; count: () => number } = {
+    currentState: start,
+    addEventListener(_t, fn) {
+      listeners.add(fn);
+      return { remove: () => listeners.delete(fn) };
+    },
+    move(s) {
+      app.currentState = s;
+      for (const fn of [...listeners]) fn(s);
+    },
+    count: () => listeners.size,
+  };
+  return app;
+}
+
+Deno.test("drops: what iOS and Android say when the socket dies", () => {
+  for (
+    const d of [
+      "Network error: TypeError: Network request failed",
+      "Network error: The network connection was lost.",
+      "Network error: The Internet connection appears to be offline.",
+      "Network error: java.net.SocketException: Software caused connection abort",
+      "Network error: The request timed out.",
+      "Network error: Connection reset by peer",
+      "Auth token timed out after 10000ms (slow connection?)",
+      STREAM_ENDED_EARLY,
+    ]
+  ) assert(isDropped(d), `"${d}" is a drop`);
+});
+
+Deno.test("not drops: the server answered, so a resend would get the same answer", () => {
+  for (
+    const d of [
+      "HTTP 500: internal",
+      "HTTP 401: jwt expired",
+      "HTTP 429: rate limited",
+      "No auth token available (offline?)", // no Clerk session at all
+      "Unknown error",
+    ]
+  ) assert(!isDropped(d), `"${d}" is not a drop`);
+});
+
+Deno.test("reason: one word for analytics, so we can see which drop wins", () => {
+  assertEquals(failureReason("Auth token timed out after 10000ms (slow connection?)"), "token_timeout");
+  assertEquals(failureReason("No auth token available (offline?)"), "no_token");
+  assertEquals(failureReason(STREAM_ENDED_EARLY), "stream_cut");
+  assertEquals(failureReason("Network error: The network connection was lost."), "connection_lost");
+  assertEquals(failureReason("HTTP 401: jwt expired"), "auth");
+  assertEquals(failureReason("HTTP 429: slow down"), "busy");
+  assertEquals(failureReason("HTTP 503: down"), "server");
+  assertEquals(failureReason("HTTP 400: bad"), "http_4xx");
+  assertEquals(failureReason("Unknown error"), "other");
+});
+
+Deno.test("retry rule: once, never after a card was shown, mid-reply only if the caller can wipe it", () => {
+  const base = { retried: false, structuredSeen: false, progressed: false, canRestart: false };
+  assert(mayRetryDrop(base), "nothing shown yet: retry");
+  assert(!mayRetryDrop({ ...base, retried: true }), "only once");
+  assert(!mayRetryDrop({ ...base, structuredSeen: true, canRestart: true }), "a card was shown: a resend could show it twice");
+  assert(!mayRetryDrop({ ...base, progressed: true }), "words on screen and no way to wipe them");
+  assert(mayRetryDrop({ ...base, progressed: true, canRestart: true }), "words on screen, caller wipes them first");
+});
+
+Deno.test("whenActive: on screen already, it waits only the settle time", async () => {
+  const app = fakeAppState("active");
+  const t0 = Date.now();
+  assertEquals(await whenActive(app, undefined, 20), true);
+  assert(Date.now() - t0 >= 15);
+  assertEquals(app.count(), 0, "no listener left behind");
+});
+
+Deno.test("whenActive: in the background, it waits for the user to come back", async () => {
+  const app = fakeAppState("background");
+  let done = false;
+  const p = whenActive(app, undefined, 0).then((v) => { done = true; return v; });
+  await new Promise((r) => setTimeout(r, 10));
+  assertEquals(done, false, "still away: no resend into a frozen network");
+  app.move("inactive");
+  await new Promise((r) => setTimeout(r, 10));
+  assertEquals(done, false, "inactive is not on screen");
+  app.move("active");
+  assertEquals(await p, true);
+  assertEquals(app.count(), 0);
+});
+
+Deno.test("whenActive: a Stop while waiting ends the wait with no resend", async () => {
+  const app = fakeAppState("background");
+  const ctl = new AbortController();
+  const p = whenActive(app, ctl.signal, 0);
+  ctl.abort();
+  assertEquals(await p, false);
+  assertEquals(app.count(), 0);
+});
+
+Deno.test("whenActive: a Stop during the settle time also ends it", async () => {
+  const app = fakeAppState("active");
+  const ctl = new AbortController();
+  const p = whenActive(app, ctl.signal, 50);
+  ctl.abort();
+  assertEquals(await p, false);
+});
+
+Deno.test("backgroundWatch: says if the app left the screen during the request", () => {
+  const app = fakeAppState("active");
+  const w = backgroundWatch(app);
+  assertEquals(w.left(), false);
+  app.move("background");
+  app.move("active");
+  assertEquals(w.left(), true, "came back, but it did leave");
+  w.stop();
+  assertEquals(app.count(), 0);
+  const w2 = backgroundWatch(fakeAppState("background"));
+  assertEquals(w2.left(), true, "started away counts as away");
+  w2.stop();
+});

@@ -1504,7 +1504,10 @@ export default function NutritionScreen() {
       return;
     }
     if (res.kind === 'error') {
-      track('meal_parse_failed', { tier, duration_ms: Date.now() - parseStartedAt, auto_log: !!auto, photo: !!photo });
+      track('meal_parse_failed', {
+        tier, duration_ms: Date.now() - parseStartedAt, auto_log: !!auto, photo: !!photo,
+        ...(res.failure ? { reason: res.failure.reason, went_background: res.failure.wentBackground, retried: res.failure.retried } : {}),
+      });
       // A photo that failed once is kept (in memory) for one Retry; a second
       // failure is said plainly. Its turn goes either way (a Retry adds it).
       if (photo) turnsRef.current = withoutPhotoTurn(turnsRef.current);
