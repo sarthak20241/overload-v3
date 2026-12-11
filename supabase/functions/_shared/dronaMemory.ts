@@ -170,10 +170,10 @@ export function readWriterCalls(content: unknown): MemoryFactIn[] {
     if (seen.has(`${category}|${key}`)) continue;
     seen.add(`${category}|${key}`);
     const fact: MemoryFactIn = { category: category as MemoryCategory, key, value };
+    // The writer's tool offers lasting and for_now only: one-day events are
+    // not caught from single messages (the gate says no to "what they did today").
     const kind = block.input?.kind;
-    if ((NOTE_KINDS as readonly string[]).includes(kind as string)) fact.kind = kind as NoteKind;
-    const endsOn = typeof block.input?.ends_on === 'string' ? block.input.ends_on.trim() : '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) fact.ends_on = endsOn;
+    if (kind === 'lasting' || kind === 'for_now') fact.kind = kind;
     const rkey = typeof block.input?.replaces_key === 'string'
       ? block.input.replaces_key.trim().replace(/\s+/g, ' ').toLowerCase() : '';
     if (rkey.length >= 1 && rkey.length <= 60 && rkey !== key) fact.replaces_key = rkey;

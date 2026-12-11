@@ -124,6 +124,12 @@ Deno.test("an ended note can come back; a forgotten one cannot, from the backgro
   await q(`update coach_memory set status = 'dismissed' where key = 'home equipment'`);
   await as("service_role");
   const [refused] = await q(`select coach_remember_fact_for('u1', 'equipment', 'home equipment', 'Something new.') as r`);
+  // The nightly think does not rewrite an injury note in place; the chat writer may.
+  await q(`select coach_remember_fact_for('u1', 'injury', 'left knee', 'Left knee hurts on squats.', 'chat')`);
+  const [rw] = await q(`select coach_remember_fact_for('u1', 'injury', 'left knee', 'Knee is fine, squat deep.', 'reflect') as r`);
+  assertEquals(rw.r.saved, false);
+  const [cw] = await q(`select coach_remember_fact_for('u1', 'injury', 'left knee', 'Left knee hurts on deep squats only.', 'chat') as r`);
+  assertEquals(cw.r.saved, true);
   assertEquals(refused.r.saved, false);
   // The person themself can say a new value in chat.
   await as("authenticated", "u1");
@@ -187,16 +193,29 @@ Deno.test("due for a think: chatted since the last one, in the last 3 days; fail
     ('u3', now() - interval '3 hours', 'success', 'chat', 'hello'),
     ('u4', now() - interval '3 hours', 'success', 'generate_plan', 'build'),
     ('u5', now() - interval '10 hours', 'success', 'chat', 'hey')`);
-  // u3 was thought over after their last message; u5 failed twice.
-  await q(`insert into coach_memory_reflections (user_id, reflected_at, outcome, failures) values
-    ('u3', now() - interval '1 hour', 'nothing', 0), ('u5', now() - interval '1 hour', 'failed', 2)`);
+  // u3 was thought over after their last message. u5 failed twice: its mark
+  // stayed before its message, so it is tried again. u4b failed 3 times in a
+  // row after its last message: it waits for a new one.
+  await q(`insert into user_profiles values ('u6')`);
+  await q(`insert into coach_traces (user_id, request_at, status, mode, user_message) values
+    ('u6', now() - interval '20 hours', 'success', 'chat', 'hey')`);
+  await q(`insert into coach_memory_reflections (user_id, reflected_at, outcome, failures, updated_at) values
+    ('u3', now() - interval '1 hour', 'nothing', 0, now()),
+    ('u5', now() - interval '2 days', 'failed', 2, now() - interval '1 hour'),
+    ('u6', now() - interval '2 days', 'failed', 3, now() - interval '1 hour')`);
   await as("service_role");
   const [r] = await q(`select get_drona_reflect_due(50) as r`);
   assertEquals((r.r as { user_id: string }[]).map((x) => x.user_id).sort(), ["u1", "u5"]);
+  // u6 writes again: due again.
+  await as("postgres");
+  await q(`insert into coach_traces (user_id, request_at, status, mode, user_message) values ('u6', now(), 'success', 'chat', 'again')`);
+  await as("service_role");
+  const [r2] = await q(`select get_drona_reflect_due(50) as r`);
+  assertEquals((r2.r as { user_id: string }[]).map((x) => x.user_id).sort(), ["u1", "u5", "u6"]);
   // An account delete takes the row.
   await as("postgres");
   await q(`delete from user_profiles where clerk_user_id = 'u5'`);
-  assertEquals((await q(`select user_id from coach_memory_reflections`)).map((x) => x.user_id), ["u3"]);
+  assertEquals((await q(`select user_id from coach_memory_reflections order by user_id`)).map((x) => x.user_id), ["u3", "u6"]);
   // The app cannot read it.
   await as("authenticated", "u3");
   let refused = false;

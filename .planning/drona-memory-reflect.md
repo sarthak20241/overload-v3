@@ -36,7 +36,7 @@ Three layers, the same in ChatGPT memory, Letta and Mem0:
   - `event`: ends after 14 days.
 - `coach_memory.expires_on`: a set last day wins, up to 1 year ahead. Saving a
   note again starts its time again.
-- `status = 'expired'`: an ended note. It can come back. A `dismissed` note (the
+- `status = 'expired'`: an ended note. It can come back for 90 days, then it is deleted. A `dismissed` note (the
   person said "forget it") never comes back from a background pass.
 - `replaces_key` on both save functions: the new note ends the note it makes wrong.
 - `drona_memory_expire_due()`: ends the notes past their last day, and deletes

@@ -24,6 +24,7 @@
 --   Safety notes (injury, diet, constraint) are never ended alone, and a
 --                           replaces_key ends one only from a note of its own
 --                           category: held here, for every writer.
+--   (an ended note can come back for 90 days; after that it is deleted)
 --   drona_memory_expire_due ends the notes past their day (a day of grace for
 --                           time zones), and deletes ended
 --                           notes after 90 days (service role, nightly).
@@ -257,6 +258,12 @@ begin
   -- A note ended in the last 3 days is not brought back by the sweep or the
   -- nightly think: they read texts up to 3 days old, which would undo the end.
   -- The person saying it again (chat, food_log) still brings it back.
+  -- The nightly think never rewrites a safety note in place: a change goes in
+  -- as a new note with replaces_key, so the old wording is ended, not lost.
+  if found and v_old.status = 'active' and v_source = 'reflect'
+     and v_old.category in ('injury', 'diet', 'constraint') and v_old.value <> v_value then
+    return jsonb_build_object('saved', false, 'reason', 'a safety note is replaced with a new note, not rewritten');
+  end if;
   if found and v_old.status = 'expired' and v_source in ('sweep', 'reflect')
      and v_old.updated_at > now() - interval '3 days' then
     return jsonb_build_object('saved', false, 'reason', 'ended in the last 3 days; not brought back from older texts');
@@ -387,8 +394,9 @@ revoke all on table public.coach_memory_reflections from public, anon, authentic
 grant all on table public.coach_memory_reflections to service_role;
 
 -- People who chatted with Drona since their last think, in the last 3 days.
--- `since` is where their unread chat starts. A failed think is tried again on
--- the next night, at most 3 times, unless they chat again.
+-- `since` is where their unread chat starts. A failed or held think is tried
+-- again on the next night, at most 3 nights in a row; after that only a new
+-- message brings them back.
 create or replace function public.get_drona_reflect_due(p_limit int default 200)
 returns jsonb
 language sql
@@ -409,9 +417,12 @@ as $function$
          and t.mode in ('chat', 'discuss_workout', 'discuss_plan', 'discuss_program',
                         'refine_workout', 'refine_plan', 'refine_program', 'live_workout')
          and length(coalesce(t.user_message, '')) >= 2
+         -- Under 3 failures in a row: anything after the read mark (a failed
+         -- or held run keeps the mark, so the same chat is tried again).
+         -- At 3: only a message newer than the last try starts it again.
          and (r.user_id is null
-              or t.request_at > r.reflected_at
-              or (r.outcome = 'failed' and r.failures < 3))
+              or (r.failures < 3 and t.request_at > r.reflected_at)
+              or (r.failures >= 3 and t.request_at > r.updated_at))
        group by t.user_id, r.reflected_at
        order by max(t.request_at)
        limit greatest(1, least(coalesce(p_limit, 200), 1000))
