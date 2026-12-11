@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFlagVariant, track } from '@/lib/analytics';
+import { readPlanChatParams } from '@/lib/coachAppAction';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, BackHandler, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
@@ -106,8 +107,11 @@ export default function GoalPlanScreen() {
   // onboarding paywall that used to come straight after sign-up.
   // &tour=1 (sign-up only): the film tour plays on top while the build runs
   // underneath, so the wait for phase 1 is the tour (components/onboarding/SignupTour).
-  const { build: buildParam, seq: seqParam, auto: autoParam, then: thenParam, drona: dronaParam, kcal: kcalParam, tour: tourParam } =
-    useLocalSearchParams<{ build?: string; seq?: string; auto?: string; then?: string; drona?: string; kcal?: string; tour?: string }>();
+  // ?drona=chat&ask=...&fresh=1 arrives from Drona's plan chat card in plain
+  // chat (lib/coachAppAction.ts planChatRoute): the same program chat, the
+  // user's request typed and unsent; fresh starts a new goal.
+  const { build: buildParam, seq: seqParam, auto: autoParam, then: thenParam, drona: dronaParam, kcal: kcalParam, tour: tourParam, ask: askParam, fresh: freshParam } =
+    useLocalSearchParams<{ build?: string; seq?: string; auto?: string; then?: string; drona?: string; kcal?: string; tour?: string; ask?: string; fresh?: string }>();
   const [tourOn, setTourOn] = useState(tourParam === '1' && !tourPlayed);
   // Sign-up's visit, read once: the tour param is cleared when the tour ends.
   // Its build sheet has no way into the coach menu (lib/signupBuild.ts).
@@ -123,6 +127,9 @@ export default function GoalPlanScreen() {
   // ?drona=calories&kcal=N arrives from the goal sheet's "Change my whole plan
   // with Drona": open the program chat once, the request typed and unsent.
   const [programDraft, setProgramDraft] = useState<string | undefined>(undefined);
+  // A new goal from Drona's card: the chat opens as a new program, not as a
+  // change to the running one (that one stays until the new one is applied).
+  const [programFresh, setProgramFresh] = useState(false);
   const dronaFired = useRef(false);
   const { C } = useTheme();
   const supabase = useSupabaseClient();
@@ -380,6 +387,22 @@ export default function GoalPlanScreen() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => paywallTap('hardware_back'));
     return () => sub.remove();
   }, [paywallArmed, paywallTap]);
+
+  // Keyed on the card's params, not the once-only ref: a second card that
+  // lands on a Goal screen still mounted opens its own request.
+  const planChatHandled = useRef<string | null>(null);
+  useEffect(() => {
+    const chat = readPlanChatParams({ drona: dronaParam, ask: askParam, fresh: freshParam });
+    const key = chat && `${chat.fresh ? 1 : 0}|${chat.draft ?? ''}`;
+    if (!chat || key === planChatHandled.current || loading) return;
+    planChatHandled.current = key;
+    setProgramDraft(chat.draft);
+    setProgramFresh(chat.fresh);
+    setBuildSeed(null);
+    setBuildPhaseId(null);
+    track('program_chat_from_drona_card', { fresh: chat.fresh, has_request: !!chat.draft });
+    setCoachOpen(true);
+  }, [dronaParam, askParam, freshParam, loading]);
 
   useEffect(() => {
     if (dronaParam !== 'calories' || dronaFired.current || loading) return;
@@ -752,14 +775,14 @@ export default function GoalPlanScreen() {
         // The tour above it owns Android back until it ends.
         deferHardwareBack={tourOn}
         source="goal_plan"
-        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); load(); void continueToUpgrade(); }}
+        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); setProgramFresh(false); load(); void continueToUpgrade(); }}
         initialScreen={buildSeed ? 'plan' : 'program'}
         planSeed={buildSeed ?? undefined}
         planAutoStart={buildAuto}
         signupBuild={signupVisit && !!buildSeed}
         programDraft={programDraft}
         // An active program: Drona opens on changing it, naming the phase.
-        programExisting={program && currentPhase ? {
+        programExisting={program && currentPhase && !programFresh ? {
           title: program.title,
           phaseName: currentPhase.name,
           week: program.weekInPhase,

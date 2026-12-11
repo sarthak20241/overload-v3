@@ -274,3 +274,11 @@ Deno.test("Drona states the free goal plan and phase 1 build, with the enforced 
   assertStringIncludes(coach, `one goal program (${AI_LIMITS.freeGoalBuilds} build during onboarding, plus ${AI_LIMITS.freeGoalEditTurns} turns`);
   assertStringIncludes(coach, "one phase 1 build from the Goal screen");
 });
+
+Deno.test("Drona says it can change, start or delete the Goal & Plan from chat, each by a card", () => {
+  const goal = lookupAppGuide("goal and plan");
+  assert("instructions" in goal);
+  for (const words of ["plan_chat", "delete_program", "end_plan", "Apply"]) assertStringIncludes(goal.instructions, words);
+  assertStringIncludes(APP_GUIDE.coach_chat.instructions, "plan_chat");
+  assertEquals(APP_FEATURES.includes("edit a saved routine or program in place from chat"), false);
+});

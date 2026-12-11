@@ -22,6 +22,28 @@ export const COACH_DESTINATIONS = {
   connect_ai: { label: 'Connect to ChatGPT or Claude', route: '/connect-ai' },
 } as const;
 
+// The longest request the plan chat card carries (the tool says the same).
+export const PLAN_CHAT_MAX = 500;
+
+/** Where the plan chat card goes: the Goal screen, which opens Drona's program
+ * chat with the request typed and unsent (app/goal-plan.tsx reads it back with
+ * readPlanChatParams). fresh=1 starts a new goal instead of changing this one. */
+export function planChatRoute(action: { request: string; newGoal: boolean }): string {
+  const query = [
+    'drona=chat',
+    ...(action.request ? [`ask=${encodeURIComponent(action.request)}`] : []),
+    ...(action.newGoal ? ['fresh=1'] : []),
+  ];
+  return `/goal-plan?${query.join('&')}`;
+}
+
+export function readPlanChatParams(params: { drona?: string; ask?: string; fresh?: string }):
+  { draft: string | undefined; fresh: boolean } | null {
+  if (params.drona !== 'chat') return null;
+  const ask = typeof params.ask === 'string' ? params.ask.trim() : '';
+  return { draft: ask && ask.length <= PLAN_CHAT_MAX ? ask : undefined, fresh: params.fresh === '1' };
+}
+
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -51,6 +73,8 @@ export type CoachAppAction =
   | { kind: 'set_goal_weight'; kg: number; display: string }
   | { kind: 'set_height'; cm: number }
   | { kind: 'end_plan' }
+  | { kind: 'plan_chat'; request: string; newGoal: boolean }
+  | { kind: 'delete_program'; id?: string }
   | { kind: 'set_exercise_note'; id: string; note: string }
   | { kind: 'open_screen'; screen: keyof typeof COACH_DESTINATIONS };
 
@@ -190,6 +214,17 @@ export function parseCoachAppAction(input: Record<string, unknown>, today: strin
     case 'end_plan':
     case 'start_workout':
       return { kind };
+    case 'plan_chat': {
+      // A change needs the words; a new goal may come with none (the app asks).
+      const newGoal = input.new_goal ?? false;
+      if (typeof newGoal !== 'boolean') return null;
+      const request = input.request == null || input.request === '' ? '' : text(input.request, PLAN_CHAT_MAX);
+      if (request == null || (!request && !newGoal)) return null;
+      return { kind, request, newGoal };
+    }
+    case 'delete_program':
+      if (input.id == null) return { kind };
+      return id ? { kind, id } : null;
     case 'set_exercise_note': {
       const note = input.note === '' ? '' : text(input.note, 500);
       return id && note != null ? { kind, id, note } : null;
@@ -273,6 +308,12 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
       return { title: 'Edit a logged workout', detail: target ?? '', button: 'Open editor' };
     case 'end_plan':
       return { title: 'End active plan', detail: `${target} will be archived. Your current nutrition targets will carry forward.`, button: 'End plan', destructive: true };
+    case 'plan_chat':
+      return action.newGoal
+        ? { title: 'Start a new goal', detail: `${action.request ? `“${action.request}”\n` : ''}Opens the plan chat on the Goal screen. Your current plan stays until you review the new one and tap Apply.`, button: 'Open plan chat' }
+        : { title: 'Change your Goal & Plan', detail: `“${action.request}”\nOpens the plan chat on the Goal screen with this typed in. Nothing changes until you review the new plan and tap Apply.`, button: 'Open plan chat' };
+    case 'delete_program':
+      return { title: 'Delete plan', detail: `${target} and its phases will be deleted for good. Your routines and current nutrition targets stay.`, button: 'Delete plan', destructive: true };
     case 'set_exercise_note':
       return action.note
         ? { title: 'Save exercise note', detail: `${target}\n${action.note}`, button: 'Save note' }
