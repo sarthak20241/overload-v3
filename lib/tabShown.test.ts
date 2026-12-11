@@ -1,8 +1,8 @@
 import { assertEquals } from 'jsr:@std/assert';
 import { FakeTime } from 'jsr:@std/testing/time';
 import {
-  getShownTab, resetTabShown, setTabMover, setTabTimingSink, showTab, tabBlurred,
-  tabFocused, tabSceneBuilt, TAB_SHOWN_HOLD_MS, type TabMove, type TabTiming,
+  getSettledTab, getShownTab, resetTabShown, setTabMover, setTabTimingSink, showTab, tabBlurred,
+  tabFocused, tabSceneBuilt, TAB_SETTLE_MS, TAB_SHOWN_HOLD_MS, type TabMove, type TabTiming,
 } from './tabShown.ts';
 
 // The dashboard open with focus, and these tabs built.
@@ -146,4 +146,37 @@ Deno.test('a switch called off by a tap back on the open tab is not timed later'
   tabFocused('history');
   assertEquals(sent, []);
   resetTabShown();
+});
+
+Deno.test('a tab that slides in settles only after the slide; the one it left stops at the tap', () => {
+  start(['index', 'history']);
+  using time = new FakeTime();
+  assertEquals(getSettledTab(), 'index');
+  showTab('history');
+  assertEquals(getSettledTab(), null);
+  land('index', 'history');
+  time.tick(TAB_SETTLE_MS - 1);
+  assertEquals(getSettledTab(), null);
+  time.tick(1);
+  assertEquals(getSettledTab(), 'history');
+});
+
+Deno.test('two quick taps settle on the last tab only', () => {
+  start(['index', 'routines', 'history']);
+  using time = new FakeTime();
+  showTab('routines');
+  time.tick(TAB_SETTLE_MS / 2);
+  showTab('history');
+  time.tick(TAB_SETTLE_MS - 1);
+  assertEquals(getSettledTab(), null);
+  time.tick(1);
+  assertEquals(getSettledTab(), 'history');
+});
+
+Deno.test('a cut settles at once, and no main tab on show settles nothing', () => {
+  start(['index']);
+  tabBlurred('index'); // nutrition has focus now
+  assertEquals(getSettledTab(), null);
+  tabFocused('index');
+  assertEquals(getSettledTab(), 'index');
 });

@@ -1,16 +1,19 @@
 import { renderCounted } from '@/lib/renderCost';
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { sameJson } from '@/lib/sameJson';
 import {
   View,
   Text,
   ScrollView,
+  FlatList,
   TouchableOpacity,
   StyleSheet,
   TextInput,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+// The Mac's commit read these from hooks/useFocusEffect.ts, which was not
+// pushed with it; expo-router's own, as before, until that file lands.
 import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -538,7 +541,19 @@ function intensityLabel(
   return scale === 'rir' ? `${left}${right} RIR` : `@${left}${right}`;
 }
 
-function SessionCard({
+/** A row of History's list: a month title, or one session card. */
+type HistoryRow =
+  | { kind: 'month'; key: string; label: string; count: number }
+  | { kind: 'card'; key: string; workout: WorkoutRaw; last: boolean };
+const rowKey = (r: HistoryRow) => r.key;
+
+// Memoised on its data. The three callbacks are new functions on every render
+// of the screen, but each only names this workout and calls stable setters or
+// the router, so an older one does the same thing.
+const SessionCard = memo(SessionCardInner, (a, b) =>
+  a.workout === b.workout && a.gender === b.gender && a.openRowRef === b.openRowRef);
+
+function SessionCardInner({
   workout,
   gender,
   onDelete,
@@ -853,7 +868,7 @@ function SkeletonCards() {
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function HistoryScreen() {
+function HistoryScreen() {
   useRenderCost('history');
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
@@ -889,7 +904,6 @@ export default function HistoryScreen() {
   const [calMonth, setCalMonth] = useState(today.getMonth());
   const [calView, setCalView] = useViewChoice('history-days', ['grid', 'calendar'] as const, 'grid');
 
-  const scrollRef = useRef<ScrollView>(null);
   // The single currently-open swipe row, so opening one closes any other.
   const openRowRef = useRef<SwipeableMethods | null>(null);
   const searchBarY = useRef(0);
@@ -1157,6 +1171,17 @@ export default function HistoryScreen() {
     }
     return out;
   }, [filtered]);
+  // One flat list of month titles and cards, for the FlatList below. Empty
+  // while loading or when nothing matches: the header says so then.
+  const rows = useMemo<HistoryRow[]>(() => {
+    if (loading) return [];
+    const out: HistoryRow[] = [];
+    for (const g of grouped) {
+      out.push({ kind: 'month', key: `m-${g.key}`, label: g.label, count: g.items.length });
+      g.items.forEach((w, i) => out.push({ kind: 'card', key: w.id, workout: w, last: i === g.items.length - 1 }));
+    }
+    return out;
+  }, [grouped, loading]);
 
   // Summary stats
   const totalVolume = useMemo(
@@ -1165,38 +1190,39 @@ export default function HistoryScreen() {
   );
   const totalWorkouts = workouts.length;
 
-  return (
-    <>
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
-      <HeroWash />
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={[styles.screenTitle, { color: C.foreground }]}>History</Text>
-        {/* Hidden while loading: "0 workouts" is not true then. It keeps its space. */}
-        <View style={[styles.headerStats, loading && { opacity: 0 }]}>
-          <Text style={[styles.headerStat, { color: C.textMuted }]}>
-            {totalWorkouts} workouts
-          </Text>
-          <Text style={[styles.headerStat, { color: C.textMuted }]}>
-            {`${abbreviateNumber(totalVolume)} kg`}{' '}
-            total volume
-          </Text>
+  const listRef = useRef<FlatList<HistoryRow>>(null);
+  const goEdit = useCallback((id: string) => { track('history_workout_edit_opened'); router.push(`/workout/edit/${id}`); }, [router]);
+  const goShare = useCallback((w: WorkoutRaw) => { track('workout_share_opened', { source: 'history' }); setShareWorkout(w); }, []);
+  // The newest delete handler, so the row drawer below can stay the same function.
+  const deleteRef = useRef(handleDelete);
+  deleteRef.current = handleDelete;
+  const renderRow = useCallback(({ item }: { item: HistoryRow }) => {
+    if (item.kind === 'month') {
+      return (
+        <View style={{ backgroundColor: C.background }}>
+          <MonthGroupHeader label={item.label} count={item.count} />
         </View>
+      );
+    }
+    const w = item.workout;
+    return (
+      <View style={[styles.cardRow, { backgroundColor: C.background }, item.last && styles.cardRowLast]}>
+        <SessionCard
+          workout={w}
+          gender={profileGender}
+          openRowRef={openRowRef}
+          onDelete={() => deleteRef.current(w.id)}
+          onEdit={() => goEdit(w.id)}
+          onShare={() => goShare(w)}
+        />
       </View>
+    );
+  }, [C.background, profileGender, goEdit, goShare]);
 
-      <ScrollView
-        ref={scrollRef}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 0 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        refreshControl={
-          <OrbRefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-          />
-        }
-      >
+  // Everything above the cards: kept as one element, so the search box keeps
+  // its focus and text across renders.
+  const listHeader = (
+    <>
         <RefreshOrb refreshing={refreshing} />
         {/* Calendar */}
         {!loading && (
@@ -1240,7 +1266,7 @@ export default function HistoryScreen() {
           </View>
         )}
 
-        <PageSheet fill style={{ marginTop: Spacing.lg, paddingBottom: 100 }}>
+        <PageSheet style={{ marginTop: Spacing.lg, paddingBottom: 0 }}>
         {/* Active date filter indicator */}
         {selectedDate && (
           <View style={styles.dateFilterWrap}>
@@ -1277,7 +1303,7 @@ export default function HistoryScreen() {
                 style={[styles.searchInput, { color: C.foreground }]}
                 returnKeyType="search"
                 onFocus={() => {
-                  scrollRef.current?.scrollTo({ y: Math.max(0, searchBarY.current - 8), animated: true });
+                  listRef.current?.scrollToOffset({ offset: Math.max(0, searchBarY.current - 8), animated: true });
                 }}
               />
               {search.length > 0 && (
@@ -1317,32 +1343,58 @@ export default function HistoryScreen() {
               </TouchableOpacity>
             )}
           </View>
-        ) : (
-          grouped.map((group, gIdx) => (
-            <Animated.View
-              key={group.key}
-              entering={FadeInDown.delay(gIdx * 80).duration(350)}
-              style={styles.monthGroup}
-            >
-              <MonthGroupHeader label={group.label} count={group.items.length} />
-              <View style={styles.groupItems}>
-                {group.items.map((workout, wIdx) => (
-                  <SessionCard
-                    key={workout.id}
-                    workout={workout}
-                    gender={profileGender}
-                    openRowRef={openRowRef}
-                    onDelete={() => handleDelete(workout.id)}
-                    onEdit={() => { track('history_workout_edit_opened'); router.push(`/workout/edit/${workout.id}`); }}
-                    onShare={() => { track('workout_share_opened', { source: 'history' }); setShareWorkout(workout); }}
-                  />
-                ))}
-              </View>
-            </Animated.View>
-          ))
-        )}
+        ) : null}
         </PageSheet>
-      </ScrollView>
+    </>
+  );
+
+
+  return (
+    <>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
+      <HeroWash />
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={[styles.screenTitle, { color: C.foreground }]}>History</Text>
+        {/* Hidden while loading: "0 workouts" is not true then. It keeps its space. */}
+        <View style={[styles.headerStats, loading && { opacity: 0 }]}>
+          <Text style={[styles.headerStat, { color: C.textMuted }]}>
+            {totalWorkouts} workouts
+          </Text>
+          <Text style={[styles.headerStat, { color: C.textMuted }]}>
+            {`${abbreviateNumber(totalVolume)} kg`}{' '}
+            total volume
+          </Text>
+        </View>
+      </View>
+
+      <FlatList
+        ref={listRef}
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={renderRow}
+        ListHeaderComponent={listHeader}
+        ListFooterComponent={<View style={{ height: 100, backgroundColor: C.background }} />}
+        // The sheet reaches the screen foot also when the list is short.
+        ListFooterComponentStyle={{ flexGrow: 1, backgroundColor: C.background }}
+        contentContainerStyle={{ flexGrow: 1 }}
+        // Only the cards near the screen exist. The tab stays mounted when
+        // hidden, and every redraw anywhere in the app lays out each mounted
+        // card again: 42 cards there made every tab switch slower.
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        updateCellsBatchingPeriod={80}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <OrbRefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+          />
+        }
+      />
     </SafeAreaView>
 
     <ThemedAlert
@@ -1618,6 +1670,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     gap: Spacing.md,
   },
+  // One card in the list: the old group's gap below it, the month's gap after the last.
+  cardRow: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md },
+  cardRowLast: { paddingBottom: Spacing.xxl },
 
   // Workout Card
   workoutCard: {
@@ -1778,3 +1833,8 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.medium,
   },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(HistoryScreen);

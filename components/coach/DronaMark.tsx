@@ -36,6 +36,7 @@ import {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import { useTabLive } from '@/components/ui/TabScene';
 
 export type DronaMarkState = 'idle' | 'thinking' | 'answer' | 'rest' | 'static';
 
@@ -80,11 +81,21 @@ export function DronaMark({
   const traceOpacity = useSharedValue(0);
   const ringProg = useSharedValue(0);
   const ringOpacity = useSharedValue(0);
+  // On a main tab, the loops run only while that tab is on show and its slide
+  // is over (useTabLive). The dashboard's rings used to turn while it was
+  // hidden, and restart under the slide back in.
+  const live = useTabLive();
+  // Only the looping states wait; a one-shot (answer) never replays on a switch.
+  const held = (state === 'idle' || state === 'thinking') && !live;
 
   useEffect(() => {
     cancelAnimation(glow);
     cancelAnimation(traceProg);
     cancelAnimation(spin);
+    if (held) {
+      // Held still where it is; the next live turn carries on from here.
+      return;
+    }
     const turn = (ms: number) => {
       spin.value = spin.value % (Math.PI * 2);
       spin.value = withRepeat(
@@ -141,7 +152,7 @@ export function DronaMark({
       traceOpacity.value = withTiming(0, { duration: 150 });
       glow.value = withTiming(0, { duration: 220 });
     }
-  }, [state, ringFade, glow, pop, ringOpacity, ringProg, spin, traceOpacity, traceProg]);
+  }, [state, held, ringFade, glow, pop, ringOpacity, ringProg, spin, traceOpacity, traceProg]);
 
   const popTransform = useDerivedValue(() => [{ scale: pop.value }]);
   const spinTransform = useDerivedValue(() => [{ rotate: spin.value }]);
