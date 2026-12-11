@@ -71,3 +71,34 @@ Deno.test('a card used on an OLDER message is saved, not skipped as "nothing cha
   const { getActiveMessages } = await import('./coachConversations.ts');
   assertEquals(getActiveMessages(user)?.[1].cards?.[0].status, 'done');
 });
+
+Deno.test('chat search: a title match leads, a word inside a reply finds its chat with the words around it', async () => {
+  const user = 'user_search';
+  await hydrateCoachConversations(user);
+  const { searchConversations } = await import('./coachConversations.ts');
+  startNewConversation(user);
+  saveActiveMessages(user, [
+    { id: 'u1', role: 'user', content: 'How much protein do I need?' },
+    { id: 'a1', role: 'assistant', content: 'Aim for about 140 g a day. Creatine is a different question.' },
+  ], { immediate: true });
+  startNewConversation(user);
+  saveActiveMessages(user, [
+    { id: 'u2', role: 'user', content: 'Is creatine safe?' },
+    { id: 'a2', role: 'assistant', content: 'Yes, for most people.' },
+  ], { immediate: true });
+  startNewConversation(user);
+  saveActiveMessages(user, [
+    { id: 'c', role: 'user', content: 'HIDDEN creatine note', context: { title: 'Bench press stalled' } },
+    { id: 'a3', role: 'assistant', content: 'Your bench has not moved in 3 weeks.' },
+  ], { immediate: true });
+
+  const hits = searchConversations(user, '  CREATINE ');
+  assertEquals(hits.map((h) => h.title), ['Is creatine safe?', 'How much protein do I need?']);
+  assertEquals(hits[0].snippet, undefined);
+  assertEquals(hits[1].snippet?.includes('Creatine is a different question'), true);
+  // Every word must be there, in any order, across the title and the messages.
+  assertEquals(searchConversations(user, 'protein 140').length, 1);
+  assertEquals(searchConversations(user, 'protein squat').length, 0);
+  // No words typed: the whole list, as the drawer shows it.
+  assertEquals(searchConversations(user, '   ').length, 3);
+});
