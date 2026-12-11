@@ -129,7 +129,7 @@ export async function loadAppActionTarget(
     }
     case 'delete_program': {
       const query = db.from('coach_programs').select('id, title, status').eq('user_id', userId);
-      const { data, error } = await (action.id ? query.eq('id', action.id) : query.eq('status', 'active')).maybeSingle();
+      const { data, error } = await (action.id ? query.eq('id', action.id) : query.eq('status', 'active')).limit(1).maybeSingle();
       if (error) throw error;
       if (data) return { id: data.id, label: data.status === 'active' ? data.title : `${data.title} (${data.status})` };
       break;

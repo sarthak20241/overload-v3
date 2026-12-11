@@ -388,10 +388,14 @@ export default function GoalPlanScreen() {
     return () => sub.remove();
   }, [paywallArmed, paywallTap]);
 
+  // Keyed on the card's params, not the once-only ref: a second card that
+  // lands on a Goal screen still mounted opens its own request.
+  const planChatHandled = useRef<string | null>(null);
   useEffect(() => {
     const chat = readPlanChatParams({ drona: dronaParam, ask: askParam, fresh: freshParam });
-    if (!chat || dronaFired.current || loading) return;
-    dronaFired.current = true;
+    const key = chat && `${chat.fresh ? 1 : 0}|${chat.draft ?? ''}`;
+    if (!chat || key === planChatHandled.current || loading) return;
+    planChatHandled.current = key;
     setProgramDraft(chat.draft);
     setProgramFresh(chat.fresh);
     setBuildSeed(null);
