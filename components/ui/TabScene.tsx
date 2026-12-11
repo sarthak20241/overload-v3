@@ -9,6 +9,8 @@ import {
 
 /** How long a tab takes to slide in. */
 export const TAB_SLIDE_MS = 240;
+/** A tapped tab's library switch waits this long, so the slide runs first. */
+export const TAB_NAV_WAIT_MS = TAB_SLIDE_MS + 30;
 
 // The slide runs on the UI thread, so it starts on the tap and stays smooth
 // while the JS thread is busy with the tab library's render. One slide at a
