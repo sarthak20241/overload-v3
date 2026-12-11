@@ -235,3 +235,15 @@ Deno.test('finished-workout mutations are offered only to apps that can confirm 
     assertEquals(system.some((block) => block.text.includes('<finished_workout_actions>')), newer);
   }
 });
+
+Deno.test('native action cards are offered only when the client advertises the new card version', () => {
+  for (const newer of [false, true]) {
+    const { system, tools } = buildSystemPrompt({
+      mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: newer, freeTier: true,
+    });
+    const app = tools.find((tool) => tool.name === 'propose_app_action');
+    assert(app);
+    assertEquals(JSON.stringify(app.input_schema).includes('restore_purchases'), newer);
+    assertEquals(system.some((block) => block.text.includes('<device_actions>')), newer);
+  }
+});

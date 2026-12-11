@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import type { Href } from 'expo-router';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
+import { useCoachDeviceAction } from '@/hooks/useCoachDeviceAction';
+import { HevyImportFlow } from '@/components/workout/HevyImportFlow';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { useSync } from '@/components/SyncProvider';
@@ -12,15 +15,16 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 import { describeCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
 import { applyCoachAppAction, coachAppActionRoute, loadAppActionTarget, type AppActionTarget } from '@/lib/coachAppActionApply';
 
-type ActionRoute = NonNullable<ReturnType<typeof coachAppActionRoute>>;
 type Preview = { status: 'loading' } | { status: 'ready'; target: AppActionTarget | null } | { status: 'error'; message: string };
 
 export function AppActionCard({ action, db, userId, onOpen }: {
   action: CoachAppAction;
   db: SupabaseClient;
   userId: string;
-  onOpen: (route: ActionRoute) => void;
+  onOpen: (route: Href, resumeChat?: boolean) => void;
 }) {
+  const runDeviceAction = useCoachDeviceAction(db, userId);
+  const importHevy = action.kind === 'device_action' && action.device.operation === 'import_hevy';
   const { C, setTheme } = useTheme();
   const { setWeightUnit, setGoalWeight } = useBasicInfo();
   const { flushNow, syncedTick } = useSync();
@@ -28,6 +32,7 @@ export function AppActionCard({ action, db, userId, onOpen }: {
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'pending' | 'saving' | 'done' | 'queued' | 'dismissed' | 'error'>('pending');
   const [applyMessage, setApplyMessage] = useState('');
+  const [showSettings, setShowSettings] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
     if (status !== 'queued' || preview.status !== 'ready') return;
@@ -51,6 +56,7 @@ export function AppActionCard({ action, db, userId, onOpen }: {
   const apply = async () => {
     if (inFlight.current || preview.status !== 'ready' || status !== 'pending') return;
     inFlight.current = true;
+    setApplyMessage('');
     try {
       const route = coachAppActionRoute(action, preview.target);
       if (route) {
@@ -59,6 +65,23 @@ export function AppActionCard({ action, db, userId, onOpen }: {
         return;
       }
       setStatus('saving');
+      if (action.kind === 'device_action') {
+        setShowSettings(false);
+        const device = action.device.operation === 'form_camera' && preview.target
+          ? { ...action.device, exerciseName: preview.target.label } : action.device;
+        const result = await runDeviceAction(device);
+        if ('cancelled' in result) {
+          setStatus('pending');
+        } else if ('route' in result) {
+          setStatus('pending');
+          onOpen(result.route, true);
+        } else {
+          setApplyMessage(result.message);
+          setShowSettings(result.settings ?? false);
+          setStatus('done');
+        }
+        return;
+      }
       if (action.kind === 'set_theme' || action.kind === 'set_weight_unit') {
         if (action.kind === 'set_theme') setTheme(action.theme);
         else setWeightUnit(action.unit);
@@ -93,11 +116,24 @@ export function AppActionCard({ action, db, userId, onOpen }: {
           </TouchableOpacity>
         </>
       )}
-      {status === 'done' && <Text accessibilityLiveRegion="polite" style={{ color: C.accentText }}>{coachAppActionRoute(action, preview.status === 'ready' ? preview.target : null) ? 'Opened' : 'Applied'}</Text>}
+      {status === 'done' && <Text accessibilityLiveRegion="polite" style={{ color: C.accentText }}>{applyMessage || (coachAppActionRoute(action, preview.status === 'ready' ? preview.target : null) ? 'Opened' : 'Applied')}</Text>}
       {status === 'queued' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Saved on this device · Syncing</Text>}
       {status === 'dismissed' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Dismissed</Text>}
       {status === 'error' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{applyMessage}</Text>}
-      {preview.status === 'ready' && (status === 'pending' || status === 'saving') && (
+      {showSettings && (
+        <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => {
+          void Linking.openSettings().catch(() => setApplyMessage('Open Settings on your device to change access.'));
+        }}>
+          <Text style={{ color: C.accentText }}>Open Settings</Text>
+        </TouchableOpacity>
+      )}
+      {importHevy && preview.status === 'ready' && <HevyImportFlow userId={userId} compact />}
+      {action.kind === 'device_action' && status === 'error' && (
+        <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => setStatus('pending')}>
+          <Text style={{ color: C.accentText }}>Try again</Text>
+        </TouchableOpacity>
+      )}
+      {!importHevy && preview.status === 'ready' && (status === 'pending' || status === 'saving') && (
         <View style={styles.buttons}>
           <TouchableOpacity
             accessibilityRole="button"

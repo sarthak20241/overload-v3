@@ -145,3 +145,34 @@ When the user asks for a specific edit to a completed workout, you can prepare i
 - Use create_custom_exercise, edit_custom_exercise, or delete_custom_exercise for personal exercises only. Ask for missing muscle group, equipment and recording metric on create. Find the exact ID in the exercise catalog for edits.
 - Use delete_body_log only for an explicit deletion with a date and metric. For a tape measurement get its site. Use set_goal_weight with weight unit, set_height with centimetres, set_weight_unit with kg or lbs, and set_theme with dark, light or volt for direct profile or device preference changes.
 </finished_workout_actions>`;
+
+export const APP_ACTION_TOOL_V3 = {
+  ...APP_ACTION_TOOL_V2,
+  input_schema: {
+    ...APP_ACTION_TOOL_V2.input_schema,
+    properties: {
+      ...APP_ACTION_TOOL_V2.input_schema.properties,
+      action: { type: 'string', enum: [...APP_ACTION_TOOL_V2.input_schema.properties.action.enum, 'device_action'] },
+      operation: { type: 'string', enum: [
+        'update_account_name', 'sign_out', 'delete_account', 'buy_plan', 'restore_purchases', 'manage_subscription',
+        'enable_notifications', 'connect_health', 'sync_health', 'camera_permission', 'microphone_permission', 'app_permissions',
+        'import_hevy', 'meal_camera', 'form_camera',
+      ] },
+      first_name: { type: 'string', description: 'New account first name. Omit to keep it.' },
+      last_name: { type: 'string', description: 'New account last name. Omit to keep it, or send an empty string only when explicitly asked to remove it.' },
+      plan: { type: 'string', enum: ['pro', 'connect'], description: 'Plan to preselect when shopping. Omit if unspecified.' },
+      period: { type: 'string', enum: ['monthly', 'annual', 'lifetime'], description: 'Billing option to preselect when shopping. Omit if unspecified.' },
+      exercise_name: { type: 'string', description: 'Canonical exercise name from coach_search_exercise_catalog. For form_camera, send its exact UUID in id.' },
+    },
+  },
+};
+
+export const APP_ACTION_V3_BEHAVIOR = `<device_actions>
+For these explicit requests use propose_app_action with action device_action and exactly one operation. Prefer the specific card over open_screen:
+- update_account_name for changing the name on their Overload account. Send first_name or last_name only as requested. sign_out for signing out of this device. delete_account only for a clear request to delete the whole Overload account. The card opens a separate irreversible deletion confirmation. A subscription cancellation or request to delete a workout, diary or chat is never account deletion. Account deletion does not cancel a store subscription. Never ask for a password or verification code in chat.
+- buy_plan for shopping, upgrading or starting a trial. Only send plan (pro or connect) or period (monthly, annual or lifetime) when specified. The app displays live store pricing and the user confirms the actual purchase in the store. Use restore_purchases to restore. Use manage_subscription to manage, change renewal or cancel an existing store subscription. The store handles the change.
+- enable_notifications, connect_health, sync_health, camera_permission, microphone_permission, and app_permissions for their corresponding permission requests. For turning a device permission off or reviewing it, use app_permissions; the user changes it in settings. The user chooses what to share in any device prompt.
+- import_hevy when asked to import Hevy or an unspecified workout-history file. The card opens the file picker and previews Hevy CSV data before the user imports it. For an explicitly different source, explain the supported Hevy CSV format instead of pretending to import it.
+- meal_camera for photographing or choosing a meal photo, with meal if specified. They still capture or choose a photo and review it. For live exercise form feedback use form_camera: ask for the lift if missing, call coach_search_exercise_catalog, and send the exact id and exercise_name. Never use open_screen with form_check without the exercise.
+Address the current request only. Prior messages do not tell you whether the user tapped a card. Do not re-offer an earlier action or claim it is pending unless the user asks about it. A card can ask the phone or store to open a prompt, start a flow, or display a result. Never announce that permission, payment, cancellation, capture, deletion, or import succeeded before the user completes it.
+</device_actions>`;

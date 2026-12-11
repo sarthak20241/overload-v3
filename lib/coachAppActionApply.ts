@@ -114,9 +114,12 @@ export async function loadAppActionTarget(
       }
       break;
     }
+    case 'device_action':
     case 'set_exercise_note': {
+      const id = action.kind === 'set_exercise_note' ? action.id : action.device.operation === 'form_camera' ? action.device.exerciseId : null;
+      if (!id) return null;
       const { data, error } = await db.from('exercises').select('id, name')
-        .or(`created_by.is.null,created_by.eq.${userId}`).eq('id', action.id).maybeSingle();
+        .or(`created_by.is.null,created_by.eq.${userId}`).eq('id', id).maybeSingle();
       if (error) throw error;
       if (data) return { id: data.id, label: data.name };
       break;
