@@ -56,10 +56,8 @@ export type CoachSessionEvent<P extends CoachSessionProps> =
   | { type: 'finished'; session: CoachSession<P>; failed: boolean; hidden: boolean };
 
 /**
- * Kept sheets past this many lose their oldest idle one. An idle kept sheet
- * is always an unseen result (a seen, idle sheet is dropped when it closes),
- * so the cap is high: only a pile of results nobody opened loses its oldest.
- * A soft cap: a busy sheet is never dropped (that would abort the work).
+ * Keep a bounded history of hidden sheets, including conversations paused
+ * while a native flow is open. A busy sheet is never dropped.
  */
 export const MAX_KEPT = 8;
 
@@ -257,6 +255,17 @@ export function createCoachSessionStore<P extends CoachSessionProps>(
       hideSession(id);
       emit();
       onClose?.();
+    },
+
+    /** Keep the conversation mounted while the user is on a native action screen. */
+    suspend(id: number): boolean {
+      const s = find(id);
+      if (!s?.visible || !s.keepAlive) return false;
+      patch(id, { visible: false });
+      trim();
+      emit();
+      s.onClose?.();
+      return true;
     },
 
     /** Bring a kept sheet back (the ready banner, a notification tap). */

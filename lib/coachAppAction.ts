@@ -1,5 +1,6 @@
 // Parse the proposed action before showing a card. The assistant can suggest
 // data, but it cannot choose a table, owner, route, or confirmation label.
+import { parseDeviceAction, describeDeviceAction, type DeviceAction } from './coachDeviceAction';
 import { parseExerciseChange, type CoachExerciseChange } from './coachExerciseChange';
 import { parseRoutineChange, type CoachRoutineChange } from './coachRoutineChange';
 import { isThemeName, type ThemeName } from './themeNames';
@@ -27,6 +28,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type ActionWithId = 'delete_saved_meal' | 'delete_routine' | 'delete_food_entry' | 'start_routine' | 'edit_workout' | 'delete_finished_workout';
 
 export type CoachAppAction =
+  | { kind: 'device_action'; device: DeviceAction }
   | { kind: 'log_weight' | 'log_body_fat'; day: string; value: number; display: string }
   | { kind: 'log_measurement'; day: string; site: MeasurementKey; cm: number; display: string }
   | { kind: 'log_sleep'; day: string; minutes: number; quality?: number }
@@ -192,6 +194,10 @@ export function parseCoachAppAction(input: Record<string, unknown>, today: strin
       const note = input.note === '' ? '' : text(input.note, 500);
       return id && note != null ? { kind, id, note } : null;
     }
+    case 'device_action': {
+      const device = parseDeviceAction(input);
+      return device && { kind, device };
+    }
     case 'open_screen': {
       const screen = input.screen;
       return typeof screen === 'string' && Object.prototype.hasOwnProperty.call(COACH_DESTINATIONS, screen)
@@ -271,6 +277,11 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
       return action.note
         ? { title: 'Save exercise note', detail: `${target}\n${action.note}`, button: 'Save note' }
         : { title: 'Remove exercise note', detail: `Remove the note for ${target}.`, button: 'Remove note', destructive: true };
+    case 'device_action': {
+      const device = action.device.operation === 'form_camera' && target
+        ? { ...action.device, exerciseName: target } : action.device;
+      return describeDeviceAction(device);
+    }
     case 'open_screen': {
       const { label } = COACH_DESTINATIONS[action.screen];
       return { title: label, detail: 'Continue on this screen in Overload.', button: `Open ${label}` };

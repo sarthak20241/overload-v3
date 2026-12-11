@@ -36,3 +36,21 @@ Deno.test('Drona accepts only app routes and binds item actions to a valid ID', 
   assertEquals(action, { kind: 'delete_routine', id });
   assertEquals(action && describeCoachAppAction(action, 'Upper A').destructive, true);
 });
+
+Deno.test('device cards accept only known operations and specific purchase and camera choices', () => {
+  const device = (input: Record<string, unknown>) => parse({ action: 'device_action', ...input });
+  assertEquals(device({ operation: 'constructor' }), null);
+  assertEquals(device({ operation: 'buy_plan', plan: 'external' }), null);
+  assertEquals(device({ operation: 'buy_plan', plan: 'pro', period: 'lifetime' }), null);
+  assertEquals(device({ operation: 'buy_plan', period: 'lifetime' }),
+    { kind: 'device_action', device: { operation: 'buy_plan', plan: 'connect', period: 'lifetime' } });
+  assertEquals(device({ operation: 'meal_camera', meal: 'any' }), null);
+  assertEquals(device({ operation: 'form_camera', id: 'bench press', exercise_name: 'Bench Press' }), null);
+  assertEquals(device({ operation: 'form_camera', id, exercise_name: 'Bench Press' }), {
+    kind: 'device_action', device: { operation: 'form_camera', exerciseId: id, exerciseName: 'Bench Press' },
+  });
+  assertEquals(device({ operation: 'update_account_name', first_name: '  Avery ' }), {
+    kind: 'device_action', device: { operation: 'update_account_name', firstName: 'Avery' },
+  });
+  assertEquals(device({ operation: 'update_account_name', first_name: '' }), null);
+});

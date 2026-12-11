@@ -83,6 +83,7 @@ export type RevenueCatOffering = {
 };
 
 export type RevenueCatCustomerInfo = {
+  managementURL?: string | null;
   entitlements: {
     // periodType is 'NORMAL' | 'INTRO' | 'TRIAL' per the real RC SDK; we
     // read it to distinguish a fresh trial purchase from an upgrade by an
@@ -191,14 +192,17 @@ function enableAppleAdsToken(P: any): void {
  *
  * No-ops gracefully when the native module is missing (Expo Go).
  */
-export async function ensureIdentity(userId: string): Promise<void> {
+export async function ensureIdentity(userId: string, opts: { required?: boolean } = {}): Promise<void> {
   const P = loadPurchases();
-  if (!P || !userId) return;
-  if (!ensureConfigured()) return;
+  if (!P || !userId || !ensureConfigured()) {
+    if (opts.required) throw new Error('The store isn’t available for this account.');
+    return;
+  }
   try {
     await P.logIn(userId);
   } catch (e) {
     console.warn('[revenuecat] logIn failed:', e);
+    if (opts.required) throw new Error('The store couldn’t verify this account. Try again.');
   }
 }
 

@@ -114,13 +114,11 @@ export async function loadAppActionTarget(
       }
       break;
     }
-    case 'set_exercise_note': {
-      const { data, error } = await db.from('exercises').select('id, name')
-        .or(`created_by.is.null,created_by.eq.${userId}`).eq('id', action.id).maybeSingle();
-      if (error) throw error;
-      if (data) return { id: data.id, label: data.name };
-      break;
-    }
+    case 'device_action':
+      return action.device.operation === 'form_camera'
+        ? loadExerciseTarget(db, userId, action.device.exerciseId) : null;
+    case 'set_exercise_note':
+      return loadExerciseTarget(db, userId, action.id);
     case 'end_plan': {
       const { data, error } = await db.from('coach_programs').select('id, title')
         .eq('user_id', userId).eq('status', 'active').maybeSingle();
@@ -132,6 +130,14 @@ export async function loadAppActionTarget(
       return null;
   }
   throw new Error('This item is no longer available. Ask Drona for a fresh card.');
+}
+
+async function loadExerciseTarget(db: SupabaseClient, userId: string, id: string): Promise<AppActionTarget> {
+  const { data, error } = await db.from('exercises').select('id, name')
+    .or(`created_by.is.null,created_by.eq.${userId}`).eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('This exercise is no longer available. Ask Drona for a fresh card.');
+  return { id: data.id, label: data.name };
 }
 
 function bodyRowQuery(db: SupabaseClient, userId: string, action: Extract<CoachAppAction, { kind: 'delete_body_log' }>) {

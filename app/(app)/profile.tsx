@@ -15,6 +15,7 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
 import { PostHogMaskView } from 'posthog-react-native';
+import { deleteOverloadAccount } from '@/lib/deleteOverloadAccount';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -721,19 +722,7 @@ export default function ProfileScreen() {
     setDeleteConfirm(false);
     setDeletingAccount(true);
     try {
-      if (isSupabaseConfigured && user?.id) {
-        // Single transactional wipe on the server, plus Clerk user deletion.
-        const { error } = await supabase.functions.invoke('delete-account');
-        if (error) throw error;
-      }
-      // Clerk's user.delete() is no-op if the edge function already deleted it,
-      // and required if we're in a no-Supabase configuration. Fall back to
-      // sign-out if the SDK doesn't expose delete().
-      if (user && (user as any).delete) {
-        try { await (user as any).delete(); } catch { /* already deleted */ }
-      } else {
-        await clerkSignOut();
-      }
+      await deleteOverloadAccount(supabase, user, clerkSignOut);
       // Only after the wipe succeeded, and only for a real account: a guest
       // reaching this button just signs out.
       if (!isGuestSession && user?.id) {

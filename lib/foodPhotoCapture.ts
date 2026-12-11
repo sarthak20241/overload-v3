@@ -13,6 +13,7 @@
  * and hands over only the one photo the user chose.
  */
 
+import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { loadImage, type Image as NitroImage } from 'react-native-nitro-image';
@@ -120,7 +121,12 @@ export async function preparePhoto(photo: Photo): Promise<PhotoShot> {
  * our resized file is kept, and that goes when the meal is sent or dropped.
  */
 export async function pickPhoto(): Promise<PhotoShot | null> {
-  return pickPhotoFrom('library');
+  if (canPickPhoto()) return pickPhotoFrom('library');
+  const result = await DocumentPicker.getDocumentAsync({
+    type: 'image/*', copyToCacheDirectory: true, multiple: false,
+  });
+  const asset = result.canceled ? undefined : result.assets[0];
+  return asset ? preparePickedPhoto(asset) : null;
 }
 
 /** The phone's camera said no (and the user must turn it on in Settings). */
@@ -150,7 +156,10 @@ export async function pickPhotoFrom(source: 'library' | 'camera'): Promise<Photo
     result = await picker.launchImageLibraryAsync(options);
   }
   const picked = pickedPhoto(result);
-  if (!picked) return null;
+  return picked ? preparePickedPhoto(picked) : null;
+}
+
+async function preparePickedPhoto(picked: { uri: string }): Promise<PhotoShot> {
   try {
     const image = await loadImage({ filePath: picked.uri });
     try {
