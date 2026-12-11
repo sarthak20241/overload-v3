@@ -66,9 +66,15 @@ export function useCoachDeviceAction(db: SupabaseClient, userId: string) {
       case 'delete_account':
         if (!(await confirmDelete())) return { cancelled: true };
         await deleteOverloadAccount(db, requireCurrentAccount(), signOut);
-        track('account_deleted', { source: 'drona_chat' });
-        await flushAnalytics();
-        await signOutAndCleanUp({ userId, supabase: db, clerkSignOut: signOut });
+        // The account is already gone. Analytics and local cleanup cannot
+        // turn a successful delete into a retry or leave the old chat showing.
+        try {
+          track('account_deleted', { source: 'drona_chat' });
+          await flushAnalytics();
+        } catch { /* best effort */ }
+        try {
+          await signOutAndCleanUp({ userId, supabase: db, clerkSignOut: signOut });
+        } catch { /* best effort */ }
         router.replace('/(auth)');
         return { message: 'Account deleted.' };
       case 'buy_plan':

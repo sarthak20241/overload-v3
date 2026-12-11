@@ -12,7 +12,7 @@ const SIMPLE_ACTIONS = {
   microphone_permission: ['Allow microphone access', 'Your device controls microphone access for voice input.', 'Allow microphone'],
   camera_permission: ['Allow camera access', 'Your device controls camera access for meal photos and Form Check.', 'Allow camera'],
   app_permissions: ['Manage app permissions', 'Review or change Overload permissions in your device settings.', 'Open device settings'],
-  import_hevy: ['Import Hevy workouts', 'Choose your Hevy CSV file, then review the workouts and weight unit here.'],
+  import_hevy: ['Import Hevy workouts', 'Choose your Hevy CSV file, then review the workouts and weight unit here.', 'Choose Hevy CSV file'],
   meal_camera: ['Photograph a meal', 'Take or select a photo and review it before adding food to your diary.', 'Open meal camera'],
 } as const;
 
@@ -64,7 +64,7 @@ export function parseDeviceAction(input: Record<string, unknown>): DeviceAction 
   return null;
 }
 
-export function describeDeviceAction(action: DeviceAction): { title: string; detail: string; button?: string } {
+export function describeDeviceAction(action: DeviceAction): { title: string; detail: string; button: string } {
   if (action.operation === 'update_account_name') {
     const fields = [
       action.firstName && `First name: ${action.firstName}`,

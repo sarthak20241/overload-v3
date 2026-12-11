@@ -280,8 +280,7 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
     case 'device_action': {
       const device = action.device.operation === 'form_camera' && target
         ? { ...action.device, exerciseName: target } : action.device;
-      const description = describeDeviceAction(device);
-      return { ...description, button: description.button ?? 'Choose Hevy CSV file' };
+      return describeDeviceAction(device);
     }
     case 'open_screen': {
       const { label } = COACH_DESTINATIONS[action.screen];
