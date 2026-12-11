@@ -77,6 +77,9 @@ export const posthog = KEY
  * `workout_completed` duplicates.
  */
 export type AnalyticsEvent =
+  // ── A bottom-tab switch: ms from the tap to the tab library's focus, and to
+  //    the JS thread being free again (lib/tabShown.ts) ──────────────────────
+  | 'tab_switch'
   // ── Onboarding: the first funnel we care about ────────────────────────────
   | 'onboarding_started'
   | 'onboarding_step_viewed'

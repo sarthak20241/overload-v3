@@ -16,14 +16,15 @@ import { track } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
 import { haptics } from '@/lib/haptics';
 import { showTab } from '@/lib/tabShown';
+import { TAB_SLIDE_MS } from '@/components/ui/TabScene';
 import { useSpotlightComplete, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { useEffect, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
-// How long the marker below takes to slide to the tapped tab. The screen
-// itself switches at once (lib/tabShown.ts).
-const TAB_SWITCH_MS = 130;
+// How long the marker below takes to slide to the tapped tab: the same time
+// the screen takes to slide in (components/ui/TabScene.tsx).
+const TAB_SWITCH_MS = TAB_SLIDE_MS;
 const MARKER_WIDTH = 20;
 // The bar is five equal slots: Dashboard, Routines, play button, History,
 // Analytics. The marker's slot math needs every slot at `flex: 1` and no
@@ -175,7 +176,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   }, [tapped]);
   const goTab = (route: string) => {
     setTapped(route);
-    // The screen too: a built tab is shown now, the library follows.
+    // The screen too: a built tab slides in now, the library follows.
     showTab(tabName(route));
     requestAnimationFrame(() => router.navigate(route as any));
   };
