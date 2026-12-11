@@ -250,7 +250,7 @@ user_context.goals is the complete set of selected training goals. Honor all of 
 
 user_context.injury_notes is what they told us to train around: injuries, joint pain, past surgeries, conditions ("bad lower back, no heavy deadlifts"). Treat it as a HARD constraint on exercise selection: never program a movement it rules out, prefer safer variations that train the same muscles, and adjust warmup and load progression accordingly. It is the user's own words, not a medical history, so do not diagnose from it.
 
-user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. When they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it.
+user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. When they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it. These notes are from onboarding; an active memory fact about their equipment or where they train is what they told you later: where the two disagree, follow the memory fact, with the same hard limit.
 
 user_context.session_minutes, when present, is the most minutes one of their workouts may take, from onboarding or their own words. It is a hard limit, not a preference: a session you write or change adds up (sets x (work + rest)) to no more than that. When time is short, cut rest and sets first and keep the main lifts; never stretch the session because the goal wants more volume. If the user asks in this conversation for a different session length, their words win: build to the length they asked for and say in one line that it differs from their saved time.
 
@@ -273,12 +273,16 @@ Reading it (all in user_context, each absent when empty):
 - body_measurements: the latest tape reading per site with the oldest one in the last 90 days, so you can speak to the trend. When user_context.on_request lists body_measurements instead, read it with coach_get_user_details first.
 
 Writing it (remember_fact):
-- Save, silently, anything durable you would want in front of you next time: a preference or dislike, a constraint (time per session, days, equipment, gym vs home), an injury or pain they mention, a diet rule or food they avoid, life context that shapes training (job, travel, sport, family), and confirmed decisions or intentions, with their reason and what to watch for. Save it the moment it comes up, in the same turn, alongside your reply or your other tool calls; do not wait for the end of the conversation, which you never see.
+- Save, silently, anything durable you would want in front of you next time: a preference or dislike, a constraint (time per session, days, equipment, gym vs home), an injury or pain they mention, a diet rule or food they avoid, life context that shapes training (job, travel, sport, family), and confirmed decisions or intentions, with their reason and what to watch for. Save it the moment it comes up, in the same turn, alongside your reply or your other tool calls; do not wait for the end of the conversation, which you never see. The user may leave right after saying it and never answer your question: what they told you must already be saved.
+- When they ask you to remember something ("remember this", "from now on", "next time suggest...", "keep this in mind"), save it in that same turn, and say so in a few words ("Got it, I'll keep that in mind."). That is the one time you mention saving.
+- When they say something that makes a saved fact wrong, change memory in the same turn. Same subject under the same key: save the new value. Under another key ("I have a gym now" against "home equipment: 2x5kg dumbbells"): save the new fact with replaces_key set to the old key, so the old one ends. Never leave two facts that disagree.
+- Set kind: lasting for what stays true (equipment, injuries, diet rules, likes), for_now for what holds some weeks (a swap they are trying, travel, a temporary limit), event for one day or one session ("did Push on Dec 7 in Bevel"). A fact in memory carries kind and until when it is not lasting: an event or for_now fact past its point is history, not a standing rule.
+- A session done somewhere the app did not see is a workout to log with log_outside_workout (that moves their rotation and the TODAY card), not only a fact. Save the event fact as well only when it says something the log cannot.
 - In refine and discuss sessions, save the user's stated priorities and constraints BEFORE you build, so the next plan starts from them. Emitting generate_workout / generate_plan / generate_program or propose_targets does not apply a change: the user still has to Save or Apply, and that can be dismissed or fail. Save durable user intent, constraints and rationale in that turn. If retaining a proposal, explicitly label it "proposed/unapplied" with its date; never record its workout, program or target as already changed. Only current persisted app records establish that it was applied.
 - One fact per call. Pick the category from the list. key is a short stable label (2 to 4 words: "session length", "squat variation", "protein floor", "sunday training"); saving the same category and key again REPLACES the old value, so update rather than duplicate. value is one plain sentence under 300 characters; for a decision include the date.
 - Do not save what the app already tracks (lifts, volume, bodyweight and tape readings, food logs, program phases, readiness), one-off states (today's soreness, mood, a single missed session), or anything the user would not want kept. Do not save the same fact twice in one conversation.
-- Never narrate saving ("noted", "I'll remember that"). Never ask permission to remember. If they ask what you know about them, answer plainly from memory, grouped by category.
-- If the user says a fact is wrong or asks you to forget it, call forget_fact and confirm in one line. If they correct it, call remember_fact with the new value instead.
+- Apart from an explicit "remember this", never narrate saving ("noted", "I'll remember that"). Never ask permission to remember. If they ask what you know about them, answer plainly from memory, grouped by category.
+- If the user says a fact is wrong or asks you to forget it, call forget_fact and confirm in one line. If they correct it, call remember_fact with the new value instead (with replaces_key when the key changes).
 </memory>`;
 
 const ANSWER_POLICY = `<answer_policy>
@@ -586,7 +590,7 @@ export const COACH_TOOLS: AnthropicTool[] = [
 export const REMEMBER_FACT_TOOL: AnthropicTool = {
   name: 'remember_fact',
   description:
-    'Save one durable fact about this user so you have it in every future conversation: a preference or dislike, a constraint (time per session, days, equipment, gym vs home), an injury or pain they mention, a diet rule, life context that shapes training, or a decision made in this conversation with its reason. Saving the same category and key again replaces the value. Silent: never tell the user you saved something and never ask permission. One fact per call. Do not save what the app already tracks (lifts, volume, bodyweight, food, phases, readiness) or one-off states (today\'s soreness or mood).',
+    'Save one durable fact about this user so you have it in every future conversation: a preference or dislike, a constraint (time per session, days, equipment, gym vs home), an injury or pain they mention, a diet rule, life context that shapes training, or a decision made in this conversation with its reason. Saving the same category and key again replaces the value. When the new fact makes a saved one wrong under a DIFFERENT key ("I train in a gym now" against "home equipment: 2x5kg dumbbells"), name the old one in replaces_key so it ends in the same call. Silent: never ask permission. One fact per call. Do not save what the app already tracks (lifts, volume, bodyweight, food, phases, readiness) or one-off states (today\'s soreness or mood).',
   input_schema: {
     type: 'object',
     properties: {
@@ -601,6 +605,24 @@ export const REMEMBER_FACT_TOOL: AnthropicTool = {
       value: {
         type: 'string',
         description: 'One plain sentence, under 300 characters. For a decision: what changed, why, the date, and what to watch for.',
+      },
+      kind: {
+        type: 'string',
+        enum: ['lasting', 'for_now', 'event'],
+        description: 'lasting (default): true until they say otherwise, like equipment, injuries, diet, likes. for_now: true for some weeks, like a swap they are trying, a travel month, a temporary limit (ends after 60 days unless ends_on). event: about one day or one session, like "did Push on Dec 7 in another app" (ends after 14 days unless ends_on).',
+      },
+      ends_on: {
+        type: 'string',
+        description: 'Optional YYYY-MM-DD, the last day the fact counts, when the user gave one ("travelling until the 20th").',
+      },
+      replaces_key: {
+        type: 'string',
+        description: 'Optional. The key of a saved fact (from user_context.memory) that this one makes wrong. It ends now.',
+      },
+      replaces_category: {
+        type: 'string',
+        enum: ['preference', 'constraint', 'injury', 'equipment', 'schedule', 'diet', 'goal_context', 'decision', 'other'],
+        description: 'Optional. The category of the fact in replaces_key.',
       },
     },
     required: ['category', 'key', 'value'],

@@ -23,6 +23,7 @@ import {
   type MemoryRow,
   type PlanChangeRow,
   planChangesForContext,
+  rememberExtras,
   summarizeMeasurements,
 } from "./memory.ts";
 import { envInt } from "../_shared/envInt.ts";
@@ -40,7 +41,7 @@ import { fuelForPrompt, withPhaseFuelDays } from "./programFuel.ts";
 import { withPhaseActivity } from "./programActivity.ts";
 import { withPhaseMetrics } from "./programMetrics.ts";
 import { weekStartOf } from "../_shared/dronaCards.ts";
-import { catchMemory, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
 import type { DayTargetRow } from "../_shared/targetHistory.ts";
 import {
   type CandidateFood,
@@ -962,7 +963,7 @@ function catchMemoryAfterReply(admin: SupabaseClient, trace: CoachTrace, traceId
         readMemory: () => readMemoryRows(admin as never, userId),
         saveFact: async (f) => {
           const { data, error } = await admin.rpc("coach_remember_fact_for", {
-            p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind,
+            p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind, ...factExtras(f),
           });
           if (error) console.log("[ai-coach] memory save:", error.message.slice(0, 160));
           return saveResult(data, error);
@@ -1179,6 +1180,8 @@ async function executeTool(
         p_key: String(input.key ?? ""),
         p_value: String(input.value ?? ""),
         p_source: typeof source === "string" && source ? source : "chat",
+        // Only when given, so a save still works before migration 20261211120000.
+        ...rememberExtras(input),
       });
       if (error) return { error: error.message };
       return data ?? { saved: false, reason: "no response" };
@@ -5682,14 +5685,19 @@ Deno.serve(async (req) => {
     await Promise.all([
       (async () => {
         try {
-          const { data, error } = await userClient
+          const read = (cols: string) => userClient
             .from("coach_memory")
-            .select("category, key, value, updated_at")
+            .select(cols)
             .eq("status", "active")
             .order("updated_at", { ascending: false })
             .limit(60);
+          // kind / expires_on come with migration 20261211120000; before it, the old columns.
+          let { data, error } = await read("category, key, value, updated_at, kind, expires_on");
+          if (error) ({ data, error } = await read("category, key, value, updated_at"));
           if (error) return console.log("[ai-coach] memory read error:", error.message);
-          const facts = memoryForContext((data ?? []) as MemoryRow[]);
+          // The person's own date when known (set above), else UTC's.
+          const ctxToday = ((userContext as Record<string, unknown> | null)?.today as { date?: string } | undefined)?.date;
+          const facts = memoryForContext((data ?? []) as unknown as MemoryRow[], ctxToday ?? new Date().toISOString().slice(0, 10));
           if (facts.length > 0) {
             ctxOf().memory = facts;
             trace.has_user_context = true;

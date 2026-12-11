@@ -1,6 +1,6 @@
-import { assertEquals } from "jsr:@std/assert@1";
+import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import {
-  catchMemory, type CatchDeps, GATE_YES, MAX_FACTS, type MemoryFactIn, readMemoryRows, readWriterCalls, saveResult,
+  catchMemory, type CatchDeps, factExtras, GATE_YES, MAX_FACTS, type MemoryFactIn, readMemoryRows, readWriterCalls, saveResult,
   writerSystem,
 } from "./dronaMemory.ts";
 
@@ -158,4 +158,49 @@ Deno.test("catchMemory: extra questions ride the same Jev call, and their answer
   });
   assertEquals(asked.sort(), ["lasting", "pain"]);
   assertEquals([r.outcome, (r.answers?.pain as { noul: number }).noul], ["no", 0.9]);
+});
+
+Deno.test('readWriterCalls: kind and replaces_key ride along; a bad kind or a self-replace is dropped, the fact kept', () => {
+  const facts = readWriterCalls([
+    { type: 'tool_use', name: 'remember_fact', input: { category: 'equipment', key: 'Gym Access', value: 'Trains in a full gym now.', kind: 'lasting', replaces_key: ' Home  Equipment ' } },
+    { type: 'tool_use', name: 'remember_fact', input: { category: 'preference', key: 'hip thrust', value: 'Trying hip thrust.', kind: 'someday', replaces_key: 'hip thrust' } },
+  ]);
+  assertEquals(facts, [
+    { category: 'equipment', key: 'gym access', value: 'Trains in a full gym now.', kind: 'lasting', replaces_key: 'home equipment' },
+    { category: 'preference', key: 'hip thrust', value: 'Trying hip thrust.' },
+  ]);
+  assertEquals(factExtras(facts[0]), { p_kind: 'lasting', p_replaces_key: 'home equipment' });
+  assertEquals(factExtras(facts[1]), {});
+});
+
+Deno.test('writerSystem: notes show their kind and last day, and the writer is told to end what a new fact makes wrong', () => {
+  const sys = writerSystem([
+    { category: 'schedule', key: 'trip', value: 'Away.', kind: 'for_now', expires_on: '2026-12-20', status: 'active' },
+  ], '2026-12-11');
+  assertStringIncludes(sys, '- schedule / trip: Away. (for_now, until 2026-12-20)');
+  assertStringIncludes(sys, 'replaces_key');
+});
+
+Deno.test("readMemoryRows: before the migration (no kind column) it reads the old columns", async () => {
+  const cols: string[] = [];
+  const db = {
+    from: (_t: string) => ({
+      select: (c: string) => ({
+        eq: () => ({
+          eq: (_c2: string, status: string) => ({
+            order: () => ({
+              limit: () => {
+                cols.push(`${status}:${c}`);
+                if (c.includes("kind")) return Promise.resolve({ data: null, error: { message: "column coach_memory.kind does not exist" } });
+                return Promise.resolve({ data: [{ category: "diet", key: status, value: "v", status }], error: null });
+              },
+            }),
+          }),
+        }),
+      }),
+    }),
+  };
+  const rows = await readMemoryRows(db, "u1");
+  assertEquals(rows.map((r) => r.status), ["active", "dismissed"]);
+  assertEquals(cols.filter((c) => c.startsWith("active")).length, 2);
 });

@@ -30,7 +30,8 @@ import {
   wordBehaviours, wordSignals,
 } from "../_shared/dronaWords.ts";
 import { askJev, type JevUsage } from "../ai-coach/jev.ts";
-import { catchMemory, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { type ChatTurn, type LoggedWorkout, reflect, REFLECT_MODEL } from "../_shared/dronaReflect.ts";
 import { type MomentPerson, momentRow, pickMoment } from "../_shared/dronaMoments.ts";
 import { cronDays, isTimeZone, wallClock } from "../_shared/wallClock.ts";
 import { retried } from "../_shared/retried.ts";
@@ -670,7 +671,7 @@ async function runMemorySweep(): Promise<Response> {
           readMemory: () => readMemoryRows(db as never, userId),
           saveFact: async (f) => {
             const { data: res, error: e } = await db.rpc("coach_remember_fact_for", {
-              p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: "sweep",
+              p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: "sweep", ...factExtras(f),
             });
             return saveResult(res, e);
           },
@@ -695,6 +696,129 @@ async function runMemorySweep(): Promise<Response> {
     }));
   }
   return json(tally);
+}
+
+/** The nightly think's time: the cron waits 140 s, the edge runtime allows 150. */
+const REFLECT_BUDGET_MS = 100_000;
+/** The chat modes a think reads (the same list as get_drona_reflect_due). */
+const REFLECT_MODES = [
+  "chat", "discuss_workout", "discuss_plan", "discuss_program",
+  "refine_workout", "refine_plan", "refine_program", "live_workout",
+];
+
+/**
+ * Drona's nightly think (.planning/drona-memory-reflect.md), 21:30 UTC, after
+ * the sweep: notes past their last day end, then each person who chatted since
+ * their last think gets one model call over their notes, that chat and their
+ * last 14 days of workouts (_shared/dronaReflect.ts). `reflected_at` is the
+ * time of the last message read, so a message sent during the run is read
+ * tomorrow. MEMORY_REFLECT=off turns it off.
+ */
+async function runMemoryReflect(): Promise<Response> {
+  if (Deno.env.get("MEMORY_REFLECT") === "off") return json({ skipped: "MEMORY_REFLECT=off" });
+  if (!ANTHROPIC_API_KEY) return json({ error: "ANTHROPIC_API_KEY missing" }, 503);
+  const db = admin();
+  const started = Date.now();
+  const model = Deno.env.get("MEMORY_REFLECT_MODEL") || REFLECT_MODEL;
+
+  const expired = await retried(() => db.rpc("drona_memory_expire_due"));
+  if (expired.error) console.error("[drona-cards] memory expire:", expired.error.message);
+
+  const { data, error } = await retried(() => db.rpc("get_drona_reflect_due", { p_limit: 200 }));
+  if (error) return json({ error: error.message, stage: "due" }, 500);
+  const due = (data ?? []) as { user_id: string; since: string }[];
+
+  const tally = {
+    due: due.length, thought: 0, changed: 0, nothing: 0, failed: 0, saved: 0, ended: 0, left: 0,
+    expired: expired.data ?? null,
+  };
+  const failures: string[] = [];
+  for (let i = 0; i < due.length; i += CRON_CONCURRENCY) {
+    if (Date.now() - started > REFLECT_BUDGET_MS) { tally.left += due.length - i; break; }
+    await Promise.all(due.slice(i, i + CRON_CONCURRENCY).map(async ({ user_id: userId, since }) => {
+      const logs: PromiseLike<unknown>[] = [];
+      try {
+        const [profile, traces, workouts, memory] = await Promise.all([
+          retried(() => db.from("user_profiles").select("timezone").eq("clerk_user_id", userId).maybeSingle()),
+          retried(() => db.from("coach_traces").select("request_at, user_message, response_text")
+            .eq("user_id", userId).eq("status", "success").in("mode", REFLECT_MODES)
+            .gt("request_at", since).order("request_at", { ascending: false }).limit(40)),
+          retried(() => db.from("workouts").select("name, started_at, source").eq("user_id", userId)
+            .gte("started_at", new Date(started - 14 * 86_400_000).toISOString()).order("started_at")),
+          readMemoryRows(db as never, userId),
+        ]);
+        if (traces.error) throw new Error(`chat read: ${traces.error.message}`);
+        if (workouts.error) throw new Error(`workout read: ${workouts.error.message}`);
+        const tz = isTimeZone(profile.data?.timezone) ? profile.data!.timezone as string : "UTC";
+        const localDay = (iso: string) => (wallClock(new Date(iso), tz) ?? iso).slice(0, 10);
+        const rows = ((traces.data ?? []) as { request_at: string; user_message: string | null; response_text: string | null }[])
+          .filter((t) => (t.user_message ?? "").trim().length >= 2).reverse();
+        const turns: ChatTurn[] = rows.map((t) => ({ at: t.request_at, user: t.user_message ?? "", drona: t.response_text }));
+        const logged: LoggedWorkout[] = ((workouts.data ?? []) as { name: string | null; started_at: string; source: string | null }[])
+          .map((w) => ({ day: localDay(w.started_at), name: w.name ?? "Workout", source: w.source }));
+
+        const r = await reflect({
+          today: localDay(new Date().toISOString()),
+          memory: memory.filter((m) => m.status !== "dismissed"),
+          forgotten: memory.filter((m) => m.status === "dismissed"),
+          turns,
+          workouts: logged,
+        }, {
+          anthropicKey: ANTHROPIC_API_KEY,
+          model,
+          saveNote: async (a) => {
+            const { data: res, error: e } = await db.rpc("coach_remember_fact_for", {
+              p_user_id: userId, p_category: a.category, p_key: a.key, p_value: a.value, p_source: "reflect",
+              p_kind: a.kind, p_expires_on: a.ends_on ?? null,
+              p_replaces_key: a.replaces_key ?? null, p_replaces_category: a.replaces_category ?? null,
+            });
+            if (e) throw e;
+            return saveResult(res, e) === "saved";
+          },
+          endNote: async (a) => {
+            const { data: res, error: e } = await db.rpc("coach_end_fact_for", {
+              p_user_id: userId, p_category: a.category, p_key: a.key,
+            });
+            if (e) throw e;
+            return Number((res as { ended?: number } | null)?.ended ?? 0) > 0;
+          },
+          logUsage: (u) => {
+            logs.push(db.rpc("log_token_usage", {
+              p_pipeline: "drona_memory", p_provider: "anthropic", p_model: model,
+              p_input_tokens: u.input_tokens, p_output_tokens: u.output_tokens, p_cache_read_tokens: 0,
+              p_cache_creation_tokens: 0, p_metadata: { via: "reflect" }, p_latency_ms: u.latency_ms,
+              p_status: u.status, p_error_message: u.error ?? null,
+            }));
+          },
+        });
+        if (r.actions.length) console.log(`[drona-cards] reflect ${userId.slice(0, 12)}: ${r.actions.map((a) => `${a.type} ${a.category}/${a.key}`).join("; ")}`);
+        tally.thought += 1;
+        tally[r.outcome] += 1;
+        tally.saved += r.saved;
+        tally.ended += r.ended;
+        if (r.error) failures.push(`${userId.slice(0, 12)}: ${r.error}`);
+        // Read up to the last message seen; a failure is counted and tried again tomorrow.
+        const lastAt = turns.length ? turns[turns.length - 1].at : since;
+        const { data: prev } = await db.from("coach_memory_reflections").select("failures").eq("user_id", userId).maybeSingle();
+        await retried(() => db.from("coach_memory_reflections").upsert({
+          user_id: userId,
+          reflected_at: lastAt,
+          outcome: r.outcome,
+          saved: r.saved,
+          ended: r.ended,
+          failures: r.outcome === "failed" ? Number(prev?.failures ?? 0) + 1 : 0,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" }));
+      } catch (e) {
+        tally.failed += 1;
+        failures.push(`${userId.slice(0, 12)}: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+      } finally {
+        // Settled before the response: the isolate may stop once it is sent.
+        await Promise.allSettled(logs);
+      }
+    }));
+  }
+  return json({ ...tally, failures: failures.slice(0, 20) });
 }
 
 async function runApp(req: Request, body: Record<string, unknown>): Promise<Response> {
@@ -764,6 +888,13 @@ Deno.serve(async (req: Request) => {
     if (ok !== true) return json({ error: "Unauthorized" }, 401);
     return runMemorySweep();
   }
+  if (body.mode === "memory_reflect") {
+    const secret = req.headers.get("x-cron-secret") ?? "";
+    const { data: ok, error } = await retried(() => admin().rpc("drona_cards_cron_ok", { p_secret: secret }));
+    if (error) return json({ error: error.message }, 500);
+    if (ok !== true) return json({ error: "Unauthorized" }, 401);
+    return runMemoryReflect();
+  }
   if (body.mode === "app") return runApp(req, body);
-  return json({ error: "mode must be cron, memory_sweep or app" }, 400);
+  return json({ error: "mode must be cron, memory_sweep, memory_reflect or app" }, 400);
 });
