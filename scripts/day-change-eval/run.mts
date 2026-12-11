@@ -116,6 +116,8 @@ const CASES: Case[] = [
   { id: "none-protein", door: "chat", expect: "none", said: "What's my protein target again?" },
   { id: "none-question", door: "chat", expect: "none", said: "Is it normal to still feel a session two days later?" },
   { id: "none-other-muscle", door: "chat", expect: "none", said: "Calves are a little tight from yesterday's walk." },
+  { id: "none-food-sleepy", door: "chat", expect: "none", said: "I get really sleepy after lunch most days. Is that the carbs?" },
+  { id: "none-later-plan", door: "chat", expect: "none", said: "Bench felt heavy last week. Should I think about a deload at some point?" },
   { id: "none-hello", door: "chat", expect: "none", said: "Morning Drona!" },
   { id: "none-empty-box", door: "box", expect: "none", said: "" },
 ];
