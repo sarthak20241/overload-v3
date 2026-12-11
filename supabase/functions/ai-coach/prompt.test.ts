@@ -248,7 +248,9 @@ Deno.test("plain chat checks what the user said for a knock-on change, other mod
 // so the block cannot drift from the tool list. propose_targets is "when you
 // have it" (not on free tier), so it is checked on a paid chat.
 Deno.test("follow-through names only tools and cards the signed-in chat carries", () => {
-  const { system, tools } = buildSystemPrompt({ userContext: null, mode: "chat", appActions: true, appActionsV2: true, appActionsV3: true });
+  // Both the newest app (v3 cards) and one that stops at v2: the block is sent to each.
+  for (const v3 of [true, false]) {
+  const { system, tools } = buildSystemPrompt({ userContext: null, mode: "chat", appActions: true, appActionsV2: true, appActionsV3: v3 });
   const text = system[0].text;
   const block = text.slice(text.indexOf("<follow_through>\n"), text.indexOf("</follow_through>"));
   const toolNames = new Set(tools.map((t) => t.name));
@@ -260,6 +262,7 @@ Deno.test("follow-through names only tools and cards the signed-in chat carries"
   assert(named.length > 10, `found only ${named.length} names`);
   const unknown = named.filter((n) => !toolNames.has(n) && !actions.has(n) && !keys.has(n));
   assertEquals(unknown, []);
+  }
 });
 
 Deno.test('app action cards are opt-in and available in signed-in free chat', () => {

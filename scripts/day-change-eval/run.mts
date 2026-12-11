@@ -153,11 +153,14 @@ const CASES: Case[] = [
   // Past the 1 kg band (78.0 -> 76.8): a card, with that number.
   { id: "fx-weight-edge", door: "chat", expect: "card", cards: ["log_weight"], check: (i) => i.value === 76.8, said: "76.8 this morning, the cut is finally moving." },
   { id: "fx-weight-same", door: "chat", expect: "none", cards: [], said: "Scale said 78 again this morning, holding steady." },
-  { id: "fx-knee-weeks", door: "chat", expect: "card", cards: ["change_schedule", "plan_day_workout", "edit_routine"], said: "Physio says my knee needs three weeks with no squatting or leg pressing." },
+  { id: "fx-knee-weeks", door: "chat", expect: "card", cards: ["change_schedule", "plan_day_workout", "edit_routine"],
+    // A schedule card must be for days from today on; a workout or routine card must not keep the two lifts.
+    check: (i) => Array.isArray(i.changes) ? i.changes.length > 0 && i.changes.every((x: { date?: string }) => String(x.date) >= TODAY) : !/squat|leg press/i.test(JSON.stringify(i)),
+    said: "Physio says my knee needs three weeks with no squatting or leg pressing." },
   { id: "fx-kit-home", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "Cancelled my gym membership. From now on it's just me and a set of adjustable dumbbells at home." },
   { id: "fx-length", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "New job starts Monday, so from now on I get 35 minutes a session, tops." },
   { id: "fx-wrong-set", door: "chat", expect: "card", cards: ["update_finished_workout"], check: (i) => JSON.stringify(i.operations ?? []).includes('"weight_kg":15'), said: "Yesterday's pull-ups were with 15 kg on the belt, not 10, I typed it wrong." },
-  { id: "fx-goal", door: "chat", expect: "card", cards: ["open_screen", "set_goal_weight"], said: "Done with growing for now. I want to cut down to 72 for the summer." },
+  { id: "fx-goal", door: "chat", expect: "card", cards: ["open_screen", "set_goal_weight"], check: (i) => i.action === "open_screen" ? i.screen === "plan" : i.value === 72, said: "Done with growing for now. I want to cut down to 72 for the summer." },
   { id: "fx-week-off", door: "chat", expect: "card", cards: ["change_schedule", "set_day_targets", "propose_targets"], said: "Family trip next week, Monday to Sunday, no gym anywhere near." },
   // Needs a read to find what it touches: which routine loads the area, how many days they train.
   { id: "fx-elbow", door: "chat", expect: "card", cards: ["edit_routine", "plan_day_workout", "change_schedule"], said: "My right elbow has been cranky for a couple of months now, anything where I bend it under load sets it off." },
@@ -166,6 +169,8 @@ const CASES: Case[] = [
   { id: "fx-none-weight-noise", door: "chat", expect: "none", cards: [], said: "78.3 on the scale today, basically flat." },
   // Just inside the 1 kg band (78.0 -> 77.2): no card.
   { id: "fx-none-weight-under", door: "chat", expect: "none", cards: [], said: "77.2 on the scale, probably just less water today." },
+  // Pounds: 172 lbs is the 78 kg on record. No card.
+  { id: "fx-none-weight-lbs", door: "chat", expect: "none", cards: [], said: "Hotel scale is in pounds, it says 172." },
   { id: "fx-none-old-injury", door: "chat", expect: "none", cards: [], said: "Funny, back in 2019 I tore a hamstring and couldn't run for months. Fully healed now." },
   { id: "fx-none-praise", door: "chat", expect: "none", cards: [], said: "Pull day yesterday felt really strong, thanks for the plan." },
 ];
@@ -187,7 +192,7 @@ async function call(system: unknown, tools: unknown[], messages: unknown[]): Pro
   }
 }
 
-interface Result { id: string; ok: boolean; note: string; reply: string }
+interface Result { id: string; ok: boolean; note: string; reply: string; reads?: number }
 
 async function runCase(c: Case): Promise<Result> {
   const { summary, held } = leanUserContext(FULL_CONTEXT);
@@ -218,7 +223,8 @@ async function runCase(c: Case): Promise<Result> {
     const note = `${trace.join(" > ") || "no tools"}${card ? ` [${cardName}]` : ""}`;
     // A follow-through "none" case fails on ANY card: the point is no extras.
     const fieldsOk = !c.check || (!!card && c.check(card.input ?? {}));
-    return { id: c.id, ok: c.expect === "none" ? !card : c.cards.includes(cardName) && fieldsOk, note: fieldsOk ? note : `${note} wrong fields ${JSON.stringify(card?.input ?? {}).slice(0, 160)}`, reply };
+    const reads = trace.filter((t) => !STRUCTURED_TOOLS.has(t)).length;
+    return { id: c.id, ok: c.expect === "none" ? !card : c.cards.includes(cardName) && fieldsOk, note: fieldsOk ? note : `${note} wrong fields ${JSON.stringify(card?.input ?? {}).slice(0, 160)}`, reply, reads };
   }
   const isCard = !!card && CARD_TOOLS.has(card.name ?? "");
   const cardDays = !card ? [] : card.name === "change_schedule"
@@ -261,6 +267,13 @@ group("card expected, box", (c) => c.expect === "card" && c.door === "box");
 group("no card expected", (c) => c.expect === "none" && !c.cards);
 group("follow-through, card expected", (c) => !!c.cards && c.expect === "card");
 group("follow-through, no card expected", (c) => !!c.cards && c.expect === "none");
+// What the follow-through check costs: tool calls before the reply or the card.
+const avgReads = (pick: (c: Case) => boolean) => {
+  const ids = cases.filter(pick).map((c) => c.id);
+  const mine = results.filter((r) => ids.includes(r.id) && r.reads !== undefined);
+  return mine.length ? (mine.reduce((n, r) => n + (r.reads ?? 0), 0) / mine.length).toFixed(1) : "n/a";
+};
+console.log(`  follow-through tool calls per message: ${avgReads((c) => !!c.cards && c.expect === "card")} when a card is due, ${avgReads((c) => !!c.cards && c.expect === "none")} when none is`);
 const errors = results.filter((r) => r.note.startsWith("ERROR")).length;
 if (errors) console.log(`  ${errors} runs errored: treat the run as void if this is most of them`);
 process.exit(results.some((r) => !r.ok) ? 1 : 0);
