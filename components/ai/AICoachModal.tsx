@@ -143,6 +143,7 @@ type BusyReport = (key: string, state: BusyState | null) => void;
 const CoachBusyContext = createContext<BusyReport | null>(null);
 // Closes the whole sheet. A nested screen's back uses it while Drona is
 // replying, since stepping back would unmount it and abort the reply.
+const CoachSessionIdContext = createContext<number | null>(null);
 const CoachCloseContext = createContext<(() => void) | null>(null);
 function useCoachBusy(busy: boolean, failed = false, result = false) {
   const report = useContext(CoachBusyContext);
@@ -673,7 +674,7 @@ function callAICoachStreaming(
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
           // and plays form clips for exercises Drona names (clips_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2'] : [])],
+          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
           ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
@@ -1273,6 +1274,7 @@ function ChatScreen({
   const supabase = useSupabaseClient();
   const router = useRouter();
   const closeCoach = useContext(CoachCloseContext);
+  const coachSessionId = useContext(CoachSessionIdContext);
   // Clerk getToken \u2014 used directly to authenticate the streaming SSE fetch.
   // Falls back to null in guest mode (no Clerk key).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -2571,9 +2573,15 @@ function ChatScreen({
                     action={appAction}
                     db={supabase}
                     userId={userId}
-                    onOpen={(route) => {
-                      (closeCoach ?? onBack)();
-                      router.push(route);
+                    onOpen={(route, resumeChat) => {
+                      if (resumeChat && coachSessionId != null && typeof route !== 'string' &&
+                          (route.pathname === '/upgrade' || route.pathname === '/food-photo' || route.pathname === '/form-check') &&
+                          coachSessions.suspend(coachSessionId)) {
+                        router.push({ pathname: route.pathname, params: { ...route.params, dronaSession: String(coachSessionId) } });
+                      } else {
+                        (closeCoach ?? onBack)();
+                        router.push(route);
+                      }
                     }}
                   />
                 ) : (
@@ -6024,6 +6032,7 @@ export function CoachSheet({
       >
         <CoachBusyContext.Provider value={reportBusy}>
         <CoachCloseContext.Provider value={handleClose}>
+        <CoachSessionIdContext.Provider value={sessionId}>
         <Animated.View
           entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
           exiting={SlideOutDown.duration(200)}
@@ -6236,6 +6245,7 @@ export function CoachSheet({
             </>
           )}
         </Animated.View>
+        </CoachSessionIdContext.Provider>
         </CoachCloseContext.Provider>
         </CoachBusyContext.Provider>
       </Animated.View>

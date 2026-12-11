@@ -26,6 +26,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
 
 import { HeroWash } from '@/components/ui/HeroWash';
+import { useReturnToDrona } from '@/hooks/useReturnToDrona';
 import { useTheme } from '@/hooks/useTheme';
 import { Colors, FontSize, FontWeight, LetterSpacing, Radius, Spacing } from '@/constants/theme';
 import { haptics } from '@/lib/haptics';
@@ -51,7 +52,8 @@ export default function FormCheckScreen() {
   const { width, height } = useWindowDimensions();
   const client = useSupabaseClient();
 
-  const params = useLocalSearchParams<{ exerciseId?: string; name?: string }>();
+  const params = useLocalSearchParams<{ exerciseId?: string; name?: string; dronaSession?: string }>();
+  useReturnToDrona(params.dronaSession);
   const exerciseId = typeof params.exerciseId === 'string' ? params.exerciseId : null;
   const exerciseName = typeof params.name === 'string' ? params.name : 'this lift';
 

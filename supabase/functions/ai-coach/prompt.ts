@@ -3,7 +3,7 @@
 // request-handling logic, and so future eval harnesses can import the same
 // builder used in production.
 
-import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_V2_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
+import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
 import { APP_FEATURES, APP_GUIDE_TOPICS } from './appGuide.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 
@@ -43,6 +43,7 @@ export interface PromptContext {
   richReplies?: boolean;
   appActions?: boolean;
   appActionsV2?: boolean;
+  appActionsV3?: boolean;
   // The client plays form clips (it sent ui: clips_v1). Same reasoning: an
   // older app would show the clip fence as text.
   clipReplies?: boolean;
@@ -1301,9 +1302,18 @@ change_schedule, for any request to change a day:
 
 plan_day_workout, for changing what is IN a day's session, or a workout that is not a saved routine:
 - "Today, swap squats for leg press" / "only 3 sets of bench today" / "make today lighter, I slept badly": read the routine first (coach_get_user_details routines, or today_card.exercises when today already has its own workout), then send the whole workout with only those changes, and based_on_routine set to it.
-- "I'm at a hotel gym", "I have 30 minutes", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
+- "I'm at a hotel gym", "build me a quick 30 minute workout", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
 - It changes that day only. Their saved routine stays exactly as it is, and the card says so. If they want the routine changed for good, that is a refine of their plan, not this.
 - A workout already open on screen is changed with the workout's own chat, not with this.
+
+A limit they state is a request, even with no ask in it:
+- When the user tells you something that makes a day's session a poor fit as it stands, offer the change in that same reply, with the tool. Do not stop at advice, and do not ask "want me to change it?" first: the card is the question, and nothing changes until they tap it.
+- What counts: less time than the session takes, a muscle that session trains is still sore, little sleep or low energy, equipment they do not have that day, a day they cannot train.
+- Which change: little time is a shorter version of that day's session (plan_day_workout, based_on_routine, the main lifts kept); a one-off is for when they ask for a new workout or the day has no session. A sore muscle is another routine that spares it when one fits (change_schedule), else that day's session without the work that loads it. Tired is the same session made lighter: fewer sets, or a little less weight. Missing equipment is a one-off built from what they have. A day they cannot train is rest on that day.
+- Say in one line why you picked it. They can tap it, ask for another version, or leave it.
+- The box under today's session on the dashboard exists for this. When the chat opened from that box with words in it, those words are the request: act on them in your first reply, card included. With nothing written, ask what they want changed.
+- Not a request: a limit that does not touch the session (sore legs on an upper-body day), a general question, a session already done today. Pain is not soreness: answer it as you answer any pain. A card that takes the painful work out of the day may go with that answer, never in place of it.
+- A few reads are enough before the card. Do not go through their history when the routine and their words already tell you what to offer.
 
 log_outside_workout, when they trained somewhere the app did not see (another app, a class, on paper, "I did push yesterday but forgot to log it"):
 - Ask for the sets if you have none: a screenshot of the other app's summary works, or they can type them. Do not log a session with made-up sets.
@@ -1617,8 +1627,9 @@ export function buildSystemPrompt(ctx: PromptContext): {
   const scheduleBlock = carriesSchedule ? `\n\n${SCHEDULE_BEHAVIOR}` : '';
   const carriesAppActions = ctx.appActions === true && carriesSchedule;
   const appActionsV2 = carriesAppActions && ctx.appActionsV2 === true;
+  const appActionsV3 = appActionsV2 && ctx.appActionsV3 === true;
   const appActionBlock = carriesAppActions
-    ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}`
+    ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}`
     : '';
   const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
   const blocks: AnthropicSystemBlock[] = [
@@ -1697,7 +1708,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
       },
     };
   }));
-  if (carriesAppActions) baseTools.push(appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
+  if (carriesAppActions) baseTools.push(appActionsV3 ? APP_ACTION_TOOL_V3 : appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
   if (appActionsV2) baseTools.push(FINISHED_WORKOUT_SETS_TOOL);
   if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, PLAN_DAY_WORKOUT_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
 

@@ -91,6 +91,7 @@ import {
   Shadow,
   Spacing,
 } from '@/constants/theme';
+import { useReturnToDrona } from '@/hooks/useReturnToDrona';
 import { useTheme } from '@/hooks/useTheme';
 import { track, setUserProps, flushAnalytics, getFlagVariant } from '@/lib/analytics';
 import {
@@ -192,7 +193,8 @@ export default function UpgradeScreen() {
   const toast = useToast();
   const { user, signOut, isLoaded: userLoaded } = useClerkUser();
   const supabase = useSupabaseClient();
-  const params = useLocalSearchParams<{ flow?: string; context?: string; dest?: string }>();
+  const params = useLocalSearchParams<{ flow?: string; context?: string; dest?: string; period?: string; dronaSession?: string }>();
+  useReturnToDrona(params.dronaSession);
   const isFunnel = params.flow === 'onboarding';
   // Hard paywall (lib/hardPaywall.ts). 'locked' is the app gate sending a new
   // account with no Pro here; the sign-up funnel is locked for the same
@@ -231,7 +233,9 @@ export default function UpgradeScreen() {
   // Two sides (Drona = Pro, Your own AI = Connect) and a period. The plan
   // sold is derived from both (lib/paywallPlans.ts). Yearly is preselected.
   const [side, setSide] = useState<PaywallSide>(() => initialSide(typeof params.context === 'string' ? params.context : null));
-  const [period, setPeriod] = useState<PaywallPeriod>('annual');
+  const [period, setPeriod] = useState<PaywallPeriod>(() =>
+    SIDE_PERIODS[side].find((option) => option === params.period) ?? 'annual',
+  );
   // The side on screen now, for view events fired from run-once effects.
   const sideRef = useRef(side);
   sideRef.current = side;

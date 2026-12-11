@@ -138,3 +138,21 @@ Deno.test("today's change box: the typed words are the ask; an empty box still a
   assertEquals(empty.ask, "I want to change today's workout.");
   assertEquals(empty.facts, ['No session is planned for today.', 'They opened the box with nothing written.']);
 });
+
+Deno.test("today's change box: words in the box are acted on at once, an empty box gets the opening question", () => {
+  const typed = coachTopicContext(todayEditTopic({ name: 'Full Body', exerciseCount: 4 }, 'short on sleep'));
+  assert(typed.startsWith(TOPIC_MARKER));
+  assert(typed.includes('"short on sleep"'));
+  assert(typed.includes('Act on it in your first reply'));
+  // The greet-then-ask opening would hold the card back for a turn.
+  assert(!typed.includes('End with one question'));
+
+  // Said once, on one line, with no quote that could close the app's own.
+  assertEquals(typed.split('short on sleep').length, 2);
+  const odd = coachTopicContext(todayEditTopic({ name: 'Full Body', exerciseCount: 4 }, 'only "abs"\ntoday'));
+  assert(odd.includes(`"only 'abs' today"`));
+
+  const empty = coachTopicContext(todayEditTopic({ name: 'Full Body', exerciseCount: 4 }, ''));
+  assert(empty.includes('End with one question'));
+  assert(!empty.includes('Act on it in your first reply'));
+});
