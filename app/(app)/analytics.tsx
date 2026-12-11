@@ -1504,8 +1504,6 @@ export default function AnalyticsScreen() {
   // drawer slides up where the user can see it.
   const { logWeight } = useLocalSearchParams<{ logWeight?: string }>();
   const weighInAsked = useRef<string | undefined>(undefined);
-  const [focused, setFocused] = useState(false);
-  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const [addBfOpen, setAddBfOpen] = useState(false);
   // Picks the body silhouette in the distribution card. Null just means "not
   // known yet" and falls back to the male drawing — never blocks the card.
@@ -1932,12 +1930,14 @@ export default function AnalyticsScreen() {
 
   const hasAny = workouts.length > 0 || weightLog.length > 0 || bodyFatLog.length > 0;
 
-  useEffect(() => {
-    if (!logWeight || loading || !focused || weighInAsked.current === logWeight) return;
+  // A focus effect, not a `focused` state: a state redraws this whole screen
+  // on every visit and every leave.
+  useFocusEffect(useCallback(() => {
+    if (!logWeight || loading || weighInAsked.current === logWeight) return;
     weighInAsked.current = logWeight;
     router.setParams({ logWeight: undefined });
     setAddWeightOpen(true);
-  }, [logWeight, loading, focused]);
+  }, [logWeight, loading]));
 
   if (loading) {
     return (

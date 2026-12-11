@@ -20,14 +20,15 @@ import { useEffect, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
-// One switch length for the tab screens (app/(app)/_layout.tsx) and the
-// marker below, so the two land together.
-export const TAB_SWITCH_MS = 220;
+// How long a tab screen takes to fade in (app/(app)/_layout.tsx); the marker
+// below moves in the same time, so the two land together.
+export const TAB_SWITCH_MS = 130;
 const MARKER_WIDTH = 20;
 // The bar is five equal slots: Dashboard, Routines, play button, History,
 // Analytics. The marker's slot math needs every slot at `flex: 1` and no
 // horizontal padding on navBar; change either and the marker drifts.
 const SLOT_COUNT = 5;
+const TAB_ROUTES = ['/(app)', '/(app)/routines', '/(app)/history', '/(app)/analytics'];
 
 function fmt(seconds: number) {
   const h = Math.floor(seconds / 3600);
@@ -147,10 +148,34 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   const isOnWorkout = pathname.includes('/workout/');
   const showMiniBar = workout.isActive && !isOnWorkout;
 
-  const isActive = (route: string) => {
+  // The tab under the finger lights up on the tap itself. The path only
+  // changes once the new screen is up, which on a busy phone is a beat later,
+  // and a bar that answers late reads as a missed tap. The switch starts on
+  // the next frame, so the icon is drawn first.
+  const onPath = (route: string) => {
     if (route === '/(app)') return pathname === '/' || pathname === '/(app)' || pathname === '/(app)/index';
     return pathname.includes(route.replace('/(app)/', ''));
   };
+  const [tapped, setTapped] = useState<string | null>(null);
+  // Let go once the path gets there, or moves on to a screen that is no tab.
+  // Not on a tab passed on the way: after two quick taps the light would
+  // jump back to the first one.
+  useEffect(() => {
+    setTapped((t) => (t && !onPath(t) && TAB_ROUTES.some(onPath) ? t : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onPath reads pathname
+  }, [pathname]);
+  // A tap that led nowhere (the tab already open) must not hold the light.
+  useEffect(() => {
+    if (!tapped) return;
+    const t = setTimeout(() => setTapped(null), 2000);
+    return () => clearTimeout(t);
+  }, [tapped]);
+  const goTab = (route: string) => {
+    setTapped(route);
+    requestAnimationFrame(() => router.navigate(route as any));
+  };
+
+  const isActive = (route: string) => (tapped ? tapped === route : onPath(route));
 
   // The marker on the bar's top edge slides to the tab you are on. Off a tab
   // (Profile, a pushed screen) it fades away; coming back after it is gone,
@@ -330,8 +355,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
         ]}
         onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
       >
-        <NavButton icon="home" label="Dashboard" active={isActive('/(app)')} onPress={() => router.navigate('/(app)' as any)} />
-        <NavButton icon="routines" label="Routines" active={isActive('/(app)/routines')} onPress={() => router.navigate('/(app)/routines' as any)} />
+        <NavButton icon="home" label="Dashboard" active={isActive('/(app)')} onPress={() => goTab('/(app)')} />
+        <NavButton icon="routines" label="Routines" active={isActive('/(app)/routines')} onPress={() => goTab('/(app)/routines')} />
 
         {/* Center play button */}
         <View ref={startTarget} collapsable={false} style={styles.centerBtnWrap}>
@@ -362,8 +387,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
           </TouchableOpacity>
         </View>
 
-        <NavButton icon="history" label="History" active={isActive('/(app)/history')} onPress={() => router.navigate('/(app)/history' as any)} />
-        <NavButton icon="analytics" label="Analytics" active={isActive('/(app)/analytics')} onPress={() => router.navigate('/(app)/analytics' as any)} />
+        <NavButton icon="history" label="History" active={isActive('/(app)/history')} onPress={() => goTab('/(app)/history')} />
+        <NavButton icon="analytics" label="Analytics" active={isActive('/(app)/analytics')} onPress={() => goTab('/(app)/analytics')} />
       </View>
     </>
   );
