@@ -14,7 +14,8 @@
  * loop ends on the first card tool or the first reply with no tool call.
  * A card = change_schedule or plan_day_workout.
  *
- *   ANTHROPIC_API_KEY=... npx tsx scripts/day-change-eval/run.mts
+ *   EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts            # subscription, via claude -p
+ *   ANTHROPIC_API_KEY=... npx tsx scripts/day-change-eval/run.mts     # API credit
  *   Composable: REPEAT=3  ONLY=case-a,case-b  DOOR=box  SHOW=1 (print replies)
  *
  * Follow-through cases (fx-*) run with the signed-in chat's action cards on
@@ -29,9 +30,16 @@ import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai
 import { leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
 import { coachTopicContext, todayEditTopic } from "../../lib/coachTopic.ts";
+import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 
 const API_KEY = process.env.ANTHROPIC_API_KEY ?? "";
-if (!API_KEY) { console.error("Set ANTHROPIC_API_KEY (API credit)."); process.exit(2); }
+// EVAL_VIA_CLI=1: every model call goes through `claude -p`, so the run bills the
+// subscription, not API credit. Tool use runs through a JSON contract in the
+// prompt, not native tools, and the model settings in SONNET_SETTINGS are not
+// sent, so a pass rate here is close to, not the same as, an API run.
+const VIA_CLI = process.env.EVAL_VIA_CLI === "1";
+if (!VIA_CLI && !API_KEY) { console.error("Set EVAL_VIA_CLI=1 (subscription) or ANTHROPIC_API_KEY (API credit)."); process.exit(2); }
 const REPEAT = Math.max(1, Number(process.env.REPEAT || "") || 2);
 const ONLY = (process.env.ONLY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const DOOR = process.env.DOOR ?? "";
@@ -185,7 +193,82 @@ const CASES: Case[] = [
 interface Block { type: string; id?: string; name?: string; text?: string; input?: Record<string, unknown> }
 const CARD_TOOLS = new Set(["change_schedule", "plan_day_workout"]);
 
+function systemText(system: unknown): string {
+  return Array.isArray(system) ? system.map((b) => (b as { text?: string }).text ?? "").join("\n\n") : String(system);
+}
+
+function runClaude(system: string, prompt: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("claude", [
+      "-p", "--output-format", "json", "--model", SONNET_MODEL, "--system-prompt", system, "--max-turns", "1",
+      "--tools", "", "--strict-mcp-config",
+    ], { cwd: tmpdir(), stdio: ["pipe", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("claude -p timed out")); }, 240_000);
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { err += d; });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      try {
+        const env = JSON.parse(out) as { result?: string; is_error?: boolean; subtype?: string };
+        if (env.is_error || code !== 0) return reject(new Error(`claude -p failed (${env.subtype}): ${String(env.result).slice(0, 300)}`));
+        resolve(String(env.result ?? ""));
+      } catch {
+        reject(new Error(`claude -p exit ${code}: ${(out || err).slice(0, 300)}`));
+      }
+    });
+    child.stdin.end(prompt);
+  });
+}
+
+// The conversation so far as plain text: the CLI takes one prompt, not a message list.
+function transcript(messages: { role: string; content: unknown }[]): string {
+  const lines: string[] = [];
+  for (const m of messages) {
+    if (typeof m.content === "string") { lines.push(`${m.role.toUpperCase()}: ${m.content}`); continue; }
+    for (const b of m.content as Block[] & { tool_use_id?: string; content?: string }[]) {
+      if (b.type === "text" && b.text) lines.push(`${m.role.toUpperCase()}: ${b.text}`);
+      else if (b.type === "tool_use") lines.push(`ASSISTANT CALLED ${b.name} (call ${b.id}): ${JSON.stringify(b.input ?? {})}`);
+      else if (b.type === "tool_result") lines.push(`RESULT of call ${(b as { tool_use_id?: string }).tool_use_id}: ${(b as { content?: string }).content}`);
+    }
+  }
+  return lines.join("\n\n");
+}
+
+let cliCallSeq = 0;
+async function callViaCli(system: unknown, tools: unknown[], messages: { role: string; content: unknown }[]): Promise<Block[]> {
+  const fns = tools as { name: string; description?: string; input_schema?: unknown }[];
+  const contract = [
+    "## Output contract",
+    "",
+    "You are answering the next turn of the conversation below. Write a reply to the user, call any number of the functions below (zero is fine), or both, exactly as you would with native tool use. A function's result arrives on the next turn, so a reply that needs it should wait for it.",
+    "",
+    ...fns.flatMap((t) => [`### ${t.name}`, t.description ?? "", "Arguments JSON Schema:", JSON.stringify(t.input_schema), ""]),
+    'Reply with ONLY this JSON object: {"reply": "<text to the user, may be empty>", "tool_calls": [{"name": "<function>", "input": {...}}]}',
+    "No prose outside it, no code fence. Do not use any tools of your own.",
+  ].join("\n");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const raw = await runClaude(`${systemText(system)}\n\n${contract}`,
+        `${transcript(messages)}\n\n(Answer the next ASSISTANT turn with the JSON object from the output contract only.)`);
+      const json = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
+      const parsed = JSON.parse(json) as { reply?: string; tool_calls?: { name: string; input?: Record<string, unknown> }[] };
+      const blocks: Block[] = [];
+      if (parsed.reply) blocks.push({ type: "text", text: String(parsed.reply) });
+      for (const c of Array.isArray(parsed.tool_calls) ? parsed.tool_calls : []) {
+        blocks.push({ type: "tool_use", id: `toolu_cli_${++cliCallSeq}`, name: c.name, input: c.input ?? {} });
+      }
+      return blocks;
+    } catch (e) {
+      if (attempt >= 2) throw e;
+      await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)));
+    }
+  }
+}
+
 async function call(system: unknown, tools: unknown[], messages: unknown[]): Promise<Block[]> {
+  if (VIA_CLI) return callViaCli(system, tools, messages as { role: string; content: unknown }[]);
   for (let attempt = 0; ; attempt++) {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -257,7 +340,7 @@ async function pool<T>(jobs: (() => Promise<T>)[], n: number): Promise<T[]> {
 const cases = CASES.filter((c) => (ONLY.length === 0 || ONLY.includes(c.id)) && (!DOOR || c.door === DOOR));
 const jobs = cases.flatMap((c) => Array.from({ length: REPEAT }, () => () =>
   runCase(c).catch((e): Result => ({ id: c.id, ok: false, note: `ERROR ${String(e).slice(0, 200)}`, reply: "" }))));
-console.log(`day-change eval: ${cases.length} cases x ${REPEAT}, via API (${SONNET_MODEL})`);
+console.log(`day-change eval: ${cases.length} cases x ${REPEAT}, via ${VIA_CLI ? "CLI (subscription)" : "API"} (${SONNET_MODEL})`);
 const results = await pool(jobs, CONCURRENCY);
 const group = (label: string, pick: (c: Case) => boolean) => {
   const ids = cases.filter(pick).map((c) => c.id);
