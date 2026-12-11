@@ -2612,7 +2612,8 @@ function ChatScreen({
             style={[s.headerBtn, { backgroundColor: C.muted }]}
             accessibilityRole="button"
             accessibilityLabel="Your chats"
-            hitSlop={8}
+            // No reach to the left: Back is 8 points away and keeps its own.
+            hitSlop={{ top: 8, bottom: 8, right: 8, left: 0 }}
           >
             {/* The list slides in from the side, so the side-menu mark, as ChatGPT has. */}
             <Icon name="menu" size={16} color={C.foreground} />
@@ -6624,7 +6625,7 @@ const s = StyleSheet.create({
     width: 32, height: 32, borderRadius: 16,
     alignItems: 'center', justifyContent: 'center',
   },
-  // Right-hand header controls (past chats, new chat)
+  // Right-hand header controls (read aloud, new chat)
   headerActions: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     marginLeft: 'auto',
