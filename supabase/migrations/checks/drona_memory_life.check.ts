@@ -77,6 +77,13 @@ Deno.test("a note's last day comes from its kind; a given day wins, up to a year
     { key: "push done", status: "active", kind: "event", days: 14 },
     { key: "travel", status: "active", kind: "for_now", days: 365 },
   ]);
+  // A limit or pain note "for now" never drops out by itself; only a given day ends it.
+  await as("authenticated", "u1");
+  await q(`select coach_remember_fact(p_category => 'constraint', p_key => 'no overhead press', p_value => 'No overhead press for now.', p_kind => 'for_now')`);
+  await q(`select coach_remember_fact(p_category => 'injury', p_key => 'wrist', p_value => 'Wrist sore, no push-ups until the 20th.', p_kind => 'for_now', p_expires_on => current_date + 9)`);
+  const safety = await notes();
+  assertEquals(safety.find((n) => n.key === "no overhead press")?.days, null);
+  assertEquals(safety.find((n) => n.key === "wrist")?.days, 9);
   // A bad kind is refused, not raised.
   await as("authenticated", "u1");
   const [r] = await q(`select coach_remember_fact(p_category => 'other', p_key => 'x', p_value => 'y', p_kind => 'forever') as r`);

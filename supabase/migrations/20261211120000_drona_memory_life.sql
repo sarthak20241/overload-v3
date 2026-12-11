@@ -64,9 +64,15 @@ alter table public.coach_memory add constraint coach_memory_source_check check (
 --     "no end", whatever the kind);
 --   no day given: p_keep, the note's own end when it is saved again with the
 --     same kind ("travelling until the 20th" keeps the 20th), else the kind's
---     default (event 14 days, for_now 60, lasting none).
+--     default (event 14 days, for_now 60, lasting none);
+--   a safety note (injury, diet, constraint) never gets an end from its kind:
+--     only a day the person gave ("no overhead press until the 20th") ends it,
+--     so a "for now" limit or pain note never drops out by itself.
 drop function if exists public.coach_memory_end_day(text, date);
-create or replace function public.coach_memory_end_day(p_kind text, p_expires_on date, p_keep date default null)
+drop function if exists public.coach_memory_end_day(text, date, date);
+create or replace function public.coach_memory_end_day(
+  p_kind text, p_expires_on date, p_keep date default null, p_category text default null
+)
 returns date
 language sql
 stable
@@ -77,14 +83,15 @@ as $function$
       then least(p_expires_on, current_date + 365)
     when p_expires_on is not null then current_date
     when p_keep is not null and p_keep >= current_date then p_keep
+    when p_category in ('injury', 'diet', 'constraint') then null
     when p_kind = 'event' then current_date + 14
     when p_kind = 'for_now' then current_date + 60
     else null
   end;
 $function$;
 
-revoke all on function public.coach_memory_end_day(text, date, date) from public, anon;
-grant execute on function public.coach_memory_end_day(text, date, date) to authenticated, service_role;
+revoke all on function public.coach_memory_end_day(text, date, date, text) from public, anon;
+grant execute on function public.coach_memory_end_day(text, date, date, text) to authenticated, service_role;
 
 -- ── Remember (the signed-in person; the chat coach's tool) ───────────────────
 
@@ -154,7 +161,7 @@ begin
     update public.coach_memory
        set value = v_value, source = v_source, status = 'active', kind = v_kind,
            expires_on = coach_memory_end_day(v_kind, p_expires_on,
-             case when v_row.status = 'active' and v_row.kind = v_kind then v_row.expires_on end),
+             case when v_row.status = 'active' and v_row.kind = v_kind then v_row.expires_on end, p_category),
            updated_at = now()
      where id = v_row.id;
     v_id := v_row.id;
@@ -162,7 +169,7 @@ begin
   else
     v_kind := coalesce(p_kind, 'lasting');
     insert into public.coach_memory (user_id, category, key, value, source, kind, expires_on)
-    values (uid, p_category, v_key, v_value, v_source, v_kind, coach_memory_end_day(v_kind, p_expires_on))
+    values (uid, p_category, v_key, v_value, v_source, v_kind, coach_memory_end_day(v_kind, p_expires_on, null, p_category))
     returning id into v_id;
   end if;
 
@@ -272,7 +279,7 @@ begin
 
   insert into public.coach_memory as m (user_id, category, key, value, source, kind, expires_on)
   values (uid, p_category, v_key, v_value, v_source, v_kind, coach_memory_end_day(v_kind, p_expires_on,
-            case when found and v_old.status = 'active' and v_old.kind = v_kind then v_old.expires_on end))
+            case when found and v_old.status = 'active' and v_old.kind = v_kind then v_old.expires_on end, p_category))
   on conflict (user_id, category, key) do update
      set value = excluded.value, source = excluded.source, kind = excluded.kind,
          expires_on = excluded.expires_on, status = 'active', updated_at = now()
@@ -416,7 +423,7 @@ as $function$
          and t.status = 'success'
          and t.mode in ('chat', 'discuss_workout', 'discuss_plan', 'discuss_program',
                         'refine_workout', 'refine_plan', 'refine_program', 'live_workout')
-         and length(coalesce(t.user_message, '')) >= 2
+         and length(btrim(coalesce(t.user_message, ''))) >= 2
          -- Under 3 failures in a row: anything after the read mark (a failed
          -- or held run keeps the mark, so the same chat is tried again).
          -- At 3: only a message newer than the last try starts it again.

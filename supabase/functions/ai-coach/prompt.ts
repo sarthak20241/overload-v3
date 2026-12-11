@@ -609,7 +609,7 @@ export const REMEMBER_FACT_TOOL: AnthropicTool = {
       kind: {
         type: 'string',
         enum: ['lasting', 'for_now', 'event'],
-        description: 'lasting (default): true until they say otherwise, like equipment, injuries, diet, likes. for_now: true for some weeks, like a swap they are trying, a travel month, a temporary limit (ends after 60 days unless ends_on). event: about one day or one session, like "did Push on Dec 7 in another app" (ends after 14 days unless ends_on).',
+        description: 'lasting (default): true until they say otherwise, like equipment, injuries, diet, likes. for_now: true for some weeks, like a swap they are trying, a travel month, a temporary limit (ends after 60 days unless ends_on). event: about one day or one session, like "did Push on Dec 7 in another app" (ends after 14 days unless ends_on). Injury, diet and constraint facts never end by themselves: only an ends_on the user gave ends them.',
       },
       ends_on: {
         type: 'string',

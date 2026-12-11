@@ -793,7 +793,8 @@ async function runMemoryReflect(): Promise<Response> {
             }));
           },
         });
-        if (r.actions.length) console.log(`[drona-cards] reflect ${userId.slice(0, 12)}: ${r.actions.map((a) => `${a.type} ${a.category}/${a.key}`).join("; ")}`);
+        // Counts only: note keys are the person's words (health ones too).
+        if (r.actions.length) console.log(`[drona-cards] reflect ${userId.slice(0, 12)}: ${r.saved} saved, ${r.ended} ended, ${r.errors} not written`);
         tally.thought += 1;
         tally[r.outcome] += 1;
         tally.saved += r.saved;
@@ -815,6 +816,9 @@ async function runMemoryReflect(): Promise<Response> {
       }
     }));
   }
+  // `left` = people not reached before the time ran out: tried first tomorrow
+  // only if they are still in the 3-day window. Watch it.
+  console.log(`[drona-cards] reflect run: ${tally.due} due, ${tally.thought} thought, ${tally.left} left, ${tally.failed} failed`);
   return json({ ...tally, failures: failures.slice(0, 20) });
 }
 
