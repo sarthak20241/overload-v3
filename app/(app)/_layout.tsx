@@ -48,10 +48,10 @@ import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // The five main tabs slide like pages, and the slide starts on the tap. Each
 // stays built and laid out while it is off screen, and its wrapper (TabScene)
-// slides it in on the tap itself: see lib/tabShown.ts. A fade run by the tab library started only when
-// the library's own render was done (up to a second after the tap on a busy
-// phone), and it started again on each render of this layout, which hid the
-// old tab at once and left a black frame.
+// slides it in on the tap itself: see lib/tabShown.ts. A fade run by the tab
+// library started only when the library's own render was done (up to a second
+// after the tap on a busy phone), and it started again on each render of this
+// layout, which hid the old tab at once and left a black frame.
 //
 // A transitionSpec is set only because the library keeps a screen laid out
 // (not `display: none`) when it has one. The scene is see-through: the scene

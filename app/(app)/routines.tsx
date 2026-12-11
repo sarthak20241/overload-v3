@@ -1568,6 +1568,8 @@ export default function RoutinesScreen() {
   routinesRef.current = routines;
   const paintRoutines = (rows: RoutineRaw[]) => {
     if (sameJson(rows, routinesRef.current)) return;
+    // Now, not at the next render: a second paint can come before it.
+    routinesRef.current = rows;
     setRoutines(rows);
   };
   const [sheetOpen, setSheetOpen] = useState(false);

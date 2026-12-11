@@ -869,6 +869,8 @@ export default function HistoryScreen() {
   workoutsRef.current = workouts;
   const paintWorkouts = (rows: WorkoutRaw[]) => {
     if (sameJson(rows, workoutsRef.current)) return;
+    // Now, not at the next render: a second paint can come before it.
+    workoutsRef.current = rows;
     setWorkouts(rows);
   };
   const [loading, setLoading] = useState(true);
