@@ -79,7 +79,9 @@ export function tabSceneBuilt(name: string): () => void {
  */
 export function showTab(name: string): boolean {
   const isBuilt = built.has(name);
-  if (name !== focused) tap = { from: focused, to: name, built: isBuilt, at: now() };
+  // A tap on the open tab drops an earlier tap's record: that switch was
+  // called off, and its start time must not time a later visit.
+  tap = name !== focused ? { from: focused, to: name, built: isBuilt, at: now() } : null;
   if (!isBuilt) return false;
   move(name, true);
   timer = setTimeout(() => move(focused, false), TAB_SHOWN_HOLD_MS);

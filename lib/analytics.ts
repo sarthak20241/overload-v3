@@ -80,6 +80,9 @@ export type AnalyticsEvent =
   // ── A bottom-tab switch: ms from the tap to the tab library's focus, and to
   //    the JS thread being free again (lib/tabShown.ts) ──────────────────────
   | 'tab_switch'
+  // ── Saved data read from disk at launch: ms for the first screen's part and
+  //    for all of it (lib/localCache.ts) ─────────────────────────────────────
+  | 'cache_hydrate'
   // ── Onboarding: the first funnel we care about ────────────────────────────
   | 'onboarding_started'
   | 'onboarding_step_viewed'

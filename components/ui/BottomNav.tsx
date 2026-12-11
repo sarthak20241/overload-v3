@@ -1,3 +1,5 @@
+import { useRenderCost } from '@/hooks/useRenderCost';
+import { resetRenderCosts } from '@/lib/renderCost';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -143,6 +145,7 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ onOpenModal }: BottomNavProps) {
+  useRenderCost('nav');
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -177,6 +180,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (navTimer.current) clearTimeout(navTimer.current); }, []);
   const goTab = (route: string) => {
+    // Count this switch's renders from here (sent with `tab_switch`).
+    resetRenderCosts();
     setTapped(route);
     // The screen too: a built tab slides in now, the library follows.
     const sliding = showTab(tabName(route));

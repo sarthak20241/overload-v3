@@ -1,3 +1,4 @@
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -1464,6 +1465,7 @@ function get7DayDuration(workouts: WorkoutRaw[]): { data: number[]; labels: stri
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function AnalyticsScreen() {
+  useRenderCost('analytics');
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
   // inset comes one frame late, so a tab's first open drew the title under the clock.
@@ -1543,7 +1545,7 @@ export default function AnalyticsScreen() {
       ]) as WorkoutRaw[];
     };
 
-    await hydrateCache(clerkId);
+    await hydrateCache(clerkId, ['profile', 'analyticsWorkouts']);
     // The profile screen already caches the whole row, so on most launches the
     // silhouette picks itself with no request at all.
     const cachedProfile = readCache<{ profile: { gender?: string | null } | null }>('profile', clerkId);

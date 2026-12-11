@@ -1,3 +1,4 @@
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   BackHandler,
@@ -227,6 +228,7 @@ function InlineNumberInput({
 }
 
 export default function ProfileScreen() {
+  useRenderCost('profile');
   const router = useRouter();
   const { C, mode, theme, setTheme } = useTheme();
   const { user, signOut: clerkSignOut, isLoaded: clerkLoaded } = useClerkUser();
@@ -567,7 +569,7 @@ export default function ProfileScreen() {
 
       // Cache-first: paint the last-known profile so the screen never hangs on a
       // full-screen spinner offline, then revalidate in the background.
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, ['profile']);
       // Add not-yet-synced workouts to the count so a just-finished offline
       // workout shows immediately (the server count query can't see them yet).
       const pendingExtra = clerkId ? getPendingWorkouts(clerkId).length : 0;

@@ -1,3 +1,4 @@
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useRef, startTransition, type ReactElement } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
@@ -20,6 +21,7 @@ import { mergePendingRoutines } from '@/lib/routineQueue';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { TabScene, TAB_NAV_WAIT_MS } from '@/components/ui/TabScene';
 import { setTabTimingSink, TAB_ORDER } from '@/lib/tabShown';
+import { renderRound, takeRenderCosts } from '@/lib/renderCost';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
@@ -72,11 +74,23 @@ setTabTimingSink((timing) => {
   // A built tab slides first and switches after (BottomNav): `work_ms` is the
   // switch alone, without that wait.
   const wait = timing.built ? TAB_NAV_WAIT_MS : 0;
-  setTimeout(() => track('tab_switch', {
-    ...timing,
-    settle_ms: timing.focus_ms + (Date.now() - at),
-    work_ms: Math.max(0, timing.focus_ms - wait),
-  }), 0);
+  setTimeout(() => {
+    const settle_ms = timing.focus_ms + (Date.now() - at);
+    // Which screens rendered from the tap to here, and what each cost
+    // (lib/renderCost.ts): "history:1:412 layout:2:31".
+    const renders = takeRenderCosts();
+    const round = renderRound();
+    // The reads a tab starts when it gets focus land later: what they redraw
+    // in the next 1.5 s goes out as `after`.
+    setTimeout(() => track('tab_switch', {
+      ...timing,
+      settle_ms,
+      work_ms: Math.max(0, timing.focus_ms - wait),
+      renders,
+      // A newer tap began its own count: those renders are not this switch's.
+      after: renderRound() === round ? takeRenderCosts() : 'next_tap',
+    }), 1500);
+  }, 0);
 });
 const tabSceneLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
   (MAIN_TABS.has(route.name) ? <TabScene name={route.name}>{children}</TabScene> : children);
@@ -327,6 +341,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
 }
 
 export default function AppLayout() {
+  useRenderCost('layout');
   const [modalOpen, setModalOpen] = useState(false);
   useEffect(() => onOpenStartSheet(() => { track('start_workout_modal_opened'); setModalOpen(true); }), []);
   const { isSignedIn, isLoaded, user } = useClerkUser();

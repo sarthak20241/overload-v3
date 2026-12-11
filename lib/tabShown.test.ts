@@ -130,3 +130,20 @@ Deno.test('the time from the tap to focus is reported once per switch', () => {
   land('index', 'analytics');
   assertEquals(timings[1], { from: 'index', to: 'analytics', built: false, focus_ms: 900 });
 });
+
+Deno.test('a switch called off by a tap back on the open tab is not timed later', () => {
+  let t = 0;
+  resetTabShown(() => t);
+  const sent: TabTiming[] = [];
+  setTabTimingSink((timing) => sent.push(timing));
+  tabSceneBuilt('index'); tabSceneBuilt('history');
+  tabFocused('index');
+  showTab('history');
+  t = 100;
+  showTab('index');
+  t = 60000;
+  tabBlurred('index');
+  tabFocused('history');
+  assertEquals(sent, []);
+  resetTabShown();
+});
