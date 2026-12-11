@@ -1333,18 +1333,35 @@ export default function DashboardScreen() {
               into the box), the send arrow once there are words. With no mic
               on this build or plan, it is always the send arrow. */}
           <View style={[styles.tellBox, { backgroundColor: colorWithAlpha(C.foreground, 0.08) }]}>
-            <DronaMark size={20} state="idle" />
-            <TextInput
-              value={tellText}
-              onChangeText={setTellText}
-              placeholder="Tell Drona what to change today"
-              placeholderTextColor={C.textMuted}
-              style={[styles.tellInput, { color: C.foreground }]}
-              returnKeyType="send"
-              onSubmitEditing={sendTell}
-              maxLength={300}
-              accessibilityLabel="Tell Drona what to change today"
-            />
+            {/* DronaMark pads its canvas so the halo never clips; pull that
+                padding back so the text sits a normal gap from the ring. */}
+            <View style={styles.tellMark}>
+              <DronaMark size={20} state="idle" />
+            </View>
+            {/* Our own one-line hint, not the TextInput's placeholder: on
+                Android a single-line box still wraps its placeholder, which
+                cut "today" in half under the first line. */}
+            <View style={styles.tellField}>
+              {!tellText && (
+                <Text
+                  numberOfLines={1}
+                  accessible={false}
+                  importantForAccessibility="no"
+                  style={[styles.tellInput, styles.tellHint, { color: C.textMuted }]}
+                >
+                  Tell Drona what to change today
+                </Text>
+              )}
+              <TextInput
+                value={tellText}
+                onChangeText={setTellText}
+                style={[styles.tellInput, { color: C.foreground }]}
+                returnKeyType="send"
+                onSubmitEditing={sendTell}
+                maxLength={300}
+                accessibilityLabel="Tell Drona what to change today"
+              />
+            </View>
             {micReady && (micBusy || !tellText.trim()) ? (
               <View style={styles.tellBtn}>
                 <MicButton
@@ -1921,7 +1938,12 @@ const styles = StyleSheet.create({
   tileCaption: { fontSize: FontSize.xs },
   tileTrack: { height: 4, borderRadius: 2, marginTop: 10, overflow: 'hidden' },
   tellBox: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, borderRadius: 26, paddingLeft: 16, paddingRight: 6, marginTop: 24 },
-  tellInput: { flex: 1, fontSize: FontSize.base, paddingVertical: 0 },
+  tellMark: { marginHorizontal: -7 },
+  tellField: { flex: 1, justifyContent: 'center' },
+  // No padding on either side: Android's text box adds its own by default,
+  // which pushed the words right of where the hint starts.
+  tellInput: { fontSize: FontSize.base, paddingVertical: 0, paddingHorizontal: 0 },
+  tellHint: { position: 'absolute', left: 0, right: 0 },
   tellBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   statCard: {
     width: '47%',
