@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions, Easing as RNEasing } from 'react-native';
+import { useState, useEffect, useRef, startTransition } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions, Easing as RNEasing, type Animated as RNAnimated } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, {
@@ -46,18 +46,65 @@ import { onOpenStartSheet } from '@/lib/startSheet';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
 
-// Switching between the bottom-nav tabs: the new screen slides a little from
-// the side of the tab you tapped and fades in. The tab library animates with
-// RN's Animated, so this is RN's Easing, not Reanimated's. Only the main tabs
-// get it; the hidden screens (nutrition, food search, ...) keep their instant
-// switch.
-const TAB_SWITCH = {
-  animation: 'shift',
+// Switching between the bottom-nav tabs: the new screen fades in over the old
+// one, which stays solid under it. No slide, and never two see-through screens
+// at once.
+//
+// `progress` is 0 for the tab on screen and -1 or 1 for the others. A tab is
+// solid for the half of the range next to 0, so over one run of the timing the
+// new tab fades in during the first half (the old one still solid below it),
+// and the old one fades out during the second half, hidden under the new one.
+// The tab library animates with RN's Animated, so this is RN's Easing, not
+// Reanimated's. The hidden screens (nutrition, food search, ...) keep their
+// instant switch.
+//
+// These options also keep a tab laid out while it is off screen (at opacity 0,
+// which Android and iOS skip when drawing). Coming back to it is then one
+// property change, not a new layout and a first draw of the whole screen.
+function tabFade({ current }: { current: { progress: RNAnimated.Value } }) {
+  return {
+    sceneStyle: {
+      opacity: current.progress.interpolate({
+        inputRange: [-1, -0.5, 0, 0.5, 1],
+        outputRange: [0, 1, 1, 1, 0],
+      }),
+    },
+  };
+}
+const tabSwitch = (ms: number) => ({
+  sceneStyleInterpolator: tabFade,
   transitionSpec: {
     animation: 'timing',
-    config: { duration: TAB_SWITCH_MS, easing: RNEasing.out(RNEasing.cubic) },
+    // Twice the fade: each screen fades for half of the run.
+    config: { duration: ms * 2, easing: RNEasing.linear },
   },
-} as const;
+} as const);
+const TAB_SWITCH = tabSwitch(TAB_SWITCH_MS);
+// "Reduce Motion": the same hiding, no fade.
+const TAB_SWITCH_STILL = tabSwitch(0);
+
+// Routines, History and Analytics are built ahead of their first visit, one at
+// a time, once the dashboard has been on screen for a moment. The first tap on
+// a tab then shows a finished screen instead of building it under the finger.
+// Each build is a transition, so a tap in the middle of one is answered first.
+const WARM_TABS = 3;
+const WARM_FIRST_MS = 1500;
+const WARM_NEXT_MS = 800;
+function TabWarmUp({ onWarm }: { onWarm: (count: number) => void }) {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const step = (count: number) => {
+      timer = setTimeout(() => {
+        startTransition(() => onWarm(count));
+        if (count < WARM_TABS) step(count + 1);
+      }, count === 1 ? WARM_FIRST_MS : WARM_NEXT_MS);
+    };
+    step(1);
+    return () => { if (timer) clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, []);
+  return null;
+}
 
 function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -541,9 +588,12 @@ export default function AppLayout() {
   // returns below (rules of hooks).
   useForegroundProgramSync();
 
-  // "Reduce Motion" on the phone turns the tab slide off.
+  // "Reduce Motion" on the phone turns the tab fade off.
   const reduceMotion = useReducedMotion();
-  const tabOptions = reduceMotion ? undefined : TAB_SWITCH;
+  const tabOptions = reduceMotion ? TAB_SWITCH_STILL : TAB_SWITCH;
+  // How many of Routines, History, Analytics are built ahead (TabWarmUp).
+  const [warmTabs, setWarmTabs] = useState(0);
+  const warmOptions = (nth: number) => (warmTabs >= nth ? { ...tabOptions, lazy: false } : tabOptions);
 
   // Wait for both auth and guest-flag reads on cold start; otherwise we may
   // briefly redirect a signed-in user (Clerk hasn't restored from SecureStore
@@ -615,7 +665,12 @@ export default function AppLayout() {
           and each scene's own fill must be the app background. Otherwise the
           navigation library's light grey default flashes through. */}
       <View style={{ flex: 1, backgroundColor: C.background }}>
+        {/* Screens stay in the view tree when they are off screen. Taking a
+            tab out and putting it back cost a full layout and first draw on
+            every switch, and on Android the old tab could come back on top
+            for a moment when the fade ended. */}
         <Tabs
+          detachInactiveScreens={false}
           screenOptions={{
             headerShown: false,
             tabBarStyle: { display: 'none' },
@@ -623,9 +678,9 @@ export default function AppLayout() {
           }}
         >
           <Tabs.Screen name="index" options={tabOptions} />
-          <Tabs.Screen name="routines" options={tabOptions} />
-          <Tabs.Screen name="history" options={tabOptions} />
-          <Tabs.Screen name="analytics" options={tabOptions} />
+          <Tabs.Screen name="routines" options={warmOptions(1)} />
+          <Tabs.Screen name="history" options={warmOptions(2)} />
+          <Tabs.Screen name="analytics" options={warmOptions(3)} />
           <Tabs.Screen name="profile" options={tabOptions} />
           {/*
             Exercise Library management screen. Hidden from the bottom nav —
@@ -670,6 +725,7 @@ export default function AppLayout() {
           <Tabs.Screen name="admin/research" options={{ href: null }} />
         </Tabs>
       </View>
+      <TabWarmUp onWarm={setWarmTabs} />
 
       {!hideWorkoutChrome && <BottomNav onOpenModal={() => { track('start_workout_modal_opened'); setModalOpen(true); }} />}
       {!hideWorkoutChrome && (

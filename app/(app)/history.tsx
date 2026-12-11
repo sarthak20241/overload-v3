@@ -8,7 +8,7 @@ import {
   TextInput,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -980,6 +980,15 @@ export default function HistoryScreen() {
       if (clerkLoaded) fetchWorkouts().finally(() => setLoading(false));
     }, [clerkLoaded, fetchWorkouts, syncedTick]),
   );
+  // The tab is built ahead of its first visit (app/(app)/_layout.tsx), when it
+  // has no focus yet. Paint the cache then, so the first visit opens on the
+  // list and not on the orb. No network: the focus read above does that.
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (!clerkLoaded || navigation.isFocused()) return;
+    fetchWorkouts({ network: false }).finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once Clerk has settled
+  }, [clerkLoaded]);
 
   // A local save (the queue grew): merge it on with no read.
   const lastPending = useRef(pendingCount);
