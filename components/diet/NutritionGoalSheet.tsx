@@ -535,7 +535,7 @@ export function NutritionGoalSheet({
           <Pressable
             onPress={onSave}
             disabled={busy || !phaseReady}
-            style={[[s.saveBtn, { backgroundColor: C.primary }], { opacity: busy || !phaseReady ? 0.5 : 1 }]}
+            style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy || !phaseReady ? 0.5 : 1 }]}
           >
             <Text style={[s.saveTxt, { color: C.primaryFg }]}>{saveLabel}</Text>
           </Pressable>

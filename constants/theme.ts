@@ -214,22 +214,22 @@ export const Colors = {
 // shade of this data hue on this surface" instead of stacking translucent layers:
 // an alpha of a colour drawn OVER that same solid colour is a pixel-identical
 // no-op, and stacked translucency needs per-theme hand tuning.
-// Volt, a trial theme (owner's reference: black, electric blue, lime). Dark
-// screens like `dark`; the top of a main screen is electric blue, and lime marks
-// the one main action. Everything not listed here is the dark theme's value.
+// Volt (owner's reference: black, electric blue, lime). Dark screens like
+// `dark`; the sky at the top of every screen is electric blue, and lime marks
+// the ONE main thing (C.accent: Start, the bar's play button, send). Everything
+// else that is picked or pressed stays white, as in `dark` (C.primary), so the
+// lime is never spent on chips, tabs or switches. Everything not listed here is
+// the dark theme's value.
 export const VoltPalette = {
   ...Colors.dark,
-  primary: '#eeff00',
-  primaryFg: '#0a0c10',
   accent: '#eeff00',
   accentFg: '#0a0c10',
   accentGradient: ['#eeff00', '#cfde00'] as readonly [string, string],
   hero: ['#4a2fff', '#2f1cc4'] as readonly [string, string],
-  // The same quiet navy sky as dark: the lime and the blue hero carry Volt.
-  heroWash: ['#0c1018', '#161b28', '#3a3b41'] as readonly [string, string, string],
-  // A white body on the blue top; the lit area takes the lime.
-  hologramBody: '#ffffff',
-  hologramLit: '#eeff00',
+  // The dashboard's blue on every screen: its first two stops equal C.hero.
+  heroWash: ['#4a2fff', '#2f1cc4', '#1a1270'] as readonly [string, string, string],
+  // The spinning body keeps its own rendered colours (as in `dark`): lime on
+  // the lit muscles looked harsh on the blue.
   // Greys lifted so small text reads on the blue top as well as on black.
   textSecondary: '#dcdcf5',
   mutedFg: '#c6c8e0',
@@ -243,12 +243,6 @@ export const VoltPalette = {
   elevated: '#12141d',
   navBg: '#0a0c10',
   surfaceHover: '#1b2030',
-  accentText: '#eeff00',
-  primaryMuted: 'rgba(238,255,0,0.12)',
-  primarySubtle: 'rgba(238,255,0,0.06)',
-  primaryBorder: 'rgba(238,255,0,0.30)',
-  circleBg: '#eeff00',
-  circleFg: '#0a0c10',
 };
 
 export function mixHex(a: string, b: string, t: number): string {

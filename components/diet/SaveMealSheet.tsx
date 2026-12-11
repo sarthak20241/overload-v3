@@ -150,7 +150,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
               {`${r0(total.kcal)} kcal · ${r0(total.p)} g protein · ${items.length} item${items.length === 1 ? '' : 's'}`}
             </Text>
 
-            <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.primary }], { opacity: busy ? 0.5 : 1 }]}>
+            <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy ? 0.5 : 1 }]}>
               <Icon name="bookmark" size={15} color={C.primaryFg} />
               <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save meal'}</Text>
             </Pressable>

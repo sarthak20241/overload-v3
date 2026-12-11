@@ -645,7 +645,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   <TouchableOpacity
                     onPress={handleCreateCustom}
                     disabled={!customName.trim()}
-                    style={[s.formSaveBtn, { backgroundColor: C.primary, opacity: customName.trim() ? 1 : 0.4 }]}
+                    style={[s.formSaveBtn, { backgroundColor: C.accent, opacity: customName.trim() ? 1 : 0.4 }]}
                   >
                     <Icon name="check" size={15} color={C.primaryFg} />
                     <Text style={[s.formSaveBtnText, { color: C.primaryFg }]}>Add Exercise</Text>

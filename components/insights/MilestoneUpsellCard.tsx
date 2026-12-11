@@ -111,7 +111,7 @@ export function MilestoneUpsellCard({ insights }: { insights: Insight[] }) {
       <View style={m.actions}>
         <TouchableOpacity
           onPress={handleShowMe}
-          style={[m.cta, { backgroundColor: C.primary }]}
+          style={[m.cta, { backgroundColor: C.accent }]}
           accessibilityRole="button"
           accessibilityLabel="Show me Overload Pro"
         >

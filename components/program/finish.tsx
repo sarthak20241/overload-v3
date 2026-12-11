@@ -261,7 +261,7 @@ export function FooterAction({ label, onPress, accessibilityLabel }: { label: st
       </Svg>
       <Pressable
         onPress={() => { haptics.tap(); onPress(); }}
-        style={({ pressed }) => [styles.footerBtn, { backgroundColor: C.primary, opacity: pressed ? 0.85 : 1 }]}
+        style={({ pressed }) => [styles.footerBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
       >

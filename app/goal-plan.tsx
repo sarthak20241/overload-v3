@@ -523,7 +523,7 @@ export default function GoalPlanScreen() {
               {hero.kind === 'custom' && (
                 <Pressable
                   onPress={gate('log', () => { haptics.tap(); setLogOpen(true); })}
-                  style={({ pressed }) => [styles.logBtn, { backgroundColor: C.primary, opacity: pressed ? 0.85 : 1 }]}
+                  style={({ pressed }) => [styles.logBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Log ${heroCapsLabel(hero)}`}
                 >
@@ -668,7 +668,7 @@ export default function GoalPlanScreen() {
             </Text>
             <Pressable
               onPress={() => { haptics.tap(); setCoachOpen(true); }}
-              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: C.primary, opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
               accessibilityRole="button"
               accessibilityLabel="Build a program with Drona AI"
             >

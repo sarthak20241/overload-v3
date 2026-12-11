@@ -126,7 +126,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
             <Pressable
               onPress={() => onCopy(chosen)}
               disabled={busy || chosen.length === 0}
-              style={[s.copyBtn, { backgroundColor: C.primary, opacity: busy || chosen.length === 0 ? 0.45 : 1 }]}
+              style={[s.copyBtn, { backgroundColor: C.accent, opacity: busy || chosen.length === 0 ? 0.45 : 1 }]}
               accessibilityRole="button"
             >
               <Icon name="copy" size={15} color={C.primaryFg} />

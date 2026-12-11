@@ -249,7 +249,7 @@ function GateBody({
               Coach needs a connection. Check your network and try again.
             </Text>
             <TouchableOpacity
-              style={[s.primaryBtn, { backgroundColor: C.primary, opacity: retrying ? 0.6 : 1 }]}
+              style={[s.primaryBtn, { backgroundColor: C.accent, opacity: retrying ? 0.6 : 1 }]}
               disabled={retrying}
               onPress={async () => {
                 if (retrying) return;
@@ -284,7 +284,7 @@ function GateBody({
             {onRequestSignIn ? (
               <>
                 <TouchableOpacity
-                  style={[s.primaryBtn, { backgroundColor: C.primary }]}
+                  style={[s.primaryBtn, { backgroundColor: C.accent }]}
                   onPress={onRequestSignIn}
                 >
                   <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Sign in</Text>
@@ -297,7 +297,7 @@ function GateBody({
               // No auth screen reachable (e.g. Clerk unconfigured) — keep the
               // close affordance rather than a button that goes nowhere.
               <TouchableOpacity
-                style={[s.primaryBtn, { backgroundColor: C.primary }]}
+                style={[s.primaryBtn, { backgroundColor: C.accent }]}
                 onPress={onClose}
               >
                 <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Close</Text>

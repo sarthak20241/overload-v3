@@ -1118,7 +1118,7 @@ function WorkoutEditCard({
       {!result && (
         <TouchableOpacity
           onPress={onApply}
-          style={[s.editApplyBtn, { backgroundColor: C.primary }]}
+          style={[s.editApplyBtn, { backgroundColor: C.accent }]}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Apply this change to my workout"
@@ -2691,7 +2691,7 @@ function ChatScreen({
           )}
           <TouchableOpacity
             onPress={() => onRequestUpgrade(capHit)}
-            style={[s.capCta, { backgroundColor: C.primary }]}
+            style={[s.capCta, { backgroundColor: C.accent }]}
             accessibilityRole="button"
             accessibilityLabel="Start my 7 days free"
           >
@@ -2727,7 +2727,7 @@ function ChatScreen({
             <TouchableOpacity
               onPress={applyTargetProposal}
               disabled={applyingTargets}
-              style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: C.primary, opacity: applyingTargets ? 0.6 : 1 }}
+              style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: C.accent, opacity: applyingTargets ? 0.6 : 1 }}
             >
               <Icon name="check" size={14} color={C.primaryFg} />
               <Text style={{ color: C.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.semibold }}>Apply</Text>
@@ -3744,7 +3744,7 @@ function GeneratePlanScreen({
           <TouchableOpacity
             onPress={() => onSaveRoutines(result.workouts)}
             disabled={refining || saving}
-            style={[[s.primaryBtn, { backgroundColor: C.primary }], (refining || saving) && { opacity: 0.6 }]}
+            style={[[s.primaryBtn, { backgroundColor: C.accent }], (refining || saving) && { opacity: 0.6 }]}
           >
             {saving
               ? <ActivityIndicator size="small" color={C.primaryFg} />
@@ -3904,7 +3904,7 @@ function GeneratePlanScreen({
         <TouchableOpacity
           onPress={handleGenerate}
           disabled={loading}
-          style={[[s.primaryBtn, { backgroundColor: C.primary }]]}
+          style={[[s.primaryBtn, { backgroundColor: C.accent }]]}
         >
           <SparkleIcon size={16} color={C.primaryFg} />
           <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Plan</Text>
@@ -4099,7 +4099,7 @@ function GenerateProgramScreen({
           <Icon name="message-circle" size={14} color={C.mutedFg} />
           <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with Drona AI</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => onApply(result)} style={[s.primaryBtn, { backgroundColor: C.primary }]}>
+        <TouchableOpacity onPress={() => onApply(result)} style={[s.primaryBtn, { backgroundColor: C.accent }]}>
           <Icon name="check" size={16} color={C.primaryFg} />
           <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Apply Program</Text>
         </TouchableOpacity>
@@ -4386,7 +4386,7 @@ function GenerateWorkoutScreen({
           <TouchableOpacity
             onPress={() => onSaveRoutine(result)}
             disabled={refining}
-            style={[[s.primaryBtn, { backgroundColor: C.primary }], refining && { opacity: 0.6 }]}
+            style={[[s.primaryBtn, { backgroundColor: C.accent }], refining && { opacity: 0.6 }]}
           >
             <Icon name="check" size={16} color={C.primaryFg} />
             <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Save as Routine</Text>
@@ -4503,7 +4503,7 @@ function GenerateWorkoutScreen({
         <TouchableOpacity
           onPress={handleGenerate}
           disabled={loading}
-          style={[[s.primaryBtn, { backgroundColor: C.primary }]]}
+          style={[[s.primaryBtn, { backgroundColor: C.accent }]]}
         >
           <SparkleIcon size={16} color={C.primaryFg} />
           <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Workout</Text>
@@ -5140,7 +5140,7 @@ function RefineChatScreen({
         <Animated.View entering={FadeInDown.duration(250)} style={s.confirmRow}>
           <TouchableOpacity
             onPress={() => { haptics.tap(); track('goal_intake_build_tapped'); handleSend({ text: BUILD_IT }); }}
-            style={[s.confirmBtn, { backgroundColor: C.primary }]}
+            style={[s.confirmBtn, { backgroundColor: C.accent }]}
             accessibilityRole="button"
             accessibilityLabel="Build this program"
           >

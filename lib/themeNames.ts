@@ -1,5 +1,5 @@
 // The app's themes by name. `dark` (white on black) is the default. `volt` is
-// a trial theme: black screens, an electric blue top, lime for the main action.
+// a choice: black screens, an electric blue sky, lime for each main button.
 export const THEME_NAMES = ['dark', 'light', 'volt'] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 

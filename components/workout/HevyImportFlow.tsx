@@ -282,7 +282,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
           onPress={runImport}
           disabled={phase === 'importing' || summary.workoutCount === 0}
           activeOpacity={0.85}
-          style={[styles.primaryBtn, { backgroundColor: C.primary, marginTop: Spacing.xl, opacity: phase === 'importing' ? 0.7 : 1 }]}
+          style={[styles.primaryBtn, { backgroundColor: C.accent, marginTop: Spacing.xl, opacity: phase === 'importing' ? 0.7 : 1 }]}
         >
           {phase === 'importing' ? (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -318,7 +318,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
           {onHistory && <TouchableOpacity
             onPress={onHistory}
             activeOpacity={0.85}
-            style={[styles.primaryBtn, { backgroundColor: C.primary, flex: 1 }]}
+            style={[styles.primaryBtn, { backgroundColor: C.accent, flex: 1 }]}
           >
             <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>View History</Text>
           </TouchableOpacity>}

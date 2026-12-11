@@ -121,7 +121,7 @@ export function FoodCreateCard({
         <TouchableOpacity
           onPress={onApply}
           disabled={busy}
-          style={[s.apply, { backgroundColor: C.primary, opacity: busy ? 0.6 : 1 }]}
+          style={[s.apply, { backgroundColor: C.accent, opacity: busy ? 0.6 : 1 }]}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel={label}

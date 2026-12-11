@@ -298,7 +298,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
             </View>
           </ScrollView>
 
-          <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.primary }], { opacity: busy ? 0.5 : 1 }]}>
+          <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy ? 0.5 : 1 }]}>
             <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save fuel days'}</Text>
           </Pressable>
         </Animated.View>

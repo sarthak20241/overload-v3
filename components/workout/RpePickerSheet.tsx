@@ -96,7 +96,7 @@ export function RpePickerSheet({ visible, scale, value, onChange, onClose }: Pro
                     <Text style={[s.clearText, { color: C.textMuted }]}>Clear</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity onPress={() => { haptics.selection(); onClose(); }} style={[s.doneBtn, { backgroundColor: C.primary }]} activeOpacity={0.85}>
+                <TouchableOpacity onPress={() => { haptics.selection(); onClose(); }} style={[s.doneBtn, { backgroundColor: C.accent }]} activeOpacity={0.85}>
                   <Text style={[s.doneText, { color: C.primaryFg }]}>Done</Text>
                 </TouchableOpacity>
               </View>

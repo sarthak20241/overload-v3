@@ -392,7 +392,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
             <TouchableOpacity
               ref={startTarget}
               onPress={() => { swapGuideDone(); onStartWorkout(canSwap ? swaps : {}); }}
-              style={[s.startWorkoutBtn, { backgroundColor: C.primary }]}
+              style={[s.startWorkoutBtn, { backgroundColor: C.accent }]}
               activeOpacity={0.8}
             >
               <Icon name="play" size={16} color={C.primaryFg} />

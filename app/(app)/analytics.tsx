@@ -491,7 +491,7 @@ function AddEntryModal({
         />
         <TouchableOpacity
           onPress={submit}
-          style={[styles.saveBtn, { backgroundColor: C.primary }]}
+          style={[styles.saveBtn, { backgroundColor: C.accent }]}
           activeOpacity={0.8}
         >
           <Icon name="check" size={14} color={C.primaryFg} />
@@ -1108,7 +1108,7 @@ function LogMeasurementsDrawer({
         <TouchableOpacity
           onPress={submit}
           disabled={!canSave}
-          style={[styles.saveBtn, { backgroundColor: C.primary, opacity: canSave ? 1 : 0.4 }]}
+          style={[styles.saveBtn, { backgroundColor: C.accent, opacity: canSave ? 1 : 0.4 }]}
           activeOpacity={0.8}
         >
           <Icon name="check" size={14} color={C.primaryFg} />
@@ -1252,7 +1252,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
         </View>
         <TouchableOpacity
           onPress={() => setLogOpen(true)}
-          style={[styles.mLogBtn, { backgroundColor: C.primary }]}
+          style={[styles.mLogBtn, { backgroundColor: C.accent }]}
           activeOpacity={0.8}
         >
           <Icon name="plus" size={12} color={C.primaryFg} />
@@ -1269,7 +1269,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
           <Text style={[styles.mEmptySub, { color: C.textMuted }]}>Track your body changes over time</Text>
           <TouchableOpacity
             onPress={() => setLogOpen(true)}
-            style={[styles.mEmptyBtn, { backgroundColor: C.primary }]}
+            style={[styles.mEmptyBtn, { backgroundColor: C.accent }]}
             activeOpacity={0.8}
           >
             <Icon name="plus" size={12} color={C.primaryFg} />

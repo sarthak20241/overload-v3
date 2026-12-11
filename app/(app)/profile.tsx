@@ -1757,7 +1757,7 @@ export default function ProfileScreen() {
                 onPress={submitBugReport}
                 disabled={!bugTitle.trim() || bugSubmitting}
                 style={[styles.bugSubmit, {
-                  backgroundColor: C.primary,
+                  backgroundColor: C.accent,
                   opacity: !bugTitle.trim() || bugSubmitting ? 0.4 : 1,
                 }]}
               >

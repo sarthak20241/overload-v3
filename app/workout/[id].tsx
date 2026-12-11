@@ -3672,7 +3672,7 @@ export default function ActiveWorkoutScreen() {
             {/* Start Exercise Button (when not started) */}
             {!isStarted && !isFinished && (
               <View style={styles.startArea}>
-                <TouchableOpacity onPress={handleStartExercise} style={[styles.startBtn, { backgroundColor: C.primary }]}>
+                <TouchableOpacity onPress={handleStartExercise} style={[styles.startBtn, { backgroundColor: C.accent }]}>
                   <Icon name="play" size={18} color={C.primaryFg} />
                   <Text style={[styles.startBtnText, { color: C.primaryFg }]}>Start Exercise</Text>
                 </TouchableOpacity>
@@ -3902,7 +3902,7 @@ export default function ActiveWorkoutScreen() {
             onPress={handleFinishWorkout}
             disabled={saving}
             hitSlop={6}
-            style={[[styles.finishBtn, { backgroundColor: C.primary }], saving && { opacity: 0.6 }]}
+            style={[[styles.finishBtn, { backgroundColor: C.accent }], saving && { opacity: 0.6 }]}
           >
             {saving ? (
               <OrbLoader size="small" color={C.primaryFg} />
@@ -3947,7 +3947,7 @@ export default function ActiveWorkoutScreen() {
             </View>
             <Text style={[styles.emptyTitle, { color: C.foreground }]}>No exercises yet</Text>
             <Text style={[styles.emptySub, { color: C.textMuted }]}>Pick your first move and let's get to work.</Text>
-            <TouchableOpacity onPress={() => setShowAddExercise(true)} style={[styles.addExerciseBtn, { backgroundColor: C.primary }]}>
+            <TouchableOpacity onPress={() => setShowAddExercise(true)} style={[styles.addExerciseBtn, { backgroundColor: C.accent }]}>
               <Icon name="plus" size={15} color={C.primaryFg} />
               <Text style={[styles.addExerciseBtnText, { color: C.primaryFg }]}>Add Exercise</Text>
             </TouchableOpacity>
@@ -4347,7 +4347,7 @@ export default function ActiveWorkoutScreen() {
                   disabled={!finishName.trim() || saving}
                   style={[
                     styles.formSaveBtn,
-                    { backgroundColor: C.primary, opacity: finishName.trim() && !saving ? 1 : 0.4 },
+                    { backgroundColor: C.accent, opacity: finishName.trim() && !saving ? 1 : 0.4 },
                   ]}
                 >
                   {saving ? (
