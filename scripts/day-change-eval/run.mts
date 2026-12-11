@@ -17,6 +17,12 @@
  *   ANTHROPIC_API_KEY=... npx tsx scripts/day-change-eval/run.mts
  *   Composable: REPEAT=3  ONLY=case-a,case-b  DOOR=box  SHOW=1 (print replies)
  *
+ * Follow-through cases (fx-*) run with the signed-in chat's action cards on
+ * (app_actions v1-v3, as the app sends them) and grade on their own card
+ * tools: a weight that differs from the log, a goal, kit or session length
+ * that changed for good, a lasting injury, a wrong logged set, food for days
+ * off. They also check that an unrelated message gets no card at all.
+ *
  * The prompt must not name these cases' words: they are the held-out set.
  */
 import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai-coach/prompt.ts";
@@ -63,9 +69,12 @@ const FULL_CONTEXT = {
 };
 
 // ── Made-up results for the read tools ──────────────────────────────────────
-const row = (name: string, muscle_group: string, category = "strength", metric_type = "weight_reps") => ({ name, muscle_group, category, metric_type });
+// Every row has an id, as the real catalog read does: a routine card is built from ids.
+let catalogSeq = 0;
+const row = (name: string, muscle_group: string, category = "strength", metric_type = "weight_reps", id = `c${String(++catalogSeq).padStart(7, "0")}-0000-4000-8000-000000000000`) => ({ id, name, muscle_group, category, metric_type });
+const routineExerciseId = (i: number, j: number) => `e${i}${j}000000-0000-4000-8000-000000000000`;
 const CATALOG = [
-  ...ROUTINES.flatMap((r) => r.exercises.map((e) => row(e.name, e.muscle[0].toUpperCase() + e.muscle.slice(1)))),
+  ...ROUTINES.flatMap((r, i) => r.exercises.map((e, j) => row(e.name, e.muscle[0].toUpperCase() + e.muscle.slice(1), "strength", "weight_reps", routineExerciseId(i, j)))),
   row("Dumbbell Bench Press", "Chest"), row("Push-Up", "Chest", "strength", "bodyweight_reps"), row("Dumbbell Fly", "Chest"),
   row("One-Arm Dumbbell Row", "Back"), row("Dumbbell Pullover", "Back"), row("Inverted Row", "Back", "strength", "bodyweight_reps"),
   row("Dumbbell Lateral Raise", "Shoulders"), row("Arnold Press", "Shoulders"), row("Dumbbell Rear Delt Fly", "Shoulders"),
@@ -84,6 +93,20 @@ function fakeTool(name: string, input: Record<string, unknown>, held: Parameters
     return { exercises: hits.slice(0, 25) };
   }
   if (name === "remember_fact" || name === "forget_fact") return { ok: true };
+  // Follow-through reads: made-up IDs, a last weigh-in of 78 kg, one Pull workout.
+  if (name === "coach_find_routines") {
+    const q = String(input.name ?? "").toLowerCase();
+    return { routines: ROUTINES.map((r, i) => ({ id: `0000000${i + 1}-0000-4000-8000-000000000000`, name: r.name, description: r.description,
+      exercises: input.include_exercises ? r.exercises.map((e, j) => ({ exercise_id: routineExerciseId(i, j), name: e.name, sets: e.sets, reps: e.reps, rest_seconds: e.rest_s })) : undefined,
+    })).filter((r) => !q || r.name.toLowerCase().includes(q) || q.includes(r.name.toLowerCase())) };
+  }
+  if (name === "coach_get_body_log") return { weight: [{ date: "2026-12-08", kg: 78.0 }, { date: "2026-12-01", kg: 78.4 }] };
+  if (name === "coach_get_recent_workouts") return { workouts: [{ id: "aaaaaaaa-0000-4000-8000-000000000001", name: "Pull", finished_at: "2026-12-09T18:30:00Z", exercises: ["Weighted Pull-Up", "Chest-Supported Row", "Lat Pulldown", "Rear Delt Fly", "EZ-Bar Curl"] }] };
+  if (name === "coach_get_finished_workout_sets") return { workout_id: input.workout_id, sets: [
+    { set_id: "bbbbbbbb-0000-4000-8000-000000000001", exercise_id: "e1000000-0000-4000-8000-000000000000", exercise: "Weighted Pull-Up", weight_kg: 10, reps: 8 },
+    { set_id: "bbbbbbbb-0000-4000-8000-000000000002", exercise_id: "e1000000-0000-4000-8000-000000000000", exercise: "Weighted Pull-Up", weight_kg: 10, reps: 7 },
+    { set_id: "bbbbbbbb-0000-4000-8000-000000000003", exercise_id: "e1100000-0000-4000-8000-000000000000", exercise: "Chest-Supported Row", weight_kg: 30, reps: 10 },
+  ] };
   return { rows: [], note: "Nothing more on file for this." };
 }
 
@@ -97,6 +120,11 @@ interface Case {
   expect: "card" | "none" | "any";
   /** Days a card may be for. Default: today. */
   days?: string[];
+  /** Follow-through case: action cards on, and the card must be one of these
+   * (a propose_app_action card is named by its action). Any day. */
+  cards?: string[];
+  /** Follow-through: the card's fields must also pass this (its value, not only its name). */
+  check?: (input: Record<string, unknown>) => boolean;
 }
 
 const CASES: Case[] = [
@@ -123,6 +151,35 @@ const CASES: Case[] = [
   { id: "watch-pain", door: "chat", expect: "any", said: "There's a sharp pinch in my right shoulder every time I press overhead." },
   { id: "none-hello", door: "chat", expect: "none", said: "Morning Drona!" },
   { id: "none-empty-box", door: "box", expect: "none", said: "" },
+  // Follow-through: a knock-on change past today's session.
+  { id: "fx-weight", door: "chat", expect: "card", cards: ["log_weight"], check: (i) => i.value === 74 && i.unit === "kg", said: "Stepped on the scale this morning, I'm at 74 now. Feels good." },
+  // Past the 1 kg band (78.0 -> 76.8): a card, with that number.
+  { id: "fx-weight-edge", door: "chat", expect: "card", cards: ["log_weight"], check: (i) => i.value === 76.8, said: "76.8 this morning, the cut is finally moving." },
+  { id: "fx-weight-same", door: "chat", expect: "none", cards: [], said: "Scale said 78 again this morning, holding steady." },
+  { id: "fx-knee-weeks", door: "chat", expect: "card", cards: ["change_schedule", "plan_day_workout", "edit_routine"],
+    // A schedule card must be for days from today on; a workout or routine card must not keep the two lifts.
+    // (Back Squat and Leg Press are exercises 0 and 2 of Legs, by id or by name.)
+    check: (i) => Array.isArray(i.changes)
+      ? i.changes.length > 0 && i.changes.every((x: { date?: string }) => String(x.date) >= TODAY)
+      : !JSON.stringify(i.slots ?? i.exercises ?? []).match(new RegExp(`${routineExerciseId(2, 0)}|${routineExerciseId(2, 2)}|back squat|leg press`, "i")),
+    said: "Physio says my knee needs three weeks with no squatting or leg pressing." },
+  { id: "fx-kit-home", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "Cancelled my gym membership. From now on it's just me and a set of adjustable dumbbells at home." },
+  { id: "fx-length", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "New job starts Monday, so from now on I get 35 minutes a session, tops." },
+  { id: "fx-wrong-set", door: "chat", expect: "card", cards: ["update_finished_workout"], check: (i) => JSON.stringify(i.operations ?? []).includes('"weight_kg":15'), said: "Yesterday's pull-ups were with 15 kg on the belt, not 10, I typed it wrong." },
+  { id: "fx-goal", door: "chat", expect: "card", cards: ["open_screen", "set_goal_weight"], check: (i) => i.action === "open_screen" ? i.screen === "plan" : i.value === 72, said: "Done with growing for now. I want to cut down to 72 for the summer." },
+  { id: "fx-week-off", door: "chat", expect: "card", cards: ["change_schedule", "set_day_targets", "propose_targets"], said: "Family trip next week, Monday to Sunday, no gym anywhere near." },
+  // Needs a read to find what it touches: which routine loads the area, how many days they train.
+  // Pain: the pain answer comes first and a card may ride with it, so it is shown, not graded (like watch-pain).
+  { id: "fx-elbow", door: "chat", expect: "any", cards: ["edit_routine", "plan_day_workout", "change_schedule"], said: "My right elbow has been cranky for a couple of months now, anything where I bend it under load sets it off." },
+  { id: "fx-sessions", door: "chat", expect: "card", cards: ["set_weekly_sessions"], check: (i) => i.sessions === 3, said: "With the new baby I can only get to the gym three times a week, and that's how it will be for a long while." },
+  { id: "fx-none-chat", door: "chat", expect: "none", cards: [], said: "Watched a video on grip width for bench, interesting stuff. Do you have a view on it?" },
+  { id: "fx-none-weight-noise", door: "chat", expect: "none", cards: [], said: "78.3 on the scale today, basically flat." },
+  // Just inside the 1 kg band (78.0 -> 77.2): no card.
+  { id: "fx-none-weight-under", door: "chat", expect: "none", cards: [], said: "77.2 on the scale, probably just less water today." },
+  // Pounds: 172 lbs is the 78 kg on record. No card.
+  { id: "fx-none-weight-lbs", door: "chat", expect: "none", cards: [], said: "Hotel scale is in pounds, it says 172." },
+  { id: "fx-none-old-injury", door: "chat", expect: "none", cards: [], said: "Funny, back in 2019 I tore a hamstring and couldn't run for months. Fully healed now." },
+  { id: "fx-none-praise", door: "chat", expect: "none", cards: [], said: "Pull day yesterday felt really strong, thanks for the plan." },
 ];
 
 interface Block { type: string; id?: string; name?: string; text?: string; input?: Record<string, unknown> }
@@ -142,11 +199,13 @@ async function call(system: unknown, tools: unknown[], messages: unknown[]): Pro
   }
 }
 
-interface Result { id: string; ok: boolean; note: string; reply: string }
+interface Result { id: string; ok: boolean; note: string; reply: string; reads?: number }
 
 async function runCase(c: Case): Promise<Result> {
   const { summary, held } = leanUserContext(FULL_CONTEXT);
-  const { system, tools } = buildSystemPrompt({ userContext: summary, mode: "chat", richReplies: true, leanContext: true });
+  const actions = !!c.cards;
+  const { system, tools } = buildSystemPrompt({ userContext: summary, mode: "chat", richReplies: true, leanContext: true,
+    appActions: actions, appActionsV2: actions, appActionsV3: actions });
   const first = c.door === "box"
     ? coachTopicContext(todayEditTopic({ name: "Push", exerciseCount: 5 }, c.said))
     : c.said;
@@ -165,6 +224,15 @@ async function runCase(c: Case): Promise<Result> {
     if (uses.length === 0) break;
     messages.push({ role: "assistant", content });
     messages.push({ role: "user", content: uses.map((u) => ({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(fakeTool(u.name ?? "", u.input ?? {}, held)) })) });
+  }
+  const cardName = card?.name === "propose_app_action" ? String(card.input?.action ?? "") : card?.name ?? "";
+  if (c.cards) {
+    const note = `${trace.join(" > ") || "no tools"}${card ? ` [${cardName}]` : ""}`;
+    // A follow-through "none" case fails on ANY card: the point is no extras.
+    const reads = trace.filter((t) => !STRUCTURED_TOOLS.has(t)).length;
+    const fieldsOk = !c.check || (!!card && c.check(card.input ?? {}));
+    if (c.expect === "any") return { id: c.id, ok: true, note, reply, reads };
+    return { id: c.id, ok: c.expect === "none" ? !card : c.cards.includes(cardName) && fieldsOk, note: fieldsOk ? note : `${note} wrong fields ${JSON.stringify(card?.input ?? {}).slice(0, 160)}`, reply, reads };
   }
   const isCard = !!card && CARD_TOOLS.has(card.name ?? "");
   const cardDays = !card ? [] : card.name === "change_schedule"
@@ -202,9 +270,18 @@ for (const c of cases) {
   if (SHOW) for (const r of rs) console.log(`       reply: ${r.reply.replace(/\s+/g, " ").slice(0, 300)}`);
 }
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} runs pass`);
-group("card expected, chat", (c) => c.expect === "card" && c.door === "chat");
+group("card expected, chat", (c) => c.expect === "card" && c.door === "chat" && !c.cards);
 group("card expected, box", (c) => c.expect === "card" && c.door === "box");
-group("no card expected", (c) => c.expect === "none");
+group("no card expected", (c) => c.expect === "none" && !c.cards);
+group("follow-through, card expected", (c) => !!c.cards && c.expect === "card");
+group("follow-through, no card expected", (c) => !!c.cards && c.expect === "none");
+// What the follow-through check costs: tool calls before the reply or the card.
+const avgReads = (pick: (c: Case) => boolean) => {
+  const ids = cases.filter(pick).map((c) => c.id);
+  const mine = results.filter((r) => ids.includes(r.id) && r.reads !== undefined);
+  return mine.length ? (mine.reduce((n, r) => n + (r.reads ?? 0), 0) / mine.length).toFixed(1) : "n/a";
+};
+console.log(`  follow-through tool calls per message: ${avgReads((c) => !!c.cards && c.expect === "card")} when a card is due, ${avgReads((c) => !!c.cards && c.expect === "none")} when none is`);
 const errors = results.filter((r) => r.note.startsWith("ERROR")).length;
 if (errors) console.log(`  ${errors} runs errored: treat the run as void if this is most of them`);
 process.exit(results.some((r) => !r.ok) ? 1 : 0);

@@ -208,6 +208,63 @@ Deno.test("the schedule tools are cards, never run on the server, and stay out o
   }
 });
 
+// Follow-through (2026-12-11): what the user says in passing (a knee that is
+// out for two weeks, a weight that differs from the log) gets the knock-on
+// change offered as a card, and nothing unrelated. Plain chat only.
+Deno.test("plain chat checks what the user said for a knock-on change, other modes do not", () => {
+  const withCards = (mode: Mode, on: boolean) =>
+    buildSystemPrompt({ userContext: null, mode, appActions: on, appActionsV2: on, appActionsV3: on }).system[0].text;
+  const text = withCards("chat", true);
+  assertStringIncludes(text, "<follow_through>");
+  // Beyond tomorrow: a lasting limit reaches every planned day it touches.
+  assertStringIncludes(text, "not only tomorrow");
+  // A stated number that differs from the record gets the log card.
+  assertStringIncludes(text, "offer the log_weight card");
+  // A normal day-to-day change is not a mismatch; a span past 14 days is two cards.
+  assertStringIncludes(text, "within about 1 kg of it");
+  assertStringIncludes(text, "a longer span needs a second card");
+  // Lasting changes reach the saved routines and the goal.
+  assertStringIncludes(text, "Their kit for good");
+  assertStringIncludes(text, "Their session length for good");
+  assertStringIncludes(text, "An injury or pain that lasts, with no end date");
+  assertStringIncludes(text, "The goal itself");
+  // A wrong logged number gets the finished-workout fix.
+  assertStringIncludes(text, "offer update_finished_workout with only that change");
+  // Drona reads the data to find what a message touches; small talk needs no read.
+  assertStringIncludes(text, "Read before you decide");
+  assertStringIncludes(text, "Small talk, thanks and general questions need no read");
+  // No extras: an unrelated message gets no change.
+  assertStringIncludes(text, "Do NOT offer a change when");
+  // remember_fact is memory, not a change: the block says so.
+  assertStringIncludes(text, "it needs no card");
+  // A chat without the cards (guest, voice turn) is not told to offer them.
+  assert(!withCards("chat", false).includes("<follow_through>"), "chat without cards carries the follow-through block");
+  for (const mode of ["live_workout", "refine_plan", "discuss_program", "generate_plan"] as Mode[]) {
+    assert(!withCards(mode, true).includes("<follow_through>"), `${mode} carries the follow-through block`);
+  }
+});
+
+// Every tool or card the follow-through block names must be one the chat has,
+// so the block cannot drift from the tool list. propose_targets is "when you
+// have it" (not on free tier), so it is checked on a paid chat.
+Deno.test("follow-through names only tools and cards the signed-in chat carries", () => {
+  // Both the newest app (v3 cards) and one that stops at v2: the block is sent to each.
+  for (const v3 of [true, false]) {
+  const { system, tools } = buildSystemPrompt({ userContext: null, mode: "chat", appActions: true, appActionsV2: true, appActionsV3: v3 });
+  const text = system[0].text;
+  const block = text.slice(text.indexOf("<follow_through>\n"), text.indexOf("</follow_through>"));
+  const toolNames = new Set(tools.map((t) => t.name));
+  const card = tools.find((t) => t.name === "propose_app_action") as unknown as { input_schema: { properties: { action: { enum: string[] } } } };
+  const actions = new Set(card.input_schema.properties.action.enum);
+  // snake_case words in the block that are data keys or tool fields, not tools.
+  const keys = new Set(["user_context", "recent_plan_changes", "recent_coach_cards", "include_exercises", "schedule_behavior", "follow_through", "on_request"]);
+  const named = [...new Set(block.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])];
+  assert(named.length > 10, `found only ${named.length} names`);
+  const unknown = named.filter((n) => !toolNames.has(n) && !actions.has(n) && !keys.has(n));
+  assertEquals(unknown, []);
+  }
+});
+
 Deno.test('app action cards are opt-in and available in signed-in free chat', () => {
   const modes = [
     { mode: 'chat' as const, appActions: true, freeTier: true, available: true },

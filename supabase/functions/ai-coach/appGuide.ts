@@ -130,7 +130,7 @@ export const APP_GUIDE = {
 - "New" opens the editor: Routine Name, Description, then exercise rows with Sets, Reps (min to max), Rest (seconds), an optional "Note for this routine" cue per exercise, drag to reorder, and superset link rows. "Add Exercise" searches the library. "Save".
 - Row menu: Edit, Delete, "Start {routine}". The empty state offers "Create Routine" or "Build with Drona".
 - A routine can belong to a program phase (routines.program_phase_id); the current phase's routines are the ones TODAY picks from.
-- You can build a routine through Generate a Workout or Generate Workout Plan (the user taps Save), and refine it in chat. You cannot edit a saved routine directly from chat; build the new version and they save it.
+- You can build a routine through Generate a Workout or Generate Workout Plan (the user taps Save), and refine it in chat. In plain chat, when you have the create_routine and edit_routine cards, you can create or change a saved routine with a card the user taps. Without them, build the new version and they save it.
 - Manual routine editing is free and works for guests. AI generation, discussion and refining require sign-in plus Pro or an active trial.`,
     sources: ["app/(app)/routines.tsx", "components/ai/AICoachModal.tsx"],
   },
