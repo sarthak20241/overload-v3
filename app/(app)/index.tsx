@@ -13,6 +13,8 @@ import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
 import { useTabLive } from '@/components/ui/TabScene';
+import { useIsFocused } from '@react-navigation/native';
+import { unlessSame } from '@/lib/sameJson';
 import { Colors, Spacing, Radius, FontSize, FontWeight, FontFamily, Shadow, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
@@ -156,6 +158,14 @@ function Breathing({ children }: { children: ReactNode }) {
   }, [live, scale]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+// The few parts that must know whether the dashboard is in front (popups that
+// float over other screens). Only they redraw when focus comes and goes; the
+// dashboard itself does not.
+function WhenFocused({ children }: { children: (focused: boolean) => ReactNode }) {
+  const focused = useIsFocused();
+  return <>{children(focused)}</>;
 }
 
 function DashboardScreen() {
@@ -395,7 +405,7 @@ function DashboardScreen() {
     (async () => {
       await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<any[]>('routines', clerkId);
-      if (cached && !cancelled) setRoutines(cached);
+      if (cached && !cancelled) setRoutines(unlessSame(cached));
       try {
         const { data, error } = await supabase
           .from('routines')
@@ -403,7 +413,7 @@ function DashboardScreen() {
           .eq('user_id', clerkId)
           .order('created_at', { ascending: false });
         if (error) throw error;
-        if (!cancelled) setRoutines((data as any[]) || []);
+        if (!cancelled) setRoutines(unlessSame((data as any[]) || []));
       } catch {
         // Offline — keep the cached routines.
       }
@@ -429,19 +439,21 @@ function DashboardScreen() {
   // own leaner read below).
   const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(null);
   // The prompt is a root-Portal overlay, so it would otherwise float above the
-  // paywall. Gate it on this screen actually being the one in front.
-  const [screenFocused, setScreenFocused] = useState(false);
+  // paywall. It is gated on this screen being in front where it is drawn
+  // (WhenFocused). This ref is for the minute check below: a ref, so a visit
+  // or a leave does not redraw the dashboard.
+  const screenFocusedRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      setScreenFocused(true);
-      if (!clerkLoaded) return () => setScreenFocused(false);
+      screenFocusedRef.current = true;
+      if (!clerkLoaded) return () => { screenFocusedRef.current = false; };
       let cancelled = false;
       (async () => {
         const clerkId = isGuestSession ? null : user?.id ?? null;
         const done = await hasCompletedOnboarding(clerkId);
         if (cancelled) return;
         if (!done || !clerkId) {
-          setSplitState({ done, hasProgram: false, count: null, phaseId: null, hasDraft: false });
+          setSplitState(unlessSame({ done, hasProgram: false, count: null, phaseId: null, hasDraft: false }));
           setActiveProgram(null);
           return;
         }
@@ -456,14 +468,15 @@ function DashboardScreen() {
           const isFirst = phase?.seq === 0;
           const hasDraft = phase && isFirst ? (await readPhaseDraft(phase.id)) != null : false;
           if (cancelled) return;
-          setActiveProgram(program);
-          setSplitState({
+          // A visit that reads the same program redraws nothing.
+          setActiveProgram(unlessSame(program));
+          setSplitState(unlessSame({
             done: true,
             hasProgram: !!program,
             count: phase && isFirst ? phase.routines.length : null,
             phaseId: phase?.id ?? null,
             hasDraft,
-          });
+          }));
         } catch {
           // Offline or RLS hiccup. Keep whatever was last read: on a first
           // load that is still null (say nothing), and on a refocus it is the
@@ -472,7 +485,7 @@ function DashboardScreen() {
       })();
       return () => {
         cancelled = true;
-        setScreenFocused(false);
+        screenFocusedRef.current = false;
       };
     }, [clerkLoaded, isGuestSession, user?.id, supabase]),
   );
@@ -495,13 +508,13 @@ function DashboardScreen() {
     (async () => {
       await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ program: PickProgram | null }>('activeProgram', clerkId);
-      if (cached && !cancelled) setProgram(cached.program);
+      if (cached && !cancelled) setProgram(unlessSame(cached.program));
       const inMemory = peekActiveProgram(clerkId);
-      if (inMemory !== undefined && !cancelled) setProgram(pickProgramFrom(inMemory));
+      if (inMemory !== undefined && !cancelled) setProgram(unlessSame(pickProgramFrom(inMemory)));
       try {
         const next = pickProgramFrom(await loadActiveProgram(supabase, clerkId));
         if (cancelled) return;
-        setProgram(next);
+        setProgram(unlessSame(next));
         writeCache('activeProgram', clerkId, { program: next });
       } catch {
         // Offline: keep the cached program.
@@ -559,11 +572,11 @@ function DashboardScreen() {
     (async () => {
       await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ row: SavedSuggestion | null }>('todayPick', clerkId);
-      if (!cancelled && cached?.row?.day === day) setSavedPick(cached.row);
+      if (!cancelled && cached?.row?.day === day) setSavedPick(unlessSame(cached.row));
       // Today's own workout is cached beside the pick, so offline or on a cold
       // start the card and Start still open Drona's workout, not the routine.
       const cachedPlan = readCache<{ day: string; plan: { day: string; routine_id: string | null; workout: DayWorkout } | null }>('todayPlan', clerkId);
-      if (!cancelled && cachedPlan?.day === day) setDayPlan(cachedPlan.plan);
+      if (!cancelled && cachedPlan?.day === day) setDayPlan(unlessSame(cachedPlan.plan));
       const [row, plan] = await Promise.all([
         readSavedSuggestion(supabase, clerkId, day),
         // Fail-soft: no table yet, or offline, keeps whatever is shown.
@@ -572,12 +585,12 @@ function DashboardScreen() {
       ]);
       if (cancelled) return;
       if (row !== undefined) {
-        setSavedPick(row);
+        setSavedPick(unlessSame(row));
         writeCache('todayPick', clerkId, { row });
       }
       if (plan !== undefined) {
         const next = plan && plan.workout ? { day: plan.day, routine_id: plan.routine_id ?? null, workout: plan.workout as DayWorkout } : null;
-        setDayPlan(next);
+        setDayPlan(unlessSame(next));
         writeCache('todayPlan', clerkId, { day, plan: next });
       }
       setSavedRead(true);
@@ -674,10 +687,10 @@ function DashboardScreen() {
       const check = cards?.checkin ?? (cards ? null : undefined);
       const moment = cards?.moment ?? (cards ? null : undefined);
       if (cards && gen === countGenRef.current) setCardsWaiting(cards.waiting);
-      if (moment !== undefined) setMomentCard((prev) => keepWaitingMoment(prev, moment));
-      if (check !== undefined) setCheckinCard(check);
+      if (moment !== undefined) setMomentCard((prev) => unlessSame(keepWaitingMoment(prev, moment))(prev));
+      if (check !== undefined) setCheckinCard(unlessSame(check));
       shown(check);
-      if (row !== undefined) setWeeklyCard(row);
+      if (row !== undefined) setWeeklyCard(unlessSame(row));
       shown(row);
       // undefined = the read failed. Leave it: a blip must not trigger a
       // request, and the card can wait for the next open. Each slot is asked
@@ -708,19 +721,20 @@ function DashboardScreen() {
   // made while the person is here (a PR just synced, a pain message in chat).
   useEffect(() => {
     const clerkId = user?.id;
-    if (isGuestSession || !clerkId || !screenFocused) return;
+    if (isGuestSession || !clerkId) return;
     let live = true;
     const timer = setInterval(() => {
-      // Nobody can see a popup from the background: no read until the app is back.
-      if (AppState.currentState !== 'active') return;
+      // Nobody can see a popup from the background or another tab: no read
+      // until the dashboard is back in front.
+      if (AppState.currentState !== 'active' || !screenFocusedRef.current) return;
       void readMomentCard(supabase, clerkId).then((m) => {
         if (!live || m === undefined) return;
-        setMomentCard((prev) => keepWaitingMoment(prev, m));
+        setMomentCard((prev) => unlessSame(keepWaitingMoment(prev, m))(prev));
       });
     }, 60_000);
     return () => { live = false; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGuestSession, user?.id, screenFocused]);
+  }, [isGuestSession, user?.id]);
 
   // drona_card_shown for a moment once it is the one in state (the minute check
   // can keep an older moment on screen, so the read alone is not an impression).
@@ -1163,10 +1177,11 @@ function DashboardScreen() {
   const weeklyVolumes = useMemo(() => weeklyTrend.map(w => w.volume), [weeklyTrend]);
   const weeklyLabels = useMemo(() => weeklyTrend.map(w => w.label), [weeklyTrend]);
 
+  // Waiting to show; it shows only while the dashboard is in front (WhenFocused
+  // where it is drawn, and the guides ask only while it is in front).
   const popupShowing = !!popupCard
     && popupCard.status === 'pending'
     && !popupCard.deferred_at
-    && screenFocused
     && !splitPromptShowing
     && !workoutActive
     && !aiCoachOpen;
@@ -1439,6 +1454,7 @@ function DashboardScreen() {
         {/* The next phase, before it starts: built in the background for Pro
             (as a draft to review and save), announced for free. */}
         {!isGuestSession && activeProgram ? (
+          <WhenFocused>{(screenFocused) => (
             <NextPhaseCard
               containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}
               program={activeProgram}
@@ -1452,6 +1468,7 @@ function DashboardScreen() {
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
+          )}</WhenFocused>
         ) : null}
 
 
@@ -1842,6 +1859,7 @@ function DashboardScreen() {
       />
 
       {/* "Your program is ready, now let's build week one" */}
+      <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
         ready={splitState != null && screenFocused}
         onboardingDone={!!splitState?.done}
@@ -1854,11 +1872,12 @@ function DashboardScreen() {
         onSignIn={() => router.push('/(auth)')}
         onVisibleChange={setSplitPromptShowing}
       />
+      )}</WhenFocused>
 
       {/* Drona's card for the week, as a popup (every kind; owner's call
           2026-09-18). Never over BuildSplitPrompt, never mid-workout, and not
           once the user has said Later. */}
-      {popupShowing && popupCard && (
+      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && popupCard ? (
           <DronaCardPopup
             card={popupCard}
             onAct={handleCardAct}
@@ -1866,7 +1885,7 @@ function DashboardScreen() {
             onUndo={handleCardUndo}
             onLater={handleCardLater}
           />
-        )}
+        ) : null)}</WhenFocused>
 
       {/* AI Coach Modal */}
       <AICoachModal

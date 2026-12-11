@@ -19,6 +19,7 @@ import { COPIED_FROM, isFoodOrigin, ORIGIN_COLS, originColumns, parseRecipe, typ
 import { missingColumn, withoutColumns } from './missingColumn';
 import { sourceBeforeOrigin } from './recipeLine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { unlessSame } from '@/lib/sameJson';
 import { useFocusEffect } from 'expo-router';
 import { FunctionRegion } from '@supabase/supabase-js';
 import { fetch as expoFetch } from 'expo/fetch';
@@ -257,8 +258,10 @@ export function useDayNutrition(dayIso: string): DayData {
   const [failedDayIso, setFailedDayIso] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   // Every byMeal write goes through here so totalsDayIso can never drift from it.
+  // A refresh that reads the same diary keeps the old object: no redraw of the
+  // screen that shows it (the dashboard refreshes this on every visit).
   const setByMealForDay = useCallback((next: Record<MealType, LoggedEntry[]>, forDay: string) => {
-    setByMeal(next);
+    setByMeal(unlessSame(next));
     setTotalsDayIso(forDay);
     setFailedDayIso(null);
   }, []);
@@ -1901,9 +1904,9 @@ export function useNutritionTargets(): {
       if (cancelled) return;
       const cached = readCache<CachedTargets>('nutritionTargets', clerkId);
       if (cached) {
-        setTargets(cached.targets); setIsCustom(cached.isCustom); setFuelDays(cached.fuelDays ?? []);
-        if (cached.history) setHistory(cached.history);
-        if (cached.dayTargets) setDayTargets(cached.dayTargets);
+        setTargets(unlessSame(cached.targets)); setIsCustom(cached.isCustom); setFuelDays(unlessSame(cached.fuelDays ?? []));
+        if (cached.history) setHistory(unlessSame(cached.history));
+        if (cached.dayTargets) setDayTargets(unlessSame(cached.dayTargets));
       }
 
       if (!supabase) return;
@@ -1956,13 +1959,15 @@ export function useNutritionTargets(): {
       }
       let nextHistory = historyRef.current;
       if (historyRes.ok) nextHistory = (historyRes.v ?? []) as TargetHistoryRow[];
-      setTargets(next);
+      // Same goal read again (a refocus): keep the old objects, so the screens
+      // that show it do not redraw.
+      setTargets(unlessSame(next));
       setIsCustom(nextIsCustom);
-      setFuelDays(nextFuel);
-      setHistory(nextHistory);
+      setFuelDays(unlessSame(nextFuel));
+      setHistory(unlessSame(nextHistory));
       let nextDays = dayTargetsRef.current;
       if (dayRes.ok) nextDays = (dayRes.v ?? []) as DayTargetRow[];
-      setDayTargets(nextDays);
+      setDayTargets(unlessSame(nextDays));
       writeCache<CachedTargets>('nutritionTargets', clerkId, {
         targets: next, isCustom: nextIsCustom, fuelDays: nextFuel, history: nextHistory ?? undefined,
         dayTargets: nextDays,
