@@ -14,7 +14,8 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { flushQueue, getPendingCount, hydrateSyncQueue } from '@/lib/syncQueue';
 import { flushRoutineQueue, getPendingRoutineCount, hydrateRoutineQueue } from '@/lib/routineQueue';
 import { flushEditQueue, getPendingEditCount, hydrateEditQueue } from '@/lib/editQueue';
-import { hydrateCache } from '@/lib/localCache';
+import { hydrateCache, hydrateStats } from '@/lib/localCache';
+import { track } from '@/lib/analytics';
 import { invalidate } from '@/lib/screenCache';
 import { invalidateProfile } from '@/lib/profileReads';
 import { nextSyncCounts, type SyncCounts } from '@/lib/syncTick';
@@ -48,6 +49,8 @@ const SyncContext = createContext<SyncState>({
 });
 
 const RETRY_INTERVAL_MS = 30000;
+// Accounts whose launch read time was already sent (once per app run).
+const hydrateSent = new Set<string>();
 
 /**
  * Owns the background flush loop for the offline workout queue (lib/syncQueue).
@@ -103,7 +106,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if (!userId) return;
     let cancelled = false;
     // Warm the read cache early so screens render last-known data instantly.
-    void hydrateCache(userId);
+    void hydrateCache(userId).then(() => {
+      const stats = hydrateStats(userId);
+      if (stats && stats.all_ms !== null && !hydrateSent.has(userId)) {
+        hydrateSent.add(userId);
+        track('cache_hydrate', stats);
+      }
+    });
     Promise.all([
       hydrateSyncQueue(userId),
       hydrateRoutineQueue(userId),

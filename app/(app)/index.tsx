@@ -1,3 +1,4 @@
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { DronaChatAnnouncement } from '@/components/dashboard/DronaChatAnnouncement';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { insertTranscript } from '@/lib/voiceInput';
@@ -41,7 +42,7 @@ import { MilestoneUpsellCard } from '@/components/insights/MilestoneUpsellCard';
 import { detectInsights } from '@/lib/insights';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
-import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
+import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
@@ -136,6 +137,7 @@ function keepWaitingMoment(prev: SavedDronaCard | null, next: SavedDronaCard | n
 }
 
 export default function DashboardScreen() {
+  useRenderCost('index');
   const router = useRouter();
   const { C } = useTheme();
   const fuel = useTodayNutrition();
@@ -250,7 +252,7 @@ export default function DashboardScreen() {
     let cancelled = false;
 
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       // Cache-first paint so the dashboard renders last-known data instantly and
       // works with no signal. Merge pending even with no cache yet (fresh login),
       // so a just-finished offline workout shows immediately; but don't flash an
@@ -369,7 +371,7 @@ export default function DashboardScreen() {
     }
     let cancelled = false;
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<any[]>('routines', clerkId);
       if (cached && !cancelled) setRoutines(cached);
       try {
@@ -469,7 +471,7 @@ export default function DashboardScreen() {
     }
     let cancelled = false;
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ program: PickProgram | null }>('activeProgram', clerkId);
       if (cached && !cancelled) setProgram(cached.program);
       const inMemory = peekActiveProgram(clerkId);
@@ -533,7 +535,7 @@ export default function DashboardScreen() {
     let cancelled = false;
     const day = localDayISO();
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ row: SavedSuggestion | null }>('todayPick', clerkId);
       if (!cancelled && cached?.row?.day === day) setSavedPick(cached.row);
       // Today's own workout is cached beside the pick, so offline or on a cold

@@ -1,3 +1,5 @@
+import { renderCounted } from '@/lib/renderCost';
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { sameJson } from '@/lib/sameJson';
 import {
@@ -226,6 +228,7 @@ function RoutineCard({
   onPlay: () => void;
   onMenu: () => void;
 }) {
+  renderCounted('RoutineCard');
   const { C } = useTheme();
   const { user } = useClerkUser();
   const isGuestSession = useIsGuestSession();
@@ -952,7 +955,7 @@ function RoutineEditorSheet({
     // exercises (performSave deletes + reinserts), so showing the cached rows
     // protects against that data loss. The 'routines' cache nests
     // routine_exercises(*, exercises(*)).
-    await hydrateCache(user?.id);
+    await hydrateCache(user?.id, ['routines']);
     const cachedRows: any[] =
       readCache<any[]>('routines', user?.id)?.find((r) => r.id === routineId)?.routine_exercises ?? [];
     if (cachedRows.length > 0) setExercises(cachedRows.map(mapRow));
@@ -1546,6 +1549,7 @@ async function findOrCreateExercise(ex: EditorExercise): Promise<string> {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function RoutinesScreen() {
+  useRenderCost('routines');
   // From the hook: right on the first frame. SafeAreaView's own inset comes
   // late, so the tab's first open drew the title under the clock.
   const safeTop = useSafeAreaInsets().top;
@@ -1588,7 +1592,7 @@ export default function RoutinesScreen() {
       return;
     }
     // Cache-first so routines are available to start a workout with no signal.
-    await hydrateCache(clerkId);
+    await hydrateCache(clerkId, ['routines']);
     const cached = readCache<RoutineRaw[]>('routines', clerkId);
     // Merge not-yet-synced routine writes on top so an optimistic create/edit
     // shows immediately and survives offline.

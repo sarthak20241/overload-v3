@@ -71,15 +71,32 @@ export function writeCache<T>(entity: CacheEntity, userId: string | null | undef
 }
 
 /**
- * Load all of a user's cached entities from disk into memory. Call (and await)
- * before the first synchronous readCache so an offline cold start has data.
- * Idempotent; only the first call per user hits disk.
+ * What the dashboard paints from. hydrateCache reads these first, and a caller
+ * that names its entities waits for those alone: the 180 days of Analytics
+ * workouts, History and the two catalogs are big to parse, and the first
+ * screen needs none of them.
  */
-export async function hydrateCache(userId: string | null | undefined): Promise<void> {
-  if (!userId || _hydrated[userId]) return;
-  await Promise.all(
-    ENTITIES.map(async (entity) => {
-      const k = KEY(entity, userId);
+export const FIRST_SCREEN_ENTITIES: CacheEntity[] = [
+  'dashboardWorkouts',
+  'profileXp',
+  'profile',
+  'routines',
+  'exercises',
+  'activeProgram',
+  'todayPick',
+  'todayPlan',
+  'nutritionTargets',
+  'dayNutrition',
+];
+
+const _loads: Record<string, Promise<void>> = {};
+const _stats: Record<string, { first_ms: number | null; all_ms: number | null }> = {};
+
+/** One entity from disk into memory. One read per key, however many callers. */
+function loadEntity(entity: CacheEntity, userId: string): Promise<void> {
+  const k = KEY(entity, userId);
+  if (!_loads[k]) {
+    _loads[k] = (async () => {
       try {
         const raw = await AsyncStorage.getItem(k);
         // Don't clobber a value written in memory before hydration finished.
@@ -87,9 +104,56 @@ export async function hydrateCache(userId: string | null | undefined): Promise<v
       } catch {
         // corrupt / missing → leave unset
       }
-    }),
-  );
-  _hydrated[userId] = true;
+    })();
+  }
+  return _loads[k];
+}
+
+const _all: Record<string, Promise<void>> = {};
+
+/** Every entity: the first screen's, then (one turn later) the rest. */
+function loadAll(userId: string): Promise<void> {
+  if (!_all[userId]) {
+    const began = Date.now();
+    const stats = (_stats[userId] = { first_ms: null, all_ms: null } as { first_ms: number | null; all_ms: number | null });
+    const first = Promise.all(FIRST_SCREEN_ENTITIES.map((e) => loadEntity(e, userId))).then(() => {
+      stats.first_ms = Date.now() - began;
+    });
+    const mine = (_all[userId] = first
+      // A turn of the event loop, so the first screen paints before the big parses.
+      .then(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+      .then(() => Promise.all(
+        ENTITIES.filter((e) => !FIRST_SCREEN_ENTITIES.includes(e)).map((e) => loadEntity(e, userId)),
+      ))
+      .then(() => {
+        // Not after a sign-out cleared this user in the middle of the read.
+        if (_all[userId] !== mine) return;
+        stats.all_ms = Date.now() - began;
+        _hydrated[userId] = true;
+      }));
+  }
+  return _all[userId];
+}
+
+/**
+ * Load a user's cached entities from disk into memory. Call (and await) before
+ * the first synchronous readCache so an offline cold start has data.
+ * Idempotent; only the first call per user hits disk. With `only`, the wait
+ * ends when those entities are in memory (the rest keep loading).
+ */
+export async function hydrateCache(
+  userId: string | null | undefined,
+  only?: CacheEntity[],
+): Promise<void> {
+  if (!userId || _hydrated[userId]) return;
+  const all = loadAll(userId);
+  if (only) await Promise.all(only.map((e) => loadEntity(e, userId)));
+  else await all;
+}
+
+/** How long the disk read took this launch: the first screen's part, and all. */
+export function hydrateStats(userId: string | null | undefined): { first_ms: number | null; all_ms: number | null } | null {
+  return userId ? _stats[userId] ?? null : null;
 }
 
 /**
@@ -113,6 +177,9 @@ export function evictWorkoutFromCaches(
 export async function clearUserCache(userId: string | null | undefined): Promise<void> {
   if (!userId) return;
   _hydrated[userId] = false;
+  delete _all[userId];
+  delete _stats[userId];
+  for (const entity of ENTITIES) delete _loads[KEY(entity, userId)];
   await Promise.all(
     ENTITIES.map(async (entity) => {
       const k = KEY(entity, userId);

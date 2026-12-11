@@ -1,3 +1,5 @@
+import { renderCounted } from '@/lib/renderCost';
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { sameJson } from '@/lib/sameJson';
 import {
@@ -552,6 +554,7 @@ function SessionCard({
   onShare: () => void;
   openRowRef: { current: SwipeableMethods | null };
 }) {
+  renderCounted('SessionCard');
   const { C } = useTheme();
   const { prefs } = usePreferences();
   const intensityScale = prefs.intensityScale;
@@ -851,6 +854,7 @@ function SkeletonCards() {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function HistoryScreen() {
+  useRenderCost('history');
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
   // inset comes one frame late, so a tab's first open drew the title under the clock.
@@ -917,7 +921,7 @@ export default function HistoryScreen() {
       ]) as WorkoutRaw[];
     };
 
-    await hydrateCache(clerkId);
+    await hydrateCache(clerkId, ['profile', 'historyWorkouts']);
     const cachedProfile = readCache<{ profile: { gender?: string | null } | null }>('profile', clerkId);
     if (cachedProfile?.profile?.gender) setProfileGender(cachedProfile.profile.gender);
     const cached = readCache<WorkoutRaw[]>('historyWorkouts', clerkId);
