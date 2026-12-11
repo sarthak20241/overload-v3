@@ -12,8 +12,9 @@ import {
   TextInput,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useFocusEffect, useNavigation } from '@/hooks/useFocusEffect';
+// The Mac's commit read these from hooks/useFocusEffect.ts, which was not
+// pushed with it; expo-router's own, as before, until that file lands.
+import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
