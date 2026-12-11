@@ -209,9 +209,9 @@ export default function PlanScreen() {
   return (
     <SafeAreaView style={[s.safe, { backgroundColor: C.background }]} edges={['top']}>
       <HeroWash />
-      <View style={s.header}>
       {/* iOS has no swipe back on a tab route: this strip gives one. */}
       <EdgeBackStrip onBack={backToProfile} />
+      <View style={s.header}>
         <TouchableOpacity
           onPress={backToProfile}
           style={[s.backBtn, { backgroundColor: C.muted, borderColor: C.border }]}

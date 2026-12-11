@@ -15,14 +15,18 @@
  * reaches the list. The strip is narrower than the screens' side padding, so
  * no button sits under it, and it stays put while the content slides.
  */
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Keyboard, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
 // Under the 20 pt side padding of the screens it wraps, so it covers no button.
 const EDGE = 18;
 const FLICK = 700;
+// A header row with a back button, so the strip starts under it and the
+// button keeps its taps.
+const HEADER = 64;
 
 export function EdgeSwipeBack({
   onBack,
@@ -84,38 +88,48 @@ export function EdgeSwipeBack({
  * EdgeBackStrip — the same left-edge swipe as EdgeSwipeBack, for a screen that
  * iOS gives no swipe back: a hidden tab route (Nutrition, food search, Plan
  * and the rest live in the (app) Tabs navigator, which has no swipe) or a
- * full-screen Portal page. Drop it in as the LAST child of the screen's root,
- * so it sits above the screen's scroll views and inputs.
+ * full-screen Portal page. Put it as a direct child of the screen's root
+ * View, never inside the header: it is absolutely placed against its parent,
+ * and its zIndex keeps it above the screen's scroll views and inputs.
  *
  * iOS only: Android's own back gesture and button already reach these screens
  * through router history or a BackHandler. Nothing slides; past a third of the
  * width, or on a quick flick, it closes the keyboard and calls onBack, which
  * should do exactly what the screen's on-screen back does.
  *
- * `top` keeps the strip below the header, so a back button's hit area near
- * the edge still takes its taps.
+ * The strip starts below the status bar and a header row, so a back button's
+ * hit area near the edge still takes its taps.
  */
 export function EdgeBackStrip({
   onBack,
   enabled = true,
-  top = 120,
+  top,
 }: {
   onBack: () => void;
   enabled?: boolean;
+  /** Where the strip starts, from the top of the screen. Default: below the
+   *  status bar and a standard header row. */
   top?: number;
 }) {
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Read through a ref so the gesture is built once, yet always calls the
+  // screen's current back.
+  const backRef = useRef(onBack);
+  backRef.current = onBack;
+  const pan = useMemo(() => {
+    const back = () => { Keyboard.dismiss(); backRef.current(); };
+    return Gesture.Pan()
+      .activeOffsetX(12)
+      .failOffsetY([-14, 14])
+      .onEnd((e) => {
+        if (e.translationX > width / 3 || (e.velocityX > FLICK && e.translationX > 40)) runOnJS(back)();
+      });
+  }, [width]);
   if (Platform.OS !== 'ios' || !enabled) return null;
-  const back = () => { Keyboard.dismiss(); onBack(); };
-  const pan = Gesture.Pan()
-    .activeOffsetX(12)
-    .failOffsetY([-14, 14])
-    .onEnd((e) => {
-      if (e.translationX > width / 3 || (e.velocityX > FLICK && e.translationX > 40)) runOnJS(back)();
-    });
   return (
     <GestureDetector gesture={pan}>
-      <View style={[styles.edge, { top }]} collapsable={false} accessible={false} importantForAccessibility="no" />
+      <View style={[styles.edge, { top: top ?? insets.top + HEADER }]} collapsable={false} accessible={false} importantForAccessibility="no" />
     </GestureDetector>
   );
 }

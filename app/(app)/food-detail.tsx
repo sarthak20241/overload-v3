@@ -167,9 +167,9 @@ export default function FoodDetailScreen() {
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
       <HeroWash />
-      <View style={s.header}>
       {/* iOS has no swipe back on a tab route: this strip gives one. */}
       <EdgeBackStrip onBack={() => router.navigate('/food-search')} />
+      <View style={s.header}>
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.back}>
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>

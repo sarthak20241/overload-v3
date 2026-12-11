@@ -179,9 +179,9 @@ export default function QuickAddScreen() {
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
       <HeroWash />
-      <View style={s.header}>
       {/* iOS has no swipe back on a tab route: this strip gives one. */}
       <EdgeBackStrip onBack={() => router.navigate('/food-search')} />
+      <View style={s.header}>
         {/* Reached from food-search; the (app) group is a Tabs navigator, so
             navigate() returns there (back() would pop to the Dashboard). */}
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.hBtn}>
