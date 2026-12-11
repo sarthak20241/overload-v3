@@ -255,6 +255,24 @@ async function callViaCli(system: unknown, tools: unknown[], messages: { role: s
       const raw = await runClaude(`${systemText(system)}\n\n${contract}`,
         `${transcript(messages)}\n\n(Answer the next ASSISTANT turn with the JSON object from the output contract only.)`);
       if (!raw.trim()) throw new Error("claude -p gave an empty reply");
+      // Through the CLI the model sometimes writes native tool-call markup
+      // (<invoke name=...><parameter ...>) instead of the JSON contract. Read
+      // those as the tool calls they are, so a contract slip is not graded as
+      // "no card".
+      if (/<invoke name="/.test(raw)) {
+        const blocks: Block[] = [];
+        const before = raw.slice(0, raw.indexOf("<")).trim();
+        if (before && !before.startsWith("{")) blocks.push({ type: "text", text: before });
+        for (const m of raw.matchAll(/<invoke name="([\w-]+)">([\s\S]*?)<\/invoke>/g)) {
+          const input: Record<string, unknown> = {};
+          for (const pm of m[2].matchAll(/<parameter name="([\w-]+)">([\s\S]*?)<\/parameter>/g)) {
+            const v = pm[2].trim();
+            try { input[pm[1]] = JSON.parse(v); } catch { input[pm[1]] = v; }
+          }
+          blocks.push({ type: "tool_use", id: `toolu_cli_${++cliCallSeq}`, name: m[1], input });
+        }
+        if (blocks.some((b) => b.type === "tool_use")) return blocks;
+      }
       // A reply in plain words with no JSON object is a reply with no tool calls.
       const start = raw.indexOf("{");
       const end = raw.lastIndexOf("}");
