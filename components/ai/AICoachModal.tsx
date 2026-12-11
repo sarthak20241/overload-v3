@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo, createContext
 import {
   View, Text, TouchableOpacity, StyleSheet, BackHandler, Pressable,
   TextInput, ScrollView, FlatList, Keyboard, Platform,
-  Linking, ActivityIndicator, Alert, ActionSheetIOS, AppState, Image,
+  Linking, ActivityIndicator, Alert, ActionSheetIOS, Image, AppState,
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
@@ -77,7 +77,8 @@ import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/comp
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
 import { PastChatsList } from '@/components/coach/PastChatsList';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
-import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin } from '@/lib/authRetry';
+import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
+import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
 import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
@@ -101,6 +102,7 @@ import { getDronaApproval, useDronaApproval } from '@/hooks/useDronaApproval';
 import { DRONA_APPROVAL_OPTIONS, DRONA_AUTO_RULES, dronaAppActionApproval,
   mayAutoApplyDronaAction, type DronaApprovalRule } from '@/lib/dronaApproval';
 import { parseCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
+import { cardKey, cardsToRestore, isKeptTool, withCard, withCardDone, type StoredCard } from '@/lib/chatCards';
 import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
 import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
@@ -507,8 +509,13 @@ interface StreamingCallbacks {
     structured?: { name: string; input: Record<string, unknown> } | null;
   }) => void;
   // Always receives user-safe copy. Raw failure detail is logged inside
-  // callAICoachStreaming and never handed to the UI.
-  onError: (message: string) => void;
+  // callAICoachStreaming and never handed to the UI. `info` says why, for
+  // analytics only (lib/netRetry).
+  onError: (message: string, info?: StreamFailureInfo) => void;
+  // A dropped stream is about to be sent again (lib/netRetry): wipe the words
+  // shown so far, the resend writes the reply from the start. Without it a
+  // drop is retried only when nothing had reached the screen yet.
+  onRestart?: () => void;
   // Paywall v3: the server answered 402 with error 'free_cap_hit' (free
   // tier's daily allowance spent) or 'pro_required' (free user requested a
   // generate/refine flow). When provided, this fires INSTEAD of onError so
@@ -581,6 +588,38 @@ function freshTokenFrom(
   return () => getToken?.({ skipCache: true }) ?? Promise.resolve(null);
 }
 
+/**
+ * The Clerk token for one turn, bounded like every supabase-js call
+ * (lib/supabase.ts). After the phone sat locked, Clerk refreshes the token
+ * first, and on a weak signal that wait had no end: the turn sat on its
+ * thinking dots. A timeout reads as the connection, not as a sign-out.
+ */
+async function turnToken(getToken: () => Promise<string | null>): Promise<{ token: string | null; timedOut: boolean }> {
+  return tokenWithinTimed(getToken, FRESH_TOKEN_BUDGET_MS);
+}
+
+function noTokenLine(timedOut: boolean): string {
+  return timedOut
+    ? coachErrorMessage(`Auth token timed out after ${FRESH_TOKEN_BUDGET_MS}ms (slow connection?)`)
+    : 'Not signed in. Please sign in again.';
+}
+
+/** Why a streamed turn failed, for analytics. */
+interface StreamFailureInfo {
+  reason: FailureReason;
+  /** The app left the screen during the turn (lock, home, another app). */
+  wentBackground: boolean;
+  /** A dropped stream had already been sent a second time. */
+  retried: boolean;
+}
+
+/** The coach_failed / meal_parse_failed props for a failure. */
+function failureProps(info?: StreamFailureInfo) {
+  return info
+    ? { reason: info.reason, went_background: info.wentBackground, retried: info.retried }
+    : {};
+}
+
 function callAICoachStreaming(
   messages: { role: string; content: string }[],
   initialToken: string,
@@ -588,6 +627,15 @@ function callAICoachStreaming(
   options: StreamingOptions = {},
 ): { abort: () => void } {
   const controller = new AbortController();
+  // Did the app leave the screen during this turn (lib/netRetry)?
+  const watch = backgroundWatch(AppState);
+  // What reached the caller so far, which decides whether a drop may be sent
+  // again (mayRetryDrop): words or plan progress, a card, the end.
+  let progressed = false;
+  let structuredSeen = false;
+  let ended = false;
+  let streamOpened = false;
+  let dropRetried = false;
   // Single choke point for failures: everything below reports raw detail here,
   // and the user only ever sees the mapped copy. Keeps HTTP statuses, JSON
   // error bodies and provider billing notices out of the chat bubble.
@@ -595,8 +643,13 @@ function callAICoachStreaming(
   // nothing that lands late may touch the UI: not the fetch rejecting, not a
   // chunk that was already on the wire. The caller has moved on.
   const fail = (raw: string) => {
+    ended = true;
     if (controller.signal.aborted) return;
-    callbacks.onError(coachErrorMessage(raw));
+    callbacks.onError(coachErrorMessage(raw), {
+      reason: failureReason(raw),
+      wentBackground: watch.left(),
+      retried: dropRetried,
+    });
   };
 
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -627,6 +680,7 @@ function callAICoachStreaming(
       try {
         const parsed = JSON.parse(data);
         if (event === 'delta' && typeof parsed.text === 'string') {
+          progressed = true;
           callbacks.onDelta(parsed.text);
         } else if (event === 'status') {
           callbacks.onStatus?.(parsed.phase ?? 'unknown', parsed);
@@ -634,17 +688,21 @@ function callAICoachStreaming(
           // Phase 2.5: generate_workout / generate_plan tool fired. Live
           // delivery — UI renders the workout card as soon as this arrives.
           if (parsed.name && parsed.input) {
+            structuredSeen = true;
             callbacks.onStructured?.({ name: parsed.name, input: parsed.input });
           }
         } else if (event === 'plan_skeleton') {
           // Fan-out: full plan structure, every exercise named, no
           // prescriptions yet. Arrives at roughly a third of total latency.
-          if (Array.isArray(parsed.days)) callbacks.onPlanSkeleton?.(parsed);
+          if (Array.isArray(parsed.days)) { progressed = true; callbacks.onPlanSkeleton?.(parsed); }
         } else if (event === 'plan_day') {
           if (typeof parsed.index === 'number' && parsed.workout) {
+            progressed = true;
             callbacks.onPlanDay?.(parsed.index, parsed.workout);
           }
         } else if (event === 'done') {
+          ended = true;
+          if (parsed.structured) structuredSeen = true;
           callbacks.onDone({
             citations: Array.isArray(parsed.citations) ? (parsed.citations as Citation[]) : [],
             usage: parsed.usage,
@@ -765,6 +823,7 @@ function callAICoachStreaming(
         return;
       }
 
+      streamOpened = true;
       if (response.body && typeof (response.body as any).getReader === 'function') {
         const reader = (response.body as any).getReader() as {
           read: () => Promise<{ done: boolean; value?: Uint8Array }>;
@@ -789,10 +848,52 @@ function callAICoachStreaming(
     try {
       let mode = options.mode;
       let modeRetried = false;
-      // Each retry kind happens at most once (attempt() and modeRetried see
-      // to that), so this ends in three attempts at worst.
+      // Each retry kind happens at most once (attempt(), modeRetried and
+      // dropRetried see to that), so this ends in four attempts at worst.
       while (true) {
-        const outcome = await attempt(mode);
+        let outcome: Awaited<ReturnType<typeof attempt>> = undefined;
+        let dropped: string | null = null;
+        try {
+          outcome = await attempt(mode);
+          // The body closed with no `done` and no `error`: the socket went
+          // (a lock, the background). Before this the bubble sat on its
+          // thinking dots forever.
+          if (!outcome && streamOpened && !ended && !controller.signal.aborted) dropped = STREAM_ENDED_EARLY;
+        } catch (e: any) {
+          if (e?.name === 'AbortError' || controller.signal.aborted) return;
+          dropped = `Network error: ${String(e?.message ?? e)}`;
+        }
+        if (dropped) {
+          if (!isDropped(dropped) || !mayRetryDrop({
+            retried: dropRetried, structuredSeen, progressed, canRestart: !!callbacks.onRestart,
+          })) {
+            fail(dropped);
+            return;
+          }
+          // Send it again once the app is back on screen and the network is
+          // up (lib/netRetry). A resend the moment iOS wakes the app fails too.
+          console.warn('[coach] stream dropped, sending again when on screen:', dropped);
+          const waitFrom = Date.now();
+          if (!(await whenActive(AppState, controller.signal))) return;
+          // Away too long: the error line, and the user decides (lib/netRetry).
+          if (awayTooLong(watch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) {
+            fail(dropped);
+            return;
+          }
+          dropRetried = true;
+          // The token may have run out while the app was away.
+          if (options.freshToken) {
+            const next = await tokenWithin(options.freshToken, FRESH_TOKEN_BUDGET_MS);
+            if (next) token = next;
+          }
+          if (controller.signal.aborted) return;
+          if (progressed) callbacks.onRestart?.();
+          progressed = false;
+          streamOpened = false;
+          ended = false;
+          buffer = '';
+          continue;
+        }
         if (outcome === 'retry_without_mode' && !modeRetried) {
           // A plain-chat request can't trip the same guard again.
           modeRetried = true;
@@ -800,11 +901,16 @@ function callAICoachStreaming(
         } else if (outcome !== 'retry_fresh_token') {
           return;
         }
+        streamOpened = false;
         buffer = '';
       }
     } catch (e: any) {
+      // The retry wait or the token read threw: still end the turn, or the
+      // bubble stays on its dots.
       if (e?.name === 'AbortError' || controller.signal.aborted) return;
       fail(`Network error: ${String(e?.message ?? e)}`);
+    } finally {
+      watch.stop();
     }
   })();
 
@@ -1324,7 +1430,7 @@ function ChatScreen({
   // same reason: the card is attached to the message that proposed it, so a
   // conversation with two proposals keeps them straight.
   const [creates, setCreates] = useState<
-    { messageId: string; create: CoachFoodCreate; result: CoachFoodCreateResult | null; busy: boolean }[]
+    { messageId: string; cardKey: string; create: CoachFoodCreate; result: CoachFoodCreateResult | null; busy: boolean }[]
   >([]);
   // Drona's schedule changes and outside workouts (change_schedule,
   // log_outside_workout). Same shape and reason as `creates`: each card stays
@@ -1339,7 +1445,22 @@ function ChatScreen({
   const [dayPlans, setDayPlans] = useState<
     { id: string; messageId: string; plan: CoachDayWorkout; today: string; result: ScheduleApplyResult | null; busy: boolean }[]
   >([]);
-  const [appActions, setAppActions] = useState<Record<string, { owner: string; action: CoachAppAction | null }>>({});
+  const [appActions, setAppActions] = useState<Record<string, {
+    owner: string; action: CoachAppAction | null; cardKey: string; status?: 'done' | 'dismissed'; automatic?: boolean;
+  }>>({});
+  // Cards on screen, by key (lib/chatCards). A stored card not in here is one
+  // to bring back: the app was closed, or another chat was opened.
+  const liveCardKeysRef = useRef<Set<string>>(new Set());
+  const appCardKeysRef = useRef<Set<string>>(new Set());
+  const [restoreTick, setRestoreTick] = useState(0);
+  // App action cards are dropped when the chat on screen changes. Their keys
+  // go too, so they come back from the stored chat when it is opened again.
+  const clearAppCards = useCallback(() => {
+    for (const k of appCardKeysRef.current) liveCardKeysRef.current.delete(k);
+    appCardKeysRef.current.clear();
+    setAppActions({});
+    setRestoreTick((n) => n + 1);
+  }, []);
   const { flushNow } = useSync();
   // Both kinds, not just 'live': the review chat opens from the finish sheet
   // with the session still unsaved and still editable, so a coach without the
@@ -1442,6 +1563,137 @@ function ChatScreen({
       return cached;
     }
   }, [userId, supabase]);
+
+  // Put one of Drona's confirm cards under its message. Two callers: the live
+  // stream (`restored` false: the card is also stored on the message), and a
+  // stored chat coming back (lib/chatCards). A stored card that was used comes
+  // back as it was, done. One not used yet is built again from the tool call
+  // with today's date, so a day that has passed says so and cannot be applied.
+  const mountCard = useCallback((messageId: string, card: StoredCard, restored: boolean) => {
+    const { key, name, input } = card;
+    const used = restored && !!card.status;
+    const kept = (card.kept ?? null) as Record<string, any> | null;
+    const store = () => { if (!restored) setMessages((prev) => withCard(prev, messageId, { key, name, input })); };
+    if (name === 'propose_app_action') {
+      if (!userId || workoutContext) return;
+      const action = used && kept?.action ? (kept.action as CoachAppAction) : parseCoachAppAction(input, localDayISO());
+      appCardKeysRef.current.add(key);
+      setAppActions((prev) => ({ ...prev, [messageId]: { owner: userId, action, cardKey: key, status: card.status, automatic: used && kept?.automatic === true } }));
+      store();
+      return;
+    }
+    // Drona built a food or meal out of what the user said. Attach a
+    // confirm card; nothing reaches My Meals or the diary until it is
+    // tapped. Available in every chat, including the one opened mid-set:
+    // a shake between sets is still food.
+    if (name === 'create_custom_food' || name === 'create_custom_meal') {
+      if (used) {
+        // No record of what it showed: leave it out rather than offer a
+        // second save.
+        if (!kept?.create || !kept.result) return;
+        setCreates((prev) => [...prev, { messageId, cardKey: key, create: kept.create, result: kept.result, busy: false }]);
+        return;
+      }
+      const create = parseCoachFoodCreate(name, input);
+      // A proposal we cannot act on (no calories, no items) stays as plain
+      // text rather than becoming a card with a dead button.
+      if (!create) return;
+      if (!restored) {
+        track('drona_food_create_proposed', {
+          kind: create.kind,
+          item_count: create.lines.length,
+          kcal: create.totals.kcal,
+          log_now: create.logNow,
+          estimated: create.estimated.length > 0 || create.lines.some((l) => l.estimated),
+        });
+      }
+      setCreates((prev) => [...prev, { messageId, cardKey: key, create, result: null, busy: false }]);
+      store();
+      return;
+    }
+    // Drona changed a day of the plan, or read a session done elsewhere.
+    // Both attach a confirm card; nothing is saved until it is tapped. The
+    // user's routines are needed first, to show the card with real names.
+    if (name === 'change_schedule' || name === 'log_outside_workout' || name === 'plan_day_workout') {
+      if (used) {
+        if (!kept?.result) return;
+        if (name === 'plan_day_workout' && kept.plan) {
+          setDayPlans((prev) => [...prev, { id: key, messageId, plan: kept.plan, today: kept.today, result: kept.result, busy: false }]);
+        } else if (name === 'change_schedule' && kept.schedule) {
+          setSchedules((prev) => [...prev, { id: key, messageId, schedule: kept.schedule, today: kept.today, result: kept.result, busy: false }]);
+        } else if (name === 'log_outside_workout' && kept.log) {
+          setOutsides((prev) => [...prev, { id: key, messageId, log: kept.log, today: kept.today, routineMatched: !!kept.routineMatched, result: kept.result, busy: false }]);
+        }
+        return;
+      }
+      const today = localDayISO();
+      const wanted = (name === 'change_schedule'
+        ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
+        : name === 'plan_day_workout' ? [input.based_on_routine] : [input.routine_name])
+        .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+        .map((n) => n.trim());
+      void loadRoutineRefs(wanted).then((routines) => {
+        if (name === 'plan_day_workout') {
+          const plan = parseCoachDayWorkout(input, routines, today);
+          if (!plan) return;
+          if (!restored) {
+            track('drona_day_workout_proposed', {
+              exercises: plan.workout.exercises.length,
+              based_on_routine: !!plan.base,
+              days_ahead: Math.round((Date.parse(plan.day) - Date.parse(today)) / 86_400_000),
+              problem: !!plan.problem,
+            });
+          }
+          setDayPlans((prev) => [...prev, { id: key, messageId, plan, today, result: null, busy: false }]);
+          store();
+          return;
+        }
+        if (name === 'change_schedule') {
+          const schedule = parseCoachSchedule(input, routines, today);
+          if (!schedule) return;
+          if (!restored) {
+            track('drona_schedule_proposed', {
+              days: schedule.changes.length,
+              actions: schedule.changes.map((c) => c.action).join(','),
+              problem: !!schedule.problem,
+            });
+          }
+          setSchedules((prev) => [...prev, { id: key, messageId, schedule, today, result: null, busy: false }]);
+          store();
+          return;
+        }
+        const log = parseCoachWorkoutLog(input, today);
+        if (!log) return;
+        const routineMatched = !!log.routineName && !!matchRoutine(log.routineName, routines);
+        if (!restored) {
+          track('drona_outside_workout_proposed', {
+            exercises: log.exercises.length,
+            sets: log.exercises.reduce((n, e) => n + e.sets.length, 0),
+            source_app: log.sourceApp,
+            routine_matched: routineMatched,
+            days_ago: Math.round((Date.parse(today) - Date.parse(log.day)) / 86_400_000),
+            problem: !!log.problem,
+          });
+        }
+        setOutsides((prev) => [...prev, { id: key, messageId, log, today, routineMatched, result: null, busy: false }]);
+        store();
+      });
+    }
+  }, [userId, workoutContext, loadRoutineRefs, setMessages]);
+  const mountCardRef = useRef(mountCard);
+  mountCardRef.current = mountCard;
+
+  // Bring back the stored cards of the chat on screen (the app was closed, or
+  // a past chat was opened). The workout chat is never stored.
+  useEffect(() => {
+    if (workoutContext) return;
+    for (const { messageId, card } of cardsToRestore(messages, liveCardKeysRef.current)) {
+      // An app action needs the account; it waits for the next pass.
+      if (card.name === 'propose_app_action' && !userId) continue;
+      liveCardKeysRef.current.add(card.key);
+      mountCard(messageId, card, true);
+    }
+  }, [messages, restoreTick, workoutContext, mountCard, userId]);
 
   // Set by a suggestion chip right before it calls handleSend; any other
   // override reads as 'auto'. Openings (topic, review) report 'opening'.
@@ -1550,15 +1802,14 @@ function ChatScreen({
     }
 
     // Streaming path. Auth header is the current Clerk token.
-    let token: string | null = null;
-    try { token = await getToken(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken);
     // Stopped while the token was being fetched: Stop has already cleaned up
     // this turn, so starting the stream now would bill tokens for a reply that
     // lands in a bubble that no longer exists.
     if (pendingAssistantIdRef.current !== assistantId) return;
     if (!token) {
       setMessages(prev => prev.map(m =>
-        m.id === assistantId ? { ...m, content: 'Not signed in. Please sign in again.' } : m
+        m.id === assistantId ? { ...m, content: noTokenLine(tokenTimedOut) } : m
       ));
       setTurnFailed(true);
       setLoading(false);
@@ -1581,11 +1832,17 @@ function ChatScreen({
     // turn's workout edit? Guards the onDone fallback against a double card.
     let handledEdit = false;
     let handledAppAction = false;
+    // This turn's confirm cards, in the order Drona sent them (lib/chatCards).
+    let cardSeq = 0;
+    const showCard = (name: string, input: Record<string, unknown>) => {
+      const key = cardKey(assistantId, cardSeq++);
+      liveCardKeysRef.current.add(key);
+      mountCardRef.current(assistantId, { key, name, input }, false);
+    };
     const showAppAction = (payload: Record<string, unknown>) => {
       if (!userId || workoutContext || handledAppAction) return;
       handledAppAction = true;
-      const action = parseCoachAppAction(payload, localDayISO());
-      setAppActions((prev) => ({ ...prev, [assistantId]: { owner: userId, action } }));
+      showCard('propose_app_action', payload);
     };
     // An opening: Drona's "let me check your numbers" line before his first
     // tool call would sit above the greeting he writes once he has them, so
@@ -1634,72 +1891,10 @@ function ChatScreen({
           setEdits(prev => [...prev, { messageId: assistantId, edit, result: null }]);
           return;
         }
-        // Drona built a food or meal out of what the user said. Attach a
-        // confirm card; nothing reaches My Meals or the diary until it is
-        // tapped. Available in every chat, including the one opened mid-set:
-        // a shake between sets is still food.
-        if (name === 'create_custom_food' || name === 'create_custom_meal') {
-          const create = parseCoachFoodCreate(name, input);
-          // A proposal we cannot act on (no calories, no items) stays as plain
-          // text rather than becoming a card with a dead button.
-          if (!create) return;
-          track('drona_food_create_proposed', {
-            kind: create.kind,
-            item_count: create.lines.length,
-            kcal: create.totals.kcal,
-            log_now: create.logNow,
-            estimated: create.estimated.length > 0 || create.lines.some((l) => l.estimated),
-          });
-          setCreates(prev => [...prev, { messageId: assistantId, create, result: null, busy: false }]);
-          return;
-        }
-        // Drona changed a day of the plan, or read a session done elsewhere.
-        // Both attach a confirm card; nothing is saved until it is tapped. The
-        // user's routines are needed first, to show the card with real names.
-        if (name === 'change_schedule' || name === 'log_outside_workout' || name === 'plan_day_workout') {
-          const today = localDayISO();
-          const wanted = (name === 'change_schedule'
-            ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
-            : name === 'plan_day_workout' ? [input.based_on_routine] : [input.routine_name])
-            .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
-            .map((n) => n.trim());
-          void loadRoutineRefs(wanted).then((routines) => {
-            if (name === 'plan_day_workout') {
-              const plan = parseCoachDayWorkout(input, routines, today);
-              if (!plan) return;
-              track('drona_day_workout_proposed', {
-                exercises: plan.workout.exercises.length,
-                based_on_routine: !!plan.base,
-                days_ahead: Math.round((Date.parse(plan.day) - Date.parse(today)) / 86_400_000),
-                problem: !!plan.problem,
-              });
-              setDayPlans(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, plan, today, result: null, busy: false }]);
-              return;
-            }
-            if (name === 'change_schedule') {
-              const schedule = parseCoachSchedule(input, routines, today);
-              if (!schedule) return;
-              track('drona_schedule_proposed', {
-                days: schedule.changes.length,
-                actions: schedule.changes.map((c) => c.action).join(','),
-                problem: !!schedule.problem,
-              });
-              setSchedules(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, schedule, today, result: null, busy: false }]);
-              return;
-            }
-            const log = parseCoachWorkoutLog(input, today);
-            if (!log) return;
-            const routineMatched = !!log.routineName && !!matchRoutine(log.routineName, routines);
-            track('drona_outside_workout_proposed', {
-              exercises: log.exercises.length,
-              sets: log.exercises.reduce((n, e) => n + e.sets.length, 0),
-              source_app: log.sourceApp,
-              routine_matched: routineMatched,
-              days_ago: Math.round((Date.parse(today) - Date.parse(log.day)) / 86_400_000),
-              problem: !!log.problem,
-            });
-            setOutsides(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, log, today, routineMatched, result: null, busy: false }]);
-          });
+        // Food and meal saves, day changes, outside workouts: a confirm card
+        // under this reply, kept with it (mountCard, lib/chatCards).
+        if (isKeptTool(name)) {
+          showCard(name, input);
           return;
         }
         // P4: the coach proposed a nutrition-target change. Surface it as an
@@ -1785,12 +1980,13 @@ function ChatScreen({
           mode: workoutContext ? 'live_workout' : 'chat',
         });
       },
-      onError: (errStr) => {
+      onRestart: () => typewriter.clear(),
+      onError: (errStr, info) => {
         typewriter.fail(fileTurnError(errStr, coachErrorMessage(''), files.length > 0));
         // The files come back to the box, so a retry needs no new pick
         // (unless new ones were added meanwhile).
         if (files.length) setPendingFiles((prev) => (prev.length ? prev : files));
-        track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat' });
+        track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat', ...failureProps(info) });
         setTurnFailed(true);
         setLoading(false);
         streamRef.current = null;
@@ -2041,7 +2237,7 @@ function ChatScreen({
     if (!hydrated || loading) return;
     openedTopicRef.current = topic;
     onTopicOpened?.(topic);
-    setAppActions({});
+    clearAppCards();
     startNewChat();
     handleSend(undefined, {
       kind: 'topic',
@@ -2091,6 +2287,11 @@ function ChatScreen({
     setCreates((prev) =>
       prev.map((e) => (e.messageId === messageId ? { ...e, result, busy: false } : e))
     );
+    // Used (anything but a failure that wrote nothing): kept as done, so it
+    // can never be saved a second time after a restart.
+    if (!(result.error && !result.savedMealId)) {
+      setMessages((prev) => withCardDone(prev, entry.cardKey, 'done', { create: entry.create, result }));
+    }
   }, [creates, supabase]);
 
   // Apply Drona's schedule card: the server checks and saves the days and
@@ -2118,6 +2319,9 @@ function ChatScreen({
     if (error) schedulingRef.current.delete(cardId);
     track('drona_schedule_applied', { days: entry.schedule.changes.length, ok: !error });
     setSchedules((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown } } : e)));
+    if (!error) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', { schedule: entry.schedule, today: entry.today, result: { error: null, pickShown } }));
+    }
   }, [schedules, userId]);
 
   // Apply a day's own workout: saved for that day only, never into the routine.
@@ -2145,6 +2349,9 @@ function ChatScreen({
     track('drona_day_workout_applied', { ok: !error, based_on_routine: !!entry.plan.base });
     // A day ahead never shows on today's card; today's shows now (announced above).
     setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown: isToday ? true : pickShown } } : e)));
+    if (!error) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', { plan: entry.plan, today: entry.today, result: { error: null, pickShown: isToday ? true : pickShown } }));
+    }
   }, [dayPlans, userId]);
 
   // Save a session done elsewhere: queued exactly like a finished workout, so
@@ -2161,6 +2368,8 @@ function ChatScreen({
     outsideRef.current.add(cardId);
     setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: true } : e)));
     let error: string | null = null;
+    // Saved now, or found saved already: either way this card is used.
+    let settled = true;
     try {
       // One id per session, so the same session tapped twice (a new chat, a
       // restart) is caught here instead of saved, and earning XP, twice.
@@ -2188,11 +2397,17 @@ function ChatScreen({
         error = 'This session is already in your History.';
       } else {
         error = 'Could not save it just now. Try again.';
+        settled = false;
         outsideRef.current.delete(cardId);
       }
     }
     track('drona_outside_workout_saved', { ok: !error, linked: entry.routineMatched });
     setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error } } : e)));
+    if (settled) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', {
+        log: entry.log, today: entry.today, routineMatched: entry.routineMatched, result: { error },
+      }));
+    }
   }, [outsides, userId, loadRoutineRefs, flushNow]);
 
   const claimAutomatic = useCallback((messageId: string, rule: DronaApprovalRule | null) => {
@@ -2210,7 +2425,8 @@ function ChatScreen({
   useEffect(() => {
     if (!autoTurn) return;
     const { messageId } = autoTurn;
-    const food = creates.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy);
+    const food = creates.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy &&
+      entry.create.estimated.length === 0 && entry.create.lines.every((line) => !line.estimated));
     if (food && claimAutomatic(messageId, {
       ...DRONA_AUTO_RULES.food, exactSubjects: [food.create.name, ...food.create.lines.map((line) => line.name)],
     })) {
@@ -2503,7 +2719,7 @@ function ChatScreen({
                 onPress={() => {
                   track('coach_new_chat_started', { messages_count: messages.length });
                   handleStop();
-                  setAppActions({});
+                  clearAppCards();
                   startNewChat();
                 }}
                 style={[s.headerBtn, { backgroundColor: C.muted }]}
@@ -2659,8 +2875,12 @@ function ChatScreen({
               {hasAppAction && (
                 appAction && userId ? (
                   <AppActionCard
-                    key={userId}
+                    key={`${userId}:${proposal.cardKey}`}
                     action={appAction}
+                    initialStatus={proposal.status}
+                    initialAutomatic={proposal.automatic}
+                    onSettled={(st, automatic) => setMessages((prev) =>
+                      withCardDone(prev, proposal.cardKey, st, { action: appAction, automatic }))}
                     db={supabase}
                     userId={userId}
                     claimAutomatic={() => claimAutomatic(msg.id, dronaAppActionApproval(appAction))}
@@ -2979,7 +3199,7 @@ function ChatScreen({
               onPress={() => {
                 track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
                 handleStop();
-                setAppActions({});
+                clearAppCards();
                 startNewChat();
                 setShowHistory(false);
               }}
@@ -2998,7 +3218,7 @@ function ChatScreen({
               track('coach_conversation_opened', { is_active: id === activeId });
               // A reply still streaming belongs to the thread being left.
               handleStop();
-              setAppActions({});
+              clearAppCards();
               openConversation(id);
               questionPin.reset();
               setShowHistory(false);
@@ -3451,11 +3671,10 @@ function GeneratePlanScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken!(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken!);
     if (runIdRef.current !== runId) return;
     if (!token) {
-      setErrorText('Not signed in. Please sign in again.');
+      setErrorText(noTokenLine(tokenTimedOut));
       setLoading(false);
       setRefining(false);
       return;
@@ -3529,6 +3748,7 @@ function GeneratePlanScreen({
           setRefining(false);
           streamRef.current = null;
         },
+        onRestart: () => { setCoachIntent(''); planDaysRef.current = 0; },
         onError: (err) => {
           setErrorText(err);
           setLoading(false);
@@ -4309,11 +4529,10 @@ function GenerateWorkoutScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken!(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken!);
     if (runIdRef.current !== runId) return;
     if (!token) {
-      setErrorText('Not signed in. Please sign in again.');
+      setErrorText(noTokenLine(tokenTimedOut));
       setLoading(false);
       setRefining(false);
       return;
@@ -4361,6 +4580,7 @@ function GenerateWorkoutScreen({
           setRefining(false);
           streamRef.current = null;
         },
+        onRestart: () => setCoachIntent(''),
         onError: (err) => {
           setErrorText(err);
           setLoading(false);
@@ -4899,13 +5119,12 @@ function RefineChatScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken);
     // Stopped while the token was being fetched (see ChatScreen).
     if (pendingAssistantIdRef.current !== assistantId) return;
     if (!token) {
       setMessages(prev => prev.map(m =>
-        m.id === assistantId ? { ...m, content: 'Not signed in. Please sign in again.' } : m
+        m.id === assistantId ? { ...m, content: noTokenLine(tokenTimedOut) } : m
       ));
       setTurnFailed(true);
       setLoading(false);
@@ -4958,6 +5177,7 @@ function RefineChatScreen({
           pendingStructuredRef.current = null;
         });
       },
+      onRestart: () => typewriter.clear(),
       onError: (errStr) => {
         typewriter.fail(errStr);
         setTurnFailed(true);

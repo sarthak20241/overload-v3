@@ -56,3 +56,11 @@ Deno.test('auto-approval needs a matching action and subject', () => {
   }), true);
   assertEquals(mayAutoApplyDronaAction('auto_accept', 'Record my weight at 75 kg', DRONA_AUTO_RULES.food), false);
 });
+
+Deno.test('a proposed value must match values required by its approval rule', () => {
+  const log = dronaAppActionApproval({ kind: 'log_sleep', day, minutes: 480 });
+  const display = dronaAppActionApproval({ kind: 'set_theme', theme: 'light' });
+  assertEquals(mayAutoApplyDronaAction('smart_accept', 'Log 8 hours of sleep', log), true);
+  assertEquals(mayAutoApplyDronaAction('smart_accept', 'Log 6 hours of sleep', log), false);
+  assertEquals(mayAutoApplyDronaAction('smart_accept', 'Switch to dark theme', display), false);
+});

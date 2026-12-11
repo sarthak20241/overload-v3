@@ -25,6 +25,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { newClientId } from '@/lib/syncQueue';
+import { cardsSignature, type StoredCard } from './chatCards';
 
 export interface CoachCitation {
   n: number;
@@ -50,6 +51,9 @@ export interface CoachChatMessage {
   // Photos and PDFs a user turn carried (lib/chatAttach): the kind, the local
   // file for the picture and a PDF's name. Never the file itself.
   files?: Array<{ kind: 'image' | 'pdf'; uri?: string; name?: string }>;
+  // The cards this reply carried (lib/chatCards). Persisted, so a card comes
+  // back after the app is closed: tappable if unused, done if it was used.
+  cards?: StoredCard[];
 }
 
 export interface CoachConversation {
@@ -129,7 +133,8 @@ function titleOf(m: CoachChatMessage | undefined): string {
 // assistant bubble.
 function sanitize(messages: CoachChatMessage[]): CoachChatMessage[] {
   return messages
-    .filter((m) => !(m.role === 'assistant' && m.content.trim() === ''))
+    // A reply that is only a card has no words and is still a real turn.
+    .filter((m) => !(m.role === 'assistant' && m.content.trim() === '' && !m.cards?.length))
     .map(({ thinkingPhase, ...rest }) => rest);
 }
 
@@ -138,6 +143,8 @@ function sanitize(messages: CoachChatMessage[]): CoachChatMessage[] {
 function sameMessages(a: CoachChatMessage[], b: CoachChatMessage[]): boolean {
   if (a.length !== b.length) return false;
   if (a.length === 0) return true;
+  // A card can be used on an older message, so cards are compared on all.
+  if (cardsSignature(a) !== cardsSignature(b)) return false;
   return JSON.stringify(a[a.length - 1]) === JSON.stringify(b[b.length - 1]);
 }
 
