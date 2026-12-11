@@ -98,6 +98,8 @@ deno test --allow-all supabase/functions/session-refresh/   # who may get a sign
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
+deno test --allow-all supabase/functions/_shared/dronaReflect.test.ts # Drona's nightly think: notes + chat + workouts in, at most 8 save/end changes, an injury, diet or constraint note never ended alone
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_memory_life.check.ts # coach_memory kind + last day, replaces_key ends the old note, ended vs forgotten, who is due a think (PGlite; not in CI)
 deno test --allow-all supabase/functions/drona-push/ # server push run: claim before send, one push per food lapse, dead tokens dropped
 # Our own push to chosen accounts (or "all": true). Secret = private.runtime_config
 # drona_push_cron_secret. One copy per person per campaign; dry_run first.
