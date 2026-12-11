@@ -212,7 +212,9 @@ Deno.test("the schedule tools are cards, never run on the server, and stay out o
 // out for two weeks, a weight that differs from the log) gets the knock-on
 // change offered as a card, and nothing unrelated. Plain chat only.
 Deno.test("plain chat checks what the user said for a knock-on change, other modes do not", () => {
-  const text = staticBlock("chat");
+  const withCards = (mode: Mode, on: boolean) =>
+    buildSystemPrompt({ userContext: null, mode, appActions: on, appActionsV2: on, appActionsV3: on }).system[0].text;
+  const text = withCards("chat", true);
   assertStringIncludes(text, "<follow_through>");
   // Beyond tomorrow: a lasting limit reaches every planned day it touches.
   assertStringIncludes(text, "not only tomorrow");
@@ -227,8 +229,12 @@ Deno.test("plain chat checks what the user said for a knock-on change, other mod
   assertStringIncludes(text, "offer update_finished_workout with only that change");
   // No extras: an unrelated message gets no change.
   assertStringIncludes(text, "Do NOT offer a change when");
+  // remember_fact is memory, not a change: the block says so.
+  assertStringIncludes(text, "it needs no card");
+  // A chat without the cards (guest, voice turn) is not told to offer them.
+  assert(!withCards("chat", false).includes("<follow_through>"), "chat without cards carries the follow-through block");
   for (const mode of ["live_workout", "refine_plan", "discuss_program", "generate_plan"] as Mode[]) {
-    assert(!staticBlock(mode).includes("<follow_through>"), `${mode} carries the follow-through block`);
+    assert(!withCards(mode, true).includes("<follow_through>"), `${mode} carries the follow-through block`);
   }
 });
 
