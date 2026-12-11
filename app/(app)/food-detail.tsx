@@ -295,7 +295,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     facts: { marginHorizontal: Spacing.xl, backgroundColor: C.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: C.borderSubtle, ...Shadow.card },
 
     footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, borderTopWidth: 1 },
-    addBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
+    addBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
     addBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

@@ -148,7 +148,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
             <TouchableOpacity
               onPress={() => { if (valid) { haptics.selection(); onSave(value, note); } }}
               disabled={saving || !valid}
-              style={[s.saveBtn, { backgroundColor: C.primary, opacity: saving || !valid ? 0.6 : 1 }]}
+              style={[s.saveBtn, { backgroundColor: C.accent, opacity: saving || !valid ? 0.6 : 1 }]}
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Save today's value"

@@ -132,7 +132,7 @@ export default function ReferScreen() {
           <PressableScale
             onPress={share}
             disabled={!mine?.ok}
-            style={[[s.cta, { backgroundColor: C.primary }], Shadow.playBtn, !mine?.ok && { opacity: 0.5 }]}
+            style={[[s.cta, { backgroundColor: C.accent }], Shadow.playBtn, !mine?.ok && { opacity: 0.5 }]}
             accessibilityRole="button"
             accessibilityLabel="Share my link"
           >

@@ -236,7 +236,7 @@ export default function InviteScreen() {
                   : redeem
             }
             disabled={busy || (!success && !signedOut && !normalizeCode(code))}
-            style={[[s.cta, { backgroundColor: C.primary }], Shadow.playBtn, (busy || (!success && !signedOut && !normalizeCode(code))) && { opacity: 0.5 }]}
+            style={[[s.cta, { backgroundColor: C.accent }], Shadow.playBtn, (busy || (!success && !signedOut && !normalizeCode(code))) && { opacity: 0.5 }]}
             accessibilityRole="button"
           >
             <Text style={[s.ctaText, { color: C.primaryFg }]}>

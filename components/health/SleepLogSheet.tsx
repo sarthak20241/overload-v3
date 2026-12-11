@@ -152,7 +152,7 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
               <TouchableOpacity
                 onPress={() => { haptics.selection(); onSave(minutes, quality); }}
                 disabled={saving}
-                style={[s.saveBtn, { backgroundColor: C.primary }, saving && { opacity: 0.85 }]}
+                style={[s.saveBtn, { backgroundColor: C.accent }, saving && { opacity: 0.85 }]}
                 activeOpacity={0.85}
               >
                 {saving ? (

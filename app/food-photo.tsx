@@ -246,7 +246,7 @@ export default function FoodPhotoScreen() {
             <Icon name="camera-off" size={28} color="#fff" />
             <Text style={styles.centerLead}>Meal photos aren't on in this version yet.</Text>
             <Text style={styles.centerSub}>Type what you ate in the food box and I'll log it.</Text>
-            <Pressable onPress={close} style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.primary }], pressed && { opacity: 0.85 }]}>
+            <Pressable onPress={close} style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}>
               <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>Back</Text>
             </Pressable>
           </View>
@@ -280,7 +280,7 @@ export default function FoodPhotoScreen() {
             {!hasPermission && (
               <Pressable
                 onPress={permissionBlocked ? () => void Linking.openSettings() : () => void askForCamera()}
-                style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.primary }], pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}
               >
                 <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>{permissionBlocked ? 'Open Settings' : 'Allow camera'}</Text>
               </Pressable>
@@ -460,7 +460,7 @@ export default function FoodPhotoScreen() {
       <View style={[styles.reviewFoot, { paddingBottom: insets.bottom + Spacing.lg }]}>
         <Pressable
           onPress={send}
-          style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.primary }], pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
           accessibilityLabel="Send to Drona AI"
         >

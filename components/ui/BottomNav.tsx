@@ -301,7 +301,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
             {/* Return button */}
             <TouchableOpacity
               onPress={() => reopenWorkout('return_button')}
-              style={[styles.returnBtn, { backgroundColor: C.primary }]}
+              style={[styles.returnBtn, { backgroundColor: C.accent }]}
             >
               <Text style={[styles.returnText, { color: C.primaryFg }]}>Return</Text>
               <Icon name="chevron-right" size={12} color={C.primaryFg} />

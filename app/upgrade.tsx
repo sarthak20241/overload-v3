@@ -902,7 +902,7 @@ export default function UpgradeScreen() {
             <NoPaymentRow color={C.foreground} />
             <PressableScale
               onPress={() => { track('paywall_step_advanced', { from: 'warmup', to: 'reminder', context }); setStep('reminder'); }}
-              style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
+              style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
               accessibilityRole="button"
               accessibilityLabel="Sounds good"
             >
@@ -956,7 +956,7 @@ export default function UpgradeScreen() {
             <NoPaymentRow color={C.foreground} />
             <PressableScale
               onPress={advanceFromReminder}
-              style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
+              style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
               accessibilityRole="button"
               accessibilityLabel="Continue"
             >
@@ -1108,7 +1108,7 @@ export default function UpgradeScreen() {
               <PressableScale
                 onPress={handlePurchase}
                 disabled={purchasing || verifying || loading || pendingOrder || activationPending || !selectedPrice}
-                style={[u.cta, { backgroundColor: C.primary }, Shadow.playBtn, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
+                style={[u.cta, { backgroundColor: C.accent }, Shadow.playBtn, (loading || pendingOrder || activationPending || !selectedPrice) && { opacity: 0.7 }]}
                 accessibilityRole="button"
                 accessibilityLabel={ctaLabel}
               >
@@ -1280,7 +1280,7 @@ export default function UpgradeScreen() {
               <>
                 <PressableScale
                   onPress={() => { track('paywall_success_cta', { destination: 'connect_ai' }); router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any); }}
-                  style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
+                  style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
                   accessibilityRole="button"
                   accessibilityLabel="Connect your AI"
                 >
@@ -1304,7 +1304,7 @@ export default function UpgradeScreen() {
             ) : (
               <PressableScale
                 onPress={() => { track('paywall_success_cta', { destination: fromCap ? 'back' : 'dashboard' }); (fromCap ? finish : goToDashboard)(); }}
-                style={[[u.cta, { backgroundColor: C.primary }], Shadow.playBtn]}
+                style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
                 accessibilityRole="button"
                 accessibilityLabel="Continue"
               >

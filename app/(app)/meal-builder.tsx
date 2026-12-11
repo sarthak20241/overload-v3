@@ -485,7 +485,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     addFood: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingVertical: 10 },
     addFoodTxt: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.accentText },
 
-    saveBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: C.primary, borderRadius: Radius.md, paddingVertical: 14, marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
+    saveBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent, borderRadius: Radius.md, paddingVertical: 14, marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
     saveTxt: { fontSize: FontSize.base, color: C.primaryFg, fontWeight: FontWeight.bold },
 
     // Portion picker
@@ -498,7 +498,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     qtyInput: { width: 72, height: 40, borderWidth: 1, borderRadius: Radius.md, textAlign: 'center', fontSize: FontSize.lg, fontWeight: FontWeight.bold, fontVariant: ['tabular-nums'] },
     qtyHint: { flex: 1, fontSize: FontSize.sm, color: C.textMuted, fontVariant: ['tabular-nums'] },
     footer: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, borderTopWidth: 1 },
-    footerBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' },
+    footerBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
     footerBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

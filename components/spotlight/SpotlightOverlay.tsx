@@ -326,7 +326,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
                       // Next on a non-last step, Got it on the last, for both kinds
                       // (a multi-step release hint must advance, not end).
                       onPress={press(finish)}
-                      style={({ pressed }) => [[styles.cta, { backgroundColor: C.primary }], { opacity: pressed ? 0.85 : 1 }]}
+                      style={({ pressed }) => [[styles.cta, { backgroundColor: C.accent }], { opacity: pressed ? 0.85 : 1 }]}
                       accessibilityRole="button"
                     >
                       <Text style={[styles.ctaText, { color: C.primaryFg }]}>{tip.controls.cta}</Text>

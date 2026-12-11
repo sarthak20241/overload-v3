@@ -1167,7 +1167,7 @@ function RoutineEditorSheet({
               </Text>
               <TouchableOpacity
                 onPress={handleSave}
-                style={[styles.sheetSaveBtn, { backgroundColor: C.primary }]}
+                style={[styles.sheetSaveBtn, { backgroundColor: C.accent }]}
               >
                 <Icon name="check" size={13} color={C.primaryFg} />
                 <Text style={[styles.sheetSaveBtnText, { color: C.primaryFg }]}>Save</Text>

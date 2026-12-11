@@ -606,7 +606,7 @@ function PrimaryButton({
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
-        [styles.primaryBtn, { backgroundColor: C.primary }],
+        [styles.primaryBtn, { backgroundColor: C.accent }],
         disabled && styles.primaryBtnDisabled,
         pressed && !disabled && styles.primaryBtnPressed,
       ]}

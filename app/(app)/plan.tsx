@@ -185,7 +185,7 @@ export default function PlanScreen() {
           <TouchableOpacity
             onPress={() => { void refreshAccess(); }}
             activeOpacity={0.85}
-            style={[[s.primaryBtn, { backgroundColor: C.primary, borderRadius: Radius.full }], { alignSelf: 'stretch', marginTop: Spacing.xl }]}
+            style={[[s.primaryBtn, { backgroundColor: C.accent, borderRadius: Radius.full }], { alignSelf: 'stretch', marginTop: Spacing.xl }]}
             accessibilityRole="button"
             accessibilityLabel="Try again"
           >
@@ -312,7 +312,7 @@ export default function PlanScreen() {
           <TouchableOpacity
             onPress={backToTraining}
             activeOpacity={0.85}
-            style={[s.primaryBtn, { backgroundColor: C.primary, borderRadius: Radius.full }]}
+            style={[s.primaryBtn, { backgroundColor: C.accent, borderRadius: Radius.full }]}
             accessibilityRole="button"
             accessibilityLabel="Back to training"
           >

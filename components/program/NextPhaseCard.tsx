@@ -277,7 +277,7 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
         <View style={s.actions}>
           <Pressable
             onPress={() => { haptics.tap(); track('next_phase_card_tapped', { kind: action.kind, phase_seq: action.phase.seq }); onPress(); }}
-            style={({ pressed }) => [s.primary, { backgroundColor: C.primary, opacity: pressed ? 0.85 : 1 }]}
+            style={({ pressed }) => [s.primary, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
             accessibilityRole="button"
           >
             <Text style={[s.primaryText, { color: C.primaryFg }]}>{cta}</Text>

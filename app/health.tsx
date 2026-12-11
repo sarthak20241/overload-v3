@@ -459,7 +459,7 @@ export default function HealthScreen() {
                   </Text>
                   <Pressable
                     onPress={openSleepSheet}
-                    style={({ pressed }) => [styles.cta, styles.heroCta, { backgroundColor: C.primary }, pressed && { opacity: 0.85 }]}
+                    style={({ pressed }) => [styles.cta, styles.heroCta, { backgroundColor: C.accent }, pressed && { opacity: 0.85 }]}
                   >
                     <Icon name="moon" size={IconSize.md} color={C.primaryFg} />
                     <Text style={[styles.ctaText, { color: C.primaryFg }]}>Log last night</Text>

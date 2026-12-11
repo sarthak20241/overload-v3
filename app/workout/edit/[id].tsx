@@ -624,7 +624,7 @@ export default function EditWorkoutScreen() {
         <TouchableOpacity
           onPress={handleSave}
           disabled={saving || loading || !!loadError}
-          style={[styles.saveBtn, { backgroundColor: C.primary, opacity: saving || loading || loadError ? 0.6 : 1 }]}
+          style={[styles.saveBtn, { backgroundColor: C.accent, opacity: saving || loading || loadError ? 0.6 : 1 }]}
         >
           {saving ? (
             <OrbLoader size="small" color={C.primaryFg} />

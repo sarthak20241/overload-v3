@@ -723,7 +723,7 @@ export default function ExerciseLibraryScreen() {
                   <TouchableOpacity
                     onPress={handleSave}
                     disabled={!editName.trim() || saving}
-                    style={[styles.saveBtn, { backgroundColor: C.primary, opacity: editName.trim() && !saving ? 1 : 0.4 }]}
+                    style={[styles.saveBtn, { backgroundColor: C.accent, opacity: editName.trim() && !saving ? 1 : 0.4 }]}
                   >
                     <Icon name="check" size={15} color={C.primaryFg} />
                     <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Changes</Text>

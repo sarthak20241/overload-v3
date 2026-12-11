@@ -205,7 +205,7 @@ export default function ImportScreen() {
           <TouchableOpacity
             onPress={() => router.replace('/(auth)')}
             activeOpacity={0.85}
-            style={[styles.primaryBtn, { backgroundColor: C.primary }]}
+            style={[styles.primaryBtn, { backgroundColor: C.accent }]}
           >
             <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>Sign in</Text>
           </TouchableOpacity>
@@ -318,7 +318,7 @@ export default function ImportScreen() {
               onPress={runImport}
               disabled={phase === 'importing' || summary.workoutCount === 0}
               activeOpacity={0.85}
-              style={[styles.primaryBtn, { backgroundColor: C.primary, marginTop: Spacing.xl, opacity: phase === 'importing' ? 0.7 : 1 }]}
+              style={[styles.primaryBtn, { backgroundColor: C.accent, marginTop: Spacing.xl, opacity: phase === 'importing' ? 0.7 : 1 }]}
             >
               {phase === 'importing' ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -354,7 +354,7 @@ export default function ImportScreen() {
               <TouchableOpacity
                 onPress={() => router.replace('/(app)/history')}
                 activeOpacity={0.85}
-                style={[styles.primaryBtn, { backgroundColor: C.primary, flex: 1 }]}
+                style={[styles.primaryBtn, { backgroundColor: C.accent, flex: 1 }]}
               >
                 <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>View History</Text>
               </TouchableOpacity>

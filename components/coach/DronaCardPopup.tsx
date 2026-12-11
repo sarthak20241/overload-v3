@@ -226,7 +226,7 @@ export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker
           {/* The answers */}
           <Pressable
             onPress={primary.press}
-            style={({ pressed }) => [s.primary, { backgroundColor: C.primary, opacity: pressed ? 0.85 : 1 }]}
+            style={({ pressed }) => [s.primary, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
             accessibilityRole="button"
             accessibilityLabel={primary.label}
           >

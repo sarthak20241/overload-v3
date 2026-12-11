@@ -341,7 +341,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
 
     error: { fontSize: FontSize.sm, paddingHorizontal: Spacing.xl, marginTop: Spacing.md, lineHeight: 18 },
 
-    cta: { height: 52, borderRadius: Radius.xl, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center', marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
+    cta: { height: 52, borderRadius: Radius.xl, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
     ctaTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }
