@@ -10,7 +10,7 @@
 //
 // Runtime-agnostic, like memory.ts: no Deno globals.
 
-export const ON_REQUEST_SECTIONS = ["routines", "weekly_volume", "plan_changes", "body_measurements"] as const;
+export const ON_REQUEST_SECTIONS = ["routines", "weekly_volume", "plan_changes", "body_measurements", "memory"] as const;
 export type OnRequestSection = typeof ON_REQUEST_SECTIONS[number];
 export type HeldSections = Partial<Record<OnRequestSection, unknown>>;
 
@@ -24,6 +24,13 @@ const PLAN_CHANGES_KEPT = 3;
 const VOLUME_WHOLE_MAX = 8;
 /** Tape summaries with this many sites or fewer are sent whole. */
 const TAPE_SITES_WHOLE_MAX = 4;
+/** Memory notes this many or fewer are sent whole (live: at most 15 a person, 2026-12-11). */
+const MEMORY_WHOLE_MAX = 25;
+/** Past it, the newest notes kept whole besides the always-kept ones. */
+const MEMORY_NEWEST_KEPT = 12;
+/** Always whole, whatever their age: a missed one is a hurt joint, a wrong
+ *  meal, or a plan for kit the person does not have. */
+const MEMORY_ALWAYS = new Set(["injury", "diet", "constraint", "equipment"]);
 
 type Ctx = Record<string, unknown>;
 
@@ -82,6 +89,29 @@ export function leanUserContext(full: unknown): { summary: unknown; held: HeldSe
     on.body_measurements = "Tape measurements: the latest and the oldest reading per site in the last 90 days.";
   }
 
+  // Memory arrives newest first (index.ts reads it by updated_at desc). Past
+  // the limit: safety and kit notes plus the newest stay whole; the rest are
+  // one short line each (enough to name in replaces_key or forget_fact), with
+  // the full text one coach_get_user_details call away.
+  const memory = summary.memory;
+  if (Array.isArray(memory) && memory.length > MEMORY_WHOLE_MAX) {
+    held.memory = memory;
+    const whole: unknown[] = [];
+    const more: string[] = [];
+    let newest = 0;
+    for (const m of memory) {
+      const n = m as { category?: unknown; key?: unknown; noted?: unknown };
+      if (MEMORY_ALWAYS.has(String(n.category))) whole.push(m);
+      else if (newest < MEMORY_NEWEST_KEPT) { whole.push(m); newest += 1; }
+      else more.push(`${n.category} / ${n.key}${n.noted ? ` (noted ${n.noted})` : ""}`);
+    }
+    summary.memory = whole;
+    summary.memory_more = more;
+    on.memory = `${memory.length} saved notes. memory has ${whole.length} in full (every injury, diet, ` +
+      `constraint and equipment note, and the newest others); memory_more names the other ${more.length} ` +
+      "by category and key. note_keys reads chosen ones in full.";
+  }
+
   if (Object.keys(on).length > 0) summary.on_request = on;
   return { summary, held };
 }
@@ -94,6 +124,8 @@ export function leanUserContext(full: unknown): { summary: unknown; held: HeldSe
 export function readHeldSections(held: HeldSections, input: Record<string, unknown>): unknown {
   const asked = Array.isArray(input.sections) ? input.sections.map(String) : [];
   const wanted = Array.isArray(input.routine_names) ? input.routine_names.map((n) => String(n).trim()).filter(Boolean) : [];
+  const noteKeys = Array.isArray(input.note_keys) ? input.note_keys.map((n) => String(n).trim().toLowerCase()).filter(Boolean) : [];
+  const unknownNotes: string[] = [];
   const out: Ctx = {};
   const missing: string[] = [];
   const unknownRoutines: string[] = [];
@@ -116,6 +148,10 @@ export function readHeldSections(held: HeldSections, input: Record<string, unkno
         for (const h of hits) picked.add(h);
       }
       out.routines = section.filter((r) => picked.has(r));
+    } else if (name === "memory" && noteKeys.length > 0 && Array.isArray(section)) {
+      const keyOf = (m: unknown) => String((m as { key?: unknown })?.key ?? "").toLowerCase();
+      out.memory = section.filter((m) => noteKeys.includes(keyOf(m)));
+      for (const k of noteKeys) if (!section.some((m) => keyOf(m) === k)) unknownNotes.push(k);
     } else {
       out[name] = section;
     }
@@ -124,6 +160,10 @@ export function readHeldSections(held: HeldSections, input: Record<string, unkno
   if (unknownRoutines.length > 0) {
     out.unknown_routines = `No saved routine is named ${unknownRoutines.map((w) => `'${w}'`).join(", ")}. ` +
       "Ask for routines without routine_names to see every routine.";
+  }
+  if (unknownNotes.length > 0) {
+    out.unknown_notes = `No saved note has the key ${unknownNotes.map((k) => `'${k}'`).join(", ")}. ` +
+      "Ask for memory without note_keys to see every note.";
   }
   if (missing.length > 0) {
     out.not_available = `${missing.join(", ")}: not held for this user. Only sections listed in user_context.on_request exist.`;

@@ -1062,13 +1062,13 @@ export const LIST_LOGGED_MEALS_TOOL: AnthropicTool = {
 export const GET_USER_DETAILS_TOOL: AnthropicTool = {
   name: 'coach_get_user_details',
   description:
-    'Read the parts of this user\'s context that the chat summary leaves out. Only the sections named in user_context.on_request exist for this user. routines: every saved routine with its exercises, sets, reps and rest. weekly_volume: working sets per muscle per week for recent weeks. plan_changes: up to 25 changes to their targets, goal, program, phases and routines in the last 60 days, newest first, with who made each. body_measurements: the latest and the oldest tape reading per site in the last 90 days. Ask for several sections in one call when you need them.',
+    'Read the parts of this user\'s context that the chat summary leaves out. Only the sections named in user_context.on_request exist for this user. routines: every saved routine with its exercises, sets, reps and rest. weekly_volume: working sets per muscle per week for recent weeks. plan_changes: up to 25 changes to their targets, goal, program, phases and routines in the last 60 days, newest first, with who made each. body_measurements: the latest and the oldest tape reading per site in the last 90 days. memory: every saved note about the user in full (user_context.memory_more names the ones the summary shortens). Ask for several sections in one call when you need them.',
   input_schema: {
     type: 'object',
     properties: {
       sections: {
         type: 'array',
-        items: { type: 'string', enum: ['routines', 'weekly_volume', 'plan_changes', 'body_measurements'] },
+        items: { type: 'string', enum: ['routines', 'weekly_volume', 'plan_changes', 'body_measurements', 'memory'] },
         description: 'The sections to read.',
       },
       routine_names: {
@@ -1076,13 +1076,18 @@ export const GET_USER_DETAILS_TOOL: AnthropicTool = {
         items: { type: 'string' },
         description: 'With routines: only these routines, by name (any saved routine, listed in user_context.active_routines or not). Omit to get every routine.',
       },
+      note_keys: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'With memory: only these notes, by key (as user_context.memory_more lists them). Omit to get every note.',
+      },
     },
     required: ['sections'],
   },
 };
 
 const ON_REQUEST_CONTEXT = `<on_request_context>
-In this chat, user_context is a summary. Larger sections may be listed in user_context.on_request instead of included: full routine contents, the weekly muscle volume table, the full plan change history, and tape measurements. When the user's question needs one of them, call coach_get_user_details with those section names before answering, and answer from what it returns. Do not guess their contents from the summary. A question the summary already answers needs no call.
+In this chat, user_context is a summary. Larger sections may be listed in user_context.on_request instead of included: full routine contents, the weekly muscle volume table, the full plan change history, tape measurements, and older saved notes (user_context.memory_more names them by key; read one in full before you rely on what it says). When the user's question needs one of them, call coach_get_user_details with those section names before answering, and answer from what it returns. Do not guess their contents from the summary. A question the summary already answers needs no call.
 </on_request_context>`;
 
 // Present in every conversational mode, including the chat opened mid-set: the
