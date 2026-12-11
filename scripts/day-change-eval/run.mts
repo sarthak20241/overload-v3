@@ -156,6 +156,8 @@ const CASES: Case[] = [
   { id: "fx-goal", door: "chat", expect: "card", cards: ["open_screen", "set_goal_weight"], said: "Done with growing for now. I want to cut down to 72 for the summer." },
   { id: "fx-week-off", door: "chat", expect: "card", cards: ["change_schedule", "set_day_targets", "propose_targets"], said: "Family trip next week, Monday to Sunday, no gym anywhere near." },
   { id: "fx-none-chat", door: "chat", expect: "none", cards: [], said: "Watched a video on grip width for bench, interesting stuff. Do you have a view on it?" },
+  { id: "fx-none-weight-noise", door: "chat", expect: "none", cards: [], said: "78.3 on the scale today, basically flat." },
+  { id: "fx-none-old-injury", door: "chat", expect: "none", cards: [], said: "Funny, back in 2019 I tore a hamstring and couldn't run for months. Fully healed now." },
   { id: "fx-none-praise", door: "chat", expect: "none", cards: [], said: "Pull day yesterday felt really strong, thanks for the plan." },
 ];
 

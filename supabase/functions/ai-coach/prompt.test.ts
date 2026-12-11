@@ -220,6 +220,9 @@ Deno.test("plain chat checks what the user said for a knock-on change, other mod
   assertStringIncludes(text, "not only tomorrow");
   // A stated number that differs from the record gets the log card.
   assertStringIncludes(text, "offer the log_weight card");
+  // A normal day-to-day change is not a mismatch; a span past 14 days is two cards.
+  assertStringIncludes(text, "within about 1 kg of it");
+  assertStringIncludes(text, "a longer span needs a second card");
   // Lasting changes reach the saved routines and the goal.
   assertStringIncludes(text, "I joined a gym");
   assertStringIncludes(text, "I only have 30 minutes now");
