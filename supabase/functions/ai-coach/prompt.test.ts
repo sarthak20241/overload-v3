@@ -224,10 +224,10 @@ Deno.test("plain chat checks what the user said for a knock-on change, other mod
   assertStringIncludes(text, "within about 1 kg of it");
   assertStringIncludes(text, "a longer span needs a second card");
   // Lasting changes reach the saved routines and the goal.
-  assertStringIncludes(text, "I joined a gym");
-  assertStringIncludes(text, "I only have 30 minutes now");
-  assertStringIncludes(text, "I have a bad shoulder");
-  assertStringIncludes(text, "I want to bulk now");
+  assertStringIncludes(text, "Their kit for good");
+  assertStringIncludes(text, "Their session length for good");
+  assertStringIncludes(text, "An injury or pain that lasts, with no end date");
+  assertStringIncludes(text, "The goal itself");
   // A wrong logged number gets the finished-workout fix.
   assertStringIncludes(text, "offer update_finished_workout with only that change");
   // No extras: an unrelated message gets no change.
@@ -239,6 +239,24 @@ Deno.test("plain chat checks what the user said for a knock-on change, other mod
   for (const mode of ["live_workout", "refine_plan", "discuss_program", "generate_plan"] as Mode[]) {
     assert(!withCards(mode, true).includes("<follow_through>"), `${mode} carries the follow-through block`);
   }
+});
+
+// Every tool or card the follow-through block names must be one the chat has,
+// so the block cannot drift from the tool list. propose_targets is "when you
+// have it" (not on free tier), so it is checked on a paid chat.
+Deno.test("follow-through names only tools and cards the signed-in chat carries", () => {
+  const { system, tools } = buildSystemPrompt({ userContext: null, mode: "chat", appActions: true, appActionsV2: true, appActionsV3: true });
+  const text = system[0].text;
+  const block = text.slice(text.indexOf("<follow_through>\n"), text.indexOf("</follow_through>"));
+  const toolNames = new Set(tools.map((t) => t.name));
+  const card = tools.find((t) => t.name === "propose_app_action") as unknown as { input_schema: { properties: { action: { enum: string[] } } } };
+  const actions = new Set(card.input_schema.properties.action.enum);
+  // snake_case words in the block that are data keys or tool fields, not tools.
+  const keys = new Set(["user_context", "recent_plan_changes", "recent_coach_cards", "include_exercises", "schedule_behavior", "follow_through"]);
+  const named = [...new Set(block.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])];
+  assert(named.length > 10, `found only ${named.length} names`);
+  const unknown = named.filter((n) => !toolNames.has(n) && !actions.has(n) && !keys.has(n));
+  assertEquals(unknown, []);
 });
 
 Deno.test('app action cards are opt-in and available in signed-in free chat', () => {

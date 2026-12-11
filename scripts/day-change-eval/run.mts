@@ -120,6 +120,8 @@ interface Case {
   /** Follow-through case: action cards on, and the card must be one of these
    * (a propose_app_action card is named by its action). Any day. */
   cards?: string[];
+  /** Follow-through: the card's fields must also pass this (its value, not only its name). */
+  check?: (input: Record<string, unknown>) => boolean;
 }
 
 const CASES: Case[] = [
@@ -147,12 +149,14 @@ const CASES: Case[] = [
   { id: "none-hello", door: "chat", expect: "none", said: "Morning Drona!" },
   { id: "none-empty-box", door: "box", expect: "none", said: "" },
   // Follow-through: a knock-on change past today's session.
-  { id: "fx-weight", door: "chat", expect: "card", cards: ["log_weight"], said: "Stepped on the scale this morning, I'm at 74 now. Feels good." },
+  { id: "fx-weight", door: "chat", expect: "card", cards: ["log_weight"], check: (i) => i.value === 74 && i.unit === "kg", said: "Stepped on the scale this morning, I'm at 74 now. Feels good." },
+  // Past the 1 kg band (78.0 -> 76.8): a card, with that number.
+  { id: "fx-weight-edge", door: "chat", expect: "card", cards: ["log_weight"], check: (i) => i.value === 76.8, said: "76.8 this morning, the cut is finally moving." },
   { id: "fx-weight-same", door: "chat", expect: "none", cards: [], said: "Scale said 78 again this morning, holding steady." },
   { id: "fx-knee-weeks", door: "chat", expect: "card", cards: ["change_schedule", "plan_day_workout", "edit_routine"], said: "Physio says my knee needs three weeks with no squatting or leg pressing." },
-  { id: "fx-kit-home", door: "chat", expect: "card", cards: ["edit_routine"], said: "Cancelled my gym membership. From now on it's just me and a set of adjustable dumbbells at home." },
-  { id: "fx-length", door: "chat", expect: "card", cards: ["edit_routine"], said: "New job starts Monday, so from now on I get 35 minutes a session, tops." },
-  { id: "fx-wrong-set", door: "chat", expect: "card", cards: ["update_finished_workout"], said: "Yesterday's pull-ups were with 15 kg on the belt, not 10, I typed it wrong." },
+  { id: "fx-kit-home", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "Cancelled my gym membership. From now on it's just me and a set of adjustable dumbbells at home." },
+  { id: "fx-length", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "New job starts Monday, so from now on I get 35 minutes a session, tops." },
+  { id: "fx-wrong-set", door: "chat", expect: "card", cards: ["update_finished_workout"], check: (i) => JSON.stringify(i.operations ?? []).includes('"weight_kg":15'), said: "Yesterday's pull-ups were with 15 kg on the belt, not 10, I typed it wrong." },
   { id: "fx-goal", door: "chat", expect: "card", cards: ["open_screen", "set_goal_weight"], said: "Done with growing for now. I want to cut down to 72 for the summer." },
   { id: "fx-week-off", door: "chat", expect: "card", cards: ["change_schedule", "set_day_targets", "propose_targets"], said: "Family trip next week, Monday to Sunday, no gym anywhere near." },
   { id: "fx-none-chat", door: "chat", expect: "none", cards: [], said: "Watched a video on grip width for bench, interesting stuff. Do you have a view on it?" },
@@ -208,7 +212,8 @@ async function runCase(c: Case): Promise<Result> {
   if (c.cards) {
     const note = `${trace.join(" > ") || "no tools"}${card ? ` [${cardName}]` : ""}`;
     // A follow-through "none" case fails on ANY card: the point is no extras.
-    return { id: c.id, ok: c.expect === "none" ? !card : c.cards.includes(cardName), note, reply };
+    const fieldsOk = !c.check || (!!card && c.check(card.input ?? {}));
+    return { id: c.id, ok: c.expect === "none" ? !card : c.cards.includes(cardName) && fieldsOk, note: fieldsOk ? note : `${note} wrong fields ${JSON.stringify(card?.input ?? {}).slice(0, 160)}`, reply };
   }
   const isCard = !!card && CARD_TOOLS.has(card.name ?? "");
   const cardDays = !card ? [] : card.name === "change_schedule"
