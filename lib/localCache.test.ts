@@ -52,3 +52,12 @@ Deno.test('after a sign-out the next sign-in reads the disk again', async () => 
   await hydrateCache(user, ['routines']);
   assertEquals(readCache('routines', user), [2]);
 });
+
+Deno.test('a read still under way at sign-out does not write after it', async () => {
+  const user = 'user_f';
+  await AsyncStorage.setItem(key('routines', user), '[1]');
+  const reading = hydrateCache(user, ['routines']);
+  const clearing = clearUserCache(user);
+  await Promise.all([reading, clearing]);
+  assertEquals(readCache('routines', user), null);
+});

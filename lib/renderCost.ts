@@ -10,6 +10,7 @@ type Cost = { n: number; ms: number };
 
 let open: Record<string, number> = {};
 let costs: Record<string, Cost> = {};
+let round = 0;
 
 /** A render of `name` began. A render React threw away is simply overwritten. */
 export function renderBegan(name: string, now: number = Date.now()): void {
@@ -35,12 +36,21 @@ export function renderCounted(name: string): void {
 export function resetRenderCosts(): void {
   open = {};
   costs = {};
+  round += 1;
+}
+
+/** Which count this is. It changes at each reset, so a late reader can tell
+ *  that the costs it is about to take belong to a newer tap. */
+export function renderRound(): number {
+  return round;
 }
 
 /**
  * The costs since the last take or reset, as one short string for an event:
  * "history:1:412 layout:2:31 SessionCard:24:0" (name:renders:ms), the most
- * costly first. Empty when nothing rendered.
+ * costly first. Empty when nothing rendered. A screen's time holds its whole
+ * subtree (`layout` holds the screens under it), so the numbers overlap and
+ * are not to be summed; row counts include renders React threw away.
  */
 export function takeRenderCosts(): string {
   const out = Object.entries(costs)

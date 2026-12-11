@@ -21,7 +21,7 @@ import { mergePendingRoutines } from '@/lib/routineQueue';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { TabScene, TAB_NAV_WAIT_MS } from '@/components/ui/TabScene';
 import { setTabTimingSink, TAB_ORDER } from '@/lib/tabShown';
-import { takeRenderCosts } from '@/lib/renderCost';
+import { renderRound, takeRenderCosts } from '@/lib/renderCost';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
@@ -79,6 +79,7 @@ setTabTimingSink((timing) => {
     // Which screens rendered from the tap to here, and what each cost
     // (lib/renderCost.ts): "history:1:412 layout:2:31".
     const renders = takeRenderCosts();
+    const round = renderRound();
     // The reads a tab starts when it gets focus land later: what they redraw
     // in the next 1.5 s goes out as `after`.
     setTimeout(() => track('tab_switch', {
@@ -86,7 +87,8 @@ setTabTimingSink((timing) => {
       settle_ms,
       work_ms: Math.max(0, timing.focus_ms - wait),
       renders,
-      after: takeRenderCosts(),
+      // A newer tap began its own count: those renders are not this switch's.
+      after: renderRound() === round ? takeRenderCosts() : 'next_tap',
     }), 1500);
   }, 0);
 });

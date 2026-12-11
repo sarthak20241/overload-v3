@@ -90,15 +90,20 @@ export const FIRST_SCREEN_ENTITIES: CacheEntity[] = [
 ];
 
 const _loads: Record<string, Promise<void>> = {};
+// Bumped by clearUserCache: a read begun before it must not write after it.
+const _gen: Record<string, number> = {};
 const _stats: Record<string, { first_ms: number | null; all_ms: number | null }> = {};
 
 /** One entity from disk into memory. One read per key, however many callers. */
 function loadEntity(entity: CacheEntity, userId: string): Promise<void> {
   const k = KEY(entity, userId);
   if (!_loads[k]) {
+    const gen = _gen[userId] ?? 0;
     _loads[k] = (async () => {
       try {
         const raw = await AsyncStorage.getItem(k);
+        // Not after a sign-out cleared this key in the middle of the read.
+        if ((_gen[userId] ?? 0) !== gen) return;
         // Don't clobber a value written in memory before hydration finished.
         if (raw != null && !(k in _mem)) _mem[k] = JSON.parse(raw);
       } catch {
@@ -178,6 +183,7 @@ export async function clearUserCache(userId: string | null | undefined): Promise
   if (!userId) return;
   _hydrated[userId] = false;
   delete _all[userId];
+  _gen[userId] = (_gen[userId] ?? 0) + 1;
   delete _stats[userId];
   for (const entity of ENTITIES) delete _loads[KEY(entity, userId)];
   await Promise.all(

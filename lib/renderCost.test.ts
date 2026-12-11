@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { renderBegan, renderCounted, renderEnded, resetRenderCosts, takeRenderCosts } from './renderCost.ts';
+import { renderBegan, renderCounted, renderEnded, renderRound, resetRenderCosts, takeRenderCosts } from './renderCost.ts';
 
 Deno.test('renders are summed by screen, the most costly first', () => {
   resetRenderCosts();
@@ -36,4 +36,12 @@ Deno.test('a reset drops a render that was open', () => {
   resetRenderCosts();
   renderEnded('index', 50);
   assertEquals(takeRenderCosts(), '');
+});
+
+Deno.test('a reset starts a new round, so a late reader can tell', () => {
+  resetRenderCosts();
+  const round = renderRound();
+  assertEquals(renderRound(), round);
+  resetRenderCosts();
+  assertEquals(renderRound(), round + 1);
 });
