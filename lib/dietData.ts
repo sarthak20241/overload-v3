@@ -1276,7 +1276,7 @@ export async function parseMealStreaming(
           // buffered path would have answered fine became a dead end for the
           // user. The 200 is already sent, so this costs the wait again - the
           // same cost the truncated-stream path below already accepts.
-          return parseMeal(supabase, { ...args, signal });
+          return parseMeal(supabase, { ...args, signal, resent: true });
         }
       }
     }
@@ -1292,7 +1292,7 @@ export async function parseMealStreaming(
       // A cut stream is nearly always the app leaving the screen. Resending
       // before it is back only fails again (lib/netRetry).
       if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
-      return parseMeal(supabase, { ...args, signal });
+      return parseMeal(supabase, { ...args, signal, resent: true });
     }
     return final;
   } catch (e) {
@@ -1318,7 +1318,7 @@ export async function parseMealStreaming(
     if (isDropped(String((e as { message?: string })?.message ?? e)) && !(await whenActive(AppState, signal))) {
       return { kind: 'error', message: 'Cancelled.' };
     }
-    return parseMeal(supabase, { ...args, signal });
+    return parseMeal(supabase, { ...args, signal, resent: true });
   }
 }
 
@@ -1342,6 +1342,7 @@ export async function parseMeal(
     const { result: res, retried, aborted } = await resendDropOnce({
       app: AppState,
       signal: args.signal,
+      alreadyResent: args.resent,
       run: () => parseMealOnce(supabase, args),
       dropDetail: (r) => (r.kind === 'error' ? r.detail ?? null : null),
     });
@@ -1401,6 +1402,10 @@ type ParseMealArgs = {
     images?: { media_type: 'image/jpeg'; data: string; scale?: PhotoScale }[] | null;
     /** Cancels a resend that waits for the app to come back. Never sent. */
     signal?: AbortSignal;
+    /** This call is already the second send of the message (the stream's
+     *  fallback after the request left), so a drop here is not sent a third
+     *  time. Never sent. */
+    resent?: boolean;
 };
 
 async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<ParseMealResult> {

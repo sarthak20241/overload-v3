@@ -123,8 +123,11 @@ export async function resendDropOnce<T>(o: {
   dropDetail: (result: T) => string | null;
   signal?: AbortSignal;
   settleMs?: number;
+  /** This call is itself the second send (a fallback after a drop). */
+  alreadyResent?: boolean;
 }): Promise<{ result: T; retried: boolean; aborted: boolean }> {
   const first = await o.run();
+  if (o.alreadyResent) return { result: first, retried: true, aborted: false };
   const detail = o.dropDetail(first);
   if (!detail || !isDropped(detail)) return { result: first, retried: false, aborted: false };
   console.warn('[net] dropped, sending again when on screen:', detail);

@@ -189,3 +189,16 @@ Deno.test("resendDropOnce: a cancel while away means no resend when the user ret
   assertEquals(await p, { result: 1, retried: false, aborted: true });
   assertEquals(calls, 1);
 });
+
+// The food stream falls back to the JSON parse after a drop. That fallback IS
+// the second send, so the JSON parse must not add a third.
+Deno.test("resendDropOnce: a call that is already the resend is never sent again", async () => {
+  let calls = 0;
+  const out = await resendDropOnce({
+    app: fakeAppState("active"), settleMs: 0, alreadyResent: true,
+    run: () => Promise.resolve(++calls),
+    dropDetail: () => "Network error: Network request failed",
+  });
+  assertEquals(out, { result: 1, retried: true, aborted: false });
+  assertEquals(calls, 1);
+});
