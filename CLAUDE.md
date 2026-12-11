@@ -112,6 +112,7 @@ deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the Ch
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
 deno test --allow-all lib/xp.test.ts
+deno test --allow-all lib/otaProps.test.ts # every PostHog event names the running OTA (ota_update_id, channel, runtime, created at, embedded); dev builds send only ota_enabled=false
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
 deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event; a tab settles (its body and Drona ring may move) only after its slide
