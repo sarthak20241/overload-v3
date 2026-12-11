@@ -255,7 +255,12 @@ async function legacyRetryAfterSeconds(
   return retryAfter;
 }
 const MODEL = SONNET_MODEL;
-const MAX_TOOL_ITERATIONS = 5;
+// Rounds of "call tools, read the results" per message. 8 since Dec 11: the
+// follow-through rules read before they offer a card, and a lasting change
+// (a week away, new kit) can take several reads. Real chat turns used 1 to 3
+// rounds in the 30 days before, so the cap only bites on long reads.
+// scripts/day-change-eval mirrors it with MAX_HOPS.
+const MAX_TOOL_ITERATIONS = 8;
 // What the user sees when Sonnet declines a turn on safety grounds (a 200 with
 // stop_reason "refusal" and no text). Rare for a fitness coach, but an empty
 // bubble reads as a crash.
@@ -1801,7 +1806,7 @@ async function runStreamingToolLoop(
   // reason the program-chat report was hard to diagnose is that a turn's only
   // latency number was end-to-end: a 5-iteration turn and one slow call look
   // identical. ANTHROPIC_TIMEOUT_MS is a PER-ITERATION cap, so the real
-  // ceiling on a turn is MAX_TOOL_ITERATIONS x that — 400s at the defaults,
+  // ceiling on a turn is MAX_TOOL_ITERATIONS x that — 640s at the defaults,
   // well past any sane client patience. This is how we find out which it is.
   const iterationTimings: { iter: number; ms: number; stop_reason: string | null }[] = [];
   const conversation = [...initialConversation];
