@@ -1592,7 +1592,8 @@ export default function RoutinesScreen() {
       return;
     }
     // Cache-first so routines are available to start a workout with no signal.
-    await hydrateCache(clerkId, ['routines']);
+    // 'profile' too: each card reads it for the small body it draws.
+    await hydrateCache(clerkId, ['routines', 'profile']);
     const cached = readCache<RoutineRaw[]>('routines', clerkId);
     // Merge not-yet-synced routine writes on top so an optimistic create/edit
     // shows immediately and survives offline.
