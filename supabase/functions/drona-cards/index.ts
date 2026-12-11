@@ -746,7 +746,7 @@ async function runMemoryReflect(): Promise<Response> {
             // Oldest first: past 40 turns, the rest are read on the next night.
             .gt("request_at", since).order("request_at", { ascending: true }).limit(40)),
           retried(() => db.from("workouts").select("name, started_at, source").eq("user_id", userId)
-            .gte("started_at", new Date(started - 14 * 86_400_000).toISOString()).order("started_at")),
+            .gte("started_at", new Date(started - 14 * 86_400_000).toISOString()).order("started_at").limit(100)),
           readMemoryRows(db as never, userId),
         ]);
         if (traces.error) throw new Error(`chat read: ${traces.error.message}`);
@@ -795,18 +795,20 @@ async function runMemoryReflect(): Promise<Response> {
         });
         // Counts only: note keys are the person's words (health ones too).
         if (r.actions.length) console.log(`[drona-cards] reflect ${userId.slice(0, 12)}: ${r.saved} saved, ${r.ended} ended, ${r.errors} not written`);
-        // thought = the model answered and every change was written.
-        if (r.outcome !== "failed" && r.errors === 0) tally.thought += 1;
-        tally[r.outcome] += 1;
-        tally.saved += r.saved;
-        tally.ended += r.ended;
-        if (r.error) failures.push(`${userId.slice(0, 12)}: ${r.error}`);
         // Read up to the last message seen. A failure, or any change not
         // written, keeps the old mark: the same chat is read again tomorrow
         // (at most 3 nights in a row; saves and ends are safe to repeat).
         const lastRead = rows.length ? rows[rows.length - 1].request_at : since;
         const held = r.outcome === "failed" || r.errors > 0;
         await markReflection(db, userId, held ? null : lastRead, since, r);
+        // Counted only once the mark is written, so a person is in one bucket:
+        // a throw above lands in the catch as failed, never counted twice.
+        // thought = the model answered and every change was written.
+        if (r.outcome !== "failed" && r.errors === 0) tally.thought += 1;
+        tally[r.outcome] += 1;
+        tally.saved += r.saved;
+        tally.ended += r.ended;
+        if (r.error) failures.push(`${userId.slice(0, 12)}: ${r.error}`);
       } catch (e) {
         tally.failed += 1;
         failures.push(`${userId.slice(0, 12)}: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
