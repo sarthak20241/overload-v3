@@ -1,5 +1,9 @@
 // Parse the proposed action before showing a card. The assistant can suggest
 // data, but it cannot choose a table, owner, route, or confirmation label.
+import { parseExerciseChange, type CoachExerciseChange } from './coachExerciseChange';
+import { parseRoutineChange, type CoachRoutineChange } from './coachRoutineChange';
+import { isThemeName, type ThemeName } from './themeNames';
+import { parseFinishedWorkoutEdit, type FinishedWorkoutEdit } from './coachFinishedWorkout';
 import { MEASUREMENT_KEYS, toBodyFat, toCm, toKg, type MeasurementKey } from './bodyLog';
 
 export const COACH_DESTINATIONS = {
@@ -20,7 +24,7 @@ export const COACH_DESTINATIONS = {
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type ActionWithId = 'delete_saved_meal' | 'delete_routine' | 'delete_food_entry' | 'start_routine' | 'edit_workout';
+type ActionWithId = 'delete_saved_meal' | 'delete_routine' | 'delete_food_entry' | 'start_routine' | 'edit_workout' | 'delete_finished_workout';
 
 export type CoachAppAction =
   | { kind: 'log_weight' | 'log_body_fat'; day: string; value: number; display: string }
@@ -32,8 +36,18 @@ export type CoachAppAction =
   | { kind: 'set_auto_adjust'; enabled: boolean }
   | { kind: 'log_saved_meal'; id: string; meal: (typeof MEALS)[number]; servings: number; day: string }
   | { [K in ActionWithId]: { kind: K; id: string } }[ActionWithId]
+  | { kind: 'update_finished_workout'; edit: FinishedWorkoutEdit }
+  | { kind: 'create_routine' | 'edit_routine'; change: CoachRoutineChange }
+  | { kind: 'change_custom_exercise'; change: CoachExerciseChange }
   | { kind: 'start_workout' }
-  | { kind: 'rename_routine'; id: string; name: string }
+  | { kind: 'rename_routine' | 'rename_saved_meal'; id: string; name: string }
+  | { kind: 'edit_food_entry'; id: string; name?: string; quantity?: number; meal?: (typeof MEALS)[number]; day?: string;
+      kcal?: number; protein?: number; carb?: number; fat?: number }
+  | { kind: 'delete_body_log'; day: string; metric: 'weight' | 'body_fat' | 'measurement'; site?: MeasurementKey }
+  | { kind: 'set_theme'; theme: ThemeName }
+  | { kind: 'set_weight_unit'; unit: 'kg' | 'lbs' }
+  | { kind: 'set_goal_weight'; kg: number; display: string }
+  | { kind: 'set_height'; cm: number }
   | { kind: 'end_plan' }
   | { kind: 'set_exercise_note'; id: string; note: string }
   | { kind: 'open_screen'; screen: keyof typeof COACH_DESTINATIONS };
@@ -105,15 +119,71 @@ export function parseCoachAppAction(input: Record<string, unknown>, today: strin
       const servings = number(input.servings ?? 1, 0.01, 50);
       return id && throughToday && meal && servings != null ? { kind, id, meal, servings, day: throughToday } : null;
     }
+    case 'update_finished_workout': {
+      const edit = parseFinishedWorkoutEdit(input);
+      return edit ? { kind, edit } : null;
+    }
+    case 'delete_finished_workout':
     case 'delete_saved_meal':
     case 'delete_routine':
     case 'delete_food_entry':
     case 'start_routine':
     case 'edit_workout':
       return id ? { kind, id } : null;
+    case 'rename_saved_meal':
     case 'rename_routine': {
       const name = text(input.name, 80);
       return id && name ? { kind, id, name } : null;
+    }
+    case 'create_custom_exercise':
+    case 'edit_custom_exercise':
+    case 'delete_custom_exercise': {
+      const mode = kind === 'create_custom_exercise' ? 'create' : kind === 'edit_custom_exercise' ? 'edit' : 'delete';
+      const change = parseExerciseChange(input, mode);
+      return change ? { kind: 'change_custom_exercise', change } : null;
+    }
+    case 'create_routine':
+    case 'edit_routine': {
+      const change = parseRoutineChange(input, kind === 'edit_routine');
+      return change ? { kind, change } : null;
+    }
+    case 'edit_food_entry': {
+      if (!id) return null;
+      const meal = MEALS.find((key) => key === input.meal);
+      const name = text(input.name, 120);
+      const quantity = number(input.quantity, 0.01, 999);
+      const kcal = number(input.calories, 0, 20000);
+      const protein = number(input.protein_g, 0, 2000);
+      const carb = number(input.carb_g, 0, 2000);
+      const fat = number(input.fat_g, 0, 2000);
+      const dateSet = input.date != null || input.days_ago != null;
+      const diaryDay = day && day >= '1900-01-01' && Date.parse(day) - todayMs <= 30 * 86_400_000 ? day : null;
+      const fields = [[input.name, name], [input.meal, meal], [input.quantity, quantity], [input.calories, kcal],
+        [input.protein_g, protein], [input.carb_g, carb], [input.fat_g, fat], [dateSet || null, diaryDay]];
+      if (fields.some(([raw, parsed]) => raw != null && parsed == null) || !fields.some(([raw]) => raw != null)) return null;
+      return { kind, id, name: name ?? undefined, quantity: quantity ?? undefined, meal,
+        day: dateSet ? diaryDay ?? undefined : undefined, kcal: kcal ?? undefined,
+        protein: protein ?? undefined, carb: carb ?? undefined, fat: fat ?? undefined };
+    }
+    case 'delete_body_log': {
+      const metric = input.metric;
+      const site = MEASUREMENT_KEYS.find((x) => x === input.site);
+      if (!throughToday || (metric !== 'weight' && metric !== 'body_fat' && metric !== 'measurement')) return null;
+      if (metric === 'measurement' && !site) return null;
+      return { kind, day: throughToday, metric, site };
+    }
+    case 'set_theme':
+      return isThemeName(input.theme) ? { kind, theme: input.theme } : null;
+    case 'set_weight_unit':
+      return input.unit === 'kg' || input.unit === 'lbs' ? { kind, unit: input.unit } : null;
+    case 'set_goal_weight': {
+      const unit = input.unit;
+      const kg = value != null && (unit === 'kg' || unit === 'lbs') ? toKg(value, unit) : null;
+      return kg != null ? { kind, kg, display: `${value} ${unit}` } : null;
+    }
+    case 'set_height': {
+      const cm = number(input.value, 80, 270);
+      return cm != null && input.unit === 'cm' ? { kind, cm } : null;
     }
     case 'end_plan':
     case 'start_workout':
@@ -154,6 +224,28 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
       return { title: 'Change Drona auto-adjust', detail: action.enabled ? 'Turn on automatic adjustments.' : 'Turn off automatic adjustments.', button: action.enabled ? 'Turn on' : 'Turn off' };
     case 'log_saved_meal':
       return { title: 'Log a saved meal', detail: `${target} · ×${action.servings} · ${action.meal} · ${action.day}`, button: 'Log meal' };
+    case 'rename_saved_meal':
+      return { title: 'Rename saved meal', detail: `${target} → ${action.name}`, button: 'Rename meal' };
+    case 'change_custom_exercise':
+      return action.change.mode === 'delete'
+        ? { title: 'Delete custom exercise', detail: target ?? '', button: 'Delete exercise', destructive: true }
+        : { title: action.change.mode === 'create' ? 'Create custom exercise' : 'Edit custom exercise', detail: target ?? '', button: 'Save exercise' };
+    case 'create_routine':
+    case 'edit_routine':
+      return { title: action.kind === 'create_routine' ? 'Create routine' : 'Edit routine',
+        detail: target ?? '', button: 'Save routine', destructive: action.kind === 'edit_routine' && !!action.change.slots };
+    case 'edit_food_entry':
+      return { title: 'Edit diary entry', detail: target ?? '', button: 'Save diary change' };
+    case 'delete_body_log':
+      return { title: 'Delete body log entry', detail: target ?? action.day, button: 'Delete entry', destructive: true };
+    case 'set_theme':
+      return { title: 'Change appearance', detail: `${action.theme[0].toUpperCase()}${action.theme.slice(1)} theme`, button: 'Apply theme' };
+    case 'set_weight_unit':
+      return { title: 'Change weight units', detail: `Show weight in ${action.unit} on this device.`, button: 'Apply units' };
+    case 'set_goal_weight':
+      return { title: 'Change profile goal weight', detail: action.display, button: 'Save goal weight' };
+    case 'set_height':
+      return { title: 'Change profile height', detail: `${action.cm} cm`, button: 'Save height' };
     case 'delete_saved_meal':
       return { title: 'Delete saved meal', detail: `${target} will be removed from My Meals.`, button: 'Delete saved meal', destructive: true };
     case 'rename_routine':
@@ -162,6 +254,11 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
       return { title: 'Delete routine', detail: `${target} will be removed from your routines and schedule.`, button: 'Delete routine', destructive: true };
     case 'delete_food_entry':
       return { title: 'Delete diary entry', detail: target ?? '', button: 'Delete entry', destructive: true };
+    case 'update_finished_workout':
+      return { title: 'Edit finished workout', detail: target ?? '', button: 'Save workout changes',
+        destructive: action.edit.operations.some((op) => op.op === 'remove_set' || op.op === 'remove_exercise') };
+    case 'delete_finished_workout':
+      return { title: 'Delete finished workout', detail: target ?? '', button: 'Delete workout', destructive: true };
     case 'start_routine':
       return { title: 'Start a routine', detail: target ?? '', button: 'Open workout' };
     case 'start_workout':

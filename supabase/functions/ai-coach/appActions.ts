@@ -48,7 +48,7 @@ export const FIND_ROUTINES_TOOL = {
   description: 'Find the IDs of the user’s saved routines by part or all of their name. Use before proposing a rename, delete, or start.',
   input_schema: {
     type: 'object' as const,
-    properties: { name: { type: 'string' } },
+    properties: { name: { type: 'string' }, include_exercises: { type: 'boolean', description: 'Return each exercise and prescription when editing the routine.' } },
     required: ['name'],
     additionalProperties: false,
   },
@@ -65,3 +65,83 @@ For an explicit request to do something in Overload, use the tool that produces 
 - For actions that need the phone or a native confirmation flow, offer open_screen. Examples: health permissions or sleep history go to health, video analysis to form_check, imports to import_workouts, subscription management to profile or upgrade, account settings to profile. Opening a screen does not perform the action there.
 Use read tools to get exact record IDs. If several records match, ask which one. If asked for several independent changes, offer the first card and tell the user the others are still pending. For new food, use create_custom_food or create_custom_meal. When they only ask to log it, set log_only true so it goes straight to the diary without adding to My Meals. Set log_date for a specific local date. The existing tools handle logging a completed workout, scheduling a workout for a day, and editing a live workout where available.
 </app_actions>`;
+
+const SET_VALUES = {
+  weight_kg: { type: 'number' }, reps: { type: 'integer' }, duration_seconds: { type: 'integer' },
+  distance_m: { type: 'number' }, resistance: { type: 'number' }, rpe: { type: 'number' },
+  weight_kg_right: { type: 'number' }, reps_right: { type: 'integer' }, rpe_right: { type: 'number' },
+  is_unilateral: { type: 'boolean' },
+  set_type: { type: 'string', enum: ['normal', 'warmup', 'dropset', 'failure', 'negative', 'left', 'right'] },
+};
+
+export const APP_ACTION_TOOL_V2 = {
+  ...APP_ACTION_TOOL,
+  input_schema: {
+    ...APP_ACTION_TOOL.input_schema,
+    properties: {
+      ...APP_ACTION_TOOL.input_schema.properties,
+      action: { type: 'string', enum: [...APP_ACTION_TOOL.input_schema.properties.action.enum,
+        'update_finished_workout', 'delete_finished_workout', 'create_routine', 'edit_routine',
+        'edit_food_entry', 'rename_saved_meal', 'delete_body_log',
+        'set_theme', 'set_weight_unit', 'set_goal_weight', 'set_height',
+        'create_custom_exercise', 'edit_custom_exercise', 'delete_custom_exercise',
+      ] },
+      quantity: { type: 'number', description: 'New diary entry quantity in the existing unit. Preserve that unit.' },
+      metric: { type: 'string', enum: ['weight', 'body_fat', 'measurement'], description: 'Body log value to delete. A measurement requires its site.' },
+      theme: { type: 'string', enum: ['dark', 'light', 'volt'] },
+      description: { type: ['string', 'null'], description: 'New routine description. Omit to keep it.' },
+      muscle_group: { type: 'string', description: 'Overload muscle group for a custom exercise, e.g. Back, Chest, Quads, Core, Cardio, Other.' },
+      category: { type: 'string', enum: ['Barbell', 'Dumbbell', 'Cable', 'Machine', 'Bodyweight', 'Other'] },
+      metric_type: { type: 'string', enum: ['weight_reps', 'bodyweight_reps', 'weighted_bodyweight', 'assisted_bodyweight',
+        'duration', 'duration_weight', 'distance_duration', 'weight_distance', 'resistance_duration'] },
+      slots: {
+        type: 'array', maxItems: 30, description: 'The COMPLETE, ordered exercise list for create_routine/edit_routine. Omit to edit only the routine name or description.',
+        items: {
+          type: 'object',
+          properties: {
+            exercise_id: { type: 'string' }, sets: { type: 'integer' }, reps_min: { type: 'integer' },
+            reps_max: { type: 'integer' }, rest_seconds: { type: 'integer' }, duration_seconds: { type: 'integer' },
+            distance_m: { type: 'integer' }, note: { type: 'string' }, superset_group: { type: 'integer' },
+          },
+          required: ['exercise_id'],
+          additionalProperties: false,
+        },
+      },
+      notes: { type: ['string', 'null'], description: 'Finished workout notes. Omit to keep them; null to clear.' },
+      operations: {
+        type: 'array', maxItems: 40, description: 'For a finished workout. Omit for a name or notes change only.',
+        items: {
+          type: 'object',
+          properties: {
+            op: { type: 'string', enum: ['update_set', 'add_set', 'remove_set', 'remove_exercise'] },
+            set_id: { type: 'string', description: 'Exact set UUID from coach_get_finished_workout_sets. Required for update_set or remove_set.' },
+            exercise_id: { type: 'string', description: 'Exact exercise UUID from this workout or the exercise catalog. Required for add_set or remove_exercise.' },
+            values: { type: 'object', properties: SET_VALUES, additionalProperties: false,
+              description: 'Values for add_set/update_set. Only include changed fields for an update. Convert pounds to kilograms.' },
+          },
+          required: ['op'],
+          additionalProperties: false,
+        },
+      },
+    },
+  },
+};
+
+export const FINISHED_WORKOUT_SETS_TOOL = {
+  name: 'coach_get_finished_workout_sets',
+  description: 'Read exact set and exercise IDs in one finished workout before proposing a change. Pass the workout ID from coach_get_recent_workouts.',
+  input_schema: {
+    type: 'object' as const,
+    properties: { workout_id: { type: 'string' } },
+    required: ['workout_id'],
+    additionalProperties: false,
+  },
+};
+
+export const APP_ACTION_V2_BEHAVIOR = `<finished_workout_actions>
+When the user asks for a specific edit to a completed workout, you can prepare it right in chat. Use coach_get_recent_workouts to identify the correct workout. If several match, ask which one. Use coach_get_finished_workout_sets for exact set/exercise IDs and their current values before changing sets. Call propose_app_action with update_finished_workout, the workout UUID, and the specific name, notes or operations the user asked for. An added exercise is one add_set operation per completed set, using an exercise UUID from coach_search_exercise_catalog. Edit only the requested values; keep untouched sets and notes. For a whole workout deletion use delete_finished_workout with the exact ID and show the card. The tap confirms the change. Use edit_workout only when the user specifically wants to see the editor or has not said what to change and chooses to edit manually.
+- Use edit_food_entry for an existing diary line. Get its ID, date and units from coach_list_logged_meals. Send only the changed quantity, name, meal, date or calories/macros. Quantity scales nutrition automatically. Never guess corrected nutrition numbers. Use rename_saved_meal for a saved item's label.
+- Use create_routine for an explicit request to save a new routine, with name and the complete ordered slots. For edit_routine, first call coach_find_routines with include_exercises true. Send the full list only for an exercise change, preserving every other exercise, order, set, rest, target, cue and superset exactly. Send name/description alone for header changes. Use coach_search_exercise_catalog for exact exercise IDs.
+- Use create_custom_exercise, edit_custom_exercise, or delete_custom_exercise for personal exercises only. Ask for missing muscle group, equipment and recording metric on create. Find the exact ID in the exercise catalog for edits.
+- Use delete_body_log only for an explicit deletion with a date and metric. For a tape measurement get its site. Use set_goal_weight with weight unit, set_height with centimetres, set_weight_unit with kg or lbs, and set_theme with dark, light or volt for direct profile or device preference changes.
+</finished_workout_actions>`;

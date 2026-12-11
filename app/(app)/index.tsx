@@ -1,3 +1,4 @@
+import { DronaChatAnnouncement } from '@/components/dashboard/DronaChatAnnouncement';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { insertTranscript } from '@/lib/voiceInput';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
@@ -1416,6 +1417,15 @@ export default function DashboardScreen() {
             />
         ) : null}
 
+
+        {signedIn && user?.id && (
+          <DronaChatAnnouncement key={user.id} userId={user.id} bottomSpace={DASH_GAP} onOpen={() => {
+            setAiCoachTopic(undefined);
+            setAiCoachInitialScreen('chat');
+            setAiCoachSource('chat_actions_announcement');
+            setAiCoachOpen(true);
+          }} />
+        )}
 
         {/* The three main places, each with today's number. One tile is both
             the door and the reading, so nothing is shown twice. */}

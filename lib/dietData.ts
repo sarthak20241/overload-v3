@@ -2256,10 +2256,10 @@ export async function deleteMealEntry(
 
 /** Edit the logged snapshot, keeping a meal move in the same row update. */
 export async function updateLoggedEntry(
-  supabase: Supa, entry: LoggedEntry, item: ParsedMealItem, date: Date = getLogDate(),
+  supabase: Supa, entry: LoggedEntry, item: ParsedMealItem, date: Date = getLogDate(), moveDate = false,
 ): Promise<{ error?: string }> {
   return persistLoggedEntryEdit(supabase, entry, item, date,
-    (meal, day) => findOrCreateMeal(supabase, meal, day));
+    (meal, day) => findOrCreateMeal(supabase, meal, day), moveDate);
 }
 
 /** Rescale a logged entry to a new quantity, scaling grams + the macro snapshot
