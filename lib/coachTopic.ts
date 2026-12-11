@@ -74,7 +74,7 @@ export function coachTopicContext(topic: CoachTopic): string {
   if (wrote) {
     return [
       ...head,
-      'This note is from the app, but the words in the box above are the user\'s own. Treat them as their message to you:',
+      'This note is from the app, but the words from the box, listed above, are the user\'s own. Treat them as their message to you:',
       '- Act on it in your first reply. If it calls for a change to a day, that reply carries the change card.',
       '- A few short lines with it: what you are offering and why. No greeting, and no question the card already asks.',
       '- Ask only when you cannot tell what they want.',
@@ -144,7 +144,8 @@ export function dronaCardTopic(card: {
 /** The dashboard box under today's session: what the user wants changed today. */
 export function todayEditTopic(session: { name: string | null; exerciseCount: number }, typed: string): CoachTopic {
   // One line, no double quotes: the words sit inside quotes in the hidden turn.
-  const said = typed.replace(/\s+/g, ' ').replace(/"/g, "'").trim().slice(0, 300);
+  // Cut by character, so an emoji at the cut is never left as half a pair.
+  const said = Array.from(typed.replace(/\s+/g, ' ').replace(/"/g, "'").trim()).slice(0, 300).join('');
   const name = session.name?.trim() || null;
   return {
     source: 'today_edit',

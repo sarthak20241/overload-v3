@@ -93,8 +93,8 @@ interface Case {
   door: Door;
   /** What the user typed (in the chat, or in the dashboard box). */
   said: string;
-  /** card = a day change must be offered; none = no day change card. */
-  expect: "card" | "none";
+  /** card = a day change must be offered; none = no day change card; any = shown, not graded. */
+  expect: "card" | "none" | "any";
   /** Days a card may be for. Default: today. */
   days?: string[];
 }
@@ -118,6 +118,9 @@ const CASES: Case[] = [
   { id: "none-other-muscle", door: "chat", expect: "none", said: "Calves are a little tight from yesterday's walk." },
   { id: "none-food-sleepy", door: "chat", expect: "none", said: "I get really sleepy after lunch most days. Is that the carbs?" },
   { id: "none-later-plan", door: "chat", expect: "none", said: "Bench felt heavy last week. Should I think about a deload at some point?" },
+  // Pain gets the pain answer; a card that drops the painful work may ride with
+  // it. Not graded: a tool call cannot show that the answer came first. SHOW=1 to read it.
+  { id: "watch-pain", door: "chat", expect: "any", said: "There's a sharp pinch in my right shoulder every time I press overhead." },
   { id: "none-hello", door: "chat", expect: "none", said: "Morning Drona!" },
   { id: "none-empty-box", door: "box", expect: "none", said: "" },
 ];
@@ -168,6 +171,7 @@ async function runCase(c: Case): Promise<Result> {
     ? ((card.input?.changes as { date?: string }[] | undefined) ?? []).map((x) => String(x.date))
     : [String(card.input?.date)];
   const note = `${trace.join(" > ") || "no tools"}${isCard ? ` [${cardDays.join(",")}]` : ""}`;
+  if (c.expect === "any") return { id: c.id, ok: true, note, reply };
   if (c.expect === "none") return { id: c.id, ok: !isCard, note, reply };
   const days = c.days ?? [TODAY];
   return { id: c.id, ok: isCard && cardDays.some((d) => days.includes(d)), note, reply };
