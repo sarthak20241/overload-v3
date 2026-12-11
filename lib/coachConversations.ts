@@ -325,6 +325,59 @@ export function listConversations(userId: string | null): CoachConversationSumma
     }));
 }
 
+/** A search result: the chat, plus the words around a match inside a message. */
+export interface CoachConversationHit extends CoachConversationSummary {
+  snippet?: string;
+}
+
+const SNIPPET_BEFORE = 24;
+const SNIPPET_MAX = 90;
+
+// The words around the first match, on one line.
+function around(text: string, at: number): string {
+  const clean = text.replace(/\s+/g, ' ');
+  const from = Math.max(0, at - SNIPPET_BEFORE);
+  const cut = clean.slice(from, from + SNIPPET_MAX).trim();
+  return `${from > 0 ? '…' : ''}${cut}${from + SNIPPET_MAX < clean.length ? '…' : ''}`;
+}
+
+/**
+ * Search the stored chats: every typed word must be in the title or in a
+ * message the chat shows (a topic's hidden first turn is not searched). Chats
+ * whose title matches come first, then chats matched inside a message, each
+ * newest first. No words typed gives the whole list.
+ */
+export function searchConversations(userId: string | null, query: string): CoachConversationHit[] {
+  const all = listConversations(userId);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return all;
+  const store = _mem[storeKeyFor(userId)];
+  const inTitle: CoachConversationHit[] = [];
+  const inText: CoachConversationHit[] = [];
+  for (const chat of all) {
+    const title = chat.title.toLowerCase();
+    if (words.every((w) => title.includes(w))) {
+      inTitle.push(chat);
+      continue;
+    }
+    const shown = (store?.conversations[chat.id]?.messages ?? []).filter((m) => !m.context);
+    const texts = shown.map((m) => m.content.replace(/\s+/g, ' '));
+    const whole = `${title}\n${texts.join('\n')}`.toLowerCase();
+    if (!words.every((w) => whole.includes(w))) continue;
+    let snippetText: string | undefined;
+    for (const text of texts) {
+      const lower = text.toLowerCase();
+      const word = words.find((w) => lower.includes(w));
+      if (word) {
+        snippetText = around(text, lower.indexOf(word));
+        break;
+      }
+    }
+    inText.push({ ...chat, snippet: snippetText });
+  }
+  return [...inTitle, ...inText];
+}
+
 /**
  * Make a stored conversation the active one and return its messages (null if
  * the id is unknown). A conversation left behind with no user turn is dropped:

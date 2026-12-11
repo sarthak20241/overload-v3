@@ -70,12 +70,12 @@ import { parseCoachBlocks } from '@/lib/coachBlocks';
 import { SignalOrb, SIGNAL_ORB_SPHERE, signalOrbColor, type SignalOrbState } from '@/components/coach/SignalOrb';
 import { OrbStage, PulsingStatus, orbWebBox } from '@/components/coach/OrbStage';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
-import { ensureActiveConversationId } from '@/lib/coachConversations';
+import { ensureActiveConversationId, searchConversations } from '@/lib/coachConversations';
 import { createCoachSessionStore, withStableCallbacks } from '@/lib/coachSessions';
 import { haptics } from '@/lib/haptics';
 import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/components/coach/SelectTextSheet';
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
-import { PastChatsList } from '@/components/coach/PastChatsList';
+import { ChatDrawer } from '@/components/coach/PastChatsList';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
 import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
 import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
@@ -1521,6 +1521,7 @@ function ChatScreen({
   // Long-press target (copy / select text) and the "Past chats" overlay.
   const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const searchChats = useCallback((q: string) => searchConversations(userId, q), [userId]);
   // Registered only while the overlay is up, so it lands after the sheet's own
   // handler and wins: hardware back closes the list, not the whole chat.
   useEffect(() => {
@@ -2617,10 +2618,11 @@ function ChatScreen({
                 }}
                 style={[s.headerBtn, { backgroundColor: C.muted }]}
                 accessibilityRole="button"
-                accessibilityLabel="Past chats"
+                accessibilityLabel="Your chats"
                 hitSlop={8}
               >
-                <Icon name="clock" size={16} color={C.foreground} />
+                {/* The list slides in from the side, so the side-menu mark, as ChatGPT has. */}
+                <Icon name="menu" size={16} color={C.foreground} />
               </TouchableOpacity>
             )}
             {messages.length > 1 && (
@@ -3085,59 +3087,37 @@ function ChatScreen({
       </View>
 
 
-      {/* Past chats: an overlay over the whole chat, header included, so the
+      {/* Past chats: a drawer over the whole chat, header included, so the
           thread underneath stays mounted and nothing is re-seeded. */}
-      {showHistory && (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: C.background }]}>
-          <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
-            <TouchableOpacity
-              onPress={() => setShowHistory(false)}
-              style={[s.backBtn, { backgroundColor: C.muted }]}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Back to chat"
-            >
-              <Icon name="arrow-left" size={16} color={C.foreground} />
-            </TouchableOpacity>
-            <Icon name="clock" size={16} color={C.accentText} />
-            <Text style={[s.screenTitle, { color: C.foreground }]}>Past chats</Text>
-            <TouchableOpacity
-              onPress={() => {
-                track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
-                handleStop();
-                clearAppCards();
-                startNewChat();
-                setShowHistory(false);
-              }}
-              style={[s.headerBtn, { backgroundColor: C.muted, marginLeft: 'auto' }]}
-              accessibilityRole="button"
-              accessibilityLabel="Start a new chat"
-              hitSlop={8}
-            >
-              <Icon name="plus" size={18} color={C.foreground} />
-            </TouchableOpacity>
-          </View>
-          <PastChatsList
-            conversations={conversations}
-            activeId={activeId}
-            onOpen={(id) => {
-              track('coach_conversation_opened', { is_active: id === activeId });
-              // A reply still streaming belongs to the thread being left.
-              handleStop();
-              clearAppCards();
-              openConversation(id);
-              questionPin.reset();
-              setShowHistory(false);
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);
-            }}
-            onDelete={(id) => {
-              track('coach_conversation_deleted', { was_active: id === activeId });
-              if (id === activeId) handleStop();
-              deleteConversation(id);
-            }}
-          />
-        </View>
-      )}
+      <ChatDrawer
+        visible={showHistory}
+        conversations={conversations}
+        activeId={activeId}
+        search={searchChats}
+        onClose={() => setShowHistory(false)}
+        onNew={() => {
+          track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
+          handleStop();
+          clearAppCards();
+          startNewChat();
+          setShowHistory(false);
+        }}
+        onOpen={(id) => {
+          track('coach_conversation_opened', { is_active: id === activeId });
+          // A reply still streaming belongs to the thread being left.
+          handleStop();
+          clearAppCards();
+          openConversation(id);
+          questionPin.reset();
+          setShowHistory(false);
+          setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);
+        }}
+        onDelete={(id) => {
+          track('coach_conversation_deleted', { was_active: id === activeId });
+          if (id === activeId) handleStop();
+          deleteConversation(id);
+        }}
+      />
 
       <SelectTextSheet target={sheetTarget} onClose={() => setSheetTarget(null)} />
     </View>
