@@ -44,6 +44,7 @@ export interface PromptContext {
   appActions?: boolean;
   appActionsV2?: boolean;
   appActionsV3?: boolean;
+  actionApprovalReceipts?: boolean;
   // The client plays form clips (it sent ui: clips_v1). Same reasoning: an
   // older app would show the clip fence as text.
   clipReplies?: boolean;
@@ -1631,7 +1632,10 @@ export function buildSystemPrompt(ctx: PromptContext): {
   const appActionBlock = carriesAppActions
     ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}`
     : '';
-  const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
+  const approvalReceiptBlock = ctx.actionApprovalReceipts && (carriesAppActions || mode === 'live_workout')
+    ? '\n\n<action_approval_receipts>For this reply the app may apply an eligible card automatically. For any action card, describe the proposed change and let the card show whether confirmation is needed or the change was applied. Do not tell the user they need to tap unless the action requires native confirmation or deletes data. Never say a proposed change already happened. The app determines approval. Use the same tools and only propose changes the user explicitly requested.</action_approval_receipts>'
+    : '';
+  const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}${approvalReceiptBlock}`;
   const blocks: AnthropicSystemBlock[] = [
     {
       type: 'text',

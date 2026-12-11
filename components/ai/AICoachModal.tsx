@@ -9,7 +9,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo, createContext
 import {
   View, Text, TouchableOpacity, StyleSheet, BackHandler, Pressable,
   TextInput, ScrollView, FlatList, Keyboard, Platform,
-  Linking, ActivityIndicator, Alert, ActionSheetIOS, Image,
+  Linking, ActivityIndicator, Alert, ActionSheetIOS, AppState, Image,
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
@@ -96,6 +96,10 @@ import { ScheduleChangeCard, type ScheduleApplyResult } from './ScheduleChangeCa
 import { OutsideWorkoutCard, type OutsideWorkoutResult } from './OutsideWorkoutCard';
 import { DayWorkoutCard } from './DayWorkoutCard';
 import { AppActionCard } from './AppActionCard';
+import { DronaChatSettings } from './DronaChatSettings';
+import { getDronaApproval, useDronaApproval } from '@/hooks/useDronaApproval';
+import { DRONA_APPROVAL_OPTIONS, DRONA_AUTO_RULES, dronaAppActionApproval,
+  mayAutoApplyDronaAction, type DronaApprovalRule } from '@/lib/dronaApproval';
 import { parseCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
 import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
@@ -566,6 +570,7 @@ interface StreamingOptions {
   // Photos and PDFs on this turn only (lib/chatAttach, ai-coach/chatAttachments.ts).
   attachments?: ReturnType<typeof attachmentsPayload>;
   appActions?: boolean;
+  actionApprovalReceipts?: boolean;
 }
 
 // The stream's `freshToken`: a token straight from Clerk with the cache
@@ -674,7 +679,8 @@ function callAICoachStreaming(
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
           // and plays form clips for exercises Drona names (clips_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3'] : [])],
+          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3'] : []),
+            ...(options.actionApprovalReceipts ? ['action_approval_receipts_v1'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
           ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
@@ -1275,6 +1281,14 @@ function ChatScreen({
   const router = useRouter();
   const closeCoach = useContext(CoachCloseContext);
   const coachSessionId = useContext(CoachSessionIdContext);
+  const approval = useDronaApproval(userId);
+  const [showChatSettings, setShowChatSettings] = useState(false);
+  // Consent is only for the successfully completed reply to an explicit
+  // typed message. It lives in memory and is consumed at most once.
+  const [autoTurn, setAutoTurn] = useState<{
+    messageId: string; owner: string; text: string; revision: number;
+  } | null>(null);
+  const consumedAutoTurn = useRef<string | null>(null);
   // Clerk getToken \u2014 used directly to authenticate the streaming SSE fetch.
   // Falls back to null in guest mode (no Clerk key).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -1362,7 +1376,7 @@ function ChatScreen({
   // above the input until the user applies or dismisses it. applyPhaseTargets
   // writes only the fields present, leaving the rest of the profile untouched.
   const [targetProposal, setTargetProposal] = useState<
-    null | { calories: number; protein_g: number; carb_g?: number; fat_g?: number; rationale?: string }
+    null | { messageId: string; calories: number; protein_g: number; carb_g?: number; fat_g?: number; rationale?: string }
   >(null);
   const [applyingTargets, setApplyingTargets] = useState(false);
   // Free tier: null while OK; set to which kind of 402 hit when the server
@@ -1443,6 +1457,10 @@ function ChatScreen({
     // Files in the box go with a typed send only (a chip's prompt leaves them).
     const files = opens || override != null ? [] : pendingFiles;
     if (loading || (!text && !opens && files.length === 0)) return;
+    setAutoTurn(null);
+    const requestedApproval = getDronaApproval(userId);
+    const mayGrantAuto = !!userId && !opens && override == null && !files.length && !!text
+      && requestedApproval.ready && requestedApproval.mode !== 'always_ask';
 
     // Lock the persisted conversation to this in-progress one so a late disk
     // hydrate can't overwrite it with a stale stored conversation.
@@ -1599,6 +1617,7 @@ function ChatScreen({
       // on the same object literal, where the second silently shadowed the
       // first and target proposals stopped rendering.
       onStructured: ({ name, input }) => {
+        if (pendingAssistantIdRef.current !== assistantId) return;
         if (name === 'propose_app_action') {
           showAppAction(input);
           return;
@@ -1696,6 +1715,7 @@ function ChatScreen({
             fat_g: input.fat_g != null ? Math.round(Number(input.fat_g)) : undefined,
           });
           setTargetProposal({
+            messageId: assistantId,
             calories: c.calories!,
             protein_g: c.protein_g!,
             carb_g: c.carb_g,
@@ -1732,6 +1752,7 @@ function ChatScreen({
         phaseShown = true;
       },
       onDone: ({ citations, structured }) => {
+        if (pendingAssistantIdRef.current !== assistantId) return;
         if (structured?.name === 'propose_app_action') showAppAction(structured.input);
         // Defensive fallback, mirroring the generate screens: if the live
         // `structured` event was missed, the same payload rides the done event.
@@ -1751,6 +1772,10 @@ function ChatScreen({
               ? { ...m, citations: citations && citations.length > 0 ? citations : undefined }
               : m
           ));
+          if (mayGrantAuto && userId && pendingAssistantIdRef.current === assistantId &&
+              AppState.currentState === 'active' && (coachSessionId == null || coachSessions.get(coachSessionId)?.visible)) {
+            setAutoTurn({ messageId: assistantId, owner: userId, text, revision: requestedApproval.revision });
+          }
           setLoading(false);
           streamRef.current = null;
         });
@@ -1794,6 +1819,7 @@ function ChatScreen({
       // over) and the ordinary coach chat both stay plain chat mode.
       ...(canEditWorkout ? { mode: LIVE_WORKOUT_MODE } : {}),
       appActions: !!userId && !workoutContext,
+      actionApprovalReceipts: mayGrantAuto,
       // Phase 1: persist this turn server-side under the active conversation
       // (ordinary chat only; the in-workout chat stays ephemeral, so no id).
       conversationId: workoutContext ? undefined : ensureActiveConversationId(userId),
@@ -1802,7 +1828,7 @@ function ChatScreen({
       ...(files.length ? { attachments: attachmentsPayload(files) } : {}),
       freshToken: freshTokenFrom(getToken),
     });
-  }, [input, pendingFiles, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId, loadRoutineRefs]);
+  }, [input, pendingFiles, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId, loadRoutineRefs, coachSessionId]);
 
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
@@ -1888,6 +1914,7 @@ function ChatScreen({
   // The user's turn stays: the API merges consecutive user turns, so the next
   // send is still well-formed.
   const handleStop = useCallback(() => {
+    setAutoTurn(null);
     if (!loading) return;
     // A reply cut short is not read aloud.
     skipReadAloudFor(pendingAssistantIdRef.current);
@@ -2168,6 +2195,55 @@ function ChatScreen({
     setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error } } : e)));
   }, [outsides, userId, loadRoutineRefs, flushNow]);
 
+  const claimAutomatic = useCallback((messageId: string, rule: DronaApprovalRule | null) => {
+    if (!autoTurn || autoTurn.messageId !== messageId || autoTurn.owner !== userId ||
+        consumedAutoTurn.current === messageId || loading || showChatSettings || showHistory ||
+        AppState.currentState !== 'active' || pendingAssistantIdRef.current !== messageId ||
+        messagesRef.current.at(-1)?.id !== messageId ||
+        (coachSessionId != null && !coachSessions.get(coachSessionId)?.visible)) return false;
+    const current = getDronaApproval(userId);
+    if (current.revision !== autoTurn.revision || !mayAutoApplyDronaAction(current.mode, autoTurn.text, rule)) return false;
+    consumedAutoTurn.current = messageId;
+    return true;
+  }, [autoTurn, userId, loading, showChatSettings, showHistory, coachSessionId]);
+
+  useEffect(() => {
+    if (!autoTurn) return;
+    const { messageId } = autoTurn;
+    const food = creates.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy);
+    if (food && claimAutomatic(messageId, DRONA_AUTO_RULES.food)) {
+      void handleApplyCreate(messageId);
+      return;
+    }
+    const edit = edits.find((entry) => entry.messageId === messageId && !entry.result);
+    if (edit && edit.edit.operations.every((op) => op.action !== 'remove' && op.action !== 'replace') &&
+        claimAutomatic(messageId, DRONA_AUTO_RULES.workoutEdit)) {
+      handleApplyEdit(messageId);
+      return;
+    }
+    const schedule = schedules.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy &&
+      !entry.schedule.problem && entry.schedule.changes.every((change) => change.action !== 'clear'));
+    if (schedule && claimAutomatic(messageId, DRONA_AUTO_RULES.schedule)) {
+      void handleApplySchedule(schedule.id);
+      return;
+    }
+    const day = dayPlans.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy && !entry.plan.problem);
+    if (day && claimAutomatic(messageId, DRONA_AUTO_RULES.schedule)) {
+      void handleApplyDayPlan(day.id);
+      return;
+    }
+    const workout = outsides.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy && !entry.log.problem);
+    if (workout && claimAutomatic(messageId, DRONA_AUTO_RULES.workoutLog)) {
+      void handleApplyOutside(workout.id);
+      return;
+    }
+    if (targetProposal?.messageId === messageId && !applyingTargets &&
+        claimAutomatic(messageId, DRONA_AUTO_RULES.nutritionTargets)) {
+      void applyTargetProposal();
+    }
+  }, [autoTurn, claimAutomatic, creates, edits, schedules, dayPlans, outsides, targetProposal, applyingTargets,
+    handleApplyCreate, handleApplyEdit, handleApplySchedule, handleApplyDayPlan, handleApplyOutside, applyTargetProposal]);
+
   // ─── Drona orb ─────────────────────────────────────────────────────────
   // One orb, three moments (design: claude.ai/artifact/Xx75Wa3C26qtRSKj7kUwzn).
   //  1. Empty chat: the orb sits big in the hero and breathes.
@@ -2392,6 +2468,18 @@ function ChatScreen({
         {!workoutContext && (
           <View style={s.headerActions}>
             <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} />
+            {userId && (
+              <TouchableOpacity
+                onPress={() => { Keyboard.dismiss(); setShowChatSettings(true); }}
+                style={[s.headerBtn, { backgroundColor: C.muted }]}
+                accessibilityRole="button"
+                accessibilityLabel="Drona chat settings"
+                accessibilityValue={{ text: DRONA_APPROVAL_OPTIONS.find((option) => option.mode === approval.mode)?.label }}
+                hitSlop={8}
+              >
+                <Icon name="settings" size={16} color={C.foreground} />
+              </TouchableOpacity>
+            )}
             {/* Past chats: only once there is one to show. */}
             {conversations.length > 0 && (
               <TouchableOpacity
@@ -2573,6 +2661,7 @@ function ChatScreen({
                     action={appAction}
                     db={supabase}
                     userId={userId}
+                    claimAutomatic={() => claimAutomatic(msg.id, dronaAppActionApproval(appAction))}
                     onOpen={(route, resumeChat) => {
                       if (resumeChat && coachSessionId != null && typeof route !== 'string' &&
                           (route.pathname === '/upgrade' || route.pathname === '/food-photo' || route.pathname === '/form-check') &&
@@ -2922,6 +3011,10 @@ function ChatScreen({
         </View>
       )}
 
+      {showChatSettings && (
+        <DronaChatSettings mode={approval.mode} ready={approval.ready}
+          onChange={approval.setMode} onClose={() => setShowChatSettings(false)} />
+      )}
       <SelectTextSheet target={sheetTarget} onClose={() => setSheetTarget(null)} />
     </View>
   );

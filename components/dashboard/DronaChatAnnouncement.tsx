@@ -34,7 +34,7 @@ export function DronaChatAnnouncement({ userId, onOpen, bottomSpace }: { userId:
       <View style={styles.content}>
         <Text accessibilityRole="header" style={[styles.title, { color: C.foreground }]}>Do more right in Drona chat</Text>
         <Text style={[styles.body, { color: C.textMuted }]}>
-          Edit finished workouts, log meals, and make changes to your training and nutrition. Review each change in chat before saving.
+          Edit finished workouts, log meals, and make changes to your training and nutrition. Set how Drona handles changes in chat settings.
         </Text>
         <Pressable accessibilityRole="button" onPress={onOpen} style={styles.open}>
           <Text style={[styles.action, { color: C.accentText }]}>Open Drona chat</Text>
