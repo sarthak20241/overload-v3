@@ -143,8 +143,9 @@ Deno.test("time ends notes, and ended notes go after 90 days; forgotten ones sta
   const { q, as, notes } = await db();
   await as("postgres");
   await q(`insert into coach_memory (user_id, category, key, value, kind, expires_on, status, updated_at) values
-    ('u1', 'schedule', 'past', 'x', 'event', current_date - 1, 'active', now()),
-    ('u1', 'schedule', 'today', 'x', 'event', current_date, 'active', now()),
+    ('u1', 'schedule', 'past', 'x', 'event', current_date - 2, 'active', now()),
+    -- Yesterday by UTC can still be today for the person: a day of grace.
+    ('u1', 'schedule', 'today', 'x', 'event', current_date - 1, 'active', now()),
     ('u1', 'equipment', 'kit', 'x', 'lasting', null, 'active', now() - interval '400 days'),
     ('u1', 'schedule', 'old end', 'x', 'event', current_date - 200, 'expired', now() - interval '91 days'),
     ('u1', 'diet', 'forgot', 'x', 'lasting', null, 'dismissed', now() - interval '300 days')`);
@@ -186,4 +187,25 @@ Deno.test("due for a think: chatted since the last one, in the last 3 days; fail
   let refused = false;
   try { await q(`select * from coach_memory_reflections`); } catch { refused = true; }
   assertEquals(refused, true);
+});
+
+Deno.test("safety notes: a replaces_key from another category or an end_note never ends injury, diet or constraint", async () => {
+  const { q, as, notes } = await db();
+  await as("authenticated", "u1");
+  await q(`select coach_remember_fact('injury', 'left knee', 'Left knee hurts on deep squats.')`);
+  await q(`select coach_remember_fact('constraint', 'no jumping', 'No jumping, knee.')`);
+  // An equipment note naming the injury key does not end it.
+  const [r] = await q(`select coach_remember_fact(p_category => 'equipment', p_key => 'knee sleeve', p_value => 'Has a knee sleeve.', p_replaces_key => 'left knee') as r`);
+  assertEquals(r.r.replaced, 0);
+  await as("service_role");
+  const [e1] = await q(`select coach_end_fact_for('u1', 'constraint', 'no jumping') as r`);
+  const [e2] = await q(`select coach_end_fact_for('u1', null, 'left knee') as r`);
+  assertEquals([e1.r.ended, e2.r.ended], [0, 0]);
+  // From the background writer too.
+  await q(`select coach_remember_fact_for('u1', 'preference', 'squats', 'Likes squats.', 'reflect', null, null, 'left knee', null)`);
+  assertEquals((await notes()).filter((n) => n.status === "active").map((n) => n.key), ["knee sleeve", "left knee", "no jumping", "squats"]);
+  // A new note of the same category does replace it: the person said it is over.
+  await as("authenticated", "u1");
+  await q(`select coach_remember_fact(p_category => 'injury', p_key => 'knee healed', p_value => 'Left knee fine since Dec 10.', p_replaces_key => 'left knee')`);
+  assertEquals((await notes()).find((n) => n.key === "left knee")?.status, "expired");
 });

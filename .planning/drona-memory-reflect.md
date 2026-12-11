@@ -69,7 +69,7 @@ Three layers, the same in ChatGPT memory, Letta and Mem0:
 - It answers with at most 8 `save_note` / `end_note` calls.
 - Safety rules in code:
   - Only a note that exists can be ended.
-  - An injury or diet note never ends alone. Only a new note in the same
+  - An injury, diet or constraint note never ends alone (held in SQL for every writer). Only a new note in the same
     category can replace it.
   - At most 8 changes.
   - Saves are written before ends.

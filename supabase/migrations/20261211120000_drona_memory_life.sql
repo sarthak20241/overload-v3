@@ -21,7 +21,11 @@
 --   replaces_key            a save can end the note it makes wrong, in the
 --                           same call ("I have a gym now" ends "home equipment").
 --   coach_end_fact_for      the nightly think ends a note (service role).
---   drona_memory_expire_due ends the notes past their day, and deletes ended
+--   Safety notes (injury, diet, constraint) are never ended alone, and a
+--                           replaces_key ends one only from a note of its own
+--                           category: held here, for every writer.
+--   drona_memory_expire_due ends the notes past their day (a day of grace for
+--                           time zones), and deletes ended
 --                           notes after 90 days (service role, nightly).
 --   coach_memory_reflections when each person was last thought over.
 --   get_drona_reflect_due   who chatted since their last think (3 days back).
@@ -156,7 +160,9 @@ begin
     update public.coach_memory
        set status = 'expired', updated_at = now()
      where user_id = uid and status = 'active' and key = v_rkey and id <> v_id
-       and (p_replaces_category is null or category = p_replaces_category);
+       and (p_replaces_category is null or category = p_replaces_category)
+       -- A safety note (injury, diet, constraint) is ended only by a note of its own category.
+       and (category not in ('injury', 'diet', 'constraint') or category = p_category);
     get diagnostics v_replaced = row_count;
   end if;
 
@@ -254,7 +260,9 @@ begin
     update public.coach_memory
        set status = 'expired', updated_at = now()
      where user_id = uid and status = 'active' and key = v_rkey and id <> v_id
-       and (p_replaces_category is null or category = p_replaces_category);
+       and (p_replaces_category is null or category = p_replaces_category)
+       -- A safety note (injury, diet, constraint) is ended only by a note of its own category.
+       and (category not in ('injury', 'diet', 'constraint') or category = p_category);
     get diagnostics v_replaced = row_count;
   end if;
 
@@ -292,6 +300,10 @@ begin
   if p_user_id is null or length(v_key) < 1 then
     return jsonb_build_object('ended', 0, 'reason', 'user and key are required');
   end if;
+  -- A safety note never ends alone: only a newer note of its category replaces it.
+  if p_category is null or p_category in ('injury', 'diet', 'constraint') then
+    return jsonb_build_object('ended', 0, 'reason', 'a category is required, and injury, diet and constraint notes are only replaced');
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('coach_memory:' || p_user_id, 0));
   update public.coach_memory
      set status = 'expired', updated_at = now()
@@ -322,7 +334,9 @@ declare
 begin
   update public.coach_memory
      set status = 'expired', updated_at = now()
-   where status = 'active' and expires_on is not null and expires_on < current_date;
+   -- One day of grace: this runs on UTC's date, and the person's own day can
+   -- be a day behind. Readers hide a note by the person's own date anyway.
+   where status = 'active' and expires_on is not null and expires_on < current_date - 1;
   get diagnostics v_ended = row_count;
   delete from public.coach_memory
    where status = 'expired' and updated_at < now() - interval '90 days';

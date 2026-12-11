@@ -21,7 +21,8 @@
  *              otherwise
  *
  * Code holds the safety lines, not the prompt: only notes that exist can be
- * ended, an injury or diet note ends only when a new note replaces it, and the
+ * ended, an injury, diet or constraint note ends only when a new note of its
+ * category replaces it (the database holds this too), and the
  * database never writes a note the person asked to forget.
  *
  * Runtime-agnostic like dronaMemory.ts: fetch and the writes are injected.
@@ -37,8 +38,11 @@ export const USER_CAP = 1200;
 export const REPLY_CAP = 500;
 /** The most turns read in one think (the newest ones). */
 export const MAX_TURNS = 40;
-/** Notes about safety: never ended alone, only replaced by a newer note. */
-const SAFETY = new Set<string>(['injury', 'diet']);
+/** Notes about safety: never ended alone, only replaced by a newer note of
+ *  the same category. The same set as the SQL (20261211120000), which holds it
+ *  for every writer; checked here too so a refused change is not counted. */
+export const SAFETY_CATEGORIES = new Set<string>(['injury', 'diet', 'constraint']);
+const SAFETY = SAFETY_CATEGORIES;
 
 export interface ChatTurn {
   /** ISO time of the message. */
@@ -143,7 +147,7 @@ export function reflectSystem(today: string): string {
     'Do not:',
     '- save what the app already records: logged workouts, sets, lifts, food, body weight, plan phases;',
     '- save today\'s mood, soreness or hunger, questions, thanks, or anything about another person;',
-    '- end an injury or diet note unless the person said it is over, and then by saving the new state with replaces_key;',
+    '- end an injury, diet or constraint note unless the person said it is over, and then by saving the new state in the same category with replaces_key;',
     '- save again a note the person asked to forget, in any wording;',
     `- make more than ${MAX_ACTIONS} changes. When everything is already right, call no tool and write "nothing".`,
     '',

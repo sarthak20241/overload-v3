@@ -742,7 +742,8 @@ async function runMemoryReflect(): Promise<Response> {
           retried(() => db.from("user_profiles").select("timezone").eq("clerk_user_id", userId).maybeSingle()),
           retried(() => db.from("coach_traces").select("request_at, user_message, response_text")
             .eq("user_id", userId).eq("status", "success").in("mode", REFLECT_MODES)
-            .gt("request_at", since).order("request_at", { ascending: false }).limit(40)),
+            // Oldest first: past 40 turns, the rest are read on the next night.
+            .gt("request_at", since).order("request_at", { ascending: true }).limit(40)),
           retried(() => db.from("workouts").select("name, started_at, source").eq("user_id", userId)
             .gte("started_at", new Date(started - 14 * 86_400_000).toISOString()).order("started_at")),
           readMemoryRows(db as never, userId),
@@ -752,7 +753,7 @@ async function runMemoryReflect(): Promise<Response> {
         const tz = isTimeZone(profile.data?.timezone) ? profile.data!.timezone as string : "UTC";
         const localDay = (iso: string) => (wallClock(new Date(iso), tz) ?? iso).slice(0, 10);
         const rows = ((traces.data ?? []) as { request_at: string; user_message: string | null; response_text: string | null }[])
-          .filter((t) => (t.user_message ?? "").trim().length >= 2).reverse();
+          .filter((t) => (t.user_message ?? "").trim().length >= 2);
         const turns: ChatTurn[] = rows.map((t) => ({ at: t.request_at, user: t.user_message ?? "", drona: t.response_text }));
         const logged: LoggedWorkout[] = ((workouts.data ?? []) as { name: string | null; started_at: string; source: string | null }[])
           .map((w) => ({ day: localDay(w.started_at), name: w.name ?? "Workout", source: w.source }));
@@ -797,21 +798,14 @@ async function runMemoryReflect(): Promise<Response> {
         tally.saved += r.saved;
         tally.ended += r.ended;
         if (r.error) failures.push(`${userId.slice(0, 12)}: ${r.error}`);
-        // Read up to the last message seen; a failure is counted and tried again tomorrow.
-        const lastAt = turns.length ? turns[turns.length - 1].at : since;
-        const { data: prev } = await db.from("coach_memory_reflections").select("failures").eq("user_id", userId).maybeSingle();
-        await retried(() => db.from("coach_memory_reflections").upsert({
-          user_id: userId,
-          reflected_at: lastAt,
-          outcome: r.outcome,
-          saved: r.saved,
-          ended: r.ended,
-          failures: r.outcome === "failed" ? Number(prev?.failures ?? 0) + 1 : 0,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id" }));
+        // Read up to the last message seen. A failure keeps the old mark, so the
+        // same chat is read again tomorrow (at most 3 nights in a row).
+        const lastRead = rows.length ? rows[rows.length - 1].request_at : since;
+        await markReflection(db, userId, r.outcome === "failed" ? null : lastRead, since, r);
       } catch (e) {
         tally.failed += 1;
         failures.push(`${userId.slice(0, 12)}: ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+        await markReflection(db, userId, null, since, { outcome: "failed", saved: 0, ended: 0 }).catch(() => {});
       } finally {
         // Settled before the response: the isolate may stop once it is sent.
         await Promise.allSettled(logs);
@@ -819,6 +813,28 @@ async function runMemoryReflect(): Promise<Response> {
     }));
   }
   return json({ ...tally, failures: failures.slice(0, 20) });
+}
+
+/**
+ * Where one person's think got to. `readUpTo` null = it failed: the mark stays
+ * where it was (`since` the first time), so tomorrow reads the same chat, and
+ * the failure count goes up; get_drona_reflect_due stops at 3 in a row.
+ */
+async function markReflection(
+  db: SupabaseClient, userId: string, readUpTo: string | null, since: string,
+  r: { outcome: "changed" | "nothing" | "failed"; saved: number; ended: number },
+): Promise<void> {
+  const { data: prev } = await db.from("coach_memory_reflections").select("reflected_at, failures")
+    .eq("user_id", userId).maybeSingle();
+  await retried(() => db.from("coach_memory_reflections").upsert({
+    user_id: userId,
+    reflected_at: readUpTo ?? prev?.reflected_at ?? since,
+    outcome: r.outcome,
+    saved: r.saved,
+    ended: r.ended,
+    failures: readUpTo === null ? Number(prev?.failures ?? 0) + 1 : 0,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "user_id" }));
 }
 
 async function runApp(req: Request, body: Record<string, unknown>): Promise<Response> {

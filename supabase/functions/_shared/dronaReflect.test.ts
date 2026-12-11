@@ -12,6 +12,7 @@ const NOTES: MemoryRow[] = [
   { category: 'equipment', key: 'home equipment', value: 'Has 2x5kg dumbbells, 2x1kg dumbbells, a flat bench and a mat.', kind: 'lasting', expires_on: null, updated_at: '2026-12-08T01:13:11Z', status: 'active' },
   { category: 'schedule', key: 'split rotation', value: 'Push Dec 7 (Bevel), Pull Dec 9, then Legs Dec 10.', kind: 'lasting', expires_on: null, updated_at: '2026-12-09T00:10:30Z', status: 'active' },
   { category: 'injury', key: 'left knee', value: 'Left knee hurts on deep squats.', kind: 'lasting', expires_on: null, updated_at: '2026-11-01T00:00:00Z', status: 'active' },
+  { category: 'constraint', key: 'session length', value: 'Sessions under 30 minutes.', kind: 'lasting', expires_on: null, updated_at: '2026-12-01T00:00:00Z', status: 'active' },
 ];
 
 const use = (name: string, input: Record<string, unknown>) => ({ type: 'tool_use', id: name, name, input });
@@ -54,6 +55,7 @@ Deno.test('safety lines: no ending a note that is not there, no ending an injury
   const actions = readReflectCalls([
     use('end_note', { category: 'equipment', key: 'barbell', why: 'gone' }), // not a note
     use('end_note', { category: 'injury', key: 'left knee', why: 'not mentioned lately' }), // safety: never alone
+    use('end_note', { category: 'constraint', key: 'session length', why: 'old' }), // a constraint too
     use('save_note', { category: 'goal_context', key: 'x', value: 'y', kind: 'forever' }), // bad kind
     use('save_note', { category: 'mood', key: 'x', value: 'y', kind: 'event' }), // bad category
     use('save_note', { category: 'other', key: 'x', value: '', kind: 'event' }), // empty
