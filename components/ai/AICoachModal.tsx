@@ -76,7 +76,7 @@ import { haptics } from '@/lib/haptics';
 import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/components/coach/SelectTextSheet';
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
 import { ChatDrawer } from '@/components/coach/PastChatsList';
-import { EdgeSwipeBack } from '@/components/coach/EdgeSwipeBack';
+import { EdgeBackStrip, EdgeSwipeBack } from '@/components/coach/EdgeSwipeBack';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
 import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
 import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
@@ -2660,6 +2660,9 @@ function ChatScreen({
         contentContainerStyle={s.chatMessages}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        // Dragging the thread puts the keyboard away, as in other chat apps;
+        // iOS otherwise keeps it up through a scroll.
+        keyboardDismissMode="on-drag"
         onLayout={questionPin.onScrollLayout}
         onContentSizeChange={questionPin.onContentSizeChange}
       >
@@ -5283,6 +5286,9 @@ function RefineChatScreen({
         contentContainerStyle={s.chatMessages}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        // Dragging the thread puts the keyboard away, as in other chat apps;
+        // iOS otherwise keeps it up through a scroll.
+        keyboardDismissMode="on-drag"
         onLayout={questionPin.onScrollLayout}
         onContentSizeChange={questionPin.onContentSizeChange}
       >
@@ -5767,25 +5773,34 @@ export function CoachSheet({
   // sheet: hardware back goes where the visible back arrow goes (goBack: the
   // menu if the sheet opened on it, else close). Re-subscribes when the relevant
   // state changes so the handler never acts on a stale screen.
+  // One "back" for the whole sheet: Android's back button and gesture, and on
+  // iOS the left-edge swipe on every page but the chat (which has its own).
+  const systemBack = () => {
+    // Sign-up's build: the plan screen decides, and never the menu.
+    // While Drona is working (a refine reply streaming), back waits: leaving
+    // the chat would abort the reply and lose that conversation.
+    if (signupBuild && accessAllowed && screen === 'plan') { if (!activity.busy && !planSaving) planBackRef.current?.(); return; }
+    // A plan's exercise swap list is open: back returns to the plan.
+    if (accessAllowed && screen === 'plan' && planBackRef.current) { planBackRef.current(); return; }
+    // Gate or menu owns the modal → close it entirely (nothing to lose).
+    if (!accessAllowed || screen === 'menu') { handleClose(); return; }
+    // Paywall overlay (trialing upgrade) → dismiss back to the menu.
+    if (showPaywall) { setShowPaywall(false); return; }
+    // Chat opened from an active workout has no menu to return to — its
+    // back arrow closes, so match that.
+    if (screen === 'chat' && workoutContext) { handleClose(); return; }
+    // chat / plan / workout / program → what the on-screen Back does.
+    goBack();
+  };
+  // The handlers below read the latest systemBack, never one from a stale render.
+  const systemBackRef = useRef(systemBack);
+  systemBackRef.current = systemBack;
+
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (deferHardwareBack) return false;
-      // Sign-up's build: the plan screen decides, and never the menu.
-      // While Drona is working (a refine reply streaming), back waits: leaving
-      // the chat would abort the reply and lose that conversation.
-      if (signupBuild && accessAllowed && screen === 'plan') { if (!activity.busy && !planSaving) planBackRef.current?.(); return true; }
-      // A plan's exercise swap list is open: back returns to the plan.
-      if (accessAllowed && screen === 'plan' && planBackRef.current) { planBackRef.current(); return true; }
-      // Gate or menu owns the modal → close it entirely (nothing to lose).
-      if (!accessAllowed || screen === 'menu') { handleClose(); return true; }
-      // Paywall overlay (trialing upgrade) → dismiss back to the menu.
-      if (showPaywall) { setShowPaywall(false); return true; }
-      // Chat opened from an active workout has no menu to return to — its
-      // back arrow closes, so match that.
-      if (screen === 'chat' && workoutContext) { handleClose(); return true; }
-      // chat / plan / workout / program → what the on-screen Back does.
-      goBack();
+      systemBackRef.current();
       return true;
     });
     return () => sub.remove();
@@ -6256,6 +6271,13 @@ export function CoachSheet({
             },
           ]}
         >
+          {/* iOS gives this full-screen sheet no swipe back. The chat has
+              its own (EdgeSwipeBack); every other page gets the left-edge
+              swipe here, doing what Android's back does. */}
+          <EdgeBackStrip
+            onBack={() => systemBackRef.current()}
+            enabled={visible && !deferHardwareBack && !(accessAllowed && screen === 'chat')}
+          />
           {/*
             Gate first. When the user isn't paid/trialing the gate owns the
             entire modal body — including its own header — and the menu

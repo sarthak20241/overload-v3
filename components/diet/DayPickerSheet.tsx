@@ -15,6 +15,7 @@ import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { ymd } from '@/lib/dietData';
 import { latestLogDay } from '@/lib/logDay';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   open: boolean;
@@ -70,7 +71,7 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
         >
           <Pressable>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
             {/* Month header */}
             <View style={s.head}>

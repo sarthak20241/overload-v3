@@ -20,6 +20,7 @@ import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { formatSleepMinutes } from '@/lib/format';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -89,7 +90,7 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable>
-              <View style={[s.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
               <View style={s.header}>
                 <Text style={[s.title, { color: C.foreground }]}>{editing ? 'Update sleep' : 'Log sleep'}</Text>
                 <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">

@@ -32,6 +32,7 @@ import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb } from '@/components/ui/OrbRefresh';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 // Phase 3 contradiction detection. Set on pending rows by the ingest worker
@@ -419,7 +420,7 @@ function PaperDetailSheet({
           ]}
         >
           <View style={[s.handleWrap]}>
-            <View style={[s.handle, { backgroundColor: C.handle ?? C.border }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle ?? C.border }]} onClose={onClose} />
           </View>
 
           <ScrollView

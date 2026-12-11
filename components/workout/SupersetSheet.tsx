@@ -16,6 +16,7 @@ import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 export interface SupersetOption {
   /** Index into the live exercises array. */
@@ -72,7 +73,7 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable style={{ flexShrink: 1 }}>
-              <View style={[s.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <View style={s.header}>
                 <View style={{ flex: 1 }}>
                   <Text style={[s.title, { color: C.foreground }]}>Superset</Text>

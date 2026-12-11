@@ -95,6 +95,7 @@ import {
 } from '@/lib/workoutCoachEdit';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
@@ -3937,6 +3938,7 @@ export default function ActiveWorkoutScreen() {
       {/* MAIN CONTENT — horizontal exercise pager (see renderExerciseBody) */}
       {exercises.length === 0 ? (
         <ScrollView
+          keyboardDismissMode="on-drag"
           style={styles.mainScroll}
           contentContainerStyle={styles.mainContent}
           showsVerticalScrollIndicator={false}
@@ -4209,7 +4211,7 @@ export default function ActiveWorkoutScreen() {
             ]}
           >
             <Pressable style={{ flexShrink: 1 }}>
-              <View style={[styles.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={() => setShowFinishSheet(false)} />
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: C.foreground }]}>Finish Workout</Text>
                 <TouchableOpacity
@@ -4224,6 +4226,7 @@ export default function ActiveWorkoutScreen() {
               </View>
 
               <ScrollView
+                keyboardDismissMode="on-drag"
                 style={{ flexGrow: 0, flexShrink: 1 }}
                 contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg }}
                 showsVerticalScrollIndicator={false}

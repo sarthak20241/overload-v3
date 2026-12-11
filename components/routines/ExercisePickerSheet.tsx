@@ -32,6 +32,7 @@ import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { useClipManifestVersion } from '@/lib/exerciseClips';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Generous ceiling on per-exercise set targets (10x10 GVT still fits).
 const MAX_CUSTOM_SETS = 20;
@@ -445,7 +446,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
           ]}
         >
           <Pressable style={{ flexShrink: 1 }}>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={resetAndClose} />
 
             {/* Header */}
             <View style={s.header}>

@@ -31,6 +31,7 @@ import {
 } from '@/lib/dietData';
 import { haptics } from '@/lib/haptics';
 import type { MealType } from '@/lib/foods';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
@@ -178,6 +179,8 @@ export default function QuickAddScreen() {
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
       <HeroWash />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.navigate('/food-search')} />
       <View style={s.header}>
         {/* Reached from food-search; the (app) group is a Tabs navigator, so
             navigate() returns there (back() would pop to the Dashboard). */}

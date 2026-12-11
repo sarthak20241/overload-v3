@@ -73,6 +73,8 @@ import { invalidateUserProgram } from '@/lib/screenCache';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 
 interface RoutineExerciseRaw {
@@ -1149,6 +1151,10 @@ function RoutineEditorSheet({
           exiting={SlideOutDown.duration(250)}
           style={[StyleSheet.absoluteFill, styles.editorSafe, { backgroundColor: C.elevated, paddingTop: insets.top }]}
         >
+          {/* A full-screen Portal page: iOS gives it no swipe back, so the
+              left-edge swipe does what the close button does. Off while the
+              exercise picker is open over it. */}
+          <EdgeBackStrip onBack={handleClose} enabled={pickerTargetIdx === null} />
 
           <KeyboardAvoidingView
             style={{ flex: 1 }}
@@ -1363,7 +1369,7 @@ function RoutineMenuModal({
             }]}
           >
             <Pressable>
-              <View style={[styles.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <Text style={[styles.menuTitle, { color: C.foreground }]} numberOfLines={1}>
                 {routineName}
               </Text>

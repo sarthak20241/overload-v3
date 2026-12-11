@@ -16,6 +16,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import type { SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapExercise, SwapTier } from '@/lib/exerciseSwaps';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -53,7 +54,7 @@ export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds,
           exiting={SlideOutDown.duration(200)}
           style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, paddingBottom: insets.bottom + Spacing.md }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <ExerciseSwapList
             from={from}
             original={original}

@@ -523,6 +523,7 @@ export default function AuthScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
+          keyboardDismissMode="on-drag"
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}

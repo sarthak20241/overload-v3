@@ -39,6 +39,7 @@ import { openInboxItem, readyInbox } from '@/lib/readyInbox';
 import {
   movesFor, readCardHistory, setCardStatus, type SavedDronaCard,
 } from '@/lib/dronaCard';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 export default function FromDronaScreen() {
   const { C } = useTheme();
@@ -153,6 +154,8 @@ export default function FromDronaScreen() {
 
   return (
     <SafeAreaView style={[s.safe, { backgroundColor: C.background }]} edges={['top']}>
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={back} />
       <View style={s.header}>
         <TouchableOpacity
           onPress={back}

@@ -110,6 +110,7 @@ import { useFoodHistory, useDayMealLines, relogLines, lineAsItem } from '@/lib/f
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { roundSlot } from '@/lib/foodBoxRow';
 import { insertTranscript } from '@/lib/voiceInput';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 /** The AI-logging flow state driving the bar + the ParsedMealCard above it.
  *  'review' holds a parsed-but-UNLOGGED meal: nothing is written until the user
@@ -2555,7 +2556,10 @@ export default function NutritionScreen() {
   return (
     <View style={[s.root, { backgroundColor: C.background }]}>
       <HeroWash height={460} />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.back()} />
       <ScrollView
+        keyboardDismissMode="on-drag"
         // The blurred day behind the open card is out of the screen-reader
         // tree too; the card and the food box (outside this list) stay in it.
         accessibilityElementsHidden={resultOpen}

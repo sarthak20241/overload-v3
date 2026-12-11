@@ -34,6 +34,7 @@ import {
   buildCardioLogEntry, cardioChoices, cardioDays, setCardioStart, usesDistance,
   DEFAULT_MINUTES, FALLBACK_CARDIO, MAX_MINUTES, MIN_MINUTES, type CardioExercise,
 } from '@/lib/cardioLog';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -181,7 +182,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable>
-              <View style={[s.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
               <View style={s.header}>
                 <Text style={[s.title, { color: C.foreground }]}>Cardio</Text>
                 <View style={{ flex: 1 }} />

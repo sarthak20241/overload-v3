@@ -43,6 +43,7 @@ import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
 import { onOpenStartSheet } from '@/lib/startSheet';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 
 // Switching between the bottom-nav tabs: the new screen slides a little from
@@ -201,7 +202,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
           ]}
         >
           <Pressable style={{ flex: 1 }}>
-            <View style={[styles.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={styles.modalHeader}>
               <View>
                 <Text style={[styles.modalTitle, { color: C.foreground }]}>Start Workout</Text>
