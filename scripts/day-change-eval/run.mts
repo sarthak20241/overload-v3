@@ -45,7 +45,9 @@ const ONLY = (process.env.ONLY ?? "").split(",").map((s) => s.trim()).filter(Boo
 const DOOR = process.env.DOOR ?? "";
 const SHOW = process.env.SHOW === "1";
 const CONCURRENCY = Math.max(1, Number(process.env.EVAL_CONCURRENCY || "") || 6);
-const MAX_HOPS = 10;
+// Tool rounds per message. The server allows MAX_TOOL_ITERATIONS (ai-coach/index.ts, 8);
+// MAX_HOPS=5 runs the old cap for a comparison.
+const MAX_HOPS = Math.max(1, Number(process.env.MAX_HOPS || "") || 8);
 
 // ── A made-up user: push / pull / legs, Push is on the TODAY card ───────────
 const TODAY = "2026-12-10"; // a Thursday
@@ -253,6 +255,24 @@ async function callViaCli(system: unknown, tools: unknown[], messages: { role: s
       const raw = await runClaude(`${systemText(system)}\n\n${contract}`,
         `${transcript(messages)}\n\n(Answer the next ASSISTANT turn with the JSON object from the output contract only.)`);
       if (!raw.trim()) throw new Error("claude -p gave an empty reply");
+      // Through the CLI the model sometimes writes native tool-call markup
+      // (<invoke name=...><parameter ...>) instead of the JSON contract. Read
+      // those as the tool calls they are, so a contract slip is not graded as
+      // "no card".
+      if (/<invoke name="/.test(raw)) {
+        const blocks: Block[] = [];
+        const before = raw.slice(0, raw.indexOf("<")).trim();
+        if (before && !before.startsWith("{")) blocks.push({ type: "text", text: before });
+        for (const m of raw.matchAll(/<invoke name="([\w-]+)">([\s\S]*?)<\/invoke>/g)) {
+          const input: Record<string, unknown> = {};
+          for (const pm of m[2].matchAll(/<parameter name="([\w-]+)">([\s\S]*?)<\/parameter>/g)) {
+            const v = pm[2].trim();
+            try { input[pm[1]] = JSON.parse(v); } catch { input[pm[1]] = v; }
+          }
+          blocks.push({ type: "tool_use", id: `toolu_cli_${++cliCallSeq}`, name: m[1], input });
+        }
+        if (blocks.some((b) => b.type === "tool_use")) return blocks;
+      }
       // A reply in plain words with no JSON object is a reply with no tool calls.
       const start = raw.indexOf("{");
       const end = raw.lastIndexOf("}");
@@ -345,7 +365,7 @@ async function pool<T>(jobs: (() => Promise<T>)[], n: number): Promise<T[]> {
 const cases = CASES.filter((c) => (ONLY.length === 0 || ONLY.includes(c.id)) && (!DOOR || c.door === DOOR));
 const jobs = cases.flatMap((c) => Array.from({ length: REPEAT }, () => () =>
   runCase(c).catch((e): Result => ({ id: c.id, ok: false, note: `ERROR ${String(e).slice(0, 200)}`, reply: "" }))));
-console.log(`day-change eval: ${cases.length} cases x ${REPEAT}, via ${VIA_CLI ? "CLI (subscription)" : "API"} (${SONNET_MODEL})`);
+console.log(`day-change eval: ${cases.length} cases x ${REPEAT}, ${MAX_HOPS} tool rounds, via ${VIA_CLI ? "CLI (subscription)" : "API"} (${SONNET_MODEL})`);
 const results = await pool(jobs, CONCURRENCY);
 const group = (label: string, pick: (c: Case) => boolean) => {
   const ids = cases.filter(pick).map((c) => c.id);
