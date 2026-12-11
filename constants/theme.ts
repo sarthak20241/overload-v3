@@ -228,9 +228,8 @@ export const VoltPalette = {
   hero: ['#4a2fff', '#2f1cc4'] as readonly [string, string],
   // The dashboard's blue on every screen: its first two stops equal C.hero.
   heroWash: ['#4a2fff', '#2f1cc4', '#1a1270'] as readonly [string, string, string],
-  // A white body on the blue top; the lit area takes the lime.
-  hologramBody: '#ffffff',
-  hologramLit: '#eeff00',
+  // The spinning body keeps its own rendered colours (as in `dark`): lime on
+  // the lit muscles looked harsh on the blue.
   // Greys lifted so small text reads on the blue top as well as on black.
   textSecondary: '#dcdcf5',
   mutedFg: '#c6c8e0',
