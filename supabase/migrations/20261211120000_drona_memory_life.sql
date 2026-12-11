@@ -14,7 +14,8 @@
 --   coach_memory.expires_on the last day the note counts (null = no end).
 --                           A save without a date gets one from its kind:
 --                           event 14 days, for_now 60 days, lasting none.
---                           Saving a note again starts its time again.
+--                           Saving a note again with the same kind and no
+--                           day keeps its end; a new kind starts its own time.
 --   status 'expired'        ended by time, by a newer note, or by the nightly
 --                           think. Unlike 'dismissed' (the person asked to
 --                           forget it) it does not stop the note coming back.

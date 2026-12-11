@@ -1,4 +1,4 @@
-import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
+import { assertRejects, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import {
   catchMemory, type CatchDeps, factExtras, GATE_YES, MAX_FACTS, type MemoryFactIn, readMemoryRows, readWriterCalls, saveResult,
   writerSystem,
@@ -191,7 +191,7 @@ Deno.test("readMemoryRows: before the migration (no kind column) it reads the ol
             order: () => ({
               limit: () => {
                 cols.push(`${status}:${c}`);
-                if (c.includes("kind")) return Promise.resolve({ data: null, error: { message: "column coach_memory.kind does not exist" } });
+                if (c.includes("kind")) return Promise.resolve({ data: null, error: { code: "42703", message: "column coach_memory.kind does not exist" } });
                 return Promise.resolve({ data: [{ category: "diet", key: status, value: "v", status }], error: null });
               },
             }),
@@ -203,4 +203,13 @@ Deno.test("readMemoryRows: before the migration (no kind column) it reads the ol
   const rows = await readMemoryRows(db, "u1");
   assertEquals(rows.map((r) => r.status), ["active", "dismissed"]);
   assertEquals(cols.filter((c) => c.startsWith("active")).length, 2);
+});
+
+Deno.test("readMemoryRows: any other read error throws, never an empty list", async () => {
+  const db = {
+    from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ order: () => ({
+      limit: () => Promise.resolve({ data: null, error: { code: "57014", message: "timeout" } }),
+    }) }) }) }) }),
+  };
+  await assertRejects(() => readMemoryRows(db as never, "u1"), Error, "memory read");
 });

@@ -5693,7 +5693,7 @@ Deno.serve(async (req) => {
             .limit(60);
           // kind / expires_on come with migration 20261211120000; before it, the old columns.
           let { data, error } = await read("category, key, value, updated_at, kind, expires_on");
-          if (error) ({ data, error } = await read("category, key, value, updated_at"));
+          if (error?.code === "42703") ({ data, error } = await read("category, key, value, updated_at"));
           if (error) return console.log("[ai-coach] memory read error:", error.message);
           // The person's own date when known (set above), else UTC's.
           const ctxToday = ((userContext as Record<string, unknown> | null)?.today as { date?: string } | undefined)?.date;

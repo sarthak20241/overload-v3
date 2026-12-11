@@ -207,8 +207,16 @@ export async function readMemoryRows(db: MemoryReader, userId: string): Promise<
       .eq('status', status).order('updated_at', { ascending: false }).limit(n);
   // kind / expires_on come with migration 20261211120000; before it, the old columns.
   let live = await read('category, key, value, status, kind, expires_on, updated_at', 'active', 60);
-  if (live.error) live = await read('category, key, value, status, updated_at', 'active', 60);
+  // Only a missing column (42703) falls back; any other error stays an error,
+  // so a passing hiccup never shows notes without their end dates.
+  if (live.error && (live.error as { code?: string }).code === '42703') {
+    live = await read('category, key, value, status, updated_at', 'active', 60);
+  }
+  // A failed read throws: an empty list would look like "no notes" and the
+  // writer or the think would save again what is already there.
+  if (live.error) throw new Error(`memory read: ${(live.error as { message?: string }).message ?? 'failed'}`);
   const gone = await read('category, key, value, status', 'dismissed', 40);
+  if (gone.error) throw new Error(`memory read: ${(gone.error as { message?: string }).message ?? 'failed'}`);
   return [...(live.data ?? []), ...(gone.data ?? [])] as MemoryRow[];
 }
 
