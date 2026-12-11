@@ -76,6 +76,7 @@ import { haptics } from '@/lib/haptics';
 import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/components/coach/SelectTextSheet';
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
 import { ChatDrawer } from '@/components/coach/PastChatsList';
+import { EdgeSwipeBack } from '@/components/coach/EdgeSwipeBack';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
 import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
 import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
@@ -2582,7 +2583,10 @@ function ChatScreen({
   // so the input naturally sits above the keyboard. No KeyboardAvoidingView
   // here (it doesn't work reliably inside a transparent Modal).
   return (
-    <View style={{ flex: 1 }}>
+    // No back arrow in the ordinary chat: swipe right from the left edge goes
+    // back (the sheet is not a stack screen, so iOS gives it no swipe of its
+    // own); Android's back goes through the sheet's BackHandler.
+    <EdgeSwipeBack onBack={onBack} enabled={!showHistory}>
       {/* Lift light: a soft glow rising from the bottom while Drona works.
           First child, so it paints under the thread and the input. */}
       <Animated.View
@@ -2596,13 +2600,19 @@ function ChatScreen({
       {/* Header. The orb is Drona's face now, so no mark here; the hairline
           only shows once there is a conversation to separate from. */}
       <View style={[s.screenHeader, { borderColor: stage === 'chat' ? C.borderSubtle : 'transparent' }]}>
-        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Icon name="arrow-left" size={16} color={C.foreground} />
-        </TouchableOpacity>
-        {/* Past chats: top left, the side the drawer slides in from, as in
-            ChatGPT. Only once there is a chat to show, and not in the workout
-            chat, which is one session. */}
-        {!workoutContext && conversations.length > 0 && (
+        {workoutContext ? (
+          // The workout chat keeps its back arrow and title: it is one
+          // session over a live workout, with no chats list to open.
+          <>
+            <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+              <Icon name="arrow-left" size={16} color={C.foreground} />
+            </TouchableOpacity>
+            <Text style={[s.screenTitle, { color: C.foreground }]}>Drona AI · Live session</Text>
+          </>
+        ) : (
+          // Chats list, top left: the side its drawer slides in from. Always
+          // shown, so the header is never empty (the drawer has its own empty
+          // state and a New button).
           <TouchableOpacity
             onPress={() => {
               Keyboard.dismiss();
@@ -2612,16 +2622,11 @@ function ChatScreen({
             style={[s.headerBtn, { backgroundColor: C.muted }]}
             accessibilityRole="button"
             accessibilityLabel="Your chats"
-            // No reach to the left: Back is 8 points away and keeps its own.
-            hitSlop={{ top: 8, bottom: 8, right: 8, left: 0 }}
+            hitSlop={8}
           >
-            {/* The list slides in from the side, so the side-menu mark, as ChatGPT has. */}
-            <Icon name="menu" size={16} color={C.foreground} />
+            <Icon name="panel-left" size={16} color={C.foreground} />
           </TouchableOpacity>
         )}
-        <Text style={[s.screenTitle, { color: C.foreground }]}>
-          {workoutContext ? 'Drona AI · Live session' : 'Drona AI'}
-        </Text>
         {/* New chat: reset to a fresh conversation. Only in ordinary chat (the
             workout chat is per-session) and once there's a conversation to
             clear, so it doesn't clutter an empty greeting. */}
@@ -2641,7 +2646,7 @@ function ChatScreen({
                 accessibilityLabel="Start a new chat"
                 hitSlop={8}
               >
-                <Icon name="plus" size={18} color={C.foreground} />
+                <Icon name="edit" size={16} color={C.foreground} />
               </TouchableOpacity>
             )}
           </View>
@@ -3123,7 +3128,7 @@ function ChatScreen({
       />
 
       <SelectTextSheet target={sheetTarget} onClose={() => setSheetTarget(null)} />
-    </View>
+    </EdgeSwipeBack>
   );
 }
 
@@ -6617,6 +6622,9 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    // Holds its height when the chat has no header buttons yet (no back
+    // arrow, no chats, nothing to clear).
+    minHeight: 32 + Spacing.lg * 2 + 1,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
     borderBottomWidth: 1,
