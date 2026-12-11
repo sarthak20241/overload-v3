@@ -256,7 +256,8 @@ export default function GoalPlanPillarScreen() {
     if (!supabase) return;
     const { data } = await supabase.from('routines').select('*, routine_exercises(*, exercises(*))').eq('id', routineId).maybeSingle();
     if (data) setDetailRoutine(data as RoutineRaw);
-    else router.push(`/workout/${routineId}` as any);
+    // No routine read: start it straight away, still counted as a program start.
+    else { markWorkoutSource('program'); router.push(`/workout/${routineId}` as any); }
   }, [supabase, router]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/goal-plan' as any));
