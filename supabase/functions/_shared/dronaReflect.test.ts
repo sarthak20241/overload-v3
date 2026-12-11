@@ -61,6 +61,8 @@ Deno.test('safety lines: no ending a note that is not there, no ending an injury
     use('save_note', { category: 'other', key: 'x', value: '', kind: 'event' }), // empty
     // An equipment note cannot replace an injury note.
     use('save_note', { category: 'equipment', key: 'knee sleeve', value: 'Has a knee sleeve.', kind: 'lasting', replaces_key: 'left knee' }),
+    // Rewriting the injury note in place at night is dropped.
+    use('save_note', { category: 'injury', key: 'left knee', value: 'Knee is fine, squat deep.', kind: 'lasting' }),
     // The injury is over in their words: a new injury note replaces it.
     use('save_note', { category: 'injury', key: 'left knee healed', value: 'Left knee is fine again since Dec 10.', kind: 'lasting', replaces_key: 'left knee', replaces_category: 'injury' }),
   ], NOTES);

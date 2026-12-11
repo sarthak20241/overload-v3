@@ -227,7 +227,11 @@ export function readReflectCalls(content: unknown, memory: MemoryRow[]): Reflect
         for (const t of targets) touched.add(`${t.category}|${rkey}`);
       }
     }
-    // Rewriting a safety note in place is fine (same key); it never ends it.
+    // A safety note is never rewritten in place at night: a change to an injury,
+    // diet or limit goes in as a new note that replaces it, so the old wording
+    // is kept (ended, not overwritten) and a crafted chat line cannot quietly
+    // soften it. The chat coach, talking to the person, may still update it.
+    if (SAFETY.has(category) && live.has(id)) continue;
     touched.add(id);
     out.push(save);
   }

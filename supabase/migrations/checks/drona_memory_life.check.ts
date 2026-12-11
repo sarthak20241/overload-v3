@@ -107,6 +107,12 @@ Deno.test("an ended note can come back; a forgotten one cannot, from the backgro
   await q(`select coach_remember_fact_for('u1', 'equipment', 'home equipment', 'Has 2x5kg dumbbells.')`);
   await q(`select coach_end_fact_for('u1', 'equipment', 'home equipment')`);
   assertEquals((await notes())[0].status, "expired");
+  // Just ended: the nightly think rereading older chat does not bring it back.
+  await as("service_role");
+  const [early] = await q(`select coach_remember_fact_for('u1', 'equipment', 'home equipment', 'Has 2x5kg dumbbells.', 'reflect') as r`);
+  assertEquals(early.r.saved, false);
+  await as("postgres");
+  await q(`update coach_memory set updated_at = now() - interval '4 days' where key = 'home equipment'`);
   await as("service_role");
   const [back] = await q(`select coach_remember_fact_for('u1', 'equipment', 'home equipment', 'Back home: 2x5kg dumbbells.', 'reflect') as r`);
   assertEquals(back.r.saved, true);

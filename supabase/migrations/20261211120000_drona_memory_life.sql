@@ -254,6 +254,13 @@ begin
   if found and v_old.status = 'dismissed' then
     return jsonb_build_object('saved', false, 'reason', 'the person asked to forget this');
   end if;
+  -- A note ended in the last 3 days is not brought back by the sweep or the
+  -- nightly think: they read texts up to 3 days old, which would undo the end.
+  -- The person saying it again (chat, food_log) still brings it back.
+  if found and v_old.status = 'expired' and v_source in ('sweep', 'reflect')
+     and v_old.updated_at > now() - interval '3 days' then
+    return jsonb_build_object('saved', false, 'reason', 'ended in the last 3 days; not brought back from older texts');
+  end if;
   v_kind := coalesce(p_kind, case when found then v_old.kind end, 'lasting');
 
   insert into public.coach_memory as m (user_id, category, key, value, source, kind, expires_on)
