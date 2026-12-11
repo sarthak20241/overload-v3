@@ -759,9 +759,12 @@ async function runMemoryReflect(): Promise<Response> {
         const logged: LoggedWorkout[] = ((workouts.data ?? []) as { name: string | null; started_at: string; source: string | null }[])
           .map((w) => ({ day: localDay(w.started_at), name: w.name ?? "Workout", source: w.source }));
 
+        // A note past its own last day (by the person's date) is over, even
+        // before drona_memory_expire_due ends it: the think does not see it.
+        const today = localDay(new Date().toISOString());
         const r = await reflect({
-          today: localDay(new Date().toISOString()),
-          memory: memory.filter((m) => m.status !== "dismissed"),
+          today,
+          memory: memory.filter((m) => m.status !== "dismissed" && !(m.expires_on && m.expires_on.slice(0, 10) < today)),
           forgotten: memory.filter((m) => m.status === "dismissed"),
           turns,
           workouts: logged,
