@@ -63,7 +63,7 @@ export function coachTopicContext(topic: CoachTopic): string {
   const wrote = topic.wrote?.trim();
   const head = [
     TOPIC_MARKER,
-    `The user tapped ${WHERE[topic.source]} and this chat opened. Nothing has been said yet.`,
+    `The user tapped ${WHERE[topic.source]} and this chat opened. ${wrote ? 'Nothing else has been said yet.' : 'Nothing has been said yet.'}`,
     '',
     'What the app showed them:',
     ...(facts.length ? facts.map((f) => `- ${f}`) : [`- ${topic.title}`]),
@@ -74,9 +74,7 @@ export function coachTopicContext(topic: CoachTopic): string {
   if (wrote) {
     return [
       ...head,
-      `The user wrote these words there themselves: "${wrote}"`,
-      '',
-      'This note is from the app, but those words are theirs. Treat them as their message to you:',
+      'This note is from the app, but the words in the box above are the user\'s own. Treat them as their message to you:',
       '- Act on it in your first reply. If it calls for a change to a day, that reply carries the change card.',
       '- A few short lines with it: what you are offering and why. No greeting, and no question the card already asks.',
       '- Ask only when you cannot tell what they want.',
@@ -145,7 +143,8 @@ export function dronaCardTopic(card: {
 
 /** The dashboard box under today's session: what the user wants changed today. */
 export function todayEditTopic(session: { name: string | null; exerciseCount: number }, typed: string): CoachTopic {
-  const said = typed.trim();
+  // One line, no double quotes: the words sit inside quotes in the hidden turn.
+  const said = typed.replace(/\s+/g, ' ').replace(/"/g, "'").trim().slice(0, 300);
   const name = session.name?.trim() || null;
   return {
     source: 'today_edit',
