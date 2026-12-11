@@ -526,24 +526,11 @@ export function useSpotlightTour(id: AnyTourId | null, ready: boolean, opts?: { 
     c.setAction(tid, () => actionRef.current?.());
     return () => c.setAction(tid, null);
   }, [id, hasAction]);
-  const [focused, setFocused] = useState(false);
-  // Read after the async measure in start(): the screen may have gone by then.
-  const wantedRef = useRef(false);
-  wantedRef.current = focused && ready;
-
-  // Only the screen's own focus may end its tour, never a context change.
-  useFocusEffect(useCallback(() => {
-    setFocused(true);
-    return () => {
-      setFocused(false);
-      wantedRef.current = false;
-      // useServerGuide swaps its id (null, then server:<id>, then null): this
-      // cleanup then ends the old id, which is a no-op because end() ignores
-      // any id that is not the active tour.
-      if (id) ctxRef.current?.end(id, 'left');
-    };
-  }, [id]));
-
+  // Focus lives in a ref, not in state: a tour's screen must not redraw on
+  // every visit and every leave just to ask for a tour it has already shown.
+  const focusedRef = useRef(false);
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
   // ctx is read through the ref, so a new context value (Clerk settling)
   // never restarts the settle timer; only `loaded` turning true does.
   const loaded = ctx?.loaded ?? false;
@@ -552,37 +539,69 @@ export function useSpotlightTour(id: AnyTourId | null, ready: boolean, opts?: { 
   // A guide we asked for from the server arrived: try again.
   const serverTick = ctx?.serverTick ?? 0;
   const keyboardUp = useKeyboardUp();
-  useEffect(() => {
+  // What the next try reads (a focus calls it outside a render).
+  const stateRef = useRef({ id, loaded, keyboardUp });
+  stateRef.current = { id, loaded, keyboardUp };
+  const timers = useRef<{ t?: ReturnType<typeof setTimeout>; retry?: ReturnType<typeof setTimeout> }>({});
+  const clearTimers = useCallback(() => {
+    if (timers.current.t) clearTimeout(timers.current.t);
+    if (timers.current.retry) clearTimeout(timers.current.retry);
+    timers.current = {};
+  }, []);
+
+  const attempt = useCallback(() => {
+    clearTimers();
     const c = ctxRef.current;
-    if (!c || !focused || !id) return;
+    const { id: tourId, loaded: isLoaded, keyboardUp: kbUp } = stateRef.current;
+    if (!c || !focusedRef.current || !tourId) return;
     // Something else took the screen (a popup, a sheet): step aside for now.
-    if (!ready) { c.end(id, 'interrupted'); return; }
+    if (!readyRef.current) { c.end(tourId, 'interrupted'); return; }
     // Never start over an open keyboard (it would cover what the user types);
     // try again once it closes. A tour already up ends itself as 'used'.
-    if (keyboardUp) return;
-    // Re-runs when `loaded` turns true, so a slow cold start still gets its try.
-    // It does NOT re-run when a tour ends (seen is not a dep), on purpose: a
-    // follow-up (set_types) waits for the next visit or `ready`
-    // flip, so the user gets one lesson at a time.
-    if (!loaded) return;
+    if (kbUp) return;
+    // Tried again when `loaded` turns true, so a slow cold start still gets
+    // its try. NOT when a tour ends (seen is not a dep), on purpose: a
+    // follow-up (set_types) waits for the next visit or `ready` flip, so the
+    // user gets one lesson at a time.
+    if (!isLoaded) return;
+    // Read after the async measure in start(): the screen may have gone by then.
+    const wanted = () => focusedRef.current && readyRef.current;
     // One retry: the control may not be laid out yet (a slow list, the
     // overlay's size not in).
-    let retry: ReturnType<typeof setTimeout> | undefined;
-    const tryStart = () => ctxRef.current?.start(id, () => wantedRef.current) ?? Promise.resolve<StartResult>('blocked');
-    const t = setTimeout(() => {
+    const tryStart = () => ctxRef.current?.start(tourId, wanted) ?? Promise.resolve<StartResult>('blocked');
+    timers.current.t = setTimeout(() => {
       tryStart().then((first) => {
-        if (first === 'missed' && wantedRef.current) {
-          retry = setTimeout(() => {
+        if (first === 'missed' && wanted()) {
+          timers.current.retry = setTimeout(() => {
             tryStart().then((again) => {
               // Twice no control on screen: worth seeing how often in PostHog.
-              if (again === 'missed') track('spotlight_missed', { tour: id });
+              if (again === 'missed') track('spotlight_missed', { tour: tourId });
             });
           }, SETTLE_MS * 2);
         }
       });
     }, SETTLE_MS);
-    return () => { clearTimeout(t); if (retry) clearTimeout(retry); };
-  }, [focused, ready, loaded, keyboardUp, id, resumed, serverTick]);
+  }, [clearTimers]);
+
+  // Only the screen's own focus may end its tour, never a context change.
+  useFocusEffect(useCallback(() => {
+    focusedRef.current = true;
+    attempt();
+    return () => {
+      focusedRef.current = false;
+      clearTimers();
+      // useServerGuide swaps its id (null, then server:<id>, then null): this
+      // cleanup then ends the old id, which is a no-op because end() ignores
+      // any id that is not the active tour.
+      if (id) ctxRef.current?.end(id, 'left');
+    };
+  }, [id, attempt, clearTimers]));
+
+  // The same try when what it depends on changes while the screen is in front.
+  useEffect(() => {
+    attempt();
+    return clearTimers;
+  }, [ready, loaded, keyboardUp, id, resumed, serverTick, attempt, clearTimers]);
 
   return useCallback(() => { if (id) ctxRef.current?.end(id, 'used'); }, [id]);
 }
