@@ -16,6 +16,8 @@ import {
   isDropped,
   mayRetryDrop,
   resendDropOnce,
+  awayTooLong,
+  RESEND_MAX_WAIT_MS,
   STREAM_ENDED_EARLY,
   whenActive,
 } from "./netRetry.ts";
@@ -201,4 +203,27 @@ Deno.test("resendDropOnce: a call that is already the resend is never sent again
   });
   assertEquals(out, { result: 1, retried: true, aborted: false });
   assertEquals(calls, 1);
+});
+
+// Back after a long time away: the moment has passed. A food log sent again
+// the next morning would land on the wrong day; a chat reply nobody waits for
+// costs a turn. The user gets the error line and decides.
+Deno.test("resendDropOnce: away longer than the limit means no resend", async () => {
+  const app = fakeAppState("background");
+  let calls = 0;
+  const p = resendDropOnce({
+    app, settleMs: 0, maxWaitMs: 5,
+    run: () => Promise.resolve(++calls),
+    dropDetail: () => "Network error: Network request failed",
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  app.move("active");
+  assertEquals(await p, { result: 1, retried: false, aborted: false });
+  assertEquals(calls, 1);
+});
+
+Deno.test("awayTooLong: the limit is 5 minutes", () => {
+  assertEquals(RESEND_MAX_WAIT_MS, 5 * 60_000);
+  assertEquals(awayTooLong(1000, 1000 + RESEND_MAX_WAIT_MS), false);
+  assertEquals(awayTooLong(1000, 1001 + RESEND_MAX_WAIT_MS), true);
 });

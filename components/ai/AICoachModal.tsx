@@ -77,7 +77,7 @@ import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/comp
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
 import { PastChatsList } from '@/components/coach/PastChatsList';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
-import { backgroundWatch, failureReason, isDropped, mayRetryDrop, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
+import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
 import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
 import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
@@ -866,8 +866,14 @@ function callAICoachStreaming(
           // Send it again once the app is back on screen and the network is
           // up (lib/netRetry). A resend the moment iOS wakes the app fails too.
           console.warn('[coach] stream dropped, sending again when on screen:', dropped);
-          dropRetried = true;
+          const waitFrom = Date.now();
           if (!(await whenActive(AppState, controller.signal))) return;
+          // Away too long: the error line, and the user decides (lib/netRetry).
+          if (awayTooLong(waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) {
+            fail(dropped);
+            return;
+          }
+          dropRetried = true;
           // The token may have run out while the app was away.
           if (options.freshToken) {
             const next = await tokenWithin(options.freshToken, FRESH_TOKEN_BUDGET_MS);

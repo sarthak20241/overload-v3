@@ -29,6 +29,15 @@ export const STREAM_ENDED_EARLY = 'Stream ended early (connection lost)';
 /** After the app is back on screen, the time the network needs to wake up. */
 export const RESUME_SETTLE_MS = 1200;
 
+/** Away longer than this, a drop is not sent again: the user gets the error
+ *  line. A food log resent the next morning would land on the wrong day. */
+export const RESEND_MAX_WAIT_MS = 5 * 60_000;
+
+/** Did the wait for the app to come back (from `sinceMs`) run past the limit? */
+export function awayTooLong(sinceMs: number, nowMs: number, maxWaitMs = RESEND_MAX_WAIT_MS): boolean {
+  return nowMs - sinceMs > maxWaitMs;
+}
+
 /** A failure worth one more try: the answer never reached the phone. A
  *  missing Clerk session ("No auth token available") is not: a resend has no
  *  token either. */
@@ -125,14 +134,19 @@ export async function resendDropOnce<T>(o: {
   settleMs?: number;
   /** This call is itself the second send (a fallback after a drop). */
   alreadyResent?: boolean;
+  maxWaitMs?: number;
 }): Promise<{ result: T; retried: boolean; aborted: boolean }> {
   const first = await o.run();
   if (o.alreadyResent) return { result: first, retried: true, aborted: false };
   const detail = o.dropDetail(first);
   if (!detail || !isDropped(detail)) return { result: first, retried: false, aborted: false };
   console.warn('[net] dropped, sending again when on screen:', detail);
+  const since = Date.now();
   if (!(await whenActive(o.app, o.signal, o.settleMs ?? RESUME_SETTLE_MS))) {
     return { result: first, retried: false, aborted: true };
+  }
+  if (awayTooLong(since, Date.now(), (o.maxWaitMs ?? RESEND_MAX_WAIT_MS) + (o.settleMs ?? RESUME_SETTLE_MS))) {
+    return { result: first, retried: false, aborted: false };
   }
   return { result: await o.run(), retried: true, aborted: false };
 }

@@ -25,8 +25,8 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { useSupabaseClient, getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
 import { sendStreamWithFreshTokenRetry } from '@/lib/authRetry';
 import { useClerkUser } from '@/hooks/useClerkUser';
-import { coachInvokeError, coachInvokeCapSignal } from '@/lib/coachErrors';
-import { backgroundWatch, failureReason, isDropped, resendDropOnce, whenActive, type FailureReason } from '@/lib/netRetry';
+import { coachErrorMessage, coachInvokeError, coachInvokeCapSignal } from '@/lib/coachErrors';
+import { awayTooLong, backgroundWatch, failureReason, isDropped, resendDropOnce, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, whenActive, type FailureReason } from '@/lib/netRetry';
 import { AppState } from 'react-native';
 import { isMeasurementUnit } from '@/lib/units';
 import { fixWeightLabel } from '@/lib/servingSize';
@@ -1130,6 +1130,14 @@ const sentResult = (): ParseMealResult => ({
   message: 'Sent. Drona AI is adding it to your diary; give it a moment.',
 });
 
+/** The stream dropped and the user stayed away past RESEND_MAX_WAIT_MS
+ *  (lib/netRetry): no resend, they send it again if they still want it. */
+const awayResult = (): ParseMealResult => ({
+  kind: 'error',
+  message: coachErrorMessage('Network error: connection lost while away'),
+  failure: { reason: 'connection_lost', wentBackground: true, retried: false },
+});
+
 /**
  * Fast mode over SSE: rows appear as soon as the names are known (~1.2s),
  * numbers settle when the catalog answers (~300ms later).
@@ -1291,7 +1299,9 @@ export async function parseMealStreaming(
       if (args.autoLog) return sentResult();
       // A cut stream is nearly always the app leaving the screen. Resending
       // before it is back only fails again (lib/netRetry).
+      const waitFrom = Date.now();
       if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
+      if (awayTooLong(waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
       return parseMeal(supabase, { ...args, signal, resent: true });
     }
     return final;
@@ -1315,8 +1325,10 @@ export async function parseMealStreaming(
     // may well have reached the server, which finishes without us.
     if (args.autoLog) return sentResult();
     // Same wait as a cut stream: no resend while the app is away.
-    if (isDropped(String((e as { message?: string })?.message ?? e)) && !(await whenActive(AppState, signal))) {
-      return { kind: 'error', message: 'Cancelled.' };
+    if (isDropped(String((e as { message?: string })?.message ?? e))) {
+      const waitFrom = Date.now();
+      if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
+      if (awayTooLong(waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
     }
     return parseMeal(supabase, { ...args, signal, resent: true });
   }
