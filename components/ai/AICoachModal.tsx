@@ -2599,6 +2599,25 @@ function ChatScreen({
         <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
           <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
+        {/* Past chats: top left, the side the drawer slides in from, as in
+            ChatGPT. Only once there is a chat to show, and not in the workout
+            chat, which is one session. */}
+        {!workoutContext && conversations.length > 0 && (
+          <TouchableOpacity
+            onPress={() => {
+              Keyboard.dismiss();
+              track('coach_history_opened', { conversations: conversations.length });
+              setShowHistory(true);
+            }}
+            style={[s.headerBtn, { backgroundColor: C.muted }]}
+            accessibilityRole="button"
+            accessibilityLabel="Your chats"
+            hitSlop={8}
+          >
+            {/* The list slides in from the side, so the side-menu mark, as ChatGPT has. */}
+            <Icon name="menu" size={16} color={C.foreground} />
+          </TouchableOpacity>
+        )}
         <Text style={[s.screenTitle, { color: C.foreground }]}>
           {workoutContext ? 'Drona AI · Live session' : 'Drona AI'}
         </Text>
@@ -2608,23 +2627,6 @@ function ChatScreen({
         {!workoutContext && (
           <View style={s.headerActions}>
             <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} />
-            {/* Past chats: only once there is one to show. */}
-            {conversations.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  Keyboard.dismiss();
-                  track('coach_history_opened', { conversations: conversations.length });
-                  setShowHistory(true);
-                }}
-                style={[s.headerBtn, { backgroundColor: C.muted }]}
-                accessibilityRole="button"
-                accessibilityLabel="Your chats"
-                hitSlop={8}
-              >
-                {/* The list slides in from the side, so the side-menu mark, as ChatGPT has. */}
-                <Icon name="menu" size={16} color={C.foreground} />
-              </TouchableOpacity>
-            )}
             {messages.length > 1 && (
               <TouchableOpacity
                 onPress={() => {
