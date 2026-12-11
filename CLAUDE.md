@@ -57,6 +57,11 @@ ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 # answers? Same CLI rule.
 EVAL_VIA_CLI=1 npx tsx scripts/lean-context-eval/run.mts
 
+# Day change: a stated limit (little time, a sore muscle, no sleep, no kit, a day
+# away) gets Drona's change card in that reply, from the chat and from the
+# dashboard box; an unrelated message gets none. API credit. REPEAT=3 ONLY=id DOOR=box SHOW=1
+ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/day-change-eval/run.mts
+
 # Region rules (FOOD_REGION_RULES=on, Precise): EVAL_REGION=india|us|uk sets the
 # time zone for both evals; EVAL_PRECISE=1 runs parse-meal-eval in Precise.
 # Both print a kcal error line (against each kcal range's middle).

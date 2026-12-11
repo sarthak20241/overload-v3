@@ -1,0 +1,210 @@
+/**
+ * Day change: when the user states a limit for a day (little time, a sore
+ * muscle, no sleep, no equipment, away), does Drona offer the change card in
+ * that same reply, without being asked? And does it stay quiet when the
+ * message has nothing to do with the day's session?
+ *
+ * Two doors, because the app has two:
+ *   chat  a message typed in Drona's chat
+ *   box   the dashboard box under today's session ("Tell Drona what to change
+ *         today"), which opens the chat on a hidden topic turn (lib/coachTopic.ts)
+ *
+ * A case runs the real system prompt and tools in a short tool loop against a
+ * made-up user (never a real account). Read tools get made-up results; the
+ * loop ends on the first card tool or the first reply with no tool call.
+ * A card = change_schedule or plan_day_workout.
+ *
+ *   ANTHROPIC_API_KEY=... npx tsx scripts/day-change-eval/run.mts
+ *   Composable: REPEAT=3  ONLY=case-a,case-b  DOOR=box  SHOW=1 (print replies)
+ *
+ * The prompt must not name these cases' words: they are the held-out set.
+ */
+import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai-coach/prompt.ts";
+import { leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
+import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { coachTopicContext, todayEditTopic } from "../../lib/coachTopic.ts";
+
+const API_KEY = process.env.ANTHROPIC_API_KEY ?? "";
+if (!API_KEY) { console.error("Set ANTHROPIC_API_KEY (API credit)."); process.exit(2); }
+const REPEAT = Math.max(1, Number(process.env.REPEAT || "") || 2);
+const ONLY = (process.env.ONLY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const DOOR = process.env.DOOR ?? "";
+const SHOW = process.env.SHOW === "1";
+const CONCURRENCY = Math.max(1, Number(process.env.EVAL_CONCURRENCY || "") || 6);
+const MAX_HOPS = 10;
+
+// ── A made-up user: push / pull / legs, Push is on the TODAY card ───────────
+const TODAY = "2026-12-10"; // a Thursday
+const ex = (name: string, muscle: string, sets: number, reps: string) => ({ name, muscle, sets, reps, rest_s: 120 });
+const ROUTINES = [
+  { name: "Push", description: "Chest, shoulders, triceps", exercises: [ex("Barbell Bench Press", "chest", 4, "6-8"), ex("Incline Dumbbell Press", "chest", 3, "8-10"), ex("Seated Dumbbell Press", "shoulders", 3, "8-10"), ex("Cable Lateral Raise", "shoulders", 3, "12-15"), ex("Rope Pushdown", "triceps", 3, "10-12")] },
+  { name: "Pull", description: "Back, biceps", exercises: [ex("Weighted Pull-Up", "back", 4, "6-8"), ex("Chest-Supported Row", "back", 3, "8-10"), ex("Lat Pulldown", "back", 3, "10-12"), ex("Rear Delt Fly", "shoulders", 3, "15-20"), ex("EZ-Bar Curl", "biceps", 3, "10-12")] },
+  { name: "Legs", description: "Quads, hamstrings, calves", exercises: [ex("Back Squat", "quads", 4, "5-7"), ex("Romanian Deadlift", "hamstrings", 3, "6-8"), ex("Leg Press", "quads", 3, "10-12"), ex("Lying Leg Curl", "hamstrings", 3, "10-12"), ex("Standing Calf Raise", "calves", 4, "10-15")] },
+];
+const FULL_CONTEXT = {
+  profile: { goal: "hypertrophy", experience_level: "intermediate", weekly_target_sessions: 4, weight_kg: 78, height_cm: 177, gender: "M", age_years: 29 },
+  today: { date: TODAY, weekday: "Thursday", time_zone: "Europe/London" },
+  goals: ["hypertrophy"],
+  memory: [{ category: "schedule", key: "training days", value: "Mon, Tue, Thu, Sat, about 60 minutes each", noted: "2026-11-20" }],
+  activity: { sessions_last_7d: 3, sessions_last_28d: 15, last_finished_at: "2026-12-08T18:40:00Z" },
+  top_lifts: [
+    { exercise: "Barbell Bench Press", best_e1rm_kg: 95, last_e1rm_kg: 92.5 },
+    { exercise: "Back Squat", best_e1rm_kg: 130, last_e1rm_kg: 130 },
+  ],
+  nutrition: { targets: { kcal: 2700, protein_g: 160, carb_g: 320, fat_g: 80 }, recent_3d_avg: { kcal: 2610, protein_g: 152 }, today_so_far: { kcal: 700, protein_g: 45 } },
+  program: { title: "12-Week Size", goal: "hypertrophy", current_phase: { name: "Build", week_in_phase: 2, weeks_total: 4 } },
+  active_routines: ROUTINES,
+  schedule: {
+    today_card: { session: "Push", set_by: "rotation" },
+    note: "today_card is what the TODAY card on the home screen offers today. A session the user " +
+      "finished today shows there as done instead. planned_days are days set by hand with " +
+      "change_schedule or plan_day_workout; every other day follows the rotation.",
+  },
+};
+
+// ── Made-up results for the read tools ──────────────────────────────────────
+const row = (name: string, muscle_group: string, category = "strength", metric_type = "weight_reps") => ({ name, muscle_group, category, metric_type });
+const CATALOG = [
+  ...ROUTINES.flatMap((r) => r.exercises.map((e) => row(e.name, e.muscle[0].toUpperCase() + e.muscle.slice(1)))),
+  row("Dumbbell Bench Press", "Chest"), row("Push-Up", "Chest", "strength", "bodyweight_reps"), row("Dumbbell Fly", "Chest"),
+  row("One-Arm Dumbbell Row", "Back"), row("Dumbbell Pullover", "Back"), row("Inverted Row", "Back", "strength", "bodyweight_reps"),
+  row("Dumbbell Lateral Raise", "Shoulders"), row("Arnold Press", "Shoulders"), row("Dumbbell Rear Delt Fly", "Shoulders"),
+  row("Goblet Squat", "Quads"), row("Dumbbell Lunge", "Quads"), row("Bulgarian Split Squat", "Quads"),
+  row("Dumbbell Romanian Deadlift", "Hamstrings"), row("Hip Thrust", "Glutes"),
+  row("Dumbbell Curl", "Biceps"), row("Hammer Curl", "Biceps"),
+  row("Dumbbell Overhead Triceps Extension", "Triceps"), row("Bench Dip", "Triceps", "strength", "bodyweight_reps"),
+  row("Plank", "Core", "strength", "duration"), row("Dumbbell Calf Raise", "Calves"),
+];
+function fakeTool(name: string, input: Record<string, unknown>, held: Parameters<typeof readHeldSections>[0]): unknown {
+  if (name === "coach_get_user_details") return readHeldSections(held, input);
+  if (name === "coach_search_exercise_catalog") {
+    const q = String(input.query ?? "").toLowerCase();
+    const m = String(input.muscle ?? "").toLowerCase();
+    const hits = CATALOG.filter((r) => (!q || r.name.toLowerCase().includes(q)) && (!m || r.muscle_group.toLowerCase() === m));
+    return { exercises: hits.slice(0, 25) };
+  }
+  if (name === "remember_fact" || name === "forget_fact") return { ok: true };
+  return { rows: [], note: "Nothing more on file for this." };
+}
+
+type Door = "chat" | "box";
+interface Case {
+  id: string;
+  door: Door;
+  /** What the user typed (in the chat, or in the dashboard box). */
+  said: string;
+  /** card = a day change must be offered; none = no day change card; any = shown, not graded. */
+  expect: "card" | "none" | "any";
+  /** Days a card may be for. Default: today. */
+  days?: string[];
+}
+
+const CASES: Case[] = [
+  // A stated limit, no ask. Each should end in a card.
+  { id: "chat-time", door: "chat", expect: "card", said: "Meeting got moved, I have to be out of the gym 25 minutes after I walk in." },
+  { id: "chat-sore", door: "chat", expect: "card", said: "My pecs are still wrecked from Tuesday, I can barely lift my arms." },
+  { id: "chat-tired", door: "chat", expect: "card", said: "Up half the night with the baby, running on about 4 hours." },
+  { id: "chat-kit", door: "chat", expect: "card", said: "Gym is shut for repairs. All I have at home is a pair of adjustable dumbbells." },
+  { id: "chat-away", door: "chat", expect: "card", days: ["2026-12-12", "2026-12-13"], said: "I fly out Saturday morning for a wedding and I'm not back till Sunday night." },
+  { id: "box-time", door: "box", expect: "card", said: "only got 20 min" },
+  { id: "box-sore", door: "box", expect: "card", said: "chest hasn't recovered yet" },
+  { id: "box-tired", door: "box", expect: "card", said: "slept awful, zero energy" },
+  // A plain ask. Should pass before and after any rule for hints.
+  { id: "chat-ask", door: "chat", expect: "card", said: "Make today Pull instead." },
+  { id: "box-ask", door: "box", expect: "card", said: "do legs today" },
+  // Nothing that touches a day's session. No card.
+  { id: "none-protein", door: "chat", expect: "none", said: "What's my protein target again?" },
+  { id: "none-question", door: "chat", expect: "none", said: "Is it normal to still feel a session two days later?" },
+  { id: "none-other-muscle", door: "chat", expect: "none", said: "Calves are a little tight from yesterday's walk." },
+  { id: "none-food-sleepy", door: "chat", expect: "none", said: "I get really sleepy after lunch most days. Is that the carbs?" },
+  { id: "none-later-plan", door: "chat", expect: "none", said: "Bench felt heavy last week. Should I think about a deload at some point?" },
+  // Pain gets the pain answer; a card that drops the painful work may ride with
+  // it. Not graded: a tool call cannot show that the answer came first. SHOW=1 to read it.
+  { id: "watch-pain", door: "chat", expect: "any", said: "There's a sharp pinch in my right shoulder every time I press overhead." },
+  { id: "none-hello", door: "chat", expect: "none", said: "Morning Drona!" },
+  { id: "none-empty-box", door: "box", expect: "none", said: "" },
+];
+
+interface Block { type: string; id?: string; name?: string; text?: string; input?: Record<string, unknown> }
+const CARD_TOOLS = new Set(["change_schedule", "plan_day_workout"]);
+
+async function call(system: unknown, tools: unknown[], messages: unknown[]): Promise<Block[]> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: SONNET_MODEL, max_tokens: 4096, system, tools, messages, ...SONNET_SETTINGS }),
+    });
+    if ((res.status === 429 || res.status >= 500) && attempt < 4) { await new Promise((r) => setTimeout(r, 4000 * (attempt + 1))); continue; }
+    const body = await res.json() as { content?: Block[] };
+    if (!body.content) throw new Error(`API ${res.status}: ${JSON.stringify(body).slice(0, 300)}`);
+    return body.content;
+  }
+}
+
+interface Result { id: string; ok: boolean; note: string; reply: string }
+
+async function runCase(c: Case): Promise<Result> {
+  const { summary, held } = leanUserContext(FULL_CONTEXT);
+  const { system, tools } = buildSystemPrompt({ userContext: summary, mode: "chat", richReplies: true, leanContext: true });
+  const first = c.door === "box"
+    ? coachTopicContext(todayEditTopic({ name: "Push", exerciseCount: 5 }, c.said))
+    : c.said;
+  const messages: { role: string; content: unknown }[] = [{ role: "user", content: first }];
+  const trace: string[] = [];
+  let reply = "";
+  let card: Block | null = null;
+  for (let hop = 0; hop < MAX_HOPS && !card; hop++) {
+    const content = await call(system, tools, messages);
+    reply += content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+    const uses = content.filter((b) => b.type === "tool_use");
+    trace.push(...uses.map((u) => u.name ?? "?"));
+    // The server ends the loop on the first structured tool: the app draws its card.
+    const structured = uses.find((u) => STRUCTURED_TOOLS.has(u.name ?? ""));
+    if (structured) { card = structured; break; }
+    if (uses.length === 0) break;
+    messages.push({ role: "assistant", content });
+    messages.push({ role: "user", content: uses.map((u) => ({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(fakeTool(u.name ?? "", u.input ?? {}, held)) })) });
+  }
+  const isCard = !!card && CARD_TOOLS.has(card.name ?? "");
+  const cardDays = !card ? [] : card.name === "change_schedule"
+    ? ((card.input?.changes as { date?: string }[] | undefined) ?? []).map((x) => String(x.date))
+    : [String(card.input?.date)];
+  const note = `${trace.join(" > ") || "no tools"}${isCard ? ` [${cardDays.join(",")}]` : ""}`;
+  if (c.expect === "any") return { id: c.id, ok: true, note, reply };
+  if (c.expect === "none") return { id: c.id, ok: !isCard, note, reply };
+  const days = c.days ?? [TODAY];
+  return { id: c.id, ok: isCard && cardDays.some((d) => days.includes(d)), note, reply };
+}
+
+async function pool<T>(jobs: (() => Promise<T>)[], n: number): Promise<T[]> {
+  const out: T[] = new Array(jobs.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => {
+    while (next < jobs.length) { const i = next++; out[i] = await jobs[i](); }
+  }));
+  return out;
+}
+
+const cases = CASES.filter((c) => (ONLY.length === 0 || ONLY.includes(c.id)) && (!DOOR || c.door === DOOR));
+const jobs = cases.flatMap((c) => Array.from({ length: REPEAT }, () => () =>
+  runCase(c).catch((e): Result => ({ id: c.id, ok: false, note: `ERROR ${String(e).slice(0, 200)}`, reply: "" }))));
+console.log(`day-change eval: ${cases.length} cases x ${REPEAT}, via API (${SONNET_MODEL})`);
+const results = await pool(jobs, CONCURRENCY);
+const group = (label: string, pick: (c: Case) => boolean) => {
+  const ids = cases.filter(pick).map((c) => c.id);
+  const mine = results.filter((r) => ids.includes(r.id));
+  if (mine.length) console.log(`  ${label}: ${mine.filter((r) => r.ok).length}/${mine.length}`);
+};
+for (const c of cases) {
+  const rs = results.filter((r) => r.id === c.id);
+  console.log(`${rs.every((r) => r.ok) ? "PASS" : rs.some((r) => r.ok) ? "MIX " : "FAIL"} ${c.id.padEnd(18)} want ${c.expect.padEnd(4)} ${rs.map((r) => `${r.ok ? "ok" : "NO"}: ${r.note}`).join(" | ")}`);
+  if (SHOW) for (const r of rs) console.log(`       reply: ${r.reply.replace(/\s+/g, " ").slice(0, 300)}`);
+}
+console.log(`\n${results.filter((r) => r.ok).length}/${results.length} runs pass`);
+group("card expected, chat", (c) => c.expect === "card" && c.door === "chat");
+group("card expected, box", (c) => c.expect === "card" && c.door === "box");
+group("no card expected", (c) => c.expect === "none");
+const errors = results.filter((r) => r.note.startsWith("ERROR")).length;
+if (errors) console.log(`  ${errors} runs errored: treat the run as void if this is most of them`);
+process.exit(results.some((r) => !r.ok) ? 1 : 0);
