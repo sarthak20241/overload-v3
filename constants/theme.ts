@@ -36,9 +36,11 @@ export const Colors = {
     // top, lifting to a soft slate at the foot. Low contrast on purpose.
     heroWash: ['#0c1018', '#161b28', '#3a3b41'] as readonly [string, string, string],
     // The spinning body on the dashboard (BodyHologram): the body's colour and
-    // the lit area's colour. Empty = the clip's own light blue and white.
+    // the trained muscles' colour, each empty = the clip's own (light blue body,
+    // white glow). The body keeps the clip's blue; trained muscles take a soft
+    // violet blue, shaded so their 3D form shows.
     hologramBody: '',
-    hologramLit: '',
+    hologramLit: '#8f7dff',
     background: '#000000',
     foreground: '#ffffff',
     card: '#111112',
@@ -96,9 +98,10 @@ export const Colors = {
     // every other screen share one sky.
     hero: ['#c9d9f2', '#e8e6f3'] as const,
     heroWash: ['#c9d9f2', '#e8e6f3', '#f6e4d8'] as readonly [string, string, string],
-    // On a light surface the body is drawn dark, and the lit area darker.
+    // On a light surface the body is drawn grey, and trained muscles in a calm
+    // blue, shaded so their 3D form shows (a flat near-black read as a cut-out).
     hologramBody: '#8a8a93',
-    hologramLit: '#0b0b0c',
+    hologramLit: '#3b5bdb',
     background: '#f6f6f4',
     foreground: '#1a1a1a',
     card: '#ffffff',
@@ -228,8 +231,10 @@ export const VoltPalette = {
   hero: ['#4a2fff', '#2f1cc4'] as readonly [string, string],
   // The dashboard's blue on every screen: its first two stops equal C.hero.
   heroWash: ['#4a2fff', '#2f1cc4', '#1a1270'] as readonly [string, string, string],
-  // The spinning body keeps its own rendered colours (as in `dark`): lime on
-  // the lit muscles looked harsh on the blue.
+  // The spinning body keeps its own rendered colours: lime on the lit muscles
+  // looked harsh on the blue, and so would `dark`'s violet.
+  hologramBody: '',
+  hologramLit: '',
   // Greys lifted so small text reads on the blue top as well as on black.
   textSecondary: '#dcdcf5',
   mutedFg: '#c6c8e0',

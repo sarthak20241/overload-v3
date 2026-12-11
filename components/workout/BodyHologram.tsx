@@ -26,12 +26,16 @@ import { NO_GLOW, type HologramBody, type HologramGlow } from '@/lib/bodyHologra
 
 // Black -> clear, plus the glow. The output is premultiplied: rgb never
 // exceeds alpha. `cell` is the size of one grid cell on screen; glowA and
-// glowB are the strength of the 8 areas. With recolor = 1 the theme paints it:
-// the body takes `body` and a lit area takes `lit`.
+// glowB are the strength of the 8 areas. With recolor = 1 the body takes the
+// theme's `body`; otherwise it keeps the clip's own light blue. With tint = 1 a
+// lit area takes the theme's `lit`, shaded by the clip's own light so the
+// muscle keeps its 3D form (a flat fill read as a solid black cut-out);
+// otherwise it glows white.
 const HOLOGRAM = Skia.RuntimeEffect.Make(`
 uniform shader image;
 uniform float recolor;
 uniform vec3 body;
+uniform float tint;
 uniform vec3 lit;
 uniform vec2 cell;
 uniform vec4 glowA;
@@ -53,13 +57,21 @@ half4 main(float2 xy) {
   if (glowB.w > 0.0) { g = max(g, glowB.w * area(xy, 2.0, 2.0)); }
   // A lit area is brighter, whiter, and glows in the middle too.
   float bright = hi * (1.0 + 0.7 * g) + 0.06 * g;
+  vec3 litc = vec3(0.875, 0.95, 1.0);
+  if (tint > 0.5) {
+    // Dim where the clip is dark (edges, the far side), full colour where it is
+    // lit, and a touch of white on the brightest faces.
+    float shade = min(1.0, hi * 1.25);
+    float shine = smoothstep(0.72, 1.0, hi);
+    litc = clamp(mix(lit * (0.3 + 0.95 * shade), vec3(1.0), 0.35 * shine), 0.0, 1.0);
+  }
   if (recolor < 0.5) {
     float a = min(1.0, bright);
     vec3 hue = hi > 0.0 ? c.rgb / hi : vec3(1.0);
-    return half4(mix(hue, vec3(0.875, 0.95, 1.0), g) * a, a);
+    return half4(mix(hue, litc, g) * a, a);
   }
   float a = min(1.0, bright * 1.15);
-  return half4(mix(body, lit, g) * a, a);
+  return half4(mix(body, litc, g) * a, a);
 }`);
 
 function rgb(hex: string): [number, number, number] {
@@ -83,9 +95,13 @@ export function BodyHologram({ glow = NO_GLOW, body }: { glow?: HologramGlow; bo
 
 function HologramPlayer({ glow, body }: { glow: HologramGlow; body: HologramBody }) {
   const { C } = useTheme();
-  const paint = useMemo(() => (C.hologramBody && C.hologramLit
-    ? { recolor: 1, body: rgb(C.hologramBody), lit: rgb(C.hologramLit) }
-    : { recolor: 0, body: [1, 1, 1], lit: [1, 1, 1] }), [C.hologramBody, C.hologramLit]);
+  // Each colour is optional: an empty one keeps the clip's own.
+  const paint = useMemo(() => ({
+    recolor: C.hologramBody ? 1 : 0,
+    body: C.hologramBody ? rgb(C.hologramBody) : [1, 1, 1],
+    tint: C.hologramLit ? 1 : 0,
+    lit: C.hologramLit ? rgb(C.hologramLit) : [1, 1, 1],
+  }), [C.hologramBody, C.hologramLit]);
   const atStart = useReducedMotion();
   const [reduced, setReduced] = useState(atStart);
   useEffect(() => {
