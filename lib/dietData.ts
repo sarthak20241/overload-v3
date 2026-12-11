@@ -25,7 +25,9 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { useSupabaseClient, getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
 import { sendStreamWithFreshTokenRetry } from '@/lib/authRetry';
 import { useClerkUser } from '@/hooks/useClerkUser';
-import { coachInvokeErrorMessage, coachInvokeCapSignal } from '@/lib/coachErrors';
+import { coachErrorMessage, coachInvokeError, coachInvokeCapSignal } from '@/lib/coachErrors';
+import { awayTooLong, backgroundWatch, failureReason, isDropped, resendDropOnce, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, whenActive, type FailureReason } from '@/lib/netRetry';
+import { AppState } from 'react-native';
 import { isMeasurementUnit } from '@/lib/units';
 import { fixWeightLabel } from '@/lib/servingSize';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
@@ -890,7 +892,15 @@ export type ParseMealResult =
     proposal?: { items: ParsedMealItem[]; note: string } | null;
     cleared?: boolean;
   }
-  | { kind: 'error'; message: string }
+  | {
+    kind: 'error';
+    message: string;
+    /** Why, for analytics only (meal_parse_failed). */
+    failure?: { reason: FailureReason; wentBackground: boolean; retried: boolean };
+    /** The raw detail behind `message`; parseMeal reads it to decide on a
+     *  resend, then drops it. Never shown. */
+    detail?: string;
+  }
   // The user asked to SAVE a food or meal. Drona drafted it with the same tools
   // the coach chat uses, so this is the chat's tool name and raw input, and the
   // card normalizes it with parseCoachFoodCreate exactly as the chat does.
@@ -1120,6 +1130,14 @@ const sentResult = (): ParseMealResult => ({
   message: 'Sent. Drona AI is adding it to your diary; give it a moment.',
 });
 
+/** The stream dropped and the user stayed away past RESEND_MAX_WAIT_MS
+ *  (lib/netRetry): no resend, they send it again if they still want it. */
+const awayResult = (): ParseMealResult => ({
+  kind: 'error',
+  message: coachErrorMessage('Network error: connection lost while away'),
+  failure: { reason: 'connection_lost', wentBackground: true, retried: false },
+});
+
 /**
  * Fast mode over SSE: rows appear as soon as the names are known (~1.2s),
  * numbers settle when the catalog answers (~300ms later).
@@ -1163,17 +1181,22 @@ export async function parseMealStreaming(
   // A correction, question or removal must NOT take the fast path: it needs the
   // full pipeline to read intent. Same rule the server enforces; checked here
   // too so we do not even open a stream we know will be ignored.
-  if (args.previous && args.previous.items.length > 0) return parseMeal(supabase, args);
+  if (args.previous && args.previous.items.length > 0) return parseMeal(supabase, { ...args, signal });
 
   const now = new Date();
   const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // When the app left the screen during this send (lib/netRetry). Its one
+  // listener is dropped after ten minutes at most; no path here runs longer
+  // and still resends.
+  const streamWatch = backgroundWatch(AppState);
+  setTimeout(() => streamWatch.stop(), 10 * 60_000);
 
   try {
     // Clerk owns the session; nothing is ever written to Supabase auth, so
     // `supabase.auth.getSession()` returns null for a signed-in user and every
     // stream fell back to the JSON path below without a trace.
     const token = await getSupabaseAccessToken();
-    if (!token) return parseMeal(supabase, args);
+    if (!token) return parseMeal(supabase, { ...args, signal });
 
     // Region pin, matching what supabase-js sends for FunctionRegion.UsEast1:
     // the x-region header below AND this query parameter. VERIFIED working
@@ -1220,7 +1243,7 @@ export async function parseMealStreaming(
     // A non-2xx is decided before any parse starts (auth, cap, rate limit), so
     // the JSON path can take over safely even in "Just log it": nothing has
     // been written and nothing is still running.
-    if (!res.ok || !res.body) return parseMeal(supabase, args);
+    if (!res.ok || !res.body) return parseMeal(supabase, { ...args, signal });
 
     // Abort releases the socket, which is what tells the edge function nobody
     // is listening. Without it the server finishes the whole model call for a
@@ -1266,7 +1289,7 @@ export async function parseMealStreaming(
           // buffered path would have answered fine became a dead end for the
           // user. The 200 is already sent, so this costs the wait again - the
           // same cost the truncated-stream path below already accepts.
-          return parseMeal(supabase, args);
+          return parseMeal(supabase, { ...args, signal, resent: true });
         }
       }
     }
@@ -1277,7 +1300,15 @@ export async function parseMealStreaming(
     // not a ternary onto itself.
     // In "Just log it" the server is still working on the parse we just lost
     // sight of, so a second send would only race it; see sentResult.
-    if (!final) return args.autoLog ? sentResult() : parseMeal(supabase, args);
+    if (!final) {
+      if (args.autoLog) return sentResult();
+      // A cut stream is nearly always the app leaving the screen. Resending
+      // before it is back only fails again (lib/netRetry).
+      const waitFrom = Date.now();
+      if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
+      if (awayTooLong(streamWatch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
+      return parseMeal(supabase, { ...args, signal, resent: true });
+    }
     return final;
   } catch (e) {
     // A deliberate abort is not a failure to retry: the caller has moved on, so
@@ -1298,7 +1329,13 @@ export async function parseMealStreaming(
     // Same rule as the truncated stream above: in "Just log it" the request
     // may well have reached the server, which finishes without us.
     if (args.autoLog) return sentResult();
-    return parseMeal(supabase, args);
+    // Same wait as a cut stream: no resend while the app is away.
+    if (isDropped(String((e as { message?: string })?.message ?? e))) {
+      const waitFrom = Date.now();
+      if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
+      if (awayTooLong(streamWatch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
+    }
+    return parseMeal(supabase, { ...args, signal, resent: true });
   }
 }
 
@@ -1307,7 +1344,38 @@ export async function parseMealStreaming(
  *  client) would 401 — callers gate on isSignedIn before invoking. */
 export async function parseMeal(
   supabase: Supa,
-  args: {
+  args: ParseMealArgs,
+): Promise<ParseMealResult> {
+  // A drop (the phone locked, the app went to the background, the signal
+  // blinked) is sent ONE more time, once the app is back on screen
+  // (lib/netRetry). The server saw no error in these cases; the phone lost the
+  // answer. "Just log it" is safe to resend: its clientId makes the server
+  // write the diary once.
+  // A non-auto send that was dropped after the server finished counts once
+  // more against a free cap: the same as the user tapping Retry, which is
+  // what they had to do before.
+  const watch = backgroundWatch(AppState);
+  try {
+    const { result: res, retried, aborted } = await resendDropOnce({
+      app: AppState,
+      signal: args.signal,
+      alreadyResent: args.resent,
+      run: () => parseMealOnce(supabase, args),
+      dropDetail: (r) => (r.kind === 'error' ? r.detail ?? null : null),
+    });
+    // Cancelled while away: the caller has moved on.
+    if (aborted) return { kind: 'error', message: 'Cancelled.' };
+    if (res.kind !== 'error') return res;
+    const { detail, ...rest } = res;
+    return detail
+      ? { ...rest, failure: { reason: failureReason(detail), wentBackground: watch.left(), retried } }
+      : rest;
+  } finally {
+    watch.stop();
+  }
+}
+
+type ParseMealArgs = {
     text: string;
     mealHint?: MealType | null;
     /** The still-unlogged parse on screen, if any. Sending it lets a follow-up
@@ -1349,8 +1417,15 @@ export async function parseMeal(
     /** Meal photos (lib/foodPhoto), resized and JPEG encoded. `text` is then
      *  the user's note and may be empty. Only the food box sends these. */
     images?: { media_type: 'image/jpeg'; data: string; scale?: PhotoScale }[] | null;
-  },
-): Promise<ParseMealResult> {
+    /** Cancels a resend that waits for the app to come back. Never sent. */
+    signal?: AbortSignal;
+    /** This call is already the second send of the message (the stream's
+     *  fallback after the request left), so a drop here is not sent a third
+     *  time. Never sent. */
+    resent?: boolean;
+};
+
+async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<ParseMealResult> {
   const text = args.text.trim();
   const images = args.images && args.images.length > 0 ? args.images : null;
   if (!text && !images) return { kind: 'error', message: 'Type what you ate first.' };
@@ -1444,11 +1519,16 @@ export async function parseMeal(
       // 402 fall through to the generic "something broke" line, which is the
       // exact bug this branch exists to fix.
       if (cap) return { kind: 'cap', scope: cap.kind === 'pro' ? 'pro' : 'free', used: cap.used, limit: cap.limit };
-      return { kind: 'error', message: await coachInvokeErrorMessage(res.error) };
+      const { message, detail } = await coachInvokeError(res.error);
+      return { kind: 'error', message, detail };
     }
     data = res.data;
   } catch (e) {
-    return { kind: 'error', message: 'No connection. Type it again when you are back online.' };
+    return {
+      kind: 'error',
+      message: 'No connection. Type it again when you are back online.',
+      detail: `Network error: ${String((e as { message?: string })?.message ?? e)}`,
+    };
   }
 
   return toParseResult(data);

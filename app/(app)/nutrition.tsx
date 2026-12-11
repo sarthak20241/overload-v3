@@ -1410,11 +1410,11 @@ export default function NutritionScreen() {
     const followUpSpeed = precise ? { speed: 'super' as const } : pending && tier === 'quick' ? { speed: 'fast' as const } : {};
     const res = photo
       // A photo is never streamed: its rows exist only after the read.
-      ? await parseMeal(supabase, { ...args, speed: precise ? 'super' : 'fast', tier: tier === 'precise' ? 'precise' : 'quick' })
+      ? await parseMeal(supabase, { ...args, speed: precise ? 'super' : 'fast', tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
       : pending || tier !== 'quick'
       // `tier` on every message, corrections too: the server routes a Precise
       // thread's later messages on it, while `speed` keeps a correction smart.
-      ? await parseMeal(supabase, { ...args, ...followUpSpeed, tier: tier === 'precise' ? 'precise' : 'quick' })
+      ? await parseMeal(supabase, { ...args, ...followUpSpeed, tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
       : await parseMealStreaming(supabase, args, (rows) => {
         // A stream that resolves after the user has moved on must not repaint
         // the card they are now looking at.
@@ -1504,7 +1504,10 @@ export default function NutritionScreen() {
       return;
     }
     if (res.kind === 'error') {
-      track('meal_parse_failed', { tier, duration_ms: Date.now() - parseStartedAt, auto_log: !!auto, photo: !!photo });
+      track('meal_parse_failed', {
+        tier, duration_ms: Date.now() - parseStartedAt, auto_log: !!auto, photo: !!photo,
+        ...(res.failure ? { reason: res.failure.reason, went_background: res.failure.wentBackground, retried: res.failure.retried } : {}),
+      });
       // A photo that failed once is kept (in memory) for one Retry; a second
       // failure is said plainly. Its turn goes either way (a Retry adds it).
       if (photo) turnsRef.current = withoutPhotoTurn(turnsRef.current);
