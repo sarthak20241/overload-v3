@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { sameJson } from '@/lib/sameJson';
 import {
   View,
   Text,
@@ -1562,6 +1563,13 @@ export default function RoutinesScreen() {
     return cached && user?.id ? (mergePendingRoutines(cached, user.id) as RoutineRaw[]) : [];
   });
   const [loading, setLoading] = useState(() => !readCache<RoutineRaw[]>('routines', user?.id));
+  // A read that brings back the list already on screen redraws nothing.
+  const routinesRef = useRef(routines);
+  routinesRef.current = routines;
+  const paintRoutines = (rows: RoutineRaw[]) => {
+    if (sameJson(rows, routinesRef.current)) return;
+    setRoutines(rows);
+  };
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<{ id?: string; name: string; description: string } | null>(null);
   const [menuRoutine, setMenuRoutine] = useState<RoutineRaw | null>(null);
@@ -1582,7 +1590,7 @@ export default function RoutinesScreen() {
     const cached = readCache<RoutineRaw[]>('routines', clerkId);
     // Merge not-yet-synced routine writes on top so an optimistic create/edit
     // shows immediately and survives offline.
-    if (cached) setRoutines(mergePendingRoutines(cached, clerkId) as RoutineRaw[]);
+    if (cached) paintRoutines(mergePendingRoutines(cached, clerkId) as RoutineRaw[]);
     // Clear the spinner after the cache read; the network revalidation below
     // runs in the background and must not hold the spinner (offline it hangs).
     setLoading(false);
@@ -1599,7 +1607,7 @@ export default function RoutinesScreen() {
       // result so the workout screen can start a still-pending routine offline.
       const merged = mergePendingRoutines(rows, clerkId) as RoutineRaw[];
       writeCache('routines', clerkId, merged);
-      setRoutines(merged);
+      paintRoutines(merged);
     } catch {
       // Offline — keep the cached routines instead of blanking the list.
     }

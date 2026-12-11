@@ -19,6 +19,7 @@ import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { mergePendingRoutines } from '@/lib/routineQueue';
 import { BottomNav } from '@/components/ui/BottomNav';
 import { TabScene } from '@/components/ui/TabScene';
+import { setTabTimingSink, TAB_ORDER } from '@/lib/tabShown';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
@@ -45,9 +46,9 @@ import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
 import { onOpenStartSheet } from '@/lib/startSheet';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
-// The five main tabs switch at once, with no fade. Each stays built and laid
-// out while it is off screen, and its wrapper (TabScene) shows it on the tap
-// itself: see lib/tabShown.ts. A fade run by the tab library started only when
+// The five main tabs slide like pages, and the slide starts on the tap. Each
+// stays built and laid out while it is off screen, and its wrapper (TabScene)
+// slides it in on the tap itself: see lib/tabShown.ts. A fade run by the tab library started only when
 // the library's own render was done (up to a second after the tap on a busy
 // phone), and it started again on each render of this layout, which hid the
 // old tab at once and left a black frame.
@@ -63,7 +64,13 @@ const TAB_SCENE = {
   sceneStyle: { backgroundColor: 'transparent' },
 } as const;
 const TAB_SCENE_BUILT = { ...TAB_SCENE, lazy: false } as const;
-const MAIN_TABS = new Set(['index', 'routines', 'history', 'analytics', 'profile']);
+const MAIN_TABS = new Set(TAB_ORDER);
+// How long a switch took on this phone: from the tap to the library giving
+// the tab focus, and to the JS thread being free after that.
+setTabTimingSink((timing) => {
+  const at = Date.now();
+  setTimeout(() => track('tab_switch', { ...timing, settle_ms: timing.focus_ms + (Date.now() - at) }), 0);
+});
 const tabSceneLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
   (MAIN_TABS.has(route.name) ? <TabScene name={route.name}>{children}</TabScene> : children);
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { sameJson } from '@/lib/sameJson';
 import {
   View,
   Text,
@@ -861,6 +862,15 @@ export default function HistoryScreen() {
   const toast = useToast();
   const { pendingCount, syncedTick } = useSync();
   const [workouts, setWorkouts] = useState<WorkoutRaw[]>([]);
+  // A read that brings back the list already on screen redraws nothing. The
+  // focus read runs on every visit and paints twice (cache, then network);
+  // with the same rows that was two full redraws of the list per tab switch.
+  const workoutsRef = useRef(workouts);
+  workoutsRef.current = workouts;
+  const paintWorkouts = (rows: WorkoutRaw[]) => {
+    if (sameJson(rows, workoutsRef.current)) return;
+    setWorkouts(rows);
+  };
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -912,7 +922,7 @@ export default function HistoryScreen() {
     // Always merge pending on top, even with no cache yet (e.g. a fresh login
     // that never loaded History online), so a just-finished offline workout
     // shows immediately instead of waiting for connectivity.
-    setWorkouts(withPending(cached ?? []));
+    paintWorkouts(withPending(cached ?? []));
     // Clear the spinner now that we've painted from cache — the network
     // revalidation below runs in the background and must not hold the spinner
     // (offline it can hang, which left the screen spinning forever).
@@ -960,7 +970,7 @@ export default function HistoryScreen() {
         };
       });
       writeCache('historyWorkouts', clerkId, transformed);
-      setWorkouts(withPending(transformed));
+      paintWorkouts(withPending(transformed));
     } catch {
       // Offline / fetch failed — keep the cache-first + pending view; never blank.
     }
