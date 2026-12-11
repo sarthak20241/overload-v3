@@ -27,6 +27,7 @@ import {
   DAY_NAMES, FUEL_DEFAULT, FUEL_LABEL_MAX, FUEL_MAX, FUEL_MIN, FUEL_STEP, WEEK_ORDER,
   normalizeFuelDays, weekKcal, type FuelDay,
 } from '@/lib/fuelDays';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   open: boolean;
@@ -200,7 +201,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
             maxHeight: (winH - kbHeight) * 0.9,
           }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
           <View style={s.header}>
             <View style={{ flex: 1 }}>

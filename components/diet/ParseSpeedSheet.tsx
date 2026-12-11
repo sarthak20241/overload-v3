@@ -28,6 +28,7 @@ import { track } from '@/lib/analytics';
 import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   open: boolean;
@@ -77,7 +78,7 @@ export function ParseSpeedSheet({
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
         >
           <Pressable>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <Text style={[s.title, { color: C.foreground }]}>How should Drona AI log?</Text>
 
             {OPTIONS.map((o) => {

@@ -279,7 +279,7 @@ export default function MealBuilderScreen() {
         </View>
         <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
           <Text style={[s.pickName, { color: C.foreground }]}>{picking.name}</Text>
 
           {pickNutr && <FoodCompositionCard n={pickNutr} C={C} />}
@@ -353,6 +353,7 @@ export default function MealBuilderScreen() {
           )}
         </View>
         <FlatList
+          keyboardDismissMode="on-drag"
           data={results}
           keyExtractor={(f, i) => `${f.id ?? f.name}-${i}`}
           keyboardShouldPersistTaps="handled"
@@ -405,7 +406,7 @@ export default function MealBuilderScreen() {
       </View>
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {/* Name */}
         <TextInput
           style={[s.nameInput, { color: C.foreground, backgroundColor: C.card, borderColor: C.borderSubtle }]}

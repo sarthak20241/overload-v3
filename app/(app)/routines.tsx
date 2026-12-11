@@ -74,6 +74,7 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 
 interface RoutineExerciseRaw {
@@ -1368,7 +1369,7 @@ function RoutineMenuModal({
             }]}
           >
             <Pressable>
-              <View style={[styles.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <Text style={[styles.menuTitle, { color: C.foreground }]} numberOfLines={1}>
                 {routineName}
               </Text>

@@ -49,6 +49,7 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 /** Most library tiles that play their loop at the same time. */
 const MAX_LIVE_CLIPS = 8;
@@ -580,6 +581,7 @@ export default function ExerciseLibraryScreen() {
         <OrbLoader size="large" state="searching" style={{ marginTop: 40 }} />
       ) : (
         <FlatList
+          keyboardDismissMode="on-drag"
           data={listItems}
           keyExtractor={(item) => item.key}
           renderItem={({ item }) => {
@@ -646,7 +648,7 @@ export default function ExerciseLibraryScreen() {
               ]}
             >
               <Pressable>
-                <View style={[styles.handle, { backgroundColor: C.handle }]} />
+                <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={closeEdit} />
                 <View style={styles.sheetHeader}>
                   <Text style={[styles.sheetTitle, { color: C.foreground }]}>Edit Exercise</Text>
                   <TouchableOpacity onPress={closeEdit} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
@@ -655,6 +657,7 @@ export default function ExerciseLibraryScreen() {
                 </View>
 
                 <ScrollView
+                  keyboardDismissMode="on-drag"
                   style={{ flexGrow: 0 }}
                   contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg }}
                   keyboardShouldPersistTaps="handled"

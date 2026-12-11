@@ -2559,6 +2559,7 @@ export default function NutritionScreen() {
       {/* iOS has no swipe back on a tab route: this strip gives one. */}
       <EdgeBackStrip onBack={() => router.back()} />
       <ScrollView
+        keyboardDismissMode="on-drag"
         // The blurred day behind the open card is out of the screen-reader
         // tree too; the card and the food box (outside this list) stay in it.
         accessibilityElementsHidden={resultOpen}

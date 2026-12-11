@@ -17,6 +17,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { formatServing } from '@/lib/foods';
 import { copyableFromDay, type HistoryEntry } from '@/lib/foodPatterns';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   open: boolean;
@@ -79,7 +80,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
         >
           <Pressable style={{ flexShrink: 1 }}>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={s.header}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.title, { color: C.foreground }]}>{title}</Text>

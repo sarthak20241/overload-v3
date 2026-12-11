@@ -13,6 +13,7 @@ import { captureAndShare } from '@/lib/share/captureAndShare';
 import { track } from '@/lib/analytics';
 import { Spacing, FontSize, FontWeight } from '@/constants/theme';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -72,7 +73,7 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
             },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: C.foreground }]}>Share</Text>
             <TouchableOpacity

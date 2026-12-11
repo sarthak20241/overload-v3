@@ -19,6 +19,7 @@ import { haptics } from '@/lib/haptics';
 import { listSavedMeals, logSavedMeal, deleteSavedMeal, type SavedMeal } from '@/lib/dietData';
 import { useSupabaseClient } from '@/lib/supabase';
 import type { MealType } from '@/lib/foods';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   open: boolean;
@@ -90,7 +91,7 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
         >
           <Pressable style={{ flexShrink: 1 }}>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={s.header}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.title, { color: C.foreground }]}>Saved</Text>

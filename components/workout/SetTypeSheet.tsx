@@ -17,6 +17,7 @@ import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import type { SetType } from '@/lib/types';
 import { SET_TYPE_META, SET_TYPE_ORDER, SetTypeBadge } from '@/components/workout/SetTypeBadge';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -77,7 +78,7 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable style={{ flexShrink: 1 }}>
-              <View style={[s.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <View style={s.header}>
                 <View style={{ flex: 1 }}>
                   <Text style={[s.title, { color: C.foreground }]}>Set type</Text>

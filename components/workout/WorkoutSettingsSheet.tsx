@@ -19,6 +19,7 @@ import { usePreferences } from '@/hooks/usePreferences';
 import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { MUSIC_APPS } from '@/lib/musicLinks';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Workout settings live here. This is the home for "complexity on tap" — the
 // table stays clean by default, and anything a power user wants to switch on
@@ -59,7 +60,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
       >
         {/* Stop backdrop taps inside the sheet from closing it. */}
         <Pressable style={{ flexShrink: 1 }}>
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
           <View style={s.header}>
             <View style={{ flex: 1 }}>
