@@ -2,7 +2,7 @@ import { useRenderCost } from '@/hooks/useRenderCost';
 import { DronaChatAnnouncement } from '@/components/dashboard/DronaChatAnnouncement';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { insertTranscript } from '@/lib/voiceInput';
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard,
 } from 'react-native';
@@ -136,7 +136,7 @@ function keepWaitingMoment(prev: SavedDronaCard | null, next: SavedDronaCard | n
   return next && prevWaiting ? prev : next;
 }
 
-export default function DashboardScreen() {
+function DashboardScreen() {
   useRenderCost('index');
   const router = useRouter();
   const { C } = useTheme();
@@ -2159,3 +2159,8 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.medium,
   },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(DashboardScreen);

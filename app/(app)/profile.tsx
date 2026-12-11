@@ -1,5 +1,5 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import {
   BackHandler,
   Keyboard,
@@ -227,7 +227,7 @@ function InlineNumberInput({
   );
 }
 
-export default function ProfileScreen() {
+function ProfileScreen() {
   useRenderCost('profile');
   const router = useRouter();
   const { C, mode, theme, setTheme } = useTheme();
@@ -2032,3 +2032,8 @@ const styles = StyleSheet.create({
   },
   bugSubmitText: { color: Colors.primaryFg, fontSize: FontSize.base, fontWeight: FontWeight.bold },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(ProfileScreen);
