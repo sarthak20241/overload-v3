@@ -103,6 +103,7 @@ import IMail from 'lucide-react-native/icons/mail';
 import IMapPin from 'lucide-react-native/icons/map-pin';
 import IMaximize2 from 'lucide-react-native/icons/maximize-2';
 import IMenu from 'lucide-react-native/icons/menu';
+import IPanelLeft from 'lucide-react-native/icons/panel-left';
 import IMessageCircle from 'lucide-react-native/icons/message-circle';
 import IMessageSquare from 'lucide-react-native/icons/message-square';
 import IMic from 'lucide-react-native/icons/mic';
@@ -253,6 +254,7 @@ const ICONS = {
   'map-pin': IMapPin,
   'maximize-2': IMaximize2,
   'menu': IMenu,
+  'panel-left': IPanelLeft,
   'message-circle': IMessageCircle,
   'message-square': IMessageSquare,
   'mic': IMic,
