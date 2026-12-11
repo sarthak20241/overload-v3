@@ -47,15 +47,19 @@ export function useDronaApproval(userId: string | null | undefined) {
     // revokes an in-progress reply's permission to apply changes.
     set(userId, next);
     const write = (writes.get(userId) ?? Promise.resolve()).catch(() => {})
-      .then(() => AsyncStorage.setItem(key(userId), mode));
+      .then(() => AsyncStorage.setItem(key(userId), mode))
+      .catch(async (error: unknown) => {
+        if (getDronaApproval(userId) === next) {
+          set(userId, { ...next, mode: DEFAULT_DRONA_APPROVAL_MODE, revision: next.revision + 1 });
+          // A stale Auto Accept on disk must not silently return after relaunch.
+          // Serialize the cleanup with any newer selection.
+          await AsyncStorage.removeItem(key(userId)).catch(() => {});
+        }
+        throw error;
+      });
     writes.set(userId, write);
     try {
       await write;
-    } catch (error) {
-      if (getDronaApproval(userId) === next) {
-        set(userId, { ...next, mode: DEFAULT_DRONA_APPROVAL_MODE, revision: next.revision + 1 });
-      }
-      throw error;
     } finally {
       if (writes.get(userId) === write) writes.delete(userId);
     }

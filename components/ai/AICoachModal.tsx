@@ -2211,7 +2211,9 @@ function ChatScreen({
     if (!autoTurn) return;
     const { messageId } = autoTurn;
     const food = creates.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy);
-    if (food && claimAutomatic(messageId, DRONA_AUTO_RULES.food)) {
+    if (food && claimAutomatic(messageId, {
+      ...DRONA_AUTO_RULES.food, exactSubjects: [food.create.name, ...food.create.lines.map((line) => line.name)],
+    })) {
       void handleApplyCreate(messageId);
       return;
     }

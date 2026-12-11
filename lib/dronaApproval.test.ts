@@ -46,3 +46,13 @@ Deno.test('deletions, permissions, account and purchase operations always need r
     assertEquals(dronaAppActionApproval(action), null, JSON.stringify(payload));
   }
 });
+
+Deno.test('auto-approval needs a matching action and subject', () => {
+  const goal = dronaAppActionApproval({ kind: 'set_goal_weight', kg: 75, display: '75 kg' });
+  assertEquals(mayAutoApplyDronaAction('auto_accept', 'Add a banana to my lunch', goal), false);
+  assertEquals(mayAutoApplyDronaAction('auto_accept', 'Set my goal weight to 75 kg', goal), true);
+  assertEquals(mayAutoApplyDronaAction('auto_accept', 'Add a banana', {
+    ...DRONA_AUTO_RULES.food, exactSubjects: ['Banana'],
+  }), true);
+  assertEquals(mayAutoApplyDronaAction('auto_accept', 'Record my weight at 75 kg', DRONA_AUTO_RULES.food), false);
+});
