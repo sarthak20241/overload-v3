@@ -795,7 +795,8 @@ async function runMemoryReflect(): Promise<Response> {
         });
         // Counts only: note keys are the person's words (health ones too).
         if (r.actions.length) console.log(`[drona-cards] reflect ${userId.slice(0, 12)}: ${r.saved} saved, ${r.ended} ended, ${r.errors} not written`);
-        tally.thought += 1;
+        // thought = the model answered and every change was written.
+        if (r.outcome !== "failed" && r.errors === 0) tally.thought += 1;
         tally[r.outcome] += 1;
         tally.saved += r.saved;
         tally.ended += r.ended;
@@ -831,8 +832,12 @@ async function markReflection(
   db: SupabaseClient, userId: string, readUpTo: string | null, since: string,
   r: { outcome: "changed" | "nothing" | "failed"; saved: number; ended: number },
 ): Promise<void> {
-  const { data: prev } = await db.from("coach_memory_reflections").select("reflected_at, failures")
-    .eq("user_id", userId).maybeSingle();
+  // A failed read must not reset the failure count (the 3-night cap would never
+  // be reached): throw, and the row stays as it was.
+  const { data: prev, error } = await retried(() =>
+    db.from("coach_memory_reflections").select("reflected_at, failures").eq("user_id", userId).maybeSingle()
+  );
+  if (error) throw new Error(`reflection read: ${error.message}`);
   await retried(() => db.from("coach_memory_reflections").upsert({
     user_id: userId,
     reflected_at: readUpTo ?? prev?.reflected_at ?? since,
