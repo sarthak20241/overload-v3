@@ -1314,8 +1314,9 @@ export default function DashboardScreen() {
         scrollEventThrottle={16}
         onLayout={(e) => { dashViewH.current = e.nativeEvent.layout.height; }}
         showsVerticalScrollIndicator={false}
-        // Room under the last card for the floating log button.
-        contentContainerStyle={{ paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }}
+        // No bottom padding here: the room under the last card lives inside the
+        // sheet (below), so the sheet's colour runs to the end. Padding here
+        // was see-through and showed the hero colour as a band at the bottom.
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <RefreshOrb refreshing={refreshing} />
@@ -1390,7 +1391,12 @@ export default function DashboardScreen() {
 
         {/* The sheet: everything below today's session sits on the screen
             colour, with round top corners, and rises over the hero. */}
-        <View style={[styles.sheet, { backgroundColor: C.background }]} onLayout={(e) => { sheetY.current = e.nativeEvent.layout.y; }}>
+        {/* paddingBottom: room under the last card for the tab bar and the
+            floating log button, in the sheet's own colour. */}
+        <View
+          style={[styles.sheet, { backgroundColor: C.background, paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }]}
+          onLayout={(e) => { sheetY.current = e.nativeEvent.layout.y; }}
+        >
 
         {/* After "Do it later" on the paywall: the ChatGPT / Claude setup,
             until they open their AI from it or close the card. */}
