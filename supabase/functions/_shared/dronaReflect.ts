@@ -248,13 +248,16 @@ export interface ReflectResult {
   outcome: 'changed' | 'nothing' | 'failed';
   saved: number;
   ended: number;
+  /** Writes that threw. Any at all and the caller must not move its read mark:
+   *  the run is done again (saves and ends are safe to repeat). */
+  errors: number;
   actions: ReflectAction[];
   error?: string;
 }
 
 /** One person's think. Never throws. */
 export async function reflect(input: ReflectInput, deps: ReflectDeps): Promise<ReflectResult> {
-  if (input.turns.length === 0) return { outcome: 'nothing', saved: 0, ended: 0, actions: [] };
+  if (input.turns.length === 0) return { outcome: 'nothing', saved: 0, ended: 0, errors: 0, actions: [] };
   const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 40_000);
@@ -278,13 +281,13 @@ export async function reflect(input: ReflectInput, deps: ReflectDeps): Promise<R
     if (!res.ok) {
       const error = `reflect HTTP ${res.status}`;
       deps.logUsage?.({ input_tokens: 0, output_tokens: 0, latency_ms: Date.now() - started, status: 'error', error });
-      return { outcome: 'failed', saved: 0, ended: 0, actions: [], error };
+      return { outcome: 'failed', saved: 0, ended: 0, errors: 0, actions: [], error };
     }
     data = await res.json();
   } catch (e) {
     const error = `reflect ${String(e).slice(0, 120)}`;
     deps.logUsage?.({ input_tokens: 0, output_tokens: 0, latency_ms: Date.now() - started, status: 'error', error });
-    return { outcome: 'failed', saved: 0, ended: 0, actions: [], error };
+    return { outcome: 'failed', saved: 0, ended: 0, errors: 0, actions: [], error };
   } finally {
     clearTimeout(timer);
   }
@@ -309,5 +312,8 @@ export async function reflect(input: ReflectInput, deps: ReflectDeps): Promise<R
     }
   }
   const outcome = saved + ended > 0 ? 'changed' : errors > 0 ? 'failed' : 'nothing';
-  return { outcome, saved, ended, actions, ...(outcome === 'failed' ? { error: 'no change written' } : {}) };
+  return {
+    outcome, saved, ended, errors, actions,
+    ...(errors > 0 ? { error: `${errors} of ${actions.length} changes not written` } : {}),
+  };
 }

@@ -131,3 +131,19 @@ Deno.test('reflect: an API failure or a failed write is "failed" (tried again to
   });
   assertEquals(nothing.outcome, 'nothing');
 });
+
+Deno.test('reflect: one write lands and one throws: counted, so the caller holds its read mark', async () => {
+  const r = await reflect({ today: '2026-12-11', memory: NOTES, turns: [{ at: '2026-12-10T10:00:00Z', user: 'gym now' }], workouts: [] }, {
+    anthropicKey: 'k',
+    fetchFn: (() => Promise.resolve(new Response(JSON.stringify({
+      content: [
+        use('save_note', { category: 'equipment', key: 'gym access', value: 'Full gym.', kind: 'lasting' }),
+        use('end_note', { category: 'schedule', key: 'split rotation', why: 'logged' }),
+      ],
+    }), { status: 200 }))) as typeof fetch,
+    saveNote: () => Promise.resolve(true),
+    endNote: () => Promise.reject(new Error('db down')),
+  });
+  assertEquals([r.outcome, r.saved, r.ended, r.errors], ['changed', 1, 0, 1]);
+  assertEquals(r.error, '1 of 2 changes not written');
+});

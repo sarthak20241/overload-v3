@@ -57,9 +57,15 @@ alter table public.coach_memory add constraint coach_memory_source_check check (
 
 -- ── Shared rules ─────────────────────────────────────────────────────────────
 
--- The last day a note counts. A given day wins when it is today or later, up
--- to a year out; otherwise the kind decides.
-create or replace function public.coach_memory_end_day(p_kind text, p_expires_on date)
+-- The last day a note counts:
+--   a given day today or later wins, up to a year out;
+--   a given day already past means the note is over: it ends today (never
+--     "no end", whatever the kind);
+--   no day given: p_keep, the note's own end when it is saved again with the
+--     same kind ("travelling until the 20th" keeps the 20th), else the kind's
+--     default (event 14 days, for_now 60, lasting none).
+drop function if exists public.coach_memory_end_day(text, date);
+create or replace function public.coach_memory_end_day(p_kind text, p_expires_on date, p_keep date default null)
 returns date
 language sql
 stable
@@ -68,14 +74,16 @@ as $function$
   select case
     when p_expires_on is not null and p_expires_on >= current_date
       then least(p_expires_on, current_date + 365)
+    when p_expires_on is not null then current_date
+    when p_keep is not null and p_keep >= current_date then p_keep
     when p_kind = 'event' then current_date + 14
     when p_kind = 'for_now' then current_date + 60
     else null
   end;
 $function$;
 
-revoke all on function public.coach_memory_end_day(text, date) from public, anon;
-grant execute on function public.coach_memory_end_day(text, date) to authenticated, service_role;
+revoke all on function public.coach_memory_end_day(text, date, date) from public, anon;
+grant execute on function public.coach_memory_end_day(text, date, date) to authenticated, service_role;
 
 -- ── Remember (the signed-in person; the chat coach's tool) ───────────────────
 
@@ -144,7 +152,9 @@ begin
     v_kind := coalesce(p_kind, v_row.kind, 'lasting');
     update public.coach_memory
        set value = v_value, source = v_source, status = 'active', kind = v_kind,
-           expires_on = coach_memory_end_day(v_kind, p_expires_on), updated_at = now()
+           expires_on = coach_memory_end_day(v_kind, p_expires_on,
+             case when v_row.status = 'active' and v_row.kind = v_kind then v_row.expires_on end),
+           updated_at = now()
      where id = v_row.id;
     v_id := v_row.id;
     v_updated := true;
@@ -238,14 +248,17 @@ begin
 
   select * into v_old from public.coach_memory
    where user_id = uid and category = p_category and key = v_key;
-  -- A note the person asked to forget is never written by a background pass.
+  -- A note the person asked to forget is never written by a background pass,
+  -- not even with a new value (unlike coach_remember_fact, where the person
+  -- themself is saying it again in chat). Deliberate: a pass reads old texts.
   if found and v_old.status = 'dismissed' then
     return jsonb_build_object('saved', false, 'reason', 'the person asked to forget this');
   end if;
   v_kind := coalesce(p_kind, case when found then v_old.kind end, 'lasting');
 
   insert into public.coach_memory as m (user_id, category, key, value, source, kind, expires_on)
-  values (uid, p_category, v_key, v_value, v_source, v_kind, coach_memory_end_day(v_kind, p_expires_on))
+  values (uid, p_category, v_key, v_value, v_source, v_kind, coach_memory_end_day(v_kind, p_expires_on,
+            case when found and v_old.status = 'active' and v_old.kind = v_kind then v_old.expires_on end))
   on conflict (user_id, category, key) do update
      set value = excluded.value, source = excluded.source, kind = excluded.kind,
          expires_on = excluded.expires_on, status = 'active', updated_at = now()
@@ -308,7 +321,7 @@ begin
   update public.coach_memory
      set status = 'expired', updated_at = now()
    where user_id = p_user_id and key = v_key and status = 'active'
-     and (p_category is null or category = p_category);
+     and category = p_category;
   get diagnostics v_n = row_count;
   return jsonb_build_object('ended', v_n);
 end;

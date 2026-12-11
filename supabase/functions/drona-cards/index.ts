@@ -698,8 +698,9 @@ async function runMemorySweep(): Promise<Response> {
   return json(tally);
 }
 
-/** The nightly think's time: the cron waits 140 s, the edge runtime allows 150. */
-const REFLECT_BUDGET_MS = 100_000;
+/** No new batch after this: a batch can take the 40 s model limit plus its
+ *  reads and writes, and the cron waits 140 s (the edge runtime allows 150). */
+const REFLECT_BUDGET_MS = 80_000;
 /** The chat modes a think reads (the same list as get_drona_reflect_due). */
 const REFLECT_MODES = [
   "chat", "discuss_workout", "discuss_plan", "discuss_program",
@@ -798,10 +799,12 @@ async function runMemoryReflect(): Promise<Response> {
         tally.saved += r.saved;
         tally.ended += r.ended;
         if (r.error) failures.push(`${userId.slice(0, 12)}: ${r.error}`);
-        // Read up to the last message seen. A failure keeps the old mark, so the
-        // same chat is read again tomorrow (at most 3 nights in a row).
+        // Read up to the last message seen. A failure, or any change not
+        // written, keeps the old mark: the same chat is read again tomorrow
+        // (at most 3 nights in a row; saves and ends are safe to repeat).
         const lastRead = rows.length ? rows[rows.length - 1].request_at : since;
-        await markReflection(db, userId, r.outcome === "failed" ? null : lastRead, since, r);
+        const held = r.outcome === "failed" || r.errors > 0;
+        await markReflection(db, userId, held ? null : lastRead, since, r);
       } catch (e) {
         tally.failed += 1;
         failures.push(`${userId.slice(0, 12)}: ${String((e as Error)?.message ?? e).slice(0, 120)}`);

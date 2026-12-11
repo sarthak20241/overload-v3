@@ -73,7 +73,7 @@ Deno.test("a note's last day comes from its kind; a given day wins, up to a year
   assertEquals(await notes(), [
     { key: "hip thrust trial", status: "active", kind: "for_now", days: 60 },
     { key: "home equipment", status: "active", kind: "lasting", days: null },
-    { key: "old trip", status: "active", kind: "event", days: 14 }, // a past day is not taken
+    { key: "old trip", status: "active", kind: "event", days: 0 }, // a past day: over, ends today
     { key: "push done", status: "active", kind: "event", days: 14 },
     { key: "travel", status: "active", kind: "for_now", days: 365 },
   ]);
@@ -132,11 +132,20 @@ Deno.test("the old calls still work: 4 named arguments and 5 for a given person"
   await as("service_role");
   await q(`select coach_remember_fact_for(p_user_id => 'u1', p_category => 'injury', p_key => 'knee', p_value => 'Left knee hurts on squats.', p_source => 'sweep')`);
   assertEquals((await notes()).map((n) => `${n.key} ${n.kind}`), ["knee lasting", "milk lasting"]);
-  // Saving again keeps the kind and starts the time again.
+  // Saving again with no day keeps the kind and the note's own end.
   await as("authenticated", "u1");
   await q(`select coach_remember_fact(p_category => 'schedule', p_key => 'trip', p_value => 'Away.', p_kind => 'event', p_expires_on => current_date + 2)`);
   await q(`select coach_remember_fact(p_category => 'schedule', p_key => 'trip', p_value => 'Away till Friday.')`);
-  assertEquals((await notes()).find((n) => n.key === "trip"), { key: "trip", status: "active", kind: "event", days: 14 });
+  assertEquals((await notes()).find((n) => n.key === "trip"), { key: "trip", status: "active", kind: "event", days: 2 });
+  // A new kind starts its own time; a past day on a lasting note ends it, never "no end".
+  await as("authenticated", "u1");
+  await q(`select coach_remember_fact(p_category => 'schedule', p_key => 'trip', p_value => 'Away for weeks.', p_kind => 'for_now')`);
+  await q(`select coach_remember_fact(p_category => 'equipment', p_key => 'hotel gym', p_value => 'Hotel gym only.', p_expires_on => current_date - 5)`);
+  await as("service_role");
+  await q(`select coach_remember_fact_for('u1', 'schedule', 'trip', 'Away, back on the 20th.', 'reflect')`);
+  const now = await notes();
+  assertEquals(now.find((n) => n.key === "trip"), { key: "trip", status: "active", kind: "for_now", days: 60 });
+  assertEquals(now.find((n) => n.key === "hotel gym"), { key: "hotel gym", status: "active", kind: "lasting", days: 0 });
 });
 
 Deno.test("time ends notes, and ended notes go after 90 days; forgotten ones stay", async () => {
