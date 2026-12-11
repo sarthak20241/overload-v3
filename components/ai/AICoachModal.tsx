@@ -2609,8 +2609,10 @@ function ChatScreen({
             </TouchableOpacity>
             <Text style={[s.screenTitle, { color: C.foreground }]}>Drona AI · Live session</Text>
           </>
-        ) : conversations.length > 0 ? (
-          // Chats list, top left: the side its drawer slides in from.
+        ) : (
+          // Chats list, top left: the side its drawer slides in from. Always
+          // shown, so the header is never empty (the drawer has its own empty
+          // state and a New button).
           <TouchableOpacity
             onPress={() => {
               Keyboard.dismiss();
@@ -2624,7 +2626,7 @@ function ChatScreen({
           >
             <Icon name="panel-left" size={16} color={C.foreground} />
           </TouchableOpacity>
-        ) : null}
+        )}
         {/* New chat: reset to a fresh conversation. Only in ordinary chat (the
             workout chat is per-session) and once there's a conversation to
             clear, so it doesn't clutter an empty greeting. */}

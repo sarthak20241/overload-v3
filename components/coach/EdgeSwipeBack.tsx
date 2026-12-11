@@ -12,7 +12,7 @@
 import { type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
 const EDGE = 28;
 const FLICK = 700;
@@ -43,7 +43,9 @@ export function EdgeSwipeBack({
       if (go) {
         x.value = withTiming(width, { duration: 160 }, () => {
           runOnJS(onBack)();
-          x.value = 0;
+          // Back usually unmounts this screen. If it doesn't, come back in
+          // after the sheet has had time to move, never in the same frame.
+          x.value = withDelay(400, withTiming(0, { duration: 0 }));
         });
       } else {
         x.value = withSpring(0, { damping: 20, stiffness: 220 });
