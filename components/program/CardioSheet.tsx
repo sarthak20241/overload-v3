@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter } from 'expo-router';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -195,10 +195,10 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
                   accessibilityLabel="See your plan"
                 >
                   <Text style={[s.planLinkText, { color: C.textSecondary }]}>See your plan</Text>
-                  <Feather name="chevron-right" size={13} color={C.textSecondary} />
+                  <Icon name="chevron-right" size={13} color={C.textSecondary} />
                 </TouchableOpacity>
                 <TouchableOpacity onPress={onClose} disabled={saving} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
-                  <Feather name="x" size={15} color={C.foreground} />
+                  <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
@@ -251,11 +251,11 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
                     <Text style={[s.stepLabel, { color: C.textSecondary }]}>Time</Text>
                     <View style={s.stepper}>
                       <TouchableOpacity onPress={() => stepMinutes(-MINUTE_STEP)} disabled={saving || minutes <= MIN_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes less">
-                        <Feather name="minus" size={14} color={C.foreground} />
+                        <Icon name="minus" size={14} color={C.foreground} />
                       </TouchableOpacity>
                       <Text style={[s.stepValue, { color: C.foreground }]}>{minutes} min</Text>
                       <TouchableOpacity onPress={() => stepMinutes(MINUTE_STEP)} disabled={saving || minutes >= MAX_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes more">
-                        <Feather name="plus" size={14} color={C.foreground} />
+                        <Icon name="plus" size={14} color={C.foreground} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -265,11 +265,11 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
                       <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
                       <View style={s.stepper}>
                         <TouchableOpacity onPress={() => stepKm(-KM_STEP)} disabled={saving || km <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre less">
-                          <Feather name="minus" size={14} color={C.foreground} />
+                          <Icon name="minus" size={14} color={C.foreground} />
                         </TouchableOpacity>
                         <Text style={[s.stepValue, { color: km > 0 ? C.foreground : C.textMuted }]}>{km > 0 ? `${km} km` : 'Skip'}</Text>
                         <TouchableOpacity onPress={() => stepKm(KM_STEP)} disabled={saving || km >= MAX_KM} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre more">
-                          <Feather name="plus" size={14} color={C.foreground} />
+                          <Icon name="plus" size={14} color={C.foreground} />
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -312,14 +312,14 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
                   <TouchableOpacity
                     onPress={mode === 'start' ? start : save}
                     disabled={disabled}
-                    style={[s.saveBtn, { backgroundColor: disabled ? C.muted : Colors.primary }]}
+                    style={[s.saveBtn, { backgroundColor: disabled ? C.muted : C.primary }]}
                     activeOpacity={0.85}
                     accessibilityRole="button"
                   >
                     {saving ? (
-                      <OrbLoader color={Colors.primaryFg} />
+                      <OrbLoader color={C.primaryFg} />
                     ) : (
-                      <Text style={[s.saveText, { color: disabled ? C.textMuted : Colors.primaryFg }]}>{label}</Text>
+                      <Text style={[s.saveText, { color: disabled ? C.textMuted : C.primaryFg }]}>{label}</Text>
                     )}
                   </TouchableOpacity>
                 );

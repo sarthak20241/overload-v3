@@ -25,6 +25,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { newClientId } from '@/lib/syncQueue';
+import { cardsSignature, type StoredCard } from './chatCards';
 
 export interface CoachCitation {
   n: number;
@@ -50,6 +51,9 @@ export interface CoachChatMessage {
   // Photos and PDFs a user turn carried (lib/chatAttach): the kind, the local
   // file for the picture and a PDF's name. Never the file itself.
   files?: Array<{ kind: 'image' | 'pdf'; uri?: string; name?: string }>;
+  // The cards this reply carried (lib/chatCards). Persisted, so a card comes
+  // back after the app is closed: tappable if unused, done if it was used.
+  cards?: StoredCard[];
 }
 
 export interface CoachConversation {
@@ -129,7 +133,8 @@ function titleOf(m: CoachChatMessage | undefined): string {
 // assistant bubble.
 function sanitize(messages: CoachChatMessage[]): CoachChatMessage[] {
   return messages
-    .filter((m) => !(m.role === 'assistant' && m.content.trim() === ''))
+    // A reply that is only a card has no words and is still a real turn.
+    .filter((m) => !(m.role === 'assistant' && m.content.trim() === '' && !m.cards?.length))
     .map(({ thinkingPhase, ...rest }) => rest);
 }
 
@@ -138,6 +143,8 @@ function sanitize(messages: CoachChatMessage[]): CoachChatMessage[] {
 function sameMessages(a: CoachChatMessage[], b: CoachChatMessage[]): boolean {
   if (a.length !== b.length) return false;
   if (a.length === 0) return true;
+  // A card can be used on an older message, so cards are compared on all.
+  if (cardsSignature(a) !== cardsSignature(b)) return false;
   return JSON.stringify(a[a.length - 1]) === JSON.stringify(b[b.length - 1]);
 }
 
@@ -316,6 +323,59 @@ export function listConversations(userId: string | null): CoachConversationSumma
       // What the chat shows: a topic's hidden first turn is not a message.
       messageCount: c.messages.filter((m) => !m.context).length,
     }));
+}
+
+/** A search result: the chat, plus the words around a match inside a message. */
+export interface CoachConversationHit extends CoachConversationSummary {
+  snippet?: string;
+}
+
+const SNIPPET_BEFORE = 24;
+const SNIPPET_MAX = 90;
+
+// The words around the first match, on one line.
+function around(text: string, at: number): string {
+  const clean = text.replace(/\s+/g, ' ');
+  const from = Math.max(0, at - SNIPPET_BEFORE);
+  const cut = clean.slice(from, from + SNIPPET_MAX).trim();
+  return `${from > 0 ? '…' : ''}${cut}${from + SNIPPET_MAX < clean.length ? '…' : ''}`;
+}
+
+/**
+ * Search the stored chats: every typed word must be in the title or in a
+ * message the chat shows (a topic's hidden first turn is not searched). Chats
+ * whose title matches come first, then chats matched inside a message, each
+ * newest first. No words typed gives the whole list.
+ */
+export function searchConversations(userId: string | null, query: string): CoachConversationHit[] {
+  const all = listConversations(userId);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return all;
+  const store = _mem[storeKeyFor(userId)];
+  const inTitle: CoachConversationHit[] = [];
+  const inText: CoachConversationHit[] = [];
+  for (const chat of all) {
+    const title = chat.title.toLowerCase();
+    if (words.every((w) => title.includes(w))) {
+      inTitle.push(chat);
+      continue;
+    }
+    const shown = (store?.conversations[chat.id]?.messages ?? []).filter((m) => !m.context);
+    const texts = shown.map((m) => m.content.replace(/\s+/g, ' '));
+    const whole = `${title}\n${texts.join('\n')}`.toLowerCase();
+    if (!words.every((w) => whole.includes(w))) continue;
+    let snippetText: string | undefined;
+    for (const text of texts) {
+      const lower = text.toLowerCase();
+      const word = words.find((w) => lower.includes(w));
+      if (word) {
+        snippetText = around(text, lower.indexOf(word));
+        break;
+      }
+    }
+    inText.push({ ...chat, snippet: snippetText });
+  }
+  return [...inTitle, ...inText];
 }
 
 /**

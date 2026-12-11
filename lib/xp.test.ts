@@ -12,7 +12,7 @@
 //      eight titles were dead and "Regular" was the ceiling for everyone.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { editXpDelta, getLevelInfo, getTierForLevel, getXpForWorkout, isMaxLevel, TITLE_TIERS, XP_PER_LEVEL } from "./xp.ts";
+import { editXpDelta, getLevelInfo, getTierForLevel, getXpForWorkout, isMaxLevel, tierDisplayColor, TITLE_TIERS, XP_PER_LEVEL } from "./xp.ts";
 
 /** The original table, hardcoded. Do not "fix" these to match a change. */
 const FROZEN_PREFIX = [0, 283, 600, 1000, 1500, 2200, 3100, 4200, 5500, 7000, 9000];
@@ -112,4 +112,10 @@ Deno.test("editing a workout imported from Apple Health / Health Connect never m
     assertEquals(editXpDelta({ source, newSetCount: 5, newVolumeKg: 0, baseSetCount: 1, baseVolumeKg: 0 }), 0, source);
     assertEquals(editXpDelta({ source, newSetCount: 0, newVolumeKg: 0, baseSetCount: 1, baseVolumeKg: 0 }), 0, source);
   }
+});
+
+Deno.test("tier colour on screen: white (Legend) takes the theme's text colour, others keep their own", () => {
+  assertEquals(tierDisplayColor(50, "#111111"), "#111111");
+  const low = getTierForLevel(1).color;
+  assertEquals(tierDisplayColor(1, "#111111"), low);
 });

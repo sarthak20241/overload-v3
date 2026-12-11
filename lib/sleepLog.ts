@@ -44,9 +44,9 @@ export async function logSleepForToday(
   supabase: SupabaseClient,
   userId: string,
   input: { minutes: number; quality?: number | null },
+  date: string = todayLocalISO(),
 ): Promise<ReadinessResult | null> {
   if (!userId) return null;
-  const date = todayLocalISO();
   const rows: {
     user_id: string;
     metric_date: string;
@@ -69,7 +69,7 @@ export async function logSleepForToday(
   // Clearing quality (null) must REMOVE any prior sleep_quality row, otherwise a
   // stale rating keeps feeding readiness and the sheet's prefill. The upsert above
   // only writes quality when present, so the delete handles the cleared case.
-  if (input.quality == null) {
+  if (input.quality === null) {
     const { error: delErr } = await supabase
       .from('daily_metrics')
       .delete()
@@ -79,6 +79,7 @@ export async function logSleepForToday(
     if (delErr) throw delErr;
   }
 
+  if (date !== todayLocalISO()) return null;
   return computeAndStoreReadiness(supabase, userId);
 }
 

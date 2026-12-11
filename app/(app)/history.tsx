@@ -7,13 +7,17 @@ import {
   StyleSheet,
   TextInput,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { useViewChoice } from '@/lib/viewChoice';
 import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
+import { MuscleThumb } from '@/components/ui/MuscleThumb';
 import { track } from '@/lib/analytics';
 import { usePreferences, type IntensityScale } from '@/hooks/usePreferences';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -41,7 +45,6 @@ import { useSync } from '@/components/SyncProvider';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { invalidateProfile } from '@/lib/profileReads';
 
-const ROUTINE_COLORS = Colors.routineColors;
 
 const WEEK_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MONTH_NAMES = [
@@ -188,14 +191,15 @@ function MonthCalendar({
   for (let i = firstDay - 1; i >= 0; i--) cells.push(-(prevMonthDays - i));
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   // Add days from next month
-  const remaining = 42 - cells.length;
+  // Fill only the last week, so a month never ends with an empty row.
+  const remaining = (7 - (cells.length % 7)) % 7;
   for (let i = 1; i <= remaining; i++) cells.push(null);
 
   const isToday = (d: number) =>
     today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
 
   return (
-    <View style={[styles.calendarCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+    <View style={[styles.calendarCard, { backgroundColor: C.washCard, borderColor: C.borderSubtle }]}>
       {/* Month navigation */}
       <View style={styles.calHeader}>
         <TouchableOpacity
@@ -203,7 +207,7 @@ function MonthCalendar({
           style={[styles.calNavBtn, { backgroundColor: C.glowBg }]}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Feather name="chevron-left" size={16} color={C.mutedFg} />
+          <Icon name="chevron-left" size={16} color={C.mutedFg} />
         </TouchableOpacity>
 
         <View style={styles.calTitleWrap}>
@@ -229,7 +233,7 @@ function MonthCalendar({
             style={[styles.calNavBtn, { backgroundColor: C.glowBg }]}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Feather name="chevron-right" size={16} color={C.mutedFg} />
+            <Icon name="chevron-right" size={16} color={C.mutedFg} />
           </TouchableOpacity>
         </View>
       </View>
@@ -267,15 +271,15 @@ function MonthCalendar({
             const todayDay = isToday(day);
             const isSelected = selectedDate && isSameDay(selectedDate, new Date(year, month, day));
 
-            // Intensity: brighter green for more workouts
+            // Intensity: a stronger fill for more workouts
             const intensity = count >= 3 ? 1 : count >= 2 ? 0.8 : count >= 1 ? 0.6 : 0;
 
             const bgColor = hasWorkout
-              ? colorWithAlpha(Colors.calendar.base, intensity)
+              ? colorWithAlpha(C.foreground, intensity)
               : C.glowBg;
 
             const textColor = hasWorkout
-              ? intensity >= 0.8 ? '#0a0a0a' : '#365314'
+              ? C.primaryFg
               : C.textSecondary;
 
             return (
@@ -293,7 +297,7 @@ function MonthCalendar({
                     styles.calDaySquare,
                     { backgroundColor: bgColor },
                     hasWorkout && {
-                      shadowColor: Colors.calendar.base,
+                      shadowColor: C.foreground,
                       shadowOffset: { width: 0, height: 0 },
                       shadowOpacity: intensity * 0.3,
                       shadowRadius: 8,
@@ -324,7 +328,7 @@ function MonthCalendar({
                     <View
                       style={[
                         styles.multiDot,
-                        { backgroundColor: count >= 3 ? Colors.calendar.max : Colors.calendar.multi },
+                        { backgroundColor: count >= 3 ? C.foreground : C.textSecondary },
                       ]}
                     />
                   )}
@@ -342,13 +346,171 @@ function MonthCalendar({
           <Text style={[styles.legendText, { color: C.textDim }]}>Rest</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: colorWithAlpha(Colors.calendar.base, 0.6) }]} />
+          <View style={[styles.legendSquare, { backgroundColor: colorWithAlpha(C.foreground, 0.6) }]} />
           <Text style={[styles.legendText, { color: C.textDim }]}>Trained</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: Colors.calendar.max, borderRadius: 999 }]} />
+          <View style={[styles.legendSquare, { backgroundColor: C.foreground, borderRadius: 999 }]} />
           <Text style={[styles.legendText, { color: C.textDim }]}>Multiple sessions</Text>
         </View>
+      </View>
+    </View>
+  );
+}
+
+// ─── Activity grid ────────────────────────────────────────────────────────────
+// The last year as one small square per day, a column per week (the way GitHub
+// draws contributions). A brighter square is a bigger day. It opens on this
+// week and scrolls back; a tap on a day filters the list to it.
+const GRID_WEEKS = 53;
+const GRID_CELL = 16;
+const GRID_GAP = 3;
+const GRID_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function dayKey(d: Date) {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function ActivityGrid({
+  workouts,
+  selectedDate,
+  onSelectDate,
+}: {
+  workouts: WorkoutRaw[];
+  selectedDate: Date | null;
+  onSelectDate: (date: Date | null) => void;
+}) {
+  const { C } = useTheme();
+  const scrollRef = useRef<ScrollView>(null);
+
+  const { weeks, monthLabels, levels, total } = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    // The grid ends on the Saturday of this week and starts 53 Sundays back.
+    const start = new Date(today);
+    start.setDate(today.getDate() - today.getDay() - (GRID_WEEKS - 1) * 7);
+
+    const perDay: Record<string, { count: number; volume: number }> = {};
+    let inRange = 0;
+    workouts.forEach((w) => {
+      const d = new Date(w.started_at);
+      if (d < start) return;
+      inRange += 1;
+      const k = dayKey(d);
+      const cur = perDay[k] ?? { count: 0, volume: 0 };
+      perDay[k] = { count: cur.count + 1, volume: cur.volume + (w.total_volume_kg ?? 0) };
+    });
+
+    // Levels 1-4 from the day's volume against this person's usual day. A day
+    // with no volume (cardio, an imported session) still counts as a light day.
+    const volumes = Object.values(perDay).map((v) => v.volume).filter((v) => v > 0).sort((a, b) => a - b);
+    const median = volumes.length ? volumes[Math.floor(volumes.length / 2)] : 0;
+    const lv: Record<string, number> = {};
+    Object.entries(perDay).forEach(([k, v]) => {
+      if (v.count >= 2) lv[k] = 4;
+      else if (!median || v.volume <= 0) lv[k] = 2;
+      else if (v.volume < median * 0.6) lv[k] = 1;
+      else if (v.volume < median * 1.15) lv[k] = 2;
+      else if (v.volume < median * 1.6) lv[k] = 3;
+      else lv[k] = 4;
+    });
+
+    const wk: (Date | null)[][] = [];
+    const labels: (string | null)[] = [];
+    let lastMonth = -1;
+    for (let w = 0; w < GRID_WEEKS; w++) {
+      const col: (Date | null)[] = [];
+      for (let d = 0; d < 7; d++) {
+        const day = new Date(start);
+        day.setDate(start.getDate() + w * 7 + d);
+        col.push(day > today ? null : day);
+      }
+      wk.push(col);
+      const first = new Date(start);
+      first.setDate(start.getDate() + w * 7);
+      // Name a month on the first column that starts in it.
+      if (first.getMonth() !== lastMonth) {
+        labels.push(GRID_MONTHS[first.getMonth()]);
+        lastMonth = first.getMonth();
+      } else {
+        labels.push(null);
+      }
+    }
+    return { weeks: wk, monthLabels: labels, levels: lv, total: inRange };
+  }, [workouts]);
+
+  const today = new Date();
+  const levelColor = (level: number) =>
+    level === 0 ? C.washFill : colorWithAlpha(C.foreground, [0, 0.35, 0.55, 0.8, 1][level]);
+
+  return (
+    <View style={[styles.calendarCard, { backgroundColor: C.washCard, borderColor: C.borderSubtle }]}>
+      <View style={styles.gridHeader}>
+        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>Last 12 months</Text>
+        <Text style={[styles.calMonthSub, { color: C.textMuted, marginTop: 0 }]}>
+          {total} workout{total !== 1 ? 's' : ''}
+        </Text>
+      </View>
+
+      <View style={{ flexDirection: 'row' }}>
+        {/* Day names stay put while the weeks scroll. */}
+        <View style={styles.gridDayNames}>
+          {['', 'Mon', '', 'Wed', '', 'Fri', ''].map((l, i) => (
+            <Text key={i} style={[styles.gridDayName, { color: C.textDim }]}>{l}</Text>
+          ))}
+        </View>
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        >
+          <View>
+            <View style={styles.gridMonthRow}>
+              {monthLabels.map((l, i) => (
+                <View key={i} style={{ width: GRID_CELL + GRID_GAP }}>
+                  {l ? <Text numberOfLines={1} style={[styles.gridMonthLabel, { color: C.textDim }]}>{l}</Text> : null}
+                </View>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: GRID_GAP }}>
+              {weeks.map((col, w) => (
+                <View key={w} style={{ gap: GRID_GAP }}>
+                  {col.map((day, d) => {
+                    if (!day) return <View key={d} style={styles.gridCell} />;
+                    const level = levels[dayKey(day)] ?? 0;
+                    const isSelected = !!selectedDate && isSameDay(selectedDate, day);
+                    const isToday = isSameDay(today, day);
+                    return (
+                      <TouchableOpacity
+                        key={d}
+                        activeOpacity={0.6}
+                        hitSlop={{ top: 1, bottom: 1, left: 1, right: 1 }}
+                        onPress={() => onSelectDate(isSelected ? null : day)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${GRID_MONTHS[day.getMonth()]} ${day.getDate()}, ${level > 0 ? 'trained' : 'rest'}`}
+                        style={[
+                          styles.gridCell,
+                          { backgroundColor: levelColor(level) },
+                          isToday && !isSelected && { borderWidth: 1, borderColor: C.textMuted },
+                          isSelected && { borderWidth: 1.5, borderColor: C.foreground },
+                        ]}
+                      />
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+
+      <View style={styles.gridLegend}>
+        <Text style={[styles.legendText, { color: C.textDim }]}>Less</Text>
+        {[0, 1, 2, 3, 4].map((l) => (
+          <View key={l} style={[styles.gridLegendCell, { backgroundColor: levelColor(l) }]} />
+        ))}
+        <Text style={[styles.legendText, { color: C.textDim }]}>More</Text>
       </View>
     </View>
   );
@@ -375,14 +537,15 @@ function intensityLabel(
 
 function SessionCard({
   workout,
-  colorIndex,
+  gender,
   onDelete,
   onEdit,
   onShare,
   openRowRef,
 }: {
   workout: WorkoutRaw;
-  colorIndex: number;
+  /** From the profile: which small body to draw. */
+  gender?: string | null;
   onDelete: () => void;
   onEdit: () => void;
   onShare: () => void;
@@ -404,7 +567,6 @@ function SessionCard({
   // on tap-when-open via box-only pointer events; this JS guard is a
   // deterministic fallback that doesn't depend on that internal behaviour.)
   const isOpenRef = useRef(false);
-  const dotColor = ROUTINE_COLORS[colorIndex % ROUTINE_COLORS.length];
   const exerciseCount = workout.exercises?.length ?? 0;
   // If this card unmounts while it owns the shared open-row pointer (deleted or
   // filtered out by search), drop the dangling reference.
@@ -429,7 +591,7 @@ function SessionCard({
         accessibilityRole="button"
         accessibilityLabel="Edit workout"
       >
-        <Feather name="edit-2" size={14} color={C.mutedFg} />
+        <Icon name="edit-2" size={14} color={C.mutedFg} />
       </TouchableOpacity>
       <TouchableOpacity
         onPress={() => { swipeable.close(); onDelete(); }}
@@ -437,13 +599,13 @@ function SessionCard({
         accessibilityRole="button"
         accessibilityLabel="Delete workout"
       >
-        <Feather name="trash-2" size={14} color={C.dangerText} />
+        <Icon name="trash-2" size={14} color={C.dangerText} />
       </TouchableOpacity>
     </View>
   );
 
   return (
-    <View style={[styles.workoutCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+    <View style={[styles.workoutCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <ReanimatedSwipeable
         ref={swipeRef}
         friction={2}
@@ -470,7 +632,7 @@ function SessionCard({
             if (isOpenRef.current) { swipeRef.current?.close(); return; }
             setExpanded((v) => !v);
           }}
-          style={[styles.workoutCardTop, { backgroundColor: C.card }]}
+          style={[styles.workoutCardTop, { backgroundColor: 'transparent' }]}
           accessibilityRole="button"
           accessibilityLabel={`${workout.name}, ${formatDateShort(workout.started_at)}${exerciseCount > 0 ? `, ${exerciseCount} exercise${exerciseCount !== 1 ? 's' : ''}` : ''}`}
           accessibilityHint="Double tap to expand. Use the actions menu to edit or delete."
@@ -486,10 +648,8 @@ function SessionCard({
             else if (e.nativeEvent.actionName === 'delete') onDelete();
           }}
         >
-          {/* Color dot */}
-          <View style={[styles.wDotWrap, { backgroundColor: `${dotColor}15` }]}>
-            <View style={[styles.wDot, { backgroundColor: dotColor }]} />
-          </View>
+          {/* The muscles this session trained, on a small body. */}
+          <MuscleThumb groups={(workout.exercises ?? []).map((e) => e.muscle_group)} gender={gender} height={52} />
 
           {/* Info */}
           <View style={styles.wInfo}>
@@ -503,7 +663,7 @@ function SessionCard({
             <View style={styles.wMeta}>
               {workout.duration_seconds ? (
                 <View style={styles.wMetaItem}>
-                  <Feather name="clock" size={10} color={C.textSecondary} />
+                  <Icon name="clock" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
                     {formatDuration(workout.duration_seconds)}
                   </Text>
@@ -511,7 +671,7 @@ function SessionCard({
               ) : null}
               {workout.total_volume_kg ? (
                 <View style={styles.wMetaItem}>
-                  <Feather name="trending-up" size={10} color={C.textSecondary} />
+                  <Icon name="trending-up" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
                     {formatVolume(workout.total_volume_kg)}
                   </Text>
@@ -519,7 +679,7 @@ function SessionCard({
               ) : null}
               {exerciseCount > 0 && (
                 <View style={styles.wMetaItem}>
-                  <Feather name="activity" size={10} color={C.textSecondary} />
+                  <Icon name="activity" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
                     {exerciseCount} exercise{exerciseCount !== 1 ? 's' : ''}
                   </Text>
@@ -539,10 +699,10 @@ function SessionCard({
               accessibilityLabel="Edit or delete workout"
               style={styles.moreBtn}
             >
-              <Feather name="more-vertical" size={15} color={C.textMuted} />
+              <Icon name="more-vertical" size={15} color={C.textMuted} />
             </TouchableOpacity>
             <Animated.View style={chevronStyle}>
-              <Feather name="chevron-down" size={14} color={C.textMuted} />
+              <Icon name="chevron-down" size={14} color={C.textMuted} />
             </Animated.View>
           </View>
         </TouchableOpacity>
@@ -577,11 +737,11 @@ function SessionCard({
                 <View key={i}>
                   {firstInGroup ? (
                     <View style={styles.supersetLabelRow}>
-                      <Feather name="link" size={9} color={C.accentText} />
-                      <Text style={[styles.supersetLabelText, { color: C.accentText }]}>SUPERSET</Text>
+                      <Icon name="link" size={9} color={C.accentText} />
+                      <Text style={[styles.supersetLabelText, { color: C.accentText }]}>Superset</Text>
                     </View>
                   ) : null}
-                  <View style={[styles.exerciseRow, grouped ? { borderLeftWidth: 3, borderLeftColor: Colors.primary, paddingLeft: 10 } : null]}>
+                  <View style={[styles.exerciseRow, grouped ? { borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: 10 } : null]}>
                   <View style={styles.exerciseInfo}>
                     <Text style={[styles.exerciseName, { color: C.foreground }]}>{ex.name}</Text>
                     {/* Says why there are no pills, so a note-only row doesn't
@@ -616,7 +776,7 @@ function SessionCard({
                         the whole point is reading it back later. */}
                     {sessionNote ? (
                       <View style={styles.exerciseNoteRow}>
-                        <Feather name="message-square" size={10} color={C.textMuted} style={styles.exerciseNoteIcon} />
+                        <Icon name="message-square" size={10} color={C.textMuted} style={styles.exerciseNoteIcon} />
                         <Text style={[styles.exerciseNoteText, { color: C.mutedFg }]}>{sessionNote}</Text>
                       </View>
                     ) : null}
@@ -649,7 +809,7 @@ function SessionCard({
               onPress={onShare}
               style={[styles.shareRow, { borderTopColor: C.borderSubtle }]}
             >
-              <Feather name="share" size={13} color={C.textMuted} />
+              <Icon name="share" size={13} color={C.textMuted} />
               <Text style={[styles.shareText, { color: C.textMuted }]}>Share workout</Text>
             </TouchableOpacity>
           )}
@@ -691,6 +851,9 @@ function SkeletonCards() {
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function HistoryScreen() {
   const { C } = useTheme();
+  // Read from the hook: it is right on the first frame. SafeAreaView's own
+  // inset comes one frame late, so a tab's first open drew the title under the clock.
+  const safeTop = useSafeAreaInsets().top;
   const router = useRouter();
   const { user, isLoaded: clerkLoaded } = useClerkUser();
   const isGuestSession = useIsGuestSession();
@@ -708,6 +871,7 @@ export default function HistoryScreen() {
   const today = new Date();
   const [calYear, setCalYear] = useState(today.getFullYear());
   const [calMonth, setCalMonth] = useState(today.getMonth());
+  const [calView, setCalView] = useViewChoice('history-days', ['grid', 'calendar'] as const, 'grid');
 
   const scrollRef = useRef<ScrollView>(null);
   // The single currently-open swipe row, so opening one closes any other.
@@ -978,11 +1142,13 @@ export default function HistoryScreen() {
 
   return (
     <>
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
+      <HeroWash />
       {/* Header */}
       <View style={styles.header}>
         <Text style={[styles.screenTitle, { color: C.foreground }]}>History</Text>
-        <View style={styles.headerStats}>
+        {/* Hidden while loading: "0 workouts" is not true then. It keeps its space. */}
+        <View style={[styles.headerStats, loading && { opacity: 0 }]}>
           <Text style={[styles.headerStat, { color: C.textMuted }]}>
             {totalWorkouts} workouts
           </Text>
@@ -996,7 +1162,7 @@ export default function HistoryScreen() {
       <ScrollView
         ref={scrollRef}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingBottom: 0 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         refreshControl={
@@ -1010,19 +1176,46 @@ export default function HistoryScreen() {
         {/* Calendar */}
         {!loading && (
           <View style={styles.calWrap}>
-            <MonthCalendar
-              year={calYear}
-              month={calMonth}
-              workouts={workouts}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              onPrev={handlePrevMonth}
-              onNext={handleNextMonth}
-              onToday={handleToday}
-            />
+            {/* The person picks how to see their training days; the pick is kept. */}
+            <View style={[styles.viewPick, { backgroundColor: C.washFill }]}>
+              {(['grid', 'calendar'] as const).map((v) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() => setCalView(v)}
+                  style={[styles.viewPickPill, calView === v && { backgroundColor: C.primary }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: calView === v }}
+                  accessibilityLabel={v === 'grid' ? 'Year grid' : 'Month calendar'}
+                >
+                  <Icon name={v === 'grid' ? 'grid' : 'calendar'} size={12} color={calView === v ? C.primaryFg : C.textSecondary} />
+                  <Text style={[styles.viewPickText, { color: calView === v ? C.primaryFg : C.textSecondary }]}>
+                    {v === 'grid' ? 'Grid' : 'Calendar'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {calView === 'grid' ? (
+              <ActivityGrid
+                workouts={workouts}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+              />
+            ) : (
+              <MonthCalendar
+                year={calYear}
+                month={calMonth}
+                workouts={workouts}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                onPrev={handlePrevMonth}
+                onNext={handleNextMonth}
+                onToday={handleToday}
+              />
+            )}
           </View>
         )}
 
+        <PageSheet fill style={{ marginTop: Spacing.lg, paddingBottom: 100 }}>
         {/* Active date filter indicator */}
         {selectedDate && (
           <View style={styles.dateFilterWrap}>
@@ -1037,7 +1230,7 @@ export default function HistoryScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Clear date filter"
               >
-                <Feather name="x" size={10} color={Colors.primaryFg} />
+                <Icon name="x" size={10} color={C.primaryFg} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1049,8 +1242,8 @@ export default function HistoryScreen() {
             style={styles.searchWrap}
             onLayout={(e) => { searchBarY.current = e.nativeEvent.layout.y; }}
           >
-            <View style={[styles.searchBar, { backgroundColor: C.card, borderColor: C.borderLight }, Shadow.card]}>
-              <Feather name="search" size={14} color={C.textMuted} />
+            <View style={[styles.searchBar, { backgroundColor: C.card, borderColor: C.borderLight }]}>
+              <Icon name="search" size={14} color={C.textMuted} />
               <TextInput
                 value={search}
                 onChangeText={setSearch}
@@ -1064,7 +1257,7 @@ export default function HistoryScreen() {
               />
               {search.length > 0 && (
                 <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Feather name="x" size={13} color={C.textMuted} />
+                  <Icon name="x" size={13} color={C.textMuted} />
                 </TouchableOpacity>
               )}
             </View>
@@ -1077,7 +1270,7 @@ export default function HistoryScreen() {
         ) : workouts.length === 0 ? (
           <View style={styles.emptyWrap}>
             <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
-              <Feather name="clock" size={24} color={C.textDim} />
+              <Icon name="clock" size={24} color={C.textDim} />
             </View>
             <Text style={[styles.emptyTitle, { color: C.textMuted }]}>
               No workouts logged yet
@@ -1112,7 +1305,7 @@ export default function HistoryScreen() {
                   <SessionCard
                     key={workout.id}
                     workout={workout}
-                    colorIndex={wIdx}
+                    gender={profileGender}
                     openRowRef={openRowRef}
                     onDelete={() => handleDelete(workout.id)}
                     onEdit={() => { track('history_workout_edit_opened'); router.push(`/workout/edit/${workout.id}`); }}
@@ -1123,13 +1316,14 @@ export default function HistoryScreen() {
             </Animated.View>
           ))
         )}
+        </PageSheet>
       </ScrollView>
     </SafeAreaView>
 
     <ThemedAlert
       visible={!!deleteId}
       icon="trash-2"
-      iconColor="#ef4444"
+      iconColor={Colors.danger}
       title="Delete Workout"
       message="Are you sure? This cannot be undone."
       buttons={[
@@ -1185,8 +1379,7 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     fontSize: FontSize.xxl,
-    fontWeight: FontWeight.black,
-    letterSpacing: -0.5,
+    fontWeight: FontWeight.regular,
   },
   headerStats: {
     flexDirection: 'row',
@@ -1199,10 +1392,13 @@ const styles = StyleSheet.create({
   },
 
   // Calendar
+  viewPick: { flexDirection: 'row', alignSelf: 'flex-end', borderRadius: 999, padding: 3, marginBottom: Spacing.sm },
+  viewPickPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  viewPickText: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
   calWrap: { paddingHorizontal: Spacing.xl, marginBottom: Spacing.md },
   calendarCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     padding: Spacing.lg,
     overflow: 'hidden',
   },
@@ -1231,11 +1427,19 @@ const styles = StyleSheet.create({
   },
   todayBtnText: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   calTitleWrap: { alignItems: 'center' },
-  calMonthTitle: { fontSize: FontSize.sm, fontWeight: FontWeight.bold },
+  calMonthTitle: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
   calMonthSub: { fontSize: FontSize.xs, marginTop: 2 },
+  gridHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: Spacing.md },
+  gridDayNames: { marginTop: 16, marginRight: 6, gap: GRID_GAP },
+  gridDayName: { height: GRID_CELL, fontSize: 9, lineHeight: GRID_CELL },
+  gridMonthRow: { flexDirection: 'row', height: 16 },
+  gridMonthLabel: { fontSize: 9, width: 40 },
+  gridCell: { width: GRID_CELL, height: GRID_CELL, borderRadius: 4 },
+  gridLegend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: Spacing.md },
+  gridLegendCell: { width: 10, height: 10, borderRadius: 3 },
   calWeekRow: { flexDirection: 'row', gap: 4, marginBottom: 4 },
   calWeekCell: {
     flex: 1,
@@ -1244,7 +1448,7 @@ const styles = StyleSheet.create({
   },
   calWeekLabel: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
   calDayRow: { flexDirection: 'row', gap: 4, marginBottom: 4 },
   calDayCell: {
@@ -1293,7 +1497,7 @@ const styles = StyleSheet.create({
   },
   dateFilterText: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
   dateFilterClose: {
     width: 20,
@@ -1328,7 +1532,7 @@ const styles = StyleSheet.create({
   skeletonCard: {
     height: 96,
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
   },
 
   // Empty
@@ -1355,7 +1559,7 @@ const styles = StyleSheet.create({
   },
   clearFilterText: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     marginTop: 8,
   },
 
@@ -1372,9 +1576,8 @@ const styles = StyleSheet.create({
   },
   groupLabel: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
+    fontWeight: FontWeight.regular,
+    letterSpacing: 0,
   },
   groupBadge: {
     paddingHorizontal: 8,
@@ -1394,7 +1597,7 @@ const styles = StyleSheet.create({
   // Workout Card
   workoutCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     overflow: 'hidden',
   },
   workoutCardTop: {
@@ -1416,7 +1619,7 @@ const styles = StyleSheet.create({
   wInfo: { flex: 1, minWidth: 0 },
   wName: {
     fontSize: FontSize.sm,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   wDate: { fontSize: FontSize.xs, marginTop: 2 },
   wMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginTop: 8 },
@@ -1464,15 +1667,15 @@ const styles = StyleSheet.create({
   },
   supersetLabelText: {
     fontSize: 9,
-    fontWeight: FontWeight.bold,
-    letterSpacing: 1.2,
+    fontWeight: FontWeight.medium,
+    letterSpacing: 0,
   },
   exerciseInfo: {
     flex: 1,
   },
   exerciseName: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     marginBottom: 4,
   },
   setPills: {
@@ -1516,7 +1719,7 @@ const styles = StyleSheet.create({
   },
   bestWeight: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   bestLabel: {
     fontSize: FontSize.xs,

@@ -32,10 +32,11 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
+import { useReturnToDrona } from '@/hooks/useReturnToDrona';
 import { useTheme } from '@/hooks/useTheme';
 import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
@@ -55,7 +56,9 @@ const isMeal = (v: unknown): v is PendingPhotoMeal => v === 'breakfast' || v ===
 export default function FoodPhotoScreen() {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ meal?: string; day?: string }>();
+  const params = useLocalSearchParams<{ meal?: string; day?: string; from?: string; dronaSession?: string }>();
+  const fromDrona = params.from === 'drona';
+  const skipDronaReturn = useReturnToDrona(params.dronaSession);
   const meal: PendingPhotoMeal = isMeal(params.meal) ? params.meal : 'snack';
   // A link's day that is not a real date ("2026-99-99", "2026-02-31") falls
   // back to today: the parsed date must read back as the same day.
@@ -151,10 +154,10 @@ export default function FoodPhotoScreen() {
     }
   }, [busy, photoOutput]);
 
-  // A photo from the gallery: the phone's own picker, which needs no
-  // permission, so it works even with the camera refused. Only on a binary
-  // that has the picker (an OTA can reach one that does not).
-  const canPick = useMemo(() => canPickPhoto(), []);
+  // When a build lacks the gallery picker, pickPhoto uses the system file picker.
+  // Both select only the photo the user chooses, even when camera access is off.
+  const pickPhotoLabel = useMemo(() => canPickPhoto()
+    ? 'Choose a photo from your gallery' : 'Choose a photo file', []);
   const choosePhoto = useCallback(async () => {
     if (busy) return;
     setBusy(true);
@@ -201,8 +204,13 @@ export default function FoodPhotoScreen() {
     });
     setPendingPhoto({ images: shots, note, meal, day }, Date.now(), discardShots);
     sentRef.current = true;
-    router.back();
-  }, [shots, note, meal, day]);
+    if (fromDrona) {
+      skipDronaReturn.current = true;
+      router.dismissTo('/(app)/nutrition');
+    } else {
+      router.back();
+    }
+  }, [shots, note, meal, day, fromDrona, skipDronaReturn]);
 
   const close = useCallback(() => router.back(), []);
 
@@ -243,11 +251,11 @@ export default function FoodPhotoScreen() {
         )}
         {allowed === false && (
           <View style={styles.centered}>
-            <Feather name="camera-off" size={28} color="#fff" />
+            <Icon name="camera-off" size={28} color="#fff" />
             <Text style={styles.centerLead}>Meal photos aren't on in this version yet.</Text>
             <Text style={styles.centerSub}>Type what you ate in the food box and I'll log it.</Text>
-            <Pressable onPress={close} style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}>
-              <Text style={styles.primaryLabel}>Back</Text>
+            <Pressable onPress={close} style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}>
+              <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>Back</Text>
             </Pressable>
           </View>
         )}
@@ -264,40 +272,38 @@ export default function FoodPhotoScreen() {
           <Camera style={StyleSheet.absoluteFill} isActive={appActive} device={device} outputs={[photoOutput]} onError={() => setProblem('The camera stopped. Close this and try again.')} />
         ) : (
           <View style={styles.centered}>
-            <Feather name={hasPermission ? 'camera-off' : 'camera'} size={28} color="#fff" />
+            <Icon name={hasPermission ? 'camera-off' : 'camera'} size={28} color="#fff" />
             <Text style={styles.centerLead}>
               {!hasPermission
                 ? 'I need the camera to see your meal.'
-                : 'No camera here. Meal photos need a phone.'}
+                : 'Camera unavailable on this device.'}
             </Text>
             <Text style={styles.centerSub}>
               {!hasPermission
                 ? permissionBlocked
                   ? 'Camera access is off for Overload. Open Settings to switch it on, then come back.'
                   : 'The photo goes to Drona AI to read the food. Nothing is saved to your gallery.'
-                : 'You can still type what you ate in the food box.'}
+                : 'Choose an existing photo to log your meal.'}
             </Text>
             {!hasPermission && (
               <Pressable
                 onPress={permissionBlocked ? () => void Linking.openSettings() : () => void askForCamera()}
-                style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}
               >
-                <Text style={styles.primaryLabel}>{permissionBlocked ? 'Open Settings' : 'Allow camera'}</Text>
+                <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>{permissionBlocked ? 'Open Settings' : 'Allow camera'}</Text>
               </Pressable>
             )}
             {/* With no camera, a photo already on the phone still works. */}
-            {canPick && (
-              <Pressable onPress={() => void choosePhoto()} disabled={busy} hitSlop={8} accessibilityRole="button">
-                <Text style={styles.link}>Choose a photo from your gallery</Text>
-              </Pressable>
-            )}
+            <Pressable onPress={() => void choosePhoto()} disabled={busy} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.link}>{pickPhotoLabel}</Text>
+            </Pressable>
             {problem && <Text style={styles.problem}>{problem}</Text>}
           </View>
         )}
 
         <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
           <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
-            <Feather name="x" size={20} color="#fff" />
+            <Icon name="x" size={20} color="#fff" />
           </Pressable>
           <Text style={styles.title}>{shots.length ? 'Second angle' : 'Snap your meal'}</Text>
           <View style={styles.closeBtn} />
@@ -314,20 +320,16 @@ export default function FoodPhotoScreen() {
             {/* The gallery sits beside the shutter, as in a phone's own
                 camera. The empty box on the right keeps the shutter centred. */}
             <View style={styles.shutterRow}>
-              {canPick ? (
-                <Pressable
-                  onPress={() => void choosePhoto()}
-                  disabled={busy}
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.sideBtn, styles.galleryBtn, (pressed || busy) && { opacity: 0.6 }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Choose a photo from your gallery"
-                >
-                  <Feather name="image" size={20} color="#fff" />
-                </Pressable>
-              ) : (
-                <View style={styles.sideBtn} />
-              )}
+              <Pressable
+                onPress={() => void choosePhoto()}
+                disabled={busy}
+                hitSlop={8}
+                style={({ pressed }) => [styles.sideBtn, styles.galleryBtn, (pressed || busy) && { opacity: 0.6 }]}
+                accessibilityRole="button"
+                accessibilityLabel={pickPhotoLabel}
+              >
+                <Icon name="image" size={20} color="#fff" />
+              </Pressable>
               <Pressable
                 onPress={() => void takePhoto()}
                 disabled={busy}
@@ -363,7 +365,7 @@ export default function FoodPhotoScreen() {
         style={[styles.header, { paddingTop: insets.top + Spacing.sm, paddingBottom: Spacing.sm, backgroundColor: C.background }]}
       >
         <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
-          <Feather name="x" size={20} color={C.foreground} />
+          <Icon name="x" size={20} color={C.foreground} />
         </Pressable>
         <Text style={[styles.title, { color: C.foreground }]}>Your meal</Text>
         <View style={styles.closeBtn} />
@@ -399,7 +401,7 @@ export default function FoodPhotoScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Remove photo ${i + 1}`}
               >
-                <Feather name="x" size={14} color="#fff" />
+                <Icon name="x" size={14} color="#fff" />
               </Pressable>
               {shots.length < PHOTO_MAX_IMAGES && (
                 <Pressable
@@ -409,7 +411,7 @@ export default function FoodPhotoScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Add a side angle"
                 >
-                  <Feather name="plus" size={14} color="#fff" />
+                  <Icon name="plus" size={14} color="#fff" />
                   <Text style={styles.addAngleText}>Side angle</Text>
                 </Pressable>
               )}
@@ -460,11 +462,11 @@ export default function FoodPhotoScreen() {
       <View style={[styles.reviewFoot, { paddingBottom: insets.bottom + Spacing.lg }]}>
         <Pressable
           onPress={send}
-          style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
           accessibilityLabel="Send to Drona AI"
         >
-          <Text style={styles.primaryLabel}>Send to Drona AI</Text>
+          <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>Send to Drona AI</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

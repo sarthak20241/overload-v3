@@ -1,19 +1,31 @@
 /**
- * PastChatsList — the "Past chats" view inside the coach sheet.
+ * ChatDrawer — Drona's past chats, as a drawer that slides in from the left
+ * over the chat.
  *
- * Reads the summaries the conversation store already keeps
- * (lib/coachConversations: bounded, newest first, only chats the user typed
- * in). Tap a row to reopen it; the trash control asks before deleting. The
- * one on screen is marked so the list explains itself.
+ * A plain list of chat names (no cards), the edges fade out, and a bar floats
+ * at the foot: "New" starts a chat, the magnifier opens search. Search reads
+ * the names and the messages (lib/coachConversations.searchConversations) and
+ * shows the words around a match. Tap a row to open it; hold a row to delete
+ * it (asked first). The chat on screen carries a dot.
+ *
+ * The slide is a transform this view owns, not a Reanimated entering/exiting
+ * animation: those pin the native frame, and the coach sheet resizes for the
+ * keyboard (see hooks/useSheetSlide).
  */
-import { useState } from 'react';
-import { View, Text, Pressable, FlatList, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View, Text, Pressable, FlatList, StyleSheet, TextInput, Keyboard, useWindowDimensions,
+} from 'react-native';
+import Animated, {
+  Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming,
+} from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { haptics } from '@/lib/haptics';
-import type { CoachConversationSummary } from '@/lib/coachConversations';
+import type { CoachConversationHit, CoachConversationSummary } from '@/lib/coachConversations';
 
 /** "Today", "Yesterday", a weekday inside the week, else a short date. */
 export function whenLabel(ts: number, now = Date.now()): string {
@@ -30,71 +42,208 @@ export function whenLabel(ts: number, now = Date.now()): string {
     : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function PastChatsList({
+const SLIDE_IN_MS = 260;
+const SLIDE_OUT_MS = 200;
+const FADE = 28;
+const BAR_HEIGHT = 48;
+
+export function ChatDrawer({
+  visible,
   conversations,
   activeId,
+  search,
   onOpen,
   onDelete,
+  onNew,
+  onClose,
 }: {
+  visible: boolean;
   conversations: CoachConversationSummary[];
   activeId: string | null;
+  /** Chats that hold every typed word, best first. */
+  search: (query: string) => CoachConversationHit[];
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
+  onNew: () => void;
+  onClose: () => void;
 }) {
   const { C } = useTheme();
+  const { width } = useWindowDimensions();
   const [pendingDelete, setPendingDelete] = useState<CoachConversationSummary | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+
+  // Starts off screen, so the first frame after mount is never the open drawer.
+  const x = useSharedValue(-width);
+  const [mounted, setMounted] = useState(visible);
+  // The close callback lands late: a drawer opened again must stay mounted.
+  const visibleRef = useRef(visible);
+  const unmountIfClosed = useCallback(() => {
+    if (visibleRef.current) return;
+    setMounted(false);
+    setSearching(false);
+    setQuery('');
+  }, []);
+  useEffect(() => {
+    visibleRef.current = visible;
+    if (visible) {
+      setMounted(true);
+      x.value = withTiming(0, { duration: SLIDE_IN_MS, easing: Easing.out(Easing.cubic) });
+    } else {
+      x.value = withTiming(-width, { duration: SLIDE_OUT_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
+        if (finished) runOnJS(unmountIfClosed)();
+      });
+    }
+  }, [visible, width, x, unmountIfClosed]);
+  const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+
+  const typed = query.trim();
+  // `conversations` is a dependency on purpose: a delete changes the results.
+  const rows: CoachConversationHit[] = useMemo(
+    () => (searching && typed ? search(typed) : conversations),
+    [searching, typed, search, conversations],
+  );
+
+  if (!mounted) return null;
+
+  const clear = `${C.background}00`;
+  const closeSearch = () => {
+    Keyboard.dismiss();
+    setSearching(false);
+    setQuery('');
+  };
 
   return (
-    <>
-      <FlatList
-        data={conversations}
-        keyExtractor={(c) => c.id}
-        contentContainerStyle={s.list}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={
-          <View style={s.empty}>
-            <Feather name="message-circle" size={24} color={C.textMuted} />
-            <Text style={[s.emptyTitle, { color: C.foreground }]}>Nothing here yet</Text>
-            <Text style={[s.emptySub, { color: C.textSecondary }]}>
-              Every chat with Drona AI lands here once you send a message.
-            </Text>
+    <Animated.View
+      style={[StyleSheet.absoluteFill, { backgroundColor: C.background }, slideStyle]}
+      pointerEvents={visible ? 'auto' : 'none'}
+    >
+      {searching ? (
+        <View style={s.top}>
+          <View style={[s.searchBox, { backgroundColor: C.muted }]}>
+            <Icon name="search" size={16} color={C.textMuted} />
+            {/* No `value`: a text box in this sheet that is fed its own text
+                back drops letters on Android. It unmounts to clear. */}
+            <TextInput
+              autoFocus
+              defaultValue=""
+              onChangeText={setQuery}
+              placeholder="Search your chats"
+              placeholderTextColor={C.textMuted}
+              style={[s.searchInput, { color: C.foreground }]}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="none"
+              accessibilityLabel="Search your chats"
+            />
           </View>
-        }
-        renderItem={({ item }) => {
-          const current = item.id === activeId;
-          return (
+          <Pressable
+            onPress={closeSearch}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Close search"
+            style={[s.roundBtn, { backgroundColor: C.muted }]}
+          >
+            <Icon name="x" size={16} color={C.foreground} />
+          </Pressable>
+        </View>
+      ) : (
+        <View style={s.top}>
+          <Text style={[s.heading, { color: C.foreground }]}>Chats</Text>
+          <Pressable
+            onPress={onClose}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Back to chat"
+            style={[s.roundBtn, { backgroundColor: C.muted, marginLeft: 'auto' }]}
+          >
+            <Icon name="x" size={16} color={C.foreground} />
+          </Pressable>
+        </View>
+      )}
+
+      <View style={s.listWrap}>
+        <FlatList
+          data={rows}
+          keyExtractor={(c) => c.id}
+          contentContainerStyle={[s.list, searching && s.listSearching]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          ListEmptyComponent={
+            <View style={s.empty}>
+              <Icon name={searching ? 'search' : 'message-circle'} size={24} color={C.textMuted} />
+              <Text style={[s.emptyTitle, { color: C.foreground }]}>
+                {searching ? 'No chat has those words' : 'Nothing here yet'}
+              </Text>
+              <Text style={[s.emptySub, { color: C.textSecondary }]}>
+                {searching
+                  ? 'Try one word from the chat you want.'
+                  : 'Every chat with Drona AI lands here once you send a message.'}
+              </Text>
+            </View>
+          }
+          ListFooterComponent={
+            rows.length > 0 && !searching
+              ? <Text style={[s.hint, { color: C.textMuted }]}>Hold a chat to delete it.</Text>
+              : null
+          }
+          renderItem={({ item }) => {
+            const current = item.id === activeId;
+            return (
+              <Pressable
+                onPress={() => { haptics.tick(); Keyboard.dismiss(); onOpen(item.id); }}
+                onLongPress={() => { haptics.warning(); setPendingDelete(item); }}
+                delayLongPress={350}
+                accessibilityRole="button"
+                accessibilityLabel={`${item.title}. ${whenLabel(item.updatedAt)}${current ? '. Open now' : ''}`}
+                accessibilityHint="Hold to delete"
+                style={({ pressed }) => [s.row, { opacity: pressed ? 0.55 : 1 }]}
+              >
+                <View style={s.rowLine}>
+                  <Text numberOfLines={1} style={[s.rowTitle, { color: C.foreground }]}>{item.title}</Text>
+                  {current && <View style={[s.dot, { backgroundColor: C.accentText }]} />}
+                </View>
+                {!!item.snippet && (
+                  <Text numberOfLines={1} style={[s.rowSnippet, { color: C.textMuted }]}>{item.snippet}</Text>
+                )}
+              </Pressable>
+            );
+          }}
+        />
+        <LinearGradient pointerEvents="none" colors={[C.background, clear]} style={[s.fade, { top: 0 }]} />
+        <LinearGradient pointerEvents="none" colors={[clear, C.background]} style={[s.fade, { bottom: 0 }, !searching && s.fadeFoot]} />
+      </View>
+
+      {/* Search mode has no bar: the keyboard lifts the sheet, and a bar there
+          would sit on the results. */}
+      {!searching && (
+        <View style={s.bar} pointerEvents="box-none">
+          <Pressable
+            onPress={() => { haptics.tick(); onNew(); }}
+            accessibilityRole="button"
+            accessibilityLabel="Start a new chat"
+            style={({ pressed }) => [s.newBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
+          >
+            <Icon name="edit" size={16} color={C.accentFg} />
+            <Text style={[s.newText, { color: C.accentFg }]}>New</Text>
+          </Pressable>
+          {conversations.length > 0 && (
             <Pressable
-              onPress={() => { haptics.tick(); onOpen(item.id); }}
+              onPress={() => { haptics.tick(); setSearching(true); }}
               accessibilityRole="button"
-              accessibilityLabel={`${item.title}. ${whenLabel(item.updatedAt)}${current ? '. Open now' : ''}`}
+              accessibilityLabel="Search your chats"
               style={({ pressed }) => [
-                s.row,
-                {
-                  backgroundColor: pressed ? C.muted : C.card,
-                  borderColor: current ? C.primaryBorder : C.borderSubtle,
-                },
+                s.barBtn,
+                { backgroundColor: C.muted, borderColor: C.borderSubtle, opacity: pressed ? 0.7 : 1 },
               ]}
             >
-              <View style={s.rowBody}>
-                <Text numberOfLines={2} style={[s.rowTitle, { color: C.foreground }]}>{item.title}</Text>
-                <Text style={[s.rowMeta, { color: C.textMuted }]}>
-                  {whenLabel(item.updatedAt)}
-                  {current ? '  ·  Open now' : ''}
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => { haptics.warning(); setPendingDelete(item); }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="Delete this chat"
-                style={({ pressed }) => [s.trash, { backgroundColor: pressed ? C.muted : 'transparent' }]}
-              >
-                <Feather name="trash-2" size={14} color={C.textMuted} />
-              </Pressable>
+              <Icon name="search" size={18} color={C.foreground} />
             </Pressable>
-          );
-        }}
-      />
+          )}
+        </View>
+      )}
+
       <ThemedAlert
         visible={!!pendingDelete}
         icon="trash-2"
@@ -115,20 +264,49 @@ export function PastChatsList({
         ]}
         onClose={() => setPendingDelete(null)}
       />
-    </>
+    </Animated.View>
   );
 }
 
 const s = StyleSheet.create({
-  list: { padding: Spacing.xl, paddingBottom: 24, gap: Spacing.sm, flexGrow: 1 },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
-    borderWidth: 1, borderRadius: Radius.lg, padding: Spacing.md,
+  top: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    paddingHorizontal: Spacing.xl, paddingVertical: Spacing.lg, minHeight: 64,
   },
-  rowBody: { flex: 1 },
-  rowTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, lineHeight: 20 },
-  rowMeta: { fontSize: FontSize.xs, marginTop: 3 },
-  trash: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  heading: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  roundBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  searchBox: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    height: 40, borderRadius: Radius.full, paddingHorizontal: Spacing.md,
+  },
+  searchInput: { flex: 1, fontSize: FontSize.base, paddingVertical: 0 },
+  listWrap: { flex: 1 },
+  list: {
+    paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm,
+    paddingBottom: BAR_HEIGHT + Spacing.xl * 2, flexGrow: 1,
+  },
+  row: { paddingVertical: 13 },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  rowTitle: { flexShrink: 1, fontSize: FontSize.lg, lineHeight: 22 },
+  rowSnippet: { fontSize: FontSize.sm, lineHeight: 18, marginTop: 2 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  hint: { fontSize: FontSize.xs, marginTop: Spacing.lg },
+  fade: { position: 'absolute', left: 0, right: 0, height: FADE },
+  fadeFoot: { height: BAR_HEIGHT + Spacing.xl * 2 },
+  listSearching: { paddingBottom: Spacing.xl },
+  bar: {
+    position: 'absolute', left: Spacing.xl, right: Spacing.xl, bottom: Spacing.xl,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+  },
+  newBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.sm,
+    height: BAR_HEIGHT, borderRadius: Radius.full, paddingHorizontal: Spacing.xl,
+  },
+  newText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  barBtn: {
+    width: BAR_HEIGHT, height: BAR_HEIGHT, borderRadius: BAR_HEIGHT / 2, borderWidth: 1,
+    alignItems: 'center', justifyContent: 'center',
+  },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: Spacing.xl, paddingVertical: 40 },
   emptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, marginTop: 6 },
   emptySub: { fontSize: FontSize.sm, textAlign: 'center', lineHeight: 18 },

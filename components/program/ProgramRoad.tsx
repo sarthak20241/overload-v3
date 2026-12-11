@@ -10,7 +10,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, Circle, DashPathEffect, Group, LinearGradient as SkiaGradient, Path, Skia, vec } from '@shopify/react-native-skia';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/useTheme';
 import { FontSize, FontWeight, LetterSpacing, Radius, Spacing } from '@/constants/theme';
 import { REST, shortDayLabel, weekPatternFor } from '@/lib/weekPattern';
@@ -46,7 +47,7 @@ const STOP_MIN = 72;
 // The phone's own serif, for the reveal look's phase name.
 const SERIF = Platform.select({ ios: 'ui-serif', android: 'serif', default: undefined });
 
-type Directive = { icon: 'zap' | 'activity' | 'moon' | 'trending-up'; label: string; text: string };
+type Directive = { icon: 'utensils' | 'flame' | 'dumbbell' | 'moon' | 'footprints'; label: string; text: string };
 
 export function ProgramRoad({
   program,
@@ -102,10 +103,10 @@ export function ProgramRoad({
       // as it will there once it is saved. Fuel days and activity goals ride
       // along when the phase has them.
       const directives = [
-        { icon: 'zap' as const, label: 'DIET', text: ph.diet_directive ?? null },
-        { icon: 'zap' as const, label: 'FUEL DAYS', text: ph.fuel_days && ph.fuel_days.length > 0 ? fuelDaysText(ph.fuel_days) : null },
-        { icon: 'activity' as const, label: 'TRAINING', text: ph.training_directive ?? null },
-        { icon: 'trending-up' as const, label: 'MOVEMENT', text: ph.activity ? activityText(ph.activity) : null },
+        { icon: 'utensils' as const, label: 'DIET', text: ph.diet_directive ?? null },
+        { icon: 'flame' as const, label: 'FUEL DAYS', text: ph.fuel_days && ph.fuel_days.length > 0 ? fuelDaysText(ph.fuel_days) : null },
+        { icon: 'dumbbell' as const, label: 'TRAINING', text: ph.training_directive ?? null },
+        { icon: 'footprints' as const, label: 'MOVEMENT', text: ph.activity ? activityText(ph.activity) : null },
         { icon: 'moon' as const, label: 'RECOVERY', text: ph.readiness_directive ?? null },
       ].filter((d) => !!d.text) as Directive[];
       return {
@@ -487,7 +488,7 @@ export function ProgramRoad({
                     <Text style={[st.roadMeta, { color: C.textMuted }]} numberOfLines={1}>{row.meta}</Text>
                   ) : null}
                 </View>
-                <Feather
+                <Icon
                   name={open ? 'chevron-up' : 'chevron-down'}
                   size={14}
                   color={C.textMuted}
@@ -529,7 +530,7 @@ export function ProgramRoad({
                   {row.directives.map((d) => (
                     <View key={d.label} style={st.roadDirectiveRow}>
                       <View style={[st.roadDirectiveIcon, { backgroundColor: C.primaryMuted }]}>
-                        <Feather name={d.icon} size={12} color={C.accentText} />
+                        <Icon name={d.icon} size={12} color={C.accentText} />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={[st.roadDetailLabel, { color: C.textMuted }]}>{d.label}</Text>
@@ -636,7 +637,8 @@ const st = StyleSheet.create({
     width: 64,
     fontSize: FontSize.xs,
     fontWeight: FontWeight.bold,
-    letterSpacing: LetterSpacing.eyebrow,
+    // Mixed case ("Wk 1-4"), so only a little tracking: the wide all-caps value split it into loose letters.
+    letterSpacing: LetterSpacing.label,
     paddingTop: 2,
   },
   roadName: { fontSize: FontSize.md, fontWeight: FontWeight.semibold },
@@ -654,8 +656,8 @@ const st = StyleSheet.create({
     gap: 1,
   },
   roadChipValue: { fontSize: FontSize.sm, fontWeight: FontWeight.bold },
-  roadChipLabel: { fontSize: 8, fontWeight: FontWeight.semibold, letterSpacing: 0.7 },
-  roadDetailLabel: { fontSize: 9, fontWeight: FontWeight.semibold, letterSpacing: 0.8, marginBottom: 3 },
+  roadChipLabel: { fontSize: 8, fontWeight: FontWeight.semibold, letterSpacing: 0.6 },
+  roadDetailLabel: { fontSize: 9, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginBottom: 3 },
   roadDetailText: { fontSize: FontSize.sm, lineHeight: 19 },
   roadWeekStrip: { flexDirection: 'row', marginTop: 4 },
   roadWeekRule: { position: 'absolute', left: 12, right: 12, top: 4, height: StyleSheet.hairlineWidth },

@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
@@ -458,7 +458,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     accessibilityRole="button"
                     accessibilityLabel="Back to create exercise"
                   >
-                    <Feather name="arrow-left" size={15} color={C.foreground} />
+                    <Icon name="arrow-left" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 )}
                 <View style={{ flexShrink: 1 }}>
@@ -481,7 +481,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                 accessibilityRole="button"
                 accessibilityLabel="Close exercise picker"
               >
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
@@ -503,21 +503,21 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                       activeOpacity={0.7}
                       style={[
                         s.typeCard,
-                        { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? C.primarySubtle : C.muted },
+                        { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primarySubtle : C.muted },
                       ]}
                     >
-                      <View style={[s.typeIcon, { backgroundColor: active ? Colors.primary : C.elevated }]}>
-                        <MaterialCommunityIcons
-                          name={mt.icon as any}
+                      <View style={[s.typeIcon, { backgroundColor: active ? C.primary : C.elevated }]}>
+                        <Icon
+                          name={mt.icon}
                           size={20}
-                          color={active ? Colors.primaryFg : C.mutedFg}
+                          color={active ? C.primaryFg : C.mutedFg}
                         />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[s.typeCardTitle, { color: C.foreground }]}>{mt.label}</Text>
                         <Text style={[s.typeCardSub, { color: C.textMuted }]}>{mt.sublabel}</Text>
                       </View>
-                      {active && <Feather name="check" size={18} color={Colors.primary} />}
+                      {active && <Icon name="check" size={18} color={C.primary} />}
                     </TouchableOpacity>
                   );
                 })}
@@ -568,12 +568,12 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                           style={[
                             s.chip,
                             {
-                              backgroundColor: active ? Colors.primary : C.muted,
-                              borderColor: active ? Colors.primary : C.border,
+                              backgroundColor: active ? C.primary : C.muted,
+                              borderColor: active ? C.primary : C.border,
                             },
                           ]}
                         >
-                          <Text style={[s.chipText, { color: active ? Colors.primaryFg : C.textMuted }]}>{cat}</Text>
+                          <Text style={[s.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{cat}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -587,13 +587,13 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     style={[s.typeRow, { backgroundColor: C.muted, borderColor: C.border }]}
                   >
                     <View style={[s.typeRowIcon, { backgroundColor: C.elevated }]}>
-                      <MaterialCommunityIcons name={metricTypeDef(customType).icon as any} size={16} color={C.mutedFg} />
+                      <Icon name={metricTypeDef(customType).icon} size={16} color={C.mutedFg} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[s.typeRowLabel, { color: C.foreground }]}>{metricTypeDef(customType).label}</Text>
                       <Text style={[s.typeRowSub, { color: C.textMuted }]}>{metricTypeDef(customType).sublabel}</Text>
                     </View>
-                    <Feather name="chevron-right" size={18} color={C.textMuted} />
+                    <Icon name="chevron-right" size={18} color={C.textMuted} />
                   </TouchableOpacity>
 
                   {/* Sets / Rest */}
@@ -645,10 +645,10 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   <TouchableOpacity
                     onPress={handleCreateCustom}
                     disabled={!customName.trim()}
-                    style={[s.formSaveBtn, { backgroundColor: Colors.primary, opacity: customName.trim() ? 1 : 0.4 }]}
+                    style={[s.formSaveBtn, { backgroundColor: C.accent, opacity: customName.trim() ? 1 : 0.4 }]}
                   >
-                    <Feather name="check" size={15} color={Colors.primaryFg} />
-                    <Text style={s.formSaveBtnText}>Add Exercise</Text>
+                    <Icon name="check" size={15} color={C.primaryFg} />
+                    <Text style={[s.formSaveBtnText, { color: C.primaryFg }]}>Add Exercise</Text>
                   </TouchableOpacity>
                 </View>
               </>
@@ -658,7 +658,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                 {/* Search */}
                 <View style={[s.searchWrap, { marginHorizontal: Spacing.xl }]}>
                   <View style={[s.searchBox, { backgroundColor: C.inputBg, borderColor: C.border }]}>
-                    <Feather name="search" size={14} color={C.textMuted} />
+                    <Icon name="search" size={14} color={C.textMuted} />
                     {/* Truly uncontrolled: no value AND no defaultValue. On
                         Android a defaultValue fed from `search` is sent down as
                         the native text on every render, and through the Portal
@@ -677,7 +677,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                         native text, so clear the input imperatively too. */}
                     {search.length > 0 && (
                       <TouchableOpacity onPress={() => { setSearch(''); searchInputRef.current?.clear(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
-                        <Feather name="x" size={14} color={C.textMuted} />
+                        <Icon name="x" size={14} color={C.textMuted} />
                       </TouchableOpacity>
                     )}
                   </View>
@@ -703,13 +703,13 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     style={[
                       s.filterPill,
                       { borderColor: C.border },
-                      !muscleFilter && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+                      !muscleFilter && { backgroundColor: C.primary, borderColor: C.primary },
                     ]}
                   >
                     <Text style={[
                       s.filterPillText,
                       { color: C.mutedFg },
-                      !muscleFilter && { color: Colors.primaryFg },
+                      !muscleFilter && { color: C.primaryFg },
                     ]}>All</Text>
                   </TouchableOpacity>
                   {muscleOptions.map(mg => (
@@ -719,13 +719,13 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                       style={[
                         s.filterPill,
                         { borderColor: C.border },
-                        muscleFilter === mg && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+                        muscleFilter === mg && { backgroundColor: C.primary, borderColor: C.primary },
                       ]}
                     >
                       <Text style={[
                         s.filterPillText,
                         { color: C.mutedFg },
-                        muscleFilter === mg && { color: Colors.primaryFg },
+                        muscleFilter === mg && { color: C.primaryFg },
                       ]}>{mg}</Text>
                     </TouchableOpacity>
                   ))}
@@ -765,7 +765,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                               {item.image_urls && item.image_urls[0] ? (
                                 <Image source={{ uri: item.image_urls[0] }} style={s.thumbImg} resizeMode="cover" />
                               ) : (
-                                <MaterialCommunityIcons name={metricTypeDef(item.metric_type).icon as any} size={16} color={C.textMuted} />
+                                <Icon name={metricTypeDef(item.metric_type).icon} size={16} color={C.textMuted} />
                               )}
                               <FormLinkMark />
                             </View>
@@ -791,7 +791,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                             const own = noteFor(item.name);
                             return own ? (
                               <View style={s.exerciseNoteRow}>
-                                <Feather name="bookmark" size={9} color={C.textMuted} />
+                                <Icon name="bookmark" size={9} color={C.textMuted} />
                                 <Text style={[s.exerciseNote, { color: C.mutedFg }]} numberOfLines={1}>
                                   {own}
                                 </Text>
@@ -800,9 +800,9 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                           })()}
                         </View>
                         {isSelected ? (
-                          <Feather name="check-circle" size={18} color={Colors.primary} />
+                          <Icon name="check-circle" size={18} color={C.primary} />
                         ) : (
-                          <Feather name="plus-circle" size={18} color={C.textMuted} />
+                          <Icon name="plus-circle" size={18} color={C.textMuted} />
                         )}
                       </TouchableOpacity>
                     );
@@ -820,7 +820,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     onPress={openCustomForm}
                     style={[s.customBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
                   >
-                    <Feather name="edit-3" size={14} color={C.accentText} />
+                    <Icon name="edit-3" size={14} color={C.accentText} />
                     <Text style={[s.customBtnText, { color: C.accentText }]}>Create Custom Exercise</Text>
                   </TouchableOpacity>
                 </View>
@@ -844,7 +844,7 @@ const s = StyleSheet.create({
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   // Custom form — values copied from the active workout screen's
   // "Create Exercise" sheet so the two read as the same surface.
-  formLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 6 },
+  formLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
   formInput: { height: 44, paddingHorizontal: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.full, borderWidth: 1 },

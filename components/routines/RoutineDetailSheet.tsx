@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -237,7 +237,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
               ) : null}
             </View>
             <TouchableOpacity onPress={onClose} style={[s.sheetCloseBtn, { backgroundColor: C.closeBtn }]}>
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
 
@@ -279,7 +279,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                 >
                   {isFirstInGroup ? (
                     <View style={s.supersetLabelRow}>
-                      <Feather name="link" size={10} color={C.accentText} />
+                      <Icon name="link" size={10} color={C.accentText} />
                       <Text style={[s.supersetLabel, { color: C.accentText }]}>SUPERSET</Text>
                     </View>
                   ) : null}
@@ -287,7 +287,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                     style={[
                       s.detailExRow,
                       { borderBottomColor: C.borderSubtle },
-                      grouped ? { borderLeftWidth: 3, borderLeftColor: Colors.primary, paddingLeft: 10 } : null,
+                      grouped ? { borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: 10 } : null,
                     ]}
                   >
                     {/* The form clip's still where there is one (a tap opens the
@@ -335,7 +335,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                         const own = noteFor(shown?.name);
                         return own ? (
                           <View style={s.detailExOwnNoteRow}>
-                            <Feather name="bookmark" size={10} color={C.textMuted} style={s.detailExOwnNoteIcon} />
+                            <Icon name="bookmark" size={10} color={C.textMuted} style={s.detailExOwnNoteIcon} />
                             <Text style={[s.detailExOwnNote, { color: C.mutedFg }]} numberOfLines={3}>
                               {own}
                             </Text>
@@ -358,7 +358,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                         hitSlop={8}
                         accessibilityLabel={`Swap ${shown?.name ?? 'this exercise'}`}
                       >
-                        <Feather name="shuffle" size={12} color={swapped ? C.accentText : C.foreground} />
+                        <Icon name="shuffle" size={12} color={swapped ? C.accentText : C.foreground} />
                       </TouchableOpacity>
                     ) : null}
                   </View>
@@ -375,7 +375,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                 style={[s.secondaryBtn, { backgroundColor: C.muted, borderColor: C.border }]}
                 activeOpacity={0.8}
               >
-                <Feather name="edit-2" size={14} color={C.foreground} />
+                <Icon name="edit-2" size={14} color={C.foreground} />
                 <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Edit</Text>
               </TouchableOpacity>
             ) : null}
@@ -385,18 +385,18 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                 style={[s.secondaryBtn, { backgroundColor: C.muted, borderColor: C.border }]}
                 activeOpacity={0.8}
               >
-                <Feather name="message-circle" size={14} color={C.accentText} />
+                <Icon name="message-circle" size={14} color={C.accentText} />
                 <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Ask Drona AI</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
               ref={startTarget}
               onPress={() => { swapGuideDone(); onStartWorkout(canSwap ? swaps : {}); }}
-              style={s.startWorkoutBtn}
+              style={[s.startWorkoutBtn, { backgroundColor: C.accent }]}
               activeOpacity={0.8}
             >
-              <Feather name="play" size={16} color={Colors.primaryFg} />
-              <Text style={s.startWorkoutBtnText}>Start Workout</Text>
+              <Icon name="play" size={16} color={C.primaryFg} />
+              <Text style={[s.startWorkoutBtnText, { color: C.primaryFg }]}>Start Workout</Text>
             </TouchableOpacity>
           </View>
           </>)}
@@ -480,7 +480,7 @@ const s = StyleSheet.create({
   exercisesLabel: {
     fontSize: FontSize.xs,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
+    letterSpacing: 0.6,
     textTransform: 'uppercase',
   },
   detailExDotSlot: { width: 40, alignItems: 'center' },
@@ -506,7 +506,7 @@ const s = StyleSheet.create({
   supersetLabel: {
     fontSize: 9,
     fontWeight: FontWeight.bold,
-    letterSpacing: 1.2,
+    letterSpacing: 0.6,
   },
   detailExDot: {
     width: 28,

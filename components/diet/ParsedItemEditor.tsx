@@ -26,7 +26,7 @@ import {
   Keyboard, Platform, useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { loadFoodForEdit, macroKcal, type ParsedMealItem, type Per100Macros } from '@/lib/dietData';
@@ -349,7 +349,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
               style={s.nameInput} placeholderTextColor={C.textDim}
               accessibilityLabel="Food name"
             />
-            <Feather name="edit-2" size={13} color={C.textMuted} />
+            <Icon name="edit-2" size={13} color={C.textMuted} />
           </View>
 
           <Text style={s.eyebrow}>Meal</Text>

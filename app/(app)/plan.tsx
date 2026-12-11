@@ -24,9 +24,11 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { track } from '@/lib/analytics';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
@@ -175,7 +177,7 @@ export default function PlanScreen() {
     return (
       <SafeAreaView style={[s.safe, { backgroundColor: C.background }]} edges={['top']}>
         <View style={s.centerFill}>
-          <Feather name="cloud-off" size={28} color={C.textMuted} />
+          <Icon name="cloud-off" size={28} color={C.textMuted} />
           <Text style={[s.errorTitle, { color: C.foreground }]}>Couldn't load your plan</Text>
           <Text style={[s.errorBody, { color: C.textMuted }]}>
             Your subscription is unaffected. Check your connection and try again.
@@ -183,11 +185,11 @@ export default function PlanScreen() {
           <TouchableOpacity
             onPress={() => { void refreshAccess(); }}
             activeOpacity={0.85}
-            style={[s.primaryBtn, { alignSelf: 'stretch', marginTop: Spacing.xl }]}
+            style={[[s.primaryBtn, { backgroundColor: C.accent, borderRadius: Radius.full }], { alignSelf: 'stretch', marginTop: Spacing.xl }]}
             accessibilityRole="button"
             accessibilityLabel="Try again"
           >
-            <Text style={s.primaryBtnText}>Try again</Text>
+            <Text style={[s.primaryBtnText, { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.primaryFg }]}>Try again</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={backToProfile}
@@ -205,6 +207,7 @@ export default function PlanScreen() {
 
   return (
     <SafeAreaView style={[s.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <HeroWash />
       <View style={s.header}>
         <TouchableOpacity
           onPress={backToProfile}
@@ -213,7 +216,7 @@ export default function PlanScreen() {
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Feather name="chevron-left" size={18} color={C.foreground} />
+          <Icon name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: C.foreground }]}>Your plan</Text>
@@ -223,6 +226,7 @@ export default function PlanScreen() {
         </View>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.lg, marginTop: 6 }}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         {/* Hero: the billing truth, stated plainly and first. */}
         <Animated.View
@@ -232,8 +236,8 @@ export default function PlanScreen() {
           <View style={s.heroTop}>
             <Text style={[s.heroPlan, { color: C.foreground }]}>{planLabel}</Text>
             {isPro && (
-              <View style={s.proChip}>
-                <Text style={s.proChipText}>PRO</Text>
+              <View style={[s.proChip, { backgroundColor: C.primary, borderRadius: Radius.full }]}>
+                <Text style={[s.proChipText, { color: C.primaryFg }]}>PRO</Text>
               </View>
             )}
           </View>
@@ -297,7 +301,7 @@ export default function PlanScreen() {
               style={[s.benefitRow, i > 0 && { borderTopWidth: 1, borderTopColor: C.borderSubtle }]}
             >
               <View style={[s.benefitIcon, { backgroundColor: C.primaryMuted }]}>
-                <Feather name="check" size={11} color={C.accentText} />
+                <Icon name="check" size={11} color={C.accentText} />
               </View>
               <Text style={[s.benefitText, { color: C.foreground }]}>{line}</Text>
             </View>
@@ -308,11 +312,11 @@ export default function PlanScreen() {
           <TouchableOpacity
             onPress={backToTraining}
             activeOpacity={0.85}
-            style={s.primaryBtn}
+            style={[s.primaryBtn, { backgroundColor: C.accent, borderRadius: Radius.full }]}
             accessibilityRole="button"
             accessibilityLabel="Back to training"
           >
-            <Text style={s.primaryBtnText}>Back to training</Text>
+            <Text style={[s.primaryBtnText, { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.primaryFg }]}>Back to training</Text>
           </TouchableOpacity>
 
           {/* Only offer the store when the store can actually manage the plan.
@@ -337,11 +341,12 @@ export default function PlanScreen() {
               <Text style={[s.storeText, { color: C.textMuted }]}>
                 {Platform.OS === 'android' ? 'Manage or cancel in Play' : 'Manage or cancel in the App Store'}
               </Text>
-              <Feather name="external-link" size={11} color={C.textMuted} />
+              <Icon name="external-link" size={11} color={C.textMuted} />
             </TouchableOpacity>
           )}
         </Animated.View>
       </ScrollView>
+      </PageSheet>
     </SafeAreaView>
   );
 }
@@ -393,14 +398,14 @@ const s = StyleSheet.create({
     paddingHorizontal: 8, paddingVertical: 2,
   },
   proChipText: {
-    fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.8,
+    fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.6,
     color: Colors.primaryFg,
   },
   heroBilling: { fontSize: FontSize.md, fontWeight: FontWeight.semibold, marginTop: 4 },
   heroSince: { fontSize: FontSize.xs, marginTop: 3 },
 
   label: {
-    fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.5,
+    fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 0.6,
     marginBottom: 8,
   },
   card: {

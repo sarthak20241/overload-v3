@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions, Easing as RNEasing } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   Easing,
   useSharedValue,
@@ -10,7 +10,7 @@ import Animated, {
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
-import { Colors, Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
+import { Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
@@ -42,8 +42,8 @@ import { appGateStep, drainMarksAccount, drainOnce, isHardPaywallAccount, mustPa
 import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
+import { onOpenStartSheet } from '@/lib/startSheet';
 
-const ROUTINE_COLORS = Colors.routineColors;
 
 // Switching between the bottom-nav tabs: the new screen slides a little from
 // the side of the tab you tapped and fades in. The tab library animates with
@@ -212,7 +212,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                 style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}
                 hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
               >
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
@@ -224,7 +224,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                 activeOpacity={0.7}
               >
                 <View style={[styles.blankIcon, { backgroundColor: C.primaryMuted }]}>
-                  <Feather name="zap" size={18} color={C.accentText} />
+                  <Icon name="zap" size={18} color={C.accentText} />
                 </View>
                 <View>
                   <Text style={[styles.blankTitle, { color: C.accentText }]}>Blank Workout</Text>
@@ -251,15 +251,15 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                   <Text style={{ color: C.textMuted, fontSize: FontSize.base }}>No routines yet.</Text>
                 </View>
               ) : (
-                routines.map((routine, idx) => (
+                routines.map((routine) => (
                   <TouchableOpacity
                     key={routine.id}
                     onPress={() => startRoutine(routine)}
                     style={[styles.routineItem, { backgroundColor: C.muted, borderColor: C.border }]}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.routineDotWrap, { backgroundColor: `${ROUTINE_COLORS[idx % ROUTINE_COLORS.length]}20` }]}>
-                      <View style={[styles.routineDot, { backgroundColor: ROUTINE_COLORS[idx % ROUTINE_COLORS.length] }]} />
+                    <View style={[styles.routineDotWrap, { backgroundColor: C.card }]}>
+                      <Icon name="dumbbell" size={16} color={C.mutedFg} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.routineName, { color: C.foreground }]}>{routine.name}</Text>
@@ -267,7 +267,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                         {(routine as any).routine_exercises?.length || 0} exercises
                       </Text>
                     </View>
-                    <Feather name="play" size={14} color={C.textMuted} />
+                    <Icon name="play" size={14} color={C.textMuted} />
                   </TouchableOpacity>
                 ))
               )}
@@ -282,6 +282,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
 
 export default function AppLayout() {
   const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => onOpenStartSheet(() => { track('start_workout_modal_opened'); setModalOpen(true); }), []);
   const { isSignedIn, isLoaded, user } = useClerkUser();
   const { isGuest, isLoaded: guestLoaded } = useGuestMode();
   const { C } = useTheme();
@@ -731,7 +732,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   routineDotWrap: { width: 40, height: 40, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  routineDot: { width: 12, height: 12, borderRadius: 6 },
   routineName: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   routineSub: { fontSize: FontSize.sm, marginTop: 2 },
 });

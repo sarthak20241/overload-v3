@@ -46,7 +46,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type AnyIconName, type IconName } from '@/components/ui/Icon';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import {
   Colors,
@@ -59,6 +59,7 @@ import {
   LetterSpacing,
   Shadow,
 } from '@/constants/theme';
+import { HeroWash } from '@/components/ui/HeroWash';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -70,7 +71,6 @@ import { getFlagVariant, setUserPropsOnce, track } from '@/lib/analytics';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { useSync } from '@/components/SyncProvider';
 import { useToast } from '@/components/ui/Toast';
-import { PressableScale } from '@/components/ui/PressableScale';
 import {
   OnboardingHeader,
   OptionCard,
@@ -108,7 +108,7 @@ import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSIO
 import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
 import { structuredToPlan } from '@/lib/generatedPlan';
-import { ProgramRoad, REVEAL_SKY } from '@/components/program/ProgramRoad';
+import { ProgramRoad, REVEAL_SKY, revealSurface } from '@/components/program/ProgramRoad';
 import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
 import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget } from '@/lib/planEdit';
 import { haptics } from '@/lib/haptics';
@@ -165,15 +165,15 @@ const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'source', 'frequenc
 // Steps counted by the progress header (welcome and the build moment hide it).
 const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'ready', 'build', 'plan'];
 
-const GOAL_OPTIONS: { value: CoachGoal; icon: keyof typeof Feather.glyphMap; title: string }[] = [
-  { value: 'hypertrophy', icon: 'layers', title: 'Build muscle' },
-  { value: 'strength', icon: 'zap', title: 'Get stronger' },
-  { value: 'fat_loss', icon: 'wind', title: 'Lose fat' },
+const GOAL_OPTIONS: { value: CoachGoal; icon: IconName; title: string }[] = [
+  { value: 'hypertrophy', icon: 'biceps-flexed', title: 'Build muscle' },
+  { value: 'strength', icon: 'dumbbell', title: 'Get stronger' },
+  { value: 'fat_loss', icon: 'flame', title: 'Lose fat' },
   { value: 'endurance', icon: 'repeat', title: 'Build endurance' },
   { value: 'general', icon: 'compass', title: 'Overall fitness' },
 ];
 
-const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: keyof typeof Feather.glyphMap; title: string; sub: string }[] = [
+const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: IconName; title: string; sub: string }[] = [
   { value: 'beginner', icon: 'sunrise', title: 'Beginner', sub: 'Less than 1 year' },
   { value: 'intermediate', icon: 'trending-up', title: 'Intermediate', sub: '1 to 3 years' },
   { value: 'advanced', icon: 'award', title: 'Advanced', sub: 'More than 3 years' },
@@ -181,7 +181,7 @@ const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: keyof typeof Feather.g
 
 // "How did you find us?" Android installs also carry Play's install referrer
 // (lib/installSource.ts); iOS has nothing else, so this is its only signal.
-const SOURCE_OPTIONS: { value: string; icon: keyof typeof Feather.glyphMap; title: string }[] = [
+const SOURCE_OPTIONS: { value: string; icon: AnyIconName; title: string }[] = [
   { value: 'instagram', icon: 'instagram', title: 'Instagram' },
   { value: 'youtube', icon: 'youtube', title: 'YouTube' },
   { value: 'chatgpt', icon: 'message-circle', title: 'ChatGPT' },
@@ -1094,13 +1094,15 @@ export default function OnboardingScreen() {
           />
         </>
       )}
+      {/* Every question step sits on the app's sky, faded into the screen colour. */}
+      {!welcome && step !== 'plan' && <HeroWash fade />}
       {/* The plan reveal sits on a soft sky (ProgramRoad's REVEAL_SKY). */}
       {step === 'plan' && (
         <Animated.View entering={FadeIn.duration(500)} style={StyleSheet.absoluteFill} pointerEvents="none">
           <LinearGradient colors={REVEAL_SKY[mode]} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
         </Animated.View>
       )}
-      <SafeAreaView style={[s.safeArea, { backgroundColor: welcome || step === 'plan' ? 'transparent' : C.background }]}>
+      <SafeAreaView style={[s.safeArea, { backgroundColor: 'transparent' }]}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           {showHeader && (
             <OnboardingHeader
@@ -1439,42 +1441,26 @@ export default function OnboardingScreen() {
               question="What is your sex?"
               sub="It helps us set your calories and your plan."
             >
-                <Animated.View entering={FadeInDown.delay(100).duration(400)} style={s.genderCol}>
-                  {(
-                    [
-                      { value: 'M', label: 'Male' },
-                      { value: 'F', label: 'Female' },
-                      { value: 'O', label: 'Other' },
-                    ] as const
-                  ).map((g) => {
-                    const selected = answers.gender === g.value;
-                    return (
-                      <PressableScale
-                        key={g.value}
-                        onPress={() => selectAndAdvance({ gender: g.value })}
-                        style={[
-                          s.genderChip,
-                          {
-                            backgroundColor: selected ? C.primaryMuted : C.card,
-                            borderColor: selected ? C.primaryBorder : C.borderSubtle,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={g.label}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          style={[
-                            s.genderChipText,
-                            { color: selected ? C.accentText : C.textSecondary },
-                          ]}
-                        >
-                          {g.label}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </Animated.View>
+              {/* The same rows as every other choice step (icon, name, radio). */}
+              <View style={s.options}>
+                {(
+                  [
+                    { value: 'M', label: 'Male' },
+                    { value: 'F', label: 'Female' },
+                    { value: 'O', label: 'Other' },
+                  ] as const
+                ).map((g, idx) => (
+                  <OptionCard
+                    key={g.value}
+                    index={idx}
+                    icon="user"
+                    title={g.label}
+                    compact
+                    selected={answers.gender === g.value}
+                    onPress={() => selectAndAdvance({ gender: g.value })}
+                  />
+                ))}
+              </View>
             </QuestionStep>
           )}
 
@@ -1687,8 +1673,10 @@ export default function OnboardingScreen() {
                         entering={FadeInDown.delay(260 + idx * 120).duration(400)}
                         style={s.claimRow}
                       >
-                        <Feather name="check" size={IconSize.xs} color={C.accentText} />
-                        <Text style={[s.claimText, { color: C.textSecondary }]}>{line}</Text>
+                        <View style={[s.claimMark, { backgroundColor: revealSurface(mode).chip }]}>
+                          <Icon name="check" size={IconSize.xs} color={C.accentText} />
+                        </View>
+                        <Text style={[s.claimText, { color: C.foreground }]}>{line}</Text>
                       </Animated.View>
                     ))}
                   </View>
@@ -1851,14 +1839,6 @@ const s = StyleSheet.create({
 
 
   // Body basics + target
-  genderCol: { gap: Spacing.md, marginTop: Spacing.lg },
-  genderChip: {
-    paddingVertical: Spacing.lg,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  genderChipText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   heroCenter: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
   wheelUnit: { fontSize: FontSize.base, marginTop: -Spacing.sm },
   // A value wheel (or two) and the unit wheel beside it.
@@ -1895,6 +1875,7 @@ const s = StyleSheet.create({
   claimList: { gap: Spacing.lg, marginTop: Spacing.xxl, alignSelf: 'stretch' },
   // Left-aligned rows: centered rows put each check mark in a different place.
   claimRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  claimMark: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   claimText: { fontFamily: FontFamily.onboardingBody, fontSize: 16, lineHeight: 22, flexShrink: 1 },
   // The welcome screen's second choice: quiet glass on the film, so the lime
   // button stays the one loud thing.

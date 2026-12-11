@@ -19,7 +19,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -30,6 +30,13 @@ import { closeExerciseClip, currentExerciseClip, subscribeExerciseClip } from '@
 import { loadClipManifest } from '@/lib/exerciseClips';
 import { formImagesUrl, formVideosUrl } from '@/lib/exerciseFormSearch';
 import { ExerciseClipLoop, clipStageColor } from './ExerciseClip';
+import { MiniAreaChart } from '@/components/ui/MiniAreaChart';
+import { useClerkUser } from '@/hooks/useClerkUser';
+import { useIsGuestSession } from '@/lib/guestMode';
+import { getGuestWorkoutsDetailed } from '@/lib/guestStore';
+import { loadRecentWorkouts } from '@/lib/recentWorkouts';
+import { exerciseProgress, type ExerciseProgress, type WorkoutRow } from '@/lib/exerciseProgress';
+import { formatWeight } from '@/lib/format';
 
 // Above the coach sheets and every screen's own sheet (layer 0); below the
 // spotlight guides (90) and the sign-up tour (100).
@@ -75,6 +82,92 @@ function useSteps(clipId: string | null): string[] {
   return clipId ? stepsCache.get(clipId) ?? [] : [];
 }
 
+// Your own line for this exercise: the best set of each session in the last 90
+// days. It reads the workouts the dashboard already shares (lib/recentWorkouts),
+// so an open rarely costs a request. A failed read shows nothing.
+function useProgress(openKey: string | null, ex: { id?: string | null; name?: string | null }): ExerciseProgress | null {
+  const supabase = useSupabaseClient();
+  const { user } = useClerkUser();
+  const guest = useIsGuestSession();
+  const [progress, setProgress] = useState<ExerciseProgress | null>(null);
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    setProgress(null);
+    if (!openKey) return;
+    let alive = true;
+    (async () => {
+      try {
+        const workouts = guest || !userId ? getGuestWorkoutsDetailed() : await loadRecentWorkouts(supabase, userId);
+        if (alive) setProgress(exerciseProgress(workouts as WorkoutRow[], ex));
+      } catch {
+        // Offline: the clip and the steps still show.
+      }
+    })();
+    return () => { alive = false; };
+    // Keyed on the open: `ex` is a new object each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey, guest, userId, supabase]);
+  return progress;
+}
+
+const UNIT_WORD = { kg: 'kg', reps: 'reps', sec: 'sec' } as const;
+
+function shortDay(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+function ProgressBlock({ progress, width }: { progress: ExerciseProgress; width: number }) {
+  const { C } = useTheme();
+  const { points, unit, latest, best, change } = progress;
+  if (latest == null) {
+    return (
+      <View style={[s.progress, { backgroundColor: C.muted }]}>
+        <Text style={[s.helpTitle, { color: C.foreground }]}>Your progress</Text>
+        <Text style={[s.helpBody, { color: C.textMuted }]}>Log this once and your line starts here.</Text>
+      </View>
+    );
+  }
+  const show = (v: number) => (unit === 'kg' ? formatWeight(v) : String(Math.round(v)));
+  const word = UNIT_WORD[unit];
+  return (
+    <View style={[s.progress, { backgroundColor: C.muted }]}>
+      <Text style={[s.helpTitle, { color: C.foreground }]}>Your progress</Text>
+      <View style={s.progressTop}>
+        <Text style={[s.progressValue, { color: C.accent }]}>
+          {show(latest)}<Text style={s.progressUnit}> {word}</Text>
+        </Text>
+        <View style={{ alignItems: 'flex-end' }}>
+          {change != null && change !== 0 ? (
+            <Text style={[s.progressDelta, { color: change > 0 ? C.successText : C.textMuted }]}>
+              {change > 0 ? '+' : ''}{show(change)} {word}
+            </Text>
+          ) : null}
+          <Text style={[s.helpBody, { color: C.textMuted }]}>
+            {points.length === 1 ? '1 session' : `Best ${show(best ?? latest)} ${word} · ${points.length} sessions`}
+          </Text>
+        </View>
+      </View>
+      {points.length > 1 ? (
+        <MiniAreaChart
+          data={points.map((p) => p.value)}
+          labels={points.map((p) => shortDay(p.at))}
+          width={width}
+          height={110}
+          color={C.accent}
+          valueSuffix={` ${word}`}
+          formatValue={show}
+          lastPointColor={C.accent}
+          tooltipBgColor={C.card}
+          tooltipTextColor={C.foreground}
+          accessibilityLabel={`Your best set per session, ${points.length} sessions, latest ${show(latest)} ${word}`}
+        />
+      ) : null}
+      <Text style={[s.helpBody, { color: C.textDim }]}>The best set of each session, last 90 days.</Text>
+    </View>
+  );
+}
+
 export function ExerciseClipViewer() {
   const subject = useSyncExternalStore(subscribeExerciseClip, currentExerciseClip, currentExerciseClip);
   const { C } = useTheme();
@@ -90,6 +183,7 @@ export function ExerciseClipViewer() {
   // start-up and again on each open once it is 12 h old. A no-op while
   // CLIP_BASE_URL is empty. Mounted once at the root, so this is the one caller.
   useEffect(() => { loadClipManifest(); }, [openKey]);
+  const progress = useProgress(openKey, { id: subject?.exerciseId ?? clipId, name: subject?.name });
 
   useEffect(() => {
     if (!subject) return;
@@ -153,12 +247,12 @@ export function ExerciseClipViewer() {
                 style={[
                   s.slow,
                   slow
-                    ? { backgroundColor: Colors.primary }
+                    ? { backgroundColor: C.primary }
                     : { backgroundColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.07)' },
                 ]}
               >
-                <Feather name="clock" size={11} color={slow ? Colors.primaryFg : dark ? '#ffffff' : '#333333'} />
-                <Text style={[s.slowText, { color: slow ? Colors.primaryFg : dark ? '#ffffff' : '#333333' }]}>Slow</Text>
+                <Icon name="clock" size={11} color={slow ? C.primaryFg : dark ? '#ffffff' : '#333333'} />
+                <Text style={[s.slowText, { color: slow ? C.primaryFg : dark ? '#ffffff' : '#333333' }]}>Slow</Text>
               </Pressable>
             </View>
             ) : null}
@@ -177,7 +271,7 @@ export function ExerciseClipViewer() {
                 accessibilityRole="button"
                 accessibilityLabel="Close"
               >
-                <Feather name="x" size={14} color={C.foreground} />
+                <Icon name="x" size={14} color={C.foreground} />
               </Pressable>
             </View>
 
@@ -186,6 +280,10 @@ export function ExerciseClipViewer() {
                 <Text style={[s.cueLabel, { color: C.accentText }]}>DRONA'S CUE</Text>
                 <Text style={[s.cueText, { color: C.foreground }]}>{subject.cue}</Text>
               </View>
+            ) : null}
+
+            {progress ? (
+              <ProgressBlock progress={progress} width={Math.min(width, 520) - Spacing.lg * 2 - Spacing.md * 2} />
             ) : null}
 
             {videosUrl ? (
@@ -203,9 +301,9 @@ export function ExerciseClipViewer() {
                     accessibilityLabel={`Find videos of ${subject.name} on YouTube`}
                     style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
                   >
-                    <Feather name="play-circle" size={13} color={C.foreground} />
+                    <Icon name="play-circle" size={13} color={C.foreground} />
                     <Text style={[s.helpBtnText, { color: C.foreground }]}>Find videos</Text>
-                    <Feather name="arrow-up-right" size={11} color={C.textMuted} />
+                    <Icon name="arrow-up-right" size={11} color={C.textMuted} />
                   </Pressable>
                   <Pressable
                     onPress={() => openSearch('images', imagesUrl)}
@@ -213,9 +311,9 @@ export function ExerciseClipViewer() {
                     accessibilityLabel={`Find pictures of ${subject.name}`}
                     style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
                   >
-                    <Feather name="image" size={13} color={C.foreground} />
+                    <Icon name="image" size={13} color={C.foreground} />
                     <Text style={[s.helpBtnText, { color: C.foreground }]}>Find images</Text>
-                    <Feather name="arrow-up-right" size={11} color={C.textMuted} />
+                    <Icon name="arrow-up-right" size={11} color={C.textMuted} />
                   </Pressable>
                 </View>
               </View>
@@ -269,17 +367,22 @@ const s = StyleSheet.create({
   },
   slowText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, marginTop: Spacing.lg },
-  eyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1 },
+  eyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6 },
   name: { fontSize: FontSize.xxl, fontWeight: FontWeight.black, letterSpacing: -0.5, marginTop: 2 },
   close: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   cue: { borderRadius: Radius.md, padding: Spacing.md, marginTop: Spacing.lg, gap: 4 },
-  cueLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1 },
+  cueLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6 },
   cueText: { fontSize: FontSize.base, lineHeight: 20 },
   steps: { marginTop: Spacing.xl, gap: Spacing.md },
   step: { flexDirection: 'row', gap: Spacing.md, alignItems: 'flex-start' },
   stepDot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   stepNum: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
   stepText: { flex: 1, fontSize: FontSize.base, lineHeight: 21 },
+  progress: { borderRadius: Radius.lg, padding: Spacing.md, marginTop: Spacing.lg, gap: 6 },
+  progressTop: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  progressValue: { fontSize: FontSize.display, fontWeight: FontWeight.bold, letterSpacing: -0.5 },
+  progressUnit: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
+  progressDelta: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
   help: { borderRadius: Radius.lg, padding: Spacing.md, marginTop: Spacing.lg, gap: 4 },
   helpTitle: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
   helpBody: { fontSize: FontSize.sm, lineHeight: 18 },

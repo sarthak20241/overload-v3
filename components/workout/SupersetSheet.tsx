@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -81,7 +81,7 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                   </Text>
                 </View>
                 <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-                  <Feather name="x" size={15} color={C.foreground} />
+                  <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
@@ -107,10 +107,10 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                           accessibilityState={{ checked: on }}
                         >
                           <View style={[s.checkWrap, on
-                            ? { backgroundColor: Colors.primary, borderColor: Colors.primary }
+                            ? { backgroundColor: C.primary, borderColor: C.primary }
                             : { borderColor: C.border }]}
                           >
-                            {on && <Feather name="check" size={13} color={Colors.primaryFg} />}
+                            {on && <Icon name="check" size={13} color={C.primaryFg} />}
                           </View>
                           <View style={{ flex: 1 }}>
                             <Text style={[s.rowTitle, { color: C.foreground }]} numberOfLines={1}>{o.name}</Text>
@@ -132,11 +132,11 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                     <TouchableOpacity
                       disabled={picked.length === 0}
                       onPress={() => { haptics.success(); onConfirm(picked); onClose(); }}
-                      style={[s.cta, { backgroundColor: picked.length > 0 ? Colors.primary : colorWithAlpha(Colors.primary, 0.35) }]}
+                      style={[s.cta, { backgroundColor: picked.length > 0 ? C.primary : colorWithAlpha(C.primary, 0.35) }]}
                       accessibilityRole="button"
                       accessibilityLabel={grouped ? 'Add to superset' : 'Create superset'}
                     >
-                      <Text style={s.ctaText}>{grouped ? 'Add to superset' : 'Create superset'}</Text>
+                      <Text style={[s.ctaText, { color: C.primaryFg }]}>{grouped ? 'Add to superset' : 'Create superset'}</Text>
                     </TouchableOpacity>
                   </>
                 ) : (
@@ -154,7 +154,7 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                     accessibilityLabel="Break superset"
                   >
                     <View style={[s.checkWrap, { backgroundColor: Colors.dangerBg, borderColor: 'transparent' }]}>
-                      <Feather name="x" size={13} color={Colors.danger} />
+                      <Icon name="x" size={13} color={Colors.danger} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[s.rowTitle, { color: Colors.danger }]}>Break superset</Text>
@@ -179,7 +179,7 @@ const s = StyleSheet.create({
   title: { fontSize: FontSize.xl, fontWeight: FontWeight.black },
   subtitle: { fontSize: FontSize.sm, marginTop: 2 },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 1, marginBottom: Spacing.xs, marginTop: Spacing.xs },
+  sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: Spacing.xs, marginTop: Spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
   checkWrap: { width: 24, height: 24, borderRadius: Radius.sm, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   rowTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },

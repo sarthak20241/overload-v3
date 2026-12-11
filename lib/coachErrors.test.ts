@@ -164,3 +164,15 @@ Deno.test("cooldown copy rounds the wait up and never uses an em dash", () => {
   assertStringIncludes(cooldownMessageFromBody(429, { cooldown: true, feature: "food" }) ?? "", "a minute");
   for (const f of ["chat", "food"]) assertEquals(cooldownMessage(f, 300).includes("\u2014"), false);
 });
+
+// iOS reports a socket killed by a lock or a trip to the background in its own
+// words ("The network connection was lost."). That is a drop, never our
+// server breaking.
+Deno.test("iOS lost-connection wording reaches the offline bucket", () => {
+  for (const m of [
+    "The network connection was lost.",
+    "The Internet connection appears to be offline.",
+    "Connection reset by peer",
+    "Failed to send a request to the Edge Function (The network connection was lost.)",
+  ]) assertEquals(coachErrorMessage(m), OFFLINE, m);
+});

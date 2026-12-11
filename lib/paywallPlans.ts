@@ -67,7 +67,7 @@ export type FeatureIcon =
   | 'message-circle'
   | 'refresh-cw'
   | 'bar-chart-2'
-  | 'activity'
+  | 'dumbbell'
   | 'link'
   | 'trending-up';
 
@@ -86,12 +86,12 @@ export function sideFeatures(side: PaywallSide): Feature[] {
       { icon: 'message-circle', label: 'Ask your coach', included: true },
       { icon: 'refresh-cw', label: 'A plan that adapts to you', included: true },
       { icon: 'bar-chart-2', label: 'Weekly insights', included: true },
-      { icon: 'activity', label: 'Food and workout tracker', included: true },
+      { icon: 'dumbbell', label: 'Food and workout tracker', included: true },
       { icon: 'link', label: 'Log in ChatGPT, Claude, more', included: true },
     ];
   }
   return [
-    { icon: 'activity', label: 'Food and workout tracker', included: true },
+    { icon: 'dumbbell', label: 'Food and workout tracker', included: true },
     { icon: 'link', label: 'Log in ChatGPT, Claude, more', included: true },
     { icon: 'trending-up', label: 'Charts and history', included: true },
     { icon: 'message-circle', label: 'Coach in the app', included: false },
@@ -109,6 +109,12 @@ export function ctaLabel(side: PaywallSide, period: PaywallPeriod, trialDays: nu
   if (period === 'lifetime') return 'Buy once';
   if (trialDays > 0) return side === 'drona' ? `Try Drona AI free for ${trialDays} days` : `Try free for ${trialDays} days`;
   return 'Continue';
+}
+
+/** A plan with a free trial and no discount offer: the one line under the
+ *  button. It keeps the price after the trial in view, in few words. */
+export function trialLine(period: 'annual' | 'monthly', price: string): string {
+  return `No payment today, then ${price} ${period === 'annual' ? 'a year' : 'a month'}`;
 }
 
 /** The one line under the button. `price` is the store's localized string.

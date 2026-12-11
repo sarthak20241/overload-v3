@@ -15,7 +15,8 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { Icon } from '@/components/ui/Icon';
 import {
   Colors,
   FontFamily,
@@ -131,6 +132,7 @@ export default function InviteScreen() {
 
   return (
     <SafeAreaView style={[s.root, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
+      <HeroWash fade />
       <View style={s.topBar}>
         <TouchableOpacity
           onPress={leave}
@@ -139,7 +141,7 @@ export default function InviteScreen() {
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={[s.closeBtn, { backgroundColor: C.card }]}
         >
-          <Feather name="x" size={IconSize.md} color={C.textMuted} />
+          <Icon name="x" size={IconSize.md} color={C.textMuted} />
         </TouchableOpacity>
       </View>
 
@@ -151,7 +153,7 @@ export default function InviteScreen() {
           // Code applied: say exactly what the person got, then one way on.
           <View style={s.main}>
             <View style={[s.doneMark, { backgroundColor: C.primaryMuted }]}>
-              <Feather name="check" size={28} color={C.accentText} />
+              <Icon name="check" size={28} color={C.accentText} />
             </View>
             <Text style={[s.eyebrow, { color: C.accentText }]}>OVERLOAD PRO</Text>
             <Text style={[s.title, { color: C.foreground }]}>{success.title}</Text>
@@ -234,10 +236,10 @@ export default function InviteScreen() {
                   : redeem
             }
             disabled={busy || (!success && !signedOut && !normalizeCode(code))}
-            style={[s.cta, Shadow.playBtn, (busy || (!success && !signedOut && !normalizeCode(code))) && { opacity: 0.5 }]}
+            style={[[s.cta, { backgroundColor: C.accent }], Shadow.playBtn, (busy || (!success && !signedOut && !normalizeCode(code))) && { opacity: 0.5 }]}
             accessibilityRole="button"
           >
-            <Text style={s.ctaText}>
+            <Text style={[s.ctaText, { color: C.primaryFg }]}>
               {success?.appleOffer
                 ? 'Get my free month'
                 : success

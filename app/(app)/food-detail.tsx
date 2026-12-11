@@ -11,9 +11,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -25,11 +27,11 @@ import {
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 
-const MEALS: { type: MealType; label: string; icon: keyof typeof Feather.glyphMap }[] = [
+const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
   { type: 'lunch', label: 'Lunch', icon: 'sun' },
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'coffee' },
+  { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
 const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
 const r0 = (n: number) => Math.round(n);
@@ -103,7 +105,7 @@ export default function FoodDetailScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top }}>
         <Pressable onPress={() => router.navigate('/food-search')} style={{ padding: Spacing.xl }}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>Food not found.</Text>
       </View>
@@ -163,13 +165,15 @@ export default function FoodDetailScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={s.header}>
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.back}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={s.headerTitle}>Add Food</Text>
         <View style={s.back} />
       </View>
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
@@ -180,7 +184,7 @@ export default function FoodDetailScreen() {
 
         {savedNote && (
           <View style={[s.provenance, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}>
-            <Feather name="bookmark" size={12} color={C.accentText} />
+            <Icon name="bookmark" size={12} color={C.accentText} />
             <Text style={[s.provenanceTxt, { color: C.accentText }]}>{savedNote}</Text>
           </View>
         )}
@@ -200,9 +204,9 @@ export default function FoodDetailScreen() {
                 <Pressable
                   key={sv.label}
                   onPress={() => { setServingLabel(sv.label); haptics.tick(); }}
-                  style={[s.chip, { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : 'transparent' }]}
+                  style={[s.chip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
                 >
-                  <Text style={[s.chipTxt, { color: active ? Colors.primaryFg : C.textSecondary }]}>{sv.label}</Text>
+                  <Text style={[s.chipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{sv.label}</Text>
                 </Pressable>
               );
             })}
@@ -213,7 +217,7 @@ export default function FoodDetailScreen() {
         <Text style={[s.eyebrow, { marginTop: Spacing.lg }]}>Number of servings</Text>
         <View style={s.qtyRow}>
           <Pressable onPress={() => step(-0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
-            <Feather name="minus" size={18} color={C.textSecondary} />
+            <Icon name="minus" size={18} color={C.textSecondary} />
           </Pressable>
           <TextInput
             value={qty}
@@ -223,7 +227,7 @@ export default function FoodDetailScreen() {
             selectTextOnFocus
           />
           <Pressable onPress={() => step(0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
-            <Feather name="plus" size={18} color={C.textSecondary} />
+            <Icon name="plus" size={18} color={C.textSecondary} />
           </Pressable>
           <Text style={s.qtyHint}>× {servingLabel}{nutr!.grams > 0 ? `  ·  ${r0(nutr!.grams)} ${food.base_unit}` : ''}</Text>
         </View>
@@ -237,10 +241,10 @@ export default function FoodDetailScreen() {
               <Pressable
                 key={m.type}
                 onPress={() => { setMeal(m.type); setLogMeal(m.type); haptics.tick(); }}
-                style={[s.mealChip, { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : 'transparent' }]}
+                style={[s.mealChip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
               >
-                <Feather name={m.icon} size={12} color={active ? Colors.primaryFg : C.textSecondary} />
-                <Text style={[s.mealChipTxt, { color: active ? Colors.primaryFg : C.textSecondary }]}>{m.label}</Text>
+                <Icon name={m.icon} size={12} color={active ? C.primaryFg : C.textSecondary} />
+                <Text style={[s.mealChipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{m.label}</Text>
               </Pressable>
             );
           })}
@@ -257,6 +261,7 @@ export default function FoodDetailScreen() {
           <Text style={s.addBtnTxt}>{busy ? 'Adding…' : `Add to ${labelOf(meal)}`}</Text>
         </Pressable>
       </View>
+      </PageSheet>
     </View>
   );
 }
@@ -290,7 +295,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     facts: { marginHorizontal: Spacing.xl, backgroundColor: C.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: C.borderSubtle, ...Shadow.card },
 
     footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, borderTopWidth: 1 },
-    addBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-    addBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    addBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+    addBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

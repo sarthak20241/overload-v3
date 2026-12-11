@@ -24,7 +24,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import Animated from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -38,7 +40,6 @@ import { invalidateCustomExercisesCache } from '@/components/routines/ExercisePi
 import { EXERCISE_LIBRARY, MUSCLE_GROUPS, CATEGORIES, METRIC_TYPES, metricTypeOf, metricTypeDef, DEFAULT_METRIC_TYPE } from '@/lib/exercises';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
 import type { MetricType } from '@/lib/exercises';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
@@ -464,7 +465,7 @@ export default function ExerciseLibraryScreen() {
           // Same size as a clip tile, so every name starts on one line. A tap
           // opens the big view with the YouTube and Google form links.
           <View style={[styles.noClip, { backgroundColor: C.muted }]}>
-            <MaterialCommunityIcons name={metricTypeDef(ex.metric_type).icon as any} size={16} color={C.textMuted} />
+            <Icon name={metricTypeDef(ex.metric_type).icon} size={16} color={C.textMuted} />
             <FormLinkMark />
           </View>
         }
@@ -485,12 +486,13 @@ export default function ExerciseLibraryScreen() {
       {/* Form check entry point is switched off until the feature works end to
           end on device. The screen and lib/form/* stay in place; only the way in
           is removed, so re-enabling is putting this button back. */}
-      {isCustom && <Feather name="edit-2" size={14} color={C.textMuted} />}
+      {isCustom && <Icon name="edit-2" size={14} color={C.textMuted} />}
     </TouchableOpacity>
   );
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <HeroWash />
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
@@ -498,7 +500,7 @@ export default function ExerciseLibraryScreen() {
           style={[styles.backBtn, { backgroundColor: C.muted, borderColor: C.border }]}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Feather name="chevron-left" size={18} color={C.foreground} />
+          <Icon name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: C.foreground }]}>Exercise Library</Text>
@@ -513,7 +515,7 @@ export default function ExerciseLibraryScreen() {
       {/* Search */}
       <View style={{ paddingHorizontal: Spacing.xl, marginBottom: 10 }}>
         <View style={[styles.searchBox, { backgroundColor: C.inputBg, borderColor: C.border }]}>
-          <Feather name="search" size={14} color={C.textMuted} />
+          <Icon name="search" size={14} color={C.textMuted} />
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -523,12 +525,13 @@ export default function ExerciseLibraryScreen() {
           />
           {search.length > 0 && (
             <TouchableOpacity onPress={() => setSearch('')}>
-              <Feather name="x" size={14} color={C.textMuted} />
+              <Icon name="x" size={14} color={C.textMuted} />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.md, marginTop: 6 }}>
       {/* Muscle filter pills */}
       <View>
         <ScrollView
@@ -544,10 +547,10 @@ export default function ExerciseLibraryScreen() {
             style={[
               styles.filterPill,
               { borderColor: C.border },
-              !muscleFilter && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+              !muscleFilter && { backgroundColor: C.primary, borderColor: C.primary },
             ]}
           >
-            <Text style={[styles.filterPillText, { color: !muscleFilter ? Colors.primaryFg : C.mutedFg }]}>
+            <Text style={[styles.filterPillText, { color: !muscleFilter ? C.primaryFg : C.mutedFg }]}>
               All
             </Text>
           </TouchableOpacity>
@@ -558,10 +561,10 @@ export default function ExerciseLibraryScreen() {
               style={[
                 styles.filterPill,
                 { borderColor: C.border },
-                muscleFilter === mg && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+                muscleFilter === mg && { backgroundColor: C.primary, borderColor: C.primary },
               ]}
             >
-              <Text style={[styles.filterPillText, { color: muscleFilter === mg ? Colors.primaryFg : C.mutedFg }]}>
+              <Text style={[styles.filterPillText, { color: muscleFilter === mg ? C.primaryFg : C.mutedFg }]}>
                 {mg}
               </Text>
             </TouchableOpacity>
@@ -587,7 +590,7 @@ export default function ExerciseLibraryScreen() {
               case 'emptyCustoms':
                 return (
                   <View style={[styles.emptyCustomCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                    <Feather name="edit-3" size={16} color={C.textMuted} />
+                    <Icon name="edit-3" size={16} color={C.textMuted} />
                     <Text style={[styles.emptyCustomText, { color: C.textMuted }]}>
                       Exercises you create show up here. Make one from the picker when building a routine or mid-workout.
                     </Text>
@@ -613,6 +616,7 @@ export default function ExerciseLibraryScreen() {
           keyboardShouldPersistTaps="handled"
         />
       )}
+      </PageSheet>
 
       {/* ── Edit sheet (own exercises only) ── */}
       <Portal>
@@ -643,7 +647,7 @@ export default function ExerciseLibraryScreen() {
                 <View style={styles.sheetHeader}>
                   <Text style={[styles.sheetTitle, { color: C.foreground }]}>Edit Exercise</Text>
                   <TouchableOpacity onPress={closeEdit} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
-                    <Feather name="x" size={15} color={C.foreground} />
+                    <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 </View>
 
@@ -683,11 +687,11 @@ export default function ExerciseLibraryScreen() {
                           key={cat}
                           onPress={() => setEditCategory(cat)}
                           style={[styles.chip, {
-                            backgroundColor: active ? Colors.primary : C.muted,
-                            borderColor: active ? Colors.primary : C.border,
+                            backgroundColor: active ? C.primary : C.muted,
+                            borderColor: active ? C.primary : C.border,
                           }]}
                         >
-                          <Text style={[styles.chipText, { color: active ? Colors.primaryFg : C.textMuted }]}>{cat}</Text>
+                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{cat}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -703,12 +707,12 @@ export default function ExerciseLibraryScreen() {
                           key={mt.value}
                           onPress={() => setEditType(mt.value)}
                           style={[styles.typeChip, {
-                            backgroundColor: active ? Colors.primary : C.muted,
-                            borderColor: active ? Colors.primary : C.border,
+                            backgroundColor: active ? C.primary : C.muted,
+                            borderColor: active ? C.primary : C.border,
                           }]}
                         >
-                          <MaterialCommunityIcons name={mt.icon as any} size={13} color={active ? Colors.primaryFg : C.textMuted} />
-                          <Text style={[styles.chipText, { color: active ? Colors.primaryFg : C.textMuted }]}>{mt.label}</Text>
+                          <Icon name={mt.icon} size={13} color={active ? C.primaryFg : C.textMuted} />
+                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{mt.label}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -719,16 +723,16 @@ export default function ExerciseLibraryScreen() {
                   <TouchableOpacity
                     onPress={handleSave}
                     disabled={!editName.trim() || saving}
-                    style={[styles.saveBtn, { backgroundColor: Colors.primary, opacity: editName.trim() && !saving ? 1 : 0.4 }]}
+                    style={[styles.saveBtn, { backgroundColor: C.accent, opacity: editName.trim() && !saving ? 1 : 0.4 }]}
                   >
-                    <Feather name="check" size={15} color={Colors.primaryFg} />
-                    <Text style={styles.saveBtnText}>Save Changes</Text>
+                    <Icon name="check" size={15} color={C.primaryFg} />
+                    <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Changes</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => askDelete(sheetTarget)}
-                    style={[styles.deleteBtn, { borderColor: 'rgba(239,68,68,0.3)', backgroundColor: 'rgba(239,68,68,0.08)' }]}
+                    style={[styles.deleteBtn, { borderColor: 'rgba(212,87,78,0.3)', backgroundColor: 'rgba(212,87,78,0.08)' }]}
                   >
-                    <Feather name="trash-2" size={14} color="#f87171" />
+                    <Icon name="trash-2" size={14} color={Colors.danger} />
                     <Text style={styles.deleteBtnText}>Delete Exercise</Text>
                   </TouchableOpacity>
                 </View>
@@ -742,7 +746,7 @@ export default function ExerciseLibraryScreen() {
       <ThemedAlert
         visible={deleteTarget !== null}
         icon="trash-2"
-        iconColor="#f87171"
+        iconColor={Colors.danger}
         title={`Delete “${deleteTarget?.name}”?`}
         message={
           deleteUsage
@@ -807,7 +811,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 10,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
+    letterSpacing: 0.6,
     marginBottom: 4,
     marginTop: Spacing.md,
   },
@@ -842,7 +846,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  formLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 6 },
+  formLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
   formHint: { fontSize: FontSize.sm, marginTop: -2, marginBottom: 8 },
   typeChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.full, borderWidth: 1 },
   formInput: { height: 44, paddingHorizontal: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, fontSize: FontSize.base, fontWeight: FontWeight.semibold },
@@ -852,5 +856,5 @@ const styles = StyleSheet.create({
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: Radius.xl },
   saveBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.primaryFg },
   deleteBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 44, borderRadius: Radius.xl, borderWidth: 1 },
-  deleteBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: '#f87171' },
+  deleteBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: Colors.danger },
 });

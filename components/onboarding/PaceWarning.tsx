@@ -6,7 +6,7 @@
  */
 import { Text, View, StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { FontSize, FontWeight, IconSize, Radius, Spacing } from '@/constants/theme';
 import type { PaceFacts } from '@/lib/paceFacts';
@@ -23,7 +23,7 @@ export function PaceWarning({ pace }: { pace: PaceFacts | null }) {
       accessibilityRole="alert"
     >
       <View style={st.titleRow}>
-        <Feather name="alert-triangle" size={IconSize.sm} color={color} />
+        <Icon name="alert-triangle" size={IconSize.sm} color={color} />
         <Text style={[st.title, { color }]}>{pace.headline}</Text>
       </View>
       {pace.facts.map((line) => (

@@ -9,10 +9,36 @@
 import React, { useMemo, useRef } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import WheelPicker from '@quidone/react-native-wheel-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { FontFamily, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { revealSurface } from '@/components/program/ProgramRoad';
 import { haptics } from '@/lib/haptics';
 import { joinWeight, splitWeight, tenthsMax } from '@/lib/weightWheel';
+
+// ─── Picked row band ────────────────────────────────────────────────────────
+
+/**
+ * The soft band behind the middle row, so the picked value is plain to see.
+ * The wheel's own band is drawn at 5% opacity, which hides it on these
+ * screens, so the wheels draw this one in its place. A gentle fade from top to
+ * bottom, with a hairline edge; touches pass through to the wheel.
+ */
+function PickedBand({ height, mode }: { height: number; mode: 'dark' | 'light' }) {
+  const sky = revealSurface(mode);
+  const colors: [string, string] =
+    mode === 'light' ? ['rgba(40,60,110,0.13)', 'rgba(40,60,110,0.05)'] : ['rgba(255,255,255,0.17)', 'rgba(255,255,255,0.06)'];
+  return (
+    <View style={[StyleSheet.absoluteFill, w.bandWrap]} pointerEvents="none">
+      <LinearGradient
+        colors={colors}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={[w.band, { height, borderColor: sky.line }]}
+      />
+    </View>
+  );
+}
 
 // ─── Number wheel ───────────────────────────────────────────────────────────
 
@@ -40,7 +66,7 @@ export function NumberWheel({
   fontSize?: number;
   accessibilityLabel: string;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
   const data = useMemo(
     () => Array.from({ length: max - min + 1 }, (_, i) => ({ value: min + i, label: String(min + i) })),
     [min, max],
@@ -67,11 +93,7 @@ export function NumberWheel({
           fontSize,
           color: C.foreground,
         }}
-        overlayItemStyle={{
-          backgroundColor: C.muted,
-          borderRadius: Radius.lg,
-          opacity: 0.55,
-        }}
+        renderOverlay={({ itemHeight: h }) => <PickedBand height={h} mode={mode} />}
       />
     </View>
   );
@@ -97,7 +119,7 @@ export function UnitWheel<T extends string>({
   width?: number;
   accessibilityLabel: string;
 }) {
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
   const data = useMemo(() => options.map((o) => ({ value: o.value, label: o.label })), [options]);
   return (
     <View style={{ width }} accessibilityLabel={accessibilityLabel}>
@@ -120,11 +142,7 @@ export function UnitWheel<T extends string>({
           fontSize: 20,
           color: C.foreground,
         }}
-        overlayItemStyle={{
-          backgroundColor: C.muted,
-          borderRadius: Radius.lg,
-          opacity: 0.55,
-        }}
+        renderOverlay={({ itemHeight: h }) => <PickedBand height={h} mode={mode} />}
       />
     </View>
   );
@@ -193,5 +211,7 @@ export function WeightWheel({
 
 const w = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
+  bandWrap: { justifyContent: 'center' },
+  band: { alignSelf: 'stretch', borderRadius: Radius.lg, borderWidth: StyleSheet.hairlineWidth },
   dot: { fontFamily: FontFamily.displayMedium, fontSize: 28, width: 16, textAlign: 'center' },
 });

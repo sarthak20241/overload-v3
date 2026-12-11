@@ -21,10 +21,12 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
 
+import { HeroWash } from '@/components/ui/HeroWash';
+import { useReturnToDrona } from '@/hooks/useReturnToDrona';
 import { useTheme } from '@/hooks/useTheme';
 import { Colors, FontSize, FontWeight, LetterSpacing, Radius, Spacing } from '@/constants/theme';
 import { haptics } from '@/lib/haptics';
@@ -50,7 +52,8 @@ export default function FormCheckScreen() {
   const { width, height } = useWindowDimensions();
   const client = useSupabaseClient();
 
-  const params = useLocalSearchParams<{ exerciseId?: string; name?: string }>();
+  const params = useLocalSearchParams<{ exerciseId?: string; name?: string; dronaSession?: string }>();
+  useReturnToDrona(params.dronaSession);
   const exerciseId = typeof params.exerciseId === 'string' ? params.exerciseId : null;
   const exerciseName = typeof params.name === 'string' ? params.name : 'this lift';
 
@@ -254,6 +257,7 @@ export default function FormCheckScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: C.background }]}>
+      {!showCamera && <HeroWash />}
       {showCamera && hasPermission && cameraDevice && session.frameOutput && (
         <>
           <Camera
@@ -274,7 +278,7 @@ export default function FormCheckScreen() {
       )}
       {showCamera && hasPermission && !cameraDevice && (
         <Centered>
-          <Feather name="camera-off" size={28} color={C.textMuted} />
+          <Icon name="camera-off" size={28} color={C.textMuted} />
           <Text style={[styles.body, { color: C.textSecondary }]}>
             No back camera found. This needs a real device.
           </Text>
@@ -284,7 +288,7 @@ export default function FormCheckScreen() {
 
       <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
         <Pressable onPress={close} hitSlop={12} style={styles.closeBtn}>
-          <Feather name="x" size={20} color={showCamera ? '#fff' : C.foreground} />
+          <Icon name="x" size={20} color={showCamera ? '#fff' : C.foreground} />
         </Pressable>
         <Text
           style={[styles.title, { color: showCamera ? '#fff' : C.foreground }]}
@@ -299,7 +303,7 @@ export default function FormCheckScreen() {
 
       {phase === 'unsupported' && (
         <Centered>
-          <Feather name="eye-off" size={28} color={C.textMuted} />
+          <Icon name="eye-off" size={28} color={C.textMuted} />
           <Text style={[styles.body, { color: C.textSecondary }]}>{problem}</Text>
           <PrimaryButton label="Back" onPress={close} />
         </Centered>
@@ -443,6 +447,7 @@ function RecordingPanel({
   live: ReturnType<typeof useFormSession>['live'];
   onDone: () => void;
 }) {
+  const { C } = useTheme();
   // Haptic tick per rep, so the lifter gets confirmation without looking.
   const lastRep = useRef(0);
   useEffect(() => {
@@ -469,7 +474,7 @@ function RecordingPanel({
 
       <Sheet bottomInset={bottomInset} transparent>
         <View style={styles.depthTrack}>
-          <View style={[styles.depthFill, { width: `${Math.round(live.depth * 100)}%` }]} />
+          <View style={[[styles.depthFill, { backgroundColor: C.primary }], { width: `${Math.round(live.depth * 100)}%` }]} />
         </View>
         <PrimaryButton label="Done" onPress={onDone} />
       </Sheet>
@@ -501,7 +506,7 @@ function ResultPanel({
       {note ? (
         <>
           <View style={styles.scoreRing}>
-            <Text style={styles.scoreValue}>{note.score}</Text>
+            <Text style={[styles.scoreValue, { color: C.primary }]}>{note.score}</Text>
             <Text style={styles.scoreOutOf}>out of 100</Text>
           </View>
           {note.headline && (
@@ -539,7 +544,7 @@ function ResultPanel({
         </>
       ) : (
         <View style={styles.problemBox}>
-          <Feather name="eye-off" size={24} color={C.textMuted} />
+          <Icon name="eye-off" size={24} color={C.textMuted} />
           <Text style={[styles.resultNote, { color: C.textSecondary }]}>{problem}</Text>
         </View>
       )}
@@ -597,17 +602,18 @@ function PrimaryButton({
   onPress: () => void;
   disabled?: boolean;
 }) {
+  const { C } = useTheme();
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       style={({ pressed }) => [
-        styles.primaryBtn,
+        [styles.primaryBtn, { backgroundColor: C.accent }],
         disabled && styles.primaryBtnDisabled,
         pressed && !disabled && styles.primaryBtnPressed,
       ]}
     >
-      <Text style={styles.primaryLabel}>{label}</Text>
+      <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -654,7 +660,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
   },
   sheetSub: { color: 'rgba(255,255,255,0.7)', fontSize: FontSize.sm, lineHeight: 20 },
-  sheetError: { color: '#ef4444', fontSize: FontSize.sm, lineHeight: 20 },
+  sheetError: { color: Colors.danger, fontSize: FontSize.sm, lineHeight: 20 },
 
   repBadge: { position: 'absolute', top: '18%', alignSelf: 'center', alignItems: 'center' },
   repCount: { color: '#fff', fontSize: 72, fontWeight: FontWeight.bold, lineHeight: 78 },
@@ -674,7 +680,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.full,
   },
   bannerWarn: { backgroundColor: 'rgba(245,158,11,0.92)' },
-  bannerBad: { backgroundColor: 'rgba(239,68,68,0.92)' },
+  bannerBad: { backgroundColor: 'rgba(212,87,78,0.92)' },
   bannerText: { color: '#0a0a0a', fontSize: FontSize.base, fontWeight: FontWeight.semibold },
 
   depthTrack: {

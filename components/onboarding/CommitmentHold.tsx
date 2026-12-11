@@ -260,16 +260,16 @@ export function CommitmentHold({
             {phase !== 'idle' && <StatusBar style="dark" />}
             {/* Drawn by Skia: a screen-sized rounded view is slow to redraw. */}
             <Canvas style={StyleSheet.absoluteFill}>
-              <Circle cx={center.x} cy={center.y} r={floodR} color={LIME} />
+              <Circle cx={center.x} cy={center.y} r={floodR} color={C.primary} />
             </Canvas>
             <Animated.View style={[c.wordsWrap, { top: screenH * 0.34 }, wordsStyle]}>
               {phase === 'committed' ? (
                 <Animated.View entering={FadeIn.duration(250)} style={c.committed}>
-                  <Text style={c.committedTitle}>Committed 🤝</Text>
-                  <Text style={c.committedSub}>This is the first step toward my goal.</Text>
+                  <Text style={[c.committedTitle, { color: C.primaryFg }]}>Committed 🤝</Text>
+                  <Text style={[c.committedSub, { color: C.primaryFg }]}>This is the first step toward my goal.</Text>
                 </Animated.View>
               ) : (
-                <Text key={words} style={c.holdWords}>{words}</Text>
+                <Text key={words} style={[c.holdWords, { color: C.primaryFg }]}>{words}</Text>
               )}
             </Animated.View>
             <Animated.View
@@ -328,6 +328,9 @@ const ORB_DOTS = Array.from({ length: 260 }, (_, i) => {
 });
 
 function HoldArt({ background = false }: { background?: boolean }) {
+  const { C } = useTheme();
+  const LIME = C.primary;
+  const INK = C.primaryFg;
   return (
     <Canvas style={{ width: SIZE, height: SIZE }}>
       {background && <Circle cx={R} cy={R} r={R} color={LIME} />}

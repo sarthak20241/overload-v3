@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { OrbStage } from '@/components/coach/OrbStage';
@@ -149,7 +149,7 @@ export default function DronaOrbPreview() {
     <SafeAreaView style={[styles.root, { backgroundColor: C.background }]} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={12}>
-          <Feather name="arrow-left" size={22} color={C.foreground} />
+          <Icon name="arrow-left" size={22} color={C.foreground} />
         </Pressable>
         <Text style={[styles.title, { color: C.foreground }]}>Drona orb preview</Text>
         <View style={{ width: 22 }} />

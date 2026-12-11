@@ -10,7 +10,7 @@ import { View, Text, Pressable, StyleSheet, type StyleProp, type ViewStyle, type
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient as SvgLinearGradient, Rect, Stop } from 'react-native-svg';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { Colors, FontWeight } from '@/constants/theme';
@@ -25,7 +25,7 @@ export const T = StyleSheet.create({
   hero: { fontSize: 56, lineHeight: 58, fontWeight: FontWeight.bold, letterSpacing: -2, fontVariant: ['tabular-nums'] },
   heroSmall: { fontSize: 44, lineHeight: 46, fontWeight: FontWeight.bold, letterSpacing: -1.4, fontVariant: ['tabular-nums'] },
   unit: { fontSize: 18, lineHeight: 22, fontWeight: FontWeight.medium },
-  section: { fontSize: 12, lineHeight: 16, fontWeight: FontWeight.semibold, letterSpacing: 1, textTransform: 'uppercase' },
+  section: { fontSize: 12, lineHeight: 16, fontWeight: FontWeight.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
   rowTitle: { fontSize: 18, lineHeight: 23, fontWeight: FontWeight.medium },
   /** A list row's second line: muted, regular. */
   rowSub: { fontSize: 15, lineHeight: 20, fontWeight: FontWeight.regular },
@@ -51,7 +51,7 @@ export function useGoalPalette() {
   const { C, mode } = useTheme();
   if (mode === 'dark') {
     return {
-      bg: '#0B0D0F',
+      bg: C.background,
       card: '#15191C',
       cardBorder: 'rgba(255,255,255,0.05)',
       cardTop: 'rgba(255,255,255,0.06)',
@@ -121,7 +121,7 @@ interface RowProps {
   status?: { label: string; tone: 'ok' | 'warn' | 'dim' } | null;
   /** The row navigates: a chevron, a pressed state and a haptic. */
   onPress?: () => void;
-  icon?: keyof typeof Feather.glyphMap;
+  icon?: IconName;
   /** A drawn icon instead of a Feather glyph (the plan rows' thin line icons, components/program/LineIcons). */
   iconNode?: ReactNode;
   subtitle?: ReactNode;
@@ -154,7 +154,7 @@ export function Row({ title, value, valueRest, status, onPress, icon, iconNode, 
     <>
       {iconNode
         ? <View style={[styles.rowIconWide, look?.iconColumn ? { width: look.iconColumn, marginRight: 18 } : null]}>{iconNode}</View>
-        : icon && <Feather name={icon} size={22} color={C.foreground} style={styles.rowIcon} />}
+        : icon && <Icon name={icon} size={22} color={C.foreground} style={styles.rowIcon} />}
       <View style={{ flex: 1 }}>
         <Text style={[T.rowTitle, look?.titleSize ? { fontSize: look.titleSize, lineHeight: look.titleSize + 5 } : null, look?.titleWeight ? { fontWeight: look.titleWeight } : null, { color: C.foreground }]} numberOfLines={1}>{title}</Text>
         {subtitleParts && subtitleParts.length > 0
@@ -180,7 +180,7 @@ export function Row({ title, value, valueRest, status, onPress, icon, iconNode, 
         // The reference's chevron: a 1.5 stroke, its right tip about 2pt
         // inside the text column's edge.
         ? <View style={{ marginLeft: S.sm, marginRight: -6 }}><ChevronRightIcon size={look.chevronSize ?? 23} strokeWidth={1.5} color={look.chevron ?? look.muted} /></View>
-        : <Feather name="chevron-right" size={18} color={C.textMuted} style={{ marginLeft: S.sm }} />)}
+        : <Icon name="chevron-right" size={18} color={C.textMuted} style={{ marginLeft: S.sm }} />)}
     </>
   );
   // The Goal look draws a full 1pt line (the reference's), not a hairline.
@@ -245,6 +245,7 @@ export function useFooterSpace(): number {
  * under it does not look cut off.
  */
 export function FooterAction({ label, onPress, accessibilityLabel }: { label: string; onPress: () => void; accessibilityLabel?: string }) {
+  const { C } = useTheme();
   const insets = useSafeAreaInsets();
   const pal = useGoalPalette();
   return (
@@ -260,7 +261,7 @@ export function FooterAction({ label, onPress, accessibilityLabel }: { label: st
       </Svg>
       <Pressable
         onPress={() => { haptics.tap(); onPress(); }}
-        style={({ pressed }) => [styles.footerBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+        style={({ pressed }) => [styles.footerBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
       >
@@ -280,7 +281,7 @@ export function CoachNote({ label, text, style }: { label: string; text: string 
   if (!text) return null;
   return (
     <View style={[styles.note, style]} accessible accessibilityLabel={`${label}: ${text}`}>
-      <SparkleIcon size={18} color={Colors.primary} />
+      <SparkleIcon size={18} color={C.primary} />
       <View style={{ flex: 1 }}>
         <SectionLabel style={styles.noteLabel}>{label}</SectionLabel>
         <Text style={[styles.noteText, { color: C.foreground }]}>{text}</Text>
@@ -313,7 +314,7 @@ export function CoachTip({ text }: { text: string | null | undefined }) {
   if (!text) return null;
   return (
     <View style={styles.tip} accessibilityLabel={`Drona AI: ${text}`}>
-      <View style={[styles.tipBar, { backgroundColor: Colors.primary }]} />
+      <View style={[styles.tipBar, { backgroundColor: C.primary }]} />
       <Text style={[T.body, { color: C.foreground, flex: 1 }]}>{text}</Text>
     </View>
   );

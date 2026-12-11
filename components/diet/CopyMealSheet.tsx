@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler, Keyboard } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -86,7 +86,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
                 <Text style={[s.subtitle, { color: C.mutedFg }]}>{subtitle}</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
@@ -104,10 +104,10 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
                     accessibilityLabel={`${l.food_name}, ${formatServing(l.quantity, l.serving_unit)}, ${Math.round(l.kcal)} calories${already ? ', already in this meal' : ''}`}
                   >
                     <View style={[s.check, on
-                      ? { backgroundColor: Colors.primary, borderColor: Colors.primary }
+                      ? { backgroundColor: C.primary, borderColor: C.primary }
                       : { borderColor: C.border }]}
                     >
-                      {on && <Feather name="check" size={11} color={Colors.primaryFg} />}
+                      {on && <Icon name="check" size={11} color={C.primaryFg} />}
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[s.name, { color: on ? C.foreground : C.textMuted }]} numberOfLines={1}>
@@ -126,11 +126,11 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
             <Pressable
               onPress={() => onCopy(chosen)}
               disabled={busy || chosen.length === 0}
-              style={[s.copyBtn, { backgroundColor: Colors.primary, opacity: busy || chosen.length === 0 ? 0.45 : 1 }]}
+              style={[s.copyBtn, { backgroundColor: C.accent, opacity: busy || chosen.length === 0 ? 0.45 : 1 }]}
               accessibilityRole="button"
             >
-              <Feather name="copy" size={15} color={Colors.primaryFg} />
-              <Text style={s.copyTxt}>
+              <Icon name="copy" size={15} color={C.primaryFg} />
+              <Text style={[s.copyTxt, { color: C.primaryFg }]}>
                 {chosen.length === 0
                   ? 'Pick what you had'
                   : busy ? 'Copying...' : `Copy ${chosen.length} · ${kcal} kcal · ${protein}g P`}

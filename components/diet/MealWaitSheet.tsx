@@ -19,7 +19,7 @@
 import { useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, BackHandler } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -100,7 +100,7 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
               accessibilityLabel="Close"
               accessibilityHint="Drona AI keeps working and tells you when it is ready"
             >
-              <Feather name="x" size={16} color={C.textMuted} />
+              <Icon name="x" size={16} color={C.textMuted} />
             </Pressable>
           </View>
 
@@ -174,7 +174,7 @@ const s = StyleSheet.create({
     paddingBottom: Spacing.lg,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm + 2, marginBottom: Spacing.lg },
-  kicker: { flex: 1, fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1.4 },
+  kicker: { flex: 1, fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6 },
   close: { padding: 2 },
   orb: { alignItems: 'center', justifyContent: 'center', height: ORB + Spacing.lg, marginBottom: Spacing.md },
   title: { fontSize: FontSize.xl, lineHeight: 24, fontWeight: FontWeight.bold, marginBottom: Spacing.sm },

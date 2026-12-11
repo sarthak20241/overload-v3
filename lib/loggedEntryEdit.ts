@@ -10,6 +10,7 @@ export async function persistLoggedEntryEdit(
   item: ParsedMealItem,
   date: Date,
   findMeal: (meal: ParsedMealItem['meal_type'], date: Date) => Promise<{ id?: string; error?: string }>,
+  moveDate = false,
 ): Promise<{ error?: string }> {
   const name = item.food_name.trim();
   if (!name || !(item.quantity > 0) || !Number.isFinite(item.quantity) || !item.serving_label.trim() ||
@@ -17,7 +18,7 @@ export async function persistLoggedEntryEdit(
     return { error: 'Enter a valid portion and nutrition values.' };
   }
   let mealId = entry.meal_id;
-  if (item.meal_type !== entry.meal_type) {
+  if (moveDate || item.meal_type !== entry.meal_type) {
     const m = await findMeal(item.meal_type, date);
     if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
     mealId = m.id;

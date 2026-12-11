@@ -41,7 +41,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, FontFamily, FontSize, FontWeight, LetterSpacing, Spacing } from '@/constants/theme';
@@ -293,8 +293,8 @@ export function SignupTour({ firstName, phaseLine, onDone, buildState = null }: 
                 accessibilityLiveRegion="polite"
               >
                 {buildState === 'ready'
-                  ? <Feather name="check" size={12} color={Colors.primary} />
-                  : <View style={s.statusDot} />}
+                  ? <Icon name="check" size={12} color={Colors.primary} />
+                  : <View style={[s.statusDot, { backgroundColor: Colors.primary }]} />}
                 <Text style={s.statusText}>{statusLine}</Text>
               </Animated.View>
             ) : null}
@@ -323,7 +323,7 @@ export function SignupTour({ firstName, phaseLine, onDone, buildState = null }: 
                 accessibilityRole="button"
                 accessibilityLabel="Next"
               >
-                <Feather name="arrow-right" size={24} color="#0a0a0a" />
+                <Icon name="arrow-right" size={24} color="#0a0a0a" />
               </PressableScale>
             )}
           </View>

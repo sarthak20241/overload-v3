@@ -8,7 +8,7 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -37,7 +37,7 @@ function GoalHalf({
   return (
     <View style={{ flex: 1, gap: 6 }}>
       <View style={styles.head}>
-        <Feather name={icon} size={12} color={color} />
+        <Icon name={icon} size={12} color={color} />
         <Text style={[styles.label, { color }]}>{label}</Text>
         <View style={{ flex: 1 }} />
         <Text style={[styles.value, { color: C.foreground }]}>{value}</Text>
@@ -100,7 +100,7 @@ export function ActivityGoalsCard() {
   const stepsColor = Colors.stat.steps;
   const cardioColor = Colors.stat.streak;
   return (
-    <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}>
+    <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xxl }}>
       <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
         {data.steps && (
           <PressableScale

@@ -258,6 +258,7 @@ export type AnalyticsEvent =
   | 'fuel_days_saved'
   | 'fuel_days_opened'
   | 'program_calories_from_goal_sheet'
+  | 'program_chat_from_drona_card'
   | 'nutrition_day_changed'
   // Suggestions from the user's own logging habits, and "copy yesterday's
   // meal". Shown vs logged is the read on whether the guesses are any good.
@@ -307,6 +308,7 @@ export type AnalyticsEvent =
   | 'coach_routines_cleanup_failed'
   | 'coach_program_applied'
   | 'insight_tapped'
+  | 'today_tell_drona'
   | 'insight_dismissed'
   // ── Programs (Drona-managed goal plans) ──────────────────────────────────
   | 'program_viewed'

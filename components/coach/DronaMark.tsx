@@ -1,23 +1,22 @@
 /**
- * DronaMark: Coach Drona's identity mark (the arrowhead), replacing the
- * thunderbolt. One closed Skia path drives every state, so all coach surfaces
- * share a single component at different sizes.
+ * DronaMark: Drona AI's identity mark. A thin ring of soft light (ice blue to
+ * violet to white). It replaced the lime arrowhead. One Skia ring drives every
+ * state, so all coach surfaces share a single component at different sizes.
  *
  * States:
- *  - idle:     solid lime, soft glow breathing slowly
- *  - thinking: dim fill, a stroke traces the edge continuously (draw/erase chase)
- *  - answer:   one-shot release: pop + glow flash + a thin ring expands out
- *  - rest:     muted gray, no glow (rest day / signed-out surfaces)
- *  - static:   lime with a fixed soft glow, NO animation loops. Use this for
+ *  - idle:     the ring's light turns slowly, the halo breathes
+ *  - thinking: the light turns fast, a bright arc chases round the ring
+ *  - answer:   one-shot release: pop + halo flash + a thin ring expands out
+ *  - rest:     muted gray ring, no halo (rest day / signed-out surfaces)
+ *  - static:   fixed ring with a faint halo, NO animation loops. Use this for
  *              small avatars that appear many times in scrolling lists
  *              (chat bubbles, meal cards) so we don't run dozens of
  *              infinite Reanimated loops at once.
  *
- * Purely visual: haptics stay caller-side. Geometry mirrors the approved
- * Figma exploration (Drona Mark Exploration file): arrowhead M40,4 L74,70
- * L40,52 L6,70 with per-corner optical rounding.
+ * Purely visual: haptics stay caller-side. The canvas keeps the size the old
+ * arrowhead had (80 x 74 box plus padding), so no caller's layout moves.
  */
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect } from 'react';
 import {
   BlurMask,
   Canvas,
@@ -25,6 +24,7 @@ import {
   Group,
   Path,
   Skia,
+  SweepGradient,
   vec,
 } from '@shopify/react-native-skia';
 import {
@@ -36,88 +36,46 @@ import {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { Colors } from '@/constants/theme';
 
 export type DronaMarkState = 'idle' | 'thinking' | 'answer' | 'rest' | 'static';
 
 interface Props {
-  /** Rendered width of the mark itself (canvas adds glow padding around it). */
+  /** Rendered width of the mark itself (canvas adds halo padding around it). */
   size?: number;
   state?: DronaMarkState;
-  /** Accent override; defaults to the app lime. */
+  /** One flat colour for the ring. Leave it out for Drona's own light. */
   color?: string;
   /** Color used for the rest state. */
   restColor?: string;
 }
 
-// ─── Geometry ────────────────────────────────────────────────────────────────
-
+// The old mark's box. Kept so the canvas is the same size as before.
 const VB_W = 80;
 const VB_H = 74;
 
-interface Pt {
-  x: number;
-  y: number;
-}
-
-// apex, right tip, notch, left tip - matches the Figma vector.
-const POINTS: Pt[] = [
-  { x: 40, y: 4 },
-  { x: 74, y: 70 },
-  { x: 40, y: 52 },
-  { x: 6, y: 70 },
-];
-// Per-corner rounding: softer apex, tighter notch.
-const RADII = [7, 5, 4.5, 5];
-
-function buildArrowheadSvg(): string {
-  const n = POINTS.length;
-  let d = '';
-  for (let i = 0; i < n; i++) {
-    const p = POINTS[i];
-    const prev = POINTS[(i + n - 1) % n];
-    const next = POINTS[(i + 1) % n];
-    const r = RADII[i];
-    const inLen = Math.hypot(p.x - prev.x, p.y - prev.y);
-    const outLen = Math.hypot(next.x - p.x, next.y - p.y);
-    const entry = {
-      x: p.x - ((p.x - prev.x) / inLen) * r,
-      y: p.y - ((p.y - prev.y) / inLen) * r,
-    };
-    const exit = {
-      x: p.x + ((next.x - p.x) / outLen) * r,
-      y: p.y + ((next.y - p.y) / outLen) * r,
-    };
-    d += i === 0 ? `M ${entry.x} ${entry.y}` : ` L ${entry.x} ${entry.y}`;
-    d += ` Q ${p.x} ${p.y} ${exit.x} ${exit.y}`;
-  }
-  return `${d} Z`;
-}
-
-const ARROWHEAD_SVG = buildArrowheadSvg();
-
-// ─── Component ───────────────────────────────────────────────────────────────
+/** Drona's light: ice blue, violet, near-white, and back to the start. */
+export const DRONA_LIGHT = ['#7fb2ff', '#a99bff', '#f2f5ff', '#86d3ff', '#7fb2ff'];
 
 export function DronaMark({
   size = 48,
   state = 'idle',
-  color = Colors.primary,
+  color,
   restColor = '#565c66',
 }: Props) {
-  const path = useMemo(() => Skia.Path.MakeFromSVGString(ARROWHEAD_SVG)!, []);
-
-  // Canvas is padded so the glow and the answer ring never clip.
+  // Canvas is padded so the halo and the answer ring never clip.
   const pad = size * 0.38;
   const w = size + pad * 2;
   const h = size * (VB_H / VB_W) + pad * 2;
-  const scale = size / VB_W;
   const cx = w / 2;
   const cy = h / 2;
+  const stroke = Math.max(1.5, size * 0.1);
+  const r = (size * (VB_H / VB_W)) / 2 - stroke / 2;
 
   const glow = useSharedValue(0);
-  const fillOpacity = useSharedValue(1);
+  const ringFade = useSharedValue(1);
   const pop = useSharedValue(1);
-  // Thinking trace: progress runs 0..2, first half draws (end), second erases (start).
+  const spin = useSharedValue(0);
+  // Thinking arc: progress runs 0..2, first half draws (end), second erases (start).
   const traceProg = useSharedValue(0);
   const traceOpacity = useSharedValue(0);
   const ringProg = useSharedValue(0);
@@ -126,36 +84,46 @@ export function DronaMark({
   useEffect(() => {
     cancelAnimation(glow);
     cancelAnimation(traceProg);
+    cancelAnimation(spin);
+    const turn = (ms: number) => {
+      spin.value = spin.value % (Math.PI * 2);
+      spin.value = withRepeat(
+        withTiming(spin.value + Math.PI * 2, { duration: ms, easing: Easing.linear }),
+        -1,
+      );
+    };
     if (state === 'idle') {
-      fillOpacity.value = withTiming(1, { duration: 220 });
+      ringFade.value = withTiming(1, { duration: 220 });
       traceOpacity.value = withTiming(0, { duration: 150 });
       glow.value = withRepeat(
         withSequence(
-          withTiming(0.55, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.28, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.5, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.22, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
         ),
         -1,
       );
+      turn(9000);
     } else if (state === 'thinking') {
-      fillOpacity.value = withTiming(0.16, { duration: 220 });
+      ringFade.value = withTiming(0.35, { duration: 220 });
       traceOpacity.value = withTiming(1, { duration: 150 });
-      glow.value = withTiming(0.14, { duration: 220 });
+      glow.value = withTiming(0.3, { duration: 220 });
       traceProg.value = 0;
       traceProg.value = withRepeat(
-        withTiming(2, { duration: 2100, easing: Easing.inOut(Easing.cubic) }),
+        withTiming(2, { duration: 1700, easing: Easing.inOut(Easing.cubic) }),
         -1,
       );
+      turn(2400);
     } else if (state === 'answer') {
       traceOpacity.value = withTiming(0, { duration: 100 });
-      fillOpacity.value = withTiming(1, { duration: 120 });
+      ringFade.value = withTiming(1, { duration: 120 });
       pop.value = withSequence(
         withTiming(0.9, { duration: 80, easing: Easing.out(Easing.quad) }),
         withTiming(1.05, { duration: 170, easing: Easing.out(Easing.cubic) }),
         withTiming(1, { duration: 140, easing: Easing.inOut(Easing.quad) }),
       );
       glow.value = withSequence(
-        withTiming(0.85, { duration: 130 }),
-        withTiming(0.35, { duration: 650, easing: Easing.out(Easing.quad) }),
+        withTiming(0.8, { duration: 130 }),
+        withTiming(0.3, { duration: 650, easing: Easing.out(Easing.quad) }),
       );
       ringProg.value = 0;
       ringProg.value = withTiming(1, { duration: 560, easing: Easing.out(Easing.cubic) });
@@ -164,52 +132,60 @@ export function DronaMark({
         withTiming(0, { duration: 520, easing: Easing.out(Easing.quad) }),
       );
     } else if (state === 'static') {
-      fillOpacity.value = 1;
+      ringFade.value = 1;
       traceOpacity.value = 0;
-      glow.value = 0.28;
+      glow.value = 0.22;
     } else {
       // rest
-      fillOpacity.value = withTiming(1, { duration: 220 });
+      ringFade.value = withTiming(1, { duration: 220 });
       traceOpacity.value = withTiming(0, { duration: 150 });
       glow.value = withTiming(0, { duration: 220 });
     }
-  }, [state, fillOpacity, glow, pop, ringOpacity, ringProg, traceOpacity, traceProg]);
+  }, [state, ringFade, glow, pop, ringOpacity, ringProg, spin, traceOpacity, traceProg]);
 
   const popTransform = useDerivedValue(() => [{ scale: pop.value }]);
+  const spinTransform = useDerivedValue(() => [{ rotate: spin.value }]);
   const traceStart = useDerivedValue(() => Math.max(0, traceProg.value - 1));
   const traceEnd = useDerivedValue(() => Math.min(1, traceProg.value));
-  const ringRadius = useDerivedValue(
-    () => size * 0.46 + ringProg.value * size * 0.26,
-  );
+  const ringRadius = useDerivedValue(() => r + stroke + ringProg.value * size * 0.26);
 
-  const fillColor = state === 'rest' ? restColor : color;
+  const resting = state === 'rest';
+  const flat = resting ? restColor : color;
+  const colors = flat ? [flat, flat] : DRONA_LIGHT;
+  const arcPath = React.useMemo(() => {
+    const p = Skia.Path.Make();
+    p.addCircle(cx, cy, r);
+    return p;
+  }, [cx, cy, r]);
 
   return (
     <Canvas style={{ width: w, height: h }}>
       <Group origin={vec(cx, cy)} transform={popTransform}>
-        <Group transform={[{ translateX: pad }, { translateY: pad }, { scale }]}>
-          <Path path={path} color={color} opacity={glow}>
-            <BlurMask blur={size * 0.24} style="normal" />
-          </Path>
-          <Path path={path} color={fillColor} opacity={fillOpacity} />
-          <Path
-            path={path}
-            color={color}
-            opacity={traceOpacity}
-            style="stroke"
-            strokeWidth={4}
-            strokeJoin="round"
-            strokeCap="round"
-            start={traceStart}
-            end={traceEnd}
-          />
+        <Group origin={vec(cx, cy)} transform={spinTransform}>
+          <Circle cx={cx} cy={cy} r={r} style="stroke" strokeWidth={stroke * 1.6} opacity={glow}>
+            <SweepGradient c={vec(cx, cy)} colors={colors} />
+            <BlurMask blur={size * 0.16} style="normal" />
+          </Circle>
+          <Circle cx={cx} cy={cy} r={r} style="stroke" strokeWidth={stroke} opacity={ringFade}>
+            <SweepGradient c={vec(cx, cy)} colors={colors} />
+          </Circle>
         </Group>
+        <Path
+          path={arcPath}
+          color={flat ?? '#f2f5ff'}
+          opacity={traceOpacity}
+          style="stroke"
+          strokeWidth={stroke}
+          strokeCap="round"
+          start={traceStart}
+          end={traceEnd}
+        />
       </Group>
       <Circle
         cx={cx}
         cy={cy}
         r={ringRadius}
-        color={color}
+        color={flat ?? '#a9c4ff'}
         opacity={ringOpacity}
         style="stroke"
         strokeWidth={1.5}

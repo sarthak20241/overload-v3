@@ -103,6 +103,7 @@ export function setExerciseNote(
   name: string,
   exerciseId: string | null,
   note: string,
+  saved = false,
 ): void {
   const s = store(owner);
   const k = exerciseNoteKey(name);
@@ -112,7 +113,7 @@ export function setExerciseNote(
     note,
     exerciseId: exerciseId ?? prev?.exerciseId ?? null,
     updatedAt: Date.now(),
-    dirty: owner !== 'guest',
+    dirty: owner !== 'guest' && !saved,
   };
   persist(owner);
 }

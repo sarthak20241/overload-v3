@@ -22,7 +22,7 @@
  */
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   FadeIn, FadeOut, LinearTransition,
   useSharedValue, useAnimatedStyle, withDelay, withSequence, withTiming,
@@ -76,7 +76,7 @@ export function MealSuggestions({ items, mealLogged, mealLabel, weekday, fromWor
   return (
     <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(220)} style={s.wrap}>
       <View style={s.head}>
-        <DronaMark size={9} color={`${C.accentText}99`} state="static" />
+        <DronaMark size={9} state="static" />
         <Text style={[s.headTxt, { color: C.textMuted }]} numberOfLines={1}>{title}</Text>
         <View style={{ flex: 1 }} />
         {usual.length > 1 && (
@@ -111,7 +111,7 @@ export function MealSuggestions({ items, mealLogged, mealLabel, weekday, fromWor
       {items.length > FIRST_SHOWN && (
         <Pressable onPress={() => setExpanded((e) => !e)} hitSlop={8} style={s.more} accessibilityRole="button">
           <Text style={[s.moreTxt, { color: C.textMuted }]}>{expanded ? 'Show less' : `${hidden} more you have here`}</Text>
-          <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
+          <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
         </Pressable>
       )}
     </Animated.View>
@@ -192,7 +192,7 @@ function SuggestionRow({ item, added, delayMs, why, onAdd, onEdit }: {
           ? { backgroundColor: C.accentText, borderColor: C.accentText }
           : { backgroundColor: C.primaryMuted, borderColor: C.primaryBorder }, iconStyle]}
         >
-          <Feather name={shownAdded ? 'check' : 'plus'} size={11} color={shownAdded ? C.background : C.accentText} />
+          <Icon name={shownAdded ? 'check' : 'plus'} size={11} color={shownAdded ? C.background : C.accentText} />
         </Animated.View>
         <Text style={[s.name, { color: shownAdded ? C.foreground : C.textSecondary }]} numberOfLines={1}>
           {item.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(item.quantity, item.serving_unit)}</Text>
@@ -212,7 +212,7 @@ function SuggestionRow({ item, added, delayMs, why, onAdd, onEdit }: {
         accessibilityRole="button"
         accessibilityLabel={`Change the portion of ${item.food_name} before adding`}
       >
-        <Feather name="edit-2" size={13} color={C.textMuted} />
+        <Icon name="edit-2" size={13} color={C.textMuted} />
       </Pressable>
     </Animated.View>
   );

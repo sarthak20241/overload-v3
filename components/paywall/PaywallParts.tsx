@@ -16,7 +16,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { FontFamily } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import {
@@ -30,8 +30,8 @@ import {
   type StorePrice,
 } from '@/lib/paywallPlans';
 
-/** The softer lime of this screen (the app lime is #c8ff00). */
-export const PAYWALL_LIME = '#bfe84a';
+/** This screen's highlight on dark. It was a lime; it is white now, like the app's main buttons. */
+export const PAYWALL_LIME = '#ffffff';
 
 /** Glass tones for the current theme: white tints on dark, ink tints on light. */
 export function useGlass() {
@@ -44,17 +44,18 @@ export function useGlass() {
     quietFill: tint(dark ? 0.055 : 0.035),
     quietEdge: tint(dark ? 0.11 : 0.08),
     quietTop: tint(dark ? 0.08 : 0.04),
-    strongFrom: tint(dark ? 0.15 : 0.06),
-    strongTo: tint(dark ? 0.04 : 0.015),
+    // A solid card, not a fading one: it is the main thing on the paywall.
+    strongFrom: tint(dark ? 0.2 : 0.07),
+    strongTo: tint(dark ? 0.13 : 0.04),
     strongEdge: tint(dark ? 0.16 : 0.1),
     strongEdgeLit: tint(dark ? 0.34 : 0.16),
     selectedPill: tint(dark ? 0.12 : 0.07),
     bubbleMine: tint(dark ? 0.2 : 0.08),
     bubbleTheirs: dark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.9)',
     track: dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.08)',
-    lime: dark ? PAYWALL_LIME : '#4d7a00',
+    lime: dark ? PAYWALL_LIME : '#111112',
     /** Text and icons on a lime fill. */
-    onLime: dark ? '#1a2400' : '#ffffff',
+    onLime: dark ? '#000000' : '#ffffff',
     dashed: tint(dark ? 0.14 : 0.14),
   };
 }
@@ -105,19 +106,19 @@ export function PlanSwitch({ side, onChange, disabled }: {
 // ── Example chat card (the hero, strong glass) ──────────────────────────────
 
 /** A chat bubble inside a GlassCard. Also used by the connector screen. */
-export function Bubble({ text, mine }: { text: string; mine?: boolean }) {
+export function Bubble({ text, mine, roomy }: { text: string; mine?: boolean; roomy?: boolean }) {
   const g = useGlass();
   return (
     <View style={[s.bubbleRow, { justifyContent: mine ? 'flex-end' : 'flex-start' }]}>
-      <View style={[s.bubble, { backgroundColor: mine ? g.bubbleMine : g.bubbleTheirs }]}>
-        <Text style={[s.bubbleText, { color: g.C.foreground }]}>{text}</Text>
+      <View style={[s.bubble, roomy && r.bubble, { backgroundColor: mine ? g.bubbleMine : g.bubbleTheirs }]}>
+        <Text style={[s.bubbleText, roomy && r.bubbleText, { color: g.C.foreground }]}>{text}</Text>
       </View>
     </View>
   );
 }
 
 /** The strong glass card (sheen, lit top and left edges, soft shadow). */
-export function GlassCard({ children }: { children: React.ReactNode }) {
+export function GlassCard({ children, roomy }: { children: React.ReactNode; roomy?: boolean }) {
   const g = useGlass();
   return (
     <View style={[s.heroShadow, !g.dark && s.heroShadowLight]}>
@@ -127,6 +128,7 @@ export function GlassCard({ children }: { children: React.ReactNode }) {
         end={{ x: 1, y: 1 }}
         style={[
           s.hero,
+          roomy && r.hero,
           {
             borderColor: g.strongEdge,
             borderTopColor: g.strongEdgeLit,
@@ -146,31 +148,32 @@ export function GlassCaption({ text }: { text: string }) {
   return <Text style={[s.caption, { color: g.C.textMuted }]}>{text}</Text>;
 }
 
-export function ExampleCard({ side }: { side: PaywallSide }) {
+/** `roomy`: the bigger type and spacing for a tall phone (the paywall sets it). */
+export function ExampleCard({ side, roomy }: { side: PaywallSide; roomy?: boolean }) {
   const g = useGlass();
   return (
-    <GlassCard>
+    <GlassCard roomy={roomy}>
       {side === 'drona' ? (
         <>
           {/* An example of Drona's weekly card. It must stay true to the
               app: Drona proposes a change and the user approves it. */}
-          <View style={s.goalRow}>
-            <Text style={[s.goalLabel, { color: g.C.textSecondary }]}>Your goal</Text>
-            <Text style={[s.goalValue, { color: g.C.foreground }]}>72 kg by Mar 3</Text>
+          <View style={[s.goalRow, roomy && r.goalRow]}>
+            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>Your goal</Text>
+            <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>72 kg by Mar 3</Text>
           </View>
-          <View style={[s.goalTrack, { backgroundColor: g.track }]}>
+          <View style={[s.goalTrack, roomy && r.goalTrack, { backgroundColor: g.track }]}>
             <View style={[s.goalFill, { backgroundColor: g.lime }]} />
           </View>
-          <Text style={[s.caption, { color: g.C.textMuted }]}>Drona AI</Text>
-          <Bubble text="You ate 900 calories extra this week. I drafted next week for you. Approve it and you still reach 72 kg by Mar 3." />
+          <Text style={[s.caption, roomy && r.caption, { color: g.C.textMuted }]}>Drona AI</Text>
+          <Bubble roomy={roomy} text="You ate 900 calories extra this week. I drafted next week for you. Approve it and you still reach 72 kg by Mar 3." />
         </>
       ) : (
         <>
-          <Text style={[s.caption, { color: g.C.textMuted }]}>In your ChatGPT</Text>
-          <Bubble mine text="I ate 2 eggs and toast" />
-          <Bubble text="Saved to Overload. 310 calories." />
-          <Bubble mine text="How was my protein this week?" />
-          <Bubble text="Low on 4 of 7 days." />
+          <Text style={[s.caption, roomy && r.caption, { color: g.C.textMuted }]}>In your ChatGPT</Text>
+          <Bubble roomy={roomy} mine text="I ate 2 eggs and toast" />
+          <Bubble roomy={roomy} text="Saved to Overload. 310 calories." />
+          <Bubble roomy={roomy} mine text="How was my protein this week?" />
+          <Bubble roomy={roomy} text="Low on 4 of 7 days." />
         </>
       )}
     </GlassCard>
@@ -179,7 +182,7 @@ export function ExampleCard({ side }: { side: PaywallSide }) {
 
 // ── Features: A = tiles, B = icon list ──────────────────────────────────────
 
-export function Features({ side, layout }: { side: PaywallSide; layout: PaywallLayout }) {
+export function Features({ side, layout, roomy }: { side: PaywallSide; layout: PaywallLayout; roomy?: boolean }) {
   const g = useGlass();
   const items = sideFeatures(side);
   if (layout === 'list') {
@@ -188,7 +191,7 @@ export function Features({ side, layout }: { side: PaywallSide; layout: PaywallL
         {items.map((f, i) => (
           <View
             key={f.label}
-            style={[s.listRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: g.quietEdge }]}
+            style={[s.listRow, roomy && r.listRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: g.quietEdge }]}
             accessible
             accessibilityLabel={f.included ? f.label : `${f.label}, not included`}
           >
@@ -200,16 +203,16 @@ export function Features({ side, layout }: { side: PaywallSide; layout: PaywallL
                   : { borderColor: g.dashed, borderStyle: 'dashed' },
               ]}
             >
-              <Feather name={f.included ? f.icon : 'lock'} size={12} color={f.included ? g.C.foreground : g.C.textMuted} />
+              <Icon name={f.included ? f.icon : 'lock'} size={12} color={f.included ? g.C.foreground : g.C.textMuted} />
             </View>
-            <Text style={[s.listText, { color: f.included ? g.C.foreground : g.C.textMuted }]}>{f.label}</Text>
+            <Text style={[s.listText, roomy && r.listText, { color: f.included ? g.C.foreground : g.C.textMuted }]}>{f.label}</Text>
           </View>
         ))}
       </View>
     );
   }
   return (
-    <View style={s.tiles}>
+    <View style={[s.tiles, roomy && r.tiles]}>
       {items.map((f) => (
         <View
           key={f.label}
@@ -217,15 +220,16 @@ export function Features({ side, layout }: { side: PaywallSide; layout: PaywallL
           accessibilityLabel={f.included ? f.label : `${f.label}, not included`}
           style={[
             s.tile,
+            roomy && r.tile,
             f.included
               ? { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }
               : { borderColor: g.dashed, borderStyle: 'dashed' },
           ]}
         >
-          <Feather name={f.included ? f.icon : 'lock'} size={14} color={f.included ? g.C.foreground : g.C.textMuted} />
+          <Icon name={f.included ? f.icon : 'lock'} size={roomy ? 16 : 14} color={f.included ? g.C.foreground : g.C.textMuted} />
           <Text
             numberOfLines={3}
-            style={[s.tileText, { color: f.included ? g.C.foreground : g.C.textMuted }]}
+            style={[s.tileText, roomy && r.tileText, { color: f.included ? g.C.foreground : g.C.textMuted }]}
           >
             {f.label}
           </Text>
@@ -237,13 +241,14 @@ export function Features({ side, layout }: { side: PaywallSide; layout: PaywallL
 
 // ── Price boxes ─────────────────────────────────────────────────────────────
 
-export function PriceBoxes({ periods, prices, selected, onSelect, disabled }: {
+export function PriceBoxes({ periods, prices, selected, onSelect, disabled, roomy }: {
   periods: readonly PaywallPeriod[];
   /** Store price per period; a missing one hides that box. */
   prices: Partial<Record<PaywallPeriod, StorePrice>>;
   selected: PaywallPeriod;
   onSelect: (p: PaywallPeriod) => void;
   disabled?: boolean;
+  roomy?: boolean;
 }) {
   const g = useGlass();
   // The words in each box (per month, save tag, struck price) come from
@@ -254,7 +259,7 @@ export function PriceBoxes({ periods, prices, selected, onSelect, disabled }: {
     return box ? [{ p, box }] : [];
   });
   return (
-    <View style={s.prices} accessibilityRole="radiogroup">
+    <View style={[s.prices, roomy && r.prices]} accessibilityRole="radiogroup">
       {shown.map(({ p, box }) => {
         const on = selected === p;
         const said = [
@@ -273,28 +278,29 @@ export function PriceBoxes({ periods, prices, selected, onSelect, disabled }: {
             onPress={() => onSelect(p)}
             style={[
               s.price,
+              roomy && r.price,
               { backgroundColor: g.quietFill, borderColor: on ? g.lime : g.quietEdge },
               on && s.priceOn,
             ]}
           >
             {box.tag && (
               <View style={[s.priceTag, { backgroundColor: g.lime }]}>
-                <Text style={s.priceTagText} numberOfLines={1}>{box.tag}</Text>
+                <Text style={[s.priceTagText, { color: g.onLime }]} numberOfLines={1}>{box.tag}</Text>
               </View>
             )}
-            <Text style={[s.priceLabel, { color: g.C.textSecondary }]}>{PERIOD_LABEL[p]}</Text>
+            <Text style={[s.priceLabel, roomy && r.priceSmall, { color: g.C.textSecondary }]}>{PERIOD_LABEL[p]}</Text>
             <View style={s.priceRow}>
               {box.struck && (
                 <Text style={[s.priceStruck, { color: g.C.textMuted }]} numberOfLines={1}>
                   {box.struck}
                 </Text>
               )}
-              <Text style={[s.priceValue, { color: g.C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              <Text style={[s.priceValue, roomy && r.priceValue, { color: g.C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
                 {box.main}
               </Text>
             </View>
             {box.note && (
-              <Text style={[s.priceNote, { color: g.C.textSecondary }]} numberOfLines={1}>{box.note}</Text>
+              <Text style={[s.priceNote, roomy && r.priceSmall, { color: g.C.textSecondary }]} numberOfLines={1}>{box.note}</Text>
             )}
           </TouchableOpacity>
         );
@@ -363,4 +369,26 @@ const s = StyleSheet.create({
   // Sits on the box's top edge, so the box keeps its height.
   priceTag: { position: 'absolute', top: -8, alignSelf: 'center', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
   priceTagText: { fontSize: 9, letterSpacing: 0.5, color: '#0b0b0b', fontFamily: FontFamily.onboardingHeading },
+});
+
+// The roomy scale: a tall phone has spare height on the paywall, so the type
+// and the boxes grow into it. The compact scale above stays for short phones
+// and for the connect screen.
+const r = StyleSheet.create({
+  hero: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 7 },
+  goalRow: { marginBottom: 8 },
+  goalText: { fontSize: 14 },
+  goalTrack: { marginBottom: 14 },
+  caption: { fontSize: 12, marginBottom: 8 },
+  bubble: { maxWidth: '94%', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  bubbleText: { fontSize: 14, lineHeight: 19 },
+  tiles: { rowGap: 8 },
+  tile: { minHeight: 60, borderRadius: 14, paddingVertical: 6, gap: 5 },
+  tileText: { fontSize: 12, lineHeight: 16 },
+  listRow: { paddingVertical: 9 },
+  listText: { fontSize: 15 },
+  prices: { gap: 8 },
+  price: { minHeight: 56, borderRadius: 14, paddingVertical: 8 },
+  priceSmall: { fontSize: 12 },
+  priceValue: { fontSize: 18, marginTop: 2 },
 });

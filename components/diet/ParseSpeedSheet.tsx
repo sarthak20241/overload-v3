@@ -21,7 +21,7 @@ import { useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, BackHandler, Switch, Platform } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -108,7 +108,7 @@ export function ParseSpeedSheet({
                   ]}
                 >
                   <View style={[s.rowIcon, { backgroundColor: C.muted }]}>
-                    <Feather
+                    <Icon
                       name={locked ? 'lock' : o.icon}
                       size={12}
                       color={sel ? C.accentText : C.textSecondary}
@@ -127,7 +127,7 @@ export function ParseSpeedSheet({
                   </View>
                   {/* Reserve the slot either way so selecting never shifts the row text. */}
                   <View style={s.check}>
-                    {sel && <Feather name="check" size={14} color={C.accentText} />}
+                    {sel && <Icon name="check" size={14} color={C.accentText} />}
                   </View>
                 </Pressable>
               );
@@ -139,7 +139,7 @@ export function ParseSpeedSheet({
                 to read the sub-copy twice before trusting it. */}
             <View style={[s.toggleRow, { borderTopColor: C.borderSubtle }]}>
               <View style={[s.rowIcon, { backgroundColor: autoLog ? C.primarySubtle : C.muted }]}>
-                <Feather name="check-circle" size={12} color={autoLog ? C.accentText : C.textSecondary} />
+                <Icon name="check-circle" size={12} color={autoLog ? C.accentText : C.textSecondary} />
               </View>
               <View style={s.rowBody}>
                 <Text style={[s.rowTitle, { color: C.foreground }]}>Just log it</Text>
@@ -150,8 +150,8 @@ export function ParseSpeedSheet({
               <Switch
                 value={autoLog}
                 onValueChange={(v) => { haptics.selection(); onAutoLogChange(v); }}
-                trackColor={{ true: Colors.primary, false: C.border }}
-                thumbColor={Platform.OS === 'android' ? (autoLog ? Colors.primaryFg : '#f4f4f5') : undefined}
+                trackColor={{ true: C.primary, false: C.border }}
+                thumbColor={Platform.OS === 'android' ? (autoLog ? C.primaryFg : '#f4f4f5') : undefined}
                 ios_backgroundColor={C.border}
                 accessibilityLabel="Just log it. Drona AI adds what you type straight to your diary."
               />

@@ -23,6 +23,7 @@ import {
   type MemoryRow,
   type PlanChangeRow,
   planChangesForContext,
+  rememberExtras,
   summarizeMeasurements,
 } from "./memory.ts";
 import { envInt } from "../_shared/envInt.ts";
@@ -40,7 +41,7 @@ import { fuelForPrompt, withPhaseFuelDays } from "./programFuel.ts";
 import { withPhaseActivity } from "./programActivity.ts";
 import { withPhaseMetrics } from "./programMetrics.ts";
 import { weekStartOf } from "../_shared/dronaCards.ts";
-import { catchMemory, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
 import type { DayTargetRow } from "../_shared/targetHistory.ts";
 import {
   type CandidateFood,
@@ -254,7 +255,12 @@ async function legacyRetryAfterSeconds(
   return retryAfter;
 }
 const MODEL = SONNET_MODEL;
-const MAX_TOOL_ITERATIONS = 5;
+// Rounds of "call tools, read the results" per message. 8 since Dec 11: the
+// follow-through rules read before they offer a card, and a lasting change
+// (a week away, new kit) can take several reads. Real chat turns used 1 to 3
+// rounds in the 30 days before, so the cap only bites on long reads.
+// scripts/day-change-eval mirrors it with MAX_HOPS.
+const MAX_TOOL_ITERATIONS = 8;
 // What the user sees when Sonnet declines a turn on safety grounds (a 200 with
 // stop_reason "refusal" and no text). Rare for a fitness coach, but an empty
 // bubble reads as a crash.
@@ -962,7 +968,7 @@ function catchMemoryAfterReply(admin: SupabaseClient, trace: CoachTrace, traceId
         readMemory: () => readMemoryRows(admin as never, userId),
         saveFact: async (f) => {
           const { data, error } = await admin.rpc("coach_remember_fact_for", {
-            p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind,
+            p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind, ...factExtras(f),
           });
           if (error) console.log("[ai-coach] memory save:", error.message.slice(0, 160));
           return saveResult(data, error);
@@ -1121,7 +1127,7 @@ async function recordTrace(
 function loggedMealsStore(userClient: SupabaseClient): LoggedMealsStore {
   return {
     async mealsBetween(startIso, endIso) {
-      const cols = "food_id, source, food_name, quantity, serving_unit, grams_logged, kcal, protein_g, carb_g, fat_g, fiber_g, position";
+      const cols = "id, food_id, source, food_name, quantity, serving_unit, grams_logged, kcal, protein_g, carb_g, fat_g, fiber_g, position";
       const read = (entryCols: string) => userClient
         .from("meals")
         .select(`meal_type, logged_at, meal_entries(${entryCols})`)
@@ -1179,6 +1185,8 @@ async function executeTool(
         p_key: String(input.key ?? ""),
         p_value: String(input.value ?? ""),
         p_source: typeof source === "string" && source ? source : "chat",
+        // Only when given, so a save still works before migration 20261211120000.
+        ...rememberExtras(input),
       });
       if (error) return { error: error.message };
       return data ?? { saved: false, reason: "no response" };
@@ -1302,8 +1310,7 @@ async function executeTool(
     try {
       let query = userClient
         .from("exercises")
-        .select("name, muscle_group, category, metric_type")
-        .is("created_by", null);
+        .select("id, name, muscle_group, category, metric_type");
       // Escape PostgREST's LIKE wildcards so a query like "50%" searches for
       // the literal string instead of matching everything.
       if (q) query = query.ilike("name", `%${q.replace(/[%_]/g, "\\$&")}%`);
@@ -1333,6 +1340,31 @@ async function executeTool(
   // What the user LOGGED on one day. The day is resolved in their own zone
   // (user_profiles.timezone, kept current by the app), because "yesterday" on
   // a UTC server moves an Indian dinner onto the wrong date. See loggedMeals.ts.
+  if (name === "coach_get_finished_workout_sets") {
+    const id = input.workout_id;
+    if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return { error: "Use a workout ID from coach_get_recent_workouts." };
+    }
+    // Both the header and embedded sets are scoped by the signed-in user's RLS.
+    const { data, error } = await userClient.from("workouts")
+      .select("id, name, started_at, notes, workout_sets(id, exercise_id, order, weight_kg, reps, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, weight_kg_right, rpe_right, exercises(name, metric_type))")
+      .eq("id", id).not("finished_at", "is", null).order("order", { referencedTable: "workout_sets" }).maybeSingle();
+    return error ? { error: error.message } : data ?? { error: "Finished workout not found." };
+  }
+
+  if (name === "coach_find_routines") {
+    const query = String(input.name ?? "").trim().slice(0, 80);
+    if (!query) return { error: "Give the name of the routine." };
+    const columns = input.include_exercises === true
+      ? "id, name, description, routine_exercises(exercise_id, order, sets, reps_min, reps_max, rest_seconds, note, superset_group, target_duration_seconds, target_distance_m, exercises(name, metric_type))"
+      : "id, name, description";
+    const { data, error } = await userClient.from("routines")
+      .select(columns)
+      .ilike("name", `%${query.replace(/[%_\\]/g, "\\$&")}%`)
+      .order("name").limit(20);
+    return error ? { error: error.message } : { routines: data ?? [] };
+  }
+
   if (name === "coach_list_logged_meals") {
     try {
       const clock = await coachDayClock(userClient);
@@ -1774,7 +1806,7 @@ async function runStreamingToolLoop(
   // reason the program-chat report was hard to diagnose is that a turn's only
   // latency number was end-to-end: a 5-iteration turn and one slow call look
   // identical. ANTHROPIC_TIMEOUT_MS is a PER-ITERATION cap, so the real
-  // ceiling on a turn is MAX_TOOL_ITERATIONS x that — 400s at the defaults,
+  // ceiling on a turn is MAX_TOOL_ITERATIONS x that — 640s at the defaults,
   // well past any sane client patience. This is how we find out which it is.
   const iterationTimings: { iter: number; ms: number; stop_reason: string | null }[] = [];
   const conversation = [...initialConversation];
@@ -5658,14 +5690,19 @@ Deno.serve(async (req) => {
     await Promise.all([
       (async () => {
         try {
-          const { data, error } = await userClient
+          const read = (cols: string) => userClient
             .from("coach_memory")
-            .select("category, key, value, updated_at")
+            .select(cols)
             .eq("status", "active")
             .order("updated_at", { ascending: false })
             .limit(60);
+          // kind / expires_on come with migration 20261211120000; before it, the old columns.
+          let { data, error } = await read("category, key, value, updated_at, kind, expires_on");
+          if (error?.code === "42703") ({ data, error } = await read("category, key, value, updated_at"));
           if (error) return console.log("[ai-coach] memory read error:", error.message);
-          const facts = memoryForContext((data ?? []) as MemoryRow[]);
+          // The person's own date when known (set above), else UTC's.
+          const ctxToday = ((userContext as Record<string, unknown> | null)?.today as { date?: string } | undefined)?.date;
+          const facts = memoryForContext((data ?? []) as unknown as MemoryRow[], ctxToday ?? new Date().toISOString().slice(0, 10));
           if (facts.length > 0) {
             ctxOf().memory = facts;
             trace.has_user_context = true;
@@ -5883,6 +5920,10 @@ Deno.serve(async (req) => {
   // drawn blocks (voiceTurn.ts). Nothing on screen is read out.
   const voiceTurn = isVoiceTurn(body, mode, forceTool);
   const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
+  const appActionsV4 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v4");
+  const appActionsV3 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v3");
+  const appActionsV2 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v2");
+  const appActions = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v1");
   const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
   // Form clips for exercises Drona names (ui: ["clips_v1"]); never on a spoken turn.
   const clipReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("clips_v1");
@@ -5893,7 +5934,7 @@ Deno.serve(async (req) => {
   const leanHeld: HeldSections | null = leaned?.held ?? null;
   let { system, tools } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext, appActions, appActionsV2, appActionsV3, appActionsV4,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice

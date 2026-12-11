@@ -10,7 +10,7 @@ import { useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, TouchableOpacity, StyleSheet, BackHandler, Platform } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
@@ -56,13 +56,13 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
         <View style={[s.badgeWrap, { backgroundColor: C.muted }]}>
           {meta.letter
             ? <SetTypeBadge type={t} size={26} />
-            : <Feather name="hash" size={14} color={C.mutedFg} />}
+            : <Icon name="hash" size={14} color={C.mutedFg} />}
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[s.rowTitle, { color: C.foreground }]}>{meta.label}</Text>
           <Text style={[s.rowSub, { color: C.textMuted }]}>{meta.explainer}</Text>
         </View>
-        {active && <Feather name="check" size={16} color={C.accentText} />}
+        {active && <Icon name="check" size={16} color={C.accentText} />}
       </TouchableOpacity>
     );
   };
@@ -84,7 +84,7 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
                   <Text style={[s.subtitle, { color: C.mutedFg }]}>Tag what this set was</Text>
                 </View>
                 <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-                  <Feather name="x" size={15} color={C.foreground} />
+                  <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
@@ -99,7 +99,7 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
                     <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>How you train it</Text>
                     <View style={[s.row, { borderColor: C.borderSubtle }]}>
                       <View style={[s.badgeWrap, { backgroundColor: C.muted }]}>
-                        <Feather name="repeat" size={16} color={C.foreground} />
+                        <Icon name="repeat" size={16} color={C.foreground} />
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[s.rowTitle, { color: C.foreground }]}>One side at a time</Text>
@@ -110,8 +110,8 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
                         accessibilityHint="Log the left side then the right as a single L+R set"
                         value={unilateral}
                         onValueChange={(v) => { haptics.selection(); onUnilateralChange(v); }}
-                        trackColor={{ true: Colors.primary, false: C.border }}
-                        thumbColor={Platform.OS === 'android' ? (unilateral ? Colors.primaryFg : '#f4f4f5') : undefined}
+                        trackColor={{ true: C.primary, false: C.border }}
+                        thumbColor={Platform.OS === 'android' ? (unilateral ? C.primaryFg : '#f4f4f5') : undefined}
                         ios_backgroundColor={C.border}
                       />
                     </View>
@@ -125,7 +125,7 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
                     onPress={() => { haptics.warning(); onRemove(); onClose(); }}
                   >
                     <View style={[s.badgeWrap, { backgroundColor: Colors.dangerBg }]}>
-                      <Feather name="trash-2" size={14} color={Colors.danger} />
+                      <Icon name="trash-2" size={14} color={Colors.danger} />
                     </View>
                     <Text style={[s.rowTitle, { color: Colors.danger, flex: 1 }]}>Remove set</Text>
                   </TouchableOpacity>
@@ -147,7 +147,7 @@ const s = StyleSheet.create({
   title: { fontSize: FontSize.xl, fontWeight: FontWeight.black },
   subtitle: { fontSize: FontSize.sm, marginTop: 2 },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 1, marginBottom: Spacing.xs, marginTop: Spacing.xs },
+  sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: Spacing.xs, marginTop: Spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
   removeRow: { marginTop: Spacing.sm },
   badgeWrap: { width: 36, height: 36, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },

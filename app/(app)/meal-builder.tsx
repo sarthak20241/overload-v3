@@ -14,10 +14,12 @@ import {
   View, Text, TextInput, Pressable, FlatList, ScrollView, StyleSheet, Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { useSupabaseClient } from '@/lib/supabase';
 import {
@@ -264,13 +266,15 @@ export default function MealBuilderScreen() {
     const stepPick = (d: number) => { setPickQty(String(Math.min(Math.max(r1(pickQtyNum + d), 0.1), 999))); haptics.tick(); };
     return (
       <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+        <HeroWash />
         <View style={s.header}>
           <Pressable onPress={closePicker} hitSlop={12} style={s.hBtn}>
-            <Feather name="chevron-left" size={24} color={C.foreground} />
+            <Icon name="chevron-left" size={24} color={C.foreground} />
           </Pressable>
           <Text style={s.hTitle} numberOfLines={1}>{editIndex >= 0 ? 'Edit portion' : 'Add food'}</Text>
           <View style={s.hBtn} />
         </View>
+        <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
           <Text style={[s.pickName, { color: C.foreground }]}>{picking.name}</Text>
@@ -285,8 +289,8 @@ export default function MealBuilderScreen() {
               {pickServings.map((sv) => {
                 const on = sv.label.toLowerCase() === pickLabel.toLowerCase();
                 return (
-                  <Pressable key={sv.label} onPress={() => { setPickLabel(sv.label); haptics.tick(); }} style={[s.chip, { borderColor: on ? Colors.primary : C.border, backgroundColor: on ? Colors.primary : 'transparent' }]}>
-                    <Text style={[s.chipTxt, { color: on ? Colors.primaryFg : C.textSecondary }]}>{sv.label}</Text>
+                  <Pressable key={sv.label} onPress={() => { setPickLabel(sv.label); haptics.tick(); }} style={[s.chip, { borderColor: on ? C.primary : C.border, backgroundColor: on ? C.primary : 'transparent' }]}>
+                    <Text style={[s.chipTxt, { color: on ? C.primaryFg : C.textSecondary }]}>{sv.label}</Text>
                   </Pressable>
                 );
               })}
@@ -295,9 +299,9 @@ export default function MealBuilderScreen() {
 
           <Text style={[s.sectionLabel, { marginTop: Spacing.lg }]}>Number of servings</Text>
           <View style={s.qtyRow}>
-            <Pressable onPress={() => stepPick(-0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Feather name="minus" size={18} color={C.textSecondary} /></Pressable>
+            <Pressable onPress={() => stepPick(-0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="minus" size={18} color={C.textSecondary} /></Pressable>
             <TextInput value={pickQty} onChangeText={(t) => setPickQty(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]} />
-            <Pressable onPress={() => stepPick(0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Feather name="plus" size={18} color={C.textSecondary} /></Pressable>
+            <Pressable onPress={() => stepPick(0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="plus" size={18} color={C.textSecondary} /></Pressable>
             <Text style={s.qtyHint}>× {pickLabel}{pickGrams > 0 ? `  ·  ${round(pickGrams)} ${picking.base_unit}` : ''}</Text>
           </View>
 
@@ -314,6 +318,7 @@ export default function MealBuilderScreen() {
             <Text style={s.footerBtnTxt}>{editIndex >= 0 ? 'Update' : 'Add food'}</Text>
           </Pressable>
         </View>
+        </PageSheet>
       </View>
     );
   }
@@ -322,22 +327,24 @@ export default function MealBuilderScreen() {
   if (adding) {
     return (
       <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+        <HeroWash />
         <View style={s.header}>
           <Pressable onPress={() => { setAdding(false); setQuery(''); }} hitSlop={12} style={s.hBtn}>
-            <Feather name="chevron-left" size={24} color={C.foreground} />
+            <Icon name="chevron-left" size={24} color={C.foreground} />
           </Pressable>
           <Text style={s.hTitle}>Add food</Text>
           <View style={s.hBtn} />
         </View>
+        <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
         <View style={[s.search, { backgroundColor: C.inputBg, borderColor: C.border }]}>
-          <Feather name="search" size={16} color={C.textMuted} />
+          <Icon name="search" size={16} color={C.textMuted} />
           <TextInput
             value={query} onChangeText={setQuery}
             placeholder="Search foods" placeholderTextColor={C.textDim}
             style={s.searchInput} autoCorrect={false} autoCapitalize="none" autoFocus returnKeyType="search"
           />
           {query.length > 0 && (
-            <Pressable onPress={() => setQuery('')} hitSlop={8}><Feather name="x" size={16} color={C.textMuted} /></Pressable>
+            <Pressable onPress={() => setQuery('')} hitSlop={8}><Icon name="x" size={16} color={C.textMuted} /></Pressable>
           )}
         </View>
         <FlatList
@@ -356,7 +363,7 @@ export default function MealBuilderScreen() {
                   <Text style={s.rowMeta}>{round(item.kcal * f)} cal · {ds.label}</Text>
                 </View>
                 <View style={[s.addBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
-                  <Feather name="plus" size={18} color={C.accentText} />
+                  <Icon name="plus" size={18} color={C.accentText} />
                 </View>
               </Pressable>
             );
@@ -369,6 +376,7 @@ export default function MealBuilderScreen() {
                 : <Text style={s.hint}>Search the catalog to add a food.</Text>
           }
         />
+        </PageSheet>
       </View>
     );
   }
@@ -376,17 +384,19 @@ export default function MealBuilderScreen() {
   // ── Form mode ──────────────────────────────────────────────────────────────
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={s.header}>
         {/* Reached from food-search; navigate() returns there (router.back() would
             pop to the Dashboard in this Tabs navigator). */}
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.hBtn}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={s.hTitle}>{isEdit ? 'Edit meal' : 'New meal'}</Text>
         <Pressable onPress={persist} disabled={!canPersist} hitSlop={12} style={s.hBtn}>
-          <Feather name="check" size={22} color={canPersist ? C.accentText : C.textDim} />
+          <Icon name="check" size={22} color={canPersist ? C.accentText : C.textDim} />
         </Pressable>
       </View>
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {/* Name */}
@@ -416,13 +426,13 @@ export default function MealBuilderScreen() {
                   <Text style={[s.macro, { color: C.macro.fat }]}>{round(it.fat_g)} F</Text>
                 </View>
               </Pressable>
-              <Pressable onPress={() => removeItem(i)} hitSlop={8} style={s.remove}><Feather name="x" size={16} color={C.textMuted} /></Pressable>
+              <Pressable onPress={() => removeItem(i)} hitSlop={8} style={s.remove}><Icon name="x" size={16} color={C.textMuted} /></Pressable>
             </View>
           ))
         )}
 
         <Pressable style={s.addFood} onPress={() => setAdding(true)}>
-          <Feather name="plus" size={16} color={C.accentText} />
+          <Icon name="plus" size={16} color={C.accentText} />
           <Text style={s.addFoodTxt}>Add food</Text>
         </Pressable>
 
@@ -438,6 +448,7 @@ export default function MealBuilderScreen() {
           </Pressable>
         )}
       </ScrollView>
+      </PageSheet>
     </View>
   );
 }
@@ -461,7 +472,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
 
     nameInput: { marginHorizontal: Spacing.xl, marginTop: Spacing.md, borderWidth: 1, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: 12, fontSize: FontSize.base, fontWeight: FontWeight.medium },
 
-    sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 1, color: C.textDim, marginHorizontal: Spacing.xl, marginTop: Spacing.xl, marginBottom: Spacing.xs },
+    sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 0.6, color: C.textDim, marginHorizontal: Spacing.xl, marginTop: Spacing.xl, marginBottom: Spacing.xs },
     emptyItems: { fontSize: FontSize.sm, color: C.textDim, marginHorizontal: Spacing.xl, marginTop: 4 },
 
     item: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },
@@ -474,8 +485,8 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     addFood: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingVertical: 10 },
     addFoodTxt: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.accentText },
 
-    saveBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary, borderRadius: Radius.md, paddingVertical: 14, marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
-    saveTxt: { fontSize: FontSize.base, color: Colors.primaryFg, fontWeight: FontWeight.bold },
+    saveBtn: { alignItems: 'center', justifyContent: 'center', backgroundColor: C.accent, borderRadius: Radius.md, paddingVertical: 14, marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
+    saveTxt: { fontSize: FontSize.base, color: C.primaryFg, fontWeight: FontWeight.bold },
 
     // Portion picker
     pickName: { fontSize: FontSize.xl, fontWeight: FontWeight.black, letterSpacing: LetterSpacing.tight, marginHorizontal: Spacing.xl, marginTop: Spacing.md },
@@ -487,7 +498,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     qtyInput: { width: 72, height: 40, borderWidth: 1, borderRadius: Radius.md, textAlign: 'center', fontSize: FontSize.lg, fontWeight: FontWeight.bold, fontVariant: ['tabular-nums'] },
     qtyHint: { flex: 1, fontSize: FontSize.sm, color: C.textMuted, fontVariant: ['tabular-nums'] },
     footer: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, borderTopWidth: 1 },
-    footerBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-    footerBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    footerBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+    footerBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

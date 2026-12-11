@@ -302,6 +302,7 @@ export function buildHevyImport(opts: {
 
     workouts.push({
       schema: SCHEMA,
+      importSource: 'hevy',
       clientId: stableClientId(`hevy|${userId}|${first['start_time'] ?? ''}|${title}`),
       ownerId: userId,
       name: title,

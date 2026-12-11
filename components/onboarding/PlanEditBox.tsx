@@ -21,7 +21,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { revealSurface } from '@/components/program/ProgramRoad';
@@ -172,7 +172,7 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
               accessibilityRole="button"
               accessibilityLabel="Send"
             >
-              <Feather name="arrow-up" size={16} color={canSend ? C.background : C.textMuted} />
+              <Icon name="arrow-up" size={16} color={canSend ? C.background : C.textMuted} />
             </TouchableOpacity>
           )}
         </View>

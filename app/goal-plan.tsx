@@ -19,10 +19,13 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFlagVariant, track } from '@/lib/analytics';
+import { readPlanChatParams } from '@/lib/coachAppAction';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, BackHandler, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { readCardHistory } from '@/lib/dronaCard';
 import { waitingCount } from '@/lib/dronaInbox';
@@ -104,8 +107,11 @@ export default function GoalPlanScreen() {
   // onboarding paywall that used to come straight after sign-up.
   // &tour=1 (sign-up only): the film tour plays on top while the build runs
   // underneath, so the wait for phase 1 is the tour (components/onboarding/SignupTour).
-  const { build: buildParam, seq: seqParam, auto: autoParam, then: thenParam, drona: dronaParam, kcal: kcalParam, tour: tourParam } =
-    useLocalSearchParams<{ build?: string; seq?: string; auto?: string; then?: string; drona?: string; kcal?: string; tour?: string }>();
+  // ?drona=chat&ask=...&fresh=1 arrives from Drona's plan chat card in plain
+  // chat (lib/coachAppAction.ts planChatRoute): the same program chat, the
+  // user's request typed and unsent; fresh starts a new goal.
+  const { build: buildParam, seq: seqParam, auto: autoParam, then: thenParam, drona: dronaParam, kcal: kcalParam, tour: tourParam, ask: askParam, fresh: freshParam } =
+    useLocalSearchParams<{ build?: string; seq?: string; auto?: string; then?: string; drona?: string; kcal?: string; tour?: string; ask?: string; fresh?: string }>();
   const [tourOn, setTourOn] = useState(tourParam === '1' && !tourPlayed);
   // Sign-up's visit, read once: the tour param is cleared when the tour ends.
   // Its build sheet has no way into the coach menu (lib/signupBuild.ts).
@@ -121,6 +127,9 @@ export default function GoalPlanScreen() {
   // ?drona=calories&kcal=N arrives from the goal sheet's "Change my whole plan
   // with Drona": open the program chat once, the request typed and unsent.
   const [programDraft, setProgramDraft] = useState<string | undefined>(undefined);
+  // A new goal from Drona's card: the chat opens as a new program, not as a
+  // change to the running one (that one stays until the new one is applied).
+  const [programFresh, setProgramFresh] = useState(false);
   const dronaFired = useRef(false);
   const { C } = useTheme();
   const supabase = useSupabaseClient();
@@ -379,6 +388,22 @@ export default function GoalPlanScreen() {
     return () => sub.remove();
   }, [paywallArmed, paywallTap]);
 
+  // Keyed on the card's params, not the once-only ref: a second card that
+  // lands on a Goal screen still mounted opens its own request.
+  const planChatHandled = useRef<string | null>(null);
+  useEffect(() => {
+    const chat = readPlanChatParams({ drona: dronaParam, ask: askParam, fresh: freshParam });
+    const key = chat && `${chat.fresh ? 1 : 0}|${chat.draft ?? ''}`;
+    if (!chat || key === planChatHandled.current || loading) return;
+    planChatHandled.current = key;
+    setProgramDraft(chat.draft);
+    setProgramFresh(chat.fresh);
+    setBuildSeed(null);
+    setBuildPhaseId(null);
+    track('program_chat_from_drona_card', { fresh: chat.fresh, has_request: !!chat.draft });
+    setCoachOpen(true);
+  }, [dronaParam, askParam, freshParam, loading]);
+
   useEffect(() => {
     if (dronaParam !== 'calories' || dronaFired.current || loading) return;
     dronaFired.current = true;
@@ -521,11 +546,11 @@ export default function GoalPlanScreen() {
               {hero.kind === 'custom' && (
                 <Pressable
                   onPress={gate('log', () => { haptics.tap(); setLogOpen(true); })}
-                  style={({ pressed }) => [styles.logBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+                  style={({ pressed }) => [styles.logBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Log ${heroCapsLabel(hero)}`}
                 >
-                  <Text style={[T.status, { color: Colors.primaryFg }]}>+ Log</Text>
+                  <Text style={[T.status, { color: C.primaryFg }]}>+ Log</Text>
                 </Pressable>
               )}
             </View>
@@ -596,7 +621,7 @@ export default function GoalPlanScreen() {
         {pct != null && (
           <>
             <View style={[styles.jobBar, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
-              <View style={[styles.jobFill, { width: `${Math.max(2, pct)}%`, backgroundColor: Colors.primary }]} />
+              <View style={[styles.jobFill, { width: `${Math.max(2, pct)}%`, backgroundColor: C.primary }]} />
             </View>
             <Text style={[styles.pctText, { color: pal.muted }]}>{pct}% of phase target</Text>
           </>
@@ -633,17 +658,19 @@ export default function GoalPlanScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: pal.bg, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={styles.header}>
         <Pressable onPress={gate('back', back)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.headerBtn}>
           <ChevronLeftIcon size={28} strokeWidth={1.75} color={C.foreground} />
         </Pressable>
         <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold, fontSize: 17, lineHeight: 22 }]}>Goal & Plan</Text>
         <Pressable onPress={gate('menu', openMenu)} hitSlop={12} accessibilityRole="button" accessibilityLabel="More" style={styles.headerBtn}>
-          <Feather name="more-horizontal" size={22} color={C.foreground} />
-          {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: Colors.primary }]} />}
+          <Icon name="more-horizontal" size={22} color={C.foreground} />
+          {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: C.primary }]} />}
         </Pressable>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: S.sm, marginTop: 6 }}>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: S.xl, paddingTop: 6, paddingBottom: program ? FOOTER_H + footerBottom + S.lg : insets.bottom + S.xl }}
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); setFocusTick((t) => t + 1); }} />}
@@ -656,7 +683,7 @@ export default function GoalPlanScreen() {
         ) : !program ? (
           <View style={styles.empty}>
             <View style={[styles.emptyIconWrap, { backgroundColor: C.primarySubtle }]}>
-              <Feather name="target" size={24} color={C.accentText} />
+              <Icon name="target" size={24} color={C.accentText} />
             </View>
             <Text style={[T.cardTitle, { color: C.foreground, marginTop: S.xs }]}>No program yet</Text>
             <Text style={[T.body, { color: C.mutedFg, textAlign: 'center' }]}>
@@ -664,11 +691,11 @@ export default function GoalPlanScreen() {
             </Text>
             <Pressable
               onPress={() => { haptics.tap(); setCoachOpen(true); }}
-              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
               accessibilityRole="button"
               accessibilityLabel="Build a program with Drona AI"
             >
-              <Text style={[T.rowTitle, { color: Colors.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
+              <Text style={[T.rowTitle, { color: C.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
             </Pressable>
             {dronaWaiting > 0 && (
               <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open From Drona AI">
@@ -697,7 +724,7 @@ export default function GoalPlanScreen() {
             {focus ? (
               <Stagger index={7}>
                 <View style={styles.focus}>
-                  <View style={{ marginTop: 0 }}><SparkleIcon size={18} color={Colors.primary} /></View>
+                  <View style={{ marginTop: 0 }}><SparkleIcon size={18} color={C.primary} /></View>
                   <View style={{ flex: 1 }}>
                     <SectionLabel style={styles.focusLabel}>This week's focus</SectionLabel>
                     <Text style={[styles.focusText, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{focus}</Text>
@@ -726,6 +753,7 @@ export default function GoalPlanScreen() {
           })}
         />
       )}
+      </PageSheet>
 
       <AboutGoalSheet
         visible={aboutOpen}
@@ -747,14 +775,14 @@ export default function GoalPlanScreen() {
         // The tour above it owns Android back until it ends.
         deferHardwareBack={tourOn}
         source="goal_plan"
-        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); load(); void continueToUpgrade(); }}
+        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); setProgramFresh(false); load(); void continueToUpgrade(); }}
         initialScreen={buildSeed ? 'plan' : 'program'}
         planSeed={buildSeed ?? undefined}
         planAutoStart={buildAuto}
         signupBuild={signupVisit && !!buildSeed}
         programDraft={programDraft}
         // An active program: Drona opens on changing it, naming the phase.
-        programExisting={program && currentPhase ? {
+        programExisting={program && currentPhase && !programFresh ? {
           title: program.title,
           phaseName: currentPhase.name,
           week: program.weekInPhase,

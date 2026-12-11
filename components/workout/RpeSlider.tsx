@@ -52,10 +52,10 @@ export function RpeSlider({ value, onChange }: { value: number | null; onChange:
         onLayout={(e: LayoutChangeEvent) => { const width = e.nativeEvent.layout.width; wRef.current = width; setW(width); }}
       >
         <View style={[s.track, { backgroundColor: C.muted }]}>
-          <View style={[s.fill, { width: `${frac * 100}%`, backgroundColor: value == null ? 'transparent' : Colors.primary }]} />
+          <View style={[s.fill, { width: `${frac * 100}%`, backgroundColor: value == null ? 'transparent' : C.primary }]} />
         </View>
         {value != null && (
-          <View style={[s.thumb, { left: w ? frac * w - THUMB / 2 : -THUMB / 2, borderColor: Colors.primary, backgroundColor: C.elevated }]} />
+          <View style={[s.thumb, { left: w ? frac * w - THUMB / 2 : -THUMB / 2, borderColor: C.primary, backgroundColor: C.elevated }]} />
         )}
       </View>
     </GestureDetector>

@@ -57,6 +57,13 @@ ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 # answers? Same CLI rule.
 EVAL_VIA_CLI=1 npx tsx scripts/lean-context-eval/run.mts
 
+# Day change: a stated limit (little time, a sore muscle, no sleep, no kit, a day
+# away) gets Drona's change card in that reply, from the chat and from the
+# dashboard box; an unrelated message gets none. Same CLI rule (API key: API credit). REPEAT=3 ONLY=id DOOR=box SHOW=1
+# fx-* cases: follow-through with the chat's action cards on (a weight that differs
+# from the log, a lasting injury, kit or session length, a wrong set, a goal); unrelated talk gets no card.
+EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts
+
 # Region rules (FOOD_REGION_RULES=on, Precise): EVAL_REGION=india|us|uk sets the
 # time zone for both evals; EVAL_PRECISE=1 runs parse-meal-eval in Precise.
 # Both print a kcal error line (against each kcal range's middle).
@@ -93,6 +100,8 @@ deno test --allow-all supabase/functions/session-refresh/   # who may get a sign
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
+deno test --allow-all supabase/functions/_shared/dronaReflect.test.ts # Drona's nightly think: notes + chat + workouts in, at most 8 save/end changes, an injury, diet or constraint note never ended alone
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_memory_life.check.ts # coach_memory kind + last day, replaces_key ends the old note, ended vs forgotten, who is due a think (PGlite; not in CI)
 deno test --allow-all supabase/functions/drona-push/ # server push run: claim before send, one push per food lapse, dead tokens dropped
 # Our own push to chosen accounts (or "all": true). Secret = private.runtime_config
 # drona_push_cron_secret. One copy per person per campaign; dry_run first.
@@ -103,9 +112,17 @@ deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the Ch
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
 deno test --allow-all lib/xp.test.ts
+deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
+deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
+deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and routine cards: front or back view from the muscles trained
+deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name, never the phone's shrink-to-fit
+deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)
+deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big exercise view: the best set of each session, warm-ups left out, reps or seconds when there is no weight
 deno test --allow-all lib/tiers.test.ts
 deno test --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/readiness.test.ts
 deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
+deno test --allow-all lib/chatCards.test.ts lib/coachTurns.test.ts # Drona's chat cards are kept with their message: back after the app is closed, tappable if unused, done if used, never applied twice; a reply with no words (a card only) is never sent to the model
+deno test --allow-all --unstable-sloppy-imports lib/netRetry.test.ts # a coach reply or food parse lost to a lock or the background: sent once more when the app is back on screen, never after a card was shown; why it failed goes to coach_failed / meal_parse_failed
 deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy; a new account counts as signed_up
 deno test --allow-all lib/installReferrer.test.ts # Android install source from Play's referrer (sent once as install_attributed)
 deno test --allow-all lib/authEventOnce.test.ts  # a Google/Apple sign-in is reported once, by sso-callback or runSSO
@@ -367,7 +384,19 @@ Supabase (PostgreSQL) with 6 tables: `user_profiles`, `exercises`, `routines`, `
 
 ### Design System
 
-All design tokens live in `constants/theme.ts`: colors (lime green `#c8ff00` primary accent), spacing scale, font sizes, border radii, and shadow presets. The app has a dark and a light theme (`ThemeProvider` / `useTheme()` in `hooks/useTheme.tsx`), and it starts in dark. Read colors from the `C` object that `useTheme()` returns. Do not hard-code one theme's tokens: `Colors.light.muted`, for example, shows a light fill in the default dark UI. Use Feather icons (`@expo/vector-icons`). The app's icon scale is deliberately compact: inline/row icons match the surrounding text size (10–16px, e.g. 11px glyphs inside the 24x24 `rowIcon` tiles); reserve 24px+ for standalone icons such as tab bar items or empty states.
+All design tokens live in `constants/theme.ts`: colors (black and white surfaces, the neon lime is gone; one accent, `C.accent` (`C.accentGradient` is the same colour a little deeper, never a blend of two hues; `C.hero` is the two-stop surface behind the top of the dashboard), marks the single main thing on a screen: the start button, today's session, a progress line; other colour is for data), spacing scale, font sizes, border radii, and shadow presets. The app has a dark and a light theme (`ThemeProvider` / `useTheme()` in `hooks/useTheme.tsx`), and it starts in dark. A third theme, `volt` (`VoltPalette`), is a choice in Profile's theme switch: dark screens, an electric blue sky on every screen, and lime only for each screen's one main button. So a main button (Start, Save, Finish, a paywall or sheet button) reads `C.accent`; chips, tabs, switches and small fills read `C.primary`, which stays white in Volt. In Dark and Light the two are the same colour. Onboarding is not themed for Volt. Read colors from the `C` object that `useTheme()` returns. That includes the main action colour: use `C.primary` / `C.primaryFg`, not `Colors.primary`, because the two themes differ (white on dark, near-black on light). Do not hard-code one theme's tokens: `Colors.light.muted`, for example, shows a light fill in the default dark UI. Draw every icon with `<Icon name size color />` from `components/ui/Icon.tsx` (Lucide line icons; Feather's names still work, plus gym and food ones such as `dumbbell`, `utensils`, `flame`, `footprints`). Do not import `Feather` or another icon set in a screen: `Icon` gives one family, snaps the size to one scale (10, 12, 14, 16, 18, 20, 24, 28, 32, 40) and keeps the line weight even. A new icon needs one import and one line in `ICONS` there. Brand logos (Apple, Instagram, YouTube) and the three solid glyphs on the dashboard's main tiles (`components/ui/SolidGlyph.tsx`) are the only exceptions. The app's icon scale is deliberately compact: inline/row icons match the surrounding text size (12–16px, e.g. 12px glyphs inside the 24x24 `rowIcon` tiles); reserve 24px+ for standalone icons such as tab bar items or empty states.
+
+### Page shape
+
+Every screen has one shape: a sky on top, and a rounded sheet below it.
+
+- The sky is `<HeroWash />` (`components/ui/HeroWash.tsx`), the first child of the root `SafeAreaView`. It paints `C.heroWash` over the full screen. The title and the one main thing of the screen sit on the sky.
+- The rest of the page sits on `<PageSheet>` (`components/ui/PageSheet.tsx`): the plain screen colour (`C.background`), round top corners, solid cards. Use `fill` when the sheet is in a scroll view and its content can be short.
+- A screen with no sheet (paywall, sign-in, invite, refer, connect, a loading view) uses `<HeroWash fade />`: the sky fades into `C.background` at the foot, so no hard grey band shows.
+- The dashboard paints its own sky from `C.hero`. Keep `C.hero` equal to the first two stops of `C.heroWash` in each theme, so all screens share one sky.
+- One tone: the dashboard is bold (big type, the spinning body). All other screens are calm: no second accent, no loud fills.
+- On a tab screen, read the top gap from `useSafeAreaInsets().top` and set it as `paddingTop` with `edges={[]}`. `SafeAreaView edges={['top']}` gives 0 on the first frame of a tab, and the title then draws under the clock.
+- Check a new screen in the light theme too. A fixed white or black (for example a button fill next to `C.primaryFg` text) can hide the words in one theme.
 
 ### XP/Leveling
 
@@ -381,4 +410,4 @@ All design tokens live in `constants/theme.ts`: colors (lime green `#c8ff00` pri
 
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
-- `components/ui/` is intentionally empty — the UI kit has not been built out yet.
+- `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.

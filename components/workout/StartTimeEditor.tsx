@@ -8,7 +8,7 @@
  */
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
@@ -56,12 +56,12 @@ export function StartTimeEditor({ value, onChange }: { value: Date; onChange: (d
         style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]}
       >
         <View style={[s.icon, { backgroundColor: C.elevated }]}>
-          <Feather name="calendar" size={15} color={C.mutedFg} />
+          <Icon name="calendar" size={15} color={C.mutedFg} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[s.value, { color: C.foreground }]}>{dayLabel(value)} · {timeLabel(value)}</Text>
         </View>
-        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.textMuted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.textMuted} />
       </TouchableOpacity>
 
       {open && (
@@ -85,11 +85,11 @@ function Stepper({ label, display, onDec, onInc, incDisabled, C }: {
       <Text style={[s.stepperLabel, { color: C.textMuted }]}>{label}</Text>
       <View style={s.stepperControls}>
         <TouchableOpacity onPress={onDec} style={[s.stepBtn, { backgroundColor: C.elevated }]} hitSlop={6}>
-          <Feather name="minus" size={16} color={C.foreground} />
+          <Icon name="minus" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.stepperValue, { color: C.foreground }]}>{display}</Text>
         <TouchableOpacity onPress={incDisabled ? undefined : onInc} disabled={incDisabled} style={[s.stepBtn, { backgroundColor: C.elevated, opacity: incDisabled ? 0.4 : 1 }]} hitSlop={6}>
-          <Feather name="plus" size={16} color={C.foreground} />
+          <Icon name="plus" size={16} color={C.foreground} />
         </TouchableOpacity>
       </View>
     </View>
@@ -103,7 +103,7 @@ const s = StyleSheet.create({
   editor: { marginTop: 8, borderRadius: Radius.lg, borderWidth: 1, paddingHorizontal: 12 },
   divider: { height: StyleSheet.hairlineWidth },
   stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
-  stepperLabel: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1 },
+  stepperLabel: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },
   stepperControls: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   stepBtn: { width: 34, height: 34, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
   stepperValue: { fontSize: FontSize.base, fontWeight: FontWeight.bold, minWidth: 96, textAlign: 'center', fontVariant: ['tabular-nums'] },

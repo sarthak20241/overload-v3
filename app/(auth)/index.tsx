@@ -5,7 +5,9 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { Ionicons } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import { Colors, Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
 import { PostHogMaskView } from 'posthog-react-native';
@@ -188,12 +190,13 @@ export default function AuthScreen() {
   if (!hasClerkKey) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: C.background }]}>
+        <HeroWash fade />
         <View style={styles.misconfigContainer}>
           <Text style={[styles.logoText, { color: C.foreground }]}>
             OVER<Text style={{ color: C.accentText }}>LOAD</Text>
           </Text>
-          <View style={[styles.misconfigCard, { backgroundColor: C.elevated, borderColor: 'rgba(239,68,68,0.30)' }]}>
-            <Feather name="alert-triangle" size={32} color="#f87171" />
+          <View style={[styles.misconfigCard, { backgroundColor: C.elevated, borderColor: 'rgba(212,87,78,0.30)' }]}>
+            <Icon name="alert-triangle" size={32} color={Colors.danger} />
             <Text style={[styles.misconfigTitle, { color: C.foreground }]}>
               Build misconfigured
             </Text>
@@ -514,6 +517,7 @@ export default function AuthScreen() {
   return (
     <>
     <SafeAreaView style={[styles.safeArea, { backgroundColor: C.background }]}>
+      <HeroWash fade />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -564,13 +568,13 @@ export default function AuthScreen() {
                       onPress={() => { setMode(m); setError(''); setMethodHint(''); }}
                       style={[
                         styles.tab,
-                        mode === m && { backgroundColor: Colors.primary },
+                        mode === m && { backgroundColor: C.primary },
                       ]}
                       activeOpacity={0.7}
                     >
                       <Text style={[
                         styles.tabText,
-                        { color: mode === m ? Colors.primaryFg : C.textSecondary },
+                        { color: mode === m ? C.primaryFg : C.textSecondary },
                       ]}>
                         {m === 'login' ? 'Sign In' : 'Register'}
                       </Text>
@@ -710,7 +714,7 @@ export default function AuthScreen() {
               {/* Name input (register) */}
               {mode === 'register' && (
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
-                  <Feather name="user" size={15} color={C.textMuted} style={styles.inputIcon} />
+                  <Icon name="user" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
                     placeholder="Your name"
                     placeholderTextColor={C.textMuted}
@@ -727,7 +731,7 @@ export default function AuthScreen() {
               {/* Email */}
               {mode !== 'verify' && mode !== 'reset' && mode !== 'mfa' && (
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
-                  <Feather name="mail" size={15} color={C.textMuted} style={styles.inputIcon} />
+                  <Icon name="mail" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
                     placeholder="Email address"
                     placeholderTextColor={C.textMuted}
@@ -747,7 +751,7 @@ export default function AuthScreen() {
                   step reads top-to-bottom: code first, then the new password. */}
               {mode === 'reset' && (
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
-                  <Feather name="key" size={15} color={C.textMuted} style={styles.inputIcon} />
+                  <Icon name="key" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
                     placeholder="123456"
                     placeholderTextColor={C.textMuted}
@@ -767,7 +771,7 @@ export default function AuthScreen() {
               {/* Password */}
               {(mode === 'login' || mode === 'register' || mode === 'reset') && (
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
-                  <Feather name="lock" size={15} color={C.textMuted} style={styles.inputIcon} />
+                  <Icon name="lock" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
                     placeholder={mode === 'reset' ? 'New password' : 'Password'}
                     placeholderTextColor={C.textMuted}
@@ -780,7 +784,7 @@ export default function AuthScreen() {
                     style={[styles.input, { color: C.foreground }]}
                   />
                   <TouchableOpacity onPress={() => setShowPass(!showPass)} style={styles.eyeBtn}>
-                    <Feather name={showPass ? 'eye-off' : 'eye'} size={15} color={C.textMuted} />
+                    <Icon name={showPass ? 'eye-off' : 'eye'} size={15} color={C.textMuted} />
                   </TouchableOpacity>
                 </View>
               )}
@@ -788,7 +792,7 @@ export default function AuthScreen() {
               {/* Verification code */}
               {mode === 'verify' && (
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
-                  <Feather name="key" size={15} color={C.textMuted} style={styles.inputIcon} />
+                  <Icon name="key" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
                     placeholder="123456"
                     placeholderTextColor={C.textMuted}
@@ -809,7 +813,7 @@ export default function AuthScreen() {
                   the TOTP / SMS strategies get the numeric 6-digit treatment. */}
               {mode === 'mfa' && (
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
-                  <Feather name="shield" size={15} color={C.textMuted} style={styles.inputIcon} />
+                  <Icon name="shield" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
                     placeholder={secondFactorStrategy === 'backup_code' ? 'Backup code' : '123456'}
                     placeholderTextColor={C.textMuted}
@@ -833,7 +837,7 @@ export default function AuthScreen() {
                   Log in with an email that has no account moved them there. */}
               {(mode === 'login' || mode === 'register') && !!methodHint && !error && (
                 <View style={styles.infoBox}>
-                  <Feather name="info" size={14} color="#60a5fa" />
+                  <Icon name="info" size={14} color="#60a5fa" />
                   <Text style={styles.infoText}>{methodHint}</Text>
                 </View>
               )}
@@ -841,7 +845,7 @@ export default function AuthScreen() {
               {/* Error */}
               {!!error && (
                 <View style={styles.errorBox}>
-                  <Feather name="alert-circle" size={14} color="#f87171" />
+                  <Icon name="alert-circle" size={14} color={Colors.danger} />
                   <Text style={styles.errorText}>{error}</Text>
                 </View>
               )}
@@ -860,14 +864,14 @@ export default function AuthScreen() {
               <TouchableOpacity
                 onPress={handleSubmit}
                 disabled={authBusy}
-                style={[styles.submitBtn, authBusy && { opacity: 0.6 }]}
+                style={[[styles.submitBtn, { backgroundColor: C.primary }], authBusy && { opacity: 0.6 }]}
                 activeOpacity={0.85}
               >
                 {loading ? (
-                  <OrbLoader size="small" color={Colors.primaryFg} />
+                  <OrbLoader size="small" color={C.primaryFg} />
                 ) : (
                   <>
-                    <Text style={styles.submitText}>
+                    <Text style={[styles.submitText, { color: C.primaryFg }]}>
                       {mode === 'login' ? 'Sign In'
                         : mode === 'register' ? 'Create Account'
                         : mode === 'verify' ? 'Verify Email'
@@ -875,7 +879,7 @@ export default function AuthScreen() {
                         : mode === 'mfa' ? 'Verify'
                         : 'Send Reset Code'}
                     </Text>
-                    <Feather name="arrow-right" size={15} color={Colors.primaryFg} />
+                    <Icon name="arrow-right" size={15} color={C.primaryFg} />
                   </>
                 )}
               </TouchableOpacity>
@@ -1032,7 +1036,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   dividerLine: { flex: 1, height: 1 },
-  dividerText: { fontSize: 10, letterSpacing: 2, textTransform: 'uppercase' },
+  dividerText: { fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase' },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1049,14 +1053,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 8,
-    backgroundColor: 'rgba(239,68,68,0.10)',
+    backgroundColor: 'rgba(212,87,78,0.10)',
     borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.20)',
+    borderColor: 'rgba(212,87,78,0.20)',
     borderRadius: Radius.md,
     padding: Spacing.md,
     marginBottom: Spacing.md,
   },
-  errorText: { color: '#f87171', fontSize: FontSize.sm, flex: 1 },
+  errorText: { color: Colors.danger, fontSize: FontSize.sm, flex: 1 },
   infoBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',

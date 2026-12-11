@@ -42,7 +42,7 @@ import Animated, {
   useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing,
   useReducedMotion, FadeIn,
 } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { sectionsOfItems, type ParsedMeal, type ParsedMealItem } from '@/lib/dietData';
@@ -456,12 +456,12 @@ export function ParsedMealCard({
               may set it. */}
           {it.verified && (
             <View style={s.verifiedChip}>
-              <Feather name="check" size={9} color={C.accentText} />
+              <Icon name="check" size={9} color={C.accentText} />
               <Text style={s.verifiedText}>VERIFIED</Text>
             </View>
           )}
           {prov && <Text style={s.provChip}>{prov}</Text>}
-          {onEditItem && <Feather name="edit-2" size={11} color={C.textMuted} />}
+          {onEditItem && <Icon name="edit-2" size={11} color={C.textMuted} />}
           {onRemoveItem && items.length > 1 && (
             <Pressable
               onPress={(e) => { e.stopPropagation(); onRemoveItem(i); }}
@@ -469,7 +469,7 @@ export function ParsedMealCard({
               style={s.removeBtn}
               accessibilityLabel={`Remove ${it.food_name}`}
             >
-              <Feather name="x" size={13} color={C.textMuted} />
+              <Icon name="x" size={13} color={C.textMuted} />
             </Pressable>
           )}
         </View>
@@ -524,7 +524,7 @@ export function ParsedMealCard({
               )
               : (
                 <>
-                  <Feather name="search" size={11} color={C.textSecondary} />
+                  <Icon name="search" size={11} color={C.textSecondary} />
                   <Text style={s.checkTxt}>Double-check</Text>
                 </>
               )}
@@ -554,7 +554,7 @@ export function ParsedMealCard({
           >
             <DronaMark size={16} />
             <Text style={s.collapsedTxt} numberOfLines={1}>{summary}</Text>
-            <Feather name="chevron-up" size={15} color={C.textMuted} />
+            <Icon name="chevron-up" size={15} color={C.textMuted} />
           </Pressable>
           {!!onDismiss && (
             <Pressable
@@ -563,7 +563,7 @@ export function ParsedMealCard({
               accessibilityRole="button"
               accessibilityLabel="Discard"
             >
-              <Feather name="x" size={14} color={C.textMuted} />
+              <Icon name="x" size={14} color={C.textMuted} />
             </Pressable>
           )}
         </View>
@@ -637,7 +637,7 @@ export function ParsedMealCard({
               accessibilityLabel="Edit what you wrote"
               accessibilityHint="Puts your words back in the box to change and send again"
             >
-              <Feather name="corner-down-left" size={12} color={C.textMuted} style={{ marginTop: 9 }} />
+              <Icon name="corner-down-left" size={12} color={C.textMuted} style={{ marginTop: 9 }} />
             </Pressable>
           )}
           {expandable && (
@@ -648,7 +648,7 @@ export function ParsedMealCard({
               accessibilityLabel="Open bigger"
               accessibilityHint="Lifts this meal into a bigger view to look it over"
             >
-              <Feather name="maximize-2" size={12} color={C.textMuted} style={{ marginTop: 9 }} />
+              <Icon name="maximize-2" size={12} color={C.textMuted} style={{ marginTop: 9 }} />
             </Pressable>
           )}
           {expanded && !!onCollapse && (
@@ -659,7 +659,7 @@ export function ParsedMealCard({
               accessibilityLabel="Put it back"
               accessibilityHint="Returns this meal to the food bar"
             >
-              <Feather name="minimize-2" size={13} color={C.textMuted} style={{ marginTop: 8 }} />
+              <Icon name="minimize-2" size={13} color={C.textMuted} style={{ marginTop: 8 }} />
             </Pressable>
           )}
           {collapsible && (
@@ -671,7 +671,7 @@ export function ParsedMealCard({
               accessibilityLabel="Minimize"
               accessibilityHint="Keeps this meal waiting while you browse the day"
             >
-              <Feather name="chevron-down" size={15} color={C.textMuted} style={{ marginTop: 7 }} />
+              <Icon name="chevron-down" size={15} color={C.textMuted} style={{ marginTop: 7 }} />
             </Pressable>
           )}
         </View>
@@ -692,11 +692,11 @@ export function ParsedMealCard({
 
       {state === 'sent' && (
         <View style={s.dronaRow}>
-          <View style={s.avatar}><DronaMark size={10} color={C.accentText} state="static" /></View>
+          <View style={s.avatar}><DronaMark size={10} state="static" /></View>
           <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? 'Sent. Drona AI is adding it to your diary; give it a moment.'}</Text>
           {onDismiss && (
             <Pressable onPress={onDismiss} hitSlop={10} style={s.dismiss} accessibilityLabel="Dismiss">
-              <Feather name="x" size={15} color={C.textMuted} />
+              <Icon name="x" size={15} color={C.textMuted} />
             </Pressable>
           )}
         </View>
@@ -777,7 +777,7 @@ export function ParsedMealCard({
                     <Text style={s.groupHeadTxt}>{mealLabel(sec)}</Text>
                     <Text style={s.groupHeadCount}>{rows.length} {rows.length === 1 ? 'item' : 'items'}</Text>
                     {!!onMoveGroup && (
-                      <Feather name={open ? 'chevron-up' : 'chevron-down'} size={13} color={C.textMuted} />
+                      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={13} color={C.textMuted} />
                     )}
                   </Pressable>
                   {open && (
@@ -822,10 +822,10 @@ export function ParsedMealCard({
                 onContentSizeChange={(_w, h) => setNoticeContentH(h)}
               >
                 <View style={s.noticeHead}>
-                  <View style={s.avatar}><DronaMark size={10} color={C.accentText} state="static" /></View>
+                  <View style={s.avatar}><DronaMark size={10} state="static" /></View>
                   <Text style={s.noticeTxt}>{notice}</Text>
                   <Pressable onPress={onDismissNotice} hitSlop={8} accessibilityLabel="Dismiss">
-                    <Feather name="x" size={13} color={C.textMuted} style={{ marginTop: 3 }} />
+                    <Icon name="x" size={13} color={C.textMuted} style={{ marginTop: 3 }} />
                   </Pressable>
                 </View>
               </ScrollView>
@@ -844,7 +844,7 @@ export function ParsedMealCard({
             </View>
           ) : meal.drona_line ? (
             <View style={[s.coach, s.coachRow]}>
-              <View style={s.avatar}><DronaMark size={10} color={C.accentText} state="static" /></View>
+              <View style={s.avatar}><DronaMark size={10} state="static" /></View>
               <Text style={s.dronaTxt} numberOfLines={expanded ? undefined : 2}>{meal.drona_line}</Text>
             </View>
           ) : null}
@@ -877,12 +877,12 @@ export function ParsedMealCard({
           <View style={[s.actions, multi && s.actionsFirst]}>
             {saved ? (
               <View style={s.savedChip} accessibilityLabel="Saved for next time">
-                <Feather name="check" size={13} color={C.accentText} />
+                <Icon name="check" size={13} color={C.accentText} />
                 <Text style={s.savedTxt}>Saved</Text>
               </View>
             ) : onSave ? (
               <Pressable onPress={onSave} hitSlop={8} style={s.saveIcon} accessibilityLabel="Save this meal for next time">
-                <Feather name="bookmark" size={16} color={C.textSecondary} />
+                <Icon name="bookmark" size={16} color={C.textSecondary} />
               </Pressable>
             ) : null}
             <Pressable onPress={onDismiss} hitSlop={8} style={s.discard}>
@@ -896,7 +896,7 @@ export function ParsedMealCard({
               disabled={adding || busyChecking}
               style={[s.addBtn, { opacity: adding || busyChecking ? 0.5 : 1 }]}
             >
-              <Feather name="plus" size={14} color={C.background} />
+              <Icon name="plus" size={14} color={C.background} />
               <Text style={s.addTxt}>{adding ? 'Adding...' : `Add to ${destination}`}</Text>
             </Pressable>
           </View>
@@ -906,11 +906,11 @@ export function ParsedMealCard({
 
       {state === 'declined' && (
         <View style={s.dronaRow}>
-          <View style={s.avatar}><DronaMark size={10} color={C.accentText} state="static" /></View>
+          <View style={s.avatar}><DronaMark size={10} state="static" /></View>
           <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? "That did not look like food. Tell me what you ate."}</Text>
           {onDismiss && (
             <Pressable onPress={onDismiss} hitSlop={10} style={s.dismiss}>
-              <Feather name="x" size={15} color={C.textMuted} />
+              <Icon name="x" size={15} color={C.textMuted} />
             </Pressable>
           )}
         </View>
@@ -926,7 +926,7 @@ export function ParsedMealCard({
           )}
           {onRetry && (
             <Pressable onPress={onRetry} hitSlop={8} style={s.addBtn}>
-              <Feather name="rotate-cw" size={13} color={C.background} />
+              <Icon name="rotate-cw" size={13} color={C.background} />
               <Text style={s.addTxt}>Retry</Text>
             </Pressable>
           )}
@@ -1065,7 +1065,7 @@ function Analysing({ C, autoLogging, label }: { C: ReturnType<typeof useTheme>['
             particles={650}
             brightness={1.8}
             color={signalOrbColor(mode)}
-            placeholder={<View style={s.avatar}><DronaMark size={10} color={C.accentText} state="static" /></View>}
+            placeholder={<View style={s.avatar}><DronaMark size={10} state="static" /></View>}
           />
         </View>
       </View>

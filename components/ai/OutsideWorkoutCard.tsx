@@ -7,7 +7,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark } from '@/components/coach/DronaMark';
@@ -91,7 +91,7 @@ export function OutsideWorkoutCard({
           accessibilityRole="button"
           accessibilityLabel="Save to History"
         >
-          {busy ? <OrbLoader size="small" color={Colors.primaryFg} /> : <Feather name="check" size={14} color={Colors.primaryFg} />}
+          {busy ? <OrbLoader size="small" color={Colors.primaryFg} /> : <Icon name="check" size={14} color={Colors.primaryFg} />}
           <Text style={s.applyText}>Save to History</Text>
         </TouchableOpacity>
       )}

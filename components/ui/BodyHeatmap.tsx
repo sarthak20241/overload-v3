@@ -103,14 +103,13 @@ export const ALL_SLUGS: Slug[] = [
 ];
 
 /**
- * Sequential lime ramps, low → high, one per theme.
+ * Sequential grey ramps, low → high, one per theme.
  *
- * Light runs pale → deep olive (pure #c8ff00 washes out on a white card).
- * Dark runs dim → full lime. Both are ordered by lightness, so the ramp still
+ * Light runs pale → deep slate. Dark runs dim → white. Both are ordered by lightness, so the ramp still
  * reads as an ordered scale in greyscale and for colour-blind readers.
  */
-const RAMP_LIGHT = ['#e8f0c0', '#cde383', '#a3c62b', '#6d9900'];
-export const RAMP_DARK = ['#3c4a1a', '#688210', '#9bc500', '#c8ff00'];
+const RAMP_LIGHT = ['#dfe3ea', '#b3bccb', '#6f7c93', '#1f2937'];
+export const RAMP_DARK = ['#2a2d33', '#565c68', '#a3aab8', '#ffffff'];
 
 const STEPS = 4;
 

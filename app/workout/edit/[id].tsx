@@ -3,9 +3,11 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Radius, FontSize, FontWeight, Spacing, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, trackError } from '@/lib/analytics';
@@ -608,35 +610,38 @@ export default function EditWorkoutScreen() {
   };
 
   const durationLabel = formatDuration(meta.durationSeconds);
+  const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <HeroWash />
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: C.borderSubtle }]}>
+      <View style={styles.header}>
         <TouchableOpacity onPress={leave} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.headerBtn}>
-          <Feather name="x" size={20} color={C.foreground} />
+          <Icon name="x" size={20} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: C.foreground }]}>Edit Workout</Text>
         <TouchableOpacity
           onPress={handleSave}
           disabled={saving || loading || !!loadError}
-          style={[styles.saveBtn, { backgroundColor: Colors.primary, opacity: saving || loading || loadError ? 0.6 : 1 }]}
+          style={[styles.saveBtn, { backgroundColor: C.accent, opacity: saving || loading || loadError ? 0.6 : 1 }]}
         >
           {saving ? (
-            <OrbLoader size="small" color={Colors.primaryFg} />
+            <OrbLoader size="small" color={C.primaryFg} />
           ) : (
-            <Text style={styles.saveBtnText}>Save</Text>
+            <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save</Text>
           )}
         </TouchableOpacity>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6, paddingBottom: insets.bottom }}>
       {loading ? (
         <View style={styles.center}>
           <OrbLoader size="large" state="searching" />
         </View>
       ) : loadError ? (
         <View style={styles.center}>
-          <Feather name="cloud-off" size={28} color={C.textDim} />
+          <Icon name="cloud-off" size={28} color={C.textDim} />
           <Text style={[styles.errorText, { color: C.textMuted }]}>{loadError}</Text>
           <TouchableOpacity onPress={leave} style={[styles.backBtn, { backgroundColor: C.muted }]}>
             <Text style={[styles.backBtnText, { color: C.foreground }]}>Go back</Text>
@@ -669,12 +674,12 @@ export default function EditWorkoutScreen() {
           {/* Date / duration (read-only) */}
           <View style={styles.metaRow}>
             <View style={styles.metaItem}>
-              <Feather name="calendar" size={12} color={C.textMuted} />
+              <Icon name="calendar" size={12} color={C.textMuted} />
               <Text style={[styles.metaText, { color: C.textMuted }]}>{formatDateLong(meta.startedAt)}</Text>
             </View>
             {durationLabel && (
               <View style={styles.metaItem}>
-                <Feather name="clock" size={12} color={C.textMuted} />
+                <Icon name="clock" size={12} color={C.textMuted} />
                 <Text style={[styles.metaText, { color: C.textMuted }]}>{durationLabel}</Text>
               </View>
             )}
@@ -715,7 +720,7 @@ export default function EditWorkoutScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Remove ${ex.name}`}
                   >
-                    <Feather name="trash-2" size={14} color={C.textDim} />
+                    <Icon name="trash-2" size={14} color={C.textDim} />
                   </TouchableOpacity>
                 </View>
 
@@ -741,7 +746,7 @@ export default function EditWorkoutScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`Delete set ${si + 1}`}
                     >
-                      <Feather name="x" size={12} color="#ef4444" />
+                      <Icon name="x" size={12} color={Colors.danger} />
                     </TouchableOpacity>
                   );
                   const leftInput = (a: MetricAxis) => {
@@ -811,7 +816,7 @@ export default function EditWorkoutScreen() {
                 })}
 
                 <TouchableOpacity onPress={() => addSet(ei)} style={[styles.addSetBtn, { borderColor: C.borderSubtle }]}>
-                  <Feather name="plus" size={13} color={C.accentText} />
+                  <Icon name="plus" size={13} color={C.accentText} />
                   <Text style={[styles.addSetText, { color: C.accentText }]}>Add set</Text>
                 </TouchableOpacity>
               </View>
@@ -823,11 +828,12 @@ export default function EditWorkoutScreen() {
             onPress={() => setShowAddExercise(true)}
             style={[styles.addExerciseBtn, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}
           >
-            <Feather name="plus" size={16} color={C.accentText} />
+            <Icon name="plus" size={16} color={C.accentText} />
             <Text style={[styles.addExerciseText, { color: C.accentText }]}>Add Exercise</Text>
           </TouchableOpacity>
         </ScrollView>
       )}
+      </PageSheet>
 
       <ExercisePickerSheet
         visible={showAddExercise}
@@ -847,7 +853,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
   },
   headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontSize: FontSize.md, fontWeight: FontWeight.bold },
@@ -870,7 +875,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: FontSize.xs,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
   textField: {

@@ -20,7 +20,8 @@ export type CoachTopicSource =
   | 'drona_card'
   | 'readiness'
   | 'metric'
-  | 'routine_preview';
+  | 'routine_preview'
+  | 'today_edit';
 
 export interface CoachTopic {
   /** Which surface the user tapped. Tells Drona where they came from. */
@@ -31,6 +32,12 @@ export interface CoachTopic {
   facts: string[];
   /** The question this raises, as the user might ask it. Never sent as their words. */
   ask: string;
+  /**
+   * Words the user wrote themselves on that surface (the dashboard box). They
+   * are a request, so Drona acts on them in the first reply and does not open
+   * with a greeting and a question.
+   */
+  wrote?: string;
 }
 
 const WHERE: Record<CoachTopicSource, string> = {
@@ -39,6 +46,7 @@ const WHERE: Record<CoachTopicSource, string> = {
   readiness: "today's readiness line on the Health screen",
   metric: 'one of their health numbers on the Health screen',
   routine_preview: 'the Ask Drona AI button on a session preview',
+  today_edit: "the box under today's session on their dashboard, where they tell you what to change today",
 };
 
 /** Marks the hidden turn. The chat UI keys off the message flag, not this text. */
@@ -52,13 +60,29 @@ export function coachTopicContext(topic: CoachTopic): string {
     .map((f) => (typeof f === 'string' ? f.trim() : ''))
     .filter(Boolean)
     .map((f) => (f.length > FACT_MAX ? `${f.slice(0, FACT_MAX - 1)}…` : f));
-  return [
+  const wrote = topic.wrote?.trim();
+  const head = [
     TOPIC_MARKER,
-    `The user tapped ${WHERE[topic.source]} and this chat opened. Nothing has been said yet.`,
+    `The user tapped ${WHERE[topic.source]} and this chat opened. ${wrote ? 'Nothing else has been said yet.' : 'Nothing has been said yet.'}`,
     '',
     'What the app showed them:',
     ...(facts.length ? facts.map((f) => `- ${f}`) : [`- ${topic.title}`]),
     '',
+  ];
+  // Their own words: a request to act on, not a topic to open a talk about.
+  // The greet-then-ask opening below made Drona hold the change for a turn.
+  if (wrote) {
+    return [
+      ...head,
+      'This note is from the app, but the words from the box, listed above, are the user\'s own. Treat them as their message to you:',
+      '- Act on it in your first reply. If it calls for a change to a day, that reply carries the change card.',
+      '- A few short lines with it: what you are offering and why. No greeting, and no question the card already asks.',
+      '- Ask only when you cannot tell what they want.',
+      '- Do not quote or mention this note.',
+    ].join('\n');
+  }
+  return [
+    ...head,
     `What they most likely want to know, as they might ask it: "${topic.ask.trim()}"`,
     '',
     'You speak first. You already know this, so open with it:',
@@ -114,5 +138,23 @@ export function dronaCardTopic(card: {
       ...(card.evidence ?? []).map((e) => `${e.label}: ${e.value}`),
     ],
     ask: card.payload?.prompt || card.title,
+  };
+}
+
+/** The dashboard box under today's session: what the user wants changed today. */
+export function todayEditTopic(session: { name: string | null; exerciseCount: number }, typed: string): CoachTopic {
+  // One line, no double quotes: the words sit inside quotes in the hidden turn.
+  // Cut by character, so an emoji at the cut is never left as half a pair.
+  const said = Array.from(typed.replace(/\s+/g, ' ').replace(/"/g, "'").trim()).slice(0, 300).join('');
+  const name = session.name?.trim() || null;
+  return {
+    source: 'today_edit',
+    title: name ? `Change today: ${name}` : 'Change today',
+    facts: [
+      name ? `Today's session is ${name}, ${session.exerciseCount} exercises.` : 'No session is planned for today.',
+      said ? `They wrote this in the box: "${said}"` : 'They opened the box with nothing written.',
+    ],
+    ask: said || "I want to change today's workout.",
+    ...(said ? { wrote: said } : {}),
   };
 }

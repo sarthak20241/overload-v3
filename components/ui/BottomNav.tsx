@@ -1,7 +1,10 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, usePathname } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, {
   useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence,
   Easing, SlideInUp, SlideOutDown, FadeIn, FadeOut, useReducedMotion,
@@ -35,9 +38,48 @@ function fmt(seconds: number) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+type TabGlyphName = 'home' | 'routines' | 'history' | 'analytics';
+
+// The tab icons, drawn here because each has two forms: an outline, and a solid
+// one for the tab you are on. (Lucide icons are outlines only, and a filled
+// clock or grid turns into a blob.) All are white in both forms.
+function TabGlyph({ name, active, color, cut }: { name: TabGlyphName; active: boolean; color: string; cut: string }) {
+  const line = { stroke: color, strokeWidth: 1.8, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  const shape = active ? { fill: color, ...line } : { fill: 'none', ...line };
+  return (
+    <Svg width={TAB_ICON} height={TAB_ICON} viewBox="0 0 24 24">
+      {name === 'home' && (
+        // A house with the door cut out of it.
+        <Path d="M3.5 10.4 12 3.5l8.5 6.9V20a.8.8 0 0 1-.8.8h-5.2v-6h-5v6H4.3a.8.8 0 0 1-.8-.8z" {...shape} />
+      )}
+      {name === 'routines' && (
+        <>
+          <Rect x={3.5} y={3.5} width={7} height={7} rx={1.6} {...shape} />
+          <Rect x={13.5} y={3.5} width={7} height={7} rx={1.6} {...shape} />
+          <Rect x={3.5} y={13.5} width={7} height={7} rx={1.6} {...shape} />
+          <Rect x={13.5} y={13.5} width={7} height={7} rx={1.6} {...shape} />
+        </>
+      )}
+      {name === 'history' && (
+        <>
+          <Circle cx={12} cy={12} r={8.6} {...shape} />
+          <Path d="M12 7.4V12l3 1.8" fill="none" {...line} stroke={active ? cut : color} />
+        </>
+      )}
+      {name === 'analytics' && (
+        <>
+          <Rect x={4} y={12.5} width={4} height={8} rx={1.2} {...shape} />
+          <Rect x={10} y={3.5} width={4} height={17} rx={1.2} {...shape} />
+          <Rect x={16} y={8.5} width={4} height={12} rx={1.2} {...shape} />
+        </>
+      )}
+    </Svg>
+  );
+}
+
 function NavButton({
   icon, label, active, onPress,
-}: { icon: React.ComponentProps<typeof Feather>['name']; label: string; active: boolean; onPress: () => void }) {
+}: { icon: TabGlyphName; label: string; active: boolean; onPress: () => void }) {
   const { C } = useTheme();
   return (
     <TouchableOpacity
@@ -48,19 +90,14 @@ function NavButton({
       accessibilityLabel={`${label} tab`}
       accessibilityState={{ selected: active }}
     >
-      <Feather
-        name={icon}
-        size={22}
-        color={active ? C.accentText : C.textMuted}
-      />
-      <Text style={[styles.navLabel, { color: active ? C.accentText : C.textMuted }]}>
-        {label}
-      </Text>
+      {/* Icons only: the word is the accessibility label. */}
+      <TabGlyph name={icon} active={active} color={C.foreground} cut={C.background} />
     </TouchableOpacity>
   );
 }
 
 function PulsingDot({ color }: { color?: string }) {
+  const { C } = useTheme();
   const scale = useSharedValue(1);
   const opacity = useSharedValue(0.4);
 
@@ -86,7 +123,7 @@ function PulsingDot({ color }: { color?: string }) {
     opacity: opacity.value,
   }));
 
-  const dotColor = color || Colors.primary;
+  const dotColor = color || C.primary;
 
   return (
     <View style={styles.pulseDotWrap}>
@@ -105,7 +142,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const workout = useWorkout();
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
 
   const isOnWorkout = pathname.includes('/workout/');
   const showMiniBar = workout.isActive && !isOnWorkout;
@@ -177,33 +214,14 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
     }
   };
 
-  // Determine play button appearance
-  const getCenterButtonStyle = () => {
-    if (workout.isActive && workout.isPaused) {
-      return {
-        backgroundColor: Colors.paused,
-        shadowColor: Colors.paused,
-      };
-    }
-    return {
-      backgroundColor: Colors.primary,
-      shadowColor: Colors.primary,
-    };
-  };
+  const centerPaused = workout.isActive && workout.isPaused;
 
-  const getCenterIcon = (): React.ComponentProps<typeof Feather>['name'] => {
+  const getCenterIcon = (): IconName => {
     if (!workout.isActive) return 'play';
     if (isOnWorkout) {
       return workout.isPaused ? 'play' : 'pause';
     }
     return 'play';
-  };
-
-  const getCenterIconColor = () => {
-    if (workout.isActive && workout.isPaused) {
-      return '#1a1a1a';
-    }
-    return Colors.primaryFg;
   };
 
   return (
@@ -216,10 +234,10 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
           style={[
             styles.miniBar,
             {
-              bottom: 68 + insets.bottom,
+              bottom: insets.bottom + NAV_HEIGHT + 8,
               backgroundColor: C.elevated,
-              borderColor: workout.isPaused ? Colors.paused : Colors.primary,
-              shadowColor: workout.isPaused ? Colors.paused : Colors.primary,
+              borderColor: workout.isPaused ? Colors.paused : C.primary,
+              shadowColor: workout.isPaused ? Colors.paused : C.primary,
               shadowOffset: { width: 0, height: -2 },
               shadowOpacity: 0.25,
               shadowRadius: 10,
@@ -238,14 +256,14 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
                 {
                   backgroundColor: workout.isPaused
                     ? colorWithAlpha(Colors.paused, 0.15)
-                    : Colors.primary,
+                    : C.primary,
                 },
               ]}
             >
-              <Feather
+              <Icon
                 name={workout.isPaused ? 'play' : 'pause'}
                 size={12}
-                color={workout.isPaused ? Colors.paused : Colors.primaryFg}
+                color={workout.isPaused ? Colors.paused : C.primaryFg}
               />
             </TouchableOpacity>
 
@@ -259,7 +277,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
                 {workout.routineName}
               </Text>
               <View style={styles.miniBarMeta}>
-                <Feather
+                <Icon
                   name="clock"
                   size={9}
                   color={workout.isPaused ? Colors.paused : C.textMuted}
@@ -283,57 +301,44 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
             {/* Return button */}
             <TouchableOpacity
               onPress={() => reopenWorkout('return_button')}
-              style={[styles.returnBtn, { backgroundColor: Colors.primary }]}
+              style={[styles.returnBtn, { backgroundColor: C.accent }]}
             >
-              <Text style={[styles.returnText, { color: Colors.primaryFg }]}>Return</Text>
-              <Feather name="chevron-right" size={12} color={Colors.primaryFg} />
+              <Text style={[styles.returnText, { color: C.primaryFg }]}>Return</Text>
+              <Icon name="chevron-right" size={12} color={C.primaryFg} />
             </TouchableOpacity>
           </View>
         </Animated.View>
       )}
 
       {/* Bottom navigation */}
+      {/* Frosted glass with a hard top edge: the page shows through, blurred
+          and darkened, so the bar takes a little of its colour. Android has no
+          cheap blur, so there the tint is close to solid. */}
+      <BlurView
+        pointerEvents="none"
+        intensity={40}
+        tint={mode === 'dark' ? 'dark' : 'light'}
+        style={[styles.navFade, { height: NAV_HEIGHT + insets.bottom }]}
+      >
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colorWithAlpha(C.background, Platform.OS === 'ios' ? 0.45 : 0.88) }]} />
+      </BlurView>
       <View
         style={[
           styles.navBar,
-          {
-            backgroundColor: C.navBg,
-            // Make the safe-area inset additive to the bar height instead of
-            // eating into the 64px icon row. Without this, iOS devices with a
-            // home indicator (insets.bottom ≈ 34) crush the icon area to
-            // ~20px, making the nav look noticeably shorter than Android
-            // (where insets.bottom ≈ 0 with gesture nav, so the icons get
-            // the full 64px).
-            height: 64 + insets.bottom,
-            paddingBottom: insets.bottom,
-            borderTopColor: C.border,
-          },
+          // The safe-area inset is added below the icon row, never taken from it.
+          { height: NAV_HEIGHT + insets.bottom, paddingBottom: insets.bottom },
         ]}
         onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
       >
-        <Animated.View
-          pointerEvents="none"
-          style={[styles.tabMarker, { backgroundColor: C.accentText }, markerStyle]}
-        />
         <NavButton icon="home" label="Dashboard" active={isActive('/(app)')} onPress={() => router.navigate('/(app)' as any)} />
-        <NavButton icon="grid" label="Routines" active={isActive('/(app)/routines')} onPress={() => router.navigate('/(app)/routines' as any)} />
+        <NavButton icon="routines" label="Routines" active={isActive('/(app)/routines')} onPress={() => router.navigate('/(app)/routines' as any)} />
 
         {/* Center play button */}
         <View ref={startTarget} collapsable={false} style={styles.centerBtnWrap}>
           <TouchableOpacity
             onPress={handleCenterPress}
-            style={[
-              styles.playBtn,
-              {
-                backgroundColor: getCenterButtonStyle().backgroundColor,
-                shadowColor: getCenterButtonStyle().shadowColor,
-                shadowOffset: { width: 0, height: 4 },
-                shadowOpacity: 0.3,
-                shadowRadius: 8,
-                elevation: 6,
-              },
-            ]}
-            activeOpacity={0.8}
+            style={[styles.playBtn, { borderColor: C.background, shadowColor: centerPaused ? Colors.paused : C.accent }]}
+            activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={
               !workout.isActive ? 'Start workout'
@@ -341,78 +346,88 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
               : isOnWorkout ? 'Pause workout' : 'Open active workout'
             }
           >
-            <Feather name={getCenterIcon()} size={22} color={getCenterIconColor()} />
-            {/* A neutral "session in progress" dot (the FAB colour + icon already
-                convey running vs paused). White reads as a status indicator on
-                both the lime and amber FAB; red looked like an error, and an
-                amber dot was invisible on the paused (amber) FAB. */}
+            {/* The app's main action: a disc in the accent colour that stands
+                half out of the bar. Amber while a session is paused. */}
+            <LinearGradient
+              colors={centerPaused ? [Colors.paused, Colors.paused] : C.accentGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.playDisc}
+            >
+              <Icon name={getCenterIcon()} size={20} color={centerPaused ? '#1a1a1a' : C.accentFg} />
+            </LinearGradient>
             {workout.isActive && !isOnWorkout && (
-              <View style={[
-                styles.activeDot,
-                {
-                  borderColor: C.navBg,
-                  backgroundColor: '#fff',
-                },
-              ]} />
+              <View style={[styles.activeDot, { borderColor: C.background, backgroundColor: '#ffffff' }]} />
             )}
           </TouchableOpacity>
         </View>
 
-        <NavButton icon="clock" label="History" active={isActive('/(app)/history')} onPress={() => router.navigate('/(app)/history' as any)} />
-        <NavButton icon="bar-chart-2" label="Analytics" active={isActive('/(app)/analytics')} onPress={() => router.navigate('/(app)/analytics' as any)} />
+        <NavButton icon="history" label="History" active={isActive('/(app)/history')} onPress={() => router.navigate('/(app)/history' as any)} />
+        <NavButton icon="analytics" label="Analytics" active={isActive('/(app)/analytics')} onPress={() => router.navigate('/(app)/analytics' as any)} />
       </View>
     </>
   );
 }
 
+// The tab bar: a full-width glass row of icons with no words. NAV_HEIGHT is the
+// icon row; the safe-area inset is added below it.
+const NAV_HEIGHT = 50;
+const TAB_ICON = 24;
+
 const styles = StyleSheet.create({
   navBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    // height is set inline as `64 + insets.bottom` so the iOS home-indicator
-    // safe area is additive to the icon row, not subtractive from it.
-    paddingTop: 10,
-    borderTopWidth: 1,
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
+    bottom: 0,
     zIndex: 50,
+  },
+  navFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 49,
   },
   // Sits on the bar's top border (-1 covers it) at the left edge; translateX
   // moves it to the active slot.
   tabMarker: {
     position: 'absolute',
-    top: -1,
+    bottom: 6,
     left: 0,
     width: MARKER_WIDTH,
-    height: 2,
-    borderRadius: 1,
+    height: 3,
+    borderRadius: 1.5,
   },
   navItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
-  },
-  navLabel: {
-    fontSize: 10,
-    fontWeight: FontWeight.medium,
-    letterSpacing: 0.3,
+    height: NAV_HEIGHT,
   },
   centerBtnWrap: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -24,
   },
+  // 58 px, lifted so about half of it stands above the bar's top edge. The ring
+  // in the screen colour cuts it out of the bar.
   playBtn: {
     width: 58,
     height: 58,
     borderRadius: 29,
+    borderWidth: 4,
+    marginTop: -34,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  playDisc: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
   activeDot: {
     position: 'absolute',
     top: -2,
@@ -459,7 +474,7 @@ const styles = StyleSheet.create({
   miniBarMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   miniBarTime: { fontSize: 10, fontWeight: FontWeight.semibold, fontVariant: ['tabular-nums'] },
   miniBarDot: { fontSize: 10 },
-  pausedBadge: { fontSize: 9, fontWeight: FontWeight.semibold, letterSpacing: 1 },
+  pausedBadge: { fontSize: 9, fontWeight: FontWeight.semibold, letterSpacing: 0.6 },
   returnBtn: {
     flexDirection: 'row',
     alignItems: 'center',

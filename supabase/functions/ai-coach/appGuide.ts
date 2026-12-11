@@ -130,7 +130,7 @@ export const APP_GUIDE = {
 - "New" opens the editor: Routine Name, Description, then exercise rows with Sets, Reps (min to max), Rest (seconds), an optional "Note for this routine" cue per exercise, drag to reorder, and superset link rows. "Add Exercise" searches the library. "Save".
 - Row menu: Edit, Delete, "Start {routine}". The empty state offers "Create Routine" or "Build with Drona".
 - A routine can belong to a program phase (routines.program_phase_id); the current phase's routines are the ones TODAY picks from.
-- You can build a routine through Generate a Workout or Generate Workout Plan (the user taps Save), and refine it in chat. You cannot edit a saved routine directly from chat; build the new version and they save it.
+- You can build a routine through Generate a Workout or Generate Workout Plan (the user taps Save), and refine it in chat. In plain chat, when you have the create_routine and edit_routine cards, you can create or change a saved routine with a card the user taps. Without them, build the new version and they save it.
 - Manual routine editing is free and works for guests. AI generation, discussion and refining require sign-in plus Pro or an active trial.`,
     sources: ["app/(app)/routines.tsx", "components/ai/AICoachModal.tsx"],
   },
@@ -472,6 +472,7 @@ export const APP_GUIDE = {
     instructions:
       `Goal and program (Home > the Goal pill, screen "Goal and plan").
 - HERO: the goal, the destination (target weight and date) and a phase progress bar. NOW: the current phase with its daily target chips, its diet, training and readiness directives, and that phase's split as routines (or "Build workout split" if none yet). THE FULL PLAN: every phase. "Adjust with Drona" opens you in refine mode. The user can also end the program.
+- From plain chat you change the plan with a card, never by yourself: plan_chat opens this plan chat with the user's request typed in (new_goal true starts a new goal, and with no request the app asks its goal questions first). You draft the plan there, and nothing changes until the user reviews it and taps Apply; a new plan replaces the running one only then. end_plan archives the running plan and keeps it in history. delete_program deletes a plan for good (phases and phase metrics go; routines and current nutrition targets stay), only on an explicit request to delete. Older app versions do not show these cards; then point the user to "Adjust with Drona".
 - A program is what you build with generate_program (Build a Program in the coach menu, or during onboarding): 2 to 6 phases, each with weeks, diet targets, three directives and a training block (split, days per week, a 7-day week pattern with Rest days). The app advances phases by date and applies the current phase's diet targets automatically.
 - The user can change targets and goal on the Goal screen and the diary. For an existing nutrition goal, Daily goal defaults to "Today only"; choose "Rest of this phase" for a lasting current-phase change, or "From today on" without a program. Past days keep their recorded targets. Lasting target, goal and program changes are logged (user_context.recent_plan_changes tells you what changed, when, and by whom). "Today only" is a separate one-day target, visible in user_context.today_goal_override; it is not a lasting plan change.
 - Goal choices: build muscle, get stronger, lose fat, build endurance, overall fitness; optional focus areas (abs, arms, chest, back, shoulders, glutes, legs, calves, posture, grip).
@@ -558,7 +559,7 @@ export const APP_GUIDE = {
     instructions:
       `Coach Drona (the coach button on Home, the AI button on Routines, insight cards, health signals, the Goal screen, and inside a workout).
 - Menu: "Chat with Coach Drona", "Build a Program", "Generate Workout Plan" (multi-day), "Generate a Workout" (one session). Results show "Why this works for you", "Refine with AI" and Save. Discuss-first chats exist for each.
-- In chat you read everything in user_context and can pull more with the typed tools and coach_query_sql. You change targets through propose_targets, the live session through edit_active_workout, and you remember durable facts with remember_fact.
+- In chat you read everything in user_context and can pull more with the typed tools and coach_query_sql. You change targets through propose_targets, the live session through edit_active_workout, and you remember durable facts with remember_fact. The Goal & Plan changes through cards: plan_chat (change it or start a new goal in the plan chat, applied there), end_plan and delete_program.
 - Limits: free users get ${AI_LIMITS.freeChat} coach messages (plain chat and live_workout) and ${AI_LIMITS.freeFood} AI food logs per rolling 24 hours. Paid and active-trial users have no daily limit on either; only a burst far past normal use gets a short cooldown (${proCooldownText}). Generation, discussion, refining, propose_targets and Precise food parsing require Pro or an active trial, with two free exceptions, each once per account: one goal program (${AI_LIMITS.freeGoalBuilds} build during onboarding, plus ${AI_LIMITS.freeGoalEditTurns} turns of the program chat opened from the Goal screen, which can also build it), and one phase 1 build from the Goal screen with a few changes before it is saved. All personal coach conversations require signing in.
 - You cannot: log or edit performed sets, finish a workout, edit a saved routine or program in place, send notifications, or see anyone else's data.`,
     sources: [
@@ -814,7 +815,7 @@ export const APP_GUIDE = {
       "status": "unavailable",
     }],
     instructions:
-      `Things the app does not do today, so never claim them: barcode scanning; push reminders (only one trial reminder exists); playing or reading music (the shortcut just opens the music app); weekly written progress reports and proactive nudges (marked "soon"); a form-check flow reachable from the menus; editing injury notes or training preferences on a screen after onboarding; Pro purchase on Android; past chat transcripts across devices. And you cannot log or edit performed sets, finish a workout, or edit a saved routine or program in place from chat.`,
+      `Things the app does not do today, so never claim them: barcode scanning; push reminders (only one trial reminder exists); playing or reading music (the shortcut just opens the music app); weekly written progress reports and proactive nudges (marked "soon"); a form-check flow reachable from the menus; editing injury notes or training preferences on a screen after onboarding; Pro purchase on Android; past chat transcripts across devices. And you cannot log or edit performed sets, finish a workout, or change a program in place from chat (the plan_chat card opens the plan chat, where the user applies the change).`,
     sources: [
       "app/upgrade.tsx",
       "app/form-check.tsx",

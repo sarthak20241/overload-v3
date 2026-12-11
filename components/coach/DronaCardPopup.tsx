@@ -226,11 +226,11 @@ export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker
           {/* The answers */}
           <Pressable
             onPress={primary.press}
-            style={({ pressed }) => [s.primary, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+            style={({ pressed }) => [s.primary, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
             accessibilityRole="button"
             accessibilityLabel={primary.label}
           >
-            <Text style={[s.primaryText, { color: Colors.primaryFg }]}>{primary.label}</Text>
+            <Text style={[s.primaryText, { color: C.primaryFg }]}>{primary.label}</Text>
           </Pressable>
 
           {second && (
@@ -305,7 +305,7 @@ const s = StyleSheet.create({
 
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm + 2, marginBottom: Spacing.xl },
   mark: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  kicker: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1.4 },
+  kicker: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6 },
 
   title: { fontSize: FontSize.xl, lineHeight: 24, fontWeight: FontWeight.bold, marginBottom: Spacing.sm },
   body: { fontSize: FontSize.base, lineHeight: 21, marginBottom: Spacing.xl },

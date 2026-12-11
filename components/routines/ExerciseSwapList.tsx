@@ -8,7 +8,7 @@
  */
 import { useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { rankSwaps, type SwapExercise, type SwapOption, type SwapTier } from '@/lib/exerciseSwaps';
@@ -90,7 +90,7 @@ export function ExerciseSwapList({
     <View style={{ flex: 1 }}>
       <View style={s.header}>
         <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityLabel={backLabel}>
-          <Feather name="chevron-left" size={16} color={C.foreground} />
+          <Icon name="chevron-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: C.foreground }]} numberOfLines={1}>Swap {from.name}</Text>
@@ -111,7 +111,7 @@ export function ExerciseSwapList({
             style={[s.restoreRow, { borderColor: C.border, backgroundColor: C.muted }]}
             activeOpacity={0.8}
           >
-            <Feather name="rotate-ccw" size={13} color={C.accentText} />
+            <Icon name="rotate-ccw" size={13} color={C.accentText} />
             <Text style={[s.restoreText, { color: C.foreground }]} numberOfLines={1}>
               Back to {original.name}
             </Text>
@@ -149,7 +149,7 @@ export function ExerciseSwapList({
                       <Text style={[s.doneChipText, { color: C.accentText }]}>Done before</Text>
                     </View>
                   ) : null}
-                  <Feather name="shuffle" size={13} color={C.textMuted} />
+                  <Icon name="shuffle" size={13} color={C.textMuted} />
                 </TouchableOpacity>
               ))}
               {more > 0 ? (
@@ -216,7 +216,7 @@ const s = StyleSheet.create({
   tierLabel: {
     fontSize: FontSize.xs,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
+    letterSpacing: 0.6,
     marginBottom: 2,
   },
   row: {

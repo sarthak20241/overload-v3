@@ -14,15 +14,15 @@ export interface SessionLengthOption {
   minutes: number;
   title: string;
   sub: string;
-  icon: 'zap' | 'clock' | 'watch' | 'sun' | 'battery-charging';
+  icon: 'zap' | 'clock' | 'timer' | 'hourglass';
 }
 
 /** The onboarding choices, shortest first. 20 minutes was dropped 2026-11-28 (owner); Custom still takes it. */
 export const SESSION_LENGTH_OPTIONS: SessionLengthOption[] = [
-  { minutes: 30, title: '30 minutes', sub: 'Quick but complete', icon: 'clock' },
-  { minutes: 45, title: '45 minutes', sub: 'A normal session', icon: 'watch' },
-  { minutes: 60, title: '60 minutes', sub: 'Room for more work', icon: 'sun' },
-  { minutes: 90, title: '90 minutes', sub: 'Long sessions', icon: 'battery-charging' },
+  { minutes: 30, title: '30 minutes', sub: 'Quick but complete', icon: 'zap' },
+  { minutes: 45, title: '45 minutes', sub: 'A normal session', icon: 'clock' },
+  { minutes: 60, title: '60 minutes', sub: 'Room for more work', icon: 'timer' },
+  { minutes: 90, title: '90 minutes', sub: 'Long sessions', icon: 'hourglass' },
 ];
 
 /** Pre-selected on the onboarding step, like the other single-select steps. */

@@ -33,7 +33,7 @@ import Animated, {
   FadeOut,
   Easing,
 } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Portal } from './Portal';
 import { useTheme } from '@/hooks/useTheme';
@@ -55,7 +55,7 @@ export interface AlertStat {
 
 interface ThemedAlertProps {
   visible: boolean;
-  icon?: React.ComponentProps<typeof Feather>['name'];
+  icon?: IconName;
   iconColor?: string;
   title: string;
   message?: string;
@@ -131,7 +131,7 @@ export function ThemedAlert({
                   { backgroundColor: `${iconColor || C.mutedFg}15` },
                 ]}
               >
-                <Feather
+                <Icon
                   name={icon}
                   size={18}
                   color={iconColor || C.mutedFg}
@@ -171,14 +171,14 @@ export function ThemedAlert({
               const isDestructive = btn.style === 'destructive';
               const isPrimary = btn.style === 'primary';
               const bgColor = isDestructive
-                ? '#ef4444'
+                ? Colors.danger
                 : isPrimary
-                  ? Colors.primary
+                  ? C.primary
                   : C.muted;
               const textColor = isDestructive
                 ? '#fff'
                 : isPrimary
-                  ? Colors.primaryFg
+                  ? C.primaryFg
                   : C.foreground;
 
               return (

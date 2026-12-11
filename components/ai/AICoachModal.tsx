@@ -9,14 +9,14 @@ import React, { useState, useRef, useEffect, useCallback, useMemo, createContext
 import {
   View, Text, TouchableOpacity, StyleSheet, BackHandler, Pressable,
   TextInput, ScrollView, FlatList, Keyboard, Platform,
-  Linking, ActivityIndicator, Alert, ActionSheetIOS, Image,
+  Linking, ActivityIndicator, Alert, ActionSheetIOS, Image, AppState,
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
   SlideInDown, SlideOutDown, FadeIn, FadeInDown, Easing,
   useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, runOnJS,
 } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Portal } from '@/components/ui/Portal';
@@ -70,14 +70,16 @@ import { parseCoachBlocks } from '@/lib/coachBlocks';
 import { SignalOrb, SIGNAL_ORB_SPHERE, signalOrbColor, type SignalOrbState } from '@/components/coach/SignalOrb';
 import { OrbStage, PulsingStatus, orbWebBox } from '@/components/coach/OrbStage';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
-import { ensureActiveConversationId } from '@/lib/coachConversations';
+import { ensureActiveConversationId, searchConversations } from '@/lib/coachConversations';
 import { createCoachSessionStore, withStableCallbacks } from '@/lib/coachSessions';
 import { haptics } from '@/lib/haptics';
 import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/components/coach/SelectTextSheet';
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
-import { PastChatsList } from '@/components/coach/PastChatsList';
+import { ChatDrawer } from '@/components/coach/PastChatsList';
+import { EdgeSwipeBack } from '@/components/coach/EdgeSwipeBack';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
-import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin } from '@/lib/authRetry';
+import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
+import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
 import { withChangeSource } from '@/lib/planChangeSource';
 import { ilikeExact, planExerciseInsert, planRepsAndNote } from '@/lib/planExercise';
 import { structuredToPlan, structuredToWorkout, type GeneratedExercise, type GeneratedPlan, type GeneratedWorkout } from '@/lib/generatedPlan';
@@ -95,6 +97,9 @@ import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
 import { ScheduleChangeCard, type ScheduleApplyResult } from './ScheduleChangeCard';
 import { OutsideWorkoutCard, type OutsideWorkoutResult } from './OutsideWorkoutCard';
 import { DayWorkoutCard } from './DayWorkoutCard';
+import { AppActionCard } from './AppActionCard';
+import { parseCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
+import { cardKey, cardsToRestore, isKeptTool, withCard, withCardDone, type StoredCard } from '@/lib/chatCards';
 import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
 import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
@@ -141,6 +146,7 @@ type BusyReport = (key: string, state: BusyState | null) => void;
 const CoachBusyContext = createContext<BusyReport | null>(null);
 // Closes the whole sheet. A nested screen's back uses it while Drona is
 // replying, since stepping back would unmount it and abort the reply.
+const CoachSessionIdContext = createContext<number | null>(null);
 const CoachCloseContext = createContext<(() => void) | null>(null);
 function useCoachBusy(busy: boolean, failed = false, result = false) {
   const report = useContext(CoachBusyContext);
@@ -181,7 +187,7 @@ interface CoachReply {
 // (no animation loops) because several of these render inside scrolling lists.
 function SparkleIcon({
   size = 20,
-  color = '#4d7a00',
+  color = '#111112',
   state = 'static',
 }: { size?: number; color?: string; state?: DronaMarkState }) {
   return <DronaMark size={size} color={color} state={state} />;
@@ -372,7 +378,7 @@ function SentFiles({ files }: { files: SentChatFile[] }) {
           />
         ) : (
           <View key={i} style={[s.sentDoc, { borderColor: C.border }]}>
-            <Feather name={f.kind === 'image' ? 'image' : 'file-text'} size={12} color={C.textSecondary} />
+            <Icon name={f.kind === 'image' ? 'image' : 'file-text'} size={12} color={C.textSecondary} />
             <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>
               {f.kind === 'image' ? 'Photo' : f.name ?? 'PDF'}
             </Text>
@@ -388,7 +394,7 @@ function CitationList({ citations }: { citations: Citation[] }) {
   return (
     <View style={s.citationList}>
       <View style={s.citationHeader}>
-        <Feather name="book-open" size={11} color={C.textMuted} />
+        <Icon name="book-open" size={11} color={C.textMuted} />
         <Text style={[s.citationHeaderText, { color: C.textMuted }]}>
           Sources
         </Text>
@@ -414,7 +420,7 @@ function CitationList({ citations }: { citations: Citation[] }) {
               </Text>
               <Text style={[s.citationMeta, { color: C.textMuted }]}>{meta}</Text>
             </View>
-            {c.url && <Feather name="external-link" size={11} color={C.textMuted} />}
+            {c.url && <Icon name="external-link" size={11} color={C.textMuted} />}
           </Pressable>
         );
       })}
@@ -500,8 +506,13 @@ interface StreamingCallbacks {
     structured?: { name: string; input: Record<string, unknown> } | null;
   }) => void;
   // Always receives user-safe copy. Raw failure detail is logged inside
-  // callAICoachStreaming and never handed to the UI.
-  onError: (message: string) => void;
+  // callAICoachStreaming and never handed to the UI. `info` says why, for
+  // analytics only (lib/netRetry).
+  onError: (message: string, info?: StreamFailureInfo) => void;
+  // A dropped stream is about to be sent again (lib/netRetry): wipe the words
+  // shown so far, the resend writes the reply from the start. Without it a
+  // drop is retried only when nothing had reached the screen yet.
+  onRestart?: () => void;
   // Paywall v3: the server answered 402 with error 'free_cap_hit' (free
   // tier's daily allowance spent) or 'pro_required' (free user requested a
   // generate/refine flow). When provided, this fires INSTEAD of onError so
@@ -562,6 +573,7 @@ interface StreamingOptions {
   freshToken?: () => Promise<string | null>;
   // Photos and PDFs on this turn only (lib/chatAttach, ai-coach/chatAttachments.ts).
   attachments?: ReturnType<typeof attachmentsPayload>;
+  appActions?: boolean;
 }
 
 // The stream's `freshToken`: a token straight from Clerk with the cache
@@ -572,6 +584,38 @@ function freshTokenFrom(
   return () => getToken?.({ skipCache: true }) ?? Promise.resolve(null);
 }
 
+/**
+ * The Clerk token for one turn, bounded like every supabase-js call
+ * (lib/supabase.ts). After the phone sat locked, Clerk refreshes the token
+ * first, and on a weak signal that wait had no end: the turn sat on its
+ * thinking dots. A timeout reads as the connection, not as a sign-out.
+ */
+async function turnToken(getToken: () => Promise<string | null>): Promise<{ token: string | null; timedOut: boolean }> {
+  return tokenWithinTimed(getToken, FRESH_TOKEN_BUDGET_MS);
+}
+
+function noTokenLine(timedOut: boolean): string {
+  return timedOut
+    ? coachErrorMessage(`Auth token timed out after ${FRESH_TOKEN_BUDGET_MS}ms (slow connection?)`)
+    : 'Not signed in. Please sign in again.';
+}
+
+/** Why a streamed turn failed, for analytics. */
+interface StreamFailureInfo {
+  reason: FailureReason;
+  /** The app left the screen during the turn (lock, home, another app). */
+  wentBackground: boolean;
+  /** A dropped stream had already been sent a second time. */
+  retried: boolean;
+}
+
+/** The coach_failed / meal_parse_failed props for a failure. */
+function failureProps(info?: StreamFailureInfo) {
+  return info
+    ? { reason: info.reason, went_background: info.wentBackground, retried: info.retried }
+    : {};
+}
+
 function callAICoachStreaming(
   messages: { role: string; content: string }[],
   initialToken: string,
@@ -579,6 +623,15 @@ function callAICoachStreaming(
   options: StreamingOptions = {},
 ): { abort: () => void } {
   const controller = new AbortController();
+  // Did the app leave the screen during this turn (lib/netRetry)?
+  const watch = backgroundWatch(AppState);
+  // What reached the caller so far, which decides whether a drop may be sent
+  // again (mayRetryDrop): words or plan progress, a card, the end.
+  let progressed = false;
+  let structuredSeen = false;
+  let ended = false;
+  let streamOpened = false;
+  let dropRetried = false;
   // Single choke point for failures: everything below reports raw detail here,
   // and the user only ever sees the mapped copy. Keeps HTTP statuses, JSON
   // error bodies and provider billing notices out of the chat bubble.
@@ -586,8 +639,13 @@ function callAICoachStreaming(
   // nothing that lands late may touch the UI: not the fetch rejecting, not a
   // chunk that was already on the wire. The caller has moved on.
   const fail = (raw: string) => {
+    ended = true;
     if (controller.signal.aborted) return;
-    callbacks.onError(coachErrorMessage(raw));
+    callbacks.onError(coachErrorMessage(raw), {
+      reason: failureReason(raw),
+      wentBackground: watch.left(),
+      retried: dropRetried,
+    });
   };
 
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -618,6 +676,7 @@ function callAICoachStreaming(
       try {
         const parsed = JSON.parse(data);
         if (event === 'delta' && typeof parsed.text === 'string') {
+          progressed = true;
           callbacks.onDelta(parsed.text);
         } else if (event === 'status') {
           callbacks.onStatus?.(parsed.phase ?? 'unknown', parsed);
@@ -625,17 +684,21 @@ function callAICoachStreaming(
           // Phase 2.5: generate_workout / generate_plan tool fired. Live
           // delivery — UI renders the workout card as soon as this arrives.
           if (parsed.name && parsed.input) {
+            structuredSeen = true;
             callbacks.onStructured?.({ name: parsed.name, input: parsed.input });
           }
         } else if (event === 'plan_skeleton') {
           // Fan-out: full plan structure, every exercise named, no
           // prescriptions yet. Arrives at roughly a third of total latency.
-          if (Array.isArray(parsed.days)) callbacks.onPlanSkeleton?.(parsed);
+          if (Array.isArray(parsed.days)) { progressed = true; callbacks.onPlanSkeleton?.(parsed); }
         } else if (event === 'plan_day') {
           if (typeof parsed.index === 'number' && parsed.workout) {
+            progressed = true;
             callbacks.onPlanDay?.(parsed.index, parsed.workout);
           }
         } else if (event === 'done') {
+          ended = true;
+          if (parsed.structured) structuredSeen = true;
           callbacks.onDone({
             citations: Array.isArray(parsed.citations) ? (parsed.citations as Citation[]) : [],
             usage: parsed.usage,
@@ -670,7 +733,7 @@ function callAICoachStreaming(
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
           // and plays form clips for exercises Drona names (clips_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1'],
+          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
           ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
@@ -755,6 +818,7 @@ function callAICoachStreaming(
         return;
       }
 
+      streamOpened = true;
       if (response.body && typeof (response.body as any).getReader === 'function') {
         const reader = (response.body as any).getReader() as {
           read: () => Promise<{ done: boolean; value?: Uint8Array }>;
@@ -779,10 +843,52 @@ function callAICoachStreaming(
     try {
       let mode = options.mode;
       let modeRetried = false;
-      // Each retry kind happens at most once (attempt() and modeRetried see
-      // to that), so this ends in three attempts at worst.
+      // Each retry kind happens at most once (attempt(), modeRetried and
+      // dropRetried see to that), so this ends in four attempts at worst.
       while (true) {
-        const outcome = await attempt(mode);
+        let outcome: Awaited<ReturnType<typeof attempt>> = undefined;
+        let dropped: string | null = null;
+        try {
+          outcome = await attempt(mode);
+          // The body closed with no `done` and no `error`: the socket went
+          // (a lock, the background). Before this the bubble sat on its
+          // thinking dots forever.
+          if (!outcome && streamOpened && !ended && !controller.signal.aborted) dropped = STREAM_ENDED_EARLY;
+        } catch (e: any) {
+          if (e?.name === 'AbortError' || controller.signal.aborted) return;
+          dropped = `Network error: ${String(e?.message ?? e)}`;
+        }
+        if (dropped) {
+          if (!isDropped(dropped) || !mayRetryDrop({
+            retried: dropRetried, structuredSeen, progressed, canRestart: !!callbacks.onRestart,
+          })) {
+            fail(dropped);
+            return;
+          }
+          // Send it again once the app is back on screen and the network is
+          // up (lib/netRetry). A resend the moment iOS wakes the app fails too.
+          console.warn('[coach] stream dropped, sending again when on screen:', dropped);
+          const waitFrom = Date.now();
+          if (!(await whenActive(AppState, controller.signal))) return;
+          // Away too long: the error line, and the user decides (lib/netRetry).
+          if (awayTooLong(watch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) {
+            fail(dropped);
+            return;
+          }
+          dropRetried = true;
+          // The token may have run out while the app was away.
+          if (options.freshToken) {
+            const next = await tokenWithin(options.freshToken, FRESH_TOKEN_BUDGET_MS);
+            if (next) token = next;
+          }
+          if (controller.signal.aborted) return;
+          if (progressed) callbacks.onRestart?.();
+          progressed = false;
+          streamOpened = false;
+          ended = false;
+          buffer = '';
+          continue;
+        }
         if (outcome === 'retry_without_mode' && !modeRetried) {
           // A plain-chat request can't trip the same guard again.
           modeRetried = true;
@@ -790,11 +896,16 @@ function callAICoachStreaming(
         } else if (outcome !== 'retry_fresh_token') {
           return;
         }
+        streamOpened = false;
         buffer = '';
       }
     } catch (e: any) {
+      // The retry wait or the token read threw: still end the turn, or the
+      // bubble stays on its dots.
       if (e?.name === 'AbortError' || controller.signal.aborted) return;
       fail(`Network error: ${String(e?.message ?? e)}`);
+    } finally {
+      watch.stop();
     }
   })();
 
@@ -988,7 +1099,7 @@ function DropdownPicker({
         activeOpacity={0.7}
       >
         <Text style={[s.dropdownText, { color: C.foreground }]}>{value}</Text>
-        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
       </TouchableOpacity>
       {open && (
         <View style={[s.dropdownList, { backgroundColor: C.elevated, borderColor: C.border }]}>
@@ -1019,11 +1130,11 @@ function DropdownPicker({
 function MenuScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
   const { C } = useTheme();
 
-  const options: { screen: Screen; icon: string; title: string; sub: string }[] = [
+  const options: { screen: Screen; icon: IconName; title: string; sub: string }[] = [
     { screen: 'chat', icon: 'message-circle', title: 'Chat with Drona AI', sub: 'Talk progress, PRs, plateaus, or anything on your mind' },
     { screen: 'program', icon: 'target', title: 'Build a Program', sub: 'A multi-week plan with diet and training phases toward your goal' },
     { screen: 'plan', icon: 'calendar', title: 'Generate Workout Plan', sub: 'Multi-day program tailored to your goals' },
-    { screen: 'workout', icon: 'activity', title: 'Generate a Workout', sub: 'Single session designed for today' },
+    { screen: 'workout', icon: 'dumbbell', title: 'Generate a Workout', sub: 'Single session designed for today' },
   ];
 
   return (
@@ -1046,13 +1157,13 @@ function MenuScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
             activeOpacity={0.7}
           >
             <View style={[s.optionIconWrap, { backgroundColor: C.primarySubtle }]}>
-              <Feather name={opt.icon as any} size={18} color={C.accentText} />
+              <Icon name={opt.icon} size={18} color={C.accentText} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[s.optionTitle, { color: C.foreground }]}>{opt.title}</Text>
               <Text style={[s.optionSub, { color: C.mutedFg }]}>{opt.sub}</Text>
             </View>
-            <Feather name="chevron-right" size={16} color={C.textMuted} />
+            <Icon name="chevron-right" size={16} color={C.textMuted} />
           </TouchableOpacity>
         </Animated.View>
       ))}
@@ -1097,7 +1208,7 @@ function WorkoutEditCard({
       <View style={s.editOpList}>
         {edit.operations.map((op, i) => (
           <View key={i} style={s.editOpRow}>
-            <View style={[s.editOpDot, { backgroundColor: Colors.primary }]} />
+            <View style={[s.editOpDot, { backgroundColor: C.primary }]} />
             <Text style={[s.editOpText, { color: C.mutedFg }]}>{describeCoachEditOp(op)}</Text>
           </View>
         ))}
@@ -1114,13 +1225,13 @@ function WorkoutEditCard({
       {!result && (
         <TouchableOpacity
           onPress={onApply}
-          style={[s.editApplyBtn, { backgroundColor: Colors.primary }]}
+          style={[s.editApplyBtn, { backgroundColor: C.accent }]}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Apply this change to my workout"
         >
-          <Feather name="check" size={14} color={Colors.primaryFg} />
-          <Text style={s.editApplyText}>Apply to workout</Text>
+          <Icon name="check" size={14} color={C.primaryFg} />
+          <Text style={[s.editApplyText, { color: C.primaryFg }]}>Apply to workout</Text>
         </TouchableOpacity>
       )}
     </Animated.View>
@@ -1268,6 +1379,9 @@ function ChatScreen({
 }) {
   const { C } = useTheme();
   const supabase = useSupabaseClient();
+  const router = useRouter();
+  const closeCoach = useContext(CoachCloseContext);
+  const coachSessionId = useContext(CoachSessionIdContext);
   // Clerk getToken \u2014 used directly to authenticate the streaming SSE fetch.
   // Falls back to null in guest mode (no Clerk key).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -1303,7 +1417,7 @@ function ChatScreen({
   // same reason: the card is attached to the message that proposed it, so a
   // conversation with two proposals keeps them straight.
   const [creates, setCreates] = useState<
-    { messageId: string; create: CoachFoodCreate; result: CoachFoodCreateResult | null; busy: boolean }[]
+    { messageId: string; cardKey: string; create: CoachFoodCreate; result: CoachFoodCreateResult | null; busy: boolean }[]
   >([]);
   // Drona's schedule changes and outside workouts (change_schedule,
   // log_outside_workout). Same shape and reason as `creates`: each card stays
@@ -1318,6 +1432,22 @@ function ChatScreen({
   const [dayPlans, setDayPlans] = useState<
     { id: string; messageId: string; plan: CoachDayWorkout; today: string; result: ScheduleApplyResult | null; busy: boolean }[]
   >([]);
+  const [appActions, setAppActions] = useState<Record<string, {
+    owner: string; action: CoachAppAction | null; cardKey: string; status?: 'done' | 'dismissed';
+  }>>({});
+  // Cards on screen, by key (lib/chatCards). A stored card not in here is one
+  // to bring back: the app was closed, or another chat was opened.
+  const liveCardKeysRef = useRef<Set<string>>(new Set());
+  const appCardKeysRef = useRef<Set<string>>(new Set());
+  const [restoreTick, setRestoreTick] = useState(0);
+  // App action cards are dropped when the chat on screen changes. Their keys
+  // go too, so they come back from the stored chat when it is opened again.
+  const clearAppCards = useCallback(() => {
+    for (const k of appCardKeysRef.current) liveCardKeysRef.current.delete(k);
+    appCardKeysRef.current.clear();
+    setAppActions({});
+    setRestoreTick((n) => n + 1);
+  }, []);
   const { flushNow } = useSync();
   // Both kinds, not just 'live': the review chat opens from the finish sheet
   // with the session still unsaved and still editable, so a coach without the
@@ -1392,6 +1522,7 @@ function ChatScreen({
   // Long-press target (copy / select text) and the "Past chats" overlay.
   const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const searchChats = useCallback((q: string) => searchConversations(userId, q), [userId]);
   // Registered only while the overlay is up, so it lands after the sheet's own
   // handler and wins: hardware back closes the list, not the whole chat.
   useEffect(() => {
@@ -1420,6 +1551,137 @@ function ChatScreen({
       return cached;
     }
   }, [userId, supabase]);
+
+  // Put one of Drona's confirm cards under its message. Two callers: the live
+  // stream (`restored` false: the card is also stored on the message), and a
+  // stored chat coming back (lib/chatCards). A stored card that was used comes
+  // back as it was, done. One not used yet is built again from the tool call
+  // with today's date, so a day that has passed says so and cannot be applied.
+  const mountCard = useCallback((messageId: string, card: StoredCard, restored: boolean) => {
+    const { key, name, input } = card;
+    const used = restored && !!card.status;
+    const kept = (card.kept ?? null) as Record<string, any> | null;
+    const store = () => { if (!restored) setMessages((prev) => withCard(prev, messageId, { key, name, input })); };
+    if (name === 'propose_app_action') {
+      if (!userId || workoutContext) return;
+      const action = used && kept?.action ? (kept.action as CoachAppAction) : parseCoachAppAction(input, localDayISO());
+      appCardKeysRef.current.add(key);
+      setAppActions((prev) => ({ ...prev, [messageId]: { owner: userId, action, cardKey: key, status: card.status } }));
+      store();
+      return;
+    }
+    // Drona built a food or meal out of what the user said. Attach a
+    // confirm card; nothing reaches My Meals or the diary until it is
+    // tapped. Available in every chat, including the one opened mid-set:
+    // a shake between sets is still food.
+    if (name === 'create_custom_food' || name === 'create_custom_meal') {
+      if (used) {
+        // No record of what it showed: leave it out rather than offer a
+        // second save.
+        if (!kept?.create || !kept.result) return;
+        setCreates((prev) => [...prev, { messageId, cardKey: key, create: kept.create, result: kept.result, busy: false }]);
+        return;
+      }
+      const create = parseCoachFoodCreate(name, input);
+      // A proposal we cannot act on (no calories, no items) stays as plain
+      // text rather than becoming a card with a dead button.
+      if (!create) return;
+      if (!restored) {
+        track('drona_food_create_proposed', {
+          kind: create.kind,
+          item_count: create.lines.length,
+          kcal: create.totals.kcal,
+          log_now: create.logNow,
+          estimated: create.estimated.length > 0 || create.lines.some((l) => l.estimated),
+        });
+      }
+      setCreates((prev) => [...prev, { messageId, cardKey: key, create, result: null, busy: false }]);
+      store();
+      return;
+    }
+    // Drona changed a day of the plan, or read a session done elsewhere.
+    // Both attach a confirm card; nothing is saved until it is tapped. The
+    // user's routines are needed first, to show the card with real names.
+    if (name === 'change_schedule' || name === 'log_outside_workout' || name === 'plan_day_workout') {
+      if (used) {
+        if (!kept?.result) return;
+        if (name === 'plan_day_workout' && kept.plan) {
+          setDayPlans((prev) => [...prev, { id: key, messageId, plan: kept.plan, today: kept.today, result: kept.result, busy: false }]);
+        } else if (name === 'change_schedule' && kept.schedule) {
+          setSchedules((prev) => [...prev, { id: key, messageId, schedule: kept.schedule, today: kept.today, result: kept.result, busy: false }]);
+        } else if (name === 'log_outside_workout' && kept.log) {
+          setOutsides((prev) => [...prev, { id: key, messageId, log: kept.log, today: kept.today, routineMatched: !!kept.routineMatched, result: kept.result, busy: false }]);
+        }
+        return;
+      }
+      const today = localDayISO();
+      const wanted = (name === 'change_schedule'
+        ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
+        : name === 'plan_day_workout' ? [input.based_on_routine] : [input.routine_name])
+        .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+        .map((n) => n.trim());
+      void loadRoutineRefs(wanted).then((routines) => {
+        if (name === 'plan_day_workout') {
+          const plan = parseCoachDayWorkout(input, routines, today);
+          if (!plan) return;
+          if (!restored) {
+            track('drona_day_workout_proposed', {
+              exercises: plan.workout.exercises.length,
+              based_on_routine: !!plan.base,
+              days_ahead: Math.round((Date.parse(plan.day) - Date.parse(today)) / 86_400_000),
+              problem: !!plan.problem,
+            });
+          }
+          setDayPlans((prev) => [...prev, { id: key, messageId, plan, today, result: null, busy: false }]);
+          store();
+          return;
+        }
+        if (name === 'change_schedule') {
+          const schedule = parseCoachSchedule(input, routines, today);
+          if (!schedule) return;
+          if (!restored) {
+            track('drona_schedule_proposed', {
+              days: schedule.changes.length,
+              actions: schedule.changes.map((c) => c.action).join(','),
+              problem: !!schedule.problem,
+            });
+          }
+          setSchedules((prev) => [...prev, { id: key, messageId, schedule, today, result: null, busy: false }]);
+          store();
+          return;
+        }
+        const log = parseCoachWorkoutLog(input, today);
+        if (!log) return;
+        const routineMatched = !!log.routineName && !!matchRoutine(log.routineName, routines);
+        if (!restored) {
+          track('drona_outside_workout_proposed', {
+            exercises: log.exercises.length,
+            sets: log.exercises.reduce((n, e) => n + e.sets.length, 0),
+            source_app: log.sourceApp,
+            routine_matched: routineMatched,
+            days_ago: Math.round((Date.parse(today) - Date.parse(log.day)) / 86_400_000),
+            problem: !!log.problem,
+          });
+        }
+        setOutsides((prev) => [...prev, { id: key, messageId, log, today, routineMatched, result: null, busy: false }]);
+        store();
+      });
+    }
+  }, [userId, workoutContext, loadRoutineRefs, setMessages]);
+  const mountCardRef = useRef(mountCard);
+  mountCardRef.current = mountCard;
+
+  // Bring back the stored cards of the chat on screen (the app was closed, or
+  // a past chat was opened). The workout chat is never stored.
+  useEffect(() => {
+    if (workoutContext) return;
+    for (const { messageId, card } of cardsToRestore(messages, liveCardKeysRef.current)) {
+      // An app action needs the account; it waits for the next pass.
+      if (card.name === 'propose_app_action' && !userId) continue;
+      liveCardKeysRef.current.add(card.key);
+      mountCard(messageId, card, true);
+    }
+  }, [messages, restoreTick, workoutContext, mountCard, userId]);
 
   // Set by a suggestion chip right before it calls handleSend; any other
   // override reads as 'auto'. Openings (topic, review) report 'opening'.
@@ -1524,15 +1786,14 @@ function ChatScreen({
     }
 
     // Streaming path. Auth header is the current Clerk token.
-    let token: string | null = null;
-    try { token = await getToken(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken);
     // Stopped while the token was being fetched: Stop has already cleaned up
     // this turn, so starting the stream now would bill tokens for a reply that
     // lands in a bubble that no longer exists.
     if (pendingAssistantIdRef.current !== assistantId) return;
     if (!token) {
       setMessages(prev => prev.map(m =>
-        m.id === assistantId ? { ...m, content: 'Not signed in. Please sign in again.' } : m
+        m.id === assistantId ? { ...m, content: noTokenLine(tokenTimedOut) } : m
       ));
       setTurnFailed(true);
       setLoading(false);
@@ -1554,6 +1815,19 @@ function ChatScreen({
     // Per-invocation flag: did the live `structured` event already deliver this
     // turn's workout edit? Guards the onDone fallback against a double card.
     let handledEdit = false;
+    let handledAppAction = false;
+    // This turn's confirm cards, in the order Drona sent them (lib/chatCards).
+    let cardSeq = 0;
+    const showCard = (name: string, input: Record<string, unknown>) => {
+      const key = cardKey(assistantId, cardSeq++);
+      liveCardKeysRef.current.add(key);
+      mountCardRef.current(assistantId, { key, name, input }, false);
+    };
+    const showAppAction = (payload: Record<string, unknown>) => {
+      if (!userId || workoutContext || handledAppAction) return;
+      handledAppAction = true;
+      showCard('propose_app_action', payload);
+    };
     // An opening: Drona's "let me check your numbers" line before his first
     // tool call would sit above the greeting he writes once he has them, so
     // it is dropped and the bubble shows what he is checking instead. Only
@@ -1584,6 +1858,10 @@ function ChatScreen({
       // on the same object literal, where the second silently shadowed the
       // first and target proposals stopped rendering.
       onStructured: ({ name, input }) => {
+        if (name === 'propose_app_action') {
+          showAppAction(input);
+          return;
+        }
         // Live-workout edits: the coach emitted edit_active_workout, which
         // ends its turn. Attach a confirm card to this assistant message;
         // nothing changes on the workout screen until the user taps Apply.
@@ -1596,72 +1874,10 @@ function ChatScreen({
           setEdits(prev => [...prev, { messageId: assistantId, edit, result: null }]);
           return;
         }
-        // Drona built a food or meal out of what the user said. Attach a
-        // confirm card; nothing reaches My Meals or the diary until it is
-        // tapped. Available in every chat, including the one opened mid-set:
-        // a shake between sets is still food.
-        if (name === 'create_custom_food' || name === 'create_custom_meal') {
-          const create = parseCoachFoodCreate(name, input);
-          // A proposal we cannot act on (no calories, no items) stays as plain
-          // text rather than becoming a card with a dead button.
-          if (!create) return;
-          track('drona_food_create_proposed', {
-            kind: create.kind,
-            item_count: create.lines.length,
-            kcal: create.totals.kcal,
-            log_now: create.logNow,
-            estimated: create.estimated.length > 0 || create.lines.some((l) => l.estimated),
-          });
-          setCreates(prev => [...prev, { messageId: assistantId, create, result: null, busy: false }]);
-          return;
-        }
-        // Drona changed a day of the plan, or read a session done elsewhere.
-        // Both attach a confirm card; nothing is saved until it is tapped. The
-        // user's routines are needed first, to show the card with real names.
-        if (name === 'change_schedule' || name === 'log_outside_workout' || name === 'plan_day_workout') {
-          const today = localDayISO();
-          const wanted = (name === 'change_schedule'
-            ? (Array.isArray(input.changes) ? input.changes : []).map((c) => (c as { routine_name?: unknown })?.routine_name)
-            : name === 'plan_day_workout' ? [input.based_on_routine] : [input.routine_name])
-            .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
-            .map((n) => n.trim());
-          void loadRoutineRefs(wanted).then((routines) => {
-            if (name === 'plan_day_workout') {
-              const plan = parseCoachDayWorkout(input, routines, today);
-              if (!plan) return;
-              track('drona_day_workout_proposed', {
-                exercises: plan.workout.exercises.length,
-                based_on_routine: !!plan.base,
-                days_ahead: Math.round((Date.parse(plan.day) - Date.parse(today)) / 86_400_000),
-                problem: !!plan.problem,
-              });
-              setDayPlans(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, plan, today, result: null, busy: false }]);
-              return;
-            }
-            if (name === 'change_schedule') {
-              const schedule = parseCoachSchedule(input, routines, today);
-              if (!schedule) return;
-              track('drona_schedule_proposed', {
-                days: schedule.changes.length,
-                actions: schedule.changes.map((c) => c.action).join(','),
-                problem: !!schedule.problem,
-              });
-              setSchedules(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, schedule, today, result: null, busy: false }]);
-              return;
-            }
-            const log = parseCoachWorkoutLog(input, today);
-            if (!log) return;
-            const routineMatched = !!log.routineName && !!matchRoutine(log.routineName, routines);
-            track('drona_outside_workout_proposed', {
-              exercises: log.exercises.length,
-              sets: log.exercises.reduce((n, e) => n + e.sets.length, 0),
-              source_app: log.sourceApp,
-              routine_matched: routineMatched,
-              days_ago: Math.round((Date.parse(today) - Date.parse(log.day)) / 86_400_000),
-              problem: !!log.problem,
-            });
-            setOutsides(prev => [...prev, { id: `${assistantId}#${prev.length}`, messageId: assistantId, log, today, routineMatched, result: null, busy: false }]);
-          });
+        // Food and meal saves, day changes, outside workouts: a confirm card
+        // under this reply, kept with it (mountCard, lib/chatCards).
+        if (isKeptTool(name)) {
+          showCard(name, input);
           return;
         }
         // P4: the coach proposed a nutrition-target change. Surface it as an
@@ -1713,6 +1929,7 @@ function ChatScreen({
         phaseShown = true;
       },
       onDone: ({ citations, structured }) => {
+        if (structured?.name === 'propose_app_action') showAppAction(structured.input);
         // Defensive fallback, mirroring the generate screens: if the live
         // `structured` event was missed, the same payload rides the done event.
         if (canEditWorkout && !handledEdit && structured?.name === 'edit_active_workout') {
@@ -1740,12 +1957,13 @@ function ChatScreen({
           mode: workoutContext ? 'live_workout' : 'chat',
         });
       },
-      onError: (errStr) => {
+      onRestart: () => typewriter.clear(),
+      onError: (errStr, info) => {
         typewriter.fail(fileTurnError(errStr, coachErrorMessage(''), files.length > 0));
         // The files come back to the box, so a retry needs no new pick
         // (unless new ones were added meanwhile).
         if (files.length) setPendingFiles((prev) => (prev.length ? prev : files));
-        track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat' });
+        track('coach_failed', { latency_ms: Date.now() - askedAt, mode: workoutContext ? 'live_workout' : 'chat', ...failureProps(info) });
         setTurnFailed(true);
         setLoading(false);
         streamRef.current = null;
@@ -1773,6 +1991,7 @@ function ChatScreen({
       // when we can actually apply the result — a review chat (session already
       // over) and the ordinary coach chat both stay plain chat mode.
       ...(canEditWorkout ? { mode: LIVE_WORKOUT_MODE } : {}),
+      appActions: !!userId && !workoutContext,
       // Phase 1: persist this turn server-side under the active conversation
       // (ordinary chat only; the in-workout chat stays ephemeral, so no id).
       conversationId: workoutContext ? undefined : ensureActiveConversationId(userId),
@@ -1993,6 +2212,7 @@ function ChatScreen({
     if (!hydrated || loading) return;
     openedTopicRef.current = topic;
     onTopicOpened?.(topic);
+    clearAppCards();
     startNewChat();
     handleSend(undefined, {
       kind: 'topic',
@@ -2042,6 +2262,11 @@ function ChatScreen({
     setCreates((prev) =>
       prev.map((e) => (e.messageId === messageId ? { ...e, result, busy: false } : e))
     );
+    // Used (anything but a failure that wrote nothing): kept as done, so it
+    // can never be saved a second time after a restart.
+    if (!(result.error && !result.savedMealId)) {
+      setMessages((prev) => withCardDone(prev, entry.cardKey, 'done', { create: entry.create, result }));
+    }
   }, [creates, supabase]);
 
   // Apply Drona's schedule card: the server checks and saves the days and
@@ -2069,6 +2294,9 @@ function ChatScreen({
     if (error) schedulingRef.current.delete(cardId);
     track('drona_schedule_applied', { days: entry.schedule.changes.length, ok: !error });
     setSchedules((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown } } : e)));
+    if (!error) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', { schedule: entry.schedule, today: entry.today, result: { error: null, pickShown } }));
+    }
   }, [schedules, userId]);
 
   // Apply a day's own workout: saved for that day only, never into the routine.
@@ -2096,6 +2324,9 @@ function ChatScreen({
     track('drona_day_workout_applied', { ok: !error, based_on_routine: !!entry.plan.base });
     // A day ahead never shows on today's card; today's shows now (announced above).
     setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown: isToday ? true : pickShown } } : e)));
+    if (!error) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', { plan: entry.plan, today: entry.today, result: { error: null, pickShown: isToday ? true : pickShown } }));
+    }
   }, [dayPlans, userId]);
 
   // Save a session done elsewhere: queued exactly like a finished workout, so
@@ -2112,6 +2343,8 @@ function ChatScreen({
     outsideRef.current.add(cardId);
     setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: true } : e)));
     let error: string | null = null;
+    // Saved now, or found saved already: either way this card is used.
+    let settled = true;
     try {
       // One id per session, so the same session tapped twice (a new chat, a
       // restart) is caught here instead of saved, and earning XP, twice.
@@ -2139,11 +2372,17 @@ function ChatScreen({
         error = 'This session is already in your History.';
       } else {
         error = 'Could not save it just now. Try again.';
+        settled = false;
         outsideRef.current.delete(cardId);
       }
     }
     track('drona_outside_workout_saved', { ok: !error, linked: entry.routineMatched });
     setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error } } : e)));
+    if (settled) {
+      setMessages((prev) => withCardDone(prev, cardId, 'done', {
+        log: entry.log, today: entry.today, routineMatched: entry.routineMatched, result: { error },
+      }));
+    }
   }, [outsides, userId, loadRoutineRefs, flushNow]);
 
   // ─── Drona orb ─────────────────────────────────────────────────────────
@@ -2344,7 +2583,10 @@ function ChatScreen({
   // so the input naturally sits above the keyboard. No KeyboardAvoidingView
   // here (it doesn't work reliably inside a transparent Modal).
   return (
-    <View style={{ flex: 1 }}>
+    // No back arrow in the ordinary chat: swipe right from the left edge goes
+    // back (the sheet is not a stack screen, so iOS gives it no swipe of its
+    // own); Android's back goes through the sheet's BackHandler.
+    <EdgeSwipeBack onBack={onBack} enabled={!showHistory}>
       {/* Lift light: a soft glow rising from the bottom while Drona works.
           First child, so it paints under the thread and the input. */}
       <Animated.View
@@ -2358,39 +2600,45 @@ function ChatScreen({
       {/* Header. The orb is Drona's face now, so no mark here; the hairline
           only shows once there is a conversation to separate from. */}
       <View style={[s.screenHeader, { borderColor: stage === 'chat' ? C.borderSubtle : 'transparent' }]}>
-        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
-        </TouchableOpacity>
-        <Text style={[s.screenTitle, { color: C.foreground }]}>
-          {workoutContext ? 'Drona AI · Live session' : 'Drona AI'}
-        </Text>
+        {workoutContext ? (
+          // The workout chat keeps its back arrow and title: it is one
+          // session over a live workout, with no chats list to open.
+          <>
+            <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+              <Icon name="arrow-left" size={16} color={C.foreground} />
+            </TouchableOpacity>
+            <Text style={[s.screenTitle, { color: C.foreground }]}>Drona AI · Live session</Text>
+          </>
+        ) : (
+          // Chats list, top left: the side its drawer slides in from. Always
+          // shown, so the header is never empty (the drawer has its own empty
+          // state and a New button).
+          <TouchableOpacity
+            onPress={() => {
+              Keyboard.dismiss();
+              track('coach_history_opened', { conversations: conversations.length });
+              setShowHistory(true);
+            }}
+            style={[s.headerBtn, { backgroundColor: C.muted }]}
+            accessibilityRole="button"
+            accessibilityLabel="Your chats"
+            hitSlop={8}
+          >
+            <Icon name="panel-left" size={16} color={C.foreground} />
+          </TouchableOpacity>
+        )}
         {/* New chat: reset to a fresh conversation. Only in ordinary chat (the
             workout chat is per-session) and once there's a conversation to
             clear, so it doesn't clutter an empty greeting. */}
         {!workoutContext && (
           <View style={s.headerActions}>
             <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} />
-            {/* Past chats: only once there is one to show. */}
-            {conversations.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  Keyboard.dismiss();
-                  track('coach_history_opened', { conversations: conversations.length });
-                  setShowHistory(true);
-                }}
-                style={[s.headerBtn, { backgroundColor: C.muted }]}
-                accessibilityRole="button"
-                accessibilityLabel="Past chats"
-                hitSlop={8}
-              >
-                <Feather name="clock" size={16} color={C.foreground} />
-              </TouchableOpacity>
-            )}
             {messages.length > 1 && (
               <TouchableOpacity
                 onPress={() => {
                   track('coach_new_chat_started', { messages_count: messages.length });
                   handleStop();
+                  clearAppCards();
                   startNewChat();
                 }}
                 style={[s.headerBtn, { backgroundColor: C.muted }]}
@@ -2398,7 +2646,7 @@ function ChatScreen({
                 accessibilityLabel="Start a new chat"
                 hitSlop={8}
               >
-                <Feather name="plus" size={18} color={C.foreground} />
+                <Icon name="edit" size={16} color={C.foreground} />
               </TouchableOpacity>
             )}
           </View>
@@ -2457,7 +2705,7 @@ function ChatScreen({
                     accessibilityRole="button"
                   >
                     <Text style={[s.heroChipText, { color: C.foreground }]}>{prompt}</Text>
-                    <Feather name="arrow-up-right" size={13} color={C.textDim} />
+                    <Icon name="arrow-up-right" size={13} color={C.textDim} />
                   </TouchableOpacity>
                 ))}
               </View>
@@ -2480,11 +2728,14 @@ function ChatScreen({
             ?? schedules.find((c) => c.messageId === msg.id)
             ?? dayPlans.find((c) => c.messageId === msg.id)
             ?? outsides.find((c) => c.messageId === msg.id);
+          const proposal = appActions[msg.id];
+          const hasAppAction = !!proposal && proposal.owner === userId;
+          const appAction = hasAppAction ? proposal.action : null;
           const bubbleOnlyHoldsTheCard = msg.role === 'assistant' && msg.content === ''
-            && (!!edit || !!create);
+            && (!!edit || !!create || hasAppAction);
           // A reply with no words yet: the orb says what Drona is doing, so
           // the thread shows nothing until the first word lands.
-          if (msg.role === 'assistant' && msg.content === '' && !edit && !create) return null;
+          if (msg.role === 'assistant' && msg.content === '' && !edit && !create && !hasAppAction) return null;
           // No copy icon under a reply still being written: it would copy half
           // a sentence. It appears the moment the turn finishes.
           // While a turn runs, its assistant bubble is always the last message.
@@ -2539,6 +2790,32 @@ function ChatScreen({
                 </View>
               )}
               </>
+              )}
+              {hasAppAction && (
+                appAction && userId ? (
+                  <AppActionCard
+                    key={`${userId}:${proposal.cardKey}`}
+                    action={appAction}
+                    initialStatus={proposal.status}
+                    onSettled={(st) => setMessages((prev) => withCardDone(prev, proposal.cardKey, st, { action: appAction }))}
+                    db={supabase}
+                    userId={userId}
+                    onOpen={(route, resumeChat) => {
+                      if (resumeChat && coachSessionId != null && typeof route !== 'string' &&
+                          (route.pathname === '/upgrade' || route.pathname === '/food-photo' || route.pathname === '/form-check') &&
+                          coachSessions.suspend(coachSessionId)) {
+                        router.push({ pathname: route.pathname, params: { ...route.params, dronaSession: String(coachSessionId) } });
+                      } else {
+                        (closeCoach ?? onBack)();
+                        router.push(route);
+                      }
+                    }}
+                  />
+                ) : (
+                  <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>
+                    Drona couldn’t prepare this action. Check the details and ask again.
+                  </Text>
+                )
               )}
               {edit && (
                 <WorkoutEditCard
@@ -2633,19 +2910,19 @@ function ChatScreen({
         <View style={[s.capBanner, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}>
           {capHit === 'cap' && (
             <View style={s.capMeterRow}>
-              <View style={[s.capPip, { backgroundColor: Colors.primary }]} />
-              <View style={[s.capPip, { backgroundColor: Colors.primary }]} />
-              <View style={[s.capPip, { backgroundColor: Colors.primary }]} />
+              <View style={[s.capPip, { backgroundColor: C.primary }]} />
+              <View style={[s.capPip, { backgroundColor: C.primary }]} />
+              <View style={[s.capPip, { backgroundColor: C.primary }]} />
               <Text style={[s.capMeterText, { color: C.textMuted }]}>3 of 3 free messages used</Text>
             </View>
           )}
           <TouchableOpacity
             onPress={() => onRequestUpgrade(capHit)}
-            style={s.capCta}
+            style={[s.capCta, { backgroundColor: C.accent }]}
             accessibilityRole="button"
             accessibilityLabel="Start my 7 days free"
           >
-            <Text style={s.capCtaText}>Start my 7 days free</Text>
+            <Text style={[s.capCtaText, { color: C.primaryFg }]}>Start my 7 days free</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -2655,7 +2932,7 @@ function ChatScreen({
       {targetProposal && (
         <View style={{ marginHorizontal: Spacing.lg, marginBottom: Spacing.sm, padding: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, backgroundColor: C.card, borderColor: C.primaryBorder, gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Feather name="target" size={13} color={C.accentText} />
+            <Icon name="target" size={13} color={C.accentText} />
             <Text style={{ color: C.accentText, fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.3 }}>NEW TARGETS</Text>
           </View>
           <Text style={{ color: C.foreground, fontSize: FontSize.base, fontWeight: FontWeight.semibold }}>
@@ -2677,10 +2954,10 @@ function ChatScreen({
             <TouchableOpacity
               onPress={applyTargetProposal}
               disabled={applyingTargets}
-              style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: Colors.primary, opacity: applyingTargets ? 0.6 : 1 }}
+              style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: C.accent, opacity: applyingTargets ? 0.6 : 1 }}
             >
-              <Feather name="check" size={14} color={Colors.primaryFg} />
-              <Text style={{ color: Colors.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.semibold }}>Apply</Text>
+              <Icon name="check" size={14} color={C.primaryFg} />
+              <Text style={{ color: C.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.semibold }}>Apply</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -2714,7 +2991,7 @@ function ChatScreen({
                     <Image source={{ uri: f.uri }} style={s.attachThumb} />
                   ) : (
                     <View style={s.attachDoc}>
-                      <Feather name="file-text" size={14} color={C.textSecondary} />
+                      <Icon name="file-text" size={14} color={C.textSecondary} />
                       <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>{f.name ?? 'PDF'}</Text>
                     </View>
                   )}
@@ -2725,7 +3002,7 @@ function ChatScreen({
                     accessibilityLabel={ATTACH_COPY.removeLabel}
                     style={[s.attachRemove, { backgroundColor: C.foreground }]}
                   >
-                    <Feather name="x" size={10} color={C.background} />
+                    <Icon name="x" size={10} color={C.background} />
                   </Pressable>
                 </View>
               ))}
@@ -2742,7 +3019,7 @@ function ChatScreen({
                 accessibilityLabel={ATTACH_COPY.attachLabel}
                 style={[s.attachBtn, { opacity: loading ? 0.4 : 1 }]}
               >
-                <Feather name="paperclip" size={18} color={C.textSecondary} />
+                <Icon name="paperclip" size={18} color={C.textSecondary} />
               </Pressable>
             )}
             <TextInput
@@ -2783,12 +3060,12 @@ function ChatScreen({
                 disabled={!hasSendable(input, pendingFiles)}
                 style={[
                   s.sendBtn,
-                  { backgroundColor: hasSendable(input, pendingFiles) ? Colors.primary : C.muted },
+                  { backgroundColor: hasSendable(input, pendingFiles) ? C.primary : C.muted },
                 ]}
                 accessibilityRole="button"
                 accessibilityLabel="Send"
               >
-                <Feather name="arrow-up" size={17} color={hasSendable(input, pendingFiles) ? Colors.primaryFg : C.textMuted} />
+                <Icon name="arrow-up" size={17} color={hasSendable(input, pendingFiles) ? C.primaryFg : C.textMuted} />
               </TouchableOpacity>
             )}
           </View>
@@ -2818,60 +3095,40 @@ function ChatScreen({
       </View>
 
 
-      {/* Past chats: an overlay over the whole chat, header included, so the
+      {/* Past chats: a drawer over the whole chat, header included, so the
           thread underneath stays mounted and nothing is re-seeded. */}
-      {showHistory && (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: C.background }]}>
-          <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
-            <TouchableOpacity
-              onPress={() => setShowHistory(false)}
-              style={[s.backBtn, { backgroundColor: C.muted }]}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Back to chat"
-            >
-              <Feather name="arrow-left" size={16} color={C.foreground} />
-            </TouchableOpacity>
-            <Feather name="clock" size={16} color={C.accentText} />
-            <Text style={[s.screenTitle, { color: C.foreground }]}>Past chats</Text>
-            <TouchableOpacity
-              onPress={() => {
-                track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
-                handleStop();
-                startNewChat();
-                setShowHistory(false);
-              }}
-              style={[s.headerBtn, { backgroundColor: C.muted, marginLeft: 'auto' }]}
-              accessibilityRole="button"
-              accessibilityLabel="Start a new chat"
-              hitSlop={8}
-            >
-              <Feather name="plus" size={18} color={C.foreground} />
-            </TouchableOpacity>
-          </View>
-          <PastChatsList
-            conversations={conversations}
-            activeId={activeId}
-            onOpen={(id) => {
-              track('coach_conversation_opened', { is_active: id === activeId });
-              // A reply still streaming belongs to the thread being left.
-              handleStop();
-              openConversation(id);
-              questionPin.reset();
-              setShowHistory(false);
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);
-            }}
-            onDelete={(id) => {
-              track('coach_conversation_deleted', { was_active: id === activeId });
-              if (id === activeId) handleStop();
-              deleteConversation(id);
-            }}
-          />
-        </View>
-      )}
+      <ChatDrawer
+        visible={showHistory}
+        conversations={conversations}
+        activeId={activeId}
+        search={searchChats}
+        onClose={() => setShowHistory(false)}
+        onNew={() => {
+          track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
+          handleStop();
+          clearAppCards();
+          startNewChat();
+          setShowHistory(false);
+        }}
+        onOpen={(id) => {
+          track('coach_conversation_opened', { is_active: id === activeId });
+          // A reply still streaming belongs to the thread being left.
+          handleStop();
+          clearAppCards();
+          openConversation(id);
+          questionPin.reset();
+          setShowHistory(false);
+          setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);
+        }}
+        onDelete={(id) => {
+          track('coach_conversation_deleted', { was_active: id === activeId });
+          if (id === activeId) handleStop();
+          deleteConversation(id);
+        }}
+      />
 
       <SelectTextSheet target={sheetTarget} onClose={() => setSheetTarget(null)} />
-    </View>
+    </EdgeSwipeBack>
   );
 }
 
@@ -2923,7 +3180,7 @@ function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; 
         <Text style={[s.exIndex, { color: C.textMuted }]}>{String(index + 1).padStart(2, '0')}</Text>
         <Text style={[s.exName, { color: C.foreground }]} numberOfLines={open ? undefined : 1}>{ex.name}</Text>
         <Text style={[s.exSets, { color: C.textSecondary }]}>{setsText}</Text>
-        <Feather name={open ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
         {onSwap ? (
           // Same button as Today's preview: lit once this one is swapped.
           <TouchableOpacity
@@ -2933,7 +3190,7 @@ function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; 
             accessibilityRole="button"
             accessibilityLabel={`Swap ${ex.name}`}
           >
-            <Feather name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
+            <Icon name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
           </TouchableOpacity>
         ) : null}
       </View>
@@ -3304,11 +3561,10 @@ function GeneratePlanScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken!(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken!);
     if (runIdRef.current !== runId) return;
     if (!token) {
-      setErrorText('Not signed in. Please sign in again.');
+      setErrorText(noTokenLine(tokenTimedOut));
       setLoading(false);
       setRefining(false);
       return;
@@ -3382,6 +3638,7 @@ function GeneratePlanScreen({
           setRefining(false);
           streamRef.current = null;
         },
+        onRestart: () => { setCoachIntent(''); planDaysRef.current = 0; },
         onError: (err) => {
           setErrorText(err);
           setLoading(false);
@@ -3623,7 +3880,7 @@ function GeneratePlanScreen({
             accessibilityRole="button"
             accessibilityLabel={signup ? 'Change these with Drona AI' : 'Back'}
           >
-            <Feather name="arrow-left" size={16} color={C.foreground} />
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>
@@ -3667,7 +3924,7 @@ function GeneratePlanScreen({
 
           {errorText && (
             <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-              <Feather name="alert-circle" size={14} color={C.textMuted} />
+              <Icon name="alert-circle" size={14} color={C.textMuted} />
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
@@ -3686,18 +3943,18 @@ function GeneratePlanScreen({
             disabled={refining || saving}
             style={[s.secondaryBtn, { backgroundColor: C.muted }, (refining || saving) && { opacity: 0.6 }]}
           >
-            <Feather name="message-circle" size={14} color={C.mutedFg} />
+            <Icon name="message-circle" size={14} color={C.mutedFg} />
             <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{signup ? 'Change something with Drona AI' : phaseId ? 'Talk it through with Drona AI' : 'Refine with AI'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutines(result.workouts)}
             disabled={refining || saving}
-            style={[s.primaryBtn, (refining || saving) && { opacity: 0.6 }]}
+            style={[[s.primaryBtn, { backgroundColor: C.accent }], (refining || saving) && { opacity: 0.6 }]}
           >
             {saving
-              ? <ActivityIndicator size="small" color={Colors.primaryFg} />
-              : <Feather name="check" size={16} color={Colors.primaryFg} />}
-            <Text style={s.primaryBtnText}>{saving ? 'Saving your workouts…' : signup ? 'Continue' : phaseId ? (phaseNumber ? `Save phase ${phaseNumber} workouts` : 'Save these workouts') : 'Save All Routines'}</Text>
+              ? <ActivityIndicator size="small" color={C.primaryFg} />
+              : <Icon name="check" size={16} color={C.primaryFg} />}
+            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{saving ? 'Saving your workouts…' : signup ? 'Continue' : phaseId ? (phaseNumber ? `Save phase ${phaseNumber} workouts` : 'Save these workouts') : 'Save All Routines'}</Text>
           </TouchableOpacity>
           {signup ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
@@ -3725,7 +3982,7 @@ function GeneratePlanScreen({
           {/* Sign-up: the plan is on its way, so no Back (lib/signupBuild.ts). */}
           {!signup && (
             <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-              <Feather name="arrow-left" size={16} color={C.foreground} />
+              <Icon name="arrow-left" size={16} color={C.foreground} />
             </TouchableOpacity>
           )}
           <SparkleIcon size={16} color={C.accentText} />
@@ -3759,7 +4016,7 @@ function GeneratePlanScreen({
     <View style={{ flex: 1 }}>
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
         <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
         <Text style={[s.screenTitle, { color: C.foreground }]}>Generate Plan</Text>
@@ -3769,7 +4026,7 @@ function GeneratePlanScreen({
         {/* Goal */}
         <View style={s.formField}>
           <View style={s.formLabelRow}>
-            <Feather name="target" size={12} color={C.mutedFg} />
+            <Icon name="target" size={12} color={C.mutedFg} />
             <Text style={[s.formLabel, { color: C.mutedFg }]}>Your Goal</Text>
           </View>
           <TextInput
@@ -3787,7 +4044,7 @@ function GeneratePlanScreen({
         <View style={s.formRow}>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="calendar" size={12} color={C.mutedFg} />
+              <Icon name="calendar" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>{seed?.note ? 'Cadence' : 'Days/Week'}</Text>
             </View>
             {/* Same `seed?.note` condition buildInitialPrompt uses, so the
@@ -3803,7 +4060,7 @@ function GeneratePlanScreen({
           </View>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="clock" size={12} color={C.mutedFg} />
+              <Icon name="clock" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>Session Length</Text>
             </View>
             <DropdownPicker
@@ -3827,14 +4084,14 @@ function GeneratePlanScreen({
                 onPress={() => setLevel(lv)}
                 style={[
                   s.levelBtn,
-                  level === lv && { backgroundColor: Colors.primary },
+                  level === lv && { backgroundColor: C.primary },
                   { borderColor: C.border },
                 ]}
               >
                 <Text style={[
                   s.levelBtnText,
                   { color: C.mutedFg },
-                  level === lv && { color: Colors.primaryFg, fontWeight: FontWeight.semibold },
+                  level === lv && { color: C.primaryFg, fontWeight: FontWeight.semibold },
                 ]}>{lv}</Text>
               </TouchableOpacity>
             ))}
@@ -3843,7 +4100,7 @@ function GeneratePlanScreen({
 
         {errorText && (
           <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-            <Feather name="alert-circle" size={14} color={C.textMuted} />
+            <Icon name="alert-circle" size={14} color={C.textMuted} />
             <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
           </View>
         )}
@@ -3852,10 +4109,10 @@ function GeneratePlanScreen({
         <TouchableOpacity
           onPress={handleGenerate}
           disabled={loading}
-          style={[s.primaryBtn]}
+          style={[[s.primaryBtn, { backgroundColor: C.accent }]]}
         >
-          <SparkleIcon size={16} color={Colors.primaryFg} />
-          <Text style={s.primaryBtnText}>Generate Plan</Text>
+          <SparkleIcon size={16} color={C.primaryFg} />
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Plan</Text>
         </TouchableOpacity>
 
         {/* Chat alternative — opens the discuss flow (RefineChatScreen in
@@ -3867,7 +4124,7 @@ function GeneratePlanScreen({
           onPress={() => setShowDiscussChat(true)}
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
-          <Feather name="message-circle" size={14} color={C.mutedFg} />
+          <Icon name="message-circle" size={14} color={C.mutedFg} />
           <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI to refine</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -4000,7 +4257,7 @@ function GenerateProgramScreen({
           accessibilityRole="button"
           accessibilityLabel="Back"
         >
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
         <Text style={[s.screenTitle, { color: C.foreground }]}>Your Program</Text>
@@ -4044,12 +4301,12 @@ function GenerateProgramScreen({
           onPress={() => setShowRefine(true)}
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
-          <Feather name="message-circle" size={14} color={C.mutedFg} />
+          <Icon name="message-circle" size={14} color={C.mutedFg} />
           <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with Drona AI</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => onApply(result)} style={s.primaryBtn}>
-          <Feather name="check" size={16} color={Colors.primaryFg} />
-          <Text style={s.primaryBtnText}>Apply Program</Text>
+        <TouchableOpacity onPress={() => onApply(result)} style={[s.primaryBtn, { backgroundColor: C.accent }]}>
+          <Icon name="check" size={16} color={C.primaryFg} />
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Apply Program</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -4162,11 +4419,10 @@ function GenerateWorkoutScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken!(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken!);
     if (runIdRef.current !== runId) return;
     if (!token) {
-      setErrorText('Not signed in. Please sign in again.');
+      setErrorText(noTokenLine(tokenTimedOut));
       setLoading(false);
       setRefining(false);
       return;
@@ -4214,6 +4470,7 @@ function GenerateWorkoutScreen({
           setRefining(false);
           streamRef.current = null;
         },
+        onRestart: () => setCoachIntent(''),
         onError: (err) => {
           setErrorText(err);
           setLoading(false);
@@ -4299,7 +4556,7 @@ function GenerateWorkoutScreen({
             accessibilityRole="button"
             accessibilityLabel="Back"
           >
-            <Feather name="arrow-left" size={16} color={C.foreground} />
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>Your Workout</Text>
@@ -4308,7 +4565,7 @@ function GenerateWorkoutScreen({
           <WorkoutCard workout={result} animated />
           {errorText && (
             <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-              <Feather name="alert-circle" size={14} color={C.textMuted} />
+              <Icon name="alert-circle" size={14} color={C.textMuted} />
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
@@ -4328,16 +4585,16 @@ function GenerateWorkoutScreen({
             disabled={refining}
             style={[s.secondaryBtn, { backgroundColor: C.muted }, refining && { opacity: 0.6 }]}
           >
-            <Feather name="message-circle" size={14} color={C.mutedFg} />
+            <Icon name="message-circle" size={14} color={C.mutedFg} />
             <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with AI</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutine(result)}
             disabled={refining}
-            style={[s.primaryBtn, refining && { opacity: 0.6 }]}
+            style={[[s.primaryBtn, { backgroundColor: C.accent }], refining && { opacity: 0.6 }]}
           >
-            <Feather name="check" size={16} color={Colors.primaryFg} />
-            <Text style={s.primaryBtnText}>Save as Routine</Text>
+            <Icon name="check" size={16} color={C.primaryFg} />
+            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Save as Routine</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -4350,7 +4607,7 @@ function GenerateWorkoutScreen({
       <View style={{ flex: 1 }}>
         <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
           <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-            <Feather name="arrow-left" size={16} color={C.foreground} />
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>Generating…</Text>
@@ -4380,7 +4637,7 @@ function GenerateWorkoutScreen({
     <View style={{ flex: 1 }}>
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
         <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
         <Text style={[s.screenTitle, { color: C.foreground }]}>Generate Workout</Text>
@@ -4390,7 +4647,7 @@ function GenerateWorkoutScreen({
         {/* Focus Area */}
         <View style={s.formField}>
           <View style={s.formLabelRow}>
-            <Feather name="target" size={12} color={C.mutedFg} />
+            <Icon name="target" size={12} color={C.mutedFg} />
             <Text style={[s.formLabel, { color: C.mutedFg }]}>Focus Area</Text>
           </View>
           <TextInput
@@ -4409,13 +4666,13 @@ function GenerateWorkoutScreen({
                 style={[
                   s.quickPick,
                   { borderColor: C.border },
-                  focus === pick && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+                  focus === pick && { backgroundColor: C.primary, borderColor: C.primary },
                 ]}
               >
                 <Text style={[
                   s.quickPickText,
                   { color: C.mutedFg },
-                  focus === pick && { color: Colors.primaryFg },
+                  focus === pick && { color: C.primaryFg },
                 ]}>{pick}</Text>
               </TouchableOpacity>
             ))}
@@ -4426,14 +4683,14 @@ function GenerateWorkoutScreen({
         <View style={s.formRow}>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="clock" size={12} color={C.mutedFg} />
+              <Icon name="clock" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>Duration</Text>
             </View>
             <DropdownPicker options={DURATION_OPTIONS} value={duration} onSelect={setDuration} />
           </View>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
-              <Feather name="tool" size={12} color={C.mutedFg} />
+              <Icon name="tool" size={12} color={C.mutedFg} />
               <Text style={[s.formLabel, { color: C.mutedFg }]}>Equipment</Text>
             </View>
             <DropdownPicker options={EQUIPMENT_OPTIONS} value={equipment} onSelect={setEquipment} />
@@ -4442,7 +4699,7 @@ function GenerateWorkoutScreen({
 
         {errorText && (
           <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
-            <Feather name="alert-circle" size={14} color={C.textMuted} />
+            <Icon name="alert-circle" size={14} color={C.textMuted} />
             <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
           </View>
         )}
@@ -4451,10 +4708,10 @@ function GenerateWorkoutScreen({
         <TouchableOpacity
           onPress={handleGenerate}
           disabled={loading}
-          style={[s.primaryBtn]}
+          style={[[s.primaryBtn, { backgroundColor: C.accent }]]}
         >
-          <SparkleIcon size={16} color={Colors.primaryFg} />
-          <Text style={s.primaryBtnText}>Generate Workout</Text>
+          <SparkleIcon size={16} color={C.primaryFg} />
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Workout</Text>
         </TouchableOpacity>
 
         {/* Chat alternative — opens the discuss flow. See the matching
@@ -4463,7 +4720,7 @@ function GenerateWorkoutScreen({
           onPress={() => setShowDiscussChat(true)}
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
-          <Feather name="message-circle" size={14} color={C.mutedFg} />
+          <Icon name="message-circle" size={14} color={C.mutedFg} />
           <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI first</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -4752,13 +5009,12 @@ function RefineChatScreen({
       return;
     }
 
-    let token: string | null = null;
-    try { token = await getToken(); } catch { token = null; }
+    const { token, timedOut: tokenTimedOut } = await turnToken(getToken);
     // Stopped while the token was being fetched (see ChatScreen).
     if (pendingAssistantIdRef.current !== assistantId) return;
     if (!token) {
       setMessages(prev => prev.map(m =>
-        m.id === assistantId ? { ...m, content: 'Not signed in. Please sign in again.' } : m
+        m.id === assistantId ? { ...m, content: noTokenLine(tokenTimedOut) } : m
       ));
       setTurnFailed(true);
       setLoading(false);
@@ -4811,6 +5067,7 @@ function RefineChatScreen({
           pendingStructuredRef.current = null;
         });
       },
+      onRestart: () => typewriter.clear(),
       onError: (errStr) => {
         typewriter.fail(errStr);
         setTurnFailed(true);
@@ -5012,7 +5269,7 @@ function RefineChatScreen({
       {/* Header. The orb is Drona's face, so no mark here (as in ChatScreen). */}
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
         <TouchableOpacity onPress={loading && closeSheet ? closeSheet : onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.screenTitle, { color: C.foreground }]}>
           {kind === 'discuss' ? 'Discuss' : 'Refine'} {mode === 'refine_program' ? 'Program' : mode === 'refine_plan' ? 'Plan' : 'Workout'}
@@ -5088,12 +5345,12 @@ function RefineChatScreen({
         <Animated.View entering={FadeInDown.duration(250)} style={s.confirmRow}>
           <TouchableOpacity
             onPress={() => { haptics.tap(); track('goal_intake_build_tapped'); handleSend({ text: BUILD_IT }); }}
-            style={[s.confirmBtn, { backgroundColor: Colors.primary }]}
+            style={[s.confirmBtn, { backgroundColor: C.accent }]}
             accessibilityRole="button"
             accessibilityLabel="Build this program"
           >
-            <Feather name="check" size={14} color={Colors.primaryFg} />
-            <Text style={[s.confirmText, { color: Colors.primaryFg }]}>Build it</Text>
+            <Icon name="check" size={14} color={C.primaryFg} />
+            <Text style={[s.confirmText, { color: C.primaryFg }]}>Build it</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { haptics.tap(); inputRef.current?.focus(); }}
@@ -5101,7 +5358,7 @@ function RefineChatScreen({
             accessibilityRole="button"
             accessibilityLabel="Change something before building"
           >
-            <Feather name="edit-2" size={13} color={C.foreground} />
+            <Icon name="edit-2" size={13} color={C.foreground} />
             <Text style={[s.confirmText, { color: C.foreground }]}>Change something</Text>
           </TouchableOpacity>
         </Animated.View>
@@ -5156,12 +5413,12 @@ function RefineChatScreen({
               disabled={!input.trim()}
               style={[
                 s.sendBtn,
-                { backgroundColor: input.trim() ? Colors.primary : C.muted },
+                { backgroundColor: input.trim() ? C.primary : C.muted },
               ]}
               accessibilityRole="button"
               accessibilityLabel="Send"
             >
-              <Feather name="arrow-up" size={17} color={input.trim() ? Colors.primaryFg : C.textMuted} />
+              <Icon name="arrow-up" size={17} color={input.trim() ? C.primaryFg : C.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -5980,6 +6237,7 @@ export function CoachSheet({
       >
         <CoachBusyContext.Provider value={reportBusy}>
         <CoachCloseContext.Provider value={handleClose}>
+        <CoachSessionIdContext.Provider value={sessionId}>
         <Animated.View
           entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
           exiting={SlideOutDown.duration(200)}
@@ -6038,7 +6296,7 @@ export function CoachSheet({
                     accessibilityRole="button"
                     accessibilityLabel="Close Drona AI"
                   >
-                    <Feather name="x" size={16} color={C.foreground} />
+                    <Icon name="x" size={16} color={C.foreground} />
                   </TouchableOpacity>
                   <View style={s.menuHeaderTitle}>
                     <SparkleIcon size={16} color={C.accentText} />
@@ -6074,7 +6332,7 @@ export function CoachSheet({
                     {typeof access.daysLeft === 'number' && access.daysLeft <= 7 && (
                       <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>Upgrade</Text>
                     )}
-                    <Feather
+                    <Icon
                       name="chevron-right"
                       size={14}
                       color={typeof access.daysLeft === 'number' && access.daysLeft <= 7 ? C.accentText : C.textMuted}
@@ -6108,7 +6366,7 @@ export function CoachSheet({
                   </View>
                   <View style={s.upgradeBannerRight}>
                     <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>Go unlimited</Text>
-                    <Feather name="chevron-right" size={14} color={C.accentText} />
+                    <Icon name="chevron-right" size={14} color={C.accentText} />
                   </View>
                 </TouchableOpacity>
               )}
@@ -6192,6 +6450,7 @@ export function CoachSheet({
             </>
           )}
         </Animated.View>
+        </CoachSessionIdContext.Provider>
         </CoachCloseContext.Provider>
         </CoachBusyContext.Provider>
       </Animated.View>
@@ -6363,6 +6622,9 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    // Holds its height when the chat has no header buttons yet (no back
+    // arrow, no chats, nothing to clear).
+    minHeight: 32 + Spacing.lg * 2 + 1,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
     borderBottomWidth: 1,
@@ -6371,7 +6633,7 @@ const s = StyleSheet.create({
     width: 32, height: 32, borderRadius: 16,
     alignItems: 'center', justifyContent: 'center',
   },
-  // Right-hand header controls (past chats, new chat)
+  // Right-hand header controls (read aloud, new chat)
   headerActions: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     marginLeft: 'auto',
@@ -6403,7 +6665,7 @@ const s = StyleSheet.create({
   draftCoach: { flexDirection: 'row', gap: Spacing.md, borderRadius: Radius.xl, borderWidth: 1, padding: Spacing.lg, marginTop: Spacing.xl },
   draftCoachIcon: { width: 24, height: 24, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
   draftCoachText: { fontSize: FontSize.base, lineHeight: 21 },
-  draftCoachSig: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1, marginTop: Spacing.sm },
+  draftCoachSig: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6, marginTop: Spacing.sm },
   // Goal intake chat: Build it / Change something under Drona's proposal.
   confirmRow: {
     flexDirection: 'row', gap: 8,
@@ -6482,7 +6744,7 @@ const s = StyleSheet.create({
   heroEyebrow: {
     fontSize: 11,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
   heroGreeting: {
@@ -6935,7 +7197,7 @@ const s = StyleSheet.create({
   rationaleHeaderText: {
     fontSize: 10,
     fontWeight: FontWeight.bold,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   rationaleText: {
     fontSize: FontSize.sm,
