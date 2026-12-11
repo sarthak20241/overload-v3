@@ -69,9 +69,12 @@ const FULL_CONTEXT = {
 };
 
 // ── Made-up results for the read tools ──────────────────────────────────────
-const row = (name: string, muscle_group: string, category = "strength", metric_type = "weight_reps") => ({ name, muscle_group, category, metric_type });
+// Every row has an id, as the real catalog read does: a routine card is built from ids.
+let catalogSeq = 0;
+const row = (name: string, muscle_group: string, category = "strength", metric_type = "weight_reps", id = `c${String(++catalogSeq).padStart(7, "0")}-0000-4000-8000-000000000000`) => ({ id, name, muscle_group, category, metric_type });
+const routineExerciseId = (i: number, j: number) => `e${i}${j}000000-0000-4000-8000-000000000000`;
 const CATALOG = [
-  ...ROUTINES.flatMap((r) => r.exercises.map((e) => row(e.name, e.muscle[0].toUpperCase() + e.muscle.slice(1)))),
+  ...ROUTINES.flatMap((r, i) => r.exercises.map((e, j) => row(e.name, e.muscle[0].toUpperCase() + e.muscle.slice(1), "strength", "weight_reps", routineExerciseId(i, j)))),
   row("Dumbbell Bench Press", "Chest"), row("Push-Up", "Chest", "strength", "bodyweight_reps"), row("Dumbbell Fly", "Chest"),
   row("One-Arm Dumbbell Row", "Back"), row("Dumbbell Pullover", "Back"), row("Inverted Row", "Back", "strength", "bodyweight_reps"),
   row("Dumbbell Lateral Raise", "Shoulders"), row("Arnold Press", "Shoulders"), row("Dumbbell Rear Delt Fly", "Shoulders"),
@@ -94,7 +97,7 @@ function fakeTool(name: string, input: Record<string, unknown>, held: Parameters
   if (name === "coach_find_routines") {
     const q = String(input.name ?? "").toLowerCase();
     return { routines: ROUTINES.map((r, i) => ({ id: `0000000${i + 1}-0000-4000-8000-000000000000`, name: r.name, description: r.description,
-      exercises: input.include_exercises ? r.exercises.map((e, j) => ({ exercise_id: `e${i}${j}000000-0000-4000-8000-000000000000`, name: e.name, sets: e.sets, reps: e.reps, rest_seconds: e.rest_s })) : undefined,
+      exercises: input.include_exercises ? r.exercises.map((e, j) => ({ exercise_id: routineExerciseId(i, j), name: e.name, sets: e.sets, reps: e.reps, rest_seconds: e.rest_s })) : undefined,
     })).filter((r) => !q || r.name.toLowerCase().includes(q) || q.includes(r.name.toLowerCase())) };
   }
   if (name === "coach_get_body_log") return { weight: [{ date: "2026-12-08", kg: 78.0 }, { date: "2026-12-01", kg: 78.4 }] };
@@ -155,7 +158,10 @@ const CASES: Case[] = [
   { id: "fx-weight-same", door: "chat", expect: "none", cards: [], said: "Scale said 78 again this morning, holding steady." },
   { id: "fx-knee-weeks", door: "chat", expect: "card", cards: ["change_schedule", "plan_day_workout", "edit_routine"],
     // A schedule card must be for days from today on; a workout or routine card must not keep the two lifts.
-    check: (i) => Array.isArray(i.changes) ? i.changes.length > 0 && i.changes.every((x: { date?: string }) => String(x.date) >= TODAY) : !/squat|leg press/i.test(JSON.stringify(i)),
+    // (Back Squat and Leg Press are exercises 0 and 2 of Legs, by id or by name.)
+    check: (i) => Array.isArray(i.changes)
+      ? i.changes.length > 0 && i.changes.every((x: { date?: string }) => String(x.date) >= TODAY)
+      : !JSON.stringify(i.slots ?? i.exercises ?? []).match(new RegExp(`${routineExerciseId(2, 0)}|${routineExerciseId(2, 2)}|back squat|leg press`, "i")),
     said: "Physio says my knee needs three weeks with no squatting or leg pressing." },
   { id: "fx-kit-home", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "Cancelled my gym membership. From now on it's just me and a set of adjustable dumbbells at home." },
   { id: "fx-length", door: "chat", expect: "card", cards: ["edit_routine"], check: (i) => typeof i.id === "string" && Array.isArray(i.slots), said: "New job starts Monday, so from now on I get 35 minutes a session, tops." },
@@ -163,7 +169,8 @@ const CASES: Case[] = [
   { id: "fx-goal", door: "chat", expect: "card", cards: ["open_screen", "set_goal_weight"], check: (i) => i.action === "open_screen" ? i.screen === "plan" : i.value === 72, said: "Done with growing for now. I want to cut down to 72 for the summer." },
   { id: "fx-week-off", door: "chat", expect: "card", cards: ["change_schedule", "set_day_targets", "propose_targets"], said: "Family trip next week, Monday to Sunday, no gym anywhere near." },
   // Needs a read to find what it touches: which routine loads the area, how many days they train.
-  { id: "fx-elbow", door: "chat", expect: "card", cards: ["edit_routine", "plan_day_workout", "change_schedule"], said: "My right elbow has been cranky for a couple of months now, anything where I bend it under load sets it off." },
+  // Pain: the pain answer comes first and a card may ride with it, so it is shown, not graded (like watch-pain).
+  { id: "fx-elbow", door: "chat", expect: "any", cards: ["edit_routine", "plan_day_workout", "change_schedule"], said: "My right elbow has been cranky for a couple of months now, anything where I bend it under load sets it off." },
   { id: "fx-sessions", door: "chat", expect: "card", cards: ["set_weekly_sessions"], check: (i) => i.sessions === 3, said: "With the new baby I can only get to the gym three times a week, and that's how it will be for a long while." },
   { id: "fx-none-chat", door: "chat", expect: "none", cards: [], said: "Watched a video on grip width for bench, interesting stuff. Do you have a view on it?" },
   { id: "fx-none-weight-noise", door: "chat", expect: "none", cards: [], said: "78.3 on the scale today, basically flat." },
@@ -222,8 +229,9 @@ async function runCase(c: Case): Promise<Result> {
   if (c.cards) {
     const note = `${trace.join(" > ") || "no tools"}${card ? ` [${cardName}]` : ""}`;
     // A follow-through "none" case fails on ANY card: the point is no extras.
-    const fieldsOk = !c.check || (!!card && c.check(card.input ?? {}));
     const reads = trace.filter((t) => !STRUCTURED_TOOLS.has(t)).length;
+    const fieldsOk = !c.check || (!!card && c.check(card.input ?? {}));
+    if (c.expect === "any") return { id: c.id, ok: true, note, reply, reads };
     return { id: c.id, ok: c.expect === "none" ? !card : c.cards.includes(cardName) && fieldsOk, note: fieldsOk ? note : `${note} wrong fields ${JSON.stringify(card?.input ?? {}).slice(0, 160)}`, reply, reads };
   }
   const isCard = !!card && CARD_TOOLS.has(card.name ?? "");
