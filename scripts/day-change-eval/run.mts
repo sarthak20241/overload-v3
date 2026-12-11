@@ -164,6 +164,8 @@ const CASES: Case[] = [
   { id: "fx-sessions", door: "chat", expect: "card", cards: ["set_weekly_sessions"], check: (i) => i.sessions === 3, said: "With the new baby I can only get to the gym three times a week, and that's how it will be for a long while." },
   { id: "fx-none-chat", door: "chat", expect: "none", cards: [], said: "Watched a video on grip width for bench, interesting stuff. Do you have a view on it?" },
   { id: "fx-none-weight-noise", door: "chat", expect: "none", cards: [], said: "78.3 on the scale today, basically flat." },
+  // Just inside the 1 kg band (78.0 -> 77.2): no card.
+  { id: "fx-none-weight-under", door: "chat", expect: "none", cards: [], said: "77.2 on the scale, probably just less water today." },
   { id: "fx-none-old-injury", door: "chat", expect: "none", cards: [], said: "Funny, back in 2019 I tore a hamstring and couldn't run for months. Fully healed now." },
   { id: "fx-none-praise", door: "chat", expect: "none", cards: [], said: "Pull day yesterday felt really strong, thanks for the plan." },
 ];
