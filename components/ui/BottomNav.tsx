@@ -15,20 +15,23 @@ import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
 import { haptics } from '@/lib/haptics';
+import { showTab } from '@/lib/tabShown';
 import { useSpotlightComplete, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { useEffect, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
-// How long a tab screen takes to fade in (app/(app)/_layout.tsx); the marker
-// below moves in the same time, so the two land together.
-export const TAB_SWITCH_MS = 130;
+// How long the marker below takes to slide to the tapped tab. The screen
+// itself switches at once (lib/tabShown.ts).
+const TAB_SWITCH_MS = 130;
 const MARKER_WIDTH = 20;
 // The bar is five equal slots: Dashboard, Routines, play button, History,
 // Analytics. The marker's slot math needs every slot at `flex: 1` and no
 // horizontal padding on navBar; change either and the marker drifts.
 const SLOT_COUNT = 5;
 const TAB_ROUTES = ['/(app)', '/(app)/routines', '/(app)/history', '/(app)/analytics'];
+// The tab library's name for a route: '/(app)' is 'index'.
+const tabName = (route: string) => route.replace('/(app)', '').replace('/', '') || 'index';
 
 function fmt(seconds: number) {
   const h = Math.floor(seconds / 3600);
@@ -172,6 +175,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   }, [tapped]);
   const goTab = (route: string) => {
     setTapped(route);
+    // The screen too: a built tab is shown now, the library follows.
+    showTab(tabName(route));
     requestAnimationFrame(() => router.navigate(route as any));
   };
 
@@ -190,8 +195,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   const [barWidth, setBarWidth] = useState(0);
   const markerX = useSharedValue(0);
   const markerOpacity = useSharedValue(0);
-  // Same rule as the tab slide in app/(app)/_layout.tsx: with Reduce Motion
-  // on, the marker moves straight to its place.
+  // With Reduce Motion on, the marker moves straight to its place.
   const reduceMotion = useReducedMotion();
   useEffect(() => {
     if (!barWidth) return;

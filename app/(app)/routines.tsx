@@ -1555,8 +1555,13 @@ export default function RoutinesScreen() {
   const supabase = useSupabaseClient();
   const { pendingCount, syncedTick } = useSync();
   const toast = useToast();
-  const [routines, setRoutines] = useState<RoutineRaw[]>([]);
-  const [loading, setLoading] = useState(true);
+  // The saved list, when it is already in memory (any open after the first
+  // screen has loaded it), is on the first frame: no spinner, no empty page.
+  const [routines, setRoutines] = useState<RoutineRaw[]>(() => {
+    const cached = readCache<RoutineRaw[]>('routines', user?.id);
+    return cached && user?.id ? (mergePendingRoutines(cached, user.id) as RoutineRaw[]) : [];
+  });
+  const [loading, setLoading] = useState(() => !readCache<RoutineRaw[]>('routines', user?.id));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<{ id?: string; name: string; description: string } | null>(null);
   const [menuRoutine, setMenuRoutine] = useState<RoutineRaw | null>(null);
