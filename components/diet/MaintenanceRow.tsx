@@ -20,7 +20,6 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
@@ -36,6 +35,7 @@ import {
   type MaintenanceCounter, type MaintenanceFacts, type MaintenanceView,
 } from '@/lib/maintenance';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 export function MaintenanceRow() {
   const { C } = useTheme();
@@ -163,9 +163,8 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
+        <SheetSlide inMs={320} outMs={180}>
+        <View
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
         >
           <Pressable>
@@ -214,7 +213,8 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
               it toward what your body really burns. Your calorie goal never changes on its own.
             </Text>
           </Pressable>
-        </Animated.View>
+        </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );

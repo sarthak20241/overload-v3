@@ -13,7 +13,6 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { useRouter } from 'expo-router';
@@ -35,6 +34,7 @@ import {
   DEFAULT_MINUTES, FALLBACK_CARDIO, MAX_MINUTES, MIN_MINUTES, type CardioExercise,
 } from '@/lib/cardioLog';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   visible: boolean;
@@ -176,9 +176,8 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={saving ? undefined : onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
+          <SheetSlide inMs={350} outMs={200}>
+          <View
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable>
@@ -326,7 +325,8 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
                 );
               })()}
             </Pressable>
-          </Animated.View>
+          </View>
+          </SheetSlide>
         </Pressable>
       )}
     </Portal>

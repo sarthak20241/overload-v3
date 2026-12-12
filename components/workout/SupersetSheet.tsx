@@ -9,7 +9,6 @@
  */
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
@@ -17,6 +16,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 export interface SupersetOption {
   /** Index into the live exercises array. */
@@ -67,9 +67,8 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
+          <SheetSlide inMs={350} outMs={200}>
+          <View
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable style={{ flexShrink: 1 }}>
@@ -165,7 +164,8 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                 )}
               </ScrollView>
             </Pressable>
-          </Animated.View>
+          </View>
+          </SheetSlide>
         </Pressable>
       )}
     </Portal>

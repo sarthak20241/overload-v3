@@ -8,7 +8,7 @@
  * writes the diary itself.
  * One sheet answers the whole question of how Drona logs, so the composer
  * grows no extra chrome. Portal sheet like the other diet sheets; no keyboard
- * input, so the plain SlideInDown idiom (DayPickerSheet's) is enough and
+ * input, so the plain <SheetSlide> (DayPickerSheet's) is enough and
  * useSheetSlide is not needed. Copy stays in Drona's voice: what he does,
  * never which model ran.
  *
@@ -19,7 +19,6 @@
  */
 import { useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, BackHandler, Switch, Platform } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
@@ -29,6 +28,7 @@ import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   open: boolean;
@@ -72,9 +72,8 @@ export function ParseSpeedSheet({
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
+        <SheetSlide inMs={320} outMs={180}>
+        <View
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
         >
           <Pressable>
@@ -158,7 +157,8 @@ export function ParseSpeedSheet({
               />
             </View>
           </Pressable>
-        </Animated.View>
+        </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );

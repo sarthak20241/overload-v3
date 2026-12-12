@@ -8,7 +8,6 @@
  */
 import { useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, TouchableOpacity, StyleSheet, BackHandler, Platform } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
@@ -18,6 +17,7 @@ import { haptics } from '@/lib/haptics';
 import type { SetType } from '@/lib/types';
 import { SET_TYPE_META, SET_TYPE_ORDER, SetTypeBadge } from '@/components/workout/SetTypeBadge';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   visible: boolean;
@@ -72,9 +72,8 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
+          <SheetSlide inMs={350} outMs={200}>
+          <View
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable style={{ flexShrink: 1 }}>
@@ -133,7 +132,8 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
                 )}
               </ScrollView>
             </Pressable>
-          </Animated.View>
+          </View>
+          </SheetSlide>
         </Pressable>
       )}
     </Portal>

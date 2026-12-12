@@ -26,14 +26,9 @@ import {
   Pressable,
   StyleSheet,
 } from 'react-native';
-import Animated, {
-  SlideInDown,
-  SlideOutDown,
-  FadeIn,
-  FadeOut,
-  Easing,
-} from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Portal } from './Portal';
 import { useTheme } from '@/hooks/useTheme';
@@ -108,9 +103,8 @@ export function ThemedAlert({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         {/* Sheet */}
-        <Animated.View
-          entering={SlideInDown.duration(300).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
+        <SheetSlide inMs={300} outMs={200}>
+        <View
           style={[
             styles.sheet,
             {
@@ -203,7 +197,8 @@ export function ThemedAlert({
               );
             })}
           </View>
-        </Animated.View>
+        </View>
+        </SheetSlide>
       </Animated.View>
       )}
     </Portal>

@@ -9,7 +9,6 @@
  */
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler, Keyboard } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
@@ -18,6 +17,7 @@ import { Portal } from '@/components/ui/Portal';
 import { formatServing } from '@/lib/foods';
 import { copyableFromDay, type HistoryEntry } from '@/lib/foodPatterns';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   open: boolean;
@@ -74,9 +74,8 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
+        <SheetSlide inMs={320} outMs={180}>
+        <View
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
         >
           <Pressable style={{ flexShrink: 1 }}>
@@ -138,7 +137,8 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
               </Text>
             </Pressable>
           </Pressable>
-        </Animated.View>
+        </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );

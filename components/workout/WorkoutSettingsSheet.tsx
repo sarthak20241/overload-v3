@@ -10,7 +10,6 @@ import {
   BackHandler,
   Platform,
 } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
@@ -20,6 +19,7 @@ import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { MUSIC_APPS } from '@/lib/musicLinks';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 // Workout settings live here. This is the home for "complexity on tap" — the
 // table stays clean by default, and anything a power user wants to switch on
@@ -53,9 +53,8 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
     <Portal>
       {visible && (
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-      <Animated.View
-        entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-        exiting={SlideOutDown.duration(200)}
+      <SheetSlide inMs={350} outMs={200}>
+      <View
         style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
       >
         {/* Stop backdrop taps inside the sheet from closing it. */}
@@ -170,7 +169,8 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
             )}
           </ScrollView>
         </Pressable>
-      </Animated.View>
+      </View>
+      </SheetSlide>
       </Pressable>
       )}
     </Portal>

@@ -22,7 +22,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
@@ -45,6 +45,7 @@ import { loadRecentWorkouts } from '@/lib/recentWorkouts';
 import { exerciseProgress, type ExerciseProgress, type WorkoutRow } from '@/lib/exerciseProgress';
 import { formatWeight } from '@/lib/format';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 // Above the coach sheets and every screen's own sheet (layer 0); below the
 // spotlight guides (90) and the sign-up tour (100).
@@ -239,9 +240,8 @@ export function ExerciseClipViewer() {
             accessibilityLabel="Close"
           />
         </Animated.View>
-        <Animated.View
-          entering={SlideInDown.duration(300).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
+        <SheetSlide inMs={300} outMs={200}>
+        <View
           style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, maxHeight: height - insets.top - Spacing.xl }]}
         >
           <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={closeExerciseClip} />
@@ -355,7 +355,8 @@ export function ExerciseClipViewer() {
               </View>
             ) : null}
           </ScrollView>
-        </Animated.View>
+        </View>
+        </SheetSlide>
       </View>
     </Portal>
   );

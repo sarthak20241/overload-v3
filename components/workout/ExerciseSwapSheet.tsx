@@ -8,7 +8,6 @@
  */
 import { useEffect } from 'react';
 import { View, Pressable, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Portal } from '@/components/ui/Portal';
 import { Radius, Spacing } from '@/constants/theme';
@@ -17,6 +16,7 @@ import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import type { SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapExercise, SwapTier } from '@/lib/exerciseSwaps';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   visible: boolean;
@@ -49,9 +49,8 @@ export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds,
     <Portal>
       <View style={s.backdrop}>
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} />
-        <Animated.View
-          entering={SlideInDown.duration(300).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
+        <SheetSlide inMs={300} outMs={200}>
+        <View
           style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, paddingBottom: insets.bottom + Spacing.md }]}
         >
           <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
@@ -65,7 +64,8 @@ export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds,
             onRestore={onRestore}
             onBack={onClose}
           />
-        </Animated.View>
+        </View>
+        </SheetSlide>
       </View>
     </Portal>
   );
