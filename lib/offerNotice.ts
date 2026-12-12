@@ -39,10 +39,20 @@ let turn = 0;
 /** Read it before a wait (a server call), pass it to planOfferNotice after. */
 export const offerNoticeTurn = (): number => turn;
 
-/** Drop the note: they came back, paid, said no or signed out. Never throws. */
-export async function dropOfferNotice(): Promise<void> {
+/** Setting and dropping go to the phone one after the other, so an older note
+ *  cleaning up after itself never takes a newer one with it. */
+let last: Promise<unknown> = Promise.resolve();
+function afterLast<T>(run: () => Promise<T>): Promise<T> {
+  const next = last.then(run);
+  last = next.catch(() => {});
+  return next;
+}
+
+/** Drop the note: they came back, paid, said no or signed out. The number
+ *  goes up at once, so one being set right now is dropped too. */
+export function dropOfferNotice(): Promise<void> {
   turn += 1;
-  await cancelOfferNotice();
+  return afterLast(cancelOfferNotice);
 }
 
 /** 'on' = agreed, 'off' = turned off under More, null = never agreed. */
@@ -81,7 +91,11 @@ export async function setOfferNoticeChoice(userId: string, choice: 'on' | 'off')
  * to whether one is set. With no yes, or past its time, it clears one that is
  * still there (another account's, on a shared phone).
  */
-export async function planOfferNotice(userId: string, sinceFirstSeenMs: number, startedAt = turn): Promise<boolean> {
+export function planOfferNotice(userId: string, sinceFirstSeenMs: number, startedAt = turn): Promise<boolean> {
+  return afterLast(() => setNote(userId, sinceFirstSeenMs, startedAt));
+}
+
+async function setNote(userId: string, sinceFirstSeenMs: number, startedAt: number): Promise<boolean> {
   const agreed = (await offerNoticeChoice(userId)) === 'on';
   if (startedAt !== turn) return false;
   const seconds = agreed ? offerNoticeSeconds(sinceFirstSeenMs, new Date()) : null;

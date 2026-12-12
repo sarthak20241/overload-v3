@@ -5,8 +5,11 @@ export const phone: {
   allowed: boolean;
   note: { title: string; seconds: number } | null;
   slow: Promise<void> | null;
-} = { allowed: true, note: null, slow: null };
+  /** Called when the phone is asked to set a note. */
+  asked: (() => void) | null;
+} = { allowed: true, note: null, slow: null, asked: null };
 export const scheduleOfferNotice = async (copy: { title: string; body: string }, seconds: number) => {
+  phone.asked?.();
   if (phone.slow) await phone.slow;
   phone.note = phone.allowed ? { title: copy.title, seconds } : null;
   return phone.allowed;

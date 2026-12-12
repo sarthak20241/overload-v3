@@ -57,6 +57,28 @@ Deno.test('a no, a purchase or a sign-out wins over a note still being set', asy
   assertEquals(phone.note, null);
 });
 
+Deno.test('off, then on, while the phone still sets the first note: the second one stays', async () => {
+  await setOfferNoticeChoice('u7', 'on');
+  let done!: () => void;
+  phone.slow = new Promise<void>((r) => { done = r; });
+  const asked = new Promise<void>((r) => { phone.asked = r; });
+  const first = planOfferNotice('u7', HOUR);
+  await asked; // past the saved yes, waiting on the phone
+  phone.slow = null; // the phone answers the next one at once
+  const again = (async () => {
+    await setOfferNoticeChoice('u7', 'off');
+    await setOfferNoticeChoice('u7', 'on');
+    return planOfferNotice('u7', HOUR);
+  })();
+  await new Promise((r) => setTimeout(r, 5));
+  done();
+  assertEquals(await first, false);
+  assertEquals(await again, true);
+  phone.asked = null;
+  assert(phone.note, 'said yes, so a note is set');
+  await dropOfferNotice();
+});
+
 Deno.test('a no that could not be saved is not called saved, and still holds until the app closes', async () => {
   await setOfferNoticeChoice('u6', 'on');
   const save = AsyncStorage.setItem;
