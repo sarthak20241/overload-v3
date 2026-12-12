@@ -285,7 +285,7 @@ export default function EditWorkoutScreen() {
       }
 
       // SYNCED — server row. Date/duration come from the history cache (offline-safe).
-      const cached = (entity: 'historyWorkouts' | 'historyYearWorkouts') => readCache<any[]>(entity, uid)?.find((w) => w?.id === id);
+      const cached = (entity: 'historyWorkouts' | 'historyYearWorkouts') => (uid ? readCache<any[]>(entity, uid)?.find((w) => w?.id === id) : null);
       const cacheRow = cached('historyWorkouts') ?? cached('historyYearWorkouts');
       const cacheMeta = { startedAt: cacheRow?.started_at, durationSeconds: cacheRow?.duration_seconds };
 

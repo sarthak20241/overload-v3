@@ -22,8 +22,10 @@ export const WORKOUTS_FRESH_MS = 30_000;
 /** Months-old workouts hardly change, and every write here clears them anyway. */
 const YEAR_FRESH_MS = 10 * 60_000;
 
-export const RECENT_WORKOUTS_SELECT =
-  '*, workout_exercise_notes(exercise_id, note, exercises(name, metric_type, muscle_group)), workout_sets(*, exercises(*))';
+/** The per-exercise session notes, the same in both of History's reads. */
+const NOTES_SELECT = 'workout_exercise_notes(exercise_id, note, exercises(name, metric_type, muscle_group))';
+
+export const RECENT_WORKOUTS_SELECT = `*, ${NOTES_SELECT}, workout_sets(*, exercises(*))`;
 
 type Supa = SupabaseClient<any, any, any>;
 
@@ -92,7 +94,7 @@ export function loadYearWorkouts(
     const { sinceIso, beforeIso } = yearWindow();
     let q = supabase
       .from('workouts')
-      .select('*, workout_exercise_notes(exercise_id, note, exercises(name, metric_type, muscle_group)), workout_sets(id, exercise_id, weight_kg, reps, completed, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, superset_group, exercises(name, metric_type, muscle_group))')
+      .select(`*, ${NOTES_SELECT}, workout_sets(id, exercise_id, weight_kg, reps, completed, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, superset_group, exercises(name, metric_type, muscle_group))`)
       .gte('started_at', sinceIso)
       .lt('started_at', beforeIso)
       .order('started_at', { ascending: false });
