@@ -197,7 +197,9 @@ import {
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
 import { scheduleForContext } from "./schedule.ts";
-import { detectHistorySplit, type HistorySplit } from "../_shared/historySplit.ts";
+import type { HistorySplit, InsteadOf } from "../_shared/historySplit.ts";
+import { pickForUserDay, type SuggestionProgram } from "../_shared/dailySuggestion.ts";
+import { insteadOf } from "../_shared/todayPick.ts";
 import {
   buildFoodBarTraceRow,
   createFoodBarTrace,
@@ -5554,35 +5556,56 @@ Deno.serve(async (req) => {
       ]);
       if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
       if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);
-      // No routines (the card's row says so, or there is no row yet): the
-      // TODAY card offers a day from the split the user's own sessions follow.
-      // Read them so Drona names the same day. Best effort, like the rest of 4e.
+      // The TODAY card can offer a day from the split the user's own sessions
+      // follow: with no routines, or when they mostly train around their plan
+      // or routines (todayPick 'history'). That pick is the phone's own, not a
+      // saved row, so make it here too and Drona names the same day. Only when
+      // there are sessions to read: at least 2 not linked to a routine in 3
+      // weeks (one count). Best effort, like the rest of 4e.
       let history: HistorySplit | null = null;
+      let instead: InsteadOf | null = null;
       const tz = (ctx?.today as { time_zone?: string } | undefined)?.time_zone;
-      if (!cardRes.error && (!cardRes.data || cardRes.data.kind === "new") && tz) {
+      if (!cardRes.error && tz) {
         try {
-          const { count: routineCount } = await userClient.from("routines").select("id", { count: "exact", head: true });
-          if (routineCount === 0) {
+          const { count: unlinked } = await userClient.from("workouts").select("id", { count: "exact", head: true })
+            .is("routine_id", null).gte("started_at", new Date(Date.now() - 21 * 86_400_000).toISOString());
+          if ((unlinked ?? 0) >= 2) {
             const since = new Date(Date.now() - 43 * 86_400_000).toISOString();
-            const { data: rows, error: wErr } = await userClient.from("workouts")
-              .select("name, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, category, metric_type))")
-              .gte("started_at", since).order("started_at", { ascending: false }).limit(80);
-            if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
-            // The user's wall clock, read as this runtime's local time (as
-            // buildSuggestion does), so "today" is their day, not UTC's.
-            const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
-            history = detectHistorySplit(
-              (rows ?? []).map((w: Record<string, unknown>) => ({
-                ...w,
-                started_at: wall(w.started_at as string | null),
-                finished_at: wall(w.finished_at as string | null),
-                created_at: wall(w.created_at as string | null),
-              })),
-              new Date(`${todayDate}T12:00:00`),
-            );
+            const [wRes, rRes, pRes] = await Promise.all([
+              userClient.from("workouts")
+                .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, category, metric_type))")
+                .gte("started_at", since).order("started_at", { ascending: false }).limit(80),
+              userClient.from("routines")
+                .select("id, name, created_at, program_phase_id, routine_exercises(exercises(muscle_group))")
+                .order("created_at", { ascending: false }),
+              userClient.from("coach_programs").select("id, start_date").eq("status", "active").maybeSingle(),
+            ]);
+            const err = wRes.error ?? rRes.error ?? pRes.error;
+            if (err) {
+              console.log("[ai-coach] own-split read error:", err.message);
+            } else {
+              let program: SuggestionProgram | null = null;
+              if (pRes.data) {
+                const ph = await userClient.from("coach_program_phases")
+                  .select("id, duration_weeks, start_offset_weeks, training_block")
+                  .eq("program_id", pRes.data.id).order("seq", { ascending: true });
+                if (!ph.error) program = { id: pRes.data.id, start_date: String(pRes.data.start_date), phases: ph.data ?? [] };
+              }
+              const pick = pickForUserDay({
+                routines: rRes.data ?? [],
+                workouts: wRes.data ?? [],
+                program,
+                timeZone: tz,
+                now: new Date(),
+              });
+              if (pick?.kind === "history") {
+                history = pick.split;
+                instead = insteadOf(pick);
+              }
+            }
           }
         } catch (e) {
-          console.log("[ai-coach] history-split threw:", String(e));
+          console.log("[ai-coach] own-split threw:", String(e));
         }
       }
       const schedule = scheduleForContext(
@@ -5590,6 +5613,7 @@ Deno.serve(async (req) => {
         cardRes.error ? null : cardRes.data,
         plannedRes.error ? null : plannedRes.data,
         history,
+        instead,
       );
       if (schedule) ctx.schedule = schedule;
     }

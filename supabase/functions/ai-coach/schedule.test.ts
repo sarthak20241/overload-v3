@@ -88,3 +88,18 @@ Deno.test("no routines: today_card is the day from the user's own sessions, with
   const none = scheduleForContext("2026-12-12", { day: "2026-12-12", kind: "new", resumes_on: null }, [], null);
   assertEquals(none?.today_card, { no_routines: true, set_by: "rotation" });
 });
+
+Deno.test("a plan they train around: today_card is their own day, with the plan's day beside it", () => {
+  const ex = { name: "Bench Press", muscle_group: "Other", category: "Custom", metric_type: "weight_reps", sets: 3, reps_min: 8,
+    reps_max: 10, rest_seconds: 90, weight_kg: 40, target_duration_seconds: null, target_distance_m: null, note: null };
+  const push = { key: "push 1", name: "Push 1", family: "push", sessions: 2, lastDone: Date.parse("2026-12-08T18:00:00"),
+    familyLastDone: Date.parse("2026-12-08T18:00:00"), workout: { name: "Push 1", exercises: [ex] } };
+  const s = scheduleForContext("2026-12-12", { day: "2026-12-12", kind: "planned", resumes_on: null, routines: { name: "Lower A" } }, [],
+    { days: [push], rotation: [push] }, { name: "Lower A", fromPlan: true });
+  const card = s?.today_card as Record<string, unknown>;
+  assertEquals(card.session, "Push 1");
+  assertEquals(card.differs_from_plan, true);
+  assertEquals(card.plan_day, "Lower A");
+  assertEquals(card.plan_kind, "drona_plan");
+  assertEquals(String(s?.note).includes("differs_from_plan"), true);
+});

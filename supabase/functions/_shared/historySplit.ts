@@ -207,6 +207,17 @@ function exercisesOf(w: HistoryWorkout) {
 const isCardioExercise = (ex: HistoryExercise) =>
   CARDIO_METRICS.has(ex.metric_type ?? '') || (ex.muscle_group ?? '').toLowerCase() === 'cardio';
 
+/** A lifting session: at least 3 working sets, not all of them cardio. A set
+ *  whose exercise was not read (no name) counts, so a lean read still sees it. */
+export function isLiftingSession(w: HistoryWorkout): boolean {
+  const all = (w.sets ?? w.workout_sets ?? []).filter(working);
+  if (all.length < MIN_SETS) return false;
+  if (all.every((s) => !(one(s.exercises)?.name))) {
+    return all.some((s) => { const ex = one(s.exercises); return !ex || !isCardioExercise(ex); });
+  }
+  return isLifting(w);
+}
+
 /** A lifting session: at least 3 working sets, not all of them cardio. */
 function isLifting(w: HistoryWorkout): boolean {
   const list = exercisesOf(w);
@@ -343,16 +354,33 @@ export function listNames(days: ReadonlyArray<HistoryDay>): string {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** What the plan or routines would have offered, when the day comes from the person's own way. */
+export interface InsteadOf {
+  /** The routine's name (for a rest day, the session after it). */
+  name: string;
+  /** From a Drona plan, not saved routines. */
+  fromPlan: boolean;
+  /** The plan had a rest day today. */
+  rest?: boolean;
+}
+
 /**
  * The line under the TODAY card for a day picked from history: where it sits
- * in the rotation and where the weights come from.
+ * in the rotation and where the weights come from. With `instead`, it also says
+ * that the person has been training their own way, and what the plan has.
  */
-export function historyReason(split: HistorySplit, now: Date = new Date()): string {
+export function historyReason(split: HistorySplit, now: Date = new Date(), instead?: InsteadOf | null): string {
   const day = split.days[0];
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const last = new Date(day.lastDone);
   const ago = Math.max(1, Math.round((startOfToday - new Date(last.getFullYear(), last.getMonth(), last.getDate()).getTime()) / DAY_MS));
   const when = ago === 1 ? 'yesterday' : `${ago} days ago`;
+  if (instead) {
+    const own = split.rotation.length > 1 ? `your own ${listNames(split.rotation)} split` : `${day.name} on your own`;
+    const whose = instead.fromPlan ? 'Your plan' : 'Your routines';
+    const theirs = instead.rest ? `${whose} has a rest day today.` : `${whose} had ${instead.name} next.`;
+    return `You've been training ${own} lately, so this follows it. ${theirs}`;
+  }
   const lead = split.rotation.length > 1
     ? `Next in your ${listNames(split.rotation)} rotation.`
     : `${day.name} is what you train.`;

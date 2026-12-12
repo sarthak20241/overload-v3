@@ -9,7 +9,7 @@
  *
  * Pure: the rules come from todayPick/weekPattern, shared with the app.
  */
-import { BASIS_DAYS, pickToday, planKey, suggestionBasis, type PickProgram, type PickRoutine, type PickSet } from './todayPick.ts';
+import { BASIS_DAYS, pickToday, planKey, suggestionBasis, type PickProgram, type PickRoutine, type PickSet, type TodayPick } from './todayPick.ts';
 import { weekPatternFor } from './weekPattern.ts';
 import { wallClock } from './wallClock.ts';
 import { addDaysISO, plannedFor, type PlannedDay } from './plannedDays.ts';
@@ -84,22 +84,15 @@ export function buildSuggestion(input: {
     created_at: wall(raw.created_at),
     workout_sets: raw.workout_sets,
   }));
-  const program: PickProgram | null = input.program
-    ? {
-        id: input.program.id,
-        start_date: input.program.start_date,
-        phases: input.program.phases.map((ph) => ({
-          id: ph.id,
-          duration_weeks: ph.duration_weeks,
-          start_offset_weeks: ph.start_offset_weeks,
-          week_pattern: weekPatternFor(ph.training_block as Parameters<typeof weekPatternFor>[0]) ?? null,
-        })),
-      }
-    : null;
+  const program = toPickProgram(input.program);
 
   // Runtime-local reading of the user's wall clock (see wallClock).
   const now = new Date(nowWall);
-  const pick = pickToday({ routines, workouts, program, now });
+  // Someone who trains around their plan or routines gets their own split on
+  // the phone (todayPick 'history' with `instead`). The row keeps what the plan
+  // or routines offer: it names a routine or none.
+  const picked = pickToday({ routines, workouts, program, now });
+  const pick = picked.kind === 'history' && picked.instead ? picked.instead : picked;
   // A planned day never moves the basis: the app's basis cannot see it, and a
   // basis it cannot match would make every open ask again. The plan request
   // remakes the day's row itself (daily-suggestion, mode "plan").
@@ -138,7 +131,8 @@ export function buildSuggestion(input: {
   if (then?.kind === 'session' && then.routine_id) {
     return { day, kind: 'rest', routine_id: then.routine_id, resumes_on: next, scheduled: true, basis };
   }
-  const later = pickToday({ routines, workouts, program, now: new Date(`${next}T12:00:00`) });
+  const laterPicked = pickToday({ routines, workouts, program, now: new Date(`${next}T12:00:00`) });
+  const later = laterPicked.kind === 'history' && laterPicked.instead ? laterPicked.instead : laterPicked;
   if (later.kind === 'rest') {
     return { day, kind: 'rest', routine_id: later.next.id, resumes_on: localISO(later.resumesOn), scheduled: true, basis };
   }
@@ -146,6 +140,51 @@ export function buildSuggestion(input: {
     return { day, kind: 'rest', routine_id: later.routine.id, resumes_on: next, scheduled: true, basis };
   }
   return { ...row, kind: 'rest', routine_id: row.routine_id, resumes_on: next, scheduled: true };
+}
+
+/** The saved program as the pick reads it: each phase's week pattern normalized. */
+function toPickProgram(p: SuggestionProgram | null): PickProgram | null {
+  return p
+    ? {
+        id: p.id,
+        start_date: p.start_date,
+        phases: p.phases.map((ph) => ({
+          id: ph.id,
+          duration_weeks: ph.duration_weeks,
+          start_offset_weeks: ph.start_offset_weeks,
+          week_pattern: weekPatternFor(ph.training_block as Parameters<typeof weekPatternFor>[0]) ?? null,
+        })),
+      }
+    : null;
+}
+
+/**
+ * The TODAY pick itself for the user's current day, as of its midnight, with
+ * the same reading of their wall clock as buildSuggestion. Drona's context uses
+ * it (ai-coach 4e) to see what the phone shows when that is not a saved row:
+ * a day from the person's own split. Workouts need their sets' exercise names
+ * for that (historySplit.ts). Null for an unknown time zone.
+ */
+export function pickForUserDay(input: {
+  routines: SuggestionRoutine[];
+  workouts: SuggestionWorkout[];
+  program: SuggestionProgram | null;
+  timeZone: string;
+  now: Date;
+}): TodayPick<SuggestionRoutine> | null {
+  const nowWall = wallClock(input.now, input.timeZone);
+  if (!nowWall) return null;
+  const midnightWall = `${nowWall.slice(0, 10)}T00:00:00`;
+  const wall = (iso: string | null) => (iso ? wallClock(iso, input.timeZone) : null);
+  const workouts = input.workouts
+    .map((w) => ({ ...w, started_at: wall(w.started_at), finished_at: wall(w.finished_at), created_at: wall(w.created_at) }))
+    .filter((w) => {
+      const done = w.finished_at || w.started_at || w.created_at;
+      return done !== null && done < midnightWall;
+    });
+  const routines = input.routines.map((r) => ({ ...r, created_at: wall(r.created_at) }));
+  // Runtime-local reading of the user's wall clock (see wallClock).
+  return pickToday({ routines, workouts, program: toPickProgram(input.program), now: new Date(nowWall) });
 }
 
 /** A runtime-local Date as YYYY-MM-DD (todayPick hands its days out that way). */

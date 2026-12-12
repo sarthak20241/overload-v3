@@ -58,7 +58,7 @@ import {
 import { useWorkout } from '@/hooks/useWorkout';
 import { actionTarget } from '@/lib/dronaRules';
 import { todayReason } from '@/lib/todayReason';
-import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
+import { insteadOf, pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
 import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
 import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
@@ -656,6 +656,22 @@ function DashboardScreen() {
     [routines, workouts, program, savedPick, signedIn, savedRead, settled, requestingPick],
   );
 
+  // How often TODAY follows a person's own split, and over what.
+  const ownShownRef = useRef<string | null>(null);
+  useEffect(() => {
+    const v = today.view;
+    if (v.kind !== 'history') return;
+    const key = `${localDayISO()}|${v.split.days[0].key}`;
+    if (ownShownRef.current === key) return;
+    ownShownRef.current = key;
+    const i = insteadOf(v);
+    track('today_own_pattern_shown', {
+      days: v.split.days.length,
+      instead: i ? (i.fromPlan ? 'plan' : 'routines') : 'none',
+      plan_rest: !!i?.rest,
+    });
+  }, [today.view]);
+
   useEffect(() => {
     const clerkId = user?.id;
     const tz = deviceTimeZone();
@@ -911,7 +927,7 @@ function DashboardScreen() {
         kind: 'planned' as const,
         routine: historyRoutine(pick.split) as any,
         fromProgram: false,
-        reason: historyReason(pick.split),
+        reason: historyReason(pick.split, new Date(), insteadOf(pick)),
         split: pick.split,
       };
     }
@@ -934,7 +950,7 @@ function DashboardScreen() {
     const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program });
     if (pick.kind === 'new') return { kind: 'new' };
     if (pick.kind === 'history') {
-      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: historyReason(pick.split, tomorrow) };
+      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: historyReason(pick.split, tomorrow, insteadOf(pick)) };
     }
     if (pick.kind === 'rest') {
       const name = pick.next.name?.trim() || 'Your next session';
@@ -969,7 +985,9 @@ function DashboardScreen() {
   }, [user?.id, isGuestSession]);
   // Only once the server's routines and workouts are in: with a cold cache an
   // account that has routines reads as having none for a moment.
-  const offerSplit = !!historySplit && signedIn && settled.routines && settled.workouts
+  // Only with no routines at all: someone who trains around their plan or
+  // routines is shown their own split, but saving it is a plan change, for Drona.
+  const offerSplit = !!historySplit && routines.length === 0 && signedIn && settled.routines && settled.workouts
     && splitDismissed !== undefined && splitDismissed !== splitSignature(historySplit);
   const offeredSplitRef = useRef<string | null>(null);
   useEffect(() => {

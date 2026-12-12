@@ -261,6 +261,9 @@ export type AnalyticsEvent =
   | 'history_split_offered'
   | 'history_split_saved'
   | 'history_split_dismissed'
+  // TODAY offered a day from the person's own split (no routines, or a plan or
+  // routines they mostly train around); `instead` says which. Once per day and day.
+  | 'today_own_pattern_shown'
   | 'ask_drona_tapped'
   | 'ask_drona_result'
   | 'saved_meal_saved'

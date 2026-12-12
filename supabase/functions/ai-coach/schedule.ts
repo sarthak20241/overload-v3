@@ -14,7 +14,7 @@
  *
  * Pure. The reads happen in index.ts (step 4e) through the user's own client.
  */
-import type { HistorySplit } from "../_shared/historySplit.ts";
+import type { HistorySplit, InsteadOf } from "../_shared/historySplit.ts";
 
 /** daily_suggestions as index.ts reads it, routine name embedded. */
 export interface TodayRow {
@@ -70,8 +70,10 @@ export function scheduleForContext(
   today: string,
   todayRow: TodayRow | null | undefined,
   planned: PlannedRow[] | null | undefined,
-  /** The split read from the user's sessions, when they have no routines. */
+  /** The split read from the user's sessions, when the TODAY card offers a day from it. */
   history?: HistorySplit | null,
+  /** With history: what their plan or routines would have offered, when they train around them. */
+  instead?: InsteadOf | null,
 ): Record<string, unknown> | null {
   const plannedDays = (planned ?? [])
     .filter((p) => p.day >= today)
@@ -86,13 +88,14 @@ export function scheduleForContext(
     const routine = nameOf(todayRow.routines);
     // A day's own workout is what the card shows, over the saved row.
     if (todayPlan) card = sessionOf(todayPlan);
+    else if (history && instead) card = historyCard(history, instead);
     else if (todayRow.kind === "planned" && routine) card = { session: routine };
     else if (todayRow.kind === "rest") card = { rest: true, next: routine, next_on: todayRow.resumes_on };
     else if (todayRow.kind === "new") card = history ? historyCard(history) : { no_routines: true };
     if (card) card.set_by = setByPlan ? "plan" : "rotation";
   }
   if (!card && todayPlan) card = { ...sessionOf(todayPlan), set_by: "plan" };
-  if (!card && history) card = { ...historyCard(history), set_by: "rotation" };
+  if (!card && history) card = { ...historyCard(history, instead), set_by: "rotation" };
   if (!card && plannedDays.length === 0) return null;
   return {
     ...(card ? { today_card: card } : {}),
@@ -106,13 +109,21 @@ export function scheduleForContext(
         ? " from_history: the user has no saved routines, so today_card is the most due day of the split their " +
           "logged sessions follow (imported ones included); rotation lists those days, the one done longest ago " +
           "first. Suggest that day with those exercises and loads. The TODAY card offers to save the split as " +
-          "routines; when they ask you to, offer create_routine for each day with that day's exercises."
+          "routines; when they ask you to, offer create_routine for each day with that day's exercises." +
+          (card?.differs_from_plan
+            ? " differs_from_plan: they do have a plan or routines, but most of their sessions in the last two " +
+              "weeks matched none of its days, so the card follows their own split; plan_day is what the plan or " +
+              "routines would have offered today. When it bears on what they ask, say plainly that they have been " +
+              "training their own way and how it differs from the plan, once, without blame. Offer the choice: go " +
+              "back to the plan's days, or change the plan to fit how they train (Adjust with Drona, or " +
+              "create_routine / edit_routine). Do not push them back to the plan."
+            : "")
         : ""),
   };
 }
 
 /** today_card for a day picked from the user's own sessions. */
-function historyCard(split: HistorySplit): Record<string, unknown> {
+function historyCard(split: HistorySplit, instead?: InsteadOf | null): Record<string, unknown> {
   const day = split.days[0];
   // index.ts hands the sessions over as the user's wall clock read in this
   // runtime's own zone, so the date is read back the same way.
@@ -126,5 +137,12 @@ function historyCard(split: HistorySplit): Record<string, unknown> {
     from_history: true,
     exercises: dayWorkoutLines(day.workout as PlannedRow["workout"]),
     rotation: split.rotation.map((d) => ({ day: d.name, last_done: date(d.lastDone), sessions_6_weeks: d.sessions })),
+    ...(instead
+      ? {
+        differs_from_plan: true,
+        plan_day: instead.rest ? "rest" : instead.name,
+        plan_kind: instead.fromPlan ? "drona_plan" : "saved_routines",
+      }
+      : {}),
   };
 }
