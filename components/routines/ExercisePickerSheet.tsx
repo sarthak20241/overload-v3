@@ -3,6 +3,7 @@
  * and custom exercise creation. Matches Figma design.
  */
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View, Text, TextInput, TouchableOpacity, FlatList,
   StyleSheet, BackHandler, Pressable, ScrollView, Keyboard, Platform,
@@ -286,7 +287,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvt, (e) => {
-      setKbHeight(e.endCoordinates?.height ?? 0);
+      setKbHeight(keyboardCover(e));
     });
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     // No auto-focus: the keyboard should only come up when the user taps the

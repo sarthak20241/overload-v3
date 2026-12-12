@@ -4,7 +4,7 @@ import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { insertTranscript } from '@/lib/voiceInput';
 import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode } from 'react';
 import {
-  View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard,
+  View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -1221,8 +1221,37 @@ function DashboardScreen() {
   // (below 0) moves the page as before.
   const dashY = useSharedValue(0);
   const onDashScroll = useAnimatedScrollHandler((e) => { dashY.value = e.contentOffset.y; });
+  // The "Tell Drona" box sits in the pinned top part, low on the screen, so a
+  // scroll can't bring it above the keyboard (the pin holds it in place). While
+  // it has focus and the keyboard would cover it, the top part rides up by just
+  // the overlap instead. Android needs this most: edge-to-edge (SDK 54) never
+  // shrinks the window for the keyboard. iOS gets the same lift if it overlaps.
+  const tellBoxRef = useRef<View>(null);
+  const tellFocusedRef = useRef(false);
+  const tellLift = useSharedValue(0);
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvt, (e) => {
+      if (!tellFocusedRef.current) return;
+      const kbTop = e.endCoordinates?.screenY ?? 0;
+      if (kbTop <= 0) return;
+      // measureInWindow sees whatever lift is on screen right now (maybe
+      // mid-animation), so add it back to get the box's resting place, then
+      // set the whole lift from that. A second show event (the suggestion
+      // strip changing height) then lands on the same lift, never on top of it.
+      tellBoxRef.current?.measureInWindow((_x, y, _w, h) => {
+        const restingY = y + tellLift.value;
+        tellLift.value = withTiming(Math.max(0, restingY + h + 12 - kbTop), { duration: 180 });
+      });
+    });
+    const hideSub = Keyboard.addListener(hideEvt, () => {
+      tellLift.value = withTiming(0, { duration: 180 });
+    });
+    return () => { showSub.remove(); hideSub.remove(); tellLift.value = 0; };
+  }, [tellLift]);
   const heroPin = useAnimatedStyle(() => ({
-    transform: [{ translateY: Math.max(0, dashY.value) }],
+    transform: [{ translateY: Math.max(0, dashY.value) - tellLift.value }],
     opacity: interpolate(dashY.value, [0, 420], [1, 0.25], Extrapolation.CLAMP),
   }));
   const dashViewH = useRef(0);
@@ -1362,7 +1391,7 @@ function DashboardScreen() {
               button: the mic while the box is empty (it writes what it hears
               into the box), the send arrow once there are words. With no mic
               on this build or plan, it is always the send arrow. */}
-          <View style={[styles.tellBox, { backgroundColor: colorWithAlpha(C.foreground, 0.08) }]}>
+          <View ref={tellBoxRef} collapsable={false} style={[styles.tellBox, { backgroundColor: colorWithAlpha(C.foreground, 0.08) }]}>
             {/* DronaMark pads its canvas so the halo never clips; pull that
                 padding back so the text sits a normal gap from the ring. */}
             <View style={styles.tellMark}>
@@ -1388,6 +1417,11 @@ function DashboardScreen() {
                 style={[styles.tellInput, { color: C.foreground }]}
                 returnKeyType="send"
                 onSubmitEditing={sendTell}
+                onFocus={() => { tellFocusedRef.current = true; }}
+                onBlur={() => {
+                  tellFocusedRef.current = false;
+                  tellLift.value = withTiming(0, { duration: 180 });
+                }}
                 maxLength={300}
                 accessibilityLabel="Tell Drona what to change today"
               />

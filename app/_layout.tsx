@@ -13,6 +13,7 @@ import { InterTight_600SemiBold } from '@expo-google-fonts/inter-tight';
 import { Inter_400Regular, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardInsetSync } from '@/hooks/keyboardCover';
 import { WorkoutProvider } from '@/hooks/useWorkout';
 import { ThemeProvider, useTheme } from '@/hooks/useTheme';
 import { BasicInfoProvider } from '@/hooks/useBasicInfo';
@@ -120,6 +121,7 @@ function AppContent() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <KeyboardInsetSync />
         <ThemeProvider>
           {hydrated ? <AppInner /> : null}
         </ThemeProvider>

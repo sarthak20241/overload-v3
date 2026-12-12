@@ -1,4 +1,5 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import {
   BackHandler,
@@ -326,7 +327,7 @@ function ProfileScreen() {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvt, (e) => {
-      setBugKbHeight(e.endCoordinates?.height ?? 0);
+      setBugKbHeight(keyboardCover(e));
     });
     const hideSub = Keyboard.addListener(hideEvt, () => setBugKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };

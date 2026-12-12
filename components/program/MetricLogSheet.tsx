@@ -7,6 +7,7 @@
  * (logMetricValue) and passes `saving`.
  */
 import { useEffect, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View, Text, TextInput, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform,
   useWindowDimensions,
@@ -48,7 +49,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
     if (!visible) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [visible]);
