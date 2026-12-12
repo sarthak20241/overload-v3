@@ -9,7 +9,6 @@ import {
   BackHandler,
   Pressable,
 } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
@@ -24,6 +23,7 @@ import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 // Shared routine-detail / session-preview sheet. Used by the Routines screen
 // (tap a routine) and by the dashboard's "today" card (tap the suggestion).
@@ -178,208 +178,204 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
           style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
           onPress={onClose}
         />
-        {/* The slide is on a full-screen wrapper, not on the sheet: Reanimated
-            pins the frame of a view with entering/exiting, and the sheet's
-            height must stay free to follow its content. */}
-        <Animated.View
-          entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
-          style={s.slide}
-          pointerEvents="box-none"
-        >
-        <View
-          style={[s.detailSheet, swapSlot ? s.detailSheetTall : null, {
-            backgroundColor: C.card,
-            borderColor: C.border,
-            paddingBottom: insets.bottom + Spacing.md,
-          }]}
-        >
-          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-
-          {swapSlot ? (
-            <ExerciseSwapList
-              from={catalogById.get(shownOf(swapSlot).id) ?? shownOf(swapSlot)}
-              original={swaps[slotKey(swapSlot)] ? (catalogById.get(swapSlot.exercise_id) ?? swapSlot.exercises) : null}
-              exercises={swapCatalog.exercises}
-              doneIds={swapCatalog.doneIds}
-              excludeIds={new Set(sortedExercises.flatMap((re) => [shownOf(re).id, re.exercise_id]))}
-              onPick={(row, tier) => {
-                const key = slotKey(swapSlot);
-                track('today_exercise_swapped', {
-                  routine_id: routine.id,
-                  tier,
-                  done_before: swapCatalog.doneIds.has(row.id),
-                  tagged: !!row.swap_pattern,
-                });
-                setSwaps((prev) => ({
-                  ...prev,
-                  [key]: { id: row.id, name: row.name, muscle_group: row.muscle_group, category: row.category, metric_type: row.metric_type ?? null },
-                }));
-                setSwapping(null);
-              }}
-              onRestore={() => {
-                track('today_swap_undone', { routine_id: routine.id });
-                setSwaps((prev) => {
-                  const next = { ...prev };
-                  delete next[slotKey(swapSlot)];
-                  return next;
-                });
-                setSwapping(null);
-              }}
-              onBack={() => setSwapping(null)}
-            />
-          ) : (<>
-          {/* Header */}
-          <View style={s.detailHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.detailTitle, { color: C.foreground }]} numberOfLines={3}>
-                {routine.name}
-              </Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={[s.sheetCloseBtn, { backgroundColor: C.closeBtn }]}>
-              <Icon name="x" size={15} color={C.foreground} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Exercises list */}
-          <View style={s.detailExercisesLabel}>
-            <Text style={[s.exercisesLabel, { color: C.textMuted }]}>
-              EXERCISES ({sortedExercises.length})
-            </Text>
-            {swapCount > 0 ? (
-              <Text style={[s.swapCount, { color: C.accentText }]}>
-                {swapCount} swapped for today
-              </Text>
-            ) : null}
-          </View>
-
-          <ScrollView
-            ref={listRef}
-            style={{ flexShrink: 1, flexGrow: 0 }}
-            contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
-            showsVerticalScrollIndicator
-            scrollEventThrottle={100}
-            onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}
-            onLayout={(e) => { const h = e.nativeEvent.layout.height; setClipWin((w) => (w.height === h ? w : { ...w, height: h })); }}
+        <SheetSlide inMs={350} outMs={200}>
+          <View
+            style={[s.detailSheet, swapSlot ? s.detailSheetTall : null, {
+              backgroundColor: C.card,
+              borderColor: C.border,
+              paddingBottom: insets.bottom + Spacing.md,
+            }]}
           >
-            {sortedExercises.map((re, i) => {
-              const { grouped, isFirstInGroup } = supersetRows[i];
-              const shown = shownOf(re);
-              const swapped = shown !== re.exercises;
-              // What the drawer shows; the row itself stays a name and a target.
-              const details = { muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' as const };
-              return (
-                <View
-                  key={`${re.exercise_id}-${i}`}
-                  onLayout={(e) => {
-                    const y = e.nativeEvent.layout.y;
-                    if (rowTops.current.get(i) !== y) {
-                      rowTops.current.set(i, y);
-                      setClipWin((w) => ({ ...w }));
-                    }
-                  }}
-                >
-                  {isFirstInGroup ? (
-                    <View style={s.supersetLabelRow}>
-                      <Icon name="link" size={10} color={C.accentText} />
-                      <Text style={[s.supersetLabel, { color: C.accentText }]}>SUPERSET</Text>
-                    </View>
-                  ) : null}
-                  <View
-                    style={[
-                      s.detailExRow,
-                      { borderBottomColor: C.borderSubtle },
-                      grouped ? { borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: 10 } : null,
-                    ]}
-                  >
-                    {/* The form clip's still where there is one (a tap opens the
-                        loop), else the step number (a tap opens the form links). */}
-                    <ExerciseClipThumb
-                      exercise={shown}
-                      subject={details}
-                      size={40}
-                      live={rowOnScreen(i)}
-                      fallback={
-                        // As wide as a still, so every name starts on the same
-                        // line. A tap opens the YouTube and Google form links.
-                        <View style={[s.detailExDotSlot, s.detailExDotTap]}>
-                          <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
-                            <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
-                          </View>
-                          <FormLinkMark />
-                        </View>
-                      }
-                    />
-                    <Pressable
-                      onPress={() => openExerciseDetails(shown, details)}
-                      style={({ pressed }) => [s.detailExMain, { opacity: pressed ? 0.6 : 1 }]}
-                      accessibilityRole="button"
-                      accessibilityHint="Opens how to do it and the coach's tip"
-                    >
-                      <Text style={[s.detailExName, { color: C.foreground }]}>
-                        {shown?.name || 'Unknown'}
-                      </Text>
-                      {swapped ? (
-                        <Text style={[s.detailExSwapped, { color: C.accentText }]}>
-                          Swapped from {re.exercises?.name || 'the plan'}
-                        </Text>
-                      ) : null}
-                      <Text style={[s.detailExMeta, { color: C.textMuted }]}>
-                        {re.sets} sets · {routineSlotLabel(re)}{re.rest_seconds}s rest
-                      </Text>
-                    </Pressable>
-                    {canSwap ? (
-                      <TouchableOpacity
-                        ref={re === sortedExercises[0] ? swapTarget : undefined}
-                        onPress={() => openSwap(re)}
-                        style={[s.swapBtn, { backgroundColor: swapped ? C.primaryMuted : C.closeBtn }]}
-                        hitSlop={8}
-                        accessibilityLabel={`Swap ${shown?.name ?? 'this exercise'}`}
-                      >
-                        <Icon name="shuffle" size={12} color={swapped ? C.accentText : C.foreground} />
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                </View>
-              );
-            })}
-          </ScrollView>
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
-          {/* Footer Actions */}
-          <View style={s.detailFooter}>
-            {onEdit ? (
-              <TouchableOpacity
-                onPress={onEdit}
-                style={[s.secondaryBtn, { backgroundColor: C.muted, borderColor: C.border }]}
-                activeOpacity={0.8}
-              >
-                <Icon name="edit-2" size={14} color={C.foreground} />
-                <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Edit</Text>
+            {swapSlot ? (
+              <ExerciseSwapList
+                from={catalogById.get(shownOf(swapSlot).id) ?? shownOf(swapSlot)}
+                original={swaps[slotKey(swapSlot)] ? (catalogById.get(swapSlot.exercise_id) ?? swapSlot.exercises) : null}
+                exercises={swapCatalog.exercises}
+                doneIds={swapCatalog.doneIds}
+                excludeIds={new Set(sortedExercises.flatMap((re) => [shownOf(re).id, re.exercise_id]))}
+                onPick={(row, tier) => {
+                  const key = slotKey(swapSlot);
+                  track('today_exercise_swapped', {
+                    routine_id: routine.id,
+                    tier,
+                    done_before: swapCatalog.doneIds.has(row.id),
+                    tagged: !!row.swap_pattern,
+                  });
+                  setSwaps((prev) => ({
+                    ...prev,
+                    [key]: { id: row.id, name: row.name, muscle_group: row.muscle_group, category: row.category, metric_type: row.metric_type ?? null },
+                  }));
+                  setSwapping(null);
+                }}
+                onRestore={() => {
+                  track('today_swap_undone', { routine_id: routine.id });
+                  setSwaps((prev) => {
+                    const next = { ...prev };
+                    delete next[slotKey(swapSlot)];
+                    return next;
+                  });
+                  setSwapping(null);
+                }}
+                onBack={() => setSwapping(null)}
+              />
+            ) : (<>
+            {/* Header */}
+            <View style={s.detailHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.detailTitle, { color: C.foreground }]} numberOfLines={3}>
+                  {routine.name}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={onClose} style={[s.sheetCloseBtn, { backgroundColor: C.closeBtn }]}>
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
-            ) : null}
-            {onAskCoach ? (
-              <TouchableOpacity
-                onPress={onAskCoach}
-                style={[s.secondaryBtn, { backgroundColor: C.muted, borderColor: C.border }]}
-                activeOpacity={0.8}
-              >
-                <Icon name="message-circle" size={14} color={C.accentText} />
-                <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Ask Drona AI</Text>
-              </TouchableOpacity>
-            ) : null}
-            <TouchableOpacity
-              ref={startTarget}
-              onPress={() => { swapGuideDone(); onStartWorkout(canSwap ? swaps : {}); }}
-              style={[s.startWorkoutBtn, { backgroundColor: C.accent }]}
-              activeOpacity={0.8}
+            </View>
+
+            {/* Exercises list */}
+            <View style={s.detailExercisesLabel}>
+              <Text style={[s.exercisesLabel, { color: C.textMuted }]}>
+                EXERCISES ({sortedExercises.length})
+              </Text>
+              {swapCount > 0 ? (
+                <Text style={[s.swapCount, { color: C.accentText }]}>
+                  {swapCount} swapped for today
+                </Text>
+              ) : null}
+            </View>
+
+            <ScrollView
+              ref={listRef}
+              style={{ flexShrink: 1, flexGrow: 0 }}
+              contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
+              showsVerticalScrollIndicator
+              scrollEventThrottle={100}
+              onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}
+              onLayout={(e) => { const h = e.nativeEvent.layout.height; setClipWin((w) => (w.height === h ? w : { ...w, height: h })); }}
             >
-              <Icon name="play" size={16} color={C.primaryFg} />
-              <Text style={[s.startWorkoutBtnText, { color: C.primaryFg }]}>Start Workout</Text>
-            </TouchableOpacity>
+              {sortedExercises.map((re, i) => {
+                const { grouped, isFirstInGroup } = supersetRows[i];
+                const shown = shownOf(re);
+                const swapped = shown !== re.exercises;
+                // What the drawer shows; the row itself stays a name and a target.
+                const details = { muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' as const };
+                return (
+                  <View
+                    key={`${re.exercise_id}-${i}`}
+                    onLayout={(e) => {
+                      const y = e.nativeEvent.layout.y;
+                      if (rowTops.current.get(i) !== y) {
+                        rowTops.current.set(i, y);
+                        setClipWin((w) => ({ ...w }));
+                      }
+                    }}
+                  >
+                    {isFirstInGroup ? (
+                      <View style={s.supersetLabelRow}>
+                        <Icon name="link" size={10} color={C.accentText} />
+                        <Text style={[s.supersetLabel, { color: C.accentText }]}>SUPERSET</Text>
+                      </View>
+                    ) : null}
+                    <View
+                      style={[
+                        s.detailExRow,
+                        { borderBottomColor: C.borderSubtle },
+                        grouped ? { borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: 10 } : null,
+                      ]}
+                    >
+                      {/* The form clip's still where there is one (a tap opens the
+                          loop), else the step number (a tap opens the form links). */}
+                      <ExerciseClipThumb
+                        exercise={shown}
+                        subject={details}
+                        size={40}
+                        live={rowOnScreen(i)}
+                        fallback={
+                          // As wide as a still, so every name starts on the same
+                          // line. A tap opens the YouTube and Google form links.
+                          <View style={[s.detailExDotSlot, s.detailExDotTap]}>
+                            <View style={[s.detailExDot, { backgroundColor: C.primaryMuted }]}>
+                              <Text style={[s.detailExIdx, { color: C.accentText }]}>{i + 1}</Text>
+                            </View>
+                            <FormLinkMark />
+                          </View>
+                        }
+                      />
+                      <Pressable
+                        onPress={() => openExerciseDetails(shown, details)}
+                        style={({ pressed }) => [s.detailExMain, { opacity: pressed ? 0.6 : 1 }]}
+                        accessibilityRole="button"
+                        accessibilityHint="Opens how to do it and the coach's tip"
+                      >
+                        <Text style={[s.detailExName, { color: C.foreground }]}>
+                          {shown?.name || 'Unknown'}
+                        </Text>
+                        {swapped ? (
+                          <Text style={[s.detailExSwapped, { color: C.accentText }]}>
+                            Swapped from {re.exercises?.name || 'the plan'}
+                          </Text>
+                        ) : null}
+                        <Text style={[s.detailExMeta, { color: C.textMuted }]}>
+                          {re.sets} sets · {routineSlotLabel(re)}{re.rest_seconds}s rest
+                        </Text>
+                      </Pressable>
+                      {canSwap ? (
+                        <TouchableOpacity
+                          ref={re === sortedExercises[0] ? swapTarget : undefined}
+                          onPress={() => openSwap(re)}
+                          style={[s.swapBtn, { backgroundColor: swapped ? C.primaryMuted : C.closeBtn }]}
+                          hitSlop={8}
+                          accessibilityLabel={`Swap ${shown?.name ?? 'this exercise'}`}
+                        >
+                          <Icon name="shuffle" size={12} color={swapped ? C.accentText : C.foreground} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })}
+            </ScrollView>
+
+            {/* Footer Actions */}
+            <View style={s.detailFooter}>
+              {onEdit ? (
+                <TouchableOpacity
+                  onPress={onEdit}
+                  style={[s.secondaryBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+                  activeOpacity={0.8}
+                >
+                  <Icon name="edit-2" size={14} color={C.foreground} />
+                  <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>Edit</Text>
+                </TouchableOpacity>
+              ) : null}
+              {onAskCoach ? (
+                <TouchableOpacity
+                  onPress={onAskCoach}
+                  style={[s.secondaryBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+                  activeOpacity={0.8}
+                >
+                  <Icon name="message-circle" size={14} color={C.accentText} />
+                  <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>Ask Drona AI</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                ref={startTarget}
+                onPress={() => { swapGuideDone(); onStartWorkout(canSwap ? swaps : {}); }}
+                style={[s.startWorkoutBtn, { backgroundColor: C.accent }]}
+                activeOpacity={0.8}
+              >
+                <Icon name="play" size={16} color={C.primaryFg} />
+                {/* The buttons share one row. On a 360 px phone, big text ran
+                    to the edges of this one, so it grows only a little. */}
+                <Text style={[s.startWorkoutBtnText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.15} numberOfLines={1}>
+                  Start Workout
+                </Text>
+              </TouchableOpacity>
+            </View>
+            </>)}
           </View>
-          </>)}
-        </View>
-        </Animated.View>
+        </SheetSlide>
       </View>
     </Portal>
   );
@@ -388,10 +384,6 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
 const s = StyleSheet.create({
   backdrop: {
     flex: 1,
-  },
-  slide: {
-    flex: 1,
-    justifyContent: 'flex-end',
   },
   handle: {
     width: 40,

@@ -9,7 +9,6 @@
  */
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
@@ -17,6 +16,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 export interface SupersetOption {
   /** Index into the live exercises array. */
@@ -67,105 +67,105 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
-            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-          >
-            <Pressable style={{ flexShrink: 1 }}>
-              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-              <View style={s.header}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[s.title, { color: C.foreground }]}>Superset</Text>
-                  <Text style={[s.subtitle, { color: C.mutedFg }]} numberOfLines={1}>
-                    {grouped ? members.join(' + ') : `Pair ${exerciseName} with another lift`}
-                  </Text>
-                </View>
-                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-                  <Icon name="x" size={15} color={C.foreground} />
-                </TouchableOpacity>
-              </View>
-
-              {/* No canCancelContentTouches={false} here: unlike the fixed-height
-                  sheets this list can outgrow the screen, and iOS needs to cancel a
-                  row press to start a drag — otherwise full-width rows swallow every
-                  scroll gesture and the CTA below the fold is unreachable. */}
-              <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                {options.length > 0 ? (
-                  <>
-                    <Text style={[s.sectionLabel, { color: C.textMuted }]}>
-                      {grouped ? 'Add to the superset' : `Superset ${exerciseName} with`}
+          <SheetSlide inMs={350} outMs={200}>
+            <View
+              style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+            >
+              <Pressable style={{ flexShrink: 1 }}>
+                <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+                <View style={s.header}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.title, { color: C.foreground }]}>Superset</Text>
+                    <Text style={[s.subtitle, { color: C.mutedFg }]} numberOfLines={1}>
+                      {grouped ? members.join(' + ') : `Pair ${exerciseName} with another lift`}
                     </Text>
-                    {options.map((o) => {
-                      const on = picked.includes(o.idx);
-                      return (
-                        <TouchableOpacity
-                          key={o.idx}
-                          style={[s.row, { borderColor: C.borderSubtle }]}
-                          activeOpacity={0.7}
-                          onPress={() => toggle(o.idx)}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: on }}
-                        >
-                          <View style={[s.checkWrap, on
-                            ? { backgroundColor: C.primary, borderColor: C.primary }
-                            : { borderColor: C.border }]}
-                          >
-                            {on && <Icon name="check" size={13} color={C.primaryFg} />}
-                          </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[s.rowTitle, { color: C.foreground }]}>{o.name}</Text>
-                            {o.pairedWith ? (
-                              <Text style={[s.rowSub, { color: C.textMuted }]} numberOfLines={1}>
-                                In a superset with {o.pairedWith}. Picking it pulls it out.
-                              </Text>
-                            ) : null}
-                          </View>
-                          {o.muscleGroup ? (
-                            <Text style={[s.rowMuscle, { color: C.textMuted }]}>{o.muscleGroup}</Text>
-                          ) : null}
-                        </TouchableOpacity>
-                      );
-                    })}
-                    <Text style={[s.hint, { color: C.textMuted }]}>
-                      They move next to {exerciseName}. You alternate sets and rest after each round.
-                    </Text>
-                    <TouchableOpacity
-                      disabled={picked.length === 0}
-                      onPress={() => { haptics.success(); onConfirm(picked); onClose(); }}
-                      style={[s.cta, { backgroundColor: picked.length > 0 ? C.primary : colorWithAlpha(C.primary, 0.35) }]}
-                      accessibilityRole="button"
-                      accessibilityLabel={grouped ? 'Add to superset' : 'Create superset'}
-                    >
-                      <Text style={[s.ctaText, { color: C.primaryFg }]}>{grouped ? 'Add to superset' : 'Create superset'}</Text>
-                    </TouchableOpacity>
-                  </>
-                ) : (
-                  <Text style={[s.hint, { color: C.textMuted }]}>
-                    Every other exercise is finished or already in this superset.
-                  </Text>
-                )}
-
-                {grouped && onBreak && (
-                  <TouchableOpacity
-                    style={[s.row, s.breakRow, { borderColor: C.borderSubtle }]}
-                    activeOpacity={0.7}
-                    onPress={() => { haptics.warning(); onBreak(); onClose(); }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Break superset"
-                  >
-                    <View style={[s.checkWrap, { backgroundColor: Colors.dangerBg, borderColor: 'transparent' }]}>
-                      <Icon name="x" size={13} color={Colors.danger} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.rowTitle, { color: Colors.danger }]}>Break superset</Text>
-                      <Text style={[s.rowSub, { color: C.textMuted }]}>Every member goes back to training solo.</Text>
-                    </View>
+                  </View>
+                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+                    <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
-                )}
-              </ScrollView>
-            </Pressable>
-          </Animated.View>
+                </View>
+
+                {/* No canCancelContentTouches={false} here: unlike the fixed-height
+                    sheets this list can outgrow the screen, and iOS needs to cancel a
+                    row press to start a drag — otherwise full-width rows swallow every
+                    scroll gesture and the CTA below the fold is unreachable. */}
+                <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+                  {options.length > 0 ? (
+                    <>
+                      <Text style={[s.sectionLabel, { color: C.textMuted }]}>
+                        {grouped ? 'Add to the superset' : `Superset ${exerciseName} with`}
+                      </Text>
+                      {options.map((o) => {
+                        const on = picked.includes(o.idx);
+                        return (
+                          <TouchableOpacity
+                            key={o.idx}
+                            style={[s.row, { borderColor: C.borderSubtle }]}
+                            activeOpacity={0.7}
+                            onPress={() => toggle(o.idx)}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: on }}
+                          >
+                            <View style={[s.checkWrap, on
+                              ? { backgroundColor: C.primary, borderColor: C.primary }
+                              : { borderColor: C.border }]}
+                            >
+                              {on && <Icon name="check" size={13} color={C.primaryFg} />}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={[s.rowTitle, { color: C.foreground }]}>{o.name}</Text>
+                              {o.pairedWith ? (
+                                <Text style={[s.rowSub, { color: C.textMuted }]} numberOfLines={1}>
+                                  In a superset with {o.pairedWith}. Picking it pulls it out.
+                                </Text>
+                              ) : null}
+                            </View>
+                            {o.muscleGroup ? (
+                              <Text style={[s.rowMuscle, { color: C.textMuted }]}>{o.muscleGroup}</Text>
+                            ) : null}
+                          </TouchableOpacity>
+                        );
+                      })}
+                      <Text style={[s.hint, { color: C.textMuted }]}>
+                        They move next to {exerciseName}. You alternate sets and rest after each round.
+                      </Text>
+                      <TouchableOpacity
+                        disabled={picked.length === 0}
+                        onPress={() => { haptics.success(); onConfirm(picked); onClose(); }}
+                        style={[s.cta, { backgroundColor: picked.length > 0 ? C.primary : colorWithAlpha(C.primary, 0.35) }]}
+                        accessibilityRole="button"
+                        accessibilityLabel={grouped ? 'Add to superset' : 'Create superset'}
+                      >
+                        <Text style={[s.ctaText, { color: C.primaryFg }]}>{grouped ? 'Add to superset' : 'Create superset'}</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <Text style={[s.hint, { color: C.textMuted }]}>
+                      Every other exercise is finished or already in this superset.
+                    </Text>
+                  )}
+
+                  {grouped && onBreak && (
+                    <TouchableOpacity
+                      style={[s.row, s.breakRow, { borderColor: C.borderSubtle }]}
+                      activeOpacity={0.7}
+                      onPress={() => { haptics.warning(); onBreak(); onClose(); }}
+                      accessibilityRole="button"
+                      accessibilityLabel="Break superset"
+                    >
+                      <View style={[s.checkWrap, { backgroundColor: Colors.dangerBg, borderColor: 'transparent' }]}>
+                        <Icon name="x" size={13} color={Colors.danger} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.rowTitle, { color: Colors.danger }]}>Break superset</Text>
+                        <Text style={[s.rowSub, { color: C.textMuted }]}>Every member goes back to training solo.</Text>
+                      </View>
+                    </TouchableOpacity>
+                  )}
+                </ScrollView>
+              </Pressable>
+            </View>
+          </SheetSlide>
         </Pressable>
       )}
     </Portal>
