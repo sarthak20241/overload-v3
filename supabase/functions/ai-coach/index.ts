@@ -197,6 +197,7 @@ import {
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
 import { scheduleForContext } from "./schedule.ts";
+import { detectHistorySplit, type HistorySplit } from "../_shared/historySplit.ts";
 import {
   buildFoodBarTraceRow,
   createFoodBarTrace,
@@ -5553,10 +5554,42 @@ Deno.serve(async (req) => {
       ]);
       if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
       if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);
+      // No routines (the card's row says so, or there is no row yet): the
+      // TODAY card offers a day from the split the user's own sessions follow.
+      // Read them so Drona names the same day. Best effort, like the rest of 4e.
+      let history: HistorySplit | null = null;
+      const tz = (ctx?.today as { time_zone?: string } | undefined)?.time_zone;
+      if (!cardRes.error && (!cardRes.data || cardRes.data.kind === "new") && tz) {
+        try {
+          const { count: routineCount } = await userClient.from("routines").select("id", { count: "exact", head: true });
+          if (routineCount === 0) {
+            const since = new Date(Date.now() - 43 * 86_400_000).toISOString();
+            const { data: rows, error: wErr } = await userClient.from("workouts")
+              .select("name, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, category, metric_type))")
+              .gte("started_at", since).order("started_at", { ascending: false }).limit(80);
+            if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
+            // The user's wall clock, read as this runtime's local time (as
+            // buildSuggestion does), so "today" is their day, not UTC's.
+            const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
+            history = detectHistorySplit(
+              (rows ?? []).map((w: Record<string, unknown>) => ({
+                ...w,
+                started_at: wall(w.started_at as string | null),
+                finished_at: wall(w.finished_at as string | null),
+                created_at: wall(w.created_at as string | null),
+              })),
+              new Date(`${todayDate}T12:00:00`),
+            );
+          }
+        } catch (e) {
+          console.log("[ai-coach] history-split threw:", String(e));
+        }
+      }
       const schedule = scheduleForContext(
         todayDate,
         cardRes.error ? null : cardRes.data,
         plannedRes.error ? null : plannedRes.data,
+        history,
       );
       if (schedule) ctx.schedule = schedule;
     }

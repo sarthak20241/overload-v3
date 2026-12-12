@@ -256,6 +256,11 @@ export type AnalyticsEvent =
   | 'today_pick_announced'
   // The TODAY card showed, or started, a day's own workout from Drona.
   | 'today_day_workout_shown'
+  // No routines: TODAY offered a day from the person's own sessions (lib/historySplit),
+  // and the offer to save that split as routines was shown, taken or put off.
+  | 'history_split_offered'
+  | 'history_split_saved'
+  | 'history_split_dismissed'
   | 'ask_drona_tapped'
   | 'ask_drona_result'
   | 'saved_meal_saved'
