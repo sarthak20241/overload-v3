@@ -5,6 +5,7 @@
  */
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
+import { withWaiting } from '@/lib/foodGlance';
 import { withWorkoutDone, type WidgetFuel, type WidgetLive, type WidgetNote, type WidgetQuick, type WidgetTraining } from '@/lib/widgetData';
 
 /** A press on a button of the card that the app has not handled yet. */
@@ -35,7 +36,7 @@ export interface WidgetClip { path: string; voicedMs: number }
 export const clipUri = (press: FoodPress) => `file://${(JSON.parse(press.payload) as WidgetClip).path}`;
 
 interface GlanceNative {
-  setWidgets(json: string): void;
+  mergeWidgets(parts: string): void;
   getWidgets(): string | null;
   syncCard(json: string, afterLog: string | null): Promise<boolean>;
   endCard(): Promise<void>;
@@ -67,9 +68,9 @@ interface WidgetData {
   note?: WidgetNote | null;
 }
 
-// One object for all widgets. Each screen changes its own part; the native side
-// draws again only when the text of the whole is new. Read again each time: a tap
-// on a widget's button changes it too (targets/widget/_shared/FoodIntents.swift).
+// One object for all widgets. Each screen sends its own part, and the native side puts
+// it in: a tap on a widget's button changes the object too, also between two lines of
+// this file (targets/widget/_shared/FoodIntents.swift).
 function held(n: GlanceNative): WidgetData {
   try {
     return JSON.parse(n.getWidgets() ?? '{}') as WidgetData;
@@ -79,15 +80,12 @@ function held(n: GlanceNative): WidgetData {
 }
 
 export function updateWidgets(part: WidgetData): void {
-  const n = load();
-  if (n) n.setWidgets(JSON.stringify({ ...held(n), ...part }));
+  load()?.mergeWidgets(JSON.stringify(part));
 }
 
-/** A screen's numbers for today. Not while a food button's tap is on its way to the
- *  diary: an Undo is off the widget's number already, and not yet off the screen's. */
+/** A screen's numbers for today, less an Undo on the widget that the diary does not have yet. */
 export function updateWidgetFuel(fuel: WidgetFuel): void {
-  const n = load();
-  if (n && n.pendingFood().length === 0) updateWidgets({ fuel });
+  updateWidgets({ fuel: { ...fuel, eaten: withWaiting(fuel.eaten, foodButtons.pending(), fuel.day) } });
 }
 
 export function updateWidgetQuick(part: Partial<WidgetQuick>): void {
@@ -111,6 +109,7 @@ export function clearWidgets(deleteClip: (uri: string) => void): void {
     foodButtons.ack(p.id);
   }
   updateWidgets({ fuel: null, training: null, live: null, quick: null, note: null });
+  void card.end(); // A workout that still runs is kept; its card comes back with the next set.
 }
 
 export const card = {

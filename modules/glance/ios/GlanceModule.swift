@@ -48,7 +48,7 @@ public class GlanceModule: Module {
         },
         // The person may have changed the mic or the live cards in Settings, or answered the app's own ask.
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
-          if self?.readMic() == true { WidgetCenter.shared.reloadAllTimelines() }
+          if self?.refreshMic() == true { WidgetCenter.shared.reloadAllTimelines() }
         },
       ]
       // iOS started the closed app for a press.
@@ -59,12 +59,20 @@ public class GlanceModule: Module {
       self.observers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
-    // The same JSON again draws nothing: iOS limits how often widgets redraw.
-    Function("setWidgets") { (json: String) in
-      guard let store = self.store else { return }
-      let mic = self.readMic()
-      guard mic || store.string(forKey: Self.widgetsKey) != json else { return }
-      store.set(json, forKey: Self.widgetsKey)
+    /// Puts the given parts in the JSON the widgets read; null takes a part out. The rest stays,
+    /// also what a widget's button changed a moment ago (FoodBox.edit, under the same lock).
+    /// With nothing new it draws nothing: iOS limits how often widgets redraw.
+    Function("mergeWidgets") { (json: String) in
+      guard let store = self.store, let parts = Self.object(json) else { return }
+      let mic = self.refreshMic()
+      objc_sync_enter(WidgetCenter.shared)
+      defer { objc_sync_exit(WidgetCenter.shared) }
+      let old = Self.object(store.string(forKey: Self.widgetsKey)) ?? [:]
+      var new = old
+      for (key, value) in parts { new[key] = value is NSNull ? nil : value }
+      guard mic || !(old as NSDictionary).isEqual(to: new) else { return }
+      guard let data = try? JSONSerialization.data(withJSONObject: new), let text = String(data: data, encoding: .utf8) else { return }
+      store.set(text, forKey: Self.widgetsKey)
       WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -140,8 +148,12 @@ public class GlanceModule: Module {
     }
   }
 
-  /// Can the widget's mic start without the app on screen? True when the answer is new.
-  private func readMic() -> Bool {
+  private static func object(_ json: String?) -> [String: Any]? {
+    json?.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+  }
+
+  /// Saves whether the widget's mic can start without the app on screen. True when that is new.
+  private func refreshMic() -> Bool {
     guard #available(iOS 18.0, *), let store else { return false }
     let on = AVAudioApplication.shared.recordPermission == .granted && ActivityAuthorizationInfo().areActivitiesEnabled
     guard store.bool(forKey: Self.micKey) != on else { return false }

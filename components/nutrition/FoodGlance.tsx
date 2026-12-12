@@ -151,6 +151,7 @@ async function handle(db: Supa, press: FoodPress, here: () => boolean): Promise<
 async function hear(db: Supa, press: FoodPress, clip: WidgetClip, at: Date, here: () => boolean): Promise<boolean> {
   const uri = clipUri(press);
   if (Date.now() - at.getTime() > CLIP_MAX_AGE_MS) {
+    // The mic is free again long ago (GlanceStore.voicePhase), and may be on for something new.
     deleteClip(uri);
     return false;
   }

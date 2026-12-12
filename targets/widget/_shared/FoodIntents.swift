@@ -14,13 +14,12 @@ import WidgetKit
 // MARK: - What the widget shows between the tap and the diary
 
 enum FoodBox {
-  private static let lock = NSLock()
-
-  /// Changes the JSON the widgets read (lib/widgetData.ts writes it). One at a time:
-  /// iOS can run two fast taps at once, and the second must see what the first did.
+  /// Changes the JSON the widgets read (lib/widgetData.ts writes it). One at a time: iOS can
+  /// run two fast taps at once, and the app writes too (GlanceModule mergeWidgets). That code
+  /// can not see this one, so both lock on the one object they share.
   static func edit(_ change: (inout [String: Any]) -> Void) {
-    lock.lock()
-    defer { lock.unlock() }
+    objc_sync_enter(WidgetCenter.shared)
+    defer { objc_sync_exit(WidgetCenter.shared) }
     guard let defaults = GlanceStore.defaults else { return }
     var box = read(defaults.string(forKey: GlanceStore.widgetsKey)) ?? [:]
     change(&box)

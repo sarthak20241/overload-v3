@@ -1,23 +1,36 @@
 // deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/glance.test-import-map.json lib/glance.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
 
-const box = { json: null as string | null, presses: [] as { id: string; kind?: string; payload?: string }[] };
+const box = { json: null as string | null, sent: {}, cards: 1, presses: [] as { id: string; kind: string; at?: number; payload: string }[] };
 (globalThis as Record<string, unknown>).glanceNative = {
-  setWidgets: (json: string) => { box.json = json; }, getWidgets: () => box.json,
+  // As modules/glance/ios/GlanceModule.swift: null takes a part out.
+  mergeWidgets: (parts: string) => {
+    box.sent = JSON.parse(parts);
+    box.json = JSON.stringify(Object.fromEntries(Object.entries({ ...JSON.parse(box.json ?? '{}'), ...box.sent }).filter(([, v]) => v !== null)));
+  },
+  getWidgets: () => box.json, endCard: () => { box.cards = 0; return Promise.resolve(); },
   pendingFood: () => box.presses, ackFood: (id: string) => { box.presses = box.presses.filter((p) => p.id !== id); },
 };
 const { clearWidgets, updateWidgetFuel, updateWidgetQuick, updateWidgets } = await import('./glance.ts');
 const fuel = (kcal: number) => ({ day: '2026-12-12', eaten: { kcal, protein: 0, carb: 0, fat: 0 }, goals: {} });
 const data = () => JSON.parse(box.json ?? '{}');
 
-Deno.test('a screen does not write older food numbers while a widget tap is on its way', () => {
+Deno.test('a screen\'s numbers always go in; an Undo the diary does not have yet stays off them', () => {
   updateWidgetFuel(fuel(500));
-  box.presses = [{ id: 'a' }];
-  updateWidgetFuel(fuel(400));
+  const at = new Date(2026, 11, 12, 13).getTime() / 1000;
+  box.presses = [{ id: 'a', kind: 'undo', at, payload: JSON.stringify({ ids: ['e'], kcal: 130, protein: 0, carb: 0, fat: 0 }) }];
+  updateWidgetFuel(fuel(630)); // It waits for the internet, and more was logged since.
   assertEquals(data().fuel.eaten.kcal, 500);
+  box.presses = [{ id: 'v', kind: 'voice', at, payload: '{}' }];
+  updateWidgetFuel(fuel(700));
+  assertEquals(data().fuel.eaten.kcal, 700);
   box.presses = [];
-  updateWidgetFuel(fuel(630));
-  assertEquals(data().fuel.eaten.kcal, 630);
+});
+
+Deno.test('each screen sends only its own part', () => {
+  updateWidgets({ theme: 'dark' });
+  assertEquals(box.sent, { theme: 'dark' });
+  assertEquals(data().fuel.eaten.kcal, 700);
 });
 
 Deno.test('sign-out: no number, message, workout, waiting tap or voice of the last person stays', () => {
@@ -26,6 +39,6 @@ Deno.test('sign-out: no number, message, workout, waiting tap or voice of the la
   box.presses = [{ id: 'a', kind: 'undo', payload: '{}' }, { id: 'b', kind: 'voice', payload: '{"path":"/tmp/food-b.m4a","voicedMs":900}' }];
   const deleted: string[] = [];
   clearWidgets((uri) => deleted.push(uri));
-  assertEquals(data(), { theme: 'volt', fuel: null, training: null, live: null, quick: null, note: null });
+  assertEquals([data(), box.cards], [{ theme: 'volt' }, 0]);
   assertEquals([box.presses, deleted], [[], ['file:///tmp/food-b.m4a']]); // Nor their voice.
 });
