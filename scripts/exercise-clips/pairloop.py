@@ -1,0 +1,41 @@
+# pairloop.py <src> <L|R> <dst> <size> : one half of a paired Flow video -> a seamless one-rep loop.
+# The source is 1280x720 and shows two exercises side by side. Each goes one way only, from the start
+# position to the end position. This cuts out one half, drops the still frames at both ends, then plays
+# it forward and backward, so the loop has no seam and shows the full range.
+# env: CRF, REPSEC = seconds for one rep (default 4), T0/T1 = first/last source frame (default: found from motion),
+# ANCHOR = L or R: put all the padding on the other side, for a weight that leaves the picture on that side.
+import os,subprocess,sys
+import numpy as np
+src,side,dst,size=sys.argv[1:5]; size=int(size); E=os.environ
+W,H,FPS=1280,720,24
+half=W//2; c=f"crop={half-6}:{H}:{0 if side=='L' else half+6}:0"
+raw=subprocess.run(['ffmpeg','-v','error','-i',src,'-vf',f"{c},scale=160:180,format=gray",'-f','rawvideo','-'],capture_output=True,check=True).stdout
+f=np.frombuffer(raw,np.uint8).reshape(-1,180,160).astype(np.int16)
+# progress: how far each frame is from the first and from the last one
+a=np.abs(f-f[0]).mean((1,2)); z=np.abs(f-f[-1]).mean((1,2)); n=len(f)
+t0=int(E.get('T0',max([0]+[i for i in range(n//2) if a[i]<a.max()*.06])))
+t1=int(E.get('T1',min([n-1]+[i for i in range(n//2,n) if z[i]<z.max()*.06])))
+k=t1-t0+1; rep=float(E.get('REPSEC','4')); slow=rep*FPS/(2*k)
+# the half is 0.88 as wide as it is tall: pad it to a square with the plain stage colour of each side.
+# The side colour is the middle value over all frames and over 61 rows, so a hand at the edge is not smeared.
+pad=(H-(half-6))//2; x0=0 if side=='L' else half+6
+edge=[]
+for x in (x0+2,x0+half-6-6):
+    e=np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',src,'-vf',f'crop=4:{H}:{x}:0,scale=1:{H}:flags=area','-f','rawvideo','-pix_fmt','yuv444p','-'],
+      capture_output=True,stdin=subprocess.DEVNULL,check=True).stdout,np.uint8).reshape(-1,3,H).transpose(0,2,1)
+    m=np.median(e[t0:t1+1],0); m=np.pad(m,((30,30),(0,0)),mode='edge')
+    edge.append(np.median(np.lib.stride_tricks.sliding_window_view(m,61,axis=0),-1))
+plate=np.zeros((H,H,3)); plate[:,:H//2]=edge[0][:,None]; plate[:,H//2:]=edge[1][:,None]
+# the plate lies on top and is clear where the half is; it fades over 14 px, so a small change of light leaves no line
+A=E.get('ANCHOR',''); w=half-10; x=2*round({'L':0,'R':H-w}.get(A,pad+2)/2); X=np.arange(H)
+l=np.where(A=='L',1,(X-x+1)/14); r=np.where(A=='R',1,(x+w-X)/14)
+alpha=np.broadcast_to(255*(1-np.clip(np.minimum(l,r),0,1)),(H,H))
+png=np.concatenate([np.clip(plate,0,255).transpose(2,0,1),alpha[None]]).astype(np.uint8).tobytes()
+vf=(f"[0:v]{c},trim=start_frame={t0}:end_frame={t1+1},setpts=PTS-STARTPTS,split[a][b];[b]reverse[r];[a][r]concat,"
+    f"setpts=N/{FPS}/TB*{slow:.4f},fps={FPS},crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
+    f"[1:v]loop=-1:1:0,setpts=N/{FPS}/TB[p];[h][p]overlay=0:0:format=yuv444:shortest=1,"
+    f"scale={size}:{size}:flags=lanczos,setsar=1[v]")
+subprocess.run(['ffmpeg','-v','error','-y','-i',src,'-f','rawvideo','-pix_fmt','yuva444p','-s',f'{H}x{H}','-i','pipe:0',
+  '-filter_complex',vf,'-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',E.get('CRF','28'),'-pix_fmt','yuv420p',
+  '-movflags','+faststart',dst],input=png,check=True)
+print(side,'frames',t0,t1,'of',n,'slow',round(slow,2))
