@@ -3,20 +3,23 @@
  * bars, each against that day's own goal range (lib/calorieBars.ts), plus
  * per-day macro averages. The period is selectable (7, 14 or 30 days, 14 by
  * default) and steps back to earlier periods. Self-contained (loads its own
- * history, reloads on focus) and renders nothing until a loaded period has a
- * logged day, so it can drop into Analytics with a single insert.
+ * history, reloads on focus), so it can drop into Analytics with a single
+ * insert. Renders nothing until the first load lands; with no food logged it
+ * shows a faded example (components/ui/SampleChart) and the way to the diary.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
-import { loadNutritionRange, useNutritionTargets, ymd, type DayNutrition } from '@/lib/dietData';
+import { hasLoggedFood, loadNutritionRange, useNutritionTargets, ymd, type DayNutrition } from '@/lib/dietData';
 import { calorieBars, canStepBack, periodFor, PERIODS, RANGE_PCT, type BarStatus, type CalorieBar, type PeriodDays } from '@/lib/calorieBars';
 import { CalorieBarChart } from '@/components/diet/CalorieBarChart';
 import { useViewChoice } from '@/lib/viewChoice';
+import { SampleChart } from '@/components/ui/SampleChart';
+import { sampleCalorieDays } from '@/lib/sampleCharts';
 
 // The grid view always shows this many days (17 weeks), one square per day.
 const GRID_DAYS = 119;
@@ -54,8 +57,9 @@ export function NutritionTrendsCard() {
   // The loaded days and which period they are, so a period still loading is
   // drawn dimmed instead of under the new period's header.
   const [loaded, setLoaded] = useState<{ key: string; history: DayNutrition[] } | null>(null);
-  // Once any period has shown food, the card stays, so stepping back to a
-  // period with nothing logged never takes the controls away with it.
+  // Whether the user has ever logged food. Then the real card stays, with its
+  // controls, even for a period with nothing logged; only a user who never
+  // logged sees the example.
   const [everLogged, setEverLogged] = useState(false);
   // Bumped each time the screen comes into focus, so food logged elsewhere
   // shows on return. Starts at 0: the first focus does the first load.
@@ -71,17 +75,72 @@ export function NutritionTrendsCard() {
     let on = true;
     setFailed(null);
     const { start } = periodFor(new Date(), days, offset);
-    loadNutritionRange(supabase, start, days)
-      .then((h) => {
+    // strict: a failed read must not pass for "no food logged" and show the example.
+    loadNutritionRange(supabase, start, days, { strict: true })
+      .then(async (h) => {
+        // An empty period is not "never": ask once more before the example.
+        const ever = h.some((d) => d.kcal > 0) || everLogged || await hasLoggedFood(supabase);
         if (!on) return;
+        if (ever) setEverLogged(true);
         setLoaded({ key: `${days}:${offset}`, history: h });
-        if (h.some((d) => d.kcal > 0)) setEverLogged(true);
       })
       .catch(() => { if (on) setFailed(`${days}:${offset}`); });
     return () => { on = false; };
+    // everLogged only saves a read here; a change to it needs no reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, days, offset, focusTick]);
 
-  if (!everLogged || !loaded) return null;
+  if (!loaded) return null;
+
+  const chartWidth = width - Spacing.xl * 2 - Spacing.lg * 2;
+  // Each day against the goal it had: fuel days, one-day goals, past changes.
+  const goalFor = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return targetsOn(new Date(y, m - 1, d)).kcal;
+  };
+  const barColors = {
+    inRange: C.macro.calories,
+    over: C.foreground,
+    under: C.textDim,
+    band: tint(C.foreground, 0.12),
+    label: C.textMuted,
+    labelToday: C.foreground,
+    tooltipBg: tint(C.foreground, 0.12),
+    tooltipText: C.foreground,
+  };
+
+  if (!everLogged) {
+    // Around the user's own goal when they have one. No day counts as today:
+    // the example shows finished days.
+    const sample = sampleCalorieDays(new Date(), goalFor);
+    return (
+      <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+        <View style={s.header}>
+          <Icon name="pie-chart" size={12} color={C.textSecondary} />
+          <Text style={[s.label, { color: C.foreground }]}>Nutrition</Text>
+        </View>
+        <View style={{ marginTop: Spacing.md }}>
+          <SampleChart
+            hint="Log a meal to see your days against your calorie goal."
+            action={{ label: 'Log a meal', onPress: () => router.push('/nutrition' as any) }}
+          >
+            <CalorieBarChart
+              bars={calorieBars(sample.days, sample.goal, '').bars}
+              rangeLabel="an example"
+              width={chartWidth}
+              height={128}
+              colors={barColors}
+            />
+            <View style={s.legend}>
+              <Key color={C.macro.calories} label="In range" C={C} />
+              <Key color={C.foreground} label="Over" C={C} />
+              <Key color={C.textDim} label="Under" C={C} />
+            </View>
+          </SampleChart>
+        </View>
+      </View>
+    );
+  }
   const history = loaded.history;
   const stale = loaded.key !== key;
 
@@ -96,13 +155,7 @@ export function NutritionTrendsCard() {
   const finished = logged.filter((d) => d.dayIso !== todayIso);
   const base = finished.length ? finished : logged;
   const avg = (sel: (d: DayNutrition) => number) => base.reduce((a, d) => a + sel(d), 0) / base.length;
-  // Each day against the goal it had: fuel days, one-day goals, past changes.
-  const goalFor = (iso: string) => {
-    const [y, m, d] = iso.split('-').map(Number);
-    return targetsOn(new Date(y, m - 1, d)).kcal;
-  };
   const { bars, summary } = calorieBars(history, goalFor, todayIso);
-  const chartWidth = width - Spacing.xl * 2 - Spacing.lg * 2;
   const pct = Math.round(RANGE_PCT * 100);
   const caption = !finished.length ? 'Today so far' : offset === 0 ? 'Daily averages, not counting today' : 'Daily averages';
 
@@ -229,16 +282,7 @@ export function NutritionTrendsCard() {
               rangeLabel={offset === 0 ? `the last ${days} days` : `${dayLabel(start)} to ${dayLabel(end)}`}
               width={chartWidth}
               height={128}
-              colors={{
-                inRange: C.macro.calories,
-                over: C.foreground,
-                under: C.textDim,
-                band: tint(C.foreground, 0.12),
-                label: C.textMuted,
-                labelToday: C.foreground,
-                tooltipBg: tint(C.foreground, 0.12),
-                tooltipText: C.foreground,
-              }}
+              colors={barColors}
             />
           </View>
 
