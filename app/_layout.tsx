@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { ClerkProvider } from '@clerk/clerk-expo';
 import * as SecureStore from 'expo-secure-store';
@@ -15,6 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardInsetSync } from '@/hooks/keyboardCover';
 import { WorkoutProvider } from '@/hooks/useWorkout';
+import { SPLASH_NAVY } from '@/constants/theme';
 import { ThemeProvider, useTheme } from '@/hooks/useTheme';
 import { BasicInfoProvider } from '@/hooks/useBasicInfo';
 import { PreferencesProvider } from '@/hooks/usePreferences';
@@ -60,8 +62,21 @@ const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '';
 // instead of a blank screen; the gate hides it when done.
 if (publishableKey) holdSplashForGate();
 
+/** What shows where no screen has drawn yet. Without it the bare window is
+ *  white: a bright flash between the launch screen and a dark first screen. */
+function useBackdrop(): string {
+  const { C, mode } = useTheme();
+  return mode === 'light' ? C.background : SPLASH_NAVY;
+}
+
+function Backdrop() {
+  const backgroundColor = useBackdrop();
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor }]} pointerEvents="none" />;
+}
+
 function AppInner() {
   const { C } = useTheme();
+  const backdrop = useBackdrop();
   return (
     <ToastProvider>
       <BasicInfoProvider>
@@ -83,7 +98,8 @@ function AppInner() {
                 <AnalyticsBridge />
                 <StatusBar style={C.statusBar} />
                 <Stack screenOptions={{ headerShown: false }}>
-                  <Stack.Screen name="index" options={{ headerShown: false }} />
+                  {/* Draws nothing while it decides where to go. */}
+                  <Stack.Screen name="index" options={{ headerShown: false, contentStyle: { backgroundColor: backdrop } }} />
                   <Stack.Screen name="(app)" options={{ headerShown: false }} />
                   <Stack.Screen name="(auth)" options={{ headerShown: false }} />
                   <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
@@ -123,6 +139,7 @@ function AppContent() {
       <SafeAreaProvider>
         <KeyboardInsetSync />
         <ThemeProvider>
+          <Backdrop />
           {hydrated ? <AppInner /> : null}
         </ThemeProvider>
       </SafeAreaProvider>
@@ -141,7 +158,7 @@ export default function RootLayout() {
 
   // A fresh store install first catches up to the newest update, before
   // Clerk or anything else starts (components/FirstOpenUpdateGate.tsx).
-  const tree = !publishableKey ? (
+  const app = !publishableKey ? (
     <AppContent />
   ) : (
     <FirstOpenUpdateGate>
@@ -156,6 +173,9 @@ export default function RootLayout() {
       </ClerkProvider>
     </FirstOpenUpdateGate>
   );
+  // The gates render nothing while they wait. The splash covers that on a cold
+  // start, but not after a reload into an update: the launch colour stays.
+  const tree = <View style={{ flex: 1, backgroundColor: SPLASH_NAVY }}>{app}</View>;
 
   // No PostHog key configured (local dev, CI) -> no provider, no network, no
   // session replay. `track()` is already a no-op in that case, so screens need
