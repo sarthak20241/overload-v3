@@ -10,7 +10,7 @@
 import * as Linking from 'expo-linking';
 import { workoutCardStore } from '@/lib/workoutCardStore';
 
-const isLive = (url: string | null | undefined) => !!url && url.includes('today=live');
+const isLive = (url: string | null | undefined) => !!url && /[?&]today=live(&|#|$)/.test(url);
 
 /** The app was started by a tap on the live workout card. */
 export function openedFromLiveCard(): boolean {

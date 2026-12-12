@@ -152,7 +152,7 @@ export function buildWidgetTraining(input: WidgetTrainingInput): WidgetTraining 
     sessions.push(tomorrow.kind === 'planned' ? plannedSession(after, tomorrow.routine) : rest(after, tomorrow.next, tomorrow.when));
   }
 
-  // The last eight days cover every week the widget can draw.
+  // The last eight days cover every week the widget can draw. A workout counts for the day it started.
   const from = addDays(now, -8).getTime();
   const trained = new Set<string>();
   for (const w of input.workouts) {

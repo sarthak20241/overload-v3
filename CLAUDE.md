@@ -281,6 +281,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referra
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/workoutGlance.test.ts # live workout card (Lock Screen + Dynamic Island): what it says for a set, a rest, the next exercise; what its buttons do to the workout; the card after "log" is made ahead
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/widgetData.test.ts # phone widgets: food against each day's goal for a week ahead, today's session and the one after it, trained days
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/glanceAttributes.test.ts # the card's struct is the same in the widget, the native module and TypeScript; one App Group name
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/widgetLinks.test-import-map.json lib/widgetLinks.test.ts # a tap on the live card leaves an open workout screen where it is; the saved rest clock: back after a restart, gone with its workout
 # Body pictures of the widgets (Blender + a Python with pillow + numpy): sh scripts/body-hologram/render-widget.sh
 deno test --allow-all lib/paceBand.test.ts      # pace slider bands: which speed picture lights up, where a tap on one puts the slider, each band on the slider under its own picture
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs

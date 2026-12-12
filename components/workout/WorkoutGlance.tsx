@@ -108,21 +108,26 @@ function Bridge() {
         const action = card.pending().find((a) => !seen.current.has(a.id));
         if (!action) break;
         seen.current.add(action.id);
-        const due = buildCardState(input());
-        const mine = action.sessionId === live.current.workout.timerAnchor().sessionId;
-        // Buttons that name a set: that set must still be the one that is due.
-        const current = !action.setKey || action.setKey === due.setKey;
-        if (mine && current) {
-          const screen = workoutCardStore.handler();
-          track('workout_card_action', { kind: action.kind, screen_open: !!screen });
-          if (screen) screen(action);
-          else runAlone(action, input(), live.current.workout);
-          await new Promise((r) => setTimeout(r, 60)); // React commits the change
-          // Saved before iOS stops the app.
-          await Promise.all([live.current.workout.flushCapture(), workoutCardStore.flush()]);
+        try {
+          const due = buildCardState(input());
+          const mine = action.sessionId === live.current.workout.timerAnchor().sessionId;
+          // Buttons that name a set: that set must still be the one that is due.
+          const current = !action.setKey || action.setKey === due.setKey;
+          if (mine && current) {
+            const screen = workoutCardStore.handler();
+            track('workout_card_action', { kind: action.kind, screen_open: !!screen });
+            if (screen) screen(action);
+            else runAlone(action, input(), live.current.workout);
+            await new Promise((r) => setTimeout(r, 60)); // React commits the change
+            // Saved before iOS stops the app.
+            await Promise.all([live.current.workout.flushCapture(), workoutCardStore.flush()]);
+          }
+        } catch (e) {
+          // The card goes back to the truth below, and the presses after this one still run.
+          console.warn('[workoutCard] press failed', action.kind, e);
         }
         sent.current = ''; // The button drew its own card: send the true one.
-        await sync();
+        await sync().catch(() => {});
         card.ack(action.id);
       }
     } finally {
