@@ -23,9 +23,6 @@ struct TodayLarge: View {
 
   var body: some View {
     let p = entry.palette
-    let fuel = FuelWords(entry)
-    let eaten = entry.fuel?.eaten ?? .zero
-    let goal = entry.fuel?.goal ?? .zero
     VStack(spacing: 0) {
       HStack(spacing: 0) {
         VStack(alignment: .leading, spacing: 5) {
@@ -42,29 +39,9 @@ struct TodayLarge: View {
           .padding(.trailing, 4)
       }
       VStack(spacing: 0) {
-        Link(destination: Links.fuel) {
-          HStack(spacing: 14) {
-            Ring(part: fuel.part, color: p.kcal, track: p.track, line: 7) {
-              Image(systemName: "fork.knife").font(.system(size: 17, weight: .semibold)).foregroundStyle(p.text)
-            }
-            .frame(width: 58, height: 58)
-            VStack(alignment: .leading, spacing: 0) {
-              Text(fuel.number).font(.display(30)).foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.7)
-              Text(fuel.caption).font(.label(13)).foregroundStyle(p.soft).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if fuel.has {
-              HStack(spacing: 14) {
-                MacroColumn(name: "Protein", eaten: eaten.protein, goal: goal.protein, color: p.protein, p: p)
-                MacroColumn(name: "Carbs", eaten: eaten.carb, goal: goal.carb, color: p.carbs, p: p)
-                MacroColumn(name: "Fat", eaten: eaten.fat, goal: goal.fat, color: p.fat, p: p)
-              }
-              .frame(width: 162)
-            }
-          }
-        }
+        FoodHead(entry: entry)
         Spacer(minLength: 0)
-        Link(destination: Links.food) { FoodField(p: p) }
+        FoodRow(entry: entry)
       }
       .padding(18)
       .frame(height: 158)

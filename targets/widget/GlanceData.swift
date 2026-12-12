@@ -8,6 +8,40 @@ struct GlanceData: Codable {
   var fuel: Fuel?
   var training: Training?
   var live: Live?
+  /// What a signed-in person can log from the widget. nil: the button opens the app.
+  var quick: Quick?
+  var note: Note?
+
+  struct Quick: Codable {
+    /// The plan and the app have the mic, and the meal camera.
+    var mic: Bool
+    var camera: Bool
+    /// Usual foods: day, then meal ("breakfast", "lunch", "dinner", "snack").
+    var foods: [String: [String: [Food]]]
+  }
+
+  struct Food: Codable {
+    var key: String
+    var name: String
+    var kcal: Double
+    var protein: Double
+    var carb: Double
+    var fat: Double
+    /// The whole food for the app; the widget only carries it.
+    var line: String
+
+    var json: String { (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+  }
+
+  /// A short message after a tap. It leaves at `until`.
+  struct Note: Codable {
+    /// "added", "ask", "failed"
+    var kind: String
+    var text: String
+    var sub: String
+    var undo: String?
+    var until: Double
+  }
 
   struct Macros: Codable {
     var kcal: Double
@@ -65,6 +99,18 @@ enum Day {
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
   }
 
+  /// The hours when the meal changes, the same as mealForNow in lib/widgetData.ts.
+  static let mealHours = [4, 11, 16, 22]
+
+  static func meal(_ date: Date) -> String {
+    switch Calendar.current.component(.hour, from: date) {
+    case 4..<11: return "breakfast"
+    case 11..<16: return "lunch"
+    case 16..<22: return "dinner"
+    default: return "snack"
+    }
+  }
+
   static func next(after date: Date) -> Date {
     let cal = Calendar.current
     return cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: date)) ?? date.addingTimeInterval(86_400)
@@ -75,6 +121,21 @@ enum Day {
 struct GlanceEntry: TimelineEntry {
   let date: Date
   let data: GlanceData?
+  /// "listening" or "thinking" while the widget's mic works.
+  var voice: String?
+  /// The widget's mic can start without the app (iOS 18, and the person allowed it).
+  var micReady = false
+
+  var note: GlanceData.Note? {
+    guard voice == nil, let note = data?.note, note.until > date.timeIntervalSince1970 else { return nil }
+    return note
+  }
+
+  /// The usual foods for this meal and this day, the best first.
+  var foods: [GlanceData.Food] {
+    guard let days = data?.quick?.foods, let day = days.keys.sorted().last(where: { $0 <= today }) else { return [] }
+    return days[day]?[Day.meal(date)] ?? []
+  }
 
   var palette: Palette { .named(data?.theme) }
   var today: String { Day.iso(date) }
@@ -122,10 +183,22 @@ struct GlanceProvider: TimelineProvider {
   func getTimeline(in context: Context, completion: @escaping (Timeline<GlanceEntry>) -> Void) {
     let data = GlanceData.load()
     let now = Date.now
-    // The app reloads the widgets on every change. By itself, only a new day
-    // changes them: food goes back to zero, and the next session comes up.
+    // The app reloads the widgets on every change. By themselves they change with
+    // a new day (food goes back to zero, the next session comes up), with the meal
+    // of the hour (other usual foods), and when a message has been up long enough.
     let tomorrow = Day.next(after: now)
-    let entries = [now, tomorrow, Day.next(after: tomorrow)].map { GlanceEntry(date: $0, data: data) }
+    var dates = [now, tomorrow, Day.next(after: tomorrow)]
+    for day in [Calendar.current.startOfDay(for: now), tomorrow] {
+      dates += Day.mealHours.compactMap { Calendar.current.date(bySettingHour: $0, minute: 0, second: 0, of: day) }
+    }
+    let voice = GlanceStore.voicePhase
+    var voiceEnds = now
+    if voice != nil { voiceEnds = now.addingTimeInterval(65); dates.append(voiceEnds) }
+    if let until = data?.note?.until { dates.append(Date(timeIntervalSince1970: until)) }
+    let micReady = GlanceStore.defaults?.bool(forKey: GlanceStore.micKey) ?? false
+    let entries = dates.filter { $0 >= now }.sorted().map {
+      GlanceEntry(date: $0, data: data, voice: $0 < voiceEnds || $0 == now ? voice : nil, micReady: micReady)
+    }
     completion(Timeline(entries: entries, policy: .atEnd))
   }
 }
@@ -150,7 +223,11 @@ extension GlanceData {
         trained: [back(1), back(3)],
         figure: "m"
       ),
-      live: nil
+      live: nil,
+      quick: Quick(mic: true, camera: true, foods: [iso: Dictionary(uniqueKeysWithValues: ["breakfast", "lunch", "dinner", "snack"].map { meal in
+        (meal, [("Oats", 320.0), ("Banana", 105.0)].map { Food(key: $0.0, name: $0.0, kcal: $0.1, protein: 0, carb: 0, fat: 0, line: "") })
+      })]),
+      note: nil
     )
   }
 }

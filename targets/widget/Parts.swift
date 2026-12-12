@@ -187,29 +187,6 @@ struct Pill: View {
   }
 }
 
-/// The food box, as a quiet field with the accent on its button.
-struct FoodField: View {
-  let p: Palette
-
-  var body: some View {
-    HStack(spacing: 0) {
-      Text("What did you eat?").font(.label(15)).foregroundStyle(p.soft).lineLimit(1)
-      Spacer(minLength: 8)
-      Image(systemName: "plus")
-        .font(.system(size: 15, weight: .bold))
-        .foregroundStyle(p.onAccent)
-        .frame(width: 32, height: 32)
-        .background(Circle().fill(p.accent).widgetAccentable())
-    }
-    .padding(.leading, 16)
-    .padding(.trailing, 4)
-    .frame(height: 40)
-    .background(Capsule().fill(p.track))
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("Log food")
-  }
-}
-
 struct WeekDots: View {
   let entry: GlanceEntry
   let p: Palette
@@ -258,6 +235,10 @@ struct Elapsed: View {
 enum Links {
   static let food = URL(string: "overload:///nutrition?focus=ai")!
   static let fuel = URL(string: "overload:///nutrition")!
+  /// Nutrition with the mic on, the meal camera, and the words the widget could not log by itself.
+  static let mic = URL(string: "overload:///nutrition?focus=mic")!
+  static let camera = URL(string: "overload:///nutrition?focus=camera")!
+  static let said = URL(string: "overload:///nutrition?focus=said")!
   static let today = URL(string: "overload:///(app)?today=open")!
   static let start = URL(string: "overload:///(app)?today=start")!
 }

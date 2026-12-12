@@ -6,6 +6,7 @@
 // today: the food goal of the next days, and the session that follows this one.
 import { hologramBody, hologramGlow, type HologramBody, type HologramGlow } from '@/lib/bodyHologram';
 import { splitTodayTitle } from '@/lib/todayTitle';
+import { learnPatterns, mealsToSuggest, withPreviousDay, type HistoryEntry, type PatternMeal } from '@/lib/foodPatterns';
 import { muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
 
 export interface WidgetMacros { kcal: number; protein: number; carb: number; fat: number }
@@ -38,6 +39,36 @@ export interface WidgetLive {
   url: string;
 }
 
+/** A usual food on a widget button. `line` is the whole line as it was logged; the widget only hands it back. */
+export interface WidgetFood {
+  key: string;
+  name: string;
+  kcal: number; protein: number; carb: number; fat: number;
+  line: string;
+}
+
+export type WidgetFoods = Record<string, Record<PatternMeal, WidgetFood[]>>;
+
+/** What a signed-in person can log from the widget. */
+export interface WidgetQuick {
+  /** The plan and this build have the mic, and the meal camera. */
+  mic: boolean;
+  camera: boolean;
+  foods: WidgetFoods;
+}
+
+/** A short message in the widget after a tap. */
+export interface WidgetNote {
+  /** 'ask': not logged, the app has the words and opens with them. */
+  kind: 'added' | 'ask' | 'failed';
+  text: string;
+  sub: string;
+  /** What an Undo hands back (lib/foodGlance FoodUndo, as text). */
+  undo?: string;
+  /** Seconds since 1970. */
+  until: number;
+}
+
 /** Local day, yyyy-mm-dd. */
 export function localIso(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -45,6 +76,50 @@ export function localIso(d: Date): string {
 }
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+/** The meal of this hour. The widget (targets/widget/GlanceData.swift) and the Nutrition screen use the same hours. */
+export function mealAt(d: Date): PatternMeal {
+  const h = d.getHours();
+  if (h >= 4 && h < 11) return 'breakfast';
+  if (h >= 11 && h < 16) return 'lunch';
+  if (h >= 16 && h < 22) return 'dinner';
+  return 'snack';
+}
+
+/** Two are on the widget; the rest move up when one is logged. */
+const FOODS_PER_MEAL = 4;
+
+/**
+ * The usual foods for the widget's buttons, for today and tomorrow (a widget must be
+ * right with the app closed). The same list as the Nutrition screen's suggestions:
+ * a food that is in today's meal already is not there.
+ */
+export function buildWidgetFoods(history: HistoryEntry[], now: Date): WidgetFoods {
+  const today = localIso(now);
+  const yesterday = localIso(addDays(now, -1));
+  const onDay = (iso: string) => {
+    const by: Record<PatternMeal, HistoryEntry[]> = { breakfast: [], lunch: [], dinner: [], snack: [] };
+    for (const e of history) if (e.dayIso === iso) by[e.meal_type].push(e);
+    return by;
+  };
+  const button = ({ score: _s, reason: _r, usual: _u, ...f }: ReturnType<typeof learnPatterns>['snack'][number]): WidgetFood => {
+    const { key, ...line } = f;
+    const m = macros(line);
+    return { key, name: f.food_name, ...m, line: JSON.stringify(line) };
+  };
+  const out: WidgetFoods = {};
+  for (const iso of [today, localIso(addDays(now, 1))]) {
+    const learned = learnPatterns(history, iso, today);
+    const meals = mealsToSuggest(iso === today ? withPreviousDay(learned, onDay(yesterday)) : learned, onDay(iso));
+    out[iso] = {
+      breakfast: meals.breakfast.slice(0, FOODS_PER_MEAL).map(button),
+      lunch: meals.lunch.slice(0, FOODS_PER_MEAL).map(button),
+      dinner: meals.dinner.slice(0, FOODS_PER_MEAL).map(button),
+      snack: meals.snack.slice(0, FOODS_PER_MEAL).map(button),
+    };
+  }
+  return out;
+}
 
 type Totals = { kcal: number; protein_g: number; carb_g: number; fat_g: number };
 const macros = (t: Totals): WidgetMacros => ({

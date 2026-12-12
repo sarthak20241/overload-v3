@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { updateWidgets } from '@/lib/glance';
+import { updateWidgetFuel } from '@/lib/glance';
 import { buildWidgetFuel, localIso, type WidgetMacros } from '@/lib/widgetData';
 
 /** Sends today's food and goal to the phone's widgets. `day` is the day the totals belong to; another day is not sent. */
@@ -13,6 +13,6 @@ export function useWidgetFuel(
   useEffect(() => {
     const now = new Date();
     if (!on || day !== localIso(now)) return;
-    updateWidgets({ fuel: buildWidgetFuel({ kcal, protein_g, carb_g, fat_g }, goalOn, now) });
+    updateWidgetFuel(buildWidgetFuel({ kcal, protein_g, carb_g, fat_g }, goalOn, now));
   }, [on, day, kcal, protein_g, carb_g, fat_g, goalOn]);
 }

@@ -144,6 +144,7 @@ export type AnalyticsEvent =
   | 'rest_skipped'
   | 'workout_card_action'
   | 'widget_opened'
+  | 'widget_food_used'
   | 'exercise_finished'
   | 'exercise_added'
   | 'exercise_removed'

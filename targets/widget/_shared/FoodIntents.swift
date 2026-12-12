@@ -1,0 +1,366 @@
+import ActivityKit
+import AppIntents
+import AVFAudio
+import Foundation
+import WidgetKit
+
+// The food buttons on the widgets: say it, one-tap foods, undo. iOS runs perform()
+// in the app's process, also when the app was closed.
+//
+// A press works like one on the workout card (WorkoutIntents.swift): it changes the
+// widget at once, is saved, and JavaScript (components/nutrition/FoodGlance.tsx)
+// writes the diary and sends the true numbers back.
+
+// MARK: - What the widget shows between the tap and the diary
+
+enum FoodBox {
+  /// Changes the JSON the widgets read (lib/widgetData.ts writes it).
+  static func edit(_ change: (inout [String: Any]) -> Void) {
+    guard let defaults = GlanceStore.defaults else { return }
+    var box = read(defaults.string(forKey: GlanceStore.widgetsKey)) ?? [:]
+    change(&box)
+    guard let data = try? JSONSerialization.data(withJSONObject: box), let text = String(data: data, encoding: .utf8) else { return }
+    defaults.set(text, forKey: GlanceStore.widgetsKey)
+    WidgetCenter.shared.reloadAllTimelines()
+  }
+
+  static func read(_ json: String?) -> [String: Any]? {
+    guard let data = json?.data(using: .utf8) else { return nil }
+    return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+  }
+
+  static func write(_ value: [String: Any]) -> String? {
+    (try? JSONSerialization.data(withJSONObject: value)).flatMap { String(data: $0, encoding: .utf8) }
+  }
+
+  static var theme: String { (read(GlanceStore.defaults?.string(forKey: GlanceStore.widgetsKey))?["theme"] as? String) ?? "dark" }
+
+  static func number(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
+
+  /// Adds a food to today's numbers, or takes it off (`sign` -1).
+  static func count(_ food: [String: Any], sign: Double, in box: inout [String: Any]) {
+    guard var fuel = box["fuel"] as? [String: Any] else { return }
+    let today = isoDay(.now)
+    // The saved numbers can be from a day before: a new day starts at zero.
+    let old = fuel["day"] as? String == today ? fuel["eaten"] as? [String: Any] ?? [:] : [:]
+    var eaten: [String: Any] = [:]
+    for part in ["kcal", "protein", "carb", "fat"] {
+      eaten[part] = max(0, number(old[part]) + sign * number(food[part]))
+    }
+    fuel["eaten"] = eaten
+    fuel["day"] = today
+    box["fuel"] = fuel
+  }
+
+  /// A short message in the widget. It leaves by itself.
+  static func note(_ kind: String, _ text: String, _ sub: String, undo: String? = nil, seconds: Double = 60) -> [String: Any] {
+    var note: [String: Any] = ["kind": kind, "text": text, "sub": sub, "until": Date().timeIntervalSince1970 + seconds]
+    if let undo { note["undo"] = undo }
+    return note
+  }
+
+  static func isoDay(_ date: Date) -> String {
+    let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+  }
+}
+
+// MARK: - Handing a press to the app
+
+enum FoodPress {
+  /// Saves the press and tells the app. Returns when the app has it (GlanceModule
+  /// then holds background time). A closed app must first start: up to 12 seconds.
+  static func send(_ kind: String, id: String, payload: String) async {
+    let taken = Waiter(id: id)
+    GlanceStore.defaults?.set([
+      "id": id, "kind": kind, "payload": payload, "at": Date().timeIntervalSince1970,
+    ] as [String: Any], forKey: GlanceStore.foodKey + id)
+    NotificationCenter.default.post(name: GlanceStore.foodNote, object: nil)
+    await taken.finish(within: 12)
+  }
+
+  private final class Waiter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var observer: NSObjectProtocol?
+
+    init(id: String) {
+      observer = NotificationCenter.default.addObserver(forName: GlanceStore.foodTakenNote, object: nil, queue: nil) { [weak self] note in
+        if (note.userInfo?["ids"] as? [String])?.contains(id) == true { self?.open() }
+      }
+    }
+
+    func finish(within seconds: Double) async {
+      DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { [weak self] in self?.open() }
+      await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+        lock.lock()
+        if done { lock.unlock(); c.resume(); return }
+        waiter = c
+        lock.unlock()
+      }
+      if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    private func open() {
+      lock.lock()
+      let c = waiter
+      waiter = nil
+      done = true
+      lock.unlock()
+      c?.resume()
+    }
+  }
+}
+
+// MARK: - One-tap foods
+
+@available(iOS 17.0, *)
+struct LogFoodIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Log a usual food"
+  static var isDiscoverable = false
+
+  /// The food as the app wrote it (WidgetFood in lib/widgetData.ts).
+  @Parameter(title: "Food") var food: String
+
+  init() {}
+  init(food: String) { self.food = food }
+
+  func perform() async throws -> some IntentResult {
+    guard let item = FoodBox.read(food), let key = item["key"] as? String, let name = item["name"] as? String else { return .result() }
+    let id = UUID().uuidString.lowercased()
+    var mine = false
+    FoodBox.edit { box in
+      guard var quick = box["quick"] as? [String: Any], var days = quick["foods"] as? [String: Any] else { return }
+      // It leaves the list on the tap, so a second fast tap finds nothing to log.
+      for (day, value) in days {
+        guard var meals = value as? [String: Any] else { continue }
+        for (meal, list) in meals {
+          guard let list = list as? [[String: Any]] else { continue }
+          let left = list.filter { $0["key"] as? String != key }
+          if left.count < list.count, day <= FoodBox.isoDay(.now) { mine = true; meals[meal] = left }
+        }
+        days[day] = meals
+      }
+      guard mine else { return }
+      quick["foods"] = days
+      box["quick"] = quick
+      FoodBox.count(item, sign: 1, in: &box)
+      let undo = FoodBox.write(["ids": [id], "kcal": FoodBox.number(item["kcal"]), "protein": FoodBox.number(item["protein"]),
+                                "carb": FoodBox.number(item["carb"]), "fat": FoodBox.number(item["fat"])])
+      box["note"] = FoodBox.note("added", name, "+\(Int(FoodBox.number(item["kcal"]).rounded())) kcal", undo: undo)
+    }
+    if mine { await FoodPress.send("add", id: id, payload: food) }
+    return .result()
+  }
+}
+
+@available(iOS 17.0, *)
+struct UndoFoodIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Take the last food off"
+  static var isDiscoverable = false
+
+  @Parameter(title: "Food") var undo: String
+
+  init() {}
+  init(undo: String) { self.undo = undo }
+
+  func perform() async throws -> some IntentResult {
+    var mine = false
+    FoodBox.edit { box in
+      guard (box["note"] as? [String: Any])?["undo"] as? String == undo, let item = FoodBox.read(undo) else { return }
+      mine = true
+      box["note"] = nil
+      FoodBox.count(item, sign: -1, in: &box)
+    }
+    if mine { await FoodPress.send("undo", id: UUID().uuidString.lowercased(), payload: undo) }
+    return .result()
+  }
+}
+
+// MARK: - Say it
+
+/// The small card iOS shows while the widget listens. iOS asks for one: without it,
+/// a recording that started outside the app is stopped.
+@available(iOS 17.0, *)
+struct FoodVoiceAttributes: ActivityAttributes {
+  struct ContentState: Codable, Hashable {
+    /// "listening", "thinking", "added", "ask", "failed"
+    var phase: String
+    var text: String
+    var sub: String
+    var theme: String
+    var startedAt: Double
+  }
+}
+
+@available(iOS 18.0, *)
+struct TalkFoodIntent: AudioRecordingIntent, LiveActivityIntent {
+  static var title: LocalizedStringResource = "Say what you ate"
+  static var isDiscoverable = false
+
+  init() {}
+
+  func perform() async throws -> some IntentResult {
+    await FoodVoice.shared.toggle()
+    return .result()
+  }
+}
+
+/// Listens from the widget's mic: one tap starts, and it stops by itself when the
+/// person stops talking (or on a second tap). The rules are those of lib/talkMode.ts
+/// VAD, with a little more quiet: people stop to think about what they ate.
+@available(iOS 18.0, *)
+@MainActor
+final class FoodVoice {
+  static let shared = FoodVoice()
+
+  private let loud: Float = -40
+  /// In a noisy room, sound this far below their voice is the room.
+  private let room: Float = 22
+  private let step = 0.1
+  private let minVoiced = 0.3
+  private let endQuiet = 2.0
+  private let noSpeech = 8.0
+  private let longest = 60.0
+  /// After this the widget stops waiting for the app.
+  private let thinkingLimit = 50.0
+
+  private var recorder: AVAudioRecorder?
+  private var card: Activity<FoodVoiceAttributes>?
+  private var startedAt = 0.0
+  private var voiced = 0.0
+  private var turn = 0
+  private var starting = false
+
+  private init() {
+    NotificationCenter.default.addObserver(forName: GlanceStore.foodDoneNote, object: nil, queue: .main) { note in
+      let said = { (key: String) in note.userInfo?[key] as? String ?? "" }
+      let (kind, text, sub) = (said("kind"), said("text"), said("sub"))
+      Task { @MainActor in await FoodVoice.shared.finish(kind, text, sub) }
+    }
+  }
+
+  func toggle() async {
+    if recorder != nil { return await stop() }
+    // The last clip is still with the app.
+    if starting || GlanceStore.voicePhase == "thinking" { return }
+    starting = true
+    await start()
+    starting = false
+  }
+
+  private func start() async {
+    guard AVAudioApplication.shared.recordPermission == .granted, ActivityAuthorizationInfo().areActivitiesEnabled else {
+      GlanceStore.defaults?.set(false, forKey: GlanceStore.micKey) // The button now opens the app, which asks.
+      return say("failed", "The mic is off", "Tap to turn it on")
+    }
+    turn += 1
+    startedAt = Date().timeIntervalSince1970
+    voiced = 0
+    for old in Activity<FoodVoiceAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
+    do {
+      card = try Activity.request(attributes: FoodVoiceAttributes(), content: content("listening", "Listening", "Say what you ate"))
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.record, mode: .default)
+      try session.setActive(true)
+      let file = FileManager.default.temporaryDirectory.appendingPathComponent("food-\(UUID().uuidString).m4a")
+      // The same clip as the app's own mic (lib/voiceInput.ts VOICE_RECORDING).
+      let recorder = try AVAudioRecorder(url: file, settings: [
+        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000,
+      ])
+      recorder.isMeteringEnabled = true
+      guard recorder.record() else { throw CocoaError(.featureUnsupported) }
+      self.recorder = recorder
+    } catch {
+      NSLog("[food voice] the mic did not start: %@", String(describing: error))
+      release()
+      await end()
+      return say("failed", "The mic did not start", "Tap to open Overload")
+    }
+    phase("listening")
+    listen(turn)
+  }
+
+  private func listen(_ mine: Int) {
+    Task { @MainActor in
+      var quiet = 0.0, total = 0.0
+      var peak: Float = -160
+      while mine == turn, let recorder {
+        try? await Task.sleep(for: .seconds(step))
+        guard mine == turn, self.recorder === recorder else { return }
+        // A call or another app took the mic.
+        guard recorder.isRecording else { return await stop() }
+        recorder.updateMeters()
+        let level = recorder.averagePower(forChannel: 0)
+        peak = max(peak, level)
+        let on = level >= max(loud, peak - room)
+        total += step
+        voiced += on ? step : 0
+        quiet = on ? 0 : quiet + step
+        let spoke = voiced >= minVoiced
+        if (spoke && quiet >= endQuiet) || (!spoke && total >= noSpeech) || total >= longest { return await stop() }
+      }
+    }
+  }
+
+  private func stop() async {
+    guard let recorder else { return }
+    self.recorder = nil
+    recorder.stop()
+    guard voiced >= minVoiced else {
+      try? FileManager.default.removeItem(at: recorder.url)
+      release()
+      await end()
+      return say("failed", "I heard nothing", "Tap the mic to try again")
+    }
+    phase("thinking")
+    let mine = turn
+    await card?.update(content("thinking", "One moment", "Drona AI writes it down"))
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(thinkingLimit))
+      guard mine == turn, GlanceStore.voicePhase == "thinking" else { return }
+      say("failed", "This takes long", "Tap to check your food log")
+      await end()
+    }
+    let clip = FoodBox.write(["path": recorder.url.path, "voicedMs": Int(voiced * 1000)]) ?? ""
+    await FoodPress.send("voice", id: UUID().uuidString.lowercased(), payload: clip)
+    // Not before the app has the clip: the audio keeps a closed app awake while it starts.
+    if self.recorder == nil { release() }
+  }
+
+  /// The app's answer. It has already written the widget's own message.
+  private func finish(_ kind: String, _ text: String, _ sub: String) async {
+    guard recorder == nil, let card else { return }
+    await card.update(content(kind, text, sub))
+    try? await Task.sleep(for: .seconds(4))
+    if self.card?.id == card.id { await end() }
+  }
+
+  private func end() async {
+    let old = card
+    card = nil
+    await old?.end(nil, dismissalPolicy: .immediate)
+  }
+
+  private func release() {
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  private func content(_ phase: String, _ text: String, _ sub: String) -> ActivityContent<FoodVoiceAttributes.ContentState> {
+    ActivityContent(
+      state: .init(phase: phase, text: text, sub: sub, theme: FoodBox.theme, startedAt: startedAt),
+      staleDate: Date().addingTimeInterval(longest + thinkingLimit)
+    )
+  }
+
+  private func phase(_ now: String) {
+    GlanceStore.defaults?.set(["phase": now, "at": Date().timeIntervalSince1970] as [String: Any], forKey: GlanceStore.voiceKey)
+    FoodBox.edit { $0["note"] = nil }
+  }
+
+  private func say(_ kind: String, _ text: String, _ sub: String) {
+    GlanceStore.defaults?.removeObject(forKey: GlanceStore.voiceKey)
+    FoodBox.edit { $0["note"] = FoodBox.note(kind, text, sub, seconds: 20) }
+  }
+}

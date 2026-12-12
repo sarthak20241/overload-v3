@@ -234,6 +234,25 @@ async function fetchDayRange(supabase: Supa, first: Date, last: Date): Promise<D
   return { ok: true, byDay };
 }
 
+/** Something other than the screen on show wrote the diary (a widget's food button): read it again. */
+const diaryListeners = new Set<() => void>();
+export function onDiaryChanged(cb: () => void): () => void {
+  diaryListeners.add(cb);
+  return () => { diaryListeners.delete(cb); };
+}
+export const diaryChanged = () => diaryListeners.forEach((cb) => cb());
+
+/** One day's totals, straight from the database. Null when the read failed. */
+export async function readDayTotals(supabase: Supa, date: Date): Promise<DayTotals | null> {
+  const res = await fetchDayRange(supabase, date, date);
+  if (!res.ok) return null;
+  const t: DayTotals = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0 };
+  for (const e of Object.values(res.byDay.get(ymd(date)) ?? emptyByMeal()).flat()) {
+    t.kcal += e.kcal; t.protein_g += e.protein_g; t.carb_g += e.carb_g; t.fat_g += e.fat_g;
+  }
+  return t;
+}
+
 /** Grouped entries + totals for a single calendar day (dayIso = YYYY-MM-DD). */
 export function useDayNutrition(dayIso: string): DayData {
   const supabase = useSupabaseClient();
@@ -266,6 +285,7 @@ export function useDayNutrition(dayIso: string): DayData {
     setFailedDayIso(null);
   }, []);
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  useEffect(() => onDiaryChanged(reload), [reload]);
 
   // Lines added from this screen whose save has not been read back yet. Kept
   // out of every cache: only a read of the database ever goes to disk.
@@ -1586,11 +1606,14 @@ export async function logParsedMeal(
    *  day before) re-log earlier lines; those carry `relog` and keep their
    *  original labels. */
   via: 'ai' | 'search' | 'drona_search' | 'pattern' | 'copy_day' = 'ai',
+  /** The row id of a single line, made by the caller. The same id a second
+   *  time writes nothing, so a send that is repeated logs once. */
+  entryId?: string,
 ): Promise<{ ref?: LoggedParseRef; error?: string }> {
   const done: LoggedSectionRef[] = [];
   for (const section of sectionsOf(meal)) {
     const lines = meal.items.filter((it) => (it.meal_type ?? meal.meal_type) === section);
-    const r = await logSection(supabase, section, lines, date);
+    const r = await logSection(supabase, section, lines, date, entryId);
     if (r.error || !r.ref) {
       await undoParsedMeal(supabase, { sections: done });
       return { error: r.error ?? 'Could not add that' };
@@ -1613,6 +1636,7 @@ async function logSection(
   mealType: MealType,
   items: ParsedMealItem[],
   date: Date,
+  entryId?: string,
 ): Promise<{ ref?: LoggedSectionRef; error?: string }> {
   const m = await findOrCreateMeal(supabase, mealType, date);
   if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
@@ -1624,6 +1648,7 @@ async function logSection(
   const base = count ?? 0;
 
   const rows = items.map((it, idx) => ({
+    ...(entryId && items.length === 1 ? { id: entryId } : {}),
     meal_id: mealId,
     food_id: it.food_id,
     food_name: it.food_name,
@@ -1656,6 +1681,11 @@ async function logSection(
     // columns. Nothing records an origin until the migration lands.
     ({ data: inserted, error } = await supabase
       .from('meal_entries').insert(withoutColumns(sourceBeforeOrigin(rows), ORIGIN_COLS)).select('id, position'));
+  }
+  // This row is in the diary already: an earlier send of the same tap.
+  if (error && entryId && error.code === '23505') {
+    if (createdMeal) await deleteMealIfEmpty(supabase, mealId);
+    return { ref: { mealType, mealId, entryIds: [entryId], createdMeal: false } };
   }
   if (error) {
     // If we created an empty meal and the entries failed, don't leave the
@@ -1690,6 +1720,17 @@ export async function undoParsedMeal(supabase: Supa, ref: LoggedParseRef): Promi
     await deleteMealIfEmpty(supabase, s.mealId);
   }
   return failed ? { error: failed } : {};
+}
+
+/** Take rows off the diary by id alone (a widget's Undo holds nothing more). */
+export async function undoEntries(supabase: Supa, ids: string[]): Promise<{ error?: string }> {
+  const { data, error } = await supabase.from('meal_entries').select('id, meal_id').in('id', ids);
+  if (error) return { error: error.message };
+  const byMeal = new Map<string, string[]>();
+  for (const e of (data ?? []) as { id: string; meal_id: string }[]) byMeal.set(e.meal_id, [...(byMeal.get(e.meal_id) ?? []), e.id]);
+  return undoParsedMeal(supabase, {
+    sections: [...byMeal].map(([mealId, entryIds]) => ({ mealType: 'snack', mealId, entryIds, createdMeal: false })),
+  });
 }
 
 // ── Daily targets (the lifter framing: protein ring + calorie band) ─────────

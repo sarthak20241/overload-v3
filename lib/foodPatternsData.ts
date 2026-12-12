@@ -35,7 +35,7 @@ const BACK_DAYS = PATTERN_WINDOW_DAYS + 1;
  * (planned days, for copying while planning); from a past day it stops at
  * that day, since nothing after it can teach it.
  */
-async function fetchHistory(supabase: Supa, anchorIso: string): Promise<HistoryEntry[] | null> {
+export async function fetchHistory(supabase: Supa, anchorIso: string): Promise<HistoryEntry[] | null> {
   const now = new Date();
   const [y, m, d] = anchorIso.split('-').map(Number);
   const anchor = new Date(y, (m || 1) - 1, d || 1);
@@ -171,6 +171,7 @@ export async function relogLines(
   mealType: MealType,
   date: Date,
   via: 'pattern' | 'copy_day',
+  entryId?: string,
 ): Promise<{ ref?: LoggedParseRef; error?: string }> {
   if (lines.length === 0) return { error: 'Nothing to add' };
   const meal: ParsedMeal = {
@@ -178,5 +179,5 @@ export async function relogLines(
     items: lines.map((l) => lineAsItem(l, mealType)),
     drona_line: '',
   };
-  return logParsedMeal(supabase, meal, date, via);
+  return logParsedMeal(supabase, meal, date, via, entryId);
 }

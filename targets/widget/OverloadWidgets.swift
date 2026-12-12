@@ -8,5 +8,6 @@ struct OverloadWidgets: WidgetBundle {
     FuelWidget()
     TrainingWidget()
     WorkoutLiveActivity()
+    FoodVoiceActivity()
   }
 }

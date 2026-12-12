@@ -279,7 +279,8 @@ deno test --allow-all lib/planProps.test.ts # PostHog person plan from the acces
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referral_codes.check.ts # referral + campaign codes on PGlite: both get a month, no cap, no own code, old-app rules kept (not in CI)
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/workoutGlance.test.ts # live workout card (Lock Screen + Dynamic Island): what it says for a set, a rest, the next exercise; what its buttons do to the workout; the card after "log" is made ahead
-deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/widgetData.test.ts # phone widgets: food against each day's goal for a week ahead, today's session and the one after it, trained days
+deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/widgetData.test.ts # phone widgets: food against each day's goal for a week ahead, today's session and the one after it, trained days, the usual foods on the food buttons
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/foodGlance.test.ts # the widgets' food buttons: what the widget says after its mic, Undo, a tap with no internet waits and logs once
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/glanceAttributes.test.ts # the card's struct is the same in the widget, the native module and TypeScript; one App Group name
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/widgetLinks.test-import-map.json lib/widgetLinks.test.ts # a tap on the live card leaves an open workout screen where it is; the saved rest clock: back after a restart, gone with its workout
 # Body pictures of the widgets (Blender + a Python with pillow + numpy): sh scripts/body-hologram/render-widget.sh
@@ -443,6 +444,8 @@ SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fe
 
 - The app writes one JSON into the App Group store (`lib/glance.ts` `updateWidgets`). The dashboard sends today's session and food, the Nutrition screen sends food. Colours are a copy of the app themes in `targets/widget/Theme.swift`: change both.
 - `components/workout/WorkoutGlance.tsx` (mounted at the root) keeps the live card in step with the workout. A card button runs in the app's process (`targets/widget/_shared/WorkoutIntents.swift`): it changes the card at once, saves the action, and waits for JavaScript to do it. With the workout screen open, the screen's own handlers do it (`handleCardAction`); else `runAlone` does.
+- The food widgets log food with the app closed: a mic, usual foods (one tap each) and Undo. `targets/widget/_shared/FoodIntents.swift` changes the widget at once and saves the tap; `components/nutrition/FoodGlance.tsx` (at the root) writes the diary and sends the true numbers back. The tap's id is the id of the diary row or of the send, so it logs once.
+- The widget's mic is an `AudioRecordingIntent` (iOS 18+). It needs the `audio` background mode in `app.json` and a Live Activity while it records (`targets/widget/FoodVoiceActivity.swift`). Before the person allowed the mic, or on iOS 17, the button opens `/nutrition?focus=mic`. A widget cannot show a camera or a text box, so the camera button opens `/nutrition?focus=camera`.
 - A button names the set it is for (`setKey`), so a late or double tap never logs twice.
 - `WorkoutActivityAttributes` lives in two Swift files that must stay the same (`lib/glanceAttributes.test.ts`).
 

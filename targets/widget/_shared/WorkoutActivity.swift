@@ -57,5 +57,23 @@ enum GlanceStore {
   static let actionNote = Notification.Name("overload.glance.action")
   static let ackNote = Notification.Name("overload.glance.ack")
 
+  // Food (FoodIntents.swift). The same names are in modules/glance/ios/GlanceModule.swift.
+  /// + id: one key for each press on a food button.
+  static let foodKey = "glance.food."
+  /// What the widget's mic does now: ["phase": "listening" or "thinking", "at": seconds since 1970].
+  static let voiceKey = "glance.voice"
+  /// The mic may start from the widget: allowed by the person, and so are live cards.
+  static let micKey = "glance.micOn"
+  static let foodNote = Notification.Name("overload.glance.food")
+  static let foodTakenNote = Notification.Name("overload.glance.foodTaken")
+  static let foodDoneNote = Notification.Name("overload.glance.foodDone")
+
+  /// nil when the mic is free, also when an older run never came back.
+  static var voicePhase: String? {
+    guard let voice = defaults?.dictionary(forKey: voiceKey), let phase = voice["phase"] as? String,
+          let at = voice["at"] as? Double, Date().timeIntervalSince1970 - at < 65 else { return nil }
+    return phase
+  }
+
   static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
 }

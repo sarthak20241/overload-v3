@@ -8,6 +8,8 @@
  * again (or it stops itself at a minute). The clip is uploaded, the text
  * comes back, and it is ADDED to whatever is already in the box for the user
  * to read and send. Voice never sends anything by itself.
+ * One exception: the mic on the iPhone widget has no text box, so it logs the food and
+ * shows an Undo (components/nutrition/FoodGlance.tsx).
  */
 
 /** The app stops recording here. The server allows a little over a minute

@@ -31,6 +31,7 @@ import { SyncProvider } from '@/components/SyncProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AnalyticsBridge } from '@/components/AnalyticsBridge';
 import { WorkoutGlance } from '@/components/workout/WorkoutGlance';
+import { FoodGlance } from '@/components/nutrition/FoodGlance';
 import { posthog } from '@/lib/analytics';
 import { ExerciseClipViewer } from '@/components/exercises/ExerciseClipViewer';
 import { PortalProvider } from '@/components/ui/Portal';
@@ -100,6 +101,8 @@ function AppInner() {
                 <AnalyticsBridge />
                 {/* The live workout card on the Lock Screen and in the Dynamic Island. */}
                 <WorkoutGlance />
+                {/* The food buttons on the iPhone widgets. */}
+                <FoodGlance />
                 <StatusBar style={C.statusBar} />
                 <Stack screenOptions={{ headerShown: false }}>
                   {/* Draws nothing while it decides where to go. */}

@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFAudio
 import ExpoModulesCore
 import UIKit
 import WidgetKit
@@ -10,6 +11,7 @@ import WidgetKit
 // - Buttons: a press on the card runs in this process (targets/widget/_shared/
 //   WorkoutIntents.swift), saves an action, and posts a note. This module tells
 //   JavaScript, and JavaScript answers with ack(id).
+// - Food buttons on the widgets: the same way (FoodIntents.swift), with their own keys.
 public class GlanceModule: Module {
   private static let group = "group.com.overload.tracker"
   private static let widgetsKey = "glance.widgets"
@@ -19,26 +21,49 @@ public class GlanceModule: Module {
   private static let actionNote = Notification.Name("overload.glance.action")
   private static let ackNote = Notification.Name("overload.glance.ack")
 
-  private var observer: NSObjectProtocol?
+  // Food buttons (targets/widget/_shared/WorkoutActivity.swift has the same names).
+  private static let foodKey = "glance.food."
+  private static let voiceKey = "glance.voice"
+  private static let micKey = "glance.micOn"
+  private static let foodNote = Notification.Name("overload.glance.food")
+  private static let foodTakenNote = Notification.Name("overload.glance.foodTaken")
+  private static let foodDoneNote = Notification.Name("overload.glance.foodDone")
+
+  private var observers: [NSObjectProtocol] = []
+  private var foodTask = UIBackgroundTaskIdentifier.invalid
   private var store: UserDefaults? { UserDefaults(suiteName: Self.group) }
 
   public func definition() -> ModuleDefinition {
     Name("Glance")
-    Events("onAction")
+    Events("onAction", "onFood")
 
     OnCreate {
-      self.observer = NotificationCenter.default.addObserver(forName: Self.actionNote, object: nil, queue: nil) { [weak self] _ in
-        self?.sendEvent("onAction", [:])
-      }
+      let center = NotificationCenter.default
+      self.observers = [
+        center.addObserver(forName: Self.actionNote, object: nil, queue: nil) { [weak self] _ in
+          self?.sendEvent("onAction", [:])
+        },
+        center.addObserver(forName: Self.foodNote, object: nil, queue: nil) { [weak self] _ in
+          self?.takeFood()
+        },
+        // The person may have changed the mic or the live cards in Settings, or answered the app's own ask.
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in
+          if self?.readMic() == true { WidgetCenter.shared.reloadAllTimelines() }
+        },
+      ]
+      // iOS started the closed app for a press.
+      if !self.pending(Self.foodKey).isEmpty { self.takeFood() }
     }
 
     OnDestroy {
-      if let observer = self.observer { NotificationCenter.default.removeObserver(observer) }
+      self.observers.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
     // The same JSON again draws nothing: iOS limits how often widgets redraw.
     Function("setWidgets") { (json: String) in
-      guard let store = self.store, store.string(forKey: Self.widgetsKey) != json else { return }
+      guard let store = self.store else { return }
+      let mic = self.readMic()
+      guard mic || store.string(forKey: Self.widgetsKey) != json else { return }
       store.set(json, forKey: Self.widgetsKey)
       WidgetCenter.shared.reloadAllTimelines()
     }
@@ -57,7 +82,7 @@ public class GlanceModule: Module {
 
     AsyncFunction("endCard") { () async in
       self.store?.removeObject(forKey: Self.afterLogKey)
-      for action in self.pending() { self.remove(action["id"] as? String ?? "") }
+      for action in self.pending(Self.actionKey) { self.remove(Self.actionKey, action["id"]) }
       self.store?.removeObject(forKey: Self.sessionKey)
       guard #available(iOS 16.2, *) else { return }
       for card in Activity<WorkoutActivityAttributes>.activities {
@@ -67,24 +92,83 @@ public class GlanceModule: Module {
 
     /// Button presses the app has not handled yet, oldest first.
     Function("pendingActions") { () -> [[String: Any]] in
-      self.pending()
+      self.pending(Self.actionKey)
     }
 
     Function("ack") { (id: String) in
-      self.remove(id)
+      self.remove(Self.actionKey, id)
       NotificationCenter.default.post(name: Self.ackNote, object: nil, userInfo: ["id": id])
+    }
+
+    /// Presses on the widgets' food buttons that the app has not handled yet, oldest first.
+    Function("pendingFood") { () -> [[String: Any]] in
+      self.pending(Self.foodKey)
+    }
+
+    Function("ackFood") { (id: String) in
+      self.remove(Self.foodKey, id)
+      if self.pending(Self.foodKey).isEmpty { self.endFoodTask() }
+    }
+
+    /// The answer to something said into the widget's mic. The widget's own
+    /// message is already in the JSON; this frees the mic and tells the live card.
+    Function("foodSaid") { (kind: String, text: String, sub: String) in
+      self.store?.removeObject(forKey: Self.voiceKey)
+      WidgetCenter.shared.reloadAllTimelines()
+      NotificationCenter.default.post(name: Self.foodDoneNote, object: nil, userInfo: ["kind": kind, "text": text, "sub": sub])
+    }
+
+    /// A widget with food buttons is on a screen of this phone.
+    AsyncFunction("hasFoodWidget") { () async -> Bool in
+      await withCheckedContinuation { done in
+        WidgetCenter.shared.getCurrentConfigurations { result in
+          let kinds = (try? result.get())?.map(\.kind) ?? []
+          done.resume(returning: kinds.contains("fuel") || kinds.contains("today"))
+        }
+      }
     }
   }
 
-  private func pending() -> [[String: Any]] {
+  /// Holds background time, lets the button go, and wakes JavaScript.
+  private func takeFood() {
+    DispatchQueue.main.async {
+      if self.foodTask == .invalid {
+        self.foodTask = UIApplication.shared.beginBackgroundTask(withName: "food button") { [weak self] in self?.endFoodTask() }
+      }
+      let ids = self.pending(Self.foodKey).compactMap { $0["id"] as? String }
+      NotificationCenter.default.post(name: Self.foodTakenNote, object: nil, userInfo: ["ids": ids])
+      self.sendEvent("onFood", [:])
+    }
+  }
+
+  private func endFoodTask() {
+    DispatchQueue.main.async {
+      guard self.foodTask != .invalid else { return }
+      let task = self.foodTask
+      self.foodTask = .invalid
+      UIApplication.shared.endBackgroundTask(task)
+    }
+  }
+
+  /// Can the widget's mic start without the app on screen? True when the answer is new.
+  private func readMic() -> Bool {
+    guard #available(iOS 18.0, *), let store else { return false }
+    let on = AVAudioApplication.shared.recordPermission == .granted && ActivityAuthorizationInfo().areActivitiesEnabled
+    guard store.bool(forKey: Self.micKey) != on else { return false }
+    store.set(on, forKey: Self.micKey)
+    return true
+  }
+
+  private func pending(_ prefix: String) -> [[String: Any]] {
     (store?.dictionaryRepresentation() ?? [:])
-      .filter { $0.key.hasPrefix(Self.actionKey) }
+      .filter { $0.key.hasPrefix(prefix) }
       .compactMap { $0.value as? [String: Any] }
       .sorted { ($0["at"] as? Double ?? 0) < ($1["at"] as? Double ?? 0) }
   }
 
-  private func remove(_ id: String) {
-    store?.removeObject(forKey: Self.actionKey + id)
+  private func remove(_ prefix: String, _ id: Any?) {
+    guard let id = id as? String else { return }
+    store?.removeObject(forKey: prefix + id)
   }
 
   private struct Card: Decodable {

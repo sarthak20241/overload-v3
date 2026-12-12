@@ -7,7 +7,7 @@ struct FuelWidget: Widget {
       FuelRoot(entry: entry)
     }
     .configurationDisplayName("Fuel")
-    .description("Calories and macros left today. Tap to log food.")
+    .description("Calories left today. Say what you ate, or tap a usual food.")
     .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     .contentMarginsDisabled()
   }
@@ -67,24 +67,31 @@ struct FuelSmall: View {
           Image(systemName: "fork.knife").font(.system(size: 17, weight: .semibold)).foregroundStyle(p.text)
         }
         .frame(width: 58, height: 58)
+        .accessibilityHidden(true)
         Spacer()
-        Image(systemName: "plus")
-          .font(.system(size: 16, weight: .bold))
-          .foregroundStyle(p.onAccent)
-          .frame(width: 36, height: 36)
-          .background(Circle().fill(p.accent).widgetAccentable())
+        if entry.data?.quick?.mic == true {
+          MicCircle(entry: entry, size: 48)
+        } else {
+          Image(systemName: "plus")
+            .font(.system(size: 16, weight: .bold))
+            .foregroundStyle(p.onAccent)
+            .frame(width: 36, height: 36)
+            .background(Circle().fill(p.accent).widgetAccentable())
+            .accessibilityLabel("Log food")
+        }
       }
       Spacer(minLength: 0)
-      Text(words.number)
-        .font(.display(36)).foregroundStyle(p.text)
-        .lineLimit(1).minimumScaleFactor(0.7)
-        .contentTransition(.numericText())
-      Text(words.caption).font(.label(14)).foregroundStyle(p.soft).lineLimit(1)
+      if let says = FoodSays(entry) {
+        FoodMessage(says: says, p: p, small: true)
+      } else {
+        Text(words.number)
+          .font(.display(36)).foregroundStyle(p.text)
+          .lineLimit(1).minimumScaleFactor(0.7)
+          .contentTransition(.numericText())
+        Text(words.caption).font(.label(14)).foregroundStyle(p.soft).lineLimit(1)
+      }
     }
     .padding(16)
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(words.has ? words.inline : words.caption)
-    .accessibilityHint("Opens the food log")
   }
 }
 
@@ -92,35 +99,10 @@ struct FuelMedium: View {
   let entry: GlanceEntry
 
   var body: some View {
-    let p = entry.palette
-    let words = FuelWords(entry)
-    let eaten = entry.fuel?.eaten ?? .zero
-    let goal = entry.fuel?.goal ?? .zero
     VStack(spacing: 0) {
-      Link(destination: Links.fuel) {
-        HStack(spacing: 14) {
-          Ring(part: words.part, color: p.kcal, track: p.track, line: 7) {
-            Image(systemName: "fork.knife").font(.system(size: 17, weight: .semibold)).foregroundStyle(p.text)
-          }
-          .frame(width: 58, height: 58)
-          VStack(alignment: .leading, spacing: 0) {
-            Text(words.number).font(.display(30)).foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.7)
-              .contentTransition(.numericText())
-            Text(words.caption).font(.label(13)).foregroundStyle(p.soft).lineLimit(1)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          if words.has {
-            HStack(spacing: 14) {
-              MacroColumn(name: "Protein", eaten: eaten.protein, goal: goal.protein, color: p.protein, p: p)
-              MacroColumn(name: "Carbs", eaten: eaten.carb, goal: goal.carb, color: p.carbs, p: p)
-              MacroColumn(name: "Fat", eaten: eaten.fat, goal: goal.fat, color: p.fat, p: p)
-            }
-            .frame(width: 162)
-          }
-        }
-      }
+      FoodHead(entry: entry)
       Spacer(minLength: 0)
-      Link(destination: Links.food) { FoodField(p: p) }
+      FoodRow(entry: entry)
     }
     .padding(16)
   }

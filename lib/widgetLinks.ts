@@ -6,6 +6,8 @@
  *   overload:///(app)?today=start   today's session, started
  *   overload:///(app)?today=live    back to the workout that runs
  *   overload:///nutrition?focus=ai  the food box
+ *   ...?focus=mic, focus=camera     the food box's mic, the meal camera
+ *   ...?focus=said                  the words the widget heard and could not log by itself
  */
 import * as Linking from 'expo-linking';
 import { workoutCardStore } from '@/lib/workoutCardStore';
