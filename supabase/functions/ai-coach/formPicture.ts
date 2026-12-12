@@ -244,6 +244,8 @@ export async function drawFormPicture(
     const mime = pic?.mimeType ?? "";
     deps.log?.(drawn.use, "draw", !!pic);
     if (!pic?.data || !PICTURE_TYPES.has(mime)) return { ok: false, reason: "draw_failed", detail: `no picture (${mime || "none"})` };
+    // Four base64 letters hold three bytes: too big is known before decoding.
+    if (pic.data.length > Math.ceil(MAX_BYTES / 3) * 4) return { ok: false, reason: "draw_failed", detail: "over 5 MB" };
     const bytes = bytesOf(pic.data);
     if (bytes.length === 0 || bytes.length > MAX_BYTES) return { ok: false, reason: "draw_failed", detail: `${bytes.length} bytes` };
 

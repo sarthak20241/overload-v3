@@ -27,7 +27,7 @@ const ASK = { exercise: "Barbell Bench Press", show: "From above. Left: elbows f
 const GOOD = '{"seen":"two figures","matches":true,"safe":true,"clear":true}';
 const ID = "11111111-2222-4333-8444-555555555555";
 
-function fakes(opts: { verdict?: string; verdicts?: string[]; drawStatus?: number; checkStatus?: number; failFirstChecks?: number; noPicture?: boolean; slot?: boolean; store?: boolean } = {}) {
+function fakes(opts: { verdict?: string; verdicts?: string[]; drawStatus?: number; checkStatus?: number; failFirstChecks?: number; noPicture?: boolean; picture?: string; slot?: boolean; store?: boolean } = {}) {
   const calls: string[] = [];
   const stored: string[] = [];
   const used: string[] = [];
@@ -51,7 +51,7 @@ function fakes(opts: { verdict?: string; verdicts?: string[]; drawStatus?: numbe
       const status = (draw ? opts.drawStatus : busy ? 503 : opts.checkStatus) ?? 200;
       if (status !== 200) return Promise.resolve(new Response("busy", { status }));
       const parts = draw
-        ? (opts.noPicture ? [{ text: "I cannot draw that." }] : [{ inlineData: { mimeType: "image/jpeg", data: btoa("jpegbytes") } }])
+        ? (opts.noPicture ? [{ text: "I cannot draw that." }] : [{ inlineData: { mimeType: "image/jpeg", data: opts.picture ?? btoa("jpegbytes") } }])
         : [{ text: "thinking...", thought: true }, { text: opts.verdicts?.[calls.filter((c) => c === "check").length - 1] ?? opts.verdict ?? GOOD }];
       return Promise.resolve(Response.json({ candidates: [{ content: { parts } }], usageMetadata: { promptTokenCount: 100 } }));
     }) as unknown as typeof fetch,
@@ -107,6 +107,9 @@ Deno.test("no slot means no paid call; a failed draw, no picture and a failed sa
   for (const opts of [{ drawStatus: 429 }, { noPicture: true }, { store: false }]) {
     assertFalse((await drawFormPicture(ASK, fakes(opts).deps)).ok, JSON.stringify(opts));
   }
+  const huge = fakes({ picture: "A".repeat(8 * 1024 * 1024) });
+  assertFalse((await drawFormPicture(ASK, huge.deps)).ok, "over the bucket's 5 MB");
+  assertEquals(huge.calls, ["reserve", "draw"], "no check is paid for a picture we cannot store");
   const thrown = fakes();
   thrown.deps.store = () => Promise.reject(new Error("network"));
   assertFalse((await drawFormPicture(ASK, thrown.deps)).ok, "never throws into the chat");
