@@ -112,13 +112,13 @@ import { enqueueWorkout, getPendingWorkouts, type PendingWorkout } from '@/lib/s
 import { readCache, writeCache } from '@/lib/localCache';
 import { useSync } from '@/components/SyncProvider';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import {
   ATTACH_COPY, CHAT_ATTACH_FLAG, CHAT_ATTACH_FLAG_FALLBACK, CHAT_ATTACH_MAX_FILES, attachShows, attachmentsPayload, canAddFile, chatRoundSlot,
   attachHttpMessage, fileTurnError, hasSendable, sentFiles, turnTextWithFiles, type PendingChatFile, type SentChatFile,
 } from '@/lib/chatAttach';
 import { attachPdf, attachPhoto, CameraDeniedError, canAttachPdf, canAttachPhoto, discardChatFiles, FileTooLargeError } from '@/lib/chatAttachCapture';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
-import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
 import { coachBackAction } from '@/lib/coachBack';
 import {
@@ -2005,6 +2005,7 @@ function ChatScreen({
 
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  const draft = useMicDraft(input, setInput, { max: 500, tail: 150 }); // the words as they talk
 
   // The paperclip (lib/chatAttach): a photo from the camera or gallery, or a
   // PDF, sent with the next message. Behind CHAT_ATTACH_FLAG until the
@@ -3027,14 +3028,14 @@ function ChatScreen({
               </Pressable>
             )}
             <TextInput
-              value={input}
-              onChangeText={setInput}
+              value={draft.value}
+              onChangeText={draft.onChangeText}
               placeholder={writingMsg ? 'Drona AI is writing' : workoutContext ? 'Ask about this set, a swap, form…' : 'Ask Drona AI anything'}
               placeholderTextColor={C.textMuted}
               style={[s.chatInput, { color: C.foreground }]}
               multiline
               maxLength={500}
-              onSubmitEditing={() => handleSend()}
+              onSubmitEditing={() => { if (!draft.drafting) handleSend(); }}
               blurOnSubmit
             />
             {/* One round button (lib/chatAttach chatRoundSlot): the mic while
@@ -3056,7 +3057,8 @@ function ChatScreen({
                 size={36}
                 disabled={loading}
                 onBusyChange={setMicBusy}
-                onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))}
+                onLive={draft.onLive}
+                onText={draft.onText}
               />
             ) : (
               <TouchableOpacity
@@ -4863,6 +4865,7 @@ function RefineChatScreen({
   useCoachBusy(loading, turnFailed);
   const refineMicAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  const draft = useMicDraft(input, setInput, { max: 500, tail: 150 }); // the words as they talk
   const refineSlot = chatRoundSlot({ loading, hasSendable: hasSendable(input, []), micAvailable: refineMicAvailable, micBusy });
   const closeSheet = useContext(CoachCloseContext);
   const scrollRef = useRef<ScrollView>(null);
@@ -5391,19 +5394,19 @@ function RefineChatScreen({
           <View style={[s.fieldOrbSlot, { width: FIELD_ORB, marginLeft: -4, marginRight: 0 }]} />
           <TextInput
             ref={inputRef}
-            value={input}
-            onChangeText={setInput}
+            value={draft.value}
+            onChangeText={draft.onChangeText}
             placeholder={writingMsg ? 'Drona AI is writing' : 'Tell me what to change'}
             placeholderTextColor={C.textMuted}
             style={[s.chatInput, { color: C.foreground }]}
             multiline
             maxLength={500}
-            onSubmitEditing={() => handleSend()}
+            onSubmitEditing={() => { if (!draft.drafting) handleSend(); }}
             blurOnSubmit
           />
           {/* One round button, as in the main chat (lib/chatAttach chatRoundSlot). */}
           {refineSlot === 'mic' ? (
-            <MicButton purpose="chat" size={36} disabled={loading} onBusyChange={setMicBusy} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
+            <MicButton purpose="chat" size={36} disabled={loading} onBusyChange={setMicBusy} onLive={draft.onLive} onText={draft.onText} />
           ) : refineSlot === 'stop' ? (
             <TouchableOpacity
               onPress={handleStop}

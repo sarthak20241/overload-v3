@@ -111,6 +111,17 @@
           "recordAudioAndroid": true
         }
       ],
+      [
+        "expo-speech-recognition",
+        {
+          "speechRecognitionPermission": "Overload uses speech recognition to show your words on screen while you talk into the mic, for your food log or your question to Drona. Your iPhone does this itself when it can; if not, Apple's speech service does.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts",
+            "com.google.android.as"
+          ]
+        }
+      ],
       "./plugins/withMedia3Pin",
       "./plugins/withOptionalPortrait",
       "react-native-fast-tflite",

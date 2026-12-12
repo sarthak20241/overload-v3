@@ -4,10 +4,12 @@
  * components/voice/MicButton.tsx; the upload is lib/voiceTranscribe.ts; the
  * server is supabase/functions/transcribe.
  *
- * The flow, for both the food box and Drona chat: tap the mic, speak, tap
- * again (or it stops itself at a minute). The clip is uploaded, the text
- * comes back, and it is ADDED to whatever is already in the box for the user
- * to read and send. Voice never sends anything by itself.
+ * The flow, for both the food box and Drona chat: tap the mic and speak. It
+ * stops by itself when the user does (lib/micEnd.ts), on a tap, or at a
+ * minute. Words show as they talk where the phone can (lib/liveWords.ts). The
+ * clip is uploaded, the text comes back, and it is ADDED to whatever is
+ * already in the box for the user to read and send. Voice never sends
+ * anything by itself.
  */
 
 /** The app stops recording here. The server allows a little over a minute
@@ -197,6 +199,13 @@ function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
   return { ok: false, kind, message: MESSAGES[kind] };
 }
 
+const explainBody = (live: boolean) =>
+  'Tap the mic and say it. ' +
+  (live ? "You see the words as you talk: your phone's own speech recognition writes those. " : '') +
+  "I stop listening when you stop, and write it out in the box so you can check it before you send. " +
+  'The clip goes to our speech service to be turned into text, with the food names you log so it spells them right. ' +
+  "For questions to me, our AI tidies the words. We don't keep the clip.";
+
 /** The words around the phone's own mic prompt. They must stay true: the
  *  clip goes to the speech service (Google Gemini, or OpenAI) to be written
  *  out, and a Devanagari transcript to Anthropic for Latin letters; for a food
@@ -205,10 +214,9 @@ function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
  *  they land in the box. Overload keeps neither the audio nor the words. */
 export const MIC_COPY = {
   explainTitle: 'Talk instead of typing',
-  explainBody:
-    "Tap the mic, say it, tap again. I'll write it out in the box so you can check it before you send. " +
-    'The clip goes to our speech service to be turned into text, with the food names you log so it spells them right. ' +
-    "For questions to me, our AI tidies the words. We don't keep the clip.",
+  explainBody: explainBody(false),
+  /** Where the phone can show the words live. */
+  explainBodyLive: explainBody(true),
   // One button that always goes on to the phone's ask: App Review 5.1.1(iv)
   // (rejected 1.0.6 for "Turn on the mic" + a "Not now" that closed it).
   explainAllow: 'Continue',
@@ -216,6 +224,7 @@ export const MIC_COPY = {
   settingsBody: 'Turn on Microphone for Overload in Settings to talk instead of type. Typing always works.',
   settingsOpen: 'Open Settings',
   settingsLater: 'Not now',
+  nothingSaid: "I didn't hear anything. Tap the mic and try again.",
   deniedToast: 'No problem. Typing works just as well.',
 } as const;
 

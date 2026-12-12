@@ -1,6 +1,6 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
-import { insertTranscript } from '@/lib/voiceInput';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode } from 'react';
 import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform,
@@ -1261,7 +1261,10 @@ function DashboardScreen() {
   // the box is empty, and stays while a clip is in progress.
   const micReady = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  // The words as they talk. One line fits about 30 letters, so it shows the end.
+  const tellDraft = useMicDraft(tellText, setTellText, { max: 300, tail: 30 });
   const sendTell = () => {
+    if (tellDraft.drafting) return;
     const r = todaySuggestion.routine;
     const typed = tellText.trim();
     Keyboard.dismiss();
@@ -1400,7 +1403,7 @@ function DashboardScreen() {
                 Android a single-line box still wraps its placeholder, which
                 cut "today" in half under the first line. */}
             <View style={styles.tellField}>
-              {!tellText && (
+              {!tellDraft.value && (
                 <Text
                   numberOfLines={1}
                   accessible={false}
@@ -1411,8 +1414,8 @@ function DashboardScreen() {
                 </Text>
               )}
               <TextInput
-                value={tellText}
-                onChangeText={setTellText}
+                value={tellDraft.value}
+                onChangeText={tellDraft.onChangeText}
                 style={[styles.tellInput, { color: C.foreground }]}
                 returnKeyType="send"
                 onSubmitEditing={sendTell}
@@ -1432,7 +1435,8 @@ function DashboardScreen() {
                   size={34}
                   fill={C.foreground}
                   onBusyChange={setMicBusy}
-                  onText={(t) => setTellText((p) => insertTranscript(p, t, 300))}
+                  onLive={tellDraft.onLive}
+                  onText={tellDraft.onText}
                 />
               </View>
             ) : (

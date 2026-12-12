@@ -1,0 +1,126 @@
+/**
+ * When the mic closes by itself: the user has stopped talking.
+ *
+ * The mic button (components/voice/MicButton.tsx) reads the recorder's level
+ * ten times a second and asks this file after each reading. Pure rules, no
+ * imports, so Deno tests them (lib/micEnd.test.ts).
+ *
+ * A fixed level cannot tell a voice from a room: a gym with music on sits as
+ * loud as a person talking in a quiet kitchen, and a mic waiting for "quiet"
+ * there would never close. So "voice" is judged against two things learned
+ * from the clip itself:
+ *   floor  the room: drops at once to a lower reading, climbs slowly
+ *   peak   the talker: the level their own voice has been reaching. Music
+ *          well below it is not them.
+ *
+ * When the phone writes the words out live (lib/liveWords.ts), new words are
+ * proof of talking too, and hold the mic open while the level says quiet.
+ */
+
+export const MIC_END = {
+  /** A reading this far over the room counts as a voice. */
+  overFloorDb: 10,
+  /** Never ask for less than this (near-silence wobbles by 10 dB) or more
+   *  (a voice at the phone always gets here). */
+  minVoiceDb: -50,
+  maxVoiceDb: -14,
+  /** And no further than this below the talker's own level. */
+  underPeakDb: 16,
+  /** The room level climbs this slowly, so talking does not become "the room". */
+  floorRisePerSec: 1.5,
+  peakFallPerSec: 1,
+  /** The share of the way to a louder reading per poll: one dropped weight
+   *  does not become the talker's level. */
+  peakAttack: 0.3,
+  /** This much voice before a pause can close the mic. */
+  minVoicedMs: 300,
+  /** This long with no voice closes it. Long enough to think of the next
+   *  food: once the words are in the box, the mic's place is the send arrow. */
+  quietMs: 2500,
+  /** New words on screen this recently keep it open. They land a beat late. */
+  wordsHoldMs: 1200,
+  /** A room too loud to judge: words came, then none for this long. */
+  wordsOnlyMs: 5000,
+  /** Nothing said at all by now. */
+  noSpeechMs: 8000,
+} as const;
+
+/** Below this the meter gave no reading (Android says -160 when asked twice
+ *  in one buffer; a recorder just starting says the same). */
+const NO_READING_DB = -100;
+
+export interface MicEndState {
+  elapsedMs: number;
+  voicedMs: number;
+  quietMs: number;
+  /** The room (dBFS). Null until the first reading. */
+  floor: number | null;
+  /** The talker (dBFS). Null until a voice is heard. */
+  peak: number | null;
+  /** Since the live words last changed. Null when none came. */
+  sinceWordsMs: number | null;
+  /** The meter has worked at least once. */
+  metered: boolean;
+}
+
+export function micEndStart(): MicEndState {
+  return { elapsedMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, sinceWordsMs: null, metered: false };
+}
+
+/**
+ *   listening  keep recording
+ *   done       they have finished: stop and write it out
+ *   no_speech  nothing was said: stop, send nothing
+ */
+export type MicEndVerdict = 'listening' | 'done' | 'no_speech';
+
+export function micEndStep(
+  s: MicEndState,
+  p: {
+    /** The recorder's level (dBFS), if it gave one. */
+    db: number | undefined;
+    stepMs: number;
+    /** The live words changed since the last step. */
+    newWords: boolean;
+    /** The phone is still writing words out (it did not stop or fail). */
+    live: boolean;
+  },
+): { state: MicEndState; verdict: MicEndVerdict } {
+  const db = typeof p.db === 'number' && Number.isFinite(p.db) && p.db > NO_READING_DB ? p.db : null;
+  const sec = p.stepMs / 1000;
+
+  let { floor, peak } = s;
+  let voice = false;
+  if (db !== null) {
+    floor = floor === null ? db : db < floor ? db : Math.min(db, floor + MIC_END.floorRisePerSec * sec);
+    const overRoom = Math.max(MIC_END.minVoiceDb, Math.min(MIC_END.maxVoiceDb, floor + MIC_END.overFloorDb));
+    const overTalker = peak === null ? -Infinity : Math.min(MIC_END.maxVoiceDb, peak - MIC_END.underPeakDb);
+    voice = db >= Math.max(overRoom, overTalker);
+    if (peak !== null) peak -= MIC_END.peakFallPerSec * sec;
+    if (voice) peak = peak === null ? db : db > peak ? peak + (db - peak) * MIC_END.peakAttack : peak;
+  }
+
+  const state: MicEndState = {
+    elapsedMs: s.elapsedMs + p.stepMs,
+    voicedMs: s.voicedMs + (voice ? p.stepMs : 0),
+    quietMs: voice ? 0 : s.quietMs + p.stepMs,
+    floor,
+    peak,
+    sinceWordsMs: p.newWords ? 0 : s.sinceWordsMs === null ? null : s.sinceWordsMs + p.stepMs,
+    metered: s.metered || db !== null,
+  };
+  return { state, verdict: verdictOf(state, p.live) };
+}
+
+function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
+  const words = s.sinceWordsMs !== null;
+  // No level and no words: nothing to judge by. The tap and the minute cap
+  // still end the clip, as they always did.
+  if (!s.metered && !words) return 'listening';
+  const spoke = s.voicedMs >= MIC_END.minVoicedMs || words;
+  if (!spoke) return s.elapsedMs >= MIC_END.noSpeechMs ? 'no_speech' : 'listening';
+  const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
+  if (s.metered && s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
+  if (live && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
+  return 'listening';
+}

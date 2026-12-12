@@ -1,0 +1,104 @@
+// Words on screen while the user talks, from the phone's own speech engine.
+//
+//   deno test --allow-all --unstable-sloppy-imports lib/liveWords.test.ts
+//
+// What it pins: phrases join up whichever way the phone sends them; a
+// correction replaces, never repeats; the box shows typed text, then the
+// draft, and the newest words when it is long; India always hears Latin
+// letters; a server that cannot answer leaves the draft, a plan without voice
+// leaves nothing; an engine that does not work here is not retried for ever.
+
+import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
+import {
+  boxWithDraft,
+  draftToKeep,
+  liveLang,
+  liveRestart,
+  liveRestarts,
+  liveStep,
+  liveText,
+  NO_WORDS,
+  tailOf,
+} from "./liveWords.ts";
+import { transcribeOutcome } from "./voiceInput.ts";
+
+const hear = (...r: [string, boolean?][]) =>
+  liveText(r.reduce((s, [text, isFinal]) => liveStep(s, { text, isFinal: !!isFinal }), NO_WORDS));
+
+Deno.test("words grow and are corrected in place", () => {
+  assertEquals(hear(["two"], ["two X"], ["two eggs"], ["2 eggs and"], ["2 eggs and toast"]), "2 eggs and toast");
+});
+
+Deno.test("Android: each finished phrase, then a new one", () => {
+  assertEquals(hear(["two eggs"], ["two eggs", true], ["and"], ["and a banana"], ["and a banana", true]), "two eggs and a banana");
+});
+
+Deno.test("iOS 18: a leading space, and the last phrase again at the end", () => {
+  assertEquals(hear(["two eggs", true], [" and toast"], [" and toast", true], [" ", true]), "two eggs and toast");
+});
+
+Deno.test("an engine that sends the whole clip each time is not doubled", () => {
+  assertEquals(hear(["two eggs", true], ["Two eggs and a banana"], ["Two eggs, and a banana", true]), "Two eggs, and a banana");
+});
+
+Deno.test("an engine that drops its phrase without saying so loses nothing", () => {
+  assertEquals(hear(["I had two eggs and toast"], ["with"], ["with black coffee"]), "I had two eggs and toast with black coffee");
+});
+
+Deno.test("a short correction is not a new phrase", () => {
+  assertEquals(hear(["to eggs"], ["two"], ["two eggs"]), "two eggs");
+});
+
+Deno.test("started again: the last phrase stays", () => {
+  let s = liveStep(NO_WORDS, { text: "two eggs", isFinal: false });
+  s = liveRestart(s);
+  assertEquals(liveText(liveStep(s, { text: "and a banana", isFinal: false })), "two eggs and a banana");
+});
+
+Deno.test("the box: typed text, then the draft", () => {
+  assertEquals(boxWithDraft("2 eggs", null, { tail: 100 }), "2 eggs");
+  assertEquals(boxWithDraft("2 eggs", "and toast", { tail: 100 }), "2 eggs and toast");
+  assertEquals(boxWithDraft("", "two roti", { tail: 100 }), "two roti");
+});
+
+Deno.test("a long draft shows its newest words, cut at a word", () => {
+  assertEquals(tailOf("two eggs and a banana with milk", 16), "… banana with milk");
+  assertEquals(tailOf("short", 16), "short");
+  // Nothing live: the user's own long text is theirs to scroll, never cut.
+  const typed = "x ".repeat(200);
+  assertEquals(boxWithDraft(typed, null, { tail: 30 }), typed);
+});
+
+Deno.test("language: English (India) in India, else the phone's own", () => {
+  assertEquals(liveLang("hi-IN", "Asia/Kolkata"), "en-IN");
+  assertEquals(liveLang("en-US", "Asia/Calcutta"), "en-IN");
+  assertEquals(liveLang("en-IN", "Europe/London"), "en-IN");
+  assertEquals(liveLang("en-GB", "Europe/London"), "en-GB");
+  assertEquals(liveLang("zh-Hant-TW", "Asia/Taipei"), "zh-TW");
+  assertEquals(liveLang("en", "America/New_York"), "en-US");
+  assertEquals(liveLang(undefined, undefined), "en-US");
+});
+
+Deno.test("the server could not answer: the draft is kept", () => {
+  const draft = "two eggs";
+  assertEquals(draftToKeep(transcribeOutcome(0, null), draft), draft);
+  assertEquals(draftToKeep(transcribeOutcome(429, { retry_after_seconds: 60 }), draft), draft);
+  assertEquals(draftToKeep(transcribeOutcome(502, { error: "stt_failed", reason: "vendor_busy" }), draft), draft);
+  assertEquals(draftToKeep(transcribeOutcome(200, { text: "" }), draft), draft);
+  assertEquals(draftToKeep(transcribeOutcome(0, null), null), null);
+});
+
+Deno.test("the server's text wins, and a plan without voice keeps nothing", () => {
+  assertEquals(draftToKeep(transcribeOutcome(200, { text: "2 eggs" }), "to eggs"), null);
+  assertEquals(draftToKeep(transcribeOutcome(402, { error: "pro_required" }), "two eggs"), null);
+  assertEquals(draftToKeep(transcribeOutcome(401, null), "two eggs"), null);
+});
+
+Deno.test("an engine that ended is started again only when that can help", () => {
+  assert(liveRestarts({ error: null, ranMs: 8000, restarts: 0 }));
+  assert(liveRestarts({ error: "no-speech", ranMs: 5000, restarts: 1 }));
+  assertFalse(liveRestarts({ error: "not-allowed", ranMs: 5000, restarts: 0 }));
+  assertFalse(liveRestarts({ error: "network", ranMs: 5000, restarts: 0 }));
+  assertFalse(liveRestarts({ error: null, ranMs: 200, restarts: 0 }));
+  assertFalse(liveRestarts({ error: null, ranMs: 8000, restarts: 5 }));
+});

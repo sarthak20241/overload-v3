@@ -105,3 +105,18 @@ Deno.test("voice: no background audio and no media playback service came with th
   const modes: string[] = expo.ios?.infoPlist?.UIBackgroundModes ?? [];
   assert(!modes.includes("audio"), "recording never runs in the background");
 });
+
+// Live words (lib/liveWords.ts): iOS ends the app when speech recognition is
+// asked for with no string, and the string must not promise "on your phone
+// only": where the language is not installed, Apple's service does it.
+Deno.test("live words: speech recognition is declared, and the string is true", () => {
+  const speech = (expo.plugins ?? []).find((p: unknown) => Array.isArray(p) && p[0] === "expo-speech-recognition");
+  assert(speech, "expo-speech-recognition plugin is missing");
+  const opts = (speech as [string, Record<string, unknown>])[1] ?? {};
+  const s = String(opts.speechRecognitionPermission ?? "");
+  assert(/while you talk/i.test(s) && /food/i.test(s) && /Drona/.test(s), "the string must say when and what for");
+  assert(/Apple/.test(s), "the string must name Apple's service");
+  assert(!s.includes("—"), "no em dashes");
+  // Its own mic string would replace the one above with another.
+  assertEquals(opts.microphonePermission, undefined);
+});
