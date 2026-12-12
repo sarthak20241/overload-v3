@@ -6,7 +6,8 @@
 // sessions here are made up in that shape.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { detectHistorySplit, historyReason, sessionKey, splitSignature, type HistoryWorkout } from "./historySplit.ts";
+import { sessionKey, splitSignature, type HistoryWorkout } from "./historySplit.ts";
+import { patternLine, pickOwnDay } from "./ownPattern.ts";
 import { pickToday, pickUpNext, type PickRoutine } from "./todayPick.ts";
 import { buildSuggestion } from "./dailySuggestion.ts";
 
@@ -45,6 +46,11 @@ const HISTORY: HistoryWorkout[] = [
   w("Pull 2", "2026-10-01", PULL2),
 ];
 const NOW = new Date("2026-12-12T19:00:00");
+/** The day and the rotation, for someone with no routines. */
+const splitOf = (workouts: HistoryWorkout[], now: Date) => {
+  const pick = pickOwnDay(workouts, [], now);
+  return pick && "split" in pick ? pick.split : null;
+};
 
 Deno.test("session names: the day, not how it went", () => {
   assertEquals(sessionKey("Push 1 + Cardio"), "push 1");
@@ -69,45 +75,44 @@ Deno.test("session names: the day, not how it went", () => {
   assertEquals(sessionKey("Workout A"), "workout a");
 });
 
-Deno.test("the split: days done twice in 6 weeks, plus a numbered day of a regular family", () => {
-  const split = detectHistorySplit(HISTORY, NOW)!;
+Deno.test("the rotation: days done twice in 12 weeks, plus a numbered day of a regular family", () => {
+  const split = splitOf(HISTORY, NOW)!;
   assert(split);
   // FBD once, a bare "Pull" beside Pull 1 / Pull 2, and cardio are no days of their own.
   assertEquals(split.rotation.map((d) => d.name), ["Pull 1", "Push 1", "Legs", "Pull 2"]);
 });
 
-Deno.test("today: the family done longest ago, so Pull 1 waits after Pull 2", () => {
-  const split = detectHistorySplit(HISTORY, NOW)!;
+Deno.test("today: no second pull day running, so Pull 1 waits after Pull 2", () => {
+  const split = splitOf(HISTORY, NOW)!;
   assertEquals(split.days[0].name, "Push 1");
-  assertEquals(split.days.map((d) => d.name), ["Push 1", "Legs", "Pull 1", "Pull 2"]);
+  // Then the rest, the one trained longest ago first.
+  assertEquals(split.days.map((d) => d.name), ["Push 1", "Pull 1", "Legs", "Pull 2"]);
 });
 
-Deno.test("the day's workout is its last full session: exercises, sets, reps, top weight", () => {
-  const split = detectHistorySplit(HISTORY, NOW)!;
+Deno.test("the day's workout: the exercises they repeat, each with its last sets, reps and top weight", () => {
+  const split = splitOf(HISTORY, NOW)!;
   const legs = split.days.find((d) => d.name === "Legs")!;
-  // The Dec 9 session, not the 3-exercise "mini legs" of Dec 3.
+  // All three, though the "mini legs" of Dec 3 had one.
   assertEquals(legs.workout.exercises.map((e) => e.name), ["Romanian Deadlift (Smith Machine)", "Lunge (Dumbbell)", "Standing Calf Raise (Smith)"]);
   const bench = split.days[0].workout.exercises[0];
   assertEquals([bench.name, bench.sets, bench.reps_min, bench.reps_max, bench.weight_kg], ["Bench Press (Barbell)", 3, 6, 8, 40]);
   assertEquals(bench.note, "Last time 40 kg x 8, 8, 6");
 });
 
-Deno.test("the line under the card says where the day sits and when it was last done", () => {
-  const split = detectHistorySplit(HISTORY, NOW)!;
-  assertEquals(historyReason(split, NOW), "Next in your Pull 1, Push 1, Legs and Pull 2 rotation. You last did it 4 days ago, and it starts where you left off.");
+Deno.test("the line under the card says why this day", () => {
+  assertEquals(patternLine(pickOwnDay(HISTORY, [], NOW)!.why), "You last did this 4 days ago.");
 });
 
-Deno.test("no split: too little, only generic names, or a history weeks old", () => {
-  assertEquals(detectHistorySplit([], NOW), null);
-  assertEquals(detectHistorySplit([w("Morning workout", "2026-12-10", PUSH), w("Evening workout", "2026-12-08", PUSH)], NOW), null);
-  assertEquals(detectHistorySplit([w("Push 1", "2026-12-10", PUSH)], NOW), null);
-  assertEquals(detectHistorySplit(HISTORY, new Date("2027-01-05T10:00:00")), null);
+Deno.test("no split: too little, or a history weeks old", () => {
+  assertEquals(splitOf([], NOW), null);
+  assertEquals(splitOf([w("Push 1", "2026-12-10", PUSH)], NOW), null);
+  assertEquals(splitOf(HISTORY, new Date("2027-01-05T10:00:00")), null);
 });
 
 Deno.test("a session today does not count yet; tomorrow it turns the rotation", () => {
   const today = w("Push 1", "2026-12-12", PUSH);
   const withToday = [today, ...HISTORY];
-  assertEquals(detectHistorySplit(withToday, new Date("2026-12-12T08:00:00"))!.days[0].name, "Push 1");
+  assertEquals(splitOf(withToday, new Date("2026-12-12T08:00:00"))!.days[0].name, "Push 1");
   assertEquals(pickToday({ routines: [], workouts: withToday as never, now: new Date("2026-12-12T21:00:00") }).kind, "complete");
   const next = pickUpNext({ routines: [], workouts: withToday as never, now: new Date("2026-12-12T21:00:00") }).pick;
   assert(next.kind === "history");
@@ -128,10 +133,10 @@ Deno.test("the server row stays 'new': it can name a routine or none", () => {
 });
 
 Deno.test("saved as routines (muscles all Other), the rotation still reads the same", () => {
-  const split = detectHistorySplit(HISTORY, NOW)!;
+  const split = splitOf(HISTORY, NOW)!;
   const routines: PickRoutine[] = split.rotation.map((d, i) => ({
     id: `r${i}`, name: d.name, created_at: `2026-12-12T13:00:0${i}Z`, program_phase_id: null,
-    routine_exercises: d.workout.exercises.map(() => ({ exercises: { muscle_group: "Other" } })),
+    routine_exercises: d.workout.exercises.map((e) => ({ exercises: { name: e.name, muscle_group: "Other" } })),
   })).reverse();
   const today = pickToday({ routines, workouts: HISTORY as never, now: NOW });
   assert(today.kind === "planned");
@@ -143,8 +148,8 @@ Deno.test("saved as routines (muscles all Other), the rotation still reads the s
 });
 
 Deno.test("the save offer's signature changes only when the days do", () => {
-  const a = detectHistorySplit(HISTORY, NOW)!;
-  const b = detectHistorySplit([w("Push 1", "2026-12-12", PUSH), ...HISTORY], new Date("2026-12-13T09:00:00"))!;
+  const a = splitOf(HISTORY, NOW)!;
+  const b = splitOf([w("Push 1", "2026-12-12", PUSH), ...HISTORY], new Date("2026-12-13T09:00:00"))!;
   assertEquals(splitSignature(a), splitSignature(b));
-  assertEquals(splitSignature(a), "legs|pull 1|pull 2|push 1");
+  assertEquals(splitSignature(a), "leg|pull 1|pull 2|push 1");
 });

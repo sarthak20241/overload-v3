@@ -88,7 +88,7 @@ import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDra
 import { claimPhaseSave, clearLeftoversFirst, dropUnfinished, staleSavedIds, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
-import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
+import { clearPhaseOwed } from '@/lib/phaseOwed';
 import { restorePlanExercise, swapExcludeIds, swapFromFor, swapPlanExercise } from '@/lib/planSwap';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
@@ -3500,7 +3500,7 @@ function GeneratePlanScreen({
   onRequestUpgrade?: (kind: 'cap' | 'pro') => void;
   // When present (from the Goal & Plan screen "Build workout split"), pre-seeds
   // the form + prompt so the generated split matches a specific program phase.
-  seed?: { goal?: string; days?: string; note?: string; phaseName?: string };
+  seed?: { goal?: string; days?: string; note?: string };
   // The phase being built. Sent with the request so a free user's first
   // phase-1 build is let through by the server. Also keys the draft
   // (lib/phaseDraft.ts): a built plan is kept on the device until Save, so
@@ -3637,8 +3637,8 @@ function GeneratePlanScreen({
       // Phase-seeded build: the note carries the phase's exact split + cadence
       // (which may be a multi-day rotation, not a weekly count), so follow it
       // rather than imposing a "${days}/week" that would misrepresent it.
-      ? `Design my training split. ${seed.note} ${formSession ? `Keep sessions about ${formSession}` : 'Keep my saved session length (45-60 minutes if none is saved)'}, ${level} level. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme and per-exercise cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`
-      : `Design a multi-day training plan for me. Goal: ${goal || 'general fitness'}. ${days}/week, ${formSession ? `${formSession} sessions` : 'sessions at my saved length (45-60 minutes if none is saved)'}, ${level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme and add per-exercise notes for form, intent, or RIR cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
+      ? `Design my training split. ${seed.note} ${formSession ? `Keep sessions about ${formSession}` : 'Keep my saved session length (45-60 minutes if none is saved)'}, ${level} level. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`
+      : `Design a multi-day training plan for me. Goal: ${goal || 'general fitness'}. ${days}/week, ${formSession ? `${formSession} sessions` : 'sessions at my saved length (45-60 minutes if none is saved)'}, ${level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
 
   const runGeneration = async (
     conversation: { role: string; content: string }[],
@@ -3812,32 +3812,6 @@ function GeneratePlanScreen({
         conversationRef.current = [{ role: 'assistant', content: planToText(d.plan) }];
         track('phase_draft_restored', { source: d.source, workouts: d.plan.workouts.length, age_hours: Math.round((Date.now() - d.builtAt) / 3600000) });
         return;
-      }
-      // Sign-up's phase 1, built before the account existed (PostHog flag
-      // phase1-build-timing = before_signup, lib/phasePrebuild.ts): take it,
-      // waiting while it finishes, instead of building a second one.
-      if (signup && phaseNumber === 1 && autoStart && hasPhasePrebuild()) {
-        const waitStarted = Date.now();
-        setLoading(true);
-        setGenStatus({ label: 'Building your Phase 1 workouts', state: 'thinking' });
-        const pre = await takePhasePrebuild<GeneratedPlan>(45_000, seed?.phaseName ?? '');
-        if (pre) {
-          // Kept as the draft even if this screen went away meanwhile.
-          void writePhaseDraft(phaseId, pre, 'auto');
-          track('phase_prebuild_used', { waited_ms: Date.now() - waitStarted, workouts: pre.workouts.length });
-          // No claim from here: the build ran with no account, and the
-          // first Refine with Drona claims the account's free build for this
-          // unsaved phase 1 on the server (try_claim_free_phase_refine,
-          // 20261128130000). A claim from the phone spent build tries.
-          if (!alive) return;
-          setLoading(false);
-          setResult(pre);
-          conversationRef.current = [{ role: 'assistant', content: planToText(pre) }];
-          return;
-        }
-        track('phase_prebuild_missed', { waited_ms: Date.now() - waitStarted });
-        if (!alive) return;
-        setLoading(false);
       }
       if (autoStart && seed?.note) void handleGenerate();
     });
@@ -4508,7 +4482,7 @@ function GenerateWorkoutScreen({
   };
 
   const buildInitialPrompt = () =>
-    `Design a workout for me. Focus: ${focus || 'full body'}. Time available: ${duration}. Equipment: ${equipment}. Use my training data (volume trends, recent workouts, PRs) and pick exercises that fit my goal and experience. Add per-exercise notes for form, intent, or RIR cues. Before calling generate_workout, write one short sentence (5-15 words) signaling your intent.`;
+    `Design a workout for me. Focus: ${focus || 'full body'}. Time available: ${duration}. Equipment: ${equipment}. Use my training data (volume trends, recent workouts, PRs) and pick exercises that fit my goal and experience. Before calling generate_workout, write one short sentence (5-15 words) signaling your intent.`;
 
   const runGeneration = async (
     conversation: { role: string; content: string }[],
@@ -5609,7 +5583,7 @@ export interface AICoachModalProps {
   // When set (from the Goal & Plan screen "Build workout split"), pre-seeds the
   // plan generator's form + prompt to a specific program phase. Pass
   // initialScreen="plan" alongside it.
-  planSeed?: { goal?: string; days?: string; note?: string; phaseName?: string };
+  planSeed?: { goal?: string; days?: string; note?: string };
   // Build at once instead of showing the plan form (a waiting phase draft
   // still opens first). Pass with planSeed + linkRoutinesToPhaseId.
   planAutoStart?: boolean;
@@ -6173,7 +6147,7 @@ export function CoachSheet({
     // screen to reset its buildPhaseId, and reading the prop after that is a
     // staleness question we should not have to reason about.
     const phaseId = linkRoutinesToPhaseId;
-    // Sign-up: closing the sheet opens the paywall, so the sheet stays open
+    // Sign-up: closing the sheet goes on to the dashboard, so the sheet stays open
     // on "Saving..." until the routines are on the server (lib/routineSave.ts).
     // Only while the sheet shows: a Retry from the toast after the sheet has
     // closed (a stalled save that failed later) has no sheet to wait in.
@@ -6270,6 +6244,7 @@ export function CoachSheet({
         // only copy left if that save fails.
         if (phaseId && claim.isLatest()) {
           void clearPhaseDraft(phaseId);
+          void clearPhaseOwed(user?.id);
           track('phase_draft_saved', { workouts: workouts.length });
         }
         onRoutineCreated?.();

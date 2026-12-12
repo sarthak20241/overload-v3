@@ -27,6 +27,8 @@ import {
   summarizeMeasurements,
 } from "./memory.ts";
 import { envInt } from "../_shared/envInt.ts";
+import { type FoodDaysStore, type GoalRow, readFoodDays } from "./foodDays.ts";
+import { LOAD_TOOLS, onDemandFor, OnDemandLoader, type OnDemandPacks, OpeningLine } from "./onDemandTools.ts";
 import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
 import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
 import { AI_LIMITS, FORM_PICTURE_LIMITS } from "../_shared/aiLimits.ts";
@@ -178,6 +180,7 @@ import { runGeneratePlan, type TextCaller } from "./generatePlan.ts";
 import { sessionCap } from "./sessionTime.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
+import { catalogFor, type CatalogRow, kitOf } from "./planCatalog.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
 import { MEMORY_DAYS, type MemoryEntry, type OriginTrustMode } from "./userFoodMemory.ts";
@@ -197,7 +200,8 @@ import {
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
 import { scheduleForContext } from "./schedule.ts";
-import { detectHistorySplit, type HistorySplit } from "../_shared/historySplit.ts";
+import type { HistorySplit } from "../_shared/historySplit.ts";
+import { pickOwnDay } from "../_shared/ownPattern.ts";
 import {
   buildFoodBarTraceRow,
   createFoodBarTrace,
@@ -218,6 +222,9 @@ import {
 // Chat sends a short user summary and reads the big sections on demand
 // (userContextLean.ts). LEAN_CHAT_CONTEXT=off sends the whole context again.
 const LEAN_CHAT_CONTEXT = Deno.env.get("LEAN_CHAT_CONTEXT") !== "off";
+// Chat loads the rules and tools few messages need only when it needs them
+// (onDemandTools.ts). CHAT_ON_DEMAND=off (default) | on | 1 to 99, a share of users.
+const CHAT_ON_DEMAND = Deno.env.get("CHAT_ON_DEMAND");
 
 // Auth model: Supabase third-party Clerk auth covers PostgREST/Realtime but
 // NOT Edge Functions. We deploy verify_jwt:false and verify the Clerk JWT
@@ -1159,6 +1166,26 @@ function loggedMealsStore(userClient: SupabaseClient): LoggedMealsStore {
   };
 }
 
+/** The rows behind coach_get_food_days. RLS scopes every read to the caller. */
+function foodDaysStore(userClient: SupabaseClient): FoodDaysStore {
+  const rows = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as never;
+  };
+  return {
+    stats: (from, to) => rows(userClient.from("user_nutrition_stats").select("day, kcal, protein_g, carb_g, fat_g, entry_count").gte("day", from).lte("day", to)),
+    goal: async () => {
+      const { data, error } = await userClient.from("user_profiles")
+        .select("daily_calorie_target, protein_target_g, carb_target_g, fat_target_g, calorie_day_boosts").maybeSingle();
+      if (error) throw new Error(error.message);
+      return data as GoalRow | null;
+    },
+    goalHistory: () => rows(userClient.from("user_target_history").select("effective_from, kcal, protein_g, carb_g, fat_g, calorie_day_boosts").order("effective_from")),
+    dayGoals: (from, to) => rows(userClient.from("user_day_targets").select("day, kcal, protein_g, carb_g, fat_g").gte("day", from).lte("day", to)),
+  };
+}
+
 /** The user's clock for a coach read: their saved zone, plus whatever the
  *  request itself carried. A missing zone is not an error; the result says it
  *  fell back to UTC. */
@@ -1390,6 +1417,14 @@ async function executeTool(
     }
   }
 
+  if (name === "coach_get_food_days") {
+    try {
+      return await readFoodDays(input, await coachDayClock(userClient), foodDaysStore(userClient));
+    } catch (e) {
+      return { error: String((e as Error)?.message ?? e) };
+    }
+  }
+
   if (name === "coach_list_saved_meals") {
     const q = String(input.query ?? "").trim();
     const limit = Math.min(Math.max(Number(input.limit ?? 40) || 40, 1), 100);
@@ -1477,6 +1512,18 @@ function recordToolCall(trace: CoachTrace, name: string, result: unknown): void 
   const spans = (trace.spans ??= {});
   const errors = (spans.tool_errors ??= []) as { tool: string; error: string }[];
   if (errors.length < 10) errors.push({ tool: name, error: err.slice(0, 300) });
+}
+
+/**
+ * Answers the load_tools calls of a turn and puts what came in on the trace
+ * (`load_tools:<topic>`). A card or read tool called before its topic was
+ * loaded is answered the same way, and logged as `<tool>__not_loaded`.
+ */
+function loadTools(loader: OnDemandLoader, uses: { id?: string; name?: string; input?: Record<string, unknown> }[], trace: CoachTrace) {
+  const out = loader.load(uses);
+  for (const u of uses) if (u.name !== LOAD_TOOLS) trace.tool_calls.push(`${u.name}__not_loaded`);
+  trace.tool_calls.push(...out.topics.map((t) => `${LOAD_TOOLS}:${t}`));
+  return out;
 }
 
 /**
@@ -1819,7 +1866,10 @@ async function runStreamingToolLoop(
   model: string = MODEL,
   // Draws one form picture; null when this turn does not carry the tool.
   drawPicture: ((input: Record<string, unknown>) => Promise<DrawResult>) | null = null,
+  // Chat with tools on demand (onDemandTools.ts): what load_tools can bring in.
+  packs: OnDemandPacks | null = null,
 ): Promise<StreamingLoopResult> {
+  const loader = new OnDemandLoader(packs);
   // Per-iteration wall clock, recorded in spans.stream_iterations. The whole
   // reason the program-chat report was hard to diagnose is that a turn's only
   // latency number was end-to-end: a 5-iteration turn and one slow call look
@@ -1893,6 +1943,22 @@ async function runStreamingToolLoop(
     // Has this iteration streamed any text yet? Used to insert a paragraph
     // break at the iteration boundary (see the text_delta branch below).
     let wroteTextThisIteration = false;
+    const say = (text: string) => {
+      // Iteration boundary. The pre-tool-call line ("Let me check your
+      // recent bench history.") and the post-tool answer ("82.5kg for
+      // 3-4 weeks straight") are two separate assistant turns, but the
+      // client appends every delta into one string, so without a
+      // separator they render glued together. Emit a paragraph break
+      // the first time a post-tool iteration produces text.
+      if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
+        accumulatedText += "\n\n";
+        sse.write("delta", { text: "\n\n" });
+      }
+      wroteTextThisIteration = true;
+      accumulatedText += text;
+      sse.write("delta", { text });
+    };
+    const opening = new OpeningLine(packs !== null, say);
 
     try {
       for await (const event of parseAnthropicStream(response.body)) {
@@ -1904,25 +1970,14 @@ async function runStreamingToolLoop(
           totalCacheRead += u.cache_read_input_tokens ?? 0;
         } else if (t === "content_block_start") {
           blocks[event.index] = { ...event.content_block, _text: "", _input: "" };
+          if (event.content_block?.type === "tool_use") opening.tool(loader.handles(event.content_block.name));
         } else if (t === "content_block_delta") {
           const d = event.delta;
           const blk = blocks[event.index];
           if (!blk) continue;
           if (d.type === "text_delta") {
-            // Iteration boundary. The pre-tool-call line ("Let me check your
-            // recent bench history.") and the post-tool answer ("82.5kg for
-            // 3-4 weeks straight") are two separate assistant turns, but the
-            // client appends every delta into one string, so without a
-            // separator they render glued together. Emit a paragraph break
-            // the first time a post-tool iteration produces text.
-            if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
-              accumulatedText += "\n\n";
-              sse.write("delta", { text: "\n\n" });
-            }
-            wroteTextThisIteration = true;
             blk._text += d.text;
-            accumulatedText += d.text;
-            sse.write("delta", { text: d.text });
+            opening.push(d.text);
           } else if (d.type === "input_json_delta") {
             blk._input += d.partial_json;
           } else if (d.type === "thinking_delta") {
@@ -1930,13 +1985,7 @@ async function runStreamingToolLoop(
             // me check your bench history."). Sonnet 4.6 sent these as text, so
             // they stream to the user as before.
             blk.thinking = (blk.thinking ?? "") + d.thinking;
-            if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
-              accumulatedText += "\n\n";
-              sse.write("delta", { text: "\n\n" });
-            }
-            wroteTextThisIteration = true;
-            accumulatedText += d.thinking;
-            sse.write("delta", { text: d.thinking });
+            opening.push(d.thinking);
           } else if (d.type === "signature_delta") {
             // The block must go back to the API unchanged, signature included,
             // or the next iteration's request is rejected.
@@ -1958,7 +2007,10 @@ async function runStreamingToolLoop(
           throw new Error(`Anthropic stream error: ${JSON.stringify(event.error ?? {})}`);
         }
       }
+      opening.release();
     } catch (e) {
+      // What was written before the failure is kept, as it was before lines were held.
+      opening.release();
       if ((e as Error)?.name === "AbortError") {
         throw new Error(`Anthropic streaming call exceeded ${ANTHROPIC_TIMEOUT_MS}ms timeout mid-stream`);
       }
@@ -1966,7 +2018,7 @@ async function runStreamingToolLoop(
     } finally {
       clearTimeout(streamTimeoutId);
       const iterMs = Date.now() - iterStartedAt;
-      iterationTimings.push({ iter, ms: iterMs, stop_reason: stopReason });
+      iterationTimings.push({ iter, ms: iterMs, stop_reason: stopReason, ...(opening.dropped > 0 ? { dropped_chars: opening.dropped } : {}) });
       trace.spans = { ...(trace.spans ?? {}), stream_iterations: iterationTimings };
       console.log(
         `[ai-coach] stream iter=${iter} mode=${trace.mode ?? "null"} ms=${iterMs} `
@@ -2027,7 +2079,7 @@ async function runStreamingToolLoop(
     // Tool calls. Separate the structured tools (generate_workout /
     // generate_plan / edit_active_workout) from regular data-fetch tools.
     const toolUses = cleanBlocks.filter((b: any) => b.type === "tool_use");
-    const terminalUse = toolUses.find((b: any) => STRUCTURED_TOOLS.has(b.name));
+    const terminalUse = toolUses.find((b: any) => STRUCTURED_TOOLS.has(b.name) && !loader.handles(b.name));
 
     if (terminalUse) {
       // Structured tool: emit input as a structured SSE event and exit. Don't
@@ -2044,8 +2096,10 @@ async function runStreamingToolLoop(
     if (toolUses.length > 0) {
       sse.write("status", { phase: "tool_use", tools: toolUses.map((t: any) => t.name) });
     }
+    const loadUses = toolUses.filter((b: any) => loader.handles(b.name));
+    const loads = loadTools(loader, loadUses, trace);
     const toolResults = await Promise.all(
-      toolUses.map(async (block: any) => {
+      toolUses.filter((b: any) => !loadUses.includes(b)).map(async (block: any) => {
         let result: unknown;
         if (block.name === FORM_PICTURE_TOOL_NAME && drawPicture) {
           if (pictureAsked) {
@@ -2081,7 +2135,7 @@ async function runStreamingToolLoop(
     );
 
     conversation.push({ role: "assistant", content: cleanBlocks });
-    conversation.push({ role: "user", content: toolResults });
+    conversation.push({ role: "user", content: [...loads.results, ...toolResults, ...loads.rules] });
 
     if (iter === MAX_TOOL_ITERATIONS - 1) {
       hitIterationCap = true;
@@ -2104,25 +2158,25 @@ async function runStreamingToolLoop(
  * which capped variety and left the skeleton too few complementary variants
  * to pick from.
  */
-let catalogCache: { at: number; names: string[] } | null = null;
+let catalogCache: { at: number; rows: CatalogRow[] } | null = null;
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 
-async function loadExerciseCatalog(admin: SupabaseClient): Promise<string[]> {
-  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.names;
+async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]> {
+  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.rows;
   try {
     const { data, error } = await admin
       .from("exercises")
-      .select("name")
+      .select("name, category")
       .is("created_by", null)
       .limit(2000);
     if (error || !data) throw new Error(error?.message ?? "no data");
-    const names = (data as { name: string }[]).map((r) => r.name).filter(Boolean);
-    if (names.length === 0) throw new Error("empty catalog");
-    catalogCache = { at: Date.now(), names };
-    return names;
+    const rows = (data as CatalogRow[]).filter((r) => r.name);
+    if (rows.length === 0) throw new Error("empty catalog");
+    catalogCache = { at: Date.now(), rows };
+    return rows;
   } catch (e) {
     console.log("[ai-coach] catalog load failed, falling back to stale/empty:", String(e).slice(0, 160));
-    return catalogCache?.names ?? [];
+    return catalogCache?.rows ?? [];
   }
 }
 
@@ -2168,8 +2222,10 @@ async function handleFanoutPlan(args: {
   stream: boolean;
   /** sessionTime.ts sessionCap for this build; null = no limit. */
   sessionMinutes: number | null;
+  /** user_context as the prompt has it: the equipment answer is read from it. */
+  userContext: unknown;
 }): Promise<Response> {
-  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes } = args;
+  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, userContext } = args;
 
   // Split the pre-LLM overhead so we stop inferring it. `catalog_ms` isolates
   // the exercise-catalog fetch (a DB round trip, cold on a fresh isolate);
@@ -2178,7 +2234,12 @@ async function handleFanoutPlan(args: {
   // this catalog load). The LLM stages are already in `stages`, so together
   // these attribute every millisecond of latency_ms to a phase.
   const catalogStart = Date.now();
-  const catalog = await loadExerciseCatalog(admin);
+  const catalogRows = await loadExerciseCatalog(admin);
+  const catalog = catalogFor(catalogRows, null);
+  // What the build is shown: shorter when sign-up said no equipment, or some
+  // weights at home (planCatalog.ts).
+  const kit = kitOf(userContext, userMessage);
+  const shown = catalogFor(catalogRows, kit);
   const catalogMs = Date.now() - catalogStart;
   const preLlmMs = Date.now() - startedAtMs;
 
@@ -2200,6 +2261,7 @@ async function handleFanoutPlan(args: {
       calls: result.calls,
       session_minutes: sessionMinutes,
       catalog_ms: catalogMs,
+      catalog_kit: kit ?? "full",
       pre_llm_ms: preLlmMs,
       stages: result.stages,
     };
@@ -2237,6 +2299,7 @@ async function handleFanoutPlan(args: {
         const result = await runGeneratePlan(userMessage, {
           call: makeTextCaller(),
           catalog,
+          shown,
           system,
           model: MODEL,
           sessionMinutes,
@@ -2287,7 +2350,7 @@ async function handleFanoutPlan(args: {
   // Non-streaming: what PR #66's onboarding build moment uses.
   try {
     const result = await runGeneratePlan(userMessage, {
-      call: makeTextCaller(), catalog, system, model: MODEL, sessionMinutes,
+      call: makeTextCaller(), catalog, shown, system, model: MODEL, sessionMinutes,
     });
     finish(result);
     if (!result.plan) {
@@ -4673,7 +4736,7 @@ async function handleAnonOnboardingProgram(args: {
   startedAtMs: number;
   respond: (body: unknown, status: number) => Promise<Response>;
 }): Promise<Response> {
-  const { admin, body, req, trace, respond } = args;
+  const { admin, body, req, trace, startedAtMs, respond } = args;
 
   const deviceId = typeof body.device_id === "string" ? body.device_id.trim().slice(0, 128) : "";
   if (!deviceId) return respond({ error: "device_id required" }, 400);
@@ -4763,6 +4826,22 @@ async function handleAnonOnboardingProgram(args: {
     const usage = apiResult.data.usage ?? {};
     trace.input_tokens = (trace.input_tokens ?? 0) + (usage.input_tokens ?? 0);
     trace.output_tokens = (trace.output_tokens ?? 0) + (usage.output_tokens ?? 0);
+    trace.cache_read_input_tokens = (trace.cache_read_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+    trace.cache_creation_input_tokens = (trace.cache_creation_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+    // In the cost log like every other call. Until 2026-12-12 a goal plan made
+    // before sign-up was in no bill we could read.
+    void logTokenUsage(admin, {
+      pipeline: "coach",
+      provider: "anthropic",
+      model: MODEL,
+      input_tokens: usage.input_tokens ?? 0,
+      output_tokens: usage.output_tokens ?? 0,
+      cache_read_tokens: usage.cache_read_input_tokens ?? 0,
+      cache_creation_tokens: usage.cache_creation_input_tokens ?? 0,
+      latency_ms: Date.now() - startedAtMs,
+      status: "success",
+      metadata: { user_id: trace.user_id, mode: "onboarding_plan", attempt },
+    });
 
     const blocks: Block[] = apiResult.data.content ?? [];
     const stop = apiResult.data.stop_reason;
@@ -4936,10 +5015,10 @@ async function handleAnonProgramEdit(args: {
   return respond({ program: { name: "generate_program", input: toolUse.input }, reply: reply.slice(0, 400) || null }, 200);
 }
 
-// ── Anonymous phase 1 workouts (flag phase1-build-timing = before_signup) ───
-// The app may ask for phase 1's workouts while the visitor reads their
-// program, before there is an account (lib/phasePrebuild.ts), so the week is
-// ready the moment they sign up. Same guards as the program route above:
+// ── Anonymous phase 1 workouts (old app versions only) ──────────────────────
+// Since 2026-12-12 the app builds phase 1 after the paywall and never asks for
+// this. Versions from before that still do (flag phase1-build-timing =
+// before_signup), so it stays until they are gone. Same guards as the program route above:
 // structured input only (the brief is built here), its own rate limit
 // (reserve_anon_phase_slot, 20261128140000), and no writes but the counter.
 // The slot is reserved BEFORE the model runs, so a burst from one device
@@ -5023,11 +5102,14 @@ async function handleAnonPhaseBuild(args: {
   let result: Awaited<ReturnType<typeof runGeneratePlan>>;
   let modelStarted = false;
   try {
-    const catalog = await loadExerciseCatalog(admin);
+    const rows = await loadExerciseCatalog(admin);
+    const catalog = catalogFor(rows, null);
+    const shown = catalogFor(rows, kitOf({ training_preferences: sane.routinePrefs }, message));
     modelStarted = true;
     result = await runGeneratePlan(message, {
       call: makeTextCaller(),
       catalog,
+      shown,
       system: system as unknown[],
       model: MODEL,
       // Passed straight through: the brief is never re-read for a limit.
@@ -5146,7 +5228,7 @@ Deno.serve(async (req) => {
     if (anonBody && anonBody.mode === "onboarding_plan") {
       return handleAnonOnboardingProgram({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
-    // Phase 1's workouts before sign-up (flag phase1-build-timing).
+    // Phase 1's workouts before sign-up: old app versions only.
     if (anonBody && anonBody.mode === "onboarding_phase1") {
       return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
@@ -5554,32 +5636,39 @@ Deno.serve(async (req) => {
       ]);
       if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
       if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);
-      // No routines (the card's row says so, or there is no row yet): the
-      // TODAY card offers a day from the split the user's own sessions follow.
-      // Read them so Drona names the same day. Best effort, like the rest of 4e.
+      // The card's row names no routine ("new", or no row yet and no routines):
+      // the TODAY card offers a day built from the user's own sessions. Read
+      // them so Drona names the same day. Best effort, like the rest of 4e.
       let history: HistorySplit | null = null;
+      let hasRoutines = false;
       const tz = (ctx?.today as { time_zone?: string } | undefined)?.time_zone;
       if (!cardRes.error && (!cardRes.data || cardRes.data.kind === "new") && tz) {
         try {
-          const { count: routineCount } = await userClient.from("routines").select("id", { count: "exact", head: true });
-          if (routineCount === 0) {
-            const since = new Date(Date.now() - 43 * 86_400_000).toISOString();
+          const { data: own, error: rErr } = await userClient.from("routines")
+            .select("id, name, created_at, routine_exercises(exercises(name, muscle_group, target_muscle, metric_type))")
+            .order("created_at", { ascending: false });
+          if (rErr) console.log("[ai-coach] own-routines error:", rErr.message);
+          hasRoutines = !!rErr || (own ?? []).length > 0;
+          if (!rErr && (cardRes.data || !hasRoutines)) {
+            const since = new Date(Date.now() - 86 * 86_400_000).toISOString();
             const { data: rows, error: wErr } = await userClient.from("workouts")
-              .select("name, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, category, metric_type))")
-              .gte("started_at", since).order("started_at", { ascending: false }).limit(80);
+              .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, target_muscle, category, metric_type))")
+              .gte("started_at", since).order("started_at", { ascending: false }).limit(200);
             if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
             // The user's wall clock, read as this runtime's local time (as
             // buildSuggestion does), so "today" is their day, not UTC's.
             const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
-            history = detectHistorySplit(
+            const next = pickOwnDay(
               (rows ?? []).map((w: Record<string, unknown>) => ({
                 ...w,
                 started_at: wall(w.started_at as string | null),
                 finished_at: wall(w.finished_at as string | null),
                 created_at: wall(w.created_at as string | null),
               })),
+              own ?? [],
               new Date(`${todayDate}T12:00:00`),
             );
+            history = next && !next.routine ? next.split : null;
           }
         } catch (e) {
           console.log("[ai-coach] history-split threw:", String(e));
@@ -5590,6 +5679,7 @@ Deno.serve(async (req) => {
         cardRes.error ? null : cardRes.data,
         plannedRes.error ? null : plannedRes.data,
         history,
+        hasRoutines,
       );
       if (schedule) ctx.schedule = schedule;
     }
@@ -6012,9 +6102,13 @@ Deno.serve(async (req) => {
   const leanContext = LEAN_CHAT_CONTEXT && mode === "chat";
   const leaned = leanContext ? leanUserContext(userContext) : null;
   const leanHeld: HeldSections | null = leaned?.held ?? null;
-  let { system, tools } = buildSystemPrompt({
+  // Rules and tools few messages need wait until Drona loads them
+  // (onDemandTools.ts). Never on a spoken turn (it has no card tools worth a
+  // second step) or one that must end in a named tool.
+  const toolsOnDemand = leanContext && !voiceTurn && !forceTool && onDemandFor(CHAT_ON_DEMAND, userId);
+  let { system, tools, onDemand: onDemandPacks = null } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, appActions, appActionsV2, appActionsV3, appActionsV4, actionApprovalReceipts,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, actionApprovalReceipts,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
@@ -6051,6 +6145,8 @@ Deno.serve(async (req) => {
   // Program chat was therefore impossible to measure separately, which is
   // exactly the question we could not answer when timeouts were reported.
   trace.mode = mode;
+  // Which prompt this turn ran with, so the two can be compared in coach_traces.
+  if (onDemandPacks) trace.spans = { ...(trace.spans ?? {}), tools_on_demand: true };
 
   // ── Fan-out plan generation ─────────────────────────────────────────────
   // A fresh generate_plan (NOT refine/discuss, which are conversational and
@@ -6076,13 +6172,14 @@ Deno.serve(async (req) => {
       }),
       stream: (body as { stream?: unknown }).stream === true,
       userClient,
+      userContext,
     });
   }
 
   // After the fan-out branch on purpose: fan-out adds its own catalog block,
   // and two would double the input and the cache markers.
   if (CATALOG_MODES.has(mode ?? "")) {
-    system = withExerciseCatalog(system, await loadExerciseCatalog(admin)) as typeof system;
+    system = withExerciseCatalog(system, catalogFor(await loadExerciseCatalog(admin), null)) as typeof system;
   }
 
   // Photos and PDFs on the message being sent (chatAttachments.ts). None:
@@ -6211,7 +6308,7 @@ Deno.serve(async (req) => {
                 ? 'programming'
                 : 'thinking';
         sse.write("status", { phase: statusPhase });
-        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel, drawPicture);
+        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel, drawPicture, onDemandPacks);
 
         // Citations: same regex as non-streaming path
         const refs = new Set<number>();
@@ -6349,6 +6446,7 @@ Deno.serve(async (req) => {
     conversation.push(requireTool(effectiveForceTool));
   }
   let retriedForce = false;
+  const loader = new OnDemandLoader(onDemandPacks);
 
   try {
     for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter++) {
@@ -6414,7 +6512,7 @@ Deno.serve(async (req) => {
       // are NOT executed server-side; their `input` IS the structured response.
       const toolUses = contentBlocks.filter((b) => b.type === "tool_use");
       const terminalUse = toolUses.find(
-        (b) => typeof b.name === "string" && STRUCTURED_TOOLS.has(b.name),
+        (b) => typeof b.name === "string" && STRUCTURED_TOOLS.has(b.name) && !loader.handles(b.name),
       );
       if (terminalUse) {
         // Same as the streaming branch: save any decision emitted alongside
@@ -6435,8 +6533,10 @@ Deno.serve(async (req) => {
 
       // Regular data-fetch tools: execute each, append assistant + tool_result
       // turns, loop again.
+      const loadUses = toolUses.filter((b) => loader.handles(b.name));
+      const loads = loadTools(loader, loadUses, trace);
       const toolResults = await Promise.all(
-        toolUses.map(async (block) => {
+        toolUses.filter((b) => !loadUses.includes(b)).map(async (block) => {
           const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, leanHeld);
           // Record after the call, not before: the result is what tells us
           // whether the tool actually worked.
@@ -6450,7 +6550,7 @@ Deno.serve(async (req) => {
       );
 
       conversation.push({ role: "assistant", content: contentBlocks });
-      conversation.push({ role: "user", content: toolResults });
+      conversation.push({ role: "user", content: [...loads.results, ...toolResults, ...loads.rules] });
 
       // Last iteration safety: if we'd loop forever, break with whatever
       // intermediate text the model produced (or a fallback).

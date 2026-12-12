@@ -19,8 +19,6 @@ export interface PhaseBuildSeed {
   goal?: string;
   days?: string;
   note?: string;
-  /** The phase's name: sign-up's early build (lib/phasePrebuild.ts) is handed only to it. */
-  phaseName?: string;
 }
 
 /** What the plan screen and the background build ask Drona for. */
@@ -28,7 +26,6 @@ export function phaseBuildSeed(ph: Pick<ActiveProgramPhaseRow, 'name' | 'trainin
   const b = ph.training_block;
   const desc = [b?.split_type, b?.emphasis].filter(Boolean).join(', ');
   return {
-    phaseName: ph.name,
     goal: b?.emphasis || b?.split_type || undefined,
     note: `Build the training split for the "${ph.name}" phase of my current program${desc ? `: ${desc}` : ''}.${ph.training_directive ? ` ${ph.training_directive}` : ''} Follow that exact split and cadence.`,
   };
@@ -40,7 +37,7 @@ export function phaseBuildSeed(ph: Pick<ActiveProgramPhaseRow, 'name' | 'trainin
  * user (onboarding wrote both), not from the form's defaults.
  */
 export function phaseBuildPrompt(note: string): string {
-  return `Design my training split. ${note} Use my profile for my experience level and session length; if they are not set, keep sessions about 45-60 minutes. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme and per-exercise cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
+  return `Design my training split. ${note} Use my profile for my experience level and session length; if they are not set, keep sessions about 45-60 minutes. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
 }
 
 /**

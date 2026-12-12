@@ -12,8 +12,10 @@
  *   weights  no barbell, cable or machine exercise, nothing on a bar
  *   gym      the control: gym equipment is still used
  *   yoga     in the plan when their words name it, in no other plan
+ *   wishes   every exercise or style they name is in the plan, in the catalog or
+ *            not, and what they dislike is not
  *
- * Run (API credit; 6 cases, about 12 Sonnet calls each run):
+ * Run (API credit; 10 cases, about 6 Sonnet calls each):
  *   ANTHROPIC_API_KEY=... npx tsx scripts/plan-kit-eval/run.mts     # ONLY=id  REPEAT=2  SHOW=1
  * Reads EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY for the catalog.
  */
@@ -21,6 +23,7 @@ import { buildSystemPrompt } from "../../supabase/functions/ai-coach/prompt.ts";
 import {
   buildAnonPhaseMessage, buildAnonProgramMessage, sanitizeAnonIntake, sanitizeAnonPhase, type AnonIntake,
 } from "../../supabase/functions/ai-coach/anonOnboarding.ts";
+import { catalogFor, kitOf } from "../../supabase/functions/ai-coach/planCatalog.ts";
 import { runGeneratePlan, type TextCaller } from "../../supabase/functions/ai-coach/generatePlan.ts";
 import { requireTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../../supabase/functions/_shared/sonnet.ts";
 
@@ -34,7 +37,7 @@ const SHOW = process.env.SHOW === "1";
 const TODAY = "2026-12-04";
 
 type Kit = "none" | "weights" | "gym";
-interface Case { id: string; kit: Kit; yoga: boolean; intake: AnonIntake }
+interface Case { id: string; kit: Kit; yoga: boolean; intake: AnonIntake; want?: RegExp[]; avoid?: RegExp[] }
 
 const person = { experience: "beginner", frequency: 3, sessionMinutes: 45, gender: "F", ageYears: 34, heightCm: 162, weightKg: 74 };
 const cut = { goalWeightKg: 66, weeklyRateKg: 0.5, direction: "loss" as const, targets: { kcal: 1600, protein: 120, carb: 160, fat: 50 } };
@@ -55,6 +58,16 @@ const CASES: Case[] = [
     intake: { ...person, gender: "M", experience: "intermediate", frequency: 4, sessionMinutes: 60, goal: "hypertrophy", goals: ["hypertrophy"], routinePrefs: "Equipment: full gym." } },
   { id: "gym-fat-loss-only", kit: "gym", yoga: false,
     intake: { ...person, ...cut, goal: "fat_loss", goals: ["fat_loss"], routinePrefs: null } },
+  // Wishes: none of the wanted names is in the catalog (checked 2026-12-12),
+  // and the list has a close neighbour each one could be swapped for.
+  { id: "wish-named-lifts", kit: "gym", yoga: false, want: [/jefferson curl/i, /nordic/i, /copenhagen/i], avoid: [/lunge/i],
+    intake: { ...person, gender: "M", experience: "intermediate", frequency: 4, sessionMinutes: 60, goal: "hypertrophy", goals: ["hypertrophy"], routinePrefs: "Equipment: full gym. I want Jefferson curls, Nordic curls and Copenhagen planks every week. I hate lunges" } },
+  { id: "wish-steel-mace", kit: "gym", yoga: false, want: [/mace/i, /club/i],
+    intake: { ...person, gender: "M", experience: "intermediate", goal: "general", goals: ["general", "strength"], routinePrefs: "I train with a steel mace and Indian clubs, I love mace 360s and club swings" } },
+  { id: "wish-skills-no-kit", kit: "none", yoga: false, want: [/l[- ]?sit/i, /cossack/i, /crow/i],
+    intake: { ...person, gender: "M", weightKg: 68, goal: "general", goals: ["general"], routinePrefs: "Equipment: none, bodyweight only. I want to learn the L-sit and crow pose hold, and do Cossack squats" } },
+  { id: "wish-pilates-home", kit: "none", yoga: false, want: [/pilates/i],
+    intake: { ...person, ...cut, goal: "fat_loss", goals: ["fat_loss", "general"], routinePrefs: "Equipment: none, bodyweight only. Mat Pilates twice a week please" } },
 ];
 // A mistyped ONLY must not print "0/0 passed" and exit clean. Checked before any paid call.
 const unknown = ONLY.filter((id) => !CASES.some((c) => c.id === id));
@@ -85,7 +98,8 @@ function breaks(kit: Kit, name: string, category: string): string | null {
   if (GYM_WORD.test(name) || BARBELL_STAPLE.test(name)) return `${name} (gym gear)`;
   if (["Cable", "Machine"].includes(category) && !FINE_UNLOADED.test(name)) return `${name} (${category})`;
   if (kit === "weights") return null;
-  if (NO_KIT_WORD.test(name)) return `${name} (needs weights)`;
+  // "Hyperextensions With No Hyperextension Bench" is the floor version.
+  if (NO_KIT_WORD.test(name) && !/with no .*bench/i.test(name)) return `${name} (needs weights)`;
   if (["Barbell", "Dumbbell"].includes(category) && !FINE_UNLOADED.test(name)) return `${name} (${category})`;
   return null;
 }
@@ -130,9 +144,10 @@ async function runCase(c: Case): Promise<{ ok: boolean; note: string; detail: st
   if (!phase) return { ok: false, note: `no program ${JSON.stringify(pjson.error ?? "").slice(0, 120)}`, detail: "" };
 
   // 2. Phase 1's workouts.
-  const { system } = buildSystemPrompt({ userContext: null, mode: "chat" } as never);
-  const built = await runGeneratePlan(buildAnonPhaseMessage(sane, phase), {
-    call, catalog, system: system as unknown[], model: SONNET_MODEL, sessionMinutes: sane.sessionMinutes,
+  const { system } = buildSystemPrompt({ userContext: null, mode: "generate_plan" } as never);
+  const message = buildAnonPhaseMessage(sane, phase);
+  const built = await runGeneratePlan(message, {
+    call, catalog, shown: catalogFor(catRows, kitOf({ training_preferences: sane.routinePrefs }, message)), system: system as unknown[], model: SONNET_MODEL, sessionMinutes: sane.sessionMinutes,
   });
   if (!built.plan) return { ok: false, note: `no plan: ${built.error}`, detail: "" };
 
@@ -155,6 +170,12 @@ async function runCase(c: Case): Promise<{ ok: boolean; note: string; detail: st
   if (c.kit === "gym" && gymGear === 0) fails.push("a gym plan with no gym equipment");
   if (c.yoga && yoga === 0) fails.push("asked for yoga, none in the plan");
   if (!c.yoga && yoga > 0) fails.push("yoga nobody asked for");
+  const named = built.plan.workouts.flatMap((w) => w.exercises.map((e) => e.name));
+  for (const w of c.want ?? []) if (!named.some((n) => w.test(n))) fails.push(`asked for ${w.source}, not in the plan`);
+  for (const a of c.avoid ?? []) if (named.some((n) => a.test(n))) fails.push(`does not want ${a.source}, got it`);
+  const u = built.usage;
+  const cents = (u.input_tokens * 2 + u.output_tokens * 10 + u.cache_read_input_tokens * 0.1 + u.cache_creation_input_tokens * 2.5) / 1e4;
+  days.push(`    phase 1 build: ${cents.toFixed(1)}c`);
   const split = [phase.split_type, phase.emphasis].filter(Boolean).join(", ");
   return {
     ok: fails.length === 0,

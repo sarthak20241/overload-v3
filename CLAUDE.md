@@ -50,6 +50,7 @@ EVAL_VIA_CLI=1 npx tsx scripts/program-activity-eval/run.mts
 # Plan equipment: a sign-up plan stays inside the kit the person has (none / weights
 # at home / gym), and has yoga only when their words name it. Runs the program and
 # phase 1 build with today's code against the live catalog. API credit. ONLY=id REPEAT=2 SHOW=1
+# wish-* cases: exercises and styles the catalog lacks (Jefferson curl, steel mace, L-sit, Pilates) must be in the plan.
 ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 
 # Lean chat context: does Drona fetch a held-back section (routines, volume,
@@ -57,12 +58,17 @@ ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 # answers? Same CLI rule.
 EVAL_VIA_CLI=1 npx tsx scripts/lean-context-eval/run.mts
 
+# Drona chat, 50 messages like real ones: right answer, right card, true numbers, and what a
+# reply costs with a cold and a warm cache. ARM=full (today) or ondemand (CHAT_ON_DEMAND).
+# COMPARE=1 = blind side-by-side of the saved answers; SAY="a|b" = your own messages. API credit, ~$2 an arm.
+ARM=ondemand deno run -A --node-modules-dir=none scripts/drona-chat-eval/run.ts   # ONLY=id,id REPEAT=3 SHOW=1
+
 # Day change: a stated limit (little time, a sore muscle, no sleep, no kit, a day
 # away) gets Drona's change card in that reply, from the chat and from the
 # dashboard box; an unrelated message gets none. Same CLI rule (API key: API credit). REPEAT=3 ONLY=id DOOR=box SHOW=1
 # fx-* cases: follow-through with the chat's action cards on (a weight that differs
 # from the log, a lasting injury, kit or session length, a wrong set, a goal); unrelated talk gets no card.
-EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts
+EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts   # ON_DEMAND=1: chat that loads its card rules when needed (API only)
 
 # Region rules (FOOD_REGION_RULES=on, Precise): EVAL_REGION=india|us|uk sets the
 # time zone for both evals; EVAL_PRECISE=1 runs parse-meal-eval in Precise.
@@ -99,6 +105,9 @@ deno test --allow-all supabase/functions/revenuecat-webhook/
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
+deno test --allow-all supabase/functions/_shared/ownPattern.test.ts # TODAY with no goal plan: the day that comes next in what they really train (by weekday, order or gap, each scored on their own sessions), a saved routine as itself or the day built from their last sessions, never stuck, "Other" read from target_muscle
+# TODAY replay: old pick against new pick on past mornings. Data stays outside the repo; the read-only SQL is in its README.
+DATA=/path/data.json OLD=/path/old/todayPick.ts deno run -A scripts/today-replay/run.ts   # PERSON=9 SHOW=1  FROM=2026-11-12
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
 deno test --allow-all supabase/functions/_shared/dronaReflect.test.ts # Drona's nightly think: notes + chat + workouts in, at most 8 save/end changes, an injury, diet or constraint note never ended alone
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_memory_life.check.ts # coach_memory kind + last day, replaces_key ends the old note, ended vs forgotten, who is due a think (PGlite; not in CI)
@@ -182,6 +191,7 @@ deno test --allow-all --unstable-sloppy-imports lib/yourFoods.test.ts # manual s
 deno test --allow-all lib/mealCleanup.test.ts   # empty meal rows go in one safe database step
 deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note when the box is short
 deno test --allow-all lib/mealReady.test.ts   # AI food log: open the result or toast when it lands; a waiting meal survives a restart; - / + amounts
+deno test --allow-all lib/sampleCharts.test.ts # Analytics for a new user: faded example charts (components/ui/SampleChart) only after a finished read found nothing, never while loading or after a failed read
 deno test --allow-all lib/calorieBars.test.ts  # Analytics calorie bars: each day against its own goal ±10%
 deno test --allow-all lib/pendingEntries.test.ts # an added suggestion or copy shows at once, swapped for the saved row
 deno test --allow-all lib/pendingParse.test.ts  # food search "Log it with Drona": handed to Nutrition once, with its meal and day; the search box asks for the meal
@@ -220,6 +230,8 @@ deno test --allow-all supabase/functions/ai-coach/chatAttachments.test.ts # chat
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/voice_rate_limit.check.ts # voice_rate_limit on PGlite: burst + day cap with a wait, own slots only, slot given back by the service role only, 5 refunds a day, account delete (not in CI)
 deno test --allow-all supabase/functions/speak/ # talk mode's voice: Gemini TTS request shape, a WAV back (raw PCM gets a header), auth and access before the text, the text before a slot, never the text in logs
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/speak_rate_limit.check.ts # speak_rate_limit on PGlite: burst + day cap with a wait, own slots only, account delete (not in CI)
+deno test --allow-all supabase/functions/ai-coach/onDemandTools.test.ts # chat loads the rules and tools few messages need only when it needs them (secret CHAT_ON_DEMAND: off by default, on, or 1-99 = share of users): nothing lost, API request shape, the "I'll load the tool" line never shown
+deno test --allow-all supabase/functions/ai-coach/foodDays.test.ts # coach_get_food_days (only with CHAT_ON_DEMAND): average, day list or review with the sums done in code; today in no average, a day with no log is not zero, each day against its own goal
 deno test --allow-all supabase/functions/ai-coach/voiceTurn.test.ts # talk mode's spoken turns: plain streamed chat only, Haiku 5.5 at low effort, 2 or 3 sentences, cache prefix unchanged
 deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts # talk mode in the app: a streaming reply cut into sentences, the turn ends after 1.5 s quiet, copy
 deno test --allow-all --unstable-sloppy-imports lib/speakerCore.test.ts # Drona's streaming voice (talk mode + read-aloud): sentences in order while streaming, phone voice on a failed file, finished once, a late callback never touches the next reply
@@ -239,6 +251,7 @@ deno test --allow-all lib/coachBack.test.ts      # coach sheet Back: the menu on
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/readyInbox.test.ts # what waits behind the dashboard bell
 deno test --allow-all lib/backgroundHolds.test.ts # iOS background time: shared task, a hung hold lets go by itself
 deno test --allow-all lib/healthCardio.test.ts  # watch runs -> cardio workouts: cardio types only, long enough, never twice
+deno test --allow-all lib/activityView.test.ts  # History's Activity view: hub imports and cardio-only sessions are activities, distance/pace (no pace for a watch left running), this week's line, 7 days of steps (a 0 is no reading)
 deno test --allow-all --unstable-sloppy-imports lib/cardioLog.test.ts # dashboard cardio sheet: a logged session counts, queued ones count before sync
 deno test --allow-all supabase/functions/_shared/plannedDays.test.ts supabase/functions/_shared/dailySuggestion.test.ts # days planned with Drona: today and 4 weeks ahead, own routines only, a day's own workout checked and clamped; a planned day replaces that day's TODAY pick only, a planned rest names what follows
 deno test --allow-all supabase/functions/ai-coach/schedule.test.ts # what Drona is told about the TODAY card and the planned days (user_context.schedule)
@@ -262,14 +275,13 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_p
 deno test --allow-all lib/commitHold.test.ts    # onboarding commit hold: 3.2 s hold, haptic ticks speed up, the lime flood grows at one steady speed
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
 deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
-deno test --allow-all lib/postBuildPaywall.test.ts # paywall after sign-up's plan build: both doors carry it; flag post-build-paywall = after_save | first_tap
+deno test --allow-all lib/signupNext.test.ts     # after sign-up: the paywall, then phase 1's build (compulsory, a note on the phone until it is saved); never a build before the paywall, both doors
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
 deno test --allow-all lib/routineSave.test.ts    # coach split save: sign-up's Continue closes into the paywall only once saved; failed + stalled saves go to PostHog
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
 deno test --allow-all lib/planEdit.test.ts       # plan reveal: change the plan with Drona before saving, 10 changes a run, then a polite sign-up ask
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_edit_usage.check.ts # the no-account plan edit's own rate limit on PGlite (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_voice_usage.check.ts # the no-account mic (plan reveal) own rate limit on PGlite: device day + life, IP hour + day, all visitors a day (not in CI)
-deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
 deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one; yearly per-month + save tag; a price struck only for a real offer; the buyer's own plan on the card, never a made-up goal; the trial reminder's day and words
 deno test --allow-all lib/quickOffer.test.ts    # day 2 offer: opens on a visit the day after the first, 24 hours from the server start time, its one notification in the daytime and never before the offer can open, offer packages are Pro only
@@ -285,6 +297,7 @@ deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: who
 deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/onboardingSave.test-import-map.json lib/onboardingSave.test.ts # the profile save on a fake table: a kit answer never loses saved training notes (failed read, 500 characters)
 deno test --allow-all lib/sessionLength.test.ts   # onboarding session length: saved number survives a coach form build
+deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts # the exercise list a plan build is shown: shorter for "no equipment" or "weights at home", whole when anything else names equipment
 deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session time limit: "20 minutes" in free text or profile, every built session trimmed to it
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it
 deno test --allow-all supabase/functions/ai-coach/regionRules.test.ts # FOOD_REGION_RULES: each region gets only its block, no rule lost, off = today
