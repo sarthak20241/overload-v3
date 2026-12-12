@@ -74,3 +74,13 @@ export const PRO_COOLDOWN: { chat: CooldownRule; food: CooldownRule } = {
   chat: { burst: 20, burstWindowSeconds: 600, heavyAfter: 100, heavyGapSeconds: 600 },
   food: { burst: 20, burstWindowSeconds: 600, heavyAfter: 100, heavyGapSeconds: 300 },
 };
+
+/** Pictures Drona draws in chat (ai-coach formPicture.ts): about $0.07 each,
+ *  picture and check together, so a full paid day is about $0.50. Every try
+ *  counts, also one the check turns down: Google bills it either way. */
+export const FORM_PICTURE_LIMITS = {
+  burst: 3,
+  burstWindowSeconds: 600,
+  freeDay: 2,
+  paidDay: 8,
+} as const;

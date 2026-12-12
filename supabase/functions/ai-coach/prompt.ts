@@ -5,6 +5,7 @@
 
 import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_TOOL_V4, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, APP_ACTION_V4_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
 import { APP_FEATURES, APP_GUIDE_TOPICS } from './appGuide.ts';
+import { FORM_PICTURE_BEHAVIOR, FORM_PICTURE_TOOL } from './formPicture.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 
 export interface PromptContext {
@@ -49,6 +50,12 @@ export interface PromptContext {
   // The client plays form clips (it sent ui: clips_v1). Same reasoning: an
   // older app would show the clip fence as text.
   clipReplies?: boolean;
+  // ui: clips_v2. A name with no clip gets a card too, and every card has a
+  // YouTube button. Says so instead of "shows nothing".
+  clipCards?: boolean;
+  // ui: pictures_v1, a key, and FORM_PICTURE not off: Drona may draw a picture
+  // of a form point (formPicture.ts). Never on its own, always with clips.
+  formPictures?: boolean;
   // Chat sends a short user summary (userContextLean.ts) and reads the big
   // sections on demand. Only chat honours it; the tool and its note ride every
   // lean chat so all chat users share one cached prefix.
@@ -392,7 +399,7 @@ Rules:
 // declare they can play them; see PromptContext.clipReplies. The app has a
 // clip for many exercises, not all, and draws nothing for the rest: the last
 // rule exists so a reply never points at a picture that is not there.
-export const CLIP_REPLY_BEHAVIOR = `<showing_form>
+const CLIP_RULES = `<showing_form>
 The app can play a short silent loop of an exercise inside your reply, so the user sees the movement. Write a fenced block tagged clip with one exercise name per line, at most 3 names.
 \`\`\`clip
 Barbell Row
@@ -400,8 +407,19 @@ Barbell Row
 
 - Use it when the user asks how to do an exercise, asks about its form or setup, or when you bring in an exercise they may not know (a swap, a new movement). One clip is usually enough.
 - Write the name the way the app's exercise list would: the plain full name with its equipment where that matters (Dumbbell Bench Press, Lat Pulldown, Push-Up, Seated Cable Rows). No sets, reps or notes inside the fence.
-- Do not add clips to plan or routine summaries, to progress reviews, or to replies that are not about how a movement is done.
+- Do not add clips to plan or routine summaries, to progress reviews, or to replies that are not about how a movement is done.`;
+
+export const CLIP_REPLY_BEHAVIOR = `${CLIP_RULES}
 - The app has clips for many exercises, not all. For a name it has no clip for, it shows nothing. So never refer to the clip in your words ("as the clip shows", "watch the loop above"). Your written cues must make sense without it.
+</showing_form>`;
+
+// The same for a client that draws a card for every name (ui: clips_v2,
+// components/coach/CoachBlocks.tsx ClipsView).
+export const CLIP_CARD_BEHAVIOR = `${CLIP_RULES}
+- Each name gets a card with a YouTube button that searches for that exercise's form. The card plays the loop when the app has a clip of that exercise. When it has none, the card has the YouTube button only.
+- When the user asks for a video, a link or YouTube, answer with the card. Never write a link yourself: you would have to guess it.
+- You cannot see which card plays a loop, so do not describe the loop ("as the clip shows"). Your written cues must make sense without it.
+- For a question about form, give 2 to 4 short cues for that exact point, and the one mistake to look for. Then the card.
 </showing_form>`;
 
 // In-chat target changes (P4). Teaches the coach to route any calorie/macro
@@ -1685,7 +1703,10 @@ export function buildSystemPrompt(ctx: PromptContext): {
   // Drawn blocks only where the reply is shown as a chat message, and only to
   // a client that can draw them.
   const richBlock = ctx.richReplies && !forcedMode ? `\n\n${RICH_REPLY_BEHAVIOR}` : '';
-  const clipBlock = ctx.clipReplies && !forcedMode ? `\n\n${CLIP_REPLY_BEHAVIOR}` : '';
+  const clipBlock = ctx.clipReplies && !forcedMode ? `\n\n${ctx.clipCards ? CLIP_CARD_BEHAVIOR : CLIP_REPLY_BEHAVIOR}` : '';
+  // Derived once for both the words and the tool, like carriesProposeTargets.
+  const carriesFormPictures = ctx.formPictures === true && ctx.clipReplies === true && !forcedMode;
+  const pictureBlock = carriesFormPictures ? `\n\n${FORM_PICTURE_BEHAVIOR}` : '';
   // Derived once for both the note and the tool, like carriesProposeTargets.
   const lean = mode === 'chat' && ctx.leanContext === true;
   const leanBlock = lean ? `\n\n${ON_REQUEST_CONTEXT}` : '';
@@ -1701,7 +1722,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
   const appActionBlock = carriesAppActions
     ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}${appActionsV4 ? `\n\n${APP_ACTION_V4_BEHAVIOR}` : ''}${appActionsV2 ? `\n\n${FOLLOW_THROUGH_BEHAVIOR}` : ''}`
     : '';
-  const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
+  const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${pictureBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
   const blocks: AnthropicSystemBlock[] = [
     {
       type: 'text',
@@ -1781,6 +1802,8 @@ export function buildSystemPrompt(ctx: PromptContext): {
   if (carriesAppActions) baseTools.push(appActionsV4 ? APP_ACTION_TOOL_V4 : appActionsV3 ? APP_ACTION_TOOL_V3 : appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
   if (appActionsV2) baseTools.push(FINISHED_WORKOUT_SETS_TOOL);
   if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, PLAN_DAY_WORKOUT_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
+
+  if (carriesFormPictures) baseTools.push(FORM_PICTURE_TOOL);
 
   // Memory tools ride every CONVERSATIONAL mode. The forced generate modes
   // pin tool_choice to their one terminal tool, so a memory tool there could

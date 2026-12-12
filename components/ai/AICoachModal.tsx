@@ -91,6 +91,8 @@ import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
 import { restorePlanExercise, swapExcludeIds, swapFromFor, swapPlanExercise } from '@/lib/planSwap';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
+import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
+import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
@@ -232,7 +234,8 @@ function genStatusFor(phase: string, payload: Record<string, unknown>): GenStatu
   if (phase === 'tool_use') {
     const tools = Array.isArray(payload.tools) ? (payload.tools as string[]) : [];
     let label = 'Checking your data';
-    if (tools.some((t) => t.includes('exercise_history'))) label = 'Looking up your sets';
+    if (tools.some((t) => t === 'draw_form_picture')) label = 'Drawing it for you';
+    else if (tools.some((t) => t.includes('exercise_history'))) label = 'Looking up your sets';
     else if (tools.some((t) => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
     else if (tools.some((t) => t.includes('muscle_volume'))) label = 'Checking your volume trends';
     else if (tools.some((t) => t.includes('exercise_catalog'))) label = 'Finding the right exercises';
@@ -732,9 +735,11 @@ function callAICoachStreaming(
           messages,
           stream: true,
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
-          // and plays form clips for exercises Drona names (clips_v1). The
+          // plays form clips for exercises Drona names (clips_v1), gives every
+          // named exercise a card with a YouTube button (clips_v2), and shows a
+          // form picture the server drew (pictures_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : [])],
+          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
           ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
@@ -1915,7 +1920,8 @@ function ChatScreen({
           const tools = Array.isArray((payload as { tools?: unknown }).tools)
             ? ((payload as { tools: string[] }).tools)
             : [];
-          if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
+          if (tools.some(t => t === 'draw_form_picture')) label = 'Drawing it for you';
+          else if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
           else if (tools.some(t => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
           else if (tools.some(t => t.includes('workout_detail'))) label = 'Reviewing that workout';
           else if (tools.some(t => t.includes('muscle_volume'))) label = 'Checking your volume trends';
@@ -3158,55 +3164,67 @@ function BriefRationale({ text, color }: { text: string; color: string }) {
   );
 }
 
-// One exercise, compact: number, name, sets x reps. A tap opens its rest and
-// the coach's cue underneath, so the day reads as a short list, not a page.
+// One exercise of a built plan, the same row as Today's preview: the form clip
+// (it plays while on screen), the name, then sets, reps and rest. A tap on the
+// tile or the name opens the exercise drawer (the clip large, the coach's tip,
+// the steps, YouTube), so a new user can see what the exercise is before they
+// keep it or swap it.
 function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; index: number; first: boolean; onSwap?: () => void }) {
   const { C } = useTheme();
-  const [open, setOpen] = useState(false);
   // A reply can leave reps out; then the row says the sets alone.
-  const setsText = ex.reps ? `${ex.sets} × ${ex.reps}` : `${ex.sets} sets`;
-  // A screen reader hears the rest always, and the cue once the row is open;
-  // closed, it hears that there is one to open.
+  const metaText = [ex.reps ? `${ex.sets} × ${ex.reps}` : `${ex.sets} sets`, ex.rest ? `${ex.rest} rest` : null].filter(Boolean).join(' · ');
   const spoken = [
     ex.reps ? `${ex.name}, ${ex.sets} sets of ${ex.reps}` : `${ex.name}, ${ex.sets} sets`,
     ex.rest ? `rest ${ex.rest}` : null,
-    ex.note ? (open ? ex.note : 'has a coaching tip') : null,
+    ex.planned ? `swapped from ${ex.planned.name}` : null,
+    ex.note ? 'has a coaching tip' : null,
   ].filter(Boolean).join(', ');
+  const details = { muscleGroup: ex.new_exercise?.muscle_group ?? null, cue: ex.note || null, from: 'plan' as const };
   return (
-    <Pressable
-      onPress={() => setOpen((o) => !o)}
-      style={[s.exRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.borderSubtle }]}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={spoken}
-    >
-      <View style={s.exRowTop}>
-        <Text style={[s.exIndex, { color: C.textMuted }]}>{String(index + 1).padStart(2, '0')}</Text>
-        <Text style={[s.exName, { color: C.foreground }]} numberOfLines={open ? undefined : 1}>{ex.name}</Text>
-        <Text style={[s.exSets, { color: C.textSecondary }]}>{setsText}</Text>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
-        {onSwap ? (
-          // Same button as Today's preview: lit once this one is swapped.
-          <TouchableOpacity
-            onPress={onSwap}
-            style={[s.exSwapBtn, { backgroundColor: ex.planned ? C.primaryMuted : C.closeBtn }]}
-            hitSlop={8}
+    <ClipRow style={[s.exRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.borderSubtle }]}>
+      {(live) => (
+        <>
+          <ExerciseClipThumb
+            exercise={ex}
+            subject={details}
+            size={44}
+            live={live}
+            fallback={
+              // No clip yet: the step number, and a tap still opens the drawer.
+              <View style={[s.exNoClip, { backgroundColor: C.muted }]}>
+                <Text style={[s.exIndex, { color: C.textSecondary }]}>{index + 1}</Text>
+                <FormLinkMark />
+              </View>
+            }
+          />
+          <Pressable
+            onPress={() => openExerciseDetails(ex, details)}
+            style={({ pressed }) => [s.exMain, { opacity: pressed ? 0.6 : 1 }]}
             accessibilityRole="button"
-            accessibilityLabel={`Swap ${ex.name}`}
+            accessibilityLabel={spoken}
+            accessibilityHint="Opens how to do it and the coach's tip"
           >
-            <Icon name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
-          </TouchableOpacity>
-        ) : null}
-      </View>
-      {open && (
-        <Animated.View entering={FadeIn.duration(160)} style={s.exDetail}>
-          {ex.rest ? (
-            <Text style={[s.exDetailMeta, { color: C.textMuted }]}>Rest {ex.rest}</Text>
+            <Text style={[s.exName, { color: C.foreground }]}>{ex.name}</Text>
+            {ex.planned ? (
+              <Text style={[s.exMeta, { color: C.accentText }]}>Swapped from {ex.planned.name}</Text>
+            ) : null}
+            <Text style={[s.exMeta, { color: C.textMuted }]}>{metaText}</Text>
+          </Pressable>
+          {onSwap ? (
+            // Same button as Today's preview: lit once this one is swapped.
+            <TouchableOpacity
+              onPress={onSwap}
+              style={[s.exSwapBtn, { backgroundColor: ex.planned ? C.primaryMuted : C.closeBtn }]}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Swap ${ex.name}`}
+            >
+              <Icon name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
+            </TouchableOpacity>
           ) : null}
-          {ex.note ? <Text style={[s.exDetailNote, { color: C.textSecondary }]}>{ex.note}</Text> : null}
-        </Animated.View>
+        </>
       )}
-    </Pressable>
+    </ClipRow>
   );
 }
 
@@ -3891,7 +3909,7 @@ function GeneratePlanScreen({
             {phaseId && phaseNumber ? `Phase ${phaseNumber} workouts` : 'Your Plan'}
           </Text>
         </View>
-        <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
+        <ClipScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
           {/* Plan header + plan-level rationale (the "why" for the whole program) */}
           <Animated.View
             entering={FadeInDown.duration(300)}
@@ -3932,7 +3950,7 @@ function GeneratePlanScreen({
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
-        </ScrollView>
+        </ClipScrollView>
 
         {/*
           Action row: "Refine with AI" (secondary) opens RefineChatScreen
@@ -4565,7 +4583,7 @@ function GenerateWorkoutScreen({
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>Your Workout</Text>
         </View>
-        <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
+        <ClipScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
           <WorkoutCard workout={result} animated />
           {errorText && (
             <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
@@ -4573,7 +4591,7 @@ function GenerateWorkoutScreen({
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
-        </ScrollView>
+        </ClipScrollView>
 
         {/*
           Action row: "Refine with AI" (secondary) opens RefineChatScreen
@@ -5036,7 +5054,8 @@ function RefineChatScreen({
           const tools = Array.isArray((payload as { tools?: unknown }).tools)
             ? ((payload as { tools: string[] }).tools)
             : [];
-          if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
+          if (tools.some(t => t === 'draw_form_picture')) label = 'Drawing it for you';
+          else if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
           else if (tools.some(t => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
           else if (tools.some(t => t.includes('workout_detail'))) label = 'Reviewing that workout';
           else if (tools.some(t => t.includes('muscle_volume'))) label = 'Checking your volume trends';
@@ -7235,15 +7254,13 @@ const s = StyleSheet.create({
   dayCount: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
   daySub: { fontSize: FontSize.sm, marginTop: 2 },
   exList: { marginTop: Spacing.md },
-  exRow: { paddingVertical: 11 },
-  exRowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  exRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  exNoClip: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  exMain: { flex: 1, minWidth: 0 },
   exSwapBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  exIndex: { width: 18, fontSize: FontSize.xs, fontWeight: FontWeight.semibold, fontVariant: ['tabular-nums'] },
-  exName: { flex: 1, fontSize: FontSize.base, fontWeight: FontWeight.medium },
-  exSets: { fontSize: FontSize.sm, fontWeight: FontWeight.medium, fontVariant: ['tabular-nums'] },
-  exDetail: { marginTop: 6, marginLeft: 28, marginRight: 22, gap: 3 },
-  exDetailMeta: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
-  exDetailNote: { fontSize: FontSize.sm, lineHeight: 18 },
+  exIndex: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, fontVariant: ['tabular-nums'] },
+  exName: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  exMeta: { fontSize: FontSize.sm, marginTop: 2, fontVariant: ['tabular-nums'] },
   planMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',

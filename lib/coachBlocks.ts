@@ -21,6 +21,13 @@
  *   Barbell Row
  *   ```
  *
+ * And a drawn form picture (ui: pictures_v1). The server writes this fence, not
+ * the model; the id names a file in our own storage (lib/formPicture.ts):
+ *
+ *   ```picture
+ *   {"id":"<uuid>","caption":"Elbows about 45 degrees from your sides"}
+ *   ```
+ *
  * A chart is a line (one trend, or two compared via "series"), a bar chart,
  * or a donut (a split of one whole). Drona can also write ordinary markdown
  * pipe tables. Everything else is a paragraph, a bullet or numbered list, or
@@ -76,10 +83,11 @@ export type CoachBlock =
   | ChartBlock
   | { type: 'stats'; items: StatItem[] }
   | { type: 'progress'; items: ProgressItem[] }
-  // Exercises to show a form clip for. Names only: the screen looks each one
-  // up and draws nothing for a name it has no clip for.
+  // Exercises to show a form card for. Names only: the screen looks each one
+  // up, plays its clip, or gives a card with the YouTube button alone.
   | { type: 'clips'; names: string[] }
-  | { type: 'pending'; what: 'chart' | 'stats' | 'table' | 'progress' }
+  | { type: 'picture'; id: string; caption: string }
+  | { type: 'pending'; what: 'chart' | 'stats' | 'table' | 'progress' | 'picture' }
   // A block Drona wrote that could not be read (bad JSON). Shown as a quiet
   // note so the sentence pointing at it is not left pointing at nothing.
   | { type: 'broken'; what: 'chart' | 'stats' | 'progress' };
@@ -94,7 +102,7 @@ const MAX_SLICES = 6;
 const MAX_BARS = 16;
 const MAX_TABLE_COLS = 6;
 const MAX_TABLE_ROWS = 40;
-const FENCES = new Set(['chart', 'stats', 'progress', 'clip']);
+const FENCES = new Set(['chart', 'stats', 'progress', 'clip', 'picture']);
 
 const isTableLine = (l: string) => /^\s*\|.*\|\s*$/.test(l);
 const isDividerLine = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
@@ -110,6 +118,19 @@ function parseClipNames(raw: string): string[] {
     .map((l) => l.trim().replace(/^([-*•]|\d{1,2}[.)])\s+/, '').replace(/^["'`]+|["'`]+$/g, '').trim())
     .filter((l) => l.length > 0 && l.length <= 80)
     .slice(0, MAX_CLIPS);
+}
+
+const PICTURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Null for anything but a plain file id: a fence can never name an address. */
+function parsePicture(raw: string): { id: string; caption: string } | null {
+  try {
+    const v = JSON.parse(raw) as { id?: unknown; caption?: unknown };
+    if (typeof v?.id !== 'string' || !PICTURE_ID.test(v.id)) return null;
+    return { id: v.id, caption: typeof v.caption === 'string' ? v.caption.trim().slice(0, 160) : '' };
+  } catch {
+    return null;
+  }
 }
 
 function parsePoints(raw: unknown): ChartPoint[] {
@@ -285,10 +306,13 @@ export function parseCoachBlocks(content: string, streaming = false): CoachBlock
       const inner = lines.slice(i + 1, j).join('\n');
       flush();
       if (lang === 'clip') {
-        // Still arriving: nothing yet. A name may have no clip, so a
-        // placeholder would promise a picture that never comes.
+        // Still arriving: nothing yet, the card comes in whole.
         const names = closed ? parseClipNames(inner) : [];
         if (names.length) out.push({ type: 'clips', names });
+      } else if (lang === 'picture') {
+        const p = closed ? parsePicture(inner) : null;
+        if (p) out.push({ type: 'picture', ...p });
+        else if (!closed) out.push({ type: 'pending', what: 'picture' });
       } else if (FENCES.has(lang)) {
         if (!closed) {
           // Still arriving: a quiet placeholder, never raw JSON.
@@ -400,6 +424,8 @@ export function coachBlocksPlainText(content: string): string {
           return b.items.map((p) => `${p.label}: ${p.value} / ${p.target}${p.unit ? ` ${p.unit}` : ''}`).join('\n');
         case 'stats':
           return b.items.map((s) => `${s.label}: ${s.value}${s.note ? ` (${s.note})` : ''}`).join('\n');
+        case 'picture':
+          return b.caption;
         case 'clips':
         case 'pending':
         case 'broken':
