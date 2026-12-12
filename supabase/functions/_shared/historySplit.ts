@@ -165,6 +165,11 @@ export function sessionKey(name: string | null | undefined): string | null {
     if (n === null) base.push(w);
   }
   let text = base.join(' ');
+  // "Day 1", "Day 2": the day word is the name itself.
+  if (!text && n === null) {
+    const m = /^day (\d+)\b/.exec(dayPart(name ?? '').toLowerCase().replace(/^(?:\S+ )*?(?=day \d)/, ''));
+    if (m) return `day ${Number(m[1])}`;
+  }
   if (text === 'leg') text = 'legs';
   text = text.replace(/^(upper|lower|full) body$/, '$1').replace(/^fbd$/, 'full');
   if (GENERIC.has(text) || /^(\w+ )?workout$/.test(text)) return null;

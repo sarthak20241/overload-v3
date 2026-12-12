@@ -78,10 +78,10 @@ export async function saveHistorySplit(userId: string, split: HistorySplit, know
   const cached = readCache<unknown[]>('routines', userId) ?? [];
   if (cached.length > 0 || getPendingRoutines(userId).length > 0) return 0;
   const entries = historySplitRoutines(split, userId, known);
-  for (const entry of entries) {
-    applyRoutineToCache(userId, entry);
-    await enqueueRoutine(userId, entry);
-  }
+  // Queue them all before any shows, so a failed write leaves no half split
+  // in the list (which would also stop a retry from the offer).
+  for (const entry of entries) await enqueueRoutine(userId, entry);
+  for (const entry of entries) applyRoutineToCache(userId, entry);
   return entries.length;
 }
 

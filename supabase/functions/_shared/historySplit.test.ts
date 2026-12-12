@@ -64,6 +64,9 @@ Deno.test("session names: the day, not how it went", () => {
   assertEquals(sessionKey("Heavy Legs"), "heavy legs");
   assertEquals(sessionKey("Back + Row"), "back");
   assertEquals(sessionKey("Row day"), "row");
+  assertEquals(sessionKey("Day 1"), "day 1");
+  assertEquals(sessionKey("Morning Day 2 + abs"), "day 2");
+  assertEquals(sessionKey("Workout A"), "workout a");
 });
 
 Deno.test("the split: days done twice in 6 weeks, plus a numbered day of a regular family", () => {
