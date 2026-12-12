@@ -30,12 +30,13 @@ function scaled(size: number, fontScale: number): number {
 }
 
 /** The name's letter spacing in px (heroTitle in TodaySuggestionCard). */
-const LETTER_SPACING = -1;
+export const TITLE_LETTER_SPACING = -1;
 /** Room for rounding, so a word that fits here also fits on the phone. */
 const SLACK = 2;
 
 // Letter widths of Space Grotesk Bold (the name's font), in 1/100 of the size,
-// read from the font file. A letter not listed counts as a wide one.
+// read from the font file. A letter not listed counts as a wide one. Read them
+// again if the display font changes.
 const WIDTHS: Record<string, number> = {};
 const put = (letters: string, widths: number[]) => {
   [...letters].forEach((l, i) => { WIDTHS[l] = widths[i]; });
@@ -49,7 +50,7 @@ const WIDE_LETTER = 90;
 /** How wide a text is on one line, in px, at this size. */
 export function titleWidth(text: string, fontSize: number): number {
   let sum = 0;
-  for (const letter of text) sum += ((WIDTHS[letter] ?? WIDE_LETTER) * fontSize) / 100 + LETTER_SPACING;
+  for (const letter of text) sum += ((WIDTHS[letter] ?? WIDE_LETTER) * fontSize) / 100 + TITLE_LETTER_SPACING;
   return sum;
 }
 

@@ -54,122 +54,122 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
       {visible && (
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
       <SheetSlide inMs={350} outMs={200}>
-      <View
-        style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-      >
-        {/* Stop backdrop taps inside the sheet from closing it. */}
-        <Pressable style={{ flexShrink: 1 }}>
-          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+        <View
+          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+        >
+          {/* Stop backdrop taps inside the sheet from closing it. */}
+          <Pressable style={{ flexShrink: 1 }}>
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
-          <View style={s.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={[s.title, { color: C.foreground }]}>Workout settings</Text>
-              <Text style={[s.subtitle, { color: C.mutedFg }]}>Tune how logging works for you</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-              <Icon name="x" size={15} color={C.foreground} />
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" canCancelContentTouches={false}>
-            <SectionLabel color={C.textMuted}>During workout</SectionLabel>
-
-            <ToggleRow
-              icon={<Icon name="sun" size={15} color={C.foreground} />}
-              tint={C.muted}
-              title="Keep screen awake"
-              subtitle="Stops your phone sleeping between sets."
-              value={prefs.keepAwake}
-              onValueChange={(v) => setPreference('keepAwake', v)}
-            />
-
-            <ToggleRow
-              icon={<Icon name="clock" size={15} color={C.foreground} />}
-              tint={C.muted}
-              title="Stopwatch for timed exercises"
-              subtitle="Tap to time planks, holds & cardio. Off = type the time."
-              value={prefs.inlineTimerForDuration}
-              onValueChange={(v) => setPreference('inlineTimerForDuration', v)}
-            />
-
-            <ToggleRow
-              icon={<Icon name="repeat" size={15} color={C.foreground} />}
-              tint={C.muted}
-              title="Rest between sides"
-              subtitle="A short breather between left and right on unilateral sets."
-              value={prefs.restBetweenSides}
-              onValueChange={(v) => setPreference('restBetweenSides', v)}
-            />
-
-            <ToggleRow
-              icon={<Icon name="bell" size={15} color={C.foreground} />}
-              tint={C.muted}
-              title="Rest ending heads-up"
-              subtitle="Your music dips and the phone buzzes just before the next set."
-              value={prefs.restEndCue}
-              onValueChange={(v) => setPreference('restEndCue', v)}
-            />
-
-            <SectionLabel color={C.textMuted}>Music</SectionLabel>
-
-            <ToggleRow
-              icon={<Icon name="music" size={15} color={C.foreground} />}
-              tint={C.muted}
-              title="Music shortcut"
-              subtitle="A quiet button up top that jumps to your music app."
-              value={prefs.musicApp !== 'off'}
-              onValueChange={(v) => setPreference('musicApp', v ? prefs.musicAppLast : 'off')}
-            />
-
-            {prefs.musicApp !== 'off' && (
-              <View style={s.chipsRow}>
-                {MUSIC_APPS.map((app) => {
-                  const active = prefs.musicApp === app.key;
-                  return (
-                    <TouchableOpacity
-                      key={app.key}
-                      onPress={() => { haptics.selection(); setPreference('musicApp', app.key); setPreference('musicAppLast', app.key); }}
-                      activeOpacity={0.85}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      accessibilityLabel={app.label}
-                      style={[
-                        s.chip,
-                        { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : C.muted },
-                      ]}
-                    >
-                      <Text style={[s.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{app.label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
+            <View style={s.header}>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.title, { color: C.foreground }]}>Workout settings</Text>
+                <Text style={[s.subtitle, { color: C.mutedFg }]}>Tune how logging works for you</Text>
               </View>
-            )}
+              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+                <Icon name="x" size={15} color={C.foreground} />
+              </TouchableOpacity>
+            </View>
 
-            <SectionLabel color={C.textMuted}>Intensity</SectionLabel>
+            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" canCancelContentTouches={false}>
+              <SectionLabel color={C.textMuted}>During workout</SectionLabel>
 
-            <ToggleRow
-              icon={<Icon name="activity" size={15} color={C.foreground} />}
-              tint={C.muted}
-              title="Track intensity"
-              subtitle="Adds an RPE / RIR column to every set."
-              value={prefs.intensityTrackingEnabled}
-              onValueChange={(v) => setPreference('intensityTrackingEnabled', v)}
-            />
-
-            {prefs.intensityTrackingEnabled && (
-              <ChoiceRow
-                icon={<Icon name="sliders" size={15} color={C.foreground} />}
+              <ToggleRow
+                icon={<Icon name="sun" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Scale"
-                subtitle="RIR counts reps left in the tank; RPE rates effort out of 10."
-                options={[{ value: 'rir', label: 'RIR' }, { value: 'rpe', label: 'RPE' }]}
-                value={prefs.intensityScale}
-                onChange={(v) => setPreference('intensityScale', v)}
+                title="Keep screen awake"
+                subtitle="Stops your phone sleeping between sets."
+                value={prefs.keepAwake}
+                onValueChange={(v) => setPreference('keepAwake', v)}
               />
-            )}
-          </ScrollView>
-        </Pressable>
-      </View>
+
+              <ToggleRow
+                icon={<Icon name="clock" size={15} color={C.foreground} />}
+                tint={C.muted}
+                title="Stopwatch for timed exercises"
+                subtitle="Tap to time planks, holds & cardio. Off = type the time."
+                value={prefs.inlineTimerForDuration}
+                onValueChange={(v) => setPreference('inlineTimerForDuration', v)}
+              />
+
+              <ToggleRow
+                icon={<Icon name="repeat" size={15} color={C.foreground} />}
+                tint={C.muted}
+                title="Rest between sides"
+                subtitle="A short breather between left and right on unilateral sets."
+                value={prefs.restBetweenSides}
+                onValueChange={(v) => setPreference('restBetweenSides', v)}
+              />
+
+              <ToggleRow
+                icon={<Icon name="bell" size={15} color={C.foreground} />}
+                tint={C.muted}
+                title="Rest ending heads-up"
+                subtitle="Your music dips and the phone buzzes just before the next set."
+                value={prefs.restEndCue}
+                onValueChange={(v) => setPreference('restEndCue', v)}
+              />
+
+              <SectionLabel color={C.textMuted}>Music</SectionLabel>
+
+              <ToggleRow
+                icon={<Icon name="music" size={15} color={C.foreground} />}
+                tint={C.muted}
+                title="Music shortcut"
+                subtitle="A quiet button up top that jumps to your music app."
+                value={prefs.musicApp !== 'off'}
+                onValueChange={(v) => setPreference('musicApp', v ? prefs.musicAppLast : 'off')}
+              />
+
+              {prefs.musicApp !== 'off' && (
+                <View style={s.chipsRow}>
+                  {MUSIC_APPS.map((app) => {
+                    const active = prefs.musicApp === app.key;
+                    return (
+                      <TouchableOpacity
+                        key={app.key}
+                        onPress={() => { haptics.selection(); setPreference('musicApp', app.key); setPreference('musicAppLast', app.key); }}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={app.label}
+                        style={[
+                          s.chip,
+                          { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : C.muted },
+                        ]}
+                      >
+                        <Text style={[s.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{app.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
+
+              <SectionLabel color={C.textMuted}>Intensity</SectionLabel>
+
+              <ToggleRow
+                icon={<Icon name="activity" size={15} color={C.foreground} />}
+                tint={C.muted}
+                title="Track intensity"
+                subtitle="Adds an RPE / RIR column to every set."
+                value={prefs.intensityTrackingEnabled}
+                onValueChange={(v) => setPreference('intensityTrackingEnabled', v)}
+              />
+
+              {prefs.intensityTrackingEnabled && (
+                <ChoiceRow
+                  icon={<Icon name="sliders" size={15} color={C.foreground} />}
+                  tint={C.muted}
+                  title="Scale"
+                  subtitle="RIR counts reps left in the tank; RPE rates effort out of 10."
+                  options={[{ value: 'rir', label: 'RIR' }, { value: 'rpe', label: 'RPE' }]}
+                  value={prefs.intensityScale}
+                  onChange={(v) => setPreference('intensityScale', v)}
+                />
+              )}
+            </ScrollView>
+          </Pressable>
+        </View>
       </SheetSlide>
       </Pressable>
       )}

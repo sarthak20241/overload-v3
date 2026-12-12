@@ -241,121 +241,121 @@ export function ExerciseClipViewer() {
           />
         </Animated.View>
         <SheetSlide inMs={300} outMs={200}>
-        <View
-          style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, maxHeight: height - insets.top - Spacing.xl }]}
-        >
-          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={closeExerciseClip} />
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: insets.bottom + Spacing.xl }}
+          <View
+            style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, maxHeight: height - insets.top - Spacing.xl }]}
           >
-            {clipId ? (
-            <View style={[s.stage, { width: stage, height: stage, backgroundColor: clipStageColor(clipId), borderColor: C.borderSubtle }]}>
-              <ExerciseClipLoop clipId={clipId} hd slow={slow} />
-              <Pressable
-                onPress={() => { haptics.selection(); setSlow((v) => !v); }}
-                hitSlop={8}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: slow }}
-                accessibilityLabel="Slow motion"
-                style={[
-                  s.slow,
-                  slow
-                    ? { backgroundColor: C.primary }
-                    : { backgroundColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.07)' },
-                ]}
-              >
-                <Icon name="clock" size={11} color={slow ? C.primaryFg : dark ? '#ffffff' : '#333333'} />
-                <Text style={[s.slowText, { color: slow ? C.primaryFg : dark ? '#ffffff' : '#333333' }]}>Slow</Text>
-              </Pressable>
-            </View>
-            ) : null}
-
-            <View style={[s.titleRow, !clipId && { marginTop: 0 }]}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                {subject.muscleGroup && subject.muscleGroup !== 'Other' ? (
-                  <Text style={[s.eyebrow, { color: C.textDim }]}>{subject.muscleGroup.toUpperCase()}</Text>
-                ) : null}
-                <Text style={[s.name, { color: C.foreground }]}>{subject.name}</Text>
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={closeExerciseClip} />
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingBottom: insets.bottom + Spacing.xl }}
+            >
+              {clipId ? (
+              <View style={[s.stage, { width: stage, height: stage, backgroundColor: clipStageColor(clipId), borderColor: C.borderSubtle }]}>
+                <ExerciseClipLoop clipId={clipId} hd slow={slow} />
+                <Pressable
+                  onPress={() => { haptics.selection(); setSlow((v) => !v); }}
+                  hitSlop={8}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: slow }}
+                  accessibilityLabel="Slow motion"
+                  style={[
+                    s.slow,
+                    slow
+                      ? { backgroundColor: C.primary }
+                      : { backgroundColor: dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.07)' },
+                  ]}
+                >
+                  <Icon name="clock" size={11} color={slow ? C.primaryFg : dark ? '#ffffff' : '#333333'} />
+                  <Text style={[s.slowText, { color: slow ? C.primaryFg : dark ? '#ffffff' : '#333333' }]}>Slow</Text>
+                </Pressable>
               </View>
-              <Pressable
-                onPress={closeExerciseClip}
-                hitSlop={10}
-                style={[s.close, { backgroundColor: C.closeBtn }]}
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-              >
-                <Icon name="x" size={14} color={C.foreground} />
-              </Pressable>
-            </View>
+              ) : null}
 
-            {subject.cue ? (
-              <View style={[s.cue, { backgroundColor: C.primaryMuted }]}>
-                <Text style={[s.cueLabel, { color: C.accentText }]}>COACH'S TIP</Text>
-                <Text style={[s.cueText, { color: C.foreground }]}>{subject.cue}</Text>
-              </View>
-            ) : null}
-
-            {ownNote ? (
-              <View style={[s.cue, { backgroundColor: C.muted }]}>
-                <Text style={[s.cueLabel, { color: C.textDim }]}>YOUR NOTE</Text>
-                <Text style={[s.cueText, { color: C.foreground }]}>{ownNote}</Text>
-              </View>
-            ) : null}
-
-            {steps.length > 0 ? (
-              <View style={s.steps}>
-                <Text style={[s.eyebrow, { color: C.textDim }]}>HOW TO DO IT</Text>
-                {steps.map((step, i) => (
-                  <View key={i} style={s.step}>
-                    <View style={[s.stepDot, { backgroundColor: C.muted }]}>
-                      <Text style={[s.stepNum, { color: C.textSecondary }]}>{i + 1}</Text>
-                    </View>
-                    <Text style={[s.stepText, { color: C.textSecondary }]}>{step}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
-            {progress ? (
-              <ProgressBlock progress={progress} width={Math.min(width, 520) - Spacing.lg * 2 - Spacing.md * 2} />
-            ) : null}
-
-            {videosUrl ? (
-              <View style={[s.help, { backgroundColor: C.muted }]}>
-                <Text style={[s.helpTitle, { color: C.foreground }]}>
-                  {clipId ? 'More visual help' : 'See how it is done'}
-                </Text>
-                <Text style={[s.helpBody, { color: C.textMuted }]}>
-                  Videos and pictures open outside Overload.
-                </Text>
-                <View style={s.helpRow}>
-                  <Pressable
-                    onPress={() => openSearch('videos', videosUrl)}
-                    accessibilityRole="link"
-                    accessibilityLabel={`Find videos of ${subject.name} on YouTube`}
-                    style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
-                  >
-                    <Icon name="play-circle" size={13} color={C.foreground} />
-                    <Text style={[s.helpBtnText, { color: C.foreground }]}>Find videos</Text>
-                    <Icon name="arrow-up-right" size={11} color={C.textMuted} />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => openSearch('images', imagesUrl)}
-                    accessibilityRole="link"
-                    accessibilityLabel={`Find pictures of ${subject.name}`}
-                    style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
-                  >
-                    <Icon name="image" size={13} color={C.foreground} />
-                    <Text style={[s.helpBtnText, { color: C.foreground }]}>Find images</Text>
-                    <Icon name="arrow-up-right" size={11} color={C.textMuted} />
-                  </Pressable>
+              <View style={[s.titleRow, !clipId && { marginTop: 0 }]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  {subject.muscleGroup && subject.muscleGroup !== 'Other' ? (
+                    <Text style={[s.eyebrow, { color: C.textDim }]}>{subject.muscleGroup.toUpperCase()}</Text>
+                  ) : null}
+                  <Text style={[s.name, { color: C.foreground }]}>{subject.name}</Text>
                 </View>
+                <Pressable
+                  onPress={closeExerciseClip}
+                  hitSlop={10}
+                  style={[s.close, { backgroundColor: C.closeBtn }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                >
+                  <Icon name="x" size={14} color={C.foreground} />
+                </Pressable>
               </View>
-            ) : null}
-          </ScrollView>
-        </View>
+
+              {subject.cue ? (
+                <View style={[s.cue, { backgroundColor: C.primaryMuted }]}>
+                  <Text style={[s.cueLabel, { color: C.accentText }]}>COACH'S TIP</Text>
+                  <Text style={[s.cueText, { color: C.foreground }]}>{subject.cue}</Text>
+                </View>
+              ) : null}
+
+              {ownNote ? (
+                <View style={[s.cue, { backgroundColor: C.muted }]}>
+                  <Text style={[s.cueLabel, { color: C.textDim }]}>YOUR NOTE</Text>
+                  <Text style={[s.cueText, { color: C.foreground }]}>{ownNote}</Text>
+                </View>
+              ) : null}
+
+              {steps.length > 0 ? (
+                <View style={s.steps}>
+                  <Text style={[s.eyebrow, { color: C.textDim }]}>HOW TO DO IT</Text>
+                  {steps.map((step, i) => (
+                    <View key={i} style={s.step}>
+                      <View style={[s.stepDot, { backgroundColor: C.muted }]}>
+                        <Text style={[s.stepNum, { color: C.textSecondary }]}>{i + 1}</Text>
+                      </View>
+                      <Text style={[s.stepText, { color: C.textSecondary }]}>{step}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {progress ? (
+                <ProgressBlock progress={progress} width={Math.min(width, 520) - Spacing.lg * 2 - Spacing.md * 2} />
+              ) : null}
+
+              {videosUrl ? (
+                <View style={[s.help, { backgroundColor: C.muted }]}>
+                  <Text style={[s.helpTitle, { color: C.foreground }]}>
+                    {clipId ? 'More visual help' : 'See how it is done'}
+                  </Text>
+                  <Text style={[s.helpBody, { color: C.textMuted }]}>
+                    Videos and pictures open outside Overload.
+                  </Text>
+                  <View style={s.helpRow}>
+                    <Pressable
+                      onPress={() => openSearch('videos', videosUrl)}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Find videos of ${subject.name} on YouTube`}
+                      style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
+                    >
+                      <Icon name="play-circle" size={13} color={C.foreground} />
+                      <Text style={[s.helpBtnText, { color: C.foreground }]}>Find videos</Text>
+                      <Icon name="arrow-up-right" size={11} color={C.textMuted} />
+                    </Pressable>
+                    <Pressable
+                      onPress={() => openSearch('images', imagesUrl)}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Find pictures of ${subject.name}`}
+                      style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
+                    >
+                      <Icon name="image" size={13} color={C.foreground} />
+                      <Text style={[s.helpBtnText, { color: C.foreground }]}>Find images</Text>
+                      <Icon name="arrow-up-right" size={11} color={C.textMuted} />
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+            </ScrollView>
+          </View>
         </SheetSlide>
       </View>
     </Portal>

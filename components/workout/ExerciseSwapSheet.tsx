@@ -50,21 +50,21 @@ export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds,
       <View style={s.backdrop}>
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} />
         <SheetSlide inMs={300} outMs={200}>
-        <View
-          style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, paddingBottom: insets.bottom + Spacing.md }]}
-        >
-          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-          <ExerciseSwapList
-            from={from}
-            original={original}
-            exercises={exercises}
-            doneIds={doneIds}
-            excludeIds={excludeIds}
-            onPick={onPick}
-            onRestore={onRestore}
-            onBack={onClose}
-          />
-        </View>
+          <View
+            style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, paddingBottom: insets.bottom + Spacing.md }]}
+          >
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+            <ExerciseSwapList
+              from={from}
+              original={original}
+              exercises={exercises}
+              doneIds={doneIds}
+              excludeIds={excludeIds}
+              onPick={onPick}
+              onRestore={onRestore}
+              onBack={onClose}
+            />
+          </View>
         </SheetSlide>
       </View>
     </Portal>

@@ -73,91 +73,91 @@ export function ParseSpeedSheet({
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
         <SheetSlide inMs={320} outMs={180}>
-        <View
-          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
-        >
-          <Pressable>
-            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-            <Text style={[s.title, { color: C.foreground }]}>How should Drona AI log?</Text>
+          <View
+            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
+          >
+            <Pressable>
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+              <Text style={[s.title, { color: C.foreground }]}>How should Drona AI log?</Text>
 
-            {OPTIONS.map((o) => {
-              const locked = o.pro === true && !canUsePrecise;
-              // A locked row is never "selected", even if a lapsed subscriber's
-              // stored preference still says Precise. The tick has to agree with
-              // what will actually run (effectiveParseSpeed), or the sheet
-              // promises a tier the parse then quietly does not use.
-              const sel = o.key === value && !locked;
-              return (
-                <Pressable
-                  key={o.key}
-                  onPress={() => {
-                    haptics.tick();
-                    onClose();
-                    if (locked) {
-                      track('upgrade_prompt_tapped', { feature: 'parse_tier', tier: o.key });
-                      onUpgrade();
-                    } else onPick(o.key);
-                  }}
-                  accessibilityRole={locked ? 'button' : 'radio'}
-                  accessibilityState={locked ? { disabled: false } : { selected: sel }}
-                  accessibilityLabel={locked ? `${o.title}. ${o.sub} Overload Pro.` : `${o.title}. ${o.sub}`}
-                  accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
-                  style={({ pressed }) => [
-                    s.row,
-                    { borderColor: sel ? C.accentText : C.border, backgroundColor: pressed ? C.muted : C.card },
-                  ]}
-                >
-                  <View style={[s.rowIcon, { backgroundColor: C.muted }]}>
-                    <Icon
-                      name={locked ? 'lock' : o.icon}
-                      size={12}
-                      color={sel ? C.accentText : C.textSecondary}
-                    />
-                  </View>
-                  <View style={s.rowBody}>
-                    <View style={s.rowTitleLine}>
-                      <Text style={[s.rowTitle, { color: C.foreground }]}>{o.title}</Text>
-                      {locked && (
-                        <View style={[s.proPill, { borderColor: C.accentText }]}>
-                          <Text style={[s.proText, { color: C.accentText }]}>PRO</Text>
-                        </View>
-                      )}
+              {OPTIONS.map((o) => {
+                const locked = o.pro === true && !canUsePrecise;
+                // A locked row is never "selected", even if a lapsed subscriber's
+                // stored preference still says Precise. The tick has to agree with
+                // what will actually run (effectiveParseSpeed), or the sheet
+                // promises a tier the parse then quietly does not use.
+                const sel = o.key === value && !locked;
+                return (
+                  <Pressable
+                    key={o.key}
+                    onPress={() => {
+                      haptics.tick();
+                      onClose();
+                      if (locked) {
+                        track('upgrade_prompt_tapped', { feature: 'parse_tier', tier: o.key });
+                        onUpgrade();
+                      } else onPick(o.key);
+                    }}
+                    accessibilityRole={locked ? 'button' : 'radio'}
+                    accessibilityState={locked ? { disabled: false } : { selected: sel }}
+                    accessibilityLabel={locked ? `${o.title}. ${o.sub} Overload Pro.` : `${o.title}. ${o.sub}`}
+                    accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
+                    style={({ pressed }) => [
+                      s.row,
+                      { borderColor: sel ? C.accentText : C.border, backgroundColor: pressed ? C.muted : C.card },
+                    ]}
+                  >
+                    <View style={[s.rowIcon, { backgroundColor: C.muted }]}>
+                      <Icon
+                        name={locked ? 'lock' : o.icon}
+                        size={12}
+                        color={sel ? C.accentText : C.textSecondary}
+                      />
                     </View>
-                    <Text style={[s.rowSub, { color: C.textSecondary }]}>{o.sub}</Text>
-                  </View>
-                  {/* Reserve the slot either way so selecting never shifts the row text. */}
-                  <View style={s.check}>
-                    {sel && <Icon name="check" size={14} color={C.accentText} />}
-                  </View>
-                </Pressable>
-              );
-            })}
+                    <View style={s.rowBody}>
+                      <View style={s.rowTitleLine}>
+                        <Text style={[s.rowTitle, { color: C.foreground }]}>{o.title}</Text>
+                        {locked && (
+                          <View style={[s.proPill, { borderColor: C.accentText }]}>
+                            <Text style={[s.proText, { color: C.accentText }]}>PRO</Text>
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[s.rowSub, { color: C.textSecondary }]}>{o.sub}</Text>
+                    </View>
+                    {/* Reserve the slot either way so selecting never shifts the row text. */}
+                    <View style={s.check}>
+                      {sel && <Icon name="check" size={14} color={C.accentText} />}
+                    </View>
+                  </Pressable>
+                );
+              })}
 
-            {/* "Just log it": a switch, not a third tier. It changes WHAT send
-                does (commit), not how the parse runs, so it sits apart from the
-                tiers and the sheet stays open when it flips: the user may want
-                to read the sub-copy twice before trusting it. */}
-            <View style={[s.toggleRow, { borderTopColor: C.borderSubtle }]}>
-              <View style={[s.rowIcon, { backgroundColor: autoLog ? C.primarySubtle : C.muted }]}>
-                <Icon name="check-circle" size={12} color={autoLog ? C.accentText : C.textSecondary} />
+              {/* "Just log it": a switch, not a third tier. It changes WHAT send
+                  does (commit), not how the parse runs, so it sits apart from the
+                  tiers and the sheet stays open when it flips: the user may want
+                  to read the sub-copy twice before trusting it. */}
+              <View style={[s.toggleRow, { borderTopColor: C.borderSubtle }]}>
+                <View style={[s.rowIcon, { backgroundColor: autoLog ? C.primarySubtle : C.muted }]}>
+                  <Icon name="check-circle" size={12} color={autoLog ? C.accentText : C.textSecondary} />
+                </View>
+                <View style={s.rowBody}>
+                  <Text style={[s.rowTitle, { color: C.foreground }]}>Just log it</Text>
+                  <Text style={[s.rowSub, { color: C.textSecondary }]}>
+                    Straight into your diary. Undo any time.
+                  </Text>
+                </View>
+                <Switch
+                  value={autoLog}
+                  onValueChange={(v) => { haptics.selection(); onAutoLogChange(v); }}
+                  trackColor={{ true: C.primary, false: C.border }}
+                  thumbColor={Platform.OS === 'android' ? (autoLog ? C.primaryFg : '#f4f4f5') : undefined}
+                  ios_backgroundColor={C.border}
+                  accessibilityLabel="Just log it. Drona AI adds what you type straight to your diary."
+                />
               </View>
-              <View style={s.rowBody}>
-                <Text style={[s.rowTitle, { color: C.foreground }]}>Just log it</Text>
-                <Text style={[s.rowSub, { color: C.textSecondary }]}>
-                  Straight into your diary. Undo any time.
-                </Text>
-              </View>
-              <Switch
-                value={autoLog}
-                onValueChange={(v) => { haptics.selection(); onAutoLogChange(v); }}
-                trackColor={{ true: C.primary, false: C.border }}
-                thumbColor={Platform.OS === 'android' ? (autoLog ? C.primaryFg : '#f4f4f5') : undefined}
-                ios_backgroundColor={C.border}
-                accessibilityLabel="Just log it. Drona AI adds what you type straight to your diary."
-              />
-            </View>
-          </Pressable>
-        </View>
+            </Pressable>
+          </View>
         </SheetSlide>
       </Pressable>
     </Portal>
