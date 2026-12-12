@@ -28,6 +28,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { hasClerkKey } from '@/hooks/useClerkUser';
 import { ensureConfigured, ensureIdentity, logOutRevenueCat, watchCustomerInfo } from '@/lib/revenuecat';
 import { track, setUserProps } from '@/lib/analytics';
+import { cancelTrialReminder } from '@/lib/notifications';
 
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
@@ -43,6 +44,12 @@ export function RevenueCatBridge() {
     // replay after subscribe only refreshes the person; later ones are the
     // real tier changes.
     return watchCustomerInfo(({ activeEntitlements, willRenew, periodType, isFirst }) => {
+      // Cancelled (in the store) and only running out: nothing will be
+      // charged, so the "two days left, then it is $X" reminder would be wrong.
+      // willRenew covers all active plans together (watchCustomerInfo): false
+      // only when none renews, so a running trial of one plan keeps its
+      // reminder when the other plan is cancelled or lifetime.
+      if (willRenew === false) void cancelTrialReminder();
       setUserProps({
         has_active_entitlement: activeEntitlements.length > 0,
         will_renew: willRenew,

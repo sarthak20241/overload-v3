@@ -1,12 +1,13 @@
 // Which country Precise's web search should favour, from the user's time zone.
 //
-// Tavily ranks results from one country higher (`country`), and for India we
-// also prefer the grocery sites that print pack labels. That is right for our
-// users in India and wrong for anyone else: a user in Texas logging "Oreos"
+// Exa ranks results for one country higher (`userLocation`), which brings up
+// the packs sold there. That is right for our users in India and wrong for
+// anyone else: a user in Texas logging "Oreos"
 // wants the US pack, not the Indian one. user_profiles.timezone is the one
 // location signal we already hold (the app keeps it current), so it decides.
 //
-// Values are Tavily's own `country` names (its docs, checked 2026-09-27).
+// Values are plain country names, which regionRules.ts matches on too;
+// countryCode turns one into the two-letter code Exa wants.
 // An unknown zone returns null: no boost at all is safer than boosting the
 // wrong country. A user with no zone stored gets the fallback, because almost
 // every account today is in India.
@@ -60,3 +61,29 @@ export function countryForTimezone(tz: string | null | undefined, fallback: stri
   if (zone.startsWith("Australia/")) return "australia";
   return null;
 }
+
+/** ISO 3166-1 alpha-2 code for every name above. */
+const CODES: Record<string, string> = {
+  "india": "IN", "pakistan": "PK", "bangladesh": "BD", "nepal": "NP", "sri lanka": "LK", "bhutan": "BT",
+  "maldives": "MV", "united arab emirates": "AE", "saudi arabia": "SA", "qatar": "QA", "kuwait": "KW",
+  "bahrain": "BH", "oman": "OM", "singapore": "SG", "malaysia": "MY", "indonesia": "ID", "thailand": "TH",
+  "philippines": "PH", "vietnam": "VN", "japan": "JP", "south korea": "KR", "china": "CN", "taiwan": "TW",
+  "united kingdom": "GB", "ireland": "IE", "france": "FR", "germany": "DE", "spain": "ES", "italy": "IT",
+  "netherlands": "NL", "belgium": "BE", "switzerland": "CH", "austria": "AT", "sweden": "SE", "norway": "NO",
+  "denmark": "DK", "finland": "FI", "poland": "PL", "portugal": "PT", "greece": "GR", "turkey": "TR",
+  "russia": "RU", "south africa": "ZA", "nigeria": "NG", "kenya": "KE", "egypt": "EG", "new zealand": "NZ",
+  "brazil": "BR", "colombia": "CO", "peru": "PE", "chile": "CL", "united states": "US", "canada": "CA",
+  "mexico": "MX", "argentina": "AR", "australia": "AU",
+};
+
+/** The code for a country name from this file. Null for anything else: a
+ *  search with no country beats one Exa refuses. */
+export function countryCode(name: string | null | undefined): string | null {
+  const key = (name ?? "").trim().toLowerCase();
+  return Object.hasOwn(CODES, key) ? CODES[key] : null;
+}
+
+/** Every country name countryForTimezone can return, for the test that each has a code. */
+export const COUNTRY_NAMES: readonly string[] = [
+  ...new Set([...Object.values(EXACT), "united states", "canada", "mexico", "argentina", "australia"]),
+];

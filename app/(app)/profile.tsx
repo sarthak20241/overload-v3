@@ -1,5 +1,6 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
+import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import {
   BackHandler,
   Keyboard,
@@ -227,7 +228,7 @@ function InlineNumberInput({
   );
 }
 
-export default function ProfileScreen() {
+function ProfileScreen() {
   useRenderCost('profile');
   const router = useRouter();
   const { C, mode, theme, setTheme } = useTheme();
@@ -326,7 +327,7 @@ export default function ProfileScreen() {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvt, (e) => {
-      setBugKbHeight(e.endCoordinates?.height ?? 0);
+      setBugKbHeight(keyboardCover(e));
     });
     const hideSub = Keyboard.addListener(hideEvt, () => setBugKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
@@ -2032,3 +2033,8 @@ const styles = StyleSheet.create({
   },
   bugSubmitText: { color: Colors.primaryFg, fontSize: FontSize.base, fontWeight: FontWeight.bold },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(ProfileScreen);

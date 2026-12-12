@@ -1,11 +1,29 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import Animated, { Easing, makeMutable, runOnUI, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
 import {
-  getShownTab, setTabMover, subscribeShownTab, tabBlurred, tabFocused, tabSceneBuilt, TAB_ORDER,
+  getSettledTab, getShownTab, setTabMover, subscribeShownTab, tabBlurred, tabFocused, tabSceneBuilt, TAB_ORDER,
 } from '@/lib/tabShown';
+
+// The main tab a component sits in (null outside the five main tabs).
+const TabNameContext = createContext<string | null>(null);
+
+/**
+ * May this tab's moving pictures run now? True when the tab is on show and its
+ * slide is over (lib/tabShown.ts: TAB_SETTLE_MS). False from the tap that
+ * takes it off screen, and during the slide that brings it back, so a looping
+ * picture (the dashboard body, Drona's ring) never draws during a slide.
+ * Outside the main tabs (a sheet, a stack screen) it is always true.
+ *
+ * Re-renders only when this tab's own answer changes, not on every switch.
+ */
+export function useTabLive(): boolean {
+  const name = useContext(TabNameContext);
+  const read = useCallback(() => name === null || getSettledTab() === name, [name]);
+  return useSyncExternalStore(subscribeShownTab, read, read);
+}
 
 /** How long a tab takes to slide in. */
 export const TAB_SLIDE_MS = 240;
@@ -55,7 +73,10 @@ export function TabScene({ name, children }: { name: string; children: ReactNode
   const { C } = useTheme();
   const { width } = useWindowDimensions();
   const focused = useIsFocused();
-  const shown = useSyncExternalStore(subscribeShownTab, getShownTab, getShownTab);
+  // Only this tab's own yes or no: a switch between two other tabs does not
+  // redraw this wrapper (all five used to redraw on every switch).
+  const readShown = useCallback(() => getShownTab() === name, [name]);
+  const isShown = useSyncExternalStore(subscribeShownTab, readShown, readShown);
   const idx = TAB_ORDER.indexOf(name);
   useEffect(() => tabSceneBuilt(name), [name]);
   useEffect(() => {
@@ -79,11 +100,11 @@ export function TabScene({ name, children }: { name: string; children: ReactNode
       style={[{ flex: 1, backgroundColor: C.background }, style]}
       // A tab that is not on show takes no touches. Without this, the tab
       // you left (still on top for a moment) would be pressed through.
-      pointerEvents={shown === name ? 'auto' : 'none'}
-      accessibilityElementsHidden={shown !== name}
-      importantForAccessibility={shown === name ? 'auto' : 'no-hide-descendants'}
+      pointerEvents={isShown ? 'auto' : 'none'}
+      accessibilityElementsHidden={!isShown}
+      importantForAccessibility={isShown ? 'auto' : 'no-hide-descendants'}
     >
-      {children}
+      <TabNameContext.Provider value={name}>{children}</TabNameContext.Provider>
     </Animated.View>
   );
 }

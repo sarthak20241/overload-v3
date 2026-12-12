@@ -2,10 +2,10 @@
 //
 // The page reader read "brand": null as "a food with no brand" and turned down
 // every branded label for it (atta bread, 2026-11-08). With no brand named,
-// the reader gets no brand key; Jev's input keeps its old shape.
+// the judges get no brand key.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { readerFoodState } from "./tavilyLookup.ts";
+import { readerFoodState } from "./exaLookup.ts";
 
 Deno.test("the reader gets no brand key when the user named none", () => {
   assertEquals(readerFoodState({ name: "atta bread", brand: null }), { name: "atta bread" });

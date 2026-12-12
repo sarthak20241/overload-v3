@@ -48,6 +48,11 @@ export const Colors = {
     // so they take the colour behind them and do not look like holes in it.
     washCard: 'rgba(255,255,255,0.07)',
     washFill: 'rgba(255,255,255,0.08)',
+    // Training days on History: green, light day to big day. heatDay is the month
+    // calendar's one, two and three sessions, with heatFg readable on each.
+    heat: ['#0e6b35', '#1f9448', '#2fbf5b', '#4ee27a'] as readonly [string, string, string, string],
+    heatDay: ['#1f9448', '#2fbf5b', '#4ee27a'] as readonly [string, string, string],
+    heatFg: '#04160b',
     cardFg: '#ffffff',
     muted: '#1b1b1d',
     mutedFg: '#a0a0a8',
@@ -107,6 +112,9 @@ export const Colors = {
     card: '#ffffff',
     washCard: 'rgba(255,255,255,0.6)',
     washFill: 'rgba(255,255,255,0.5)',
+    heat: ['#74d68a', '#40c463', '#30a14e', '#216e39'] as readonly [string, string, string, string],
+    heatDay: ['#74d68a', '#40c463', '#30a14e'] as readonly [string, string, string],
+    heatFg: '#04160b',
     cardFg: '#1a1a1a',
     muted: '#efeee8',
     mutedFg: '#6b6b6b',
@@ -182,13 +190,6 @@ export const Colors = {
     frequency: '#8b5cf6',
     trainingAge: '#ec4899',
     dob: '#14b8a6',
-  },
-
-  // History calendar intensity (lime-green heatmap; alpha by session count).
-  calendar: {
-    base: '#84cc16', // a trained day (opacity scales with intensity)
-    multi: '#a3e635', // 2 sessions
-    max: '#facc15', // 3+ sessions
   },
 
   // @deprecated LEGACY macro palette — use the theme-aware C.macro

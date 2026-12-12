@@ -7,6 +7,7 @@
  * Portal sheet, matching the other diet sheets.
  */
 import { useEffect, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import { View, Text, TextInput, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -47,7 +48,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
     if (!open) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     // The food box keeps its keyboard up when the card's bookmark is tapped,
     // and no show event fires for a keyboard that is already open, so the

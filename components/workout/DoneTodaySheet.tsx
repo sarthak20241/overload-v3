@@ -162,7 +162,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
                       ]}
                     >
                       <View style={s.exerciseHeader}>
-                        <Text style={[s.exerciseName, { color: C.foreground }]} numberOfLines={1}>{g.name}</Text>
+                        <Text style={[s.exerciseName, { color: C.foreground }]}>{g.name}</Text>
                         <Text style={[s.exerciseCount, { color: C.textDim }]}>
                           {g.sets.length} {g.sets.length === 1 ? 'set' : 'sets'}
                         </Text>

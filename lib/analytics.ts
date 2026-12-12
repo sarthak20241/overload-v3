@@ -20,6 +20,8 @@
  * to hook into. `captureScreens` stays false in the provider.
  */
 import PostHog from 'posthog-react-native';
+import * as Updates from 'expo-updates';
+import { otaSuperProps } from '@/lib/otaProps';
 
 const KEY = process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '';
 const HOST = process.env.EXPO_PUBLIC_POSTHOG_HOST ?? 'https://us.i.posthog.com';
@@ -500,6 +502,8 @@ export function resetAnalytics(): void {
   try {
     posthog?.reset();
   } catch {}
+  // reset() wipes super properties; which OTA the phone runs is still true.
+  registerOtaProps();
 }
 
 /**
@@ -558,6 +562,32 @@ export function consumeWorkoutSource(): string {
 
 /** True when a real key is configured. Used by the provider to skip mounting. */
 export const analyticsEnabled = !!posthog;
+
+/**
+ * Which OTA update this phone runs (id, channel, runtime, publish time,
+ * embedded or downloaded) on every event: lib/otaProps.ts. $app_version and
+ * $app_build only name the store binary, which stays the same through OTAs.
+ * Registered once here, as soon as the client exists, and again after a
+ * sign-out reset. A reload into a newer OTA re-runs this module, so the
+ * values follow the bundle that is running.
+ */
+function registerOtaProps(): void {
+  if (!posthog) return;
+  try {
+    registerSuperProps(
+      otaSuperProps({
+        isEnabled: Updates.isEnabled,
+        updateId: Updates.updateId,
+        channel: Updates.channel,
+        runtimeVersion: Updates.runtimeVersion,
+        createdAt: Updates.createdAt,
+        isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+      }),
+    );
+  } catch {}
+}
+
+registerOtaProps();
 
 // One network reload per app session at most: a user outside the experiment
 // must not pay a reload on every paywall open. A failed reload clears it, so

@@ -21,6 +21,7 @@
  * (migration 0084) so the card stops calling it "Drona's estimate".
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View, Text, Pressable, TextInput, ScrollView, Modal, StyleSheet,
   Keyboard, Platform, useWindowDimensions,
@@ -114,7 +115,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
     if (!item) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [item]);

@@ -22,6 +22,7 @@ import { useDerivedValue, useReducedMotion, useSharedValue } from 'react-native-
 import { Canvas, Fill, ImageShader, Shader, Skia, useAnimatedImageValue, useImage } from '@shopify/react-native-skia';
 import { useIsFocused } from '@react-navigation/native';
 import { useTheme } from '@/hooks/useTheme';
+import { useTabLive } from '@/components/ui/TabScene';
 import { NO_GLOW, type HologramBody, type HologramGlow } from '@/lib/bodyHologram';
 
 // Black -> clear, plus the glow. The output is premultiplied: rgb never
@@ -79,9 +80,11 @@ function rgb(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
+// The still needs its own name, not only its own extension: Android drops the
+// extension, and two assets with one name stop the release build.
 const CLIPS: Record<HologramBody, { clip: number; still: number }> = {
-  m: { clip: require('@/assets/body-hologram/m-map.webp'), still: require('@/assets/body-hologram/m-map.jpg') },
-  f: { clip: require('@/assets/body-hologram/f-map.webp'), still: require('@/assets/body-hologram/f-map.jpg') },
+  m: { clip: require('@/assets/body-hologram/m-map.webp'), still: require('@/assets/body-hologram/m-still.jpg') },
+  f: { clip: require('@/assets/body-hologram/f-map.webp'), still: require('@/assets/body-hologram/f-still.jpg') },
 };
 
 /**
@@ -130,9 +133,13 @@ function HologramPlayer({ glow, body }: { glow: HologramGlow; body: HologramBody
   // that broke Skia's store and closed the app at random.
   const paused = useSharedValue(false);
   // The tabs stay alive when hidden. Stop the picture when the screen is not
-  // in front, so a hidden body does not use the processor.
+  // in front, so a hidden body does not use the processor. It also stops from
+  // the tap that leaves the dashboard, and starts again only once the slide
+  // back is over (useTabLive): decoding its frames during the slide cost
+  // frames of the slide itself.
   const focused = useIsFocused();
-  useEffect(() => { paused.value = reduced || !focused; }, [reduced, focused, paused]);
+  const live = useTabLive();
+  useEffect(() => { paused.value = reduced || !focused || !live; }, [reduced, focused, live, paused]);
   const moving = useAnimatedImageValue(clip, paused);
   const poster = useImage(still);
   const frame = useDerivedValue(() => (reduced ? poster : moving.value ?? poster), [poster, reduced]);

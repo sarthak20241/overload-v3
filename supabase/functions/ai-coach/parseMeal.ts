@@ -48,7 +48,7 @@ import {
   type SourceReading,
   VERIFY_TOLERANCE,
 } from "./preciseCache.ts";
-import { foodLabel, hostOf, parseSuggestion, runTavilyLookup, suggestSearchPayload, withPrep } from "./tavilyLookup.ts";
+import { foodLabel, hostOf, parseSuggestion, runExaLookup, suggestSearchPayload, withPrep } from "./exaLookup.ts";
 import { otherBrandRows } from "./brandCheck.ts";
 import { matchOurSources } from "./ourSources.ts";
 import { type FoodRegion, regionalizePrompt, regionBlock } from "./regionRules.ts";
@@ -90,7 +90,8 @@ import type { MatchCandidate, MatchItem } from "./preciseMatch.ts";
 /** How long shadow mode may keep the user waiting for the our-sources match
  *  AFTER the web lookup has answered. Past it the step is recorded unfinished. */
 export const SHADOW_GRACE_MS = 1500;
-import type { TavilyDeps } from "./tavily.ts";
+import type { ExaDeps } from "./exa.ts";
+import { countryCode } from "./searchCountry.ts";
 import { asNoul, askJev, type JevDeps } from "./jev.ts";
 import {
   type CopiedFrom,
@@ -326,10 +327,10 @@ export interface ParseMealResult {
     cache_creation_input_tokens: number;
     cache_read_input_tokens: number;
     web_search_requests: number;
-    /** Tavily credits spent by Precise's web lookup (search + extract). Its own
+    /** Dollars Exa charged for Precise's web searches. Its own
      *  cost row, since token_usage_log prices server tools by provider. Optional
      *  because the food agent builds its usage by hand. */
-    tavily_credits?: number;
+    exa_usd?: number;
   };
   tool_calls: string[];
   // The full tool-call trail (search_foods / lookup_packaged_food / web_search /
@@ -1191,19 +1192,19 @@ export interface ParseMealDeps {
   preciseCacheGet?(key: string): Promise<PreciseCacheRow | null>;
 
   /** Precise's web lookup provider. "anthropic" (default) is runSuperLookup on
-   *  the server-side web_search tool; "tavily" is runTavilyLookup (Tavily search,
-   *  Jev relevance, a small Haiku read). Tavily falls back to anthropic when it
+   *  the server-side web_search tool; "exa" is runExaLookup (one Exa search that
+   *  also judges each page, then a small Haiku read). Exa falls back to anthropic when it
    *  cannot be used at all, so a bad key or an empty balance never breaks
    *  Precise. */
-  webLookup?: "anthropic" | "tavily";
-  tavily?: TavilyDeps;
-  /** Precise on Tavily: when the fixed searches miss, one model call reads what
+  webLookup?: "anthropic" | "exa";
+  exa?: ExaDeps;
+  /** Precise on Exa: when the fixed searches miss, one model call reads what
    *  they returned and searches again under the name the product is sold as
-   *  (tavilyLookup.ts suggestSearch). false turns it off (SEARCH_REWRITE=off). */
+   *  (exaLookup.ts suggestSearch). false turns it off (SEARCH_REWRITE=off). */
   searchRewrite?: boolean;
-  /** Jev, for judging which search results are about exactly this food. */
+  /** Jev, for the checks on our own rows (brand, saved food, catalog match). */
   jev?: JevDeps;
-  /** Tavily country boost ("india"). Used when resolveSearchCountry is absent. */
+  /** Country the web search should suit ("india"). Used when resolveSearchCountry is absent. */
   searchCountry?: string | null;
   /** The country for THIS user's searches, from their time zone (see
    *  searchCountry.ts). When present its answer wins, null included: null
@@ -2111,11 +2112,11 @@ export interface SuperFinding {
   readings: SourceReading[];
   serving_label: string | null;
   serving_grams: number | null;
-  /** The reader's count and piece word for that serving (Tavily path). */
+  /** The reader's count and piece word for that serving (Exa path). */
   serving_count?: number | null;
   serving_unit?: string | null;
   source_note: string | null;
-  /** Brand the pages printed, when the line's words name it (Tavily path). */
+  /** Brand the pages printed, when the line's words name it (Exa path). */
   brand?: string | null;
 }
 
@@ -3784,12 +3785,12 @@ export function reconcileReadings(
 /**
  * Precise's web lookup for one food, on whichever provider deps selects.
  *
- * Tavily falls back to the Anthropic lookup when Tavily could not be used at
+ * Exa falls back to the Anthropic lookup when Exa could not be used at
  * all (no key, auth, out of credits, down), and when it FOUND the food's label
  * but could not read it: the reader agreed a page was this food, and the text
- * Tavily handed over never said what its numbers were per. Seen live
- * 2026-10-23: Instamart printed "per 250 ml" above an Epigamia shake's panel,
- * Tavily's snippet cut it off, the label was dropped and the line became a
+ * it got never said what its numbers were per. Seen live 2026-10-23, on the
+ * search we used before Exa: Instamart printed "per 250 ml" above an Epigamia
+ * shake's panel, the search snippet cut it off, the label was dropped and the line became a
  * guess, 150 kcal for a 141 kcal bottle; the user's own "check online" then
  * ran this same Anthropic lookup and got it. "Searched and found nothing" is
  * still an answer, not an outage: re-asking a second provider would double the
@@ -3804,20 +3805,19 @@ async function webFindingFor(
   onRenamed?: (name: string) => void,
   onNoLabel?: () => void,
 ): Promise<(SuperFinding & { searched_as?: string | null }) | undefined> {
-  if (deps.webLookup === "tavily" && deps.tavily) {
+  if (deps.webLookup === "exa" && deps.exa) {
     const country = deps.resolveSearchCountry
       ? await deps.resolveSearchCountry().catch(() => deps.searchCountry ?? null)
       : deps.searchCountry ?? null;
-    const out = await runTavilyLookup({
-      tavily: deps.tavily,
-      jev: deps.jev ?? null,
-      country,
+    const out = await runExaLookup({
+      exa: deps.exa,
+      country: countryCode(country),
       model: deps.model,
       log: deps.log,
       callModel: async (payload) => {
-        const r = await callAnthropicOnce(deps, payload, "tavily_read");
+        const r = await callAnthropicOnce(deps, payload, "exa_read");
         if (!r.ok) {
-          deps.log?.(`[parse_meal] tavily read failed: ${r.status}`);
+          deps.log?.(`[parse_meal] exa read failed: ${r.status}`);
           return null;
         }
         onCall();
@@ -3837,9 +3837,9 @@ async function webFindingFor(
     }, { name: item.name, brand: item.brand ?? null, prep: item.prep ?? null, eaten: eatenLabel(item) });
     if (out.renamed) onRenamed?.(out.renamed);
     if (out.searchedNoLabel) onNoLabel?.();
-    // Counted through the same accumulator as tokens, so the credits land in
-    // usage and index.ts can write the Tavily cost row.
-    if (out.credits > 0) onUsage({ tavily_credits: out.credits });
+    // Counted through the same accumulator as tokens, so the dollars land in
+    // usage and index.ts can write the Exa cost row.
+    if (out.usd > 0) onUsage({ exa_usd: out.usd });
     for (const st of out.steps) {
       onStep?.({ iter: 1, tool: st.tool, input: { item: item.name, ...(st.input as object) }, result: st.result });
     }
@@ -3848,8 +3848,8 @@ async function webFindingFor(
       iter: 1,
       tool: "web_fallback",
       input: out.unavailable
-        ? { item: item.name, from: "tavily" }
-        : { item: item.name, from: "tavily_unread", sites: out.labelUnread },
+        ? { item: item.name, from: "exa" }
+        : { item: item.name, from: "exa_unread", sites: out.labelUnread },
       result: null,
     });
   }
@@ -6363,7 +6363,7 @@ export interface LabelFound {
 
 /**
  * find_label: one product's label off the web, by the same lookup Precise runs
- * (Tavily with Jev's relevance, the brand's own site first, the reader that
+ * (Exa, which judges each page, the brand's own site first, the reader that
  * copies the panel; or the server web search where that is the deploy's
  * lookup). Returns the label per 100 and its serving. The numbers on a line are
  * worked out from it by code (foodAgent.ts lineFromLabel), never by a model.
@@ -6373,10 +6373,10 @@ export async function findLabel(
   deps: ParseMealDeps,
   product: { name: string; brand: string | null; quantity?: number; unit?: string },
 ): Promise<{ label: LabelFound | null; usage: ParseMealResult["usage"]; steps: ParseStep[] }> {
-  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, web_search_requests: 0, tavily_credits: 0 };
+  const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, web_search_requests: 0, exa_usd: 0 };
   const steps: ParseStep[] = [];
   const out = (label: LabelFound | null) => ({ label, usage, steps });
-  if (!deps.webSearchEnabled && !(deps.webLookup === "tavily" && deps.tavily)) return out(null);
+  if (!deps.webSearchEnabled && !(deps.webLookup === "exa" && deps.exa)) return out(null);
   const name = product.name.trim();
   if (!name) return out(null);
   const onUsage = (data: any) => {
@@ -6386,7 +6386,7 @@ export async function findLabel(
     usage.cache_creation_input_tokens += u.cache_creation_input_tokens ?? 0;
     usage.cache_read_input_tokens += u.cache_read_input_tokens ?? 0;
     usage.web_search_requests += u.server_tool_use?.web_search_requests ?? 0;
-    usage.tavily_credits += typeof data?.tavily_credits === "number" ? data.tavily_credits : 0;
+    usage.exa_usd += typeof data?.exa_usd === "number" ? data.exa_usd : 0;
   };
   const item: ExtractedItem = {
     name,
@@ -7029,7 +7029,7 @@ async function runParseMealCore(
     cache_creation_input_tokens: 0,
     cache_read_input_tokens: 0,
     web_search_requests: 0,
-    tavily_credits: 0,
+    exa_usd: 0,
   };
   const toolCalls: string[] = [];
   const steps: ParseStep[] = stampedSteps(deps.stepClock);
@@ -7044,7 +7044,7 @@ async function runParseMealCore(
     usage.cache_creation_input_tokens += u.cache_creation_input_tokens ?? 0;
     usage.cache_read_input_tokens += u.cache_read_input_tokens ?? 0;
     usage.web_search_requests += u.server_tool_use?.web_search_requests ?? 0;
-    usage.tavily_credits += typeof data.tavily_credits === "number" ? data.tavily_credits : 0;
+    usage.exa_usd += typeof data.exa_usd === "number" ? data.exa_usd : 0;
   };
   /** Section of a previous line, by the food_name decide was told to correct.
    *  Case-folded because the model echoes the name back with its own casing. */

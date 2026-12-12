@@ -2,19 +2,19 @@
   "expo": {
     "name": "Overload",
     "slug": "overload-v3",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "overload",
-    "primaryColor": "#c8ff00",
+    "primaryColor": "#24386e",
     "assetBundlePatterns": [
       "**/*"
     ],
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0a0a0a"
+      "backgroundColor": "#0d1630"
     },
     "ios": {
       "supportsTablet": false,
@@ -37,7 +37,8 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0a0a0a"
+        "backgroundImage": "./assets/adaptive-background.png",
+        "backgroundColor": "#0d1630"
       },
       "package": "com.overload.tracker",
       "googleServicesFile": "./google-services.json",
@@ -79,7 +80,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "backgroundColor": "#0a0a0a",
+          "backgroundColor": "#0d1630",
           "resizeMode": "contain"
         }
       ],

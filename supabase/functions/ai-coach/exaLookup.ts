@@ -1,14 +1,15 @@
-// Precise's web lookup on Tavily + Jev (PRECISE_WEB_PROVIDER=tavily).
+// Precise's web lookup on Exa (EXA_API_KEY).
 //
 // The Anthropic server-tool lookup (runSuperLookup in parseMeal.ts) pastes every
 // search result into Haiku and bills us to read all of it: about 39k input
-// tokens per Precise log. This path splits the same job into four parts, each
+// tokens per Precise log. This path splits the same job into three parts, each
 // done by the cheapest thing that can do it well:
 //
-//   1. FIND    Tavily search, India-boosted, label sites preferred.  1 credit.
-//   2. JUDGE   Jev: is each result about EXACTLY this food?         ~free.
-//   3. CUT     code: pull the nutrition panel out of each page.     free.
-//   4. READ    one Haiku call copies the numbers off those panels.  ~1-2k tokens.
+//   1. FIND + JUDGE  one Exa search, for the user's country. The same request
+//                    asks, per result, "is this page exactly this food?"
+//                    (Exa decisions, run on Jev).             ~1 s, $0.007.
+//   2. CUT           code: the page's nutrition excerpts, or its panel.  free.
+//   3. READ          one Haiku call copies the numbers off.  ~1-2k tokens.
 //
 // Then code does the arithmetic (per serving -> per 100 g) and the physics
 // checks, because neither model is trusted with numbers: Jev "is not a
@@ -22,8 +23,8 @@
 // one thing we need from it (a forced tool call to the parse model) is injected
 // as callModel.
 
-import { type TavilyDeps, tavilyExtract, type TavilyResult, tavilySearch } from "./tavily.ts";
-import { asChoice, askJev, asNoul, type JevDeps, type JevQuestion } from "./jev.ts";
+import { type ExaDecisions, type ExaDeps, type ExaResult, exaSearch } from "./exa.ts";
+import { asNoul, type JevQuestion } from "./jev.ts";
 import type { ReadingPer100, SourceReading } from "./preciseCache.ts";
 
 export interface WebFoodItem {
@@ -32,7 +33,7 @@ export interface WebFoodItem {
   /** The preparation the user ate it in ("cooked", "fried"), when they said or
    *  implied one. Searched for, so a cooked dish does not find its dry form. */
   prep?: string | null;
-  /** The line as the user ate it ("1 katori cooked arhar dal"). Jev and the
+  /** The line as the user ate it ("1 katori cooked arhar dal"). Exa and the
    *  page reader judge pages against THIS, not the bare name: a page for the
    *  raw or dry form is a different food from a cooked serving, and the bare
    *  name alone cannot say which one was eaten (live, 2026-10-18: a cooked
@@ -40,26 +41,19 @@ export interface WebFoodItem {
   eaten?: string | null;
 }
 
-/** The food as Jev and the reader see it: the name, the brand, and how it was
- *  eaten when we know. */
-function foodState(item: WebFoodItem): Record<string, unknown> {
+/** The food as the judges see it: the name, the brand when the user named one,
+ *  and how it was eaten when we know. No brand key when they named none:
+ *  "brand": null read as "a food with no brand", and the reader turned down
+ *  every branded label for it (atta bread, 2026-11-08). */
+export function readerFoodState(item: WebFoodItem): Record<string, unknown> {
   return {
     name: item.name,
-    brand: item.brand,
+    ...(item.brand ? { brand: item.brand } : {}),
     ...(item.eaten?.trim() ? { as_eaten: item.eaten.trim() } : {}),
   };
 }
 
-/** The food as the reader sees it: the brand left out when the user named
- *  none. "brand": null read to the reader as "a food with no brand", and it
- *  turned down every branded label for it (atta bread, 2026-11-08). Jev keeps
- *  foodState as it was trained on. */
-export function readerFoodState(item: WebFoodItem): Record<string, unknown> {
-  const { brand, ...rest } = foodState(item);
-  return brand ? { ...rest, brand } : rest;
-}
-
-/** Said once, to Jev and to the reader: a page must match the food in the
+/** Said once, to Exa and to the reader: a page must match the food in the
  *  state it was eaten, judged by its numbers as well as its words. */
 const AS_EATEN_RULE =
   'food.as_eaten, when present, is how the user ate it. A page or panel for a different state of the food ' +
@@ -90,7 +84,7 @@ export interface WebFinding {
 export interface SeenResult {
   title: string;
   site: string;
-  /** Jev's first-look "exactly this food?", null when Jev did not answer. */
+  /** Exa's "exactly this food?", null when it did not answer. */
   p: number | null;
 }
 
@@ -102,12 +96,9 @@ export interface SearchRewrite {
   queries: string[];
 }
 
-export interface TavilyLookupDeps {
-  tavily: TavilyDeps;
-  /** Absent or failing: relevance falls back to Tavily's own ranking plus the
-   *  reader's same_food check. Worse, never broken. */
-  jev?: JevDeps | null;
-  /** Tavily country boost, e.g. "india". null sends none. */
+export interface ExaLookupDeps {
+  exa: ExaDeps;
+  /** ISO country code the results should suit, e.g. "IN". null sends none. */
   country: string | null;
   /** One forced tool call to the parse model. Returns the raw response body,
    *  or null on failure. The caller counts the tokens. */
@@ -126,12 +117,12 @@ export interface LookupStep {
   result: unknown;
 }
 
-export interface TavilyLookupOutcome {
+export interface ExaLookupOutcome {
   finding: WebFinding | null;
-  /** Tavily credits spent (search + extract), for cost logging. */
-  credits: number;
+  /** Dollars Exa charged for these searches, for cost logging. */
+  usd: number;
   steps: LookupStep[];
-  /** True when a Tavily search failed (no key, auth, out of credits, down), on
+  /** True when an Exa search failed (no key, auth, out of credits, down), on
    *  either attempt. The caller then runs the old lookup, so Precise keeps
    *  working. */
   unavailable: boolean;
@@ -143,38 +134,23 @@ export interface TavilyLookupOutcome {
    *  then a fact, not an outage. */
   searchedNoLabel?: boolean;
   /** On a miss: sites where the reader agreed the page was this food but the
-   *  text it got (often a cut search snippet) never said what its numbers were
-   *  per. The label exists; this provider could not hand it over whole. */
+   *  text it got never said what its numbers were per. The label exists; this provider could not hand it over whole. */
   labelUnread?: string[];
 }
 
 // ── Tuning ──────────────────────────────────────────────────────────────────
 
-/** Jev's yes on "is this page about exactly this food" must reach this. A
- *  starting point, to be tuned on the probe: every wrong Jev answer seen so far
- *  sat at or below 0.49, so 0.6 leaves a margin without starving the reader. */
+/** Exa's yes on "is this page about exactly this food" must reach this. Set on
+ *  Jev's direct answers, where every wrong one sat at or below 0.49; on Exa's
+ *  (48 pages, 2026-12-12) another variant scored 0.02 to 0.12. */
 export const RELEVANCE_FLOOR = 0.6;
-/** Jev's first look keeps a page at or above this, and a kept page is judged
- *  again with its own words (the second look is the one that counts). Below it
- *  a page is dropped without spending an extract on it. */
-export const UNSURE_FLOOR = 0.35;
-/** Jev's "which piece is the panel" must reach this to be taken alone; below
- *  it the reader gets the top two pieces and picks by product name. */
-export const PIECE_FLOOR = 0.6;
-/** The option Jev picks when no piece is this food's panel. */
-export const NO_PIECE = "none";
-/** Pieces per page shown to Jev, and their size. Overlap (CHARS - STEP) keeps a
- *  panel that straddles a cut whole in at least one piece. */
-export const MAX_PIECES = 6;
-// Sized on real pages: grocery and database panels arrive as markdown tables,
-// where one row can run 80+ characters, and 700 cut protein off FatSecret's.
-export const PIECE_CHARS = 1000;
-export const PIECE_STEP = 600;
-/** Characters of a page's opening shown to Jev (product name, pack size). */
+/** A page on the brand's own site is read from here up (see selectPages). */
+export const BRAND_SITE_FLOOR = 0.35;
+/** Characters of a page's opening shown to the reader (product name, pack size). */
 export const HEADING_CHARS = 300;
 /** Pages the reader sees at most. Five panels are ~2k tokens. */
 export const MAX_PAGES_READ = 5;
-/** Results Jev judges per search. */
+/** Results asked for, and judged, per search. */
 export const MAX_RESULTS = 8;
 /** Fixed searches: the second only when the first found no panel. The search
  *  rewrite may add MAX_REWRITE_SEARCHES more after these. */
@@ -186,11 +162,11 @@ export const MAX_SEEN_FOR_REWRITE = 16;
 /** Characters of panel text kept per page. A full Indian label panel with
  *  per-100 g and per-serving columns fits in well under this. */
 export const PANEL_CHARS = 1600;
+/** Characters of a page's excerpts kept. Over PANEL_CHARS because an excerpt
+ *  also carries the product's name and serving line from above the panel. */
+export const EXCERPT_CHARS = 2200;
 
-/** Where printed Indian labels actually live: grocery listings copy the pack's
- *  panel, and the databases carry the generic foods. "prefer", never
- *  "restrict", so a brand's own site still surfaces. The model never writes
- *  this list; it is ours. */
+/** Shops that list many brands (see NOT_BRAND_SITES). */
 export const LABEL_SITES_INDIA = [
   "bigbasket.com",
   "blinkit.com",
@@ -200,22 +176,13 @@ export const LABEL_SITES_INDIA = [
   "amazon.in",
   "flipkart.com",
 ];
-// fdc.nal.usda.gov was here and cost two of eight result slots on every plain
-// food: Tavily returned the FDC homepage and a search page, never a food's
-// detail page (seen on real cashew logs, 2026-09-27). USDA's numbers are in our
-// own `foods` table, which Precise checks before the web anyway.
+/** Nutrition databases that list many brands (see NOT_BRAND_SITES). */
 export const NUTRITION_DATABASES = [
   "openfoodfacts.org",
   "fatsecret.co.in",
   "healthifyme.com",
   "nutritionix.com",
 ];
-
-export function preferDomainsFor(country: string | null): string[] {
-  return country?.toLowerCase() === "india"
-    ? [...LABEL_SITES_INDIA, ...NUTRITION_DATABASES]
-    : [...NUTRITION_DATABASES];
-}
 
 // ── Pure helpers (exported for tests) ───────────────────────────────────────
 
@@ -252,6 +219,25 @@ export function searchQueries(item: WebFoodItem): string[] {
     `${label} nutrition facts per 100g`,
     `${label} calories protein carbohydrate fat`,
   ].slice(0, MAX_SEARCHES);
+}
+
+/** What the excerpts of each page should show the reader. */
+export function excerptQuery(item: WebFoodItem): string {
+  const label = foodLabel({ ...item, name: withPrep(item.name, item.prep) });
+  return `${label} nutrition facts: energy kcal, protein, carbohydrate, fat, per 100 g or per serving, serving size`;
+}
+
+/** What the search is for, in the shape Exa asks for: what to rank first, what
+ *  to leave out, what to pull from the pages. */
+export function searchObjective(item: WebFoodItem): string {
+  const food = foodLabel({ ...item, name: withPrep(item.name, item.prep) }).replace(/\s+/g, " ").slice(0, 120);
+  const first = item.brand?.trim()
+    ? "Rank first the maker's own page for this product, then shop pages that print its label, then nutrition databases. " +
+      "Exclude other brands, other flavours or variants of this brand, recipes, and lists of many foods."
+    : "Rank first pages about this one food, in this state, that print its nutrition table. " +
+      "Exclude other foods, other states of it (raw is not cooked), and lists of many foods.";
+  return `Read the nutrition label of ${JSON.stringify(food)} for a food diary. ${first} ` +
+    "Pull the energy in kcal, protein, carbohydrate and fat, whether they are per 100 g or per serving, and the serving size in grams.";
 }
 
 export function hostOf(url: string | null | undefined): string {
@@ -391,28 +377,46 @@ export function findPanelText(text: string | null | undefined, maxChars = PANEL_
   return t.slice(best.start, best.start + maxChars).replace(/\s+/g, " ").trim();
 }
 
-/** One Jev yes/no per result, all in one request. */
-export function relevanceQuestions(item: WebFoodItem, ids: string[]): Record<string, JevQuestion> {
-  const branded = !!item.brand?.trim();
-  const rule = (branded
+/** The name of the question about the result at `index` (from 0). */
+export const matchQuestion = (index: number) => `r${index + 1}`;
+
+/**
+ * "Is this page exactly this food?", once per search result, asked inside the
+ * search itself. The results do not exist yet when the questions are written,
+ * so each names its result by place: r1 is the first one returned.
+ *
+ * The answers follow the order of `results`: asked which site each result's URL
+ * is on, something code can check, Exa was right 240 times in 240 (80 pages,
+ * 2026-12-12). When fewer results come back than were asked about, the spare
+ * questions still get a yes (0.6 to 0.99), so an answer counts only when its
+ * result exists. The reader's same_food check is the second gate.
+ */
+export function matchDecisions(item: WebFoodItem, results: number): ExaDecisions {
+  // The user's own words go into every question, and Exa caps their total.
+  const food = foodLabel({ ...item, name: withPrep(item.name, item.prep) }).replace(/\s+/g, " ").slice(0, 120);
+  const rule = item.brand?.trim()
     ? "Same brand, same product and same variant (flavour, fat level, sugar-free, size when it changes the numbers)."
-    : "The same food in the same preparation state (raw is not cooked, fried is not boiled).") +
-    (item.eaten?.trim() ? ` ${AS_EATEN_RULE}` : "");
-  const out: Record<string, JevQuestion> = {};
-  for (const id of ids) {
-    out[id] = {
+    : "The same food in the same preparation state (raw is not cooked, fried is not boiled).";
+  const questions: Record<string, JevQuestion> = {};
+  for (let i = 0; i < results; i++) {
+    const n = i + 1;
+    questions[matchQuestion(i)] = {
       type: "noul",
-      instructions:
-        `Is search result ${id} a page about exactly the food in "food"? ${rule} ` +
-        "A different brand, a different variant, a recipe that uses this food as an ingredient, " +
-        "a list or comparison of many foods, or a general article is NOT exactly this food.",
+      instructions: `Is search result ${n} a page about exactly the food ${JSON.stringify(food)}?`,
       criteria: {
-        true: "The page is about exactly this food.",
-        false: "The page is about a different food, a different variant, or many foods.",
+        true: `Result ${n} is about exactly this food.`,
+        false: `Result ${n} is about a different food, a different variant, or many foods.`,
       },
     };
   }
-  return out;
+  return {
+    decisionPrompt: `The food: ${JSON.stringify(readerFoodState(item)).slice(0, 600)}. ` +
+      `Judge each search result on its own, by its own words. ${rule} ` +
+      "A different brand, a different variant, a recipe that uses this food as an ingredient, " +
+      "a list or comparison of many foods, or a general article is NOT exactly this food." +
+      (item.eaten?.trim() ? ` ${AS_EATEN_RULE}` : ""),
+    questions,
+  };
 }
 
 /** What the reader reports for one page. */
@@ -639,7 +643,7 @@ const READ_SYSTEM =
   "grams. Use null for any value the page does not print; 0 means the page printed zero. Energy in " +
   "kcal goes in kcal and energy in kJ goes in energy_kj, each only if printed. Read only the column " +
   "for THIS food: ignore columns that compare it to other foods or a category average, and % daily " +
-  "value or %RDA columns. A text may hold two parts separated by ---; use the part for this food. " +
+  "value or %RDA columns. A text may be parts of one page, with ... where words were cut out; use the part for this food. " +
   "Set same_food false for a page about a different food or variant. When the food names a brand or a product, in " +
   "food.brand or in its name, a page for another brand or a generic version is a different food. When it names " +
   "neither, the user did not say which brand they ate, which is not the same as a food with no brand: a page for " +
@@ -654,35 +658,19 @@ const READ_SYSTEM =
 
 // ── Orchestration ───────────────────────────────────────────────────────────
 
-/** A page handed to the reader: the panel text Jev chose, whether it came from
- *  the page itself or only from Tavily's search snippet (a snippet can be cut
- *  short: seen live, "per 250 ml" was trimmed off the top of a panel), and the
- *  page's opening words when we hold the page. */
+/** A page handed to the reader. */
 interface ReadPage {
-  r: TavilyResult;
+  r: ExaResult;
   panel: string;
-  full: boolean;
+  /** Whether the text is Exa's excerpts or the panel we cut from the page. */
+  from: TextSource;
+  /** The page's opening words when we hold the page. */
   heading: string | null;
-  /** On the brand's own site: its reading wins (runTavilyLookup). */
+  /** On the brand's own site: its reading wins (runExaLookup). */
   brandSite: boolean;
 }
 
-/** A search result plus what we can see of the page, for Jev to judge. */
-interface Candidate {
-  r: TavilyResult;
-  /** True once we hold the page's full text (from search or Extract). Pieces
-   *  cut from the search snippet alone are too thin to trust: measured on Amul
-   *  Lassi, myfooddata's snippet carried macros as percentages, its page as grams. */
-  full: boolean;
-  /** The page's opening words (product name, pack size) when we have its text. */
-  heading: string | null;
-  /** Pieces of the page that mention nutrition words, in page order. */
-  pieces: string[];
-  /** Jev's first-look relevance, from title and snippet. */
-  p: number | null;
-  /** On the brand's own site (isBrandSite). */
-  brandSite: boolean;
-}
+type TextSource = "excerpt" | "page";
 
 function pageHeading(text: string | null | undefined): string | null {
   const t = text?.replace(/\s+/g, " ").trim();
@@ -692,287 +680,60 @@ function pageHeading(text: string | null | undefined): string | null {
 const round2 = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
 
 /**
- * Cut a page into overlapping pieces and keep the ones that mention nutrition
- * words, best first by how many DIFFERENT words they hold, at most `max`, then
- * returned in page order. The code only throws away pieces that cannot hold a
- * panel (menus, delivery, reviews with no numbers); deciding which kept piece is
- * THIS food's panel is Jev's job, because a "similar products" box scores just
- * as well on words as the real panel does.
+ * The text the reader gets for one page, or null when the page shows no panel.
+ *
+ * Exa's excerpts first: they are picked for this food's nutrition facts, and
+ * they carry the line above the panel that says what its numbers are per.
+ * Some pages' excerpts hold the panel's headings and no numbers; for those the
+ * panel is cut from the page's own text.
  */
-export function pagePieces(text: string | null | undefined, max = MAX_PIECES): string[] {
-  const t = text?.replace(/\s+/g, " ").trim().slice(0, 200_000) ?? "";
-  if (!t) return [];
-  const scoreOf = (piece: string) => {
-    let kinds = 0;
-    let hits = 0;
-    for (const [, re] of PANEL_WORDS) {
-      const n = [...piece.matchAll(re)].length;
-      if (n > 0) kinds++;
-      hits += n;
-    }
-    return { kinds, hits };
-  };
-  const windows: Array<{ start: number; text: string; kinds: number; hits: number }> = [];
-  for (let start = 0; start < t.length; start += PIECE_STEP) {
-    const text = t.slice(start, start + PIECE_CHARS);
-    const { kinds, hits } = scoreOf(text);
-    if (kinds > 0) windows.push({ start, text, kinds, hits });
-    if (start + PIECE_CHARS >= t.length) break;
-  }
-  windows.sort((a, b) => b.kinds - a.kinds || b.hits - a.hits || a.start - b.start);
-  const picked: typeof windows = [];
-  for (const w of windows) {
-    if (picked.length >= max) break;
-    // Overlapping windows are the same stretch of page: keep the better one.
-    if (picked.some((q) => Math.abs(q.start - w.start) < PIECE_CHARS / 2)) continue;
-    picked.push(w);
-  }
-  return picked.sort((a, b) => a.start - b.start).map((w) => w.text);
-}
-
-/** Jev's first look: every result, on its title, site, snippet and opening. */
-async function askFirstLook(
-  jev: JevDeps,
-  item: WebFoodItem,
-  cands: Candidate[],
-): Promise<{ model: string; p: Array<number | null> } | null> {
-  const ids = cands.map((_, i) => `r${i + 1}`);
-  const state = {
-    food: foodState(item),
-    results: cands.map((c, i) => ({
-      id: ids[i],
-      title: c.r.title,
-      site: hostOf(c.r.url),
-      excerpt: c.r.content.slice(0, 600),
-      ...(c.heading ? { page_start: c.heading } : {}),
-    })),
-  };
-  const res = await askJev(state, relevanceQuestions(item, ids), jev).catch(() => null);
-  if (!res || !res.ok) return null;
-  return { model: res.response.model, p: ids.map((id) => asNoul(res.response.answers[id])) };
-}
-
-/** One "which piece" choice per page. Option keys are p1..pN and none. */
-export function pieceQuestions(ids: string[], pieceCounts: number[], eaten?: string | null): Record<string, JevQuestion> {
-  const out: Record<string, JevQuestion> = {};
-  ids.forEach((id, i) => {
-    const criteria: Record<string, string> = {};
-    for (let k = 1; k <= pieceCounts[i]; k++) criteria[`p${k}`] = `Piece p${k} of result ${id}.`;
-    criteria[NO_PIECE] = "No piece holds the nutrition numbers for exactly this food.";
-    out[`${id}_piece`] = {
-      type: "choice",
-      instructions:
-        `Which piece of result ${id} holds the nutrition numbers (calories, protein, carbohydrate, fat) ` +
-        'for exactly the food in "food"? A piece about a different product or variant, a "similar ' +
-        'products" or "you may also like" box, or a recipe is not it. Answer none when no piece is.' +
-        (eaten?.trim() ? ` ${AS_EATEN_RULE}` : ""),
-      criteria,
-    };
-  });
-  return out;
-}
-
-/** Jev's second look: the pages that survived, with their pieces in view.
- *  Asks relevance again (now with the page's own words) and which piece is the
- *  panel, in one request. */
-async function askSecondLook(
-  jev: JevDeps,
-  item: WebFoodItem,
-  cands: Candidate[],
-): Promise<Array<{ p: number | null; piece: string | null; pieceConf: number; probs: Record<string, number> }> | null> {
-  const ids = cands.map((_, i) => `r${i + 1}`);
-  const state = {
-    food: foodState(item),
-    results: cands.map((c, i) => ({
-      id: ids[i],
-      title: c.r.title,
-      site: hostOf(c.r.url),
-      ...(c.heading ? { page_start: c.heading } : {}),
-      pieces: c.pieces.map((text, k) => ({ id: `p${k + 1}`, text })),
-    })),
-  };
-  const questions = {
-    ...relevanceQuestions(item, ids),
-    ...pieceQuestions(ids, cands.map((c) => c.pieces.length), item.eaten),
-  };
-  const res = await askJev(state, questions, jev).catch(() => null);
-  if (!res || !res.ok) return null;
-  return ids.map((id) => {
-    const ch = asChoice(res.response.answers[`${id}_piece`]);
-    return {
-      p: asNoul(res.response.answers[id]),
-      piece: ch?.choice ?? null,
-      pieceConf: ch?.confidence ?? 0,
-      probs: ch?.probabilities ?? {},
-    };
-  });
-}
-
-/** The text Haiku reads for one page, from Jev's piece choice. Sure: the one
- *  piece. Unsure: the two it rated highest, so Haiku can pick by product name.
- *  A confident none, or no pieces: nothing. */
-export function textForReader(
-  pieces: string[],
-  choice: { piece: string | null; pieceConf: number; probs: Record<string, number> },
-): string | null {
-  if (pieces.length === 0) return null;
-  const byKey = (k: string) => pieces[Number(k.slice(1)) - 1];
-  if (choice.piece === NO_PIECE && choice.pieceConf >= PIECE_FLOOR) return null;
-  if (choice.piece && choice.piece !== NO_PIECE && choice.pieceConf >= PIECE_FLOOR) {
-    return byKey(choice.piece) ?? null;
-  }
-  const top = Object.entries(choice.probs)
-    .filter(([k]) => k !== NO_PIECE && byKey(k))
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 2)
-    .map(([k]) => byKey(k));
-  if (top.length === 0) return null;
-  return top.join("\n---\n");
+export function textForReader(r: ExaResult): { text: string; from: TextSource } | null {
+  const excerpt = r.excerpts.join(" ... ").replace(/\s+/g, " ").trim();
+  const panel = findPanelText(excerpt, EXCERPT_CHARS);
+  if (panel) return { text: excerpt.length <= EXCERPT_CHARS ? excerpt : panel, from: "excerpt" };
+  const page = findPanelText(r.text);
+  return page ? { text: page, from: "page" } : null;
 }
 
 /**
- * Pick what Haiku reads: pages about exactly this food, and on each the piece
- * that is its panel.
+ * Pick what Haiku reads: pages Exa judged to be exactly this food, best first.
  *
- * 1. Jev's FIRST LOOK judges every result on its title, snippet and opening.
- *    Below UNSURE_FLOOR a page is dropped, with no extract spent on it.
- * 2. The code builds each surviving page's pieces, from Tavily's page text, or
- *    from an Extract when the search returned no usable text (amul.com).
- * 3. Jev's SECOND LOOK sees those pieces and answers, per page, "exactly this
- *    food?" again and "which piece is its panel?". This is the answer that
- *    counts: a title can say Masti Dahi on a page whose panel is for another
- *    product, and the pieces are where that shows.
- *
- * Without Jev (no key, or it failed) this falls back to Tavily's ranking and
- * the best-scoring window per page, and the reader's same_food check is the
- * only relevance gate left.
+ * When Exa answered none of the questions (it can fail to judge and still
+ * return the results), the pages go to the reader in search order, and the
+ * reader's same_food check is the only gate left. Worse, never broken.
  */
-async function selectPages(
-  deps: TavilyLookupDeps,
+function selectPages(
   item: WebFoodItem,
-  results: TavilyResult[],
+  results: Array<{ r: ExaResult; p: number | null }>,
   steps: LookupStep[],
-): Promise<{ pages: ReadPage[]; credits: number; seen: SeenResult[] }> {
-  let credits = 0;
-  const cands: Candidate[] = [...results]
-    .sort((a, b) => b.score - a.score)
-    .map((r) => ({
-      r,
-      full: !!r.raw_content,
-      heading: pageHeading(r.raw_content),
-      // The page text first; the search snippet when the page text had none.
-      pieces: pagePieces(r.raw_content).length ? pagePieces(r.raw_content) : pagePieces(r.content),
-      p: null,
-      brandSite: onBrandSite(r, item),
-    }));
-  const seenOf = () => cands.map((c) => ({ title: c.r.title.slice(0, 120), site: hostOf(c.r.url), p: round2(c.p) }));
-
-  const fillBlind = async (list: Candidate[]) => {
-    // Every kept page without its full text, not only those with no pieces at
-    // all: a snippet can hold nutrition words and still not hold the panel.
-    const blind = list.filter((c) => !c.full).slice(0, 5);
-    if (blind.length === 0) return;
-    const ex = await tavilyExtract(blind.map((c) => c.r.url), deps.tavily);
-    credits += ex.credits;
-    if (ex.ok) {
-      for (const page of ex.pages) {
-        const c = blind.find((x) => x.r.url === page.url);
-        if (!c) continue;
-        const pieces = pagePieces(page.raw_content);
-        c.full = true;
-        c.heading = pageHeading(page.raw_content) ?? c.heading;
-        // Keep the snippet's pieces if the page text had none (a JS-only page).
-        if (pieces.length) c.pieces = pieces;
-      }
-    }
-    steps.push({
-      tool: "tavily_extract",
-      input: { urls: blind.length },
-      result: ex.ok ? { pages: ex.pages.length } : { failure: ex.failure },
-    });
-  };
-  const fallback = async (why: string, from: Candidate[]) => {
-    const top = from.slice(0, MAX_PAGES_READ);
-    steps.push({ tool: "web_relevance", input: { mode: "fallback", why }, result: { kept: top.length } });
-    await fillBlind(top);
-    const pages = top
-      .map((c) => ({ r: c.r, panel: findPanelText(c.pieces.join(" ")), full: c.full, heading: c.heading, brandSite: c.brandSite }))
-      .filter((x): x is ReadPage => !!x.panel);
-    return { pages, credits, seen: seenOf() };
-  };
-
-  const jev = deps.jev;
-  if (!jev) return fallback("no_jev", cands);
-  const first = await askFirstLook(jev, item, cands);
-  if (!first) return fallback("jev_failed", cands);
-  cands.forEach((c, i) => { c.p = first.p[i]; });
-  // The brand's own page for this product never ranks below another site.
-  // First look: it is always kept for the second. Second look, where Jev reads
-  // the page's own words: lifted unless Jev is sure it is another product
-  // (below UNSURE_FLOOR), and the reader's same_food check still decides.
-  const lift = (ps: (number | null)[], brand: boolean[], floor: number, minimum = 0) => {
-    const best = Math.max(0, ...ps.filter((_, i) => !brand[i]).map((p) => p ?? 0));
-    return ps.map((p, i) => (brand[i] && (p ?? 0) >= minimum ? Math.max(p ?? 0, best, floor) : p));
-  };
-  const lifted = lift(cands.map((c) => c.p), cands.map((c) => c.brandSite), UNSURE_FLOOR);
-  const firstRaw = cands.map((c) => c.p);
-  cands.forEach((c, i) => { c.p = lifted[i]; });
-  steps.push({
-    tool: "web_relevance",
-    input: { mode: "jev", look: 1, model: first.model, keep_from: UNSURE_FLOOR },
-    result: cands.map((c, i) => ({
-      site: hostOf(c.r.url),
-      p: round2(c.p),
-      ...(c.brandSite ? { brand_site: true, jev_p: round2(firstRaw[i]) } : {}),
-    })),
-  });
+): { pages: ReadPage[]; seen: SeenResult[] } {
+  const judged = results.some((x) => x.p !== null);
+  const cands = results.map((x) => ({ ...x, brandSite: onBrandSite(x.r, item), read: textForReader(x.r) }));
+  // The brand's own page for this product never ranks below another site, and
+  // is read unless Exa is sure it is another product. The reader's same_food
+  // check still decides.
+  const best = Math.max(RELEVANCE_FLOOR, ...cands.filter((c) => !c.brandSite).map((c) => c.p ?? 0));
+  const rank = (c: typeof cands[number]) => (c.brandSite && (c.p ?? 0) >= BRAND_SITE_FLOOR ? Math.max(c.p ?? 0, best) : c.p ?? 0);
 
   const kept = cands
-    .filter((c) => (c.p ?? 0) >= UNSURE_FLOOR)
-    .sort((a, b) => (b.p ?? 0) - (a.p ?? 0) || Number(b.brandSite) - Number(a.brandSite))
+    .filter((c) => c.read && (!judged || rank(c) >= RELEVANCE_FLOOR))
+    .sort((a, b) => rank(b) - rank(a) || Number(b.brandSite) - Number(a.brandSite))
     .slice(0, MAX_PAGES_READ);
-  if (kept.length === 0) return { pages: [], credits, seen: seenOf() };
-  await fillBlind(kept);
-  const withPieces = kept.filter((c) => c.pieces.length > 0);
-  if (withPieces.length === 0) return { pages: [], credits, seen: seenOf() };
-
-  const second = await askSecondLook(jev, item, withPieces);
-  if (!second) {
-    // Jev answered once and then failed: trust its first look for relevance,
-    // and let the best-scoring window stand in for the piece choice.
-    const pages = withPieces
-      .filter((c) => (c.p ?? 0) >= RELEVANCE_FLOOR || c.brandSite)
-      .map((c) => ({ r: c.r, panel: findPanelText(c.pieces.join(" ")), full: c.full, heading: c.heading, brandSite: c.brandSite }))
-      .filter((x): x is ReadPage => !!x.panel);
-    steps.push({ tool: "web_relevance", input: { mode: "jev", look: 2 }, result: { failure: "jev_failed", kept: pages.length } });
-    return { pages, credits, seen: seenOf() };
-  }
-
-  const pages: Array<ReadPage & { p: number }> = [];
-  const trace: unknown[] = [];
-  const secondP = lift(second.map((a) => a.p), withPieces.map((c) => c.brandSite), RELEVANCE_FLOOR, UNSURE_FLOOR);
-  withPieces.forEach((c, i) => {
-    const a = second[i];
-    const p = secondP[i] ?? 0;
-    const text = p >= RELEVANCE_FLOOR ? textForReader(c.pieces, a) : null;
-    if (text) pages.push({ r: c.r, panel: text, full: c.full, heading: c.heading, p, brandSite: c.brandSite });
-    trace.push({
-      site: hostOf(c.r.url),
-      p: round2(p),
-      ...(c.brandSite ? { brand_site: true, jev_p: round2(a.p) } : {}),
-      piece: a.piece,
-      piece_conf: round2(a.pieceConf),
-      pieces: c.pieces.length,
-      used: text ? text.slice(0, 300) : null,
-    });
-  });
   steps.push({
     tool: "web_relevance",
-    input: { mode: "jev", look: 2, floor: RELEVANCE_FLOOR, piece_floor: PIECE_FLOOR },
-    result: trace,
+    input: judged ? { mode: "exa", floor: RELEVANCE_FLOOR } : { mode: "fallback", why: "no_answers" },
+    result: cands.map((c) => ({
+      site: hostOf(c.r.url),
+      p: round2(c.p),
+      ...(c.brandSite ? { brand_site: true } : {}),
+      text: c.read?.from ?? null,
+      used: kept.includes(c) ? c.read!.text.slice(0, 300) : null,
+    })),
   });
-  pages.sort((a, b) => b.p - a.p || Number(b.brandSite) - Number(a.brandSite));
-  return { pages: pages.map(({ r, panel, full, heading, brandSite }) => ({ r, panel, full, heading, brandSite })), credits, seen: seenOf() };
+  return {
+    pages: kept.map((c) => ({ r: c.r, panel: c.read!.text, from: c.read!.from, heading: pageHeading(c.r.text), brandSite: c.brandSite })),
+    seen: cands.map((c) => ({ title: c.r.title.slice(0, 120), site: hostOf(c.r.url), p: round2(c.p) })),
+  };
 }
 
 /**
@@ -989,9 +750,9 @@ async function selectPages(
  * never prints, and a fixed query built from their words can only ever find
  * pages that use those words.
  */
-export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem): Promise<TavilyLookupOutcome> {
+export async function runExaLookup(deps: ExaLookupDeps, item: WebFoodItem): Promise<ExaLookupOutcome> {
   const steps: LookupStep[] = [];
-  let credits = 0;
+  let usd = 0;
   const seen = new Set<string>();
   const judged: SeenResult[] = [];
   const asked: string[] = [];
@@ -1002,34 +763,40 @@ export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem)
   /** One search, judged against `as`, read if anything survives. */
   const attempt = async (q: string, as: WebFoodItem): Promise<WebFinding | "unavailable" | null> => {
     asked.push(q);
-    const s = await tavilySearch(q, {
+    const s = await exaSearch(q, {
       country: deps.country,
-      preferDomains: preferDomainsFor(deps.country),
       maxResults: MAX_RESULTS,
-    }, deps.tavily);
-    credits += s.credits;
+      objective: searchObjective(as),
+      excerptQuery: excerptQuery(as),
+      decisions: matchDecisions(as, MAX_RESULTS),
+    }, deps.exa);
+    usd += s.usd;
     if (!s.ok) {
-      steps.push({ tool: "tavily_search", input: { q }, result: { failure: s.failure, detail: s.detail } });
+      steps.push({ tool: "exa_search", input: { q }, result: { failure: s.failure, detail: s.detail } });
       return "unavailable";
     }
-    const fresh = s.results.filter((r) => !seen.has(r.url));
-    fresh.forEach((r) => seen.add(r.url));
+    const fresh = s.results
+      .map((r, i) => ({ r, p: asNoul(s.answers[matchQuestion(i)]) }))
+      .filter(({ r }) => r.url && !seen.has(r.url));
+    fresh.forEach(({ r }) => seen.add(r.url));
     steps.push({
-      tool: "tavily_search",
+      tool: "exa_search",
       input: { q, country: deps.country },
       result: {
         results: s.results.length,
         new: fresh.length,
-        sites: fresh.map((r) => hostOf(r.url)),
+        // Exa refused the country, objective or questions and searched without
+        // them: the pages below were judged by nobody but the reader.
+        ...(s.optionsRejected ? { options_rejected: s.optionsRejected } : {}),
+        sites: fresh.map(({ r }) => hostOf(r.url)),
         // Titles too: the sites alone could not say WHICH product a search
         // brought back, and that is the first question when a lookup misses.
-        titles: fresh.map((r) => r.title.slice(0, 80)),
+        titles: fresh.map(({ r }) => r.title.slice(0, 80)),
       },
     });
     if (fresh.length === 0) return null;
 
-    const picked = await selectPages(deps, as, fresh, steps);
-    credits += picked.credits;
+    const picked = selectPages(as, fresh, steps);
     judged.push(...picked.seen);
     const withPanel = picked.pages;
     if (withPanel.length === 0) {
@@ -1064,7 +831,7 @@ export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem)
     const block = (data?.content ?? []).find((b: any) => b?.type === "tool_use" && b?.name === READ_TOOL.name);
     const reports = parsePageReports(block?.input);
 
-    const dropped: Array<{ site: string; why: DropReason; from: "page" | "snippet"; reader?: string }> = [];
+    const dropped: Array<{ site: string; why: DropReason; from: TextSource; reader?: string }> = [];
     const kept: Array<{ reading: SourceReading; rep: PageReport; brandSite: boolean }> = [];
     for (const rep of reports) {
       const page = byId.get(rep.page_id);
@@ -1073,7 +840,7 @@ export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem)
       const read = readReport(rep, url);
       if ("dropped" in read) {
         dropped.push({
-          site: hostOf(url), why: read.dropped, from: page.full ? "page" : "snippet",
+          site: hostOf(url), why: read.dropped, from: page.from,
           // The reader's own words for a wrong-food call: the answer to "why
           // was this label turned down" in the trace.
           ...(read.dropped === "not_same_food" && rep.why ? { reader: rep.why.slice(0, 120) } : {}),
@@ -1101,8 +868,8 @@ export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem)
         reported: reports.length,
         kept: readings.map((r) => ({ site: hostOf(r.ref), kcal: r.per_100.kcal })),
         ...(used.length < kept.length ? { brand_site_won: true, set_aside: kept.length - used.length } : {}),
-        // Why each other page said no, and whether we read the page or only a
-        // search snippet. Without this a miss could only be explained by
+        // Why each other page said no, and whether the reader had Exa's
+        // excerpts or the panel we cut from the page. Without this a miss could only be explained by
         // replaying the reader by hand.
         ...(dropped.length ? { dropped } : {}),
       },
@@ -1129,13 +896,13 @@ export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem)
     // was: only a search that RAN and found nothing is an answer. So the
     // caller falls back either way. The second attempt failing is the likely
     // shape of a balance running out mid-lookup (caught on PR review).
-    if (found === "unavailable") return { finding: null, credits, steps, unavailable: true };
-    if (found) return { finding: found, credits, steps, unavailable: false };
+    if (found === "unavailable") return { finding: null, usd, steps, unavailable: true };
+    if (found) return { finding: found, usd, steps, unavailable: false };
   }
 
   const missedNow = () => ({
     finding: null,
-    credits,
+    usd,
     steps,
     unavailable: false,
     searchedNoLabel: true,
@@ -1155,8 +922,8 @@ export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem)
   // tell the catalog or decide.
   const differs = normName(rewrite.name) !== normName(foodLabel(item)) && normName(rewrite.name) !== normName(item.name);
 
-  // Judged and read as the rewritten name, with the user's brand: Jev's "same
-  // brand, same product, same variant" is then asked of the product the rewrite
+  // Judged and read as the rewritten name, with the user's brand: the "same
+  // brand, same product, same variant" question is then asked of the product the rewrite
   // believes they ate, and a page for any other one still fails it.
   const as: WebFoodItem = { ...item, name: rewrite.name, brand: item.brand };
   let ran = false;
@@ -1169,7 +936,7 @@ export async function runTavilyLookup(deps: TavilyLookupDeps, item: WebFoodItem)
     if (found) {
       return {
         finding: { ...found, ...(differs ? { searched_as: rewrite.name } : {}) },
-        credits,
+        usd,
         steps,
         unavailable: false,
         ...(differs ? { renamed: rewrite.name } : {}),
@@ -1257,7 +1024,7 @@ export function suggestSearchPayload(model: string, item: WebFoodItem, seen: See
     messages: [{
       role: "user",
       content: JSON.stringify({
-        food: foodState(item),
+        food: { name: item.name, brand: item.brand, ...readerFoodState(item) },
         results: seen.map((r) => ({ title: r.title, site: r.site })),
       }),
     }],

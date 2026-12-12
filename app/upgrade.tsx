@@ -2,27 +2,27 @@
  * The paywall. Since 2026-11-12 it sells two plans on one screen (plan file
  * .planning/connect-plan-paywall.md): "Drona coach" = Overload Pro, and
  * "Your own AI" = Overload Connect (tracker + ChatGPT / Claude connector, no
- * Drona). Parts in components/paywall/PaywallParts.tsx, rules in
- * lib/paywallPlans.ts, layout A/B from the PostHog flag `paywall-layout`.
+ * Drona). Parts in components/paywall/PaywallParts.tsx, words and rules in
+ * lib/paywallPlans.ts. Since 2026-12-12 it opens on the buyer's own plan and
+ * "Your own AI" is a quiet link, not a switch.
  *
  * The Overload Pro funnel (.planning/paywall-plan.md, design review artifact
  * "open-reveal"). One route, three internal screens, modeled beat-for-beat on
  * the Cal AI funnel with our adaptations (soft wall, the store's free trial, transparent
  * price headline):
  *
- *   warmup    "Your goal isn't yours alone anymore." Trust first, Drona's
- *             voice, no price anywhere. First "No payment today".
- *   reminder  "I'll remind you before you pay." One screen for the one
- *             objection that kills trials. Continue triggers the OS
- *             notification permission prompt (needed for the day-5 reminder
- *             this screen promises, plus rest cues later).
- *   paywall   The single reusable paywall: transparent price headline,
- *             a path to the goal, annual (preselected, save badge) vs monthly
- *             vs founding lifetime, trust row, refund promise, CTA, delayed
- *             soft-wall skip link. Every trial claim on it (badge, "No
- *             payment today", "Start my N days free") is derived from the
- *             store product's introductory offer via freeTrialDays(), so a
- *             plan only advertises a trial App Store Connect actually gives.
+ *   warmup    "You don't have to do this alone." Drona's voice, and nothing
+ *             about money: no price, no "No payment today".
+ *   reminder  "Your first 7 days are free." The trial as dated steps (today,
+ *             the reminder, the end), so the buyer sees what happens when.
+ *             Continue triggers the OS notification prompt the reminder
+ *             needs. Skipped when the store gives this buyer no free trial
+ *             or a trial too short for a reminder.
+ *   paywall   The single reusable paywall: the buyer's own plan, four
+ *             features, annual (preselected, save badge) vs monthly, and one
+ *             button. Every trial claim on it is derived from the store
+ *             product's introductory offer, so a plan only advertises a
+ *             trial the store actually gives this buyer.
  *   success   Shown once the tier has flipped. "You're in." plus the three
  *             things that just unlocked, then one Continue straight to the
  *             dashboard, where the phase 1 split prompt takes over. A toast
@@ -45,8 +45,9 @@
  *
  * Purchase plumbing mirrors components/ai/Paywall.tsx: RC purchase, then poll
  * get_coach_access_status until the webhook flips the tier. On a successful
- * annual (trial) purchase we schedule the local day-5 reminder notification,
- * which the reminder screen and the timeline explicitly promised.
+ * trial purchase we schedule the local reminder notification the reminder
+ * screen promised. With notifications off it cannot come, so the success
+ * screen says so and offers to turn it on, instead of promising it again.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -93,22 +94,25 @@ import {
 } from '@/constants/theme';
 import { useReturnToDrona } from '@/hooks/useReturnToDrona';
 import { useTheme } from '@/hooks/useTheme';
-import { track, setUserProps, flushAnalytics, getFlagVariant } from '@/lib/analytics';
+import { track, setUserProps, flushAnalytics } from '@/lib/analytics';
 import {
   accessHasPlan,
   ctaLabel as paywallCta,
   initialSide,
-  layoutFromFlag,
-  PAYWALL_LAYOUT_FLAG,
+  PAYWALL_LAYOUT,
+  paywallTitle,
+  planCard,
   planFor,
   introForBuyer,
   priceLine,
+  reminderDay,
+  reminderSeconds,
+  shortDay,
   trialLine,
+  trialReminderCopy,
+  trialSteps,
   storeOffer,
   SIDE_PERIODS,
-  SIDE_SUB,
-  SIDE_TITLE,
-  type PaywallLayout,
   type PaywallPeriod,
   type PaywallSide,
   type StorePrice,
@@ -116,7 +120,7 @@ import {
 import { countdown, parseTime, QUICK_OFFER_MS, quickOfferLeft, serverNow } from '@/lib/quickOffer';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
-import { ExampleCard, Features, PlanSwitch, PriceBoxes, useGlass } from '@/components/paywall/PaywallParts';
+import { ExampleCard, Features, PriceBoxes, SideLink, TrialTimeline, useGlass } from '@/components/paywall/PaywallParts';
 import { useToast } from '@/components/ui/Toast';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -125,7 +129,9 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { DronaHeroOrb } from '@/components/coach/DronaHeroOrb';
 import { invalidateCoachAccess, useCoachAccess } from '@/hooks/useCoachAccess';
 import { prefetchDashboard } from '@/lib/dashboardData';
-import { scheduleTrialReminder } from '@/lib/notifications';
+import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
+import { loadBasicInfo } from '@/lib/bodyStats';
+import { getPushPermission, scheduleTrialReminder } from '@/lib/notifications';
 import { requestPushPermission } from '@/lib/pushRegistration';
 import {
   ensureIdentity,
@@ -162,6 +168,32 @@ interface PurchaseOutcome {
   onTrial: boolean;
   /** The store's free days for that plan (0 = unknown). */
   trialDays: number;
+  /** What the reminder says, and from when its days count. */
+  reminder: TrialReminder;
+  /** The day the reminder comes (like Dec 17), or null when none is set. */
+  remindOn: string | null;
+}
+
+interface TrialReminder {
+  plan: 'pro' | 'connect';
+  trialDays: number;
+  start: Date;
+  price: string;
+  period: PaywallPeriod;
+}
+
+/** Schedule the promised reminder. The day it comes, or null when it cannot
+ *  (notifications off, or a trial too short for one). Capped at 3 s: a buyer
+ *  who paid never waits on it for the success screen, which then offers the
+ *  button instead. */
+async function setTrialReminder(r: TrialReminder): Promise<string | null> {
+  const day = reminderDay(r.trialDays, r.start);
+  if (!day) return null;
+  const ok = await Promise.race([
+    scheduleTrialReminder(r.plan, r.trialDays, trialReminderCopy({ ...r, store: STORE_NAME }), r.start),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000)),
+  ]);
+  return ok ? shortDay(day) : null;
 }
 
 /**
@@ -215,6 +247,8 @@ export default function UpgradeScreen() {
   const source = params.flow === 'locked' ? 'locked' : isFunnel ? 'onboarding_funnel' : 'direct';
   const context = typeof params.context === 'string' ? params.context : null;
 
+  const purchasesUsable = isPurchasesAvailable();
+
   const [step, setStep] = useState<FunnelStep>(isFunnel ? 'warmup' : 'paywall');
 
   // ── Offerings + founding status (loaded once, shown on the paywall) ──────
@@ -267,10 +301,10 @@ export default function UpgradeScreen() {
     const pkg = packageFor(key);
     if (pkg?.product?.priceString) {
       sidePrices[p] = pkg.product.priceString;
-      sideTrials[p] = p === 'lifetime' ? 0 : freeTrialDays(pkg);
       // During the offer the regular price rides along, to be struck.
       const regular = key ? packages[key] : undefined;
       const mine = introForBuyer(pkg.product, introStatus[pkg.product.identifier], Platform.OS === 'ios' ? 'ios' : 'android');
+      sideTrials[p] = p === 'lifetime' ? 0 : freeTrialDays({ ...pkg, product: mine });
       sideStore[p] = regular && regular !== pkg && regular.product.currencyCode === pkg.product.currencyCode
         ? { ...mine, was: { price: regular.product.price, priceString: regular.product.priceString } }
         : mine;
@@ -278,32 +312,30 @@ export default function UpgradeScreen() {
   }
   const selectedOffer = period === 'lifetime' ? null : storeOffer(sideStore[period]);
   const selectedTrial = sideTrials[period] ?? 0;
-  // A/B test (PostHog flag paywall-layout): tiles (A, default) or icon list (B).
-  const [layout, setLayout] = useState<PaywallLayout>('tiles');
-  // The features block stays hidden (space kept) until the layout is known,
-  // at most 1.5 s, so no viewer sees tiles turn into a list.
-  const [layoutReady, setLayoutReady] = useState(false);
+  // The buyer's own plan, for the title and the card. After sign-up the Goal
+  // screen has just read it, so it is here on the first frame.
+  const [program, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(user?.id) ?? null);
+  const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>('kg');
   useEffect(() => {
     let live = true;
-    // paywall_viewed waits for the layout (flag or 1.5 s timeout), so every
-    // event of the funnel carries the layout this viewer really saw.
-    void getFlagVariant(PAYWALL_LAYOUT_FLAG, 'tiles').then(({ variant, fromFlag }) => {
-      if (!live) return;
-      const resolved = layoutFromFlag(variant);
-      setLayout(resolved);
-      setLayoutReady(true);
-      viewTracked.current = true;
-      track('paywall_viewed', {
-        source,
-        context,
-        purchases_available: purchasesUsable,
-        side: sideRef.current,
-        paywall_layout: resolved,
-        // 'fallback' = no flag value in time: not a real exposure of the test.
-        flag_status: fromFlag ? 'resolved' : 'fallback',
-      });
-    });
+    // Read from storage, not useBasicInfo: that provider reads once at launch,
+    // before sign-up saved the unit.
+    loadBasicInfo().then((i) => { if (live && i.weightUnit === 'lbs') setWeightUnit('lbs'); }).catch(() => {});
+    if (user?.id) {
+      loadActiveProgram(supabase, user.id).then((p) => { if (live) setProgram(p); }).catch(() => { /* the example card stays */ });
+    }
     return () => { live = false; };
+  }, [supabase, user?.id]);
+  const buyerPlan = useMemo(() => planCard(program, weightUnit, new Date()), [program, weightUnit]);
+  useEffect(() => {
+    track('paywall_viewed', {
+      source,
+      context,
+      purchases_available: purchasesUsable,
+      side: sideRef.current,
+      paywall_layout: PAYWALL_LAYOUT,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one shot per mount
   }, []);
   // Bumped by "Try again" when the store's plans did not load.
   const [storeTry, setStoreTry] = useState(0);
@@ -322,22 +354,14 @@ export default function UpgradeScreen() {
   // screen the buyer already left.
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
-  const purchasesUsable = isPurchasesAvailable();
 
   // Paywall analytics. `context` is what sent them here (a usage cap, the
   // coach gate, the profile card), which is the difference between "the
   // paywall converts badly" and "one entry point converts badly".
   const paywallOpenedAt = useRef(Date.now());
   const paywallResolved = useRef(false);
-  const viewTracked = useRef(false);
   useEffect(() => {
     return () => {
-      // Left before the layout flag resolved: still count the view, so fast
-      // bounces stay in the funnel. The features block was still hidden.
-      if (!viewTracked.current) {
-        viewTracked.current = true;
-        track('paywall_viewed', { source, context, purchases_available: purchasesUsable, side: sideRef.current, paywall_layout: 'none', flag_status: 'pending' });
-      }
       if (paywallResolved.current) return;
       track('paywall_dismissed', {
         source,
@@ -383,11 +407,16 @@ export default function UpgradeScreen() {
         if (cancelled) return;
         setPackages(offerings?.byPlan ?? {});
         setQuickPackages(offerings?.quick ?? {});
-        // Only products with a paid store discount need Apple's answer.
+        // Apple's answer per product with an offer (free trial or discount).
+        // Waited for at most 1 s, so a trial a returning buyer cannot have
+        // does not show first and then go.
         if (Platform.OS === 'ios') {
           const all = [...Object.values(offerings?.byPlan ?? {}), ...Object.values(offerings?.quick ?? {})];
-          const ids = all.filter((p) => (p?.product?.introPrice?.price ?? 0) > 0).map((p) => p!.product.identifier);
-          if (ids.length) void introEligibility(ids).then((st) => { if (!cancelled) setIntroStatus(st); });
+          const ids = all.filter((p) => !!p?.product?.introPrice).map((p) => p!.product.identifier);
+          if (ids.length) {
+            const asked = introEligibility(ids).then((st) => { if (!cancelled) setIntroStatus(st); });
+            await Promise.race([asked, new Promise((r) => setTimeout(r, 1000))]);
+          }
         }
       } catch (e) {
         if (!cancelled) console.warn('[upgrade] load failed:', e);
@@ -598,11 +627,17 @@ export default function UpgradeScreen() {
     }
     if (purchasing || verifying || pendingOrder || activationPending) return;
     // Read once from the package bought, not from screen state: a side or
-    // period switch during a slow pending purchase must not change them.
-    const trialDays = plan.endsWith('lifetime') ? 0 : freeTrialDays(pkg);
+    // period switch during a slow pending purchase must not change them. The
+    // same buyer-adjusted product as the screen: a trial Apple will not give
+    // this buyer is not reported as one.
+    const mine = introForBuyer(pkg.product, introStatus[pkg.product.identifier], Platform.OS === 'ios' ? 'ios' : 'android');
+    const trialDays = plan.endsWith('lifetime') ? 0 : freeTrialDays({ ...pkg, product: mine });
+    const reminderFor = (bought: RevenueCatPackage, days: number): TrialReminder => ({
+      plan: buyingConnect ? 'connect' : 'pro', trialDays: days, start: new Date(), price: bought.product.priceString, period,
+    });
     setPurchasing(true);
     const sheetOpenedAt = Date.now();
-    track('purchase_started', { plan, context, source, side, period, paywall_layout: layout, quick_offer: pkg !== (plan ? packages[plan] : undefined) });
+    track('purchase_started', { plan, context, source, side, period, paywall_layout: PAYWALL_LAYOUT, quick_offer: pkg !== (plan ? packages[plan] : undefined) });
     try {
       if (user?.id) await ensureIdentity(user.id);
       const customerInfo = await purchaseCoachPackage(pkg);
@@ -622,11 +657,9 @@ export default function UpgradeScreen() {
         // notification 5 days later. Check the active entitlement's
         // periodType (INTRO | TRIAL) rather than trusting the plan.
         const onTrial = entitlementOnTrial(customerInfo, pkg.product?.identifier);
-        if (onTrial) {
-          void scheduleTrialReminder(buyingConnect ? 'connect' : 'pro', trialDays).then((scheduled) => {
-            track('trial_reminder_scheduled', { scheduled, plan });
-          });
-        }
+        const reminder = reminderFor(pkg, trialDays);
+        const remindOn = onTrial ? await setTrialReminder(reminder) : null;
+        if (onTrial) track('trial_reminder_scheduled', { scheduled: remindOn !== null, plan });
         // Warm the dashboard cache while the success screen is up, so the
         // landing paints real data instead of "Level 1 · no workouts".
         void prefetchDashboard(supabase, user?.id);
@@ -642,20 +675,20 @@ export default function UpgradeScreen() {
           source,
           side,
           period,
-          paywall_layout: layout,
+          paywall_layout: PAYWALL_LAYOUT,
           seconds_to_purchase: Math.round((Date.now() - paywallOpenedAt.current) / 1000),
         });
-        setOutcome({ plan, onTrial, trialDays });
+        setOutcome({ plan, onTrial, trialDays, reminder, remindOn });
         setStep('success');
       } else if (isLocked) {
         // Paid, but the server has not caught up. Stay here: Restore leaves
         // once it has.
         setActivationPending(true);
-        track('purchase_completed', { plan, on_trial: false, context, source, tier_flip: 'pending', side, period, paywall_layout: layout });
+        track('purchase_completed', { plan, on_trial: false, context, source, tier_flip: 'pending', side, period, paywall_layout: PAYWALL_LAYOUT });
         toast.info("Payment received. It's taking a moment. Tap Restore in a minute.", { durationMs: 10000 });
       } else {
         paywallResolved.current = true;
-        track('purchase_completed', { plan, on_trial: false, context, source, tier_flip: 'pending', side, period, paywall_layout: layout });
+        track('purchase_completed', { plan, on_trial: false, context, source, tier_flip: 'pending', side, period, paywall_layout: PAYWALL_LAYOUT });
         toast.info(
           "Purchase received. We're finalizing. Pull to refresh or relaunch in a minute.",
           { durationMs: 8000 },
@@ -673,19 +706,19 @@ export default function UpgradeScreen() {
           context,
           side,
           period,
-          paywall_layout: layout,
+          paywall_layout: PAYWALL_LAYOUT,
           ...cancelProps(e.storeError, sheetOpenedAt, Date.now(), pkg.product, trialDays),
         });
       } else if (e instanceof PurchasePendingError) {
         // Nothing failed: the store is waiting on the buyer's bank (an Indian
         // card or UPI mandate, Ask to Buy, SEPA). Keep "Activating Pro…" up
         // and poll well past the normal window instead of saying "failed".
-        track('purchase_pending', { plan, context, source, side, period, paywall_layout: layout });
+        track('purchase_pending', { plan, context, source, side, period, paywall_layout: PAYWALL_LAYOUT });
         setPurchasing(false);
         setVerifying(true);
         const flipped = await waitForTierFlip(120_000, buyingConnect ? 'connect' : 'pro');
         invalidateCoachAccess();
-        track('purchase_pending_resolved', { plan, context, source, flipped, side, period, paywall_layout: layout });
+        track('purchase_pending_resolved', { plan, context, source, flipped, side, period, paywall_layout: PAYWALL_LAYOUT });
         if (flipped) {
           // A pending purchase never returned customerInfo. Read it fresh: a
           // product that offers a trial says nothing about whether THIS buyer
@@ -695,18 +728,16 @@ export default function UpgradeScreen() {
           // Conversion tracking and the reminder do not need this screen, so
           // they run even if the buyer left during the wait. These are exactly
           // the slow-bank buyers this branch exists for.
-          if (onTrial) {
-            void scheduleTrialReminder(buyingConnect ? 'connect' : 'pro', trialDays).then((scheduled) => {
-              track('trial_reminder_scheduled', { scheduled, plan });
-            });
-          }
+          const reminder = reminderFor(pkg, trialDays);
+          const remindOn = onTrial ? await setTrialReminder(reminder) : null;
+          if (onTrial) track('trial_reminder_scheduled', { scheduled: remindOn !== null, plan });
           paywallResolved.current = true;
           // Connect is not a tier: keep the PostHog `tier` prop Pro-only.
           setUserProps(isConnectPlan(plan) ? { connect_plan: plan, on_trial: onTrial } : { tier: plan, on_trial: onTrial });
-          track('purchase_completed', { plan, on_trial: onTrial, context, source, was_pending: true, side, period, paywall_layout: layout });
+          track('purchase_completed', { plan, on_trial: onTrial, context, source, was_pending: true, side, period, paywall_layout: PAYWALL_LAYOUT });
           if (!mounted.current) return;
           void prefetchDashboard(supabase, user?.id);
-          setOutcome({ plan, onTrial, trialDays });
+          setOutcome({ plan, onTrial, trialDays, reminder, remindOn });
           setStep('success');
         } else {
           if (!mounted.current) return;
@@ -717,7 +748,7 @@ export default function UpgradeScreen() {
           );
         }
       } else if (e instanceof PurchasesUnavailableError) {
-        track('purchase_failed', { plan, reason: 'unavailable', context, side, period, paywall_layout: layout });
+        track('purchase_failed', { plan, reason: 'unavailable', context, side, period, paywall_layout: PAYWALL_LAYOUT });
         toast.error(e.message, { durationMs: 6000 });
       } else {
         // Carry the store's own reason into the event; a bare 'error' left
@@ -735,7 +766,7 @@ export default function UpgradeScreen() {
           error_message: err.message,
           side,
           period,
-          paywall_layout: layout,
+          paywall_layout: PAYWALL_LAYOUT,
         });
         toast.error("That didn't go through. Try again. If you were charged, tap Restore.", { durationMs: 8000 });
       }
@@ -743,7 +774,7 @@ export default function UpgradeScreen() {
       setPurchasing(false);
       setVerifying(false);
     }
-  }, [packages, quickPackages, quickLive, quickReply, hasAccess, plannedKey, buyingConnect, side, period, layout, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
+  }, [packages, introStatus, quickPackages, quickLive, quickReply, hasAccess, plannedKey, buyingConnect, side, period, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
 
   const handleRestore = useCallback(async () => {
     if (restoring) return;
@@ -837,7 +868,18 @@ export default function UpgradeScreen() {
     router.replace('/(app)');
   }, [router]);
 
+  // The reminder screen is about a free trial long enough for a reminder. When
+  // the store gives this buyer none (or did not answer), it has nothing true
+  // to say: go to the prices. While the store loads it shows a loader.
+  const canRemind = selectedTrial > 0 && reminderDay(selectedTrial, new Date()) !== null;
   const advanceFromReminder = useCallback(async () => {
+    // Tapped while the store still loads: no reminder is promised yet, so
+    // there is nothing to ask the phone for.
+    if (!canRemind) {
+      track('paywall_step_advanced', { from: 'reminder', to: 'paywall', skipped: 'store_loading', context });
+      setStep('paywall');
+      return;
+    }
     // The promise needs the permission. Denial is fine: the screen never
     // claimed the OS can't say no, and Apple emails trial reminders anyway.
     // The yes also saves the push token: this screen sits outside (app), where
@@ -845,7 +887,53 @@ export default function UpgradeScreen() {
     const granted = await requestPushPermission(user?.id);
     track('paywall_step_advanced', { from: 'reminder', to: 'paywall', notifications_granted: granted, context });
     setStep('paywall');
-  }, [context, user?.id]);
+  }, [canRemind, context, user?.id]);
+
+  useEffect(() => {
+    if (step !== 'reminder' || loading || canRemind) return;
+    track('paywall_step_advanced', { from: 'reminder', to: 'paywall', skipped: 'no_trial', context });
+    setStep('paywall');
+  }, [step, loading, canRemind, context]);
+  // Read on the warm-up, so the reminder screen is right on its first frame.
+  // The line about the phone's question shows only when it will ask, and with
+  // notifications already refused the screen promises no reminder.
+  const [pushPermission, setPushPermission] = useState<Awaited<ReturnType<typeof getPushPermission>> | null>(null);
+  useEffect(() => {
+    if (step !== 'warmup' && step !== 'reminder') return;
+    let live = true;
+    void getPushPermission().then((p) => { if (live) setPushPermission(p); });
+    return () => { live = false; };
+  }, [step]);
+  const willAsk = pushPermission === 'undetermined';
+  const canNotify = pushPermission !== 'denied' && pushPermission !== 'missing';
+
+  // Success screen, trial with no reminder set (notifications are off): turn
+  // it on from there. A phone that will not ask again opens Settings, and
+  // coming back sets the reminder.
+  const needsReminder = step === 'success' && !!outcome?.onTrial && !outcome.remindOn
+    && reminderSeconds(outcome.trialDays, outcome.reminder.start, new Date()) !== null;
+  // One at a time: the phone's question also makes the app active again, so
+  // the tap and the listener below would both set it and both be counted.
+  const settingReminder = useRef(false);
+  const trySetReminder = useCallback(async () => {
+    if (!outcome || settingReminder.current) return;
+    settingReminder.current = true;
+    const on = await setTrialReminder(outcome.reminder);
+    // A set one stays locked: the listener can fire before this screen updates.
+    if (!on) { settingReminder.current = false; return; }
+    track('trial_reminder_scheduled', { scheduled: true, plan: outcome.plan, via: 'success_screen' });
+    if (mounted.current) setOutcome((o) => (o ? { ...o, remindOn: on } : o));
+  }, [outcome]);
+  const turnOnReminder = useCallback(async () => {
+    const granted = await requestPushPermission(user?.id);
+    if (granted) { await trySetReminder(); return; }
+    if ((await getPushPermission()) === 'denied') Linking.openSettings().catch(() => {});
+  }, [trySetReminder, user?.id]);
+  useEffect(() => {
+    if (!needsReminder) return;
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') void trySetReminder(); });
+    return () => sub.remove();
+  }, [needsReminder, trySetReminder]);
 
   const ctaLabel = paywallCta(side, period, selectedTrial);
   const selectedPrice = sidePrices[period] ?? null;
@@ -863,16 +951,16 @@ export default function UpgradeScreen() {
 
   const switchSide = useCallback((next: PaywallSide) => {
     if (next === side) return;
-    track('paywall_side_switched', { from: side, to: next, context, paywall_layout: layout });
+    track('paywall_side_switched', { from: side, to: next, context, paywall_layout: PAYWALL_LAYOUT });
     setSide(next);
     setPeriod('annual');
-  }, [side, context, layout]);
+  }, [side, context]);
   const selectPeriod = useCallback((next: PaywallPeriod) => {
-    track('paywall_period_selected', { side, period: next, previous_period: period, paywall_layout: layout });
+    track('paywall_period_selected', { side, period: next, previous_period: period, paywall_layout: PAYWALL_LAYOUT });
     const nextPlan = planFor(side, next);
     if (nextPlan) track('paywall_plan_selected', { plan: nextPlan, previous_plan: plannedKey });
     setPeriod(next);
-  }, [side, period, layout, plannedKey]);
+  }, [side, period, plannedKey]);
   return (
     <SafeAreaView style={[u.safeArea, { backgroundColor: C.background }]}>
       <HeroWash fade />
@@ -881,9 +969,8 @@ export default function UpgradeScreen() {
       {step === 'warmup' && (
         <Animated.View key="warmup" entering={FadeIn.duration(250)} style={u.stepFill}>
           <View style={u.centerFill}>
-            {/* 2026-10-23: the first funnel beat builds trust before any
-                price: the goal stops being the user's burden alone. The free
-                week moved to the footer note below. */}
+            {/* The first beat builds trust and says nothing about money: the
+                goal stops being the user's burden alone. */}
             <Animated.Text
               entering={FadeInDown.duration(400)}
               style={[u.displayTitle, { color: C.foreground, textAlign: 'center' }]}
@@ -896,14 +983,14 @@ export default function UpgradeScreen() {
               <DronaHeroOrb style={u.trustOrb} />
               <View style={[u.quoteBubble, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[u.quoteText, { color: C.foreground }]}>
-                  I'm Drona AI, your coach. I'll make your plan, check on you,
-                  and change the plan when life gets busy.
+                  {buyerPlan?.fresh
+                    ? `I'm Drona AI, your coach. I made your plan${buyerPlan.goal ? ` to reach ${buyerPlan.goal}` : ''}. Now I check on you, and change the plan when life gets busy.`
+                    : "I'm Drona AI, your coach. I make your plan, check on you, and change the plan when life gets busy."}
                 </Text>
               </View>
             </Animated.View>
           </View>
           <Animated.View entering={FadeInDown.delay(300).duration(400)} style={u.footer}>
-            <NoPaymentRow color={C.foreground} />
             <PressableScale
               onPress={() => { track('paywall_step_advanced', { from: 'warmup', to: 'reminder', context }); setStep('reminder'); }}
               style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
@@ -913,9 +1000,6 @@ export default function UpgradeScreen() {
               {/* The buyer's answer to Drona's promise, not a sales verb. */}
               <Text style={[u.ctaText, { color: C.primaryFg }]}>Sounds good</Text>
             </PressableScale>
-            <Text style={[u.ctaNote, { color: C.textMuted }]}>
-              With a free trial, billing starts only after it ends, unless you cancel.
-            </Text>
           </Animated.View>
         </Animated.View>
       )}
@@ -938,26 +1022,26 @@ export default function UpgradeScreen() {
               entering={FadeInDown.duration(400)}
               style={[u.displayTitle, { color: C.foreground, textAlign: 'center' }]}
             >
-              I'll remind you before you pay.
+              {canRemind ? `Your first ${selectedTrial} days\nare free.` : 'One moment.'}
             </Animated.Text>
-            <Animated.Text
-              entering={FadeInDown.delay(120).duration(400)}
-              style={[u.subText, { color: C.textSecondary, textAlign: 'center' }]}
-            >
-              On a free trial, you'll get a message two days before you pay anything.
-              Turn on notifications so you don't miss it.
-            </Animated.Text>
-            <Animated.View entering={FadeInDown.delay(240).duration(400)} style={u.bellWrap}>
-              <View style={[u.bellCircle, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Icon name="bell" size={40} color={C.textMuted} />
+            {canRemind ? (
+              <Animated.View entering={FadeInDown.delay(160).duration(400)} style={u.timeline}>
+                <TrialTimeline steps={trialSteps(selectedTrial, new Date(), canNotify)} />
+              </Animated.View>
+            ) : (
+              <View style={u.spinnerWrap}>
+                <OrbLoader size="large" state="searching" />
               </View>
-              <View style={u.bellBadge}>
-                <Text style={u.bellBadgeText}>1</Text>
-              </View>
-            </Animated.View>
+            )}
           </View>
           <Animated.View entering={FadeInDown.delay(320).duration(400)} style={u.footer}>
-            <NoPaymentRow color={C.foreground} />
+            {/* One neutral button that always leads to the phone's own
+                question (App Review 5.1.1(iv)); this line says why it asks. */}
+            {canRemind && willAsk && (
+              <Text style={[u.askNote, { color: C.textSecondary }]}>
+                Your phone will ask about notifications next. I use them to send this reminder.
+              </Text>
+            )}
             <PressableScale
               onPress={advanceFromReminder}
               style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
@@ -992,7 +1076,9 @@ export default function UpgradeScreen() {
               which cluttered the footer). It always leaves for the free plan,
               funnel included, so it is the skip. Restore lives under the CTA. */}
           <View style={[u.topBar, { justifyContent: 'flex-end' }]}>
-            {lockedNow ? <View style={u.closeBtn} /> : (
+            {/* Locked has no close. A short phone needs that row for the
+                content, so there it shrinks away. */}
+            {lockedNow ? <View style={roomy && u.closeBtn} /> : (
             <TouchableOpacity
               onPress={() => {
                 track('paywall_skipped', { via: 'close', context, seconds_on_screen: Math.round((Date.now() - paywallOpenedAt.current) / 1000) });
@@ -1021,18 +1107,13 @@ export default function UpgradeScreen() {
             bounces={false}
             alwaysBounceVertical={false}
           >
-            {/* Two-sided paywall (owner's design 2026-11-12, plan file
-                .planning/connect-plan-paywall.md section 3): one title, a
-                switch between Drona (Pro) and Your own AI (Connect), one
-                concrete example, what each side includes, then its prices. */}
-            <Text style={[u.pwTitle, roomy && u.pwTitleRoomy, { color: C.foreground }]}>{SIDE_TITLE[side]}</Text>
-            <PlanSwitch side={side} onChange={switchSide} disabled={purchasing || verifying} />
-            <Text style={[u.pwSub, roomy && u.pwSubRoomy, { color: C.textSecondary }]}>{SIDE_SUB[side]}</Text>
-            <ExampleCard side={side} roomy={roomy} />
-            <View style={u.pwGap} />
-            <View style={{ opacity: layoutReady ? 1 : 0 }}>
-              <Features side={side} layout={layout} roomy={roomy} />
-            </View>
+            {/* The buyer's own plan first, then what the plan gives them, then
+                a quiet way to the other side (Connect). */}
+            <Text style={[u.pwTitle, roomy && u.pwTitleRoomy, { color: C.foreground }]}>{paywallTitle(side, buyerPlan)}</Text>
+            <ExampleCard side={side} plan={buyerPlan} roomy={roomy} />
+            <View style={[u.pwGap, roomy && u.pwGapRoomy]} />
+            <Features side={side} roomy={roomy} />
+            <SideLink side={side} onChange={switchSide} disabled={purchasing || verifying} />
 
             <View style={u.planSpacer} />
 
@@ -1140,14 +1221,17 @@ export default function UpgradeScreen() {
                 )}
               </PressableScale>
             </Animated.View>
-            {/* One line under the button. A plan with a free trial (and no
-                discount offer) says "No payment today" and the price after,
-                together: the owner asked for the first on 2026-12-10 and for
-                less text the same day. True only with a store trial. */}
+            {/* A plan with a free trial (and no discount offer) says "No
+                payment today", then the price and the day it starts: most
+                people who tapped the button left again at the store's sheet
+                within seconds, so the sheet must hold no surprise. */}
             {selectedPrice && selectedTrial > 0 && !selectedOffer && period !== 'lifetime' ? (
               <View style={u.pwNoPay}>
-                <Icon name="check" size={IconSize.xs} color={C.textSecondary} />
-                <Text style={[u.pwNoPayText, { color: C.textSecondary }]}>{trialLine(period, selectedPrice)}</Text>
+                <View style={u.pwNoPayRow}>
+                  <Icon name="check" size={IconSize.sm} color={C.foreground} />
+                  <Text style={[u.pwNoPayText, { color: C.foreground }]}>No payment today</Text>
+                </View>
+                <Text style={[u.pwTrialLine, { color: C.textSecondary }]}>{trialLine(period, selectedPrice, selectedTrial, new Date())}</Text>
               </View>
             ) : selectedPrice ? (
               <Text style={[u.pwPriceLine, { color: C.textSecondary }]}>
@@ -1247,13 +1331,13 @@ export default function UpgradeScreen() {
                 ? outcome.plan === 'connect_lifetime'
                   ? 'Overload Connect is yours for good. Connect your AI next.'
                   : outcome.onTrial
-                    ? `${outcome.trialDays > 0 ? `Your ${outcome.trialDays} free days start` : 'Your free trial starts'} now. Connect your AI next.`
+                    ? `${outcome.trialDays > 0 ? `Your ${outcome.trialDays} free days start` : 'Your free trial starts'} now.${outcome.remindOn ? ` I'll remind you on ${outcome.remindOn}, before anything is charged.` : ''} Connect your AI next.`
                     : 'Overload Connect is active. Connect your AI next.'
                 // Off sale since 2026-11-12, kept for owners who restore it.
                 : outcome?.plan === 'founding_lifetime'
                 ? "Founding member. Overload Pro is yours for good, and I'm yours to keep."
                 : outcome?.onTrial
-                  ? `Your ${outcome.trialDays > 0 ? `${outcome.trialDays} days` : 'free trial'} ${outcome.trialDays > 0 ? 'start' : 'starts'} now. I'll remind you before anything is charged.`
+                  ? `Your ${outcome.trialDays > 0 ? `${outcome.trialDays} free days start` : 'free trial starts'} now.${outcome.remindOn ? ` I'll remind you on ${outcome.remindOn}, before anything is charged.` : ''}`
                   : "Overload Pro is active. Give me a week of your training and judge me on the results."}
             </Animated.Text>
             <Animated.View
@@ -1275,6 +1359,16 @@ export default function UpgradeScreen() {
                 </View>
               ))}
             </Animated.View>
+            {needsReminder && (
+              <TouchableOpacity
+                onPress={turnOnReminder}
+                accessibilityRole="button"
+                style={[u.remindBtn, { borderColor: C.borderSubtle }]}
+              >
+                <Icon name="bell" size={IconSize.sm} color={C.foreground} />
+                <Text style={[u.remindText, { color: C.foreground }]}>Remind me before my free days end</Text>
+              </TouchableOpacity>
+            )}
           </View>
           <Animated.View entering={FadeInDown.delay(440).duration(400)} style={u.footer}>
             {connectFirstAfterPurchase({ boughtConnect: !!outcome && isConnectPlan(outcome.plan), context }) ? (
@@ -1321,16 +1415,6 @@ export default function UpgradeScreen() {
     </SafeAreaView>
   );
 }
-
-function NoPaymentRow({ color }: { color: string }) {
-  return (
-    <View style={u.noPayRow}>
-      <Icon name="check" size={IconSize.sm} color={color} />
-      <Text style={[u.noPayText, { color }]}>No payment today</Text>
-    </View>
-  );
-}
-
 
 const u = StyleSheet.create({
   safeArea: { flex: 1 },
@@ -1393,51 +1477,8 @@ const u = StyleSheet.create({
   },
   quoteText: { fontSize: FontSize.base, lineHeight: 21 },
 
-  bellWrap: { alignSelf: 'center', marginTop: Spacing.xxxl },
-  bellCircle: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: -2,
-    right: -6,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: Colors.danger,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bellBadgeText: { color: '#fff', fontSize: FontSize.lg, fontWeight: FontWeight.bold },
-
-  benefits: { marginTop: Spacing.xl, gap: Spacing.md },
-  benefitRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  benefitIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  benefitText: { flex: 1, fontSize: FontSize.md, fontWeight: FontWeight.medium, lineHeight: 19 },
-
-  timeline: {
-    borderWidth: 1,
-    borderRadius: Radius.xl,
-    padding: Spacing.lg,
-    marginTop: Spacing.xl,
-  },
-  tlRow: { flexDirection: 'row', gap: Spacing.md, paddingBottom: Spacing.lg },
-  tlRail: { alignItems: 'center', width: 12 },
-  tlDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 2, marginTop: 3 },
-  tlLine: { flex: 1, width: 2, marginTop: 2 },
-  tlTitle: { fontSize: FontSize.md, fontWeight: FontWeight.bold },
-  tlSub: { fontSize: FontSize.sm, lineHeight: 18, marginTop: 1 },
+  timeline: { marginTop: Spacing.xxxl },
+  askNote: { fontSize: FontSize.sm, lineHeight: 18, textAlign: 'center', marginBottom: Spacing.md },
 
   spinnerWrap: { paddingVertical: Spacing.xl, alignItems: 'center' },
   // Compact horizontal plan row — much shorter than the old block card so
@@ -1517,15 +1558,16 @@ const u = StyleSheet.create({
     marginTop: 0,
     marginBottom: 12,
   },
-  pwSub: { fontSize: 12, textAlign: 'center', marginTop: 6, marginBottom: 10, fontFamily: FontFamily.onboardingBody },
   pwGap: { height: 10 },
   // A tall phone (see `roomy`): bigger title and more air.
   pwTitleRoomy: { fontSize: 26, lineHeight: 31, marginBottom: 14 },
-  pwSubRoomy: { fontSize: 13, marginTop: 8, marginBottom: 14 },
+  pwGapRoomy: { height: 14 },
   pwPrices: { marginBottom: 10 },
   quickLine: { fontSize: 12, textAlign: 'center', marginBottom: 12, fontFamily: FontFamily.onboardingHeading },
-  pwNoPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: 10 },
-  pwNoPayText: { fontSize: 12, fontFamily: FontFamily.onboardingBody },
+  pwNoPay: { alignItems: 'center', gap: 2, marginTop: 10 },
+  pwNoPayRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  pwNoPayText: { fontSize: 13, fontFamily: FontFamily.onboardingHeading },
+  pwTrialLine: { fontSize: 12, textAlign: 'center', fontFamily: FontFamily.onboardingBody },
   pwPriceLine: { fontSize: 11, textAlign: 'center', marginTop: 6, fontFamily: FontFamily.onboardingBody },
   hero: {
     fontFamily: FontFamily.display,
@@ -1578,15 +1620,11 @@ const u = StyleSheet.create({
   },
   unlockText: { flex: 1, fontSize: FontSize.md, fontWeight: FontWeight.semibold },
 
-  noPayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    marginBottom: Spacing.md,
+  remindBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    minHeight: 44, marginTop: Spacing.md, borderRadius: Radius.full, borderWidth: 1,
   },
-  noPayText: { fontSize: FontSize.md, fontWeight: FontWeight.bold },
-
+  remindText: { fontSize: FontSize.md, fontWeight: FontWeight.semibold },
 
   footer: {
     paddingHorizontal: Spacing.xxl,
@@ -1631,12 +1669,6 @@ const u = StyleSheet.create({
     borderRadius: Radius.full,
   },
   ctaText: { fontSize: 15, fontWeight: FontWeight.bold, color: Colors.primaryFg },
-  ctaNote: {
-    fontSize: FontSize.sm,
-    lineHeight: 18,
-    textAlign: 'center',
-    marginTop: Spacing.md,
-  },
   // Up to six links (Restore, Terms, Privacy, Have a code?, and when locked
   // Sign out and Help): a smaller gap, and they wrap on narrow phones.
   footLinks: {

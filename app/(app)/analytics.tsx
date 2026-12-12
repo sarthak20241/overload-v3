@@ -1,5 +1,6 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, BackHandler, Pressable, TextInput, useWindowDimensions,
@@ -379,7 +380,7 @@ function BottomDrawer({
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvt, (e) => {
-      setKbHeight(e.endCoordinates?.height ?? 0);
+      setKbHeight(keyboardCover(e));
     });
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => {
@@ -1464,7 +1465,7 @@ function get7DayDuration(workouts: WorkoutRaw[]): { data: number[]; labels: stri
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function AnalyticsScreen() {
+function AnalyticsScreen() {
   useRenderCost('analytics');
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
@@ -2219,7 +2220,7 @@ export default function AnalyticsScreen() {
                         { borderBottomColor: C.borderSubtle, borderBottomWidth: i === personalRecords.length - 1 ? 0 : 1 },
                       ]}
                     >
-                      <Text style={[styles.prName, { color: C.foreground }]} numberOfLines={1}>{name}</Text>
+                      <Text style={[styles.prName, { color: C.foreground }]}>{name}</Text>
                       <View style={styles.prRight}>
                         {isWeight && trend !== 0 && (
                           <Text style={[styles.prTrend, { color: trend > 0 ? C.successText : C.dangerText }]}>
@@ -2589,3 +2590,8 @@ const styles = StyleSheet.create({
   prTrend: { fontSize: 10, fontWeight: FontWeight.regular },
   prMax: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(AnalyticsScreen);

@@ -19,6 +19,7 @@
  *   pillar:week:<clerkId>:<monday>     pillar:nights:<clerkId>:<today>
  *   pillar:vitals:<clerkId>:<today>    pillar:routines:<clerkId>:<routine ids>
  *   workouts:<clerkId>                 workouts:<clerkId>:older
+ *   workouts:<clerkId>:year
  *   readiness:<clerkId>:<today>
  *
  * Memory only: it lives as long as the JS runtime, and a cold start reads
@@ -35,6 +36,14 @@ let generation = 0;
 /** Bumped by put for its one key only, so a put never costs another key's read. */
 const keyGens = new Map<string, number>();
 const keyGen = (key: string) => keyGens.get(key) ?? 0;
+/** How many times each prefix was invalidated, for readPastWrites. */
+const writes = new Map<string, number>();
+const covers = (prefix: string, key: string) => key === prefix || key.startsWith(`${prefix}:`);
+function writesTo(key: string): number {
+  let n = 0;
+  for (const [prefix, count] of writes) if (covers(prefix, key)) n += count;
+  return n;
+}
 
 /** The cached value, or undefined when there is none (null is a stored "nothing"). */
 export function peek<T>(key: string): T | undefined {
@@ -75,8 +84,9 @@ export function fetchShared<T>(key: string, fn: () => Promise<T>, opts?: { maxAg
  */
 export function invalidate(prefix: string): void {
   generation += 1;
+  writes.set(prefix, (writes.get(prefix) ?? 0) + 1);
   for (const k of [...values.keys()]) {
-    if (k === prefix || k.startsWith(`${prefix}:`)) { values.delete(k); storedAt.delete(k); }
+    if (covers(prefix, k)) { values.delete(k); storedAt.delete(k); }
   }
 }
 
@@ -88,6 +98,21 @@ export function put<T>(key: string, value: T): void {
   keyGens.set(key, keyGen(key) + 1);
   values.set(key, value);
   storedAt.set(key, now());
+}
+
+/**
+ * For a caller that keeps the answer somewhere else too (lib/localCache):
+ * `load` again when `key` was invalidated while it ran, so an answer from
+ * before a delete never brings the row back. `apply` runs in the same step as
+ * the last check, so no write fits between the two. A write to another key costs
+ * nothing.
+ */
+export async function readPastWrites<T>(key: string, load: () => Promise<T>, apply: (v: T) => void): Promise<void> {
+  for (;;) {
+    const before = writesTo(key);
+    const v = await load();
+    if (writesTo(key) === before) return apply(v);
+  }
 }
 
 /** A user's program changed (or the routines of one of its phases): drop the program and its routine summaries. */
@@ -121,6 +146,7 @@ export function resetForTest(): void {
   storedAt.clear();
   inflight.clear();
   keyGens.clear();
+  writes.clear();
   generation = 0;
   now = () => Date.now();
 }

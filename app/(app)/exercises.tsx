@@ -8,6 +8,7 @@
  * the Routines header book icon and Profile > My Exercises.
  */
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View,
   Text,
@@ -106,7 +107,7 @@ export default function ExerciseLibraryScreen() {
     if (!editTarget) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [editTarget]);

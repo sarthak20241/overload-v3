@@ -1,6 +1,7 @@
 import { renderCounted } from '@/lib/renderCost';
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useGrowingCount } from '@/hooks/useGrowingCount';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { sameJson } from '@/lib/sameJson';
 import {
   View,
@@ -215,7 +216,11 @@ function ExerciseTags({ exercises }: { exercises: string[] }) {
 }
 
 // ─── Routine Card ─────────────────────────────────────────────────────────────
-function RoutineCard({
+// Memoised on its data. The three callbacks are new functions on every render
+// of the screen, but each only names this routine and calls stable setters or
+// the router, so an older one does the same thing.
+const RoutineCard = memo(RoutineCardInner, (a, b) => a.routine === b.routine && a.colorIndex === b.colorIndex);
+function RoutineCardInner({
   routine,
   colorIndex,
   onPress,
@@ -568,7 +573,7 @@ function ExerciseEditorCard({
           activeOpacity={0.7}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.editorExName, { color: exercise.name ? C.foreground : C.textMuted }]} numberOfLines={1}>
+            <Text style={[styles.editorExName, { color: exercise.name ? C.foreground : C.textMuted }]}>
               {exercise.name || 'Unnamed exercise'}
             </Text>
             <Text style={[styles.editorExSub, { color: C.textMuted }]}>
@@ -610,7 +615,6 @@ function ExerciseEditorCard({
             >
               <Text
                 style={[styles.editorInputText, { color: exercise.name ? C.foreground : C.textMuted, flex: 1 }]}
-                numberOfLines={1}
               >
                 {exercise.name || 'Select exercise...'}
               </Text>
@@ -1548,7 +1552,7 @@ async function findOrCreateExercise(ex: EditorExercise): Promise<string> {
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function RoutinesScreen() {
+function RoutinesScreen() {
   useRenderCost('routines');
   // From the hook: right on the first frame. SafeAreaView's own inset comes
   // late, so the tab's first open drew the title under the clock.
@@ -1576,6 +1580,8 @@ export default function RoutinesScreen() {
     routinesRef.current = rows;
     setRoutines(rows);
   };
+  // The first cards come with the screen, the rest in steps (lib/growList.ts).
+  const shownRoutines = useGrowingCount(routines.length);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<{ id?: string; name: string; description: string } | null>(null);
   const [menuRoutine, setMenuRoutine] = useState<RoutineRaw | null>(null);
@@ -1753,7 +1759,7 @@ export default function RoutinesScreen() {
         ) : routines.length === 0 ? (
           <EmptyState onAdd={openCreate} onAI={() => { setAiCoachSource('routines_empty'); setAiCoachOpen(true); }} />
         ) : (
-          routines.map((routine, idx) => (
+          routines.slice(0, shownRoutines).map((routine, idx) => (
             <RoutineCard
               key={routine.id}
               routine={routine}
@@ -2233,3 +2239,8 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.medium,
   },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(RoutinesScreen);

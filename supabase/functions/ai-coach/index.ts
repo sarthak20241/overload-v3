@@ -600,7 +600,7 @@ const FOOD_ORIGIN_TRUST: OriginTrustMode = (() => {
   const v = (Deno.env.get("FOOD_ORIGIN_TRUST") ?? "off").trim().toLowerCase();
   return v === "on" || v === "shadow" ? v : "off";
 })();
-// Precise on Tavily: one model-written retry search when the fixed ones miss.
+// Precise on Exa: one model-written retry search when the fixed ones miss.
 const SEARCH_REWRITE = (Deno.env.get("SEARCH_REWRITE") ?? "on").trim().toLowerCase() !== "off";
 
 // Thorough's row check (thoroughMatch.ts): Jev asks whether the catalog row
@@ -615,13 +615,13 @@ const PRECISE_MATCH_MODE: "off" | "shadow" | "on" = (() => {
   const v = (Deno.env.get("PRECISE_MATCH_MODE") ?? "off").trim().toLowerCase();
   return v === "shadow" || v === "on" ? v : "off";
 })();
-// Precise's web lookup. "anthropic" (default) keeps the server-side web_search
-// lookup; "tavily" is Tavily search + Jev relevance + a small read
-// (tavilyLookup.ts). Asking for tavily with no key stays on anthropic, and a
-// Tavily outage mid-parse falls back to anthropic inside parseMeal.
-const TAVILY_API_KEY = Deno.env.get("TAVILY_API_KEY") ?? "";
-const PRECISE_WEB_PROVIDER: "anthropic" | "tavily" =
-  Deno.env.get("PRECISE_WEB_PROVIDER") === "tavily" && TAVILY_API_KEY ? "tavily" : "anthropic";
+// Precise's web lookup. With an EXA_API_KEY it is Exa: one search that also judges
+// each page, plus a small read (exaLookup.ts). An Exa outage mid-parse falls
+// back to Anthropic's server-side web_search inside parseMeal. With no key, or
+// with PRECISE_WEB_PROVIDER=anthropic (the off switch), it is that lookup alone.
+const EXA_API_KEY = (Deno.env.get("EXA_API_KEY") ?? "").trim();
+const PRECISE_WEB_PROVIDER: "anthropic" | "exa" =
+  EXA_API_KEY && (Deno.env.get("PRECISE_WEB_PROVIDER") ?? "").trim().toLowerCase() !== "anthropic" ? "exa" : "anthropic";
 // Country boost for Precise's web search when a user has no time zone stored.
 // Each user's own zone decides otherwise (resolveSearchCountry below).
 const PRECISE_SEARCH_COUNTRY = Deno.env.get("PRECISE_SEARCH_COUNTRY") ?? "india";
@@ -798,16 +798,16 @@ const FULL_USER_TEXT = new WeakMap<CoachTrace, string>();
 // ── Token usage logging (Phase 3 observability) ─────────────────────────────
 // Writes one row to token_usage_log per Anthropic / Voyage call. Best-effort:
 // any failure is swallowed so logging never breaks the coach turn.
-/** Tavily's cost for one parse, as its own row. server_tool_cost_usd prices a
+/** Exa's cost for one parse, as its own row. server_tool_cost_usd prices a
  *  row's metadata against server_tool_pricing rows of the SAME provider, so the
- *  credits cannot ride on the Anthropic row: they would be priced at zero. */
-function logTavilyCost(admin: SupabaseClient, credits: number | undefined, metadata: Record<string, unknown>): void {
-  if (!credits) return;
+ *  dollars cannot ride on the Anthropic row: they would be priced at zero. */
+function logExaCost(admin: SupabaseClient, usd: number | undefined, metadata: Record<string, unknown>): void {
+  if (!usd) return;
   void logTokenUsage(admin, {
     pipeline: "parse_meal",
-    provider: "tavily",
-    model: "tavily-search",
-    metadata: { ...metadata, tavily_credits: credits },
+    provider: "exa",
+    model: "exa-search",
+    metadata: { ...metadata, exa_usd: usd },
   });
 }
 
@@ -2968,7 +2968,7 @@ function makeParseDeps(
   userClient: SupabaseClient,
   admin: SupabaseClient,
   userId: string,
-  /** Pro and trialing only. A web lookup is Anthropic's or Tavily's fee, the
+  /** Pro and trialing only. A web lookup is Anthropic's or Exa's fee, the
    *  same reason Precise is Pro-only; absent means no web. */
   opts: { brandWeb?: boolean; fbTrace?: FoodBarTraceCollector } = {},
 ): ParseMealDeps {
@@ -3060,9 +3060,9 @@ function makeParseDeps(
     preciseAliasPut: (aliasKey, rowId, confidence, source) => aliases.put(aliasKey, rowId, confidence, source),
     webLookup: PRECISE_WEB_PROVIDER,
     searchRewrite: SEARCH_REWRITE,
-    tavily: TAVILY_API_KEY ? { apiKey: TAVILY_API_KEY, timeoutMs: 20_000, log: (m) => console.log(m) } : undefined,
-    // Time is not Precise's constraint, so relevance gets a longer leash than
-    // the food-intent race does.
+    exa: EXA_API_KEY ? { apiKey: EXA_API_KEY, timeoutMs: 20_000, log: (m) => console.log(m) } : undefined,
+    // Time is not Precise's constraint, so Jev's row checks get a longer leash
+    // than the food-intent race does.
     jev: JEV_API_KEY
       ? {
         apiKey: JEV_API_KEY, timeoutMs: Math.max(JEV_TIMEOUT_MS, 5000), log: (m) => console.log(m),
@@ -4232,7 +4232,7 @@ async function handleParseMealRequest(args: {
                 tool_calls: result.tool_calls,
               },
             });
-            logTavilyCost(admin, result.usage.tavily_credits, {
+            logExaCost(admin, result.usage.exa_usd, {
               user_id: userId,
               request_id: requestId,
               tier_selected: tierSelected,
@@ -4476,7 +4476,7 @@ async function handleParseMealRequest(args: {
         tool_calls: result.tool_calls,
       },
     });
-    logTavilyCost(admin, result.usage.tavily_credits, {
+    logExaCost(admin, result.usage.exa_usd, {
       user_id: userId,
       request_id: requestId,
       tier_selected: tierSelected,

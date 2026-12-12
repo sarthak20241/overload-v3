@@ -21,12 +21,23 @@ export type TabTiming = { from: string | null; to: string; built: boolean; focus
 
 /** A tap that led nowhere lets go after this long. */
 export const TAB_SHOWN_HOLD_MS = 4000;
+/**
+ * A tab that slid in counts as settled this long after the tap: the slide
+ * (TabScene's TAB_SLIDE_MS, 240 ms) and a moment after it, when the tab
+ * library's own switch lands. A tab's moving pictures (the dashboard body,
+ * Drona's ring) start only then, so they never draw during the slide.
+ */
+export const TAB_SETTLE_MS = 400;
 /** Left to right, as on the bar. A higher tab slides in from the right. */
 export const TAB_ORDER = ['index', 'routines', 'history', 'analytics', 'profile'];
 
 let target: string | null = 'index';
 let focused: string | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+// The tab on show once its slide is over (null while one slides, or when no
+// main tab is on show).
+let settled: string | null = 'index';
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
 let tap: { from: string | null; to: string; built: boolean; at: number } | null = null;
 let mover: ((move: TabMove) => void) | null = null;
 let onTiming: ((timing: TabTiming) => void) | null = null;
@@ -40,12 +51,29 @@ function move(to: string | null, slide: boolean) {
   const from = target;
   target = to;
   const dir = from && to && TAB_ORDER.indexOf(to) < TAB_ORDER.indexOf(from) ? -1 : 1;
-  mover?.({ from, to, slide: slide && !!from && !!to, dir });
+  const slides = slide && !!from && !!to;
+  mover?.({ from, to, slide: slides, dir });
+  if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+  if (slides) {
+    settled = null;
+    settleTimer = setTimeout(() => {
+      settleTimer = null;
+      settled = target;
+      listeners.forEach((l) => l());
+    }, TAB_SETTLE_MS);
+  } else {
+    settled = to;
+  }
   listeners.forEach((l) => l());
 }
 
 export function getShownTab(): string | null {
   return target;
+}
+
+/** The tab on show once its slide is over; null during a slide. */
+export function getSettledTab(): string | null {
+  return settled;
 }
 
 export function subscribeShownTab(listener: Listener): () => void {
@@ -115,7 +143,9 @@ export function tabBlurred(name: string): void {
 /** Tests only. */
 export function resetTabShown(clock?: () => number): void {
   if (timer) { clearTimeout(timer); timer = null; }
+  if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
   target = 'index';
+  settled = 'index';
   focused = null;
   tap = null;
   mover = null;
