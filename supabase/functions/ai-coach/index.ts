@@ -197,7 +197,8 @@ import {
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
 import { scheduleForContext } from "./schedule.ts";
-import { detectHistorySplit, type HistorySplit } from "../_shared/historySplit.ts";
+import type { HistorySplit } from "../_shared/historySplit.ts";
+import { pickOwnDay } from "../_shared/ownPattern.ts";
 import {
   buildFoodBarTraceRow,
   createFoodBarTrace,
@@ -5554,32 +5555,39 @@ Deno.serve(async (req) => {
       ]);
       if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
       if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);
-      // No routines (the card's row says so, or there is no row yet): the
-      // TODAY card offers a day from the split the user's own sessions follow.
-      // Read them so Drona names the same day. Best effort, like the rest of 4e.
+      // The card's row names no routine ("new", or no row yet and no routines):
+      // the TODAY card offers a day built from the user's own sessions. Read
+      // them so Drona names the same day. Best effort, like the rest of 4e.
       let history: HistorySplit | null = null;
+      let hasRoutines = false;
       const tz = (ctx?.today as { time_zone?: string } | undefined)?.time_zone;
       if (!cardRes.error && (!cardRes.data || cardRes.data.kind === "new") && tz) {
         try {
-          const { count: routineCount } = await userClient.from("routines").select("id", { count: "exact", head: true });
-          if (routineCount === 0) {
-            const since = new Date(Date.now() - 43 * 86_400_000).toISOString();
+          const { data: own, error: rErr } = await userClient.from("routines")
+            .select("id, name, created_at, routine_exercises(exercises(name, muscle_group, target_muscle, metric_type))")
+            .order("created_at", { ascending: false });
+          if (rErr) console.log("[ai-coach] own-routines error:", rErr.message);
+          hasRoutines = !!rErr || (own ?? []).length > 0;
+          if (!rErr && (cardRes.data || !hasRoutines)) {
+            const since = new Date(Date.now() - 86 * 86_400_000).toISOString();
             const { data: rows, error: wErr } = await userClient.from("workouts")
-              .select("name, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, category, metric_type))")
-              .gte("started_at", since).order("started_at", { ascending: false }).limit(80);
+              .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, target_muscle, category, metric_type))")
+              .gte("started_at", since).order("started_at", { ascending: false }).limit(200);
             if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
             // The user's wall clock, read as this runtime's local time (as
             // buildSuggestion does), so "today" is their day, not UTC's.
             const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
-            history = detectHistorySplit(
+            const next = pickOwnDay(
               (rows ?? []).map((w: Record<string, unknown>) => ({
                 ...w,
                 started_at: wall(w.started_at as string | null),
                 finished_at: wall(w.finished_at as string | null),
                 created_at: wall(w.created_at as string | null),
               })),
+              own ?? [],
               new Date(`${todayDate}T12:00:00`),
             );
+            history = next && !next.routine ? next.split : null;
           }
         } catch (e) {
           console.log("[ai-coach] history-split threw:", String(e));
@@ -5590,6 +5598,7 @@ Deno.serve(async (req) => {
         cardRes.error ? null : cardRes.data,
         plannedRes.error ? null : plannedRes.data,
         history,
+        hasRoutines,
       );
       if (schedule) ctx.schedule = schedule;
     }
