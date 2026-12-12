@@ -8,8 +8,8 @@
  * ticking clock. That rushed people on a page that says "no payment today",
  * and someone who slept on it came back to a higher price.
  *
- * The server decides when it opens and keeps the start time (day2_offer,
- * migration 20261213100000_day2_offer.sql), so another visit, a reinstall or
+ * The server decides when it opens and when it ends (day2_offer, migration
+ * 20261213100000_day2_offer.sql), so another visit, a reinstall or
  * a new phone never starts it again. That is what makes "until 6:40 PM
  * tomorrow" true. The offer's products live in the RevenueCat offering
  * QUICK_OFFERING_ID; with none set up, the paywall shows the regular prices.
@@ -21,6 +21,8 @@
  */
 import type { PackageLike } from './planKeys.ts';
 
+/** How long it lasts. The server's ends_at decides (an old 30-minute offer
+ *  keeps its 30 minutes); this is the most the app ever shows. */
 export const QUICK_OFFER_MS = 24 * 60 * 60 * 1000;
 /** The RevenueCat offering that holds the offer's monthly and yearly. */
 export const QUICK_OFFERING_ID = 'quick_offer';
@@ -46,11 +48,11 @@ export function serverNow(serverNowAtReply: string | null | undefined, monoAtRep
 }
 
 /** Milliseconds left of the offer at `now` (the server's time, from
- *  serverNow), 0 when it is over, never started, or the time is unknown. */
-export function quickOfferLeft(startedAt: string | null | undefined, now: number): number {
-  const start = parseTime(startedAt);
-  if (!Number.isFinite(start) || !Number.isFinite(now)) return 0;
-  return Math.min(QUICK_OFFER_MS, Math.max(0, start + QUICK_OFFER_MS - now));
+ *  serverNow), 0 when it is over, never opened, or the time is unknown. */
+export function quickOfferLeft(endsAt: string | null | undefined, now: number): number {
+  const end = parseTime(endsAt);
+  if (!Number.isFinite(end) || !Number.isFinite(now)) return 0;
+  return Math.min(QUICK_OFFER_MS, Math.max(0, end - now));
 }
 
 /**

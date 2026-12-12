@@ -4,15 +4,17 @@ import { OFFER_NOTICE, offerLine, offerNoticeSeconds, parseTime, QUICK_OFFER_MS,
 
 const HOUR = 3600_000;
 
-Deno.test('the offer lasts 24 hours from the server start time, then never again', () => {
-  const start = '2026-11-30T10:00:00.000Z';
-  const t0 = Date.parse(start);
+Deno.test('the offer lasts until the end time the server gives, then never again', () => {
+  const end = '2026-12-01T10:00:00.000Z';
+  const t0 = Date.parse(end) - 24 * HOUR;
   assertEquals(QUICK_OFFER_MS, 24 * HOUR);
-  assertEquals(quickOfferLeft(start, t0), QUICK_OFFER_MS);
-  assertEquals(quickOfferLeft(start, t0 + 60_000), QUICK_OFFER_MS - 60_000);
-  assertEquals(quickOfferLeft(start, t0 + QUICK_OFFER_MS), 0);
-  assertEquals(quickOfferLeft(start, t0 + 50 * HOUR), 0);
-  // No start time (a first visit, no sign-in, server error): no offer.
+  assertEquals(quickOfferLeft(end, t0), QUICK_OFFER_MS);
+  assertEquals(quickOfferLeft(end, t0 + 60_000), QUICK_OFFER_MS - 60_000);
+  assertEquals(quickOfferLeft(end, t0 + QUICK_OFFER_MS), 0);
+  assertEquals(quickOfferLeft(end, t0 + 50 * HOUR), 0);
+  // Never more than 24 hours, whatever the reply says.
+  assertEquals(quickOfferLeft(end, t0 - HOUR), QUICK_OFFER_MS);
+  // No end time (a first visit, no sign-in, server error): no offer.
   assertEquals(quickOfferLeft(null, t0), 0);
   assertEquals(quickOfferLeft('not a date', t0), 0);
 });
@@ -22,10 +24,9 @@ Deno.test('time comes from the server plus a monotonic clock, never the phone da
   const reply = '2026-11-30T10:05:00.000Z';
   const now = serverNow(reply, 1000, 1000 + 26 * 60_000);
   assertEquals(new Date(now).toISOString(), '2026-11-30T10:31:00.000Z');
-  // Started at 10:30 the day before: one minute after the 24 hours the offer
-  // is over, whatever the phone's own date says (it is not read at all).
-  assertEquals(quickOfferLeft('2026-11-29T10:30:00.000Z', now), 0);
-  assertEquals(quickOfferLeft('2026-11-29T10:30:00.000Z', serverNow(reply, 1000, 1000)), 25 * 60_000);
+  // Ends at 10:30: one minute later the offer is over, whatever the phone's own date says (it is not read at all).
+  assertEquals(quickOfferLeft('2026-11-30T10:30:00.000Z', now), 0);
+  assertEquals(quickOfferLeft('2026-11-30T10:30:00.000Z', serverNow(reply, 1000, 1000)), 25 * 60_000);
   assertEquals(serverNow('nope', 0, 0), NaN);
 });
 
@@ -56,6 +57,7 @@ Deno.test('the notification comes the next day, in the daytime, after the offer 
   // Whatever the hour of the first visit, the server has the offer ready.
   const sql = await Deno.readTextFile(new URL('../supabase/migrations/20261213100000_day2_offer.sql', import.meta.url));
   const opensAfter = Number(sql.match(/interval '(\d+) hours'/)![1]) * HOUR;
+  assertEquals(sql.includes(`interval '${QUICK_OFFER_MS / HOUR} hours'`), true); // and it stays as long as the note says
   for (let m = 0; m < 24 * 60; m += 7) {
     const first = day(13, 0, m);
     const notice = at(first)!;
@@ -90,5 +92,5 @@ Deno.test('Postgres times with microseconds parse the same on every engine', () 
   assertEquals(parseTime('2026-11-30T12:00:00.5Z'), Date.UTC(2026, 10, 30, 12, 0, 0, 500));
   assertEquals(parseTime('nope'), NaN);
   assertEquals(serverNow('2026-11-30T12:00:00.999999+00:00', 0, 1), Date.UTC(2026, 10, 30, 12, 0, 0, 999) + 1);
-  assertEquals(quickOfferLeft('2026-11-30T12:00:00.000001+00:00', Date.UTC(2026, 10, 30, 12, 10)), QUICK_OFFER_MS - 10 * 60_000);
+  assertEquals(quickOfferLeft('2026-11-30T12:10:00.000001+00:00', Date.UTC(2026, 10, 30, 12, 0)), 10 * 60_000);
 });

@@ -44,7 +44,7 @@ async function db(beforeDay2?: string) {
     await pg.exec(`select set_config('request.jwt.claims', '${uid ? JSON.stringify({ sub: uid }) : "{}"}', false)`);
   const reply = async () => (await q<{ r: { started_at: string; server_now: string } | null }>(`select start_quick_offer() as r`))[0].r;
   const start = async () => (await reply())?.started_at ?? null;
-  type Day2 = { first_seen_at: string; started_at: string | null; server_now: string };
+  type Day2 = { first_seen_at: string; started_at: string | null; ends_at: string | null; server_now: string };
   const day2 = async () => (await q<{ r: Day2 | null }>(`select day2_offer() as r`))[0].r;
   const ago = (uid: string, t: string) =>
     q(`update quick_offer_starts set first_seen_at = first_seen_at - $2::interval, started_at = started_at - $2::interval where user_id = $1`, [uid, t]);
@@ -108,11 +108,13 @@ Deno.test("day 2: the first visit opens nothing, a visit 18 hours later opens it
   const first = await day2();
   assert(first?.first_seen_at && first.server_now);
   assertEquals(first.started_at, null);
+  assertEquals(first.ends_at, null);
   await ago("u1", "17 hours 59 minutes");
   assertEquals((await day2())!.started_at, null, "the same day: not yet");
   await ago("u1", "1 minute");
   const open = await day2();
   assertEquals(open!.started_at, open!.server_now, "opens on this visit");
+  assertEquals(Date.parse(open!.ends_at!) - Date.parse(open!.started_at!), 24 * 3_600_000, "for 24 hours");
   await ago("u1", "5 days");
   const later = await day2();
   assertEquals(Date.parse(open!.started_at!) - Date.parse(later!.started_at!), 5 * 86_400_000, "never opens again");
@@ -129,6 +131,20 @@ Deno.test("day 2: an account that had the 30-minute offer gets no second one", a
   const old = await start();
   assert(old);
   assertEquals((await day2())!.started_at, old);
+});
+
+Deno.test("day 2: a 30-minute offer from an hour ago is over, not stretched to 24 hours", async () => {
+  // u1 had it before this migration, u2 on an older app after it.
+  const { as, day2, start, ago } = await db(`insert into quick_offer_starts values ('u1', now() - interval '1 hour')`);
+  await as("u2");
+  await start();
+  await ago("u2", "1 hour");
+  for (const u of ["u1", "u2"]) {
+    await as(u);
+    const r = (await day2())!;
+    assertEquals(Date.parse(r.ends_at!) - Date.parse(r.started_at!), 30 * 60_000, `${u}: its own 30 minutes`);
+    assert(Date.parse(r.ends_at!) < Date.parse(r.server_now), `${u}: over`);
+  }
 });
 
 Deno.test("day 2: an older app on a second phone opens nothing early", async () => {

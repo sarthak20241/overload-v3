@@ -261,11 +261,11 @@ export default function UpgradeScreen() {
   // Apple's intro-price eligibility per product id (iPhone only; see
   // lib/paywallPlans.ts introForBuyer). Empty = unknown = regular price.
   const [introStatus, setIntroStatus] = useState<Record<string, number>>({});
-  // When the server first saw this account here, when the offer opened (null =
-  // not yet) and its clock at the reply, plus the monotonic time of that
+  // When the server first saw this account here, when the offer ends (null = not
+  // open yet) and its clock at the reply, plus the monotonic time of that
   // reply: the end never depends on the phone's date. `line` is worded once
   // per reply, so its minute does not flicker.
-  const [quickReply, setQuickReply] = useState<{ firstSeenAt: string; startedAt: string | null; serverNow: string; mono: number; line: string } | null>(null);
+  const [quickReply, setQuickReply] = useState<{ firstSeenAt: string; endsAt: string | null; serverNow: string; mono: number; line: string } | null>(null);
   const [monoNow, setMonoNow] = useState(() => performance.now());
   // Two sides (Drona = Pro, Your own AI = Connect) and a period. The plan
   // sold is derived from both (lib/paywallPlans.ts). Yearly is preselected.
@@ -284,7 +284,7 @@ export default function UpgradeScreen() {
   // The offer is for Pro (the Drona side), for an account that has not paid,
   // while its 24 hours last. Then the regular packages, for good.
   const quickLeftAt = (mono: number) =>
-    hasAccess || !quickReply ? 0 : quickOfferLeft(quickReply.startedAt, serverNow(quickReply.serverNow, quickReply.mono, mono));
+    hasAccess || !quickReply ? 0 : quickOfferLeft(quickReply.endsAt, serverNow(quickReply.serverNow, quickReply.mono, mono));
   const quickLeft = quickLeftAt(monoNow);
   const quickLive = side === 'drona' && quickLeft > 0;
   const packageFor = (key: PlanKey | null): RevenueCatPackage | undefined => {
@@ -579,7 +579,7 @@ export default function UpgradeScreen() {
       const { data, error } = await supabase.rpc('day2_offer');
       const mono = performance.now();
       const firstSeenAt = typeof data?.first_seen_at === 'string' ? data.first_seen_at : null;
-      const startedAt = typeof data?.started_at === 'string' ? data.started_at : null;
+      const endsAt = typeof data?.ends_at === 'string' ? data.ends_at : null;
       const serverAt = typeof data?.server_now === 'string' ? data.server_now : null;
       // This wake is answered either way. No clock means regular prices until
       // the next wake asks again (safe: the server keeps the first times),
@@ -590,10 +590,10 @@ export default function UpgradeScreen() {
         console.warn('[upgrade] offer clock unavailable:', error?.message ?? 'bad reply');
         return;
       }
-      const left = quickOfferLeft(startedAt, parseTime(serverAt));
-      setQuickReply({ firstSeenAt, startedAt, serverNow: serverAt, mono, line: offerLine(left, new Date()) });
+      const left = quickOfferLeft(endsAt, parseTime(serverAt));
+      setQuickReply({ firstSeenAt, endsAt, serverNow: serverAt, mono, line: offerLine(left, new Date()) });
       setMonoNow(mono);
-      if (!startedAt) {
+      if (!endsAt) {
         // Not open yet: set the one notification about it, for the people who
         // agreed to it. Set again on each visit, at the same time.
         const set = await planOfferNotice(user.id, parseTime(serverAt) - parseTime(firstSeenAt));
@@ -628,7 +628,7 @@ export default function UpgradeScreen() {
       setMonoNow(mono);
       // The offer's real time left, not quickLeftAt: a purchase before the end
       // (access turning on) is not the offer running out.
-      if (quickReply && quickOfferLeft(quickReply.startedAt, serverNow(quickReply.serverNow, quickReply.mono, mono)) === 0) {
+      if (quickReply && quickOfferLeft(quickReply.endsAt, serverNow(quickReply.serverNow, quickReply.mono, mono)) === 0) {
         track('quick_offer_ended', { offer: 'day2', context, source });
       }
     }, Math.min(quickLeft, 60_000));
@@ -881,7 +881,7 @@ export default function UpgradeScreen() {
     await setOfferNoticeChoice(user.id, next);
     if (next === 'on') {
       // Say yes only when it is really set. Not set (notifications are off on
-      // this phone, or the server did not answer yet): it stays off.
+      // this phone, or the server did not answer yet): it stays off, as it was before the tap.
       const set = !!quickReply && (await planOfferNotice(
         user.id,
         serverNow(quickReply.serverNow, quickReply.mono, performance.now()) - parseTime(quickReply.firstSeenAt),
@@ -906,7 +906,7 @@ export default function UpgradeScreen() {
     track('paywall_more_opened', { source, context });
     if (Platform.OS === 'ios') {
       const rows: { text: string; run: () => void; destructive?: boolean }[] = [{ text: 'Get help', run: openHelp }];
-      if (noticeChoice && !quickReply?.startedAt) {
+      if (noticeChoice && !quickReply?.endsAt) {
         rows.push({ text: noticeChoice === 'on' ? "Don't message me about prices" : 'Tell me about a lower price', run: () => void switchNotice() });
       }
       rows.push({ text: 'Sign out', run: handleSignOut }, { text: 'Delete account', run: handleDeleteAccount, destructive: true });
