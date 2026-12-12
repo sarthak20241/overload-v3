@@ -36,7 +36,7 @@ Deno.test('each screen sends only its own part', () => {
 Deno.test('sign-out: no number, message, workout, waiting tap or voice of the last person stays', () => {
   updateWidgets({ theme: 'volt', training: { sessions: [] }, live: { name: 'Push' }, note: { kind: 'added', text: 'Oats', sub: '', until: 0 } } as never);
   updateWidgetQuick({ mic: true });
-  box.presses = [{ id: 'a', kind: 'undo', payload: '{}' }, { id: 'b', kind: 'voice', payload: '{"path":"/tmp/food-b.m4a","voicedMs":900}' }];
+  box.presses = [{ id: 'x', kind: 'voice', payload: '' }, { id: 'a', kind: 'undo', payload: '{}' }, { id: 'b', kind: 'voice', payload: '{"path":"/tmp/food-b.m4a","voicedMs":900}' }];
   const deleted: string[] = [];
   clearWidgets((uri) => deleted.push(uri));
   assertEquals([data(), box.cards], [{ theme: 'volt' }, 0]);

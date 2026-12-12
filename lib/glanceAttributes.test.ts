@@ -31,3 +31,13 @@ Deno.test('the shared store has one name everywhere', () => {
   const key = (s: string) => [...s.matchAll(/"((?:overload\.)?glance\.\w+)"/g)].map((m) => m[1]).filter((k) => k !== 'glance.cardSession').sort();
   assertEquals(key(read('modules/glance/ios/GlanceModule.swift')), key(read('targets/widget/_shared/WorkoutActivity.swift')));
 });
+
+// FoodBox.edit and GlanceModule mergeWidgets share one lock, and a lock works in one process
+// only. iOS runs a LiveActivityIntent in the app; a plain AppIntent can run in the widget.
+Deno.test('every widget button runs in the app, where the lock is', () => {
+  const swift = [...Deno.readDirSync(new URL('../targets/widget/_shared', import.meta.url))]
+    .filter((f) => f.name.endsWith('.swift')).map((f) => read(`targets/widget/_shared/${f.name}`)).join('\n');
+  const intents = [...swift.matchAll(/struct (\w+Intent): ([^{]+)\{/g)];
+  assertEquals(intents.length >= 6, true);
+  for (const [, name, kinds] of intents) assertEquals(/\bLiveActivityIntent\b/.test(kinds), true, name);
+});

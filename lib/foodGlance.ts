@@ -106,8 +106,9 @@ export function withWaiting(eaten: WidgetMacros, waiting: { kind: string; payloa
   const sum = { ...eaten };
   for (const p of waiting) {
     if (p.kind !== 'undo' || localIso(new Date(p.at * 1000)) !== today) continue;
-    const off = JSON.parse(p.payload) as FoodUndo;
-    for (const part of ['kcal', 'protein', 'carb', 'fat'] as const) sum[part] = Math.max(0, sum[part] - off[part]);
+    let off: Partial<FoodUndo> | null = null;
+    try { off = JSON.parse(p.payload); } catch { /* Not readable: it takes nothing off. */ }
+    for (const part of ['kcal', 'protein', 'carb', 'fat'] as const) sum[part] = Math.max(0, sum[part] - (off?.[part] ?? 0));
   }
   return sum;
 }
@@ -123,9 +124,12 @@ export const WAIT_MAX_MS = 24 * 3_600_000;
  */
 export async function runPresses<P extends { id: string; kind: string; at: number }>(deps: PressDeps<P>, nowMs = () => Date.now()): Promise<boolean> {
   const waiting = new Set<string>();
+  // A tap is done once, also when the phone does not take it off the list.
+  const done = new Set<string>();
+  const left = () => deps.pending().filter((p) => !done.has(p.id));
   let wrote = false;
   for (;;) {
-    const press = deps.pending().find((p) => !waiting.has(p.id));
+    const press = left().find((p) => !waiting.has(p.id));
     if (!press) return wrote;
     try {
       wrote = (await deps.handle(press)) || wrote;
@@ -138,7 +142,8 @@ export async function runPresses<P extends { id: string; kind: string; at: numbe
       deps.failed(press);
     }
     // Before the last one leaves the list, so no screen writes older numbers in between.
-    const others = deps.pending().filter((p) => p.id !== press.id);
+    done.add(press.id);
+    const others = left();
     if (others.every((p) => waiting.has(p.id))) await deps.totals(others).catch(() => {});
     deps.ack(press.id);
   }

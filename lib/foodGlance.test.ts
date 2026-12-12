@@ -82,3 +82,19 @@ Deno.test('the number on the widget: the diary, less an Undo that still waits fo
   // An Undo of yesterday is not in today's number, and a clip has no number yet.
   assertEquals(withWaiting(diary, [tap('undo', 130, at - 86_400), { kind: 'voice', at, payload: '{}' }], '2026-12-12'), diary);
 });
+
+Deno.test('a tap that will not leave the list is done once, not for ever', async () => {
+  const { s, deps } = phone([{ id: 'v', kind: 'voice', at }, { id: 'a', kind: 'undo', at }]);
+  let done = 0;
+  const stuck = {
+    ...deps, ack: () => {}, totals: (waiting: P[]) => { s.totals++; s.waited = waiting.map((p) => p.id); return Promise.resolve(); },
+    pending: () => done > 5 ? [] : s.list, handle: (p: P) => { done++; return deps.handle(p); },
+  };
+  assertEquals(await runPresses(stuck, clock), true);
+  assertEquals([s.diary, done, s.totals, s.waited], [['v', 'a'], 2, 1, []]);
+});
+
+Deno.test('a tap that can not be read does not stop the numbers', () => {
+  const diary = { kcal: 1000, protein: 50, carb: 100, fat: 30 };
+  for (const payload of ['', 'null', '{"ids":[]}']) assertEquals(withWaiting(diary, [{ kind: 'undo', at, payload }], '2026-12-12'), diary);
+});

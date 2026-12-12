@@ -112,7 +112,9 @@ export function widgetWorkoutDone(workout: Parameters<typeof withWorkoutDone>[1]
 /** Sign-out: the next person on this phone must not see the last one's day, or keep their voice. */
 export function clearWidgets(deleteClip: (uri: string) => void): void {
   for (const p of foodButtons.pending()) {
-    if (p.kind === 'voice') deleteClip(clipUri(p));
+    try {
+      if (p.kind === 'voice') deleteClip(clipUri(p));
+    } catch { /* A tap that can not be read must not keep the rest here. */ }
     foodButtons.ack(p.id);
   }
   updateWidgets({ fuel: null, training: null, live: null, quick: null, note: null });
