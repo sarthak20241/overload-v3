@@ -106,6 +106,7 @@ import {
   introForBuyer,
   priceLine,
   reminderDay,
+  reminderSeconds,
   shortDay,
   trialLine,
   trialReminderCopy,
@@ -905,7 +906,7 @@ export default function UpgradeScreen() {
   // it on from there. A phone that will not ask again opens Settings, and
   // coming back sets the reminder.
   const needsReminder = step === 'success' && !!outcome?.onTrial && !outcome.remindOn
-    && reminderDay(outcome.trialDays, outcome.reminder.start) !== null;
+    && reminderSeconds(outcome.trialDays, outcome.reminder.start, new Date()) !== null;
   const trySetReminder = useCallback(async (): Promise<boolean> => {
     if (!outcome) return false;
     const on = await setTrialReminder(outcome.reminder);
