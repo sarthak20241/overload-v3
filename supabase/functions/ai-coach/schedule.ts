@@ -7,9 +7,9 @@
  * once at midnight" and it could not change it. It now sees the card and the
  * plan here, and changes them with change_schedule (prompt.ts).
  *
- * With no routines, the TODAY card offers the most due day of the split the
- * user's own sessions follow (../_shared/historySplit.ts), imported sessions
- * included. Drona sees that day and the rotation here, so "what should I do
+ * When no saved routine is the day that comes next in what the user trains, the
+ * TODAY card offers that day built from their own sessions, imported ones
+ * included (../_shared/ownPattern.ts). Drona sees that day and the rotation here, so "what should I do
  * today" gets the same answer as the card, not "you have no routines".
  *
  * Pure. The reads happen in index.ts (step 4e) through the user's own client.
@@ -70,8 +70,10 @@ export function scheduleForContext(
   today: string,
   todayRow: TodayRow | null | undefined,
   planned: PlannedRow[] | null | undefined,
-  /** The split read from the user's sessions, when they have no routines. */
+  /** The day read from the user's own sessions, when no saved routine is it. */
   history?: HistorySplit | null,
+  /** They have saved routines, so a card without one does not mean "no routines". */
+  hasRoutines = false,
 ): Record<string, unknown> | null {
   const plannedDays = (planned ?? [])
     .filter((p) => p.day >= today)
@@ -88,7 +90,7 @@ export function scheduleForContext(
     if (todayPlan) card = sessionOf(todayPlan);
     else if (todayRow.kind === "planned" && routine) card = { session: routine };
     else if (todayRow.kind === "rest") card = { rest: true, next: routine, next_on: todayRow.resumes_on };
-    else if (todayRow.kind === "new") card = history ? historyCard(history) : { no_routines: true };
+    else if (todayRow.kind === "new") card = history ? historyCard(history) : hasRoutines ? null : { no_routines: true };
     if (card) card.set_by = setByPlan ? "plan" : "rotation";
   }
   if (!card && todayPlan) card = { ...sessionOf(todayPlan), set_by: "plan" };
@@ -103,10 +105,13 @@ export function scheduleForContext(
       "exercises is that day's own workout; changed_copy_of names the saved routine it was made " +
       "from, which itself is unchanged." +
       (card?.from_history
-        ? " from_history: the user has no saved routines, so today_card is the most due day of the split their " +
-          "logged sessions follow (imported ones included); rotation lists those days, the one done longest ago " +
-          "first. Suggest that day with those exercises and loads. The TODAY card offers to save the split as " +
-          "routines; when they ask you to, offer create_routine for each day with that day's exercises."
+        ? " from_history: no saved routine is the day that comes next in what the user trains, so today_card is " +
+          "that day built from their logged sessions (imported ones included); rotation lists the days they keep " +
+          "coming back to, the one done longest ago first. Suggest that day with those exercises and loads." +
+          (hasRoutines
+            ? ""
+            : " They have no saved routines: the TODAY card offers to save those days as routines; when they ask " +
+              "you to, offer create_routine for each day with that day's exercises.")
         : ""),
   };
 }
@@ -125,6 +130,6 @@ function historyCard(split: HistorySplit): Record<string, unknown> {
     session: day.name,
     from_history: true,
     exercises: dayWorkoutLines(day.workout as PlannedRow["workout"]),
-    rotation: split.rotation.map((d) => ({ day: d.name, last_done: date(d.lastDone), sessions_6_weeks: d.sessions })),
+    rotation: split.rotation.map((d) => ({ day: d.name, last_done: date(d.lastDone), sessions_12_weeks: d.sessions })),
   };
 }

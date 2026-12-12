@@ -105,6 +105,9 @@ deno test --allow-all supabase/functions/revenuecat-webhook/
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
+deno test --allow-all supabase/functions/_shared/ownPattern.test.ts # TODAY with no goal plan: the day that comes next in what they really train (by weekday, order or gap, each scored on their own sessions), a saved routine as itself or the day built from their last sessions, never stuck, "Other" read from target_muscle
+# TODAY replay: old pick against new pick on past mornings. Data stays outside the repo; the read-only SQL is in its README.
+DATA=/path/data.json OLD=/path/old/todayPick.ts deno run -A scripts/today-replay/run.ts   # PERSON=9 SHOW=1  FROM=2026-11-12
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
 deno test --allow-all supabase/functions/_shared/dronaReflect.test.ts # Drona's nightly think: notes + chat + workouts in, at most 8 save/end changes, an injury, diet or constraint note never ended alone
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_memory_life.check.ts # coach_memory kind + last day, replaces_key ends the old note, ended vs forgotten, who is due a think (PGlite; not in CI)

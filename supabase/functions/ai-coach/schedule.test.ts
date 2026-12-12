@@ -2,7 +2,7 @@
 //
 // What Drona is told about the TODAY card and the days set by hand.
 
-import { assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals } from "jsr:@std/assert@1";
 import { scheduleForContext } from "./schedule.ts";
 
 const TODAY = "2026-12-09";
@@ -69,8 +69,8 @@ Deno.test("no routines: today_card is the day from the user's own sessions, with
     rest_seconds: 90, weight_kg: weight, target_duration_seconds: null, target_distance_m: null, note: null,
   });
   const day = (name: string, last: string, ex: ReturnType<typeof exercise>[]) => ({
-    key: name.toLowerCase(), name, family: name.toLowerCase().replace(/\s+\d+$/, ""), sessions: 2,
-    lastDone: Date.parse(`${last}T18:00:00`), familyLastDone: Date.parse(`${last}T18:00:00`),
+    key: name.toLowerCase(), name, sessions: 2,
+    lastDone: Date.parse(`${last}T18:00:00`),
     workout: { name, exercises: ex },
   });
   const push = day("Push 1", "2026-12-08", [exercise("Bench Press (Barbell)", 40)]);
@@ -81,10 +81,24 @@ Deno.test("no routines: today_card is the day from the user's own sessions, with
   assertEquals(card.from_history, true);
   assertEquals(card.exercises, ["Bench Press (Barbell) 3x8-10 @40kg, rest 90s"]);
   assertEquals(card.rotation, [
-    { day: "Pull 1", last_done: "2026-12-07", sessions_6_weeks: 2 },
-    { day: "Push 1", last_done: "2026-12-08", sessions_6_weeks: 2 },
+    { day: "Pull 1", last_done: "2026-12-07", sessions_12_weeks: 2 },
+    { day: "Push 1", last_done: "2026-12-08", sessions_12_weeks: 2 },
   ]);
   // Without a split to read, the card still says there are no routines.
   const none = scheduleForContext("2026-12-12", { day: "2026-12-12", kind: "new", resumes_on: null }, [], null);
   assertEquals(none?.today_card, { no_routines: true, set_by: "rotation" });
+  assert(String(s?.note).includes("They have no saved routines"));
+});
+
+Deno.test("with saved routines, a day from their own sessions is not told as having none", () => {
+  const day = {
+    key: "pull", name: "Pull", sessions: 3, lastDone: Date.parse("2026-12-08T18:00:00"),
+    workout: { name: "Pull", exercises: [] },
+  };
+  const row = { day: "2026-12-12", kind: "new", resumes_on: null };
+  const s = scheduleForContext("2026-12-12", row, [], { days: [day], rotation: [day] }, true)!;
+  assertEquals((s.today_card as Record<string, unknown>).session, "Pull");
+  assert(!String(s.note).includes("no saved routines:"));
+  // Nothing readable: say nothing, not "no routines".
+  assertEquals(scheduleForContext("2026-12-12", row, [], null, true), null);
 });
