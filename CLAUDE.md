@@ -352,7 +352,10 @@ main. It needs an `EXPO_TOKEN` repo secret (without it the job stays green and
 publishes nothing). It refuses a native change since the oldest finished
 production store build of the current app version (that needs a store build), holds back a push that also changes
 `supabase/functions` or migrations (deploy those, then Actions -> "OTA update"
--> Run workflow), and fails when a production key is missing. Merging a change
+-> Run workflow), and fails when a production key is missing. The server check
+compares with the commit of the last update published for this app version; when it
+cannot read that commit it holds the push back, so the first update of a new app
+version is always a Run workflow. Merging a change
 to `.github/` or `scripts/` alone publishes nothing.
 
 ```bash
