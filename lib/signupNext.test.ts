@@ -61,3 +61,10 @@ Deno.test("both sign-up doors leave the note and ask where to go; no door builds
   assert((await read("../app/goal-plan.tsx")).includes("clearPhaseOwed("));
   assert((await read("../components/ai/AICoachModal.tsx")).includes("clearPhaseOwed("));
 });
+
+// A program that did not load sent the person from Back straight to the Goal
+// screen again, for ever: the mark was set only once the program was there.
+Deno.test("the Goal screen marks the visit on arrival, not when the program has loaded", async () => {
+  const src = await Deno.readTextFile(new URL("../app/goal-plan.tsx", import.meta.url));
+  assert(src.includes("if (signupVisit) markOwedBuildSent(clerkId);\n  }, [signupVisit, clerkId]);"));
+});

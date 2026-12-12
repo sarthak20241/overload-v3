@@ -193,6 +193,8 @@ export default function GoalPlanScreen() {
       const [p, lv] = await Promise.all([loadActiveProgram(supabase, clerkId, { fresh }), loadLiveReadings(supabase, clerkId).catch(() => null)]);
       if (seq !== loadSeq.current) return;
       setProgram(p);
+      // No program any more (ended, or never saved): nothing left to build.
+      if (!p && signupVisit) void clearPhaseOwed(clerkId);
       if (lv) setLive(lv);
       setLoadFailed(false);
       // Warm Train, Eat and Recover for the phase the plan rows open, so a
@@ -303,6 +305,13 @@ export default function GoalPlanScreen() {
     setCoachOpen(true);
   }, []);
 
+  // Opened once per launch, whatever door led here. Marked on arrival, not
+  // when the build starts: a program that does not load, or a Back before it
+  // does, must not send the person from the dashboard straight back here.
+  useEffect(() => {
+    if (signupVisit) markOwedBuildSent(clerkId);
+  }, [signupVisit, clerkId]);
+
   // Open the build flow for the user the dashboard (or sign-up) sent here,
   // but only while that phase really has no split.
   useEffect(() => {
@@ -312,9 +321,6 @@ export default function GoalPlanScreen() {
       ?? currentPhase ?? program.phases[0] ?? null;
     autoBuildFired.current = true;
     if (signupVisit) {
-      // Opened once per launch, whatever door led here: a build that fails
-      // must not bounce the person back from the dashboard.
-      markOwedBuildSent(clerkId);
       track('phase1_build_opened', { already_built: !!phase && phase.routines.length > 0 });
       if (phase && phase.routines.length > 0) void clearPhaseOwed(clerkId);
     }
