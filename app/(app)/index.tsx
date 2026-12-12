@@ -967,7 +967,10 @@ function DashboardScreen() {
     void readSplitPromptDismissed(clerkId).then((sig) => { if (live) setSplitDismissed(sig); });
     return () => { live = false; };
   }, [user?.id, isGuestSession]);
-  const offerSplit = !!historySplit && signedIn && splitDismissed !== undefined && splitDismissed !== splitSignature(historySplit);
+  // Only once the server's routines and workouts are in: with a cold cache an
+  // account that has routines reads as having none for a moment.
+  const offerSplit = !!historySplit && signedIn && settled.routines && settled.workouts
+    && splitDismissed !== undefined && splitDismissed !== splitSignature(historySplit);
   const offeredSplitRef = useRef<string | null>(null);
   useEffect(() => {
     if (!offerSplit || !historySplit) return;
@@ -984,6 +987,11 @@ function DashboardScreen() {
     if (!clerkId || !split) return;
     try {
       const n = await saveHistorySplit(clerkId, split, knownExercise);
+      if (n === 0) {
+        // Routines turned up since the offer showed: nothing written.
+        setRoutines(readCache<any[]>('routines', clerkId) ?? []);
+        return;
+      }
       track('history_split_saved', { days: n });
       setRoutines(readCache<any[]>('routines', clerkId) ?? []);
       toast.success(n === 1 ? 'Saved 1 routine' : `Saved ${n} routines`);

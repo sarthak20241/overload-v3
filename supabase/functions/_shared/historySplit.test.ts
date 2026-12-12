@@ -59,6 +59,11 @@ Deno.test("session names: the day, not how it went", () => {
   assertEquals(sessionKey("Imported Workout"), null);
   assertEquals(sessionKey("Cardio"), null);
   assertEquals(sessionKey("Elliptical"), null);
+  // A day's own name stays whole: "&" is part of it, "heavy" is a different day, a row is a lift.
+  assertEquals(sessionKey("Chest & Triceps + Cardio"), "chest triceps");
+  assertEquals(sessionKey("Heavy Legs"), "heavy legs");
+  assertEquals(sessionKey("Back + Row"), "back");
+  assertEquals(sessionKey("Row day"), "row");
 });
 
 Deno.test("the split: days done twice in 6 weeks, plus a numbered day of a regular family", () => {

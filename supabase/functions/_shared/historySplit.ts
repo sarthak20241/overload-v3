@@ -111,7 +111,7 @@ const startedAt = (w: HistoryWorkout) => ms(w.started_at || w.created_at);
 // ── Names ───────────────────────────────────────────────────────────────────
 
 /** Words that change how a day went, not which day it was. */
-const MODIFIERS = new Set(['mini', 'deload', 'light', 'short', 'quick', 'easy', 'home', 'heavy', 'day']);
+const MODIFIERS = new Set(['mini', 'deload', 'light', 'short', 'quick', 'easy', 'home', 'day']);
 /** A time of day or a weekday in front of a name: "Morning core", "Sunday core". */
 const WHEN = new Set([
   'morning', 'afternoon', 'evening', 'night', 'late', 'lunch', 'midday', 'weekend',
@@ -120,7 +120,7 @@ const WHEN = new Set([
 /** Names that only say a workout happened. */
 const GENERIC = new Set(['', 'workout', 'imported workout', 'training', 'session', 'gym', 'lift', 'lifting']);
 /** Names of a cardio or mobility session, not a lifting day. */
-const CARDIO_WORDS = /\b(cardio|run|running|jog|walk|walking|elliptical|cycling|cycle|bike|spin|swim|swimming|yoga|stretch|stretching|mobility|treadmill|row|rowing|hike|hiking|zone|5k|10k)\b/;
+const CARDIO_WORDS = /\b(cardio|run|running|jog|walk|walking|elliptical|cycling|cycle|bike|spin|swim|swimming|yoga|stretch|stretching|mobility|treadmill|rowing|erg|hike|hiking|zone|5k|10k)\b/;
 const CARDIO_METRICS = new Set(['duration', 'distance_duration', 'resistance_duration']);
 
 /** Anything but letters (Latin, Greek, Cyrillic, Hebrew, Arabic, Indic, Thai, CJK, Hangul) and digits:

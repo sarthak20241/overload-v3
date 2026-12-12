@@ -70,7 +70,7 @@ Deno.test("no routines: today_card is the day from the user's own sessions, with
   });
   const day = (name: string, last: string, ex: ReturnType<typeof exercise>[]) => ({
     key: name.toLowerCase(), name, family: name.toLowerCase().replace(/\s+\d+$/, ""), sessions: 2,
-    lastDone: Date.parse(`${last}T18:00:00Z`), familyLastDone: Date.parse(`${last}T18:00:00Z`),
+    lastDone: Date.parse(`${last}T18:00:00`), familyLastDone: Date.parse(`${last}T18:00:00`),
     workout: { name, exercises: ex },
   });
   const push = day("Push 1", "2026-12-08", [exercise("Bench Press (Barbell)", 40)]);

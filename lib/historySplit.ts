@@ -9,7 +9,8 @@
  * the split itself changes (a new day joins or one drops out).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { applyRoutineToCache, enqueueRoutine, type PendingRoutine } from '@/lib/routineQueue';
+import { applyRoutineToCache, enqueueRoutine, getPendingRoutines, hydrateRoutineQueue, type PendingRoutine } from '@/lib/routineQueue';
+import { readCache } from '@/lib/localCache';
 import { newClientId } from '@/lib/syncQueue';
 import { targetsFor } from '@/lib/routineTargets';
 import type { MetricType } from '@/lib/exercises';
@@ -67,8 +68,15 @@ export function historySplitRoutines(
   }));
 }
 
-/** Save the split as routines: cache first (they show at once), then the write queue. */
+/**
+ * Save the split as routines: cache first (they show at once), then the write
+ * queue. Writes nothing (returns 0) when the account has routines by now, so a
+ * second tap, or an offer shown before the routines loaded, never duplicates them.
+ */
 export async function saveHistorySplit(userId: string, split: HistorySplit, known: Known): Promise<number> {
+  await hydrateRoutineQueue(userId);
+  const cached = readCache<unknown[]>('routines', userId) ?? [];
+  if (cached.length > 0 || getPendingRoutines(userId).length > 0) return 0;
   const entries = historySplitRoutines(split, userId, known);
   for (const entry of entries) {
     applyRoutineToCache(userId, entry);

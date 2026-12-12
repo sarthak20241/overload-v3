@@ -114,7 +114,13 @@ export function scheduleForContext(
 /** today_card for a day picked from the user's own sessions. */
 function historyCard(split: HistorySplit): Record<string, unknown> {
   const day = split.days[0];
-  const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  // index.ts hands the sessions over as the user's wall clock read in this
+  // runtime's own zone, so the date is read back the same way.
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const date = (ms: number) => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
   return {
     session: day.name,
     from_history: true,
