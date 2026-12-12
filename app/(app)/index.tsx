@@ -1403,6 +1403,8 @@ function DashboardScreen() {
               {!tellText && (
                 <Text
                   numberOfLines={1}
+                  // One line only: any bigger and it is cut on a 360 px phone.
+                  maxFontSizeMultiplier={1}
                   accessible={false}
                   importantForAccessibility="no"
                   style={[styles.tellInput, styles.tellHint, { color: C.textMuted }]}
@@ -1924,6 +1926,10 @@ function DashboardScreen() {
   );
 }
 
+// Three tiles share the row, so on a 360 px phone each has about 65 px for its
+// words. The phone's big text setting may grow them this much before they cut.
+const TILE_FONT_SCALE = 1.15;
+
 /** One main tile: a solid glyph, the place's name, today's number. */
 function MainTile({ glyph, color, label, value, caption, progress }: {
   glyph: SolidGlyphName; color: string; label: string; value: string; caption: string; progress?: number;
@@ -1935,9 +1941,9 @@ function MainTile({ glyph, color, label, value, caption, progress }: {
       <View style={[styles.tileGlyph, { backgroundColor: colorWithAlpha(color, 0.1) }]}>
         <SolidGlyph name={glyph} size={22} color={color} />
       </View>
-      <Text style={[styles.tileLabel, { color: C.textMuted }]} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.tileLabel, { color: C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={TILE_FONT_SCALE}>{label}</Text>
       <Text style={[styles.tileValue, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-      <Text style={[styles.tileCaption, { color: C.textDim }]} numberOfLines={1}>{caption}</Text>
+      <Text style={[styles.tileCaption, { color: C.textDim }]} numberOfLines={1} maxFontSizeMultiplier={TILE_FONT_SCALE}>{caption}</Text>
       <View style={[styles.tileTrack, { backgroundColor: fill == null ? 'transparent' : colorWithAlpha(color, 0.18) }]}>
         {fill != null ? <View style={{ width: `${fill * 100}%`, height: 4, borderRadius: 2, backgroundColor: color }} /> : null}
       </View>
