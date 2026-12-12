@@ -6,7 +6,6 @@
  */
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
@@ -16,6 +15,7 @@ import { haptics } from '@/lib/haptics';
 import { ymd } from '@/lib/dietData';
 import { latestLogDay } from '@/lib/logDay';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   open: boolean;
@@ -65,63 +65,63 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
-          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
-        >
-          <Pressable>
-            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+        <SheetSlide inMs={320} outMs={180}>
+          <View
+            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
+          >
+            <Pressable>
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
-            {/* Month header */}
-            <View style={s.head}>
-              <TouchableOpacity onPress={() => stepMonth(-1)} hitSlop={10} style={[s.navBtn, { backgroundColor: C.muted }]}>
-                <Icon name="chevron-left" size={18} color={C.foreground} />
-              </TouchableOpacity>
-              <Text style={[s.month, { color: C.foreground }]}>{MONTHS[month]} {year}</Text>
-              <TouchableOpacity onPress={() => canGoNext && stepMonth(1)} disabled={!canGoNext} hitSlop={10} style={[s.navBtn, { backgroundColor: C.muted, opacity: canGoNext ? 1 : 0.35 }]}>
-                <Icon name="chevron-right" size={18} color={C.foreground} />
-              </TouchableOpacity>
-            </View>
+              {/* Month header */}
+              <View style={s.head}>
+                <TouchableOpacity onPress={() => stepMonth(-1)} hitSlop={10} style={[s.navBtn, { backgroundColor: C.muted }]}>
+                  <Icon name="chevron-left" size={18} color={C.foreground} />
+                </TouchableOpacity>
+                <Text style={[s.month, { color: C.foreground }]}>{MONTHS[month]} {year}</Text>
+                <TouchableOpacity onPress={() => canGoNext && stepMonth(1)} disabled={!canGoNext} hitSlop={10} style={[s.navBtn, { backgroundColor: C.muted, opacity: canGoNext ? 1 : 0.35 }]}>
+                  <Icon name="chevron-right" size={18} color={C.foreground} />
+                </TouchableOpacity>
+              </View>
 
-            {/* Weekday row */}
-            <View style={s.weekRow}>
-              {WEEK.map((w, i) => <Text key={i} style={[s.weekTxt, { color: C.textDim }]}>{w}</Text>)}
-            </View>
+              {/* Weekday row */}
+              <View style={s.weekRow}>
+                {WEEK.map((w, i) => <Text key={i} style={[s.weekTxt, { color: C.textDim }]}>{w}</Text>)}
+              </View>
 
-            {/* Day grid */}
-            <View style={s.grid}>
-              {cells.map((d, i) => {
-                if (d == null) return <View key={i} style={s.cell} />;
-                const cellDate = new Date(year, month, d);
-                const iso = ymd(cellDate);
-                const pastLatest = iso > latestIso;
-                const isSel = iso === selIso;
-                const isToday = iso === todayIso;
-                return (
-                  <Pressable
-                    key={i}
-                    disabled={pastLatest}
-                    onPress={() => { haptics.selection(); onPick(cellDate); onClose(); }}
-                    style={s.cell}
-                  >
-                    <View style={[s.dayInner, isSel && { backgroundColor: C.primary }]}>
-                      <Text style={[
-                        s.dayTxt,
-                        { color: pastLatest ? C.textDim : isSel ? C.primaryFg : C.foreground },
-                        isToday && !isSel && { color: C.accentText, fontWeight: FontWeight.bold },
-                      ]}>{d}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
+              {/* Day grid */}
+              <View style={s.grid}>
+                {cells.map((d, i) => {
+                  if (d == null) return <View key={i} style={s.cell} />;
+                  const cellDate = new Date(year, month, d);
+                  const iso = ymd(cellDate);
+                  const pastLatest = iso > latestIso;
+                  const isSel = iso === selIso;
+                  const isToday = iso === todayIso;
+                  return (
+                    <Pressable
+                      key={i}
+                      disabled={pastLatest}
+                      onPress={() => { haptics.selection(); onPick(cellDate); onClose(); }}
+                      style={s.cell}
+                    >
+                      <View style={[s.dayInner, isSel && { backgroundColor: C.primary }]}>
+                        <Text style={[
+                          s.dayTxt,
+                          { color: pastLatest ? C.textDim : isSel ? C.primaryFg : C.foreground },
+                          isToday && !isSel && { color: C.accentText, fontWeight: FontWeight.bold },
+                        ]}>{d}</Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
 
-            <Pressable onPress={() => { haptics.selection(); onPick(new Date()); onClose(); }} style={s.todayBtn}>
-              <Text style={[s.todayTxt, { color: C.accentText }]}>Jump to today</Text>
+              <Pressable onPress={() => { haptics.selection(); onPick(new Date()); onClose(); }} style={s.todayBtn}>
+                <Text style={[s.todayTxt, { color: C.accentText }]}>Jump to today</Text>
+              </Pressable>
             </Pressable>
-          </Pressable>
-        </Animated.View>
+          </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );

@@ -22,6 +22,7 @@ import { clearCache } from '@/lib/screenCache';
 import { loadProfileRow } from '@/lib/profileReads';
 import { captureInstallSourceOnce } from '@/lib/installSource';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
+import { dropOfferNotice } from '@/lib/offerNotice';
 import { planPropsFromAccess } from '@/lib/planProps';
 
 /** Person props re-read from user_profiles at most this often on foreground. */
@@ -44,6 +45,12 @@ export function AnalyticsBridge() {
   // on purchase, restore and foreground (invalidateCoachAccess), so the effect
   // below follows plan changes, not only sign-in.
   const { access } = useCoachAccess();
+
+  // Paid, on a trial or on Connect, by any way (store, code, gift): the
+  // notification about a lower price has nothing left to say. Here because
+  // this is the one always-mounted reader of the plan.
+  const hasPlan = access.state === 'paid' || access.state === 'trialing' || access.connect === true;
+  useEffect(() => { if (hasPlan) void dropOfferNotice(); }, [hasPlan]);
 
   const lastScreen = useRef<string | null>(null);
   const identified = useRef<string | null>(null);

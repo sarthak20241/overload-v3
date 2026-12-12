@@ -26,14 +26,9 @@ import {
   Pressable,
   StyleSheet,
 } from 'react-native';
-import Animated, {
-  SlideInDown,
-  SlideOutDown,
-  FadeIn,
-  FadeOut,
-  Easing,
-} from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Portal } from './Portal';
 import { useTheme } from '@/hooks/useTheme';
@@ -108,102 +103,102 @@ export function ThemedAlert({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         {/* Sheet */}
-        <Animated.View
-          entering={SlideInDown.duration(300).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: C.elevated,
-              borderTopColor: C.borderSubtle,
-              // Sheet is now flush with the absolute bottom of the screen, so
-              // pad past the home indicator / gesture bar.
-              paddingBottom: insets.bottom + 24,
-            },
-          ]}
-        >
-          {/* Header row */}
-          <View style={styles.headerRow}>
-            {icon && (
-              <View
-                style={[
-                  styles.iconWrap,
-                  { backgroundColor: `${iconColor || C.mutedFg}15` },
-                ]}
-              >
-                <Icon
-                  name={icon}
-                  size={18}
-                  color={iconColor || C.mutedFg}
-                />
+        <SheetSlide inMs={300} outMs={200}>
+          <View
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: C.elevated,
+                borderTopColor: C.borderSubtle,
+                // Sheet is now flush with the absolute bottom of the screen, so
+                // pad past the home indicator / gesture bar.
+                paddingBottom: insets.bottom + 24,
+              },
+            ]}
+          >
+            {/* Header row */}
+            <View style={styles.headerRow}>
+              {icon && (
+                <View
+                  style={[
+                    styles.iconWrap,
+                    { backgroundColor: `${iconColor || C.mutedFg}15` },
+                  ]}
+                >
+                  <Icon
+                    name={icon}
+                    size={18}
+                    color={iconColor || C.mutedFg}
+                  />
+                </View>
+              )}
+              <Text style={[styles.title, { color: C.foreground }]}>{title}</Text>
+            </View>
+
+            {/* Message */}
+            {message ? (
+              <Text style={[styles.message, { color: C.mutedFg }]}>{message}</Text>
+            ) : null}
+
+            {/* Optional stat cards */}
+            {stats && stats.length > 0 && (
+              <View style={styles.statsRow}>
+                {stats.map((s, i) => (
+                  <View
+                    key={i}
+                    style={[styles.statCard, { backgroundColor: C.muted }]}
+                  >
+                    <Text style={[styles.statValue, { color: C.foreground }]}>
+                      {s.value}
+                    </Text>
+                    <Text style={[styles.statLabel, { color: C.textMuted }]}>
+                      {s.label}
+                    </Text>
+                  </View>
+                ))}
               </View>
             )}
-            <Text style={[styles.title, { color: C.foreground }]}>{title}</Text>
-          </View>
 
-          {/* Message */}
-          {message ? (
-            <Text style={[styles.message, { color: C.mutedFg }]}>{message}</Text>
-          ) : null}
+            {/* Action buttons */}
+            <View style={[styles.buttonsRow, stacked && styles.buttonsColumn]}>
+              {buttons.map((btn, i) => {
+                const isDestructive = btn.style === 'destructive';
+                const isPrimary = btn.style === 'primary';
+                const bgColor = isDestructive
+                  ? Colors.danger
+                  : isPrimary
+                    ? C.primary
+                    : C.muted;
+                const textColor = isDestructive
+                  ? '#fff'
+                  : isPrimary
+                    ? C.primaryFg
+                    : C.foreground;
 
-          {/* Optional stat cards */}
-          {stats && stats.length > 0 && (
-            <View style={styles.statsRow}>
-              {stats.map((s, i) => (
-                <View
-                  key={i}
-                  style={[styles.statCard, { backgroundColor: C.muted }]}
-                >
-                  <Text style={[styles.statValue, { color: C.foreground }]}>
-                    {s.value}
-                  </Text>
-                  <Text style={[styles.statLabel, { color: C.textMuted }]}>
-                    {s.label}
-                  </Text>
-                </View>
-              ))}
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    disabled={btn.disabled}
+                    onPress={() => {
+                      btn.onPress?.();
+                      if (!btn.onPress) onClose();
+                    }}
+                    style={[
+                      styles.button,
+                      stacked && styles.buttonStacked,
+                      { backgroundColor: bgColor, opacity: btn.disabled ? 0.4 : 1 },
+                    ]}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.buttonText, { color: textColor }]}>
+                      {btn.text}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
-          )}
-
-          {/* Action buttons */}
-          <View style={[styles.buttonsRow, stacked && styles.buttonsColumn]}>
-            {buttons.map((btn, i) => {
-              const isDestructive = btn.style === 'destructive';
-              const isPrimary = btn.style === 'primary';
-              const bgColor = isDestructive
-                ? Colors.danger
-                : isPrimary
-                  ? C.primary
-                  : C.muted;
-              const textColor = isDestructive
-                ? '#fff'
-                : isPrimary
-                  ? C.primaryFg
-                  : C.foreground;
-
-              return (
-                <TouchableOpacity
-                  key={i}
-                  disabled={btn.disabled}
-                  onPress={() => {
-                    btn.onPress?.();
-                    if (!btn.onPress) onClose();
-                  }}
-                  style={[
-                    styles.button,
-                    stacked && styles.buttonStacked,
-                    { backgroundColor: bgColor, opacity: btn.disabled ? 0.4 : 1 },
-                  ]}
-                  activeOpacity={0.75}
-                >
-                  <Text style={[styles.buttonText, { color: textColor }]}>
-                    {btn.text}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
           </View>
-        </Animated.View>
+        </SheetSlide>
       </Animated.View>
       )}
     </Portal>

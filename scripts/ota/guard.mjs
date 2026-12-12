@@ -19,8 +19,13 @@
 //     Prints the commit of the oldest finished production store build of this
 //     app version on either platform: phones on this version have at least
 //     that native code. Fails when a platform has no such build.
-//   node scripts/ota/guard.mjs last-published <eas-update-list.json>
-//     Prints the git commit of the newest published update, or nothing.
+//   node scripts/ota/guard.mjs last-group <eas-update-list.json>
+//     Prints the group id of the newest published update. The list has no git
+//     commit, so the workflow asks `eas update:view <group>` for it. Fails when
+//     the list is empty or unreadable, or the newest update is a rollback.
+//   node scripts/ota/guard.mjs last-published <eas-update-view.json>
+//     Prints the git commit of that update. Fails when there is none, or it is
+//     not in this clone. Never prints nothing: there is no safe fallback.
 //   node scripts/ota/guard.mjs env <dotenv-file>...
 //     Fails when a key the app needs is empty, or a dev-only switch is set.
 //
@@ -81,7 +86,17 @@ export function parseDotenv(text) {
   return out;
 }
 
-/** The newest gitCommitHash in `eas update:list --json` output, or null. */
+/** The newest update group in `eas update:list --json` output, or null when the list is empty. Throws on any other shape. */
+export function lastUpdateGroup(json) {
+  const page = json?.currentPage;
+  if (!Array.isArray(page)) throw new Error('eas update:list printed no currentPage');
+  if (page.length === 0) return null;
+  const { group, isRollBackToEmbedded } = page[0] ?? {};
+  if (typeof group !== 'string' || !group) throw new Error('the newest update has no group id');
+  return { group, rollback: isRollBackToEmbedded === true };
+}
+
+/** The first gitCommitHash in `eas update:view --json` output (one update per platform, same commit), or null. */
 export function lastPublishedCommit(json) {
   let found = null;
   const walk = (v) => {
@@ -136,6 +151,9 @@ export function envProblems(env) {
   ];
 }
 
+/** What to do when the last published commit cannot be told. */
+const BY_HAND = 'Check that the server functions and migrations are live, then run this workflow by hand.';
+
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' });
 const changedFiles = (from, to) => git('diff', '--name-only', `${from}`, `${to}`).split('\n').filter(Boolean);
 // Errors go to stderr: several modes print a commit on stdout, which the
@@ -161,7 +179,7 @@ function main([mode, a, b]) {
     if (problems.length) fail('Needs a new store build, not an OTA', problems);
     console.log(`No native change since ${a}.`);
   } else if (mode === 'server') {
-    if (!a) fail('No commit to compare with', ['no last published update and no previous push']);
+    if (!a) fail('No commit to compare with', ['no last published update']);
     const hits = serverChanges(changedFiles(a, b));
     if (hits.length) fail('Server change not yet published with the app', [`${hits.length} server file(s) changed since ${a.slice(0, 8)}, e.g. ${hits[0]}. Deploy them, then run this workflow by hand.`]);
     console.log(`No server change since ${a.slice(0, 8)}.`);
@@ -178,26 +196,27 @@ function main([mode, a, b]) {
     }
     try { git('cat-file', '-e', `${sha}^{commit}`); } catch { fail('Build commit not in history', [`${sha.slice(0, 8)} is not in this clone`]); }
     console.log(sha);
+  } else if (mode === 'last-group') {
+    let last;
+    try { last = lastUpdateGroup(JSON.parse(readFileSync(a, 'utf8'))); } catch (e) { fail('Unreadable update list', [`${e.message}. ${BY_HAND}`]); }
+    if (!last) fail('No published update to compare with', [`nothing published yet for this app version. ${BY_HAND}`]);
+    // Phones are back on the store build, so the rollback's own commit says nothing about them.
+    if (last.rollback) fail('Last update is a rollback', [`phones run the store build's own bundle. ${BY_HAND}`]);
+    console.log(last.group);
   } else if (mode === 'last-published') {
-    // Prints nothing only when the list is truly empty. A list it cannot read,
-    // or a published commit missing from this history, fails: the caller would
-    // otherwise compare with this push alone.
-    const text = a && existsSync(a) ? readFileSync(a, 'utf8').trim() : '';
-    if (!text) fail('No update list', ['eas update:list wrote nothing']);
     let json;
-    try { json = JSON.parse(text); } catch { fail('Unreadable update list', ['eas update:list did not print JSON']); }
+    try { json = JSON.parse(readFileSync(a, 'utf8')); } catch { fail('Unreadable last update', [`eas update:view did not print JSON. ${BY_HAND}`]); }
     const sha = lastPublishedCommit(json);
-    if (sha) {
-      try { git('cat-file', '-e', `${sha}^{commit}`); } catch { fail('Published commit not in history', [`${sha.slice(0, 8)} is not in this clone`]); }
-      console.log(sha);
-    }
+    if (!sha) fail('No commit on the last update', [`eas update:view gave no gitCommitHash. ${BY_HAND}`]);
+    try { git('cat-file', '-e', `${sha}^{commit}`); } catch { fail('Published commit not in history', [`${sha.slice(0, 8)} is not in this clone (published from a laptop?). ${BY_HAND}`]); }
+    console.log(sha);
   } else if (mode === 'env') {
     const files = [a, b].filter((f) => f && existsSync(f)).map((f) => parseDotenv(readFileSync(f, 'utf8')));
     const problems = envProblems(mergeEnv(files, process.env));
     if (problems.length) fail('Production keys missing', problems);
     console.log('All production keys present.');
   } else {
-    console.error('usage: guard.mjs native <ref> | server <from> <to> | env <file>');
+    console.error('usage: guard.mjs native <ref> | server <from> <to> | build-base <list> <version> | last-group <list> | last-published <view> | env <file>...');
     process.exit(2);
   }
 }

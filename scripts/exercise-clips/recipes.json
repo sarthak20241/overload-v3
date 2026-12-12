@@ -2201,5 +2201,535 @@
    "WIDE": "1",
    "XF": "0.3"
   }
+ },
+ "4e245e35-7416-41f5-9b53-a245148cc042": {
+  "name": "Zercher Squats",
+  "src": "gen/pairs/p1.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "106d28c7-a76f-491c-8fc0-72d41c609e36": {
+  "name": "Wide-Grip Barbell Bench Press",
+  "src": "gen/pairs/p1.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "93a069a8-f8ac-4b71-9339-23443e10dde1": {
+  "name": "Overhead Squat",
+  "src": "gen/pairs/p2.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "103bd7ca-99c9-4bda-8764-5ab5496510ad": {
+  "name": "V-Bar Pulldown",
+  "src": "gen/pairs/p2.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "aa7012d6-e3ba-4b78-b77d-d9c044432810": {
+  "name": "Glute Ham Raise",
+  "src": "gen/pairs/p3.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "b4eaccb4-a53e-4c54-bb26-004af0bb8e26": {
+  "name": "Wide Stance Barbell Squat",
+  "src": "gen/pairs/p4.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "80c0d0bd-2920-4b7c-805e-a43d3781e91e": {
+  "name": "One Arm Dumbbell Bench Press",
+  "src": "gen/pairs/p4.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "86bd1baa-1175-4ff2-8f6c-284cf3854aad": {
+  "name": "Dumbbell Squat To A Bench",
+  "src": "gen/pairs/p5.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "70a32f0f-40fe-4beb-847d-5a247c120985": {
+  "name": "Seated Cable Shoulder Press",
+  "src": "gen/pairs/p5.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "e6ffd82b-d328-4b1d-af84-7e43b98d96c8": {
+  "name": "Front Barbell Squat To A Bench",
+  "src": "gen/pairs/p6.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "e42312ae-cf17-461b-aed0-609d7a902dd9": {
+  "name": "Kneeling High Pulley Row",
+  "src": "gen/pairs/p6.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "bab2edce-1cc7-4c7d-b6e4-b1f56e68921a": {
+  "name": "Cable Shrugs",
+  "src": "gen/pairs/p7.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "ba26305a-d580-4dc9-a393-63ab39b993ce": {
+  "name": "Scapular Pull-Up",
+  "src": "gen/pairs/p7.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T1": "26"
+  }
+ },
+ "cdfe9878-8491-49c9-8db4-2ba1a6f775f2": {
+  "name": "Standing Overhead Barbell Triceps Extension",
+  "src": "gen/pairs/p8.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "5af0a5c8-6ee8-497d-8219-6af2fdc10803": {
+  "name": "Decline EZ Bar Triceps Extension",
+  "src": "gen/pairs/p8.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "0f314638-022c-4c6a-92d2-80c1c9e35993": {
+  "name": "Weighted Bench Dip",
+  "src": "gen/pairs/p9.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "8a2519fe-63c4-46b6-a0bf-3cf9480c7224": {
+  "name": "Lying Rear Delt Raise",
+  "src": "gen/pairs/p9.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "4f23917f-5b5b-4276-af4e-4b1ec4145eb5": {
+  "name": "Seated Good Mornings",
+  "src": "gen/pairs/p10.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "8d2a7ebd-004b-4e11-8726-26e962ca553f": {
+  "name": "Bent Over Two-Arm Long Bar Row",
+  "src": "gen/pairs/p10.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "49c63f61-af56-41ff-89c7-11238ecb2c41": {
+  "name": "Close-Grip EZ Bar Curl",
+  "src": "gen/pairs/p11.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "f0490c80-fc51-4937-96a1-1cf16ab82b85": {
+  "name": "Wide-Grip Standing Barbell Curl",
+  "src": "gen/pairs/p11.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "88ec0c0c-6dd4-4183-ac17-d4806fb9af16": {
+  "name": "Front Incline Dumbbell Raise",
+  "src": "gen/pairs/p12.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "e9415656-6274-4726-9015-5389419f49a7": {
+  "name": "Standing Cable Chest Press",
+  "src": "gen/pairs/p12.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "1f3983cd-260f-4fdf-90b7-14e9063e13ea": {
+  "name": "Narrow Stance Squats",
+  "src": "gen/pairs/p13.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "e8680185-c9ec-4644-831c-ac99e804ab36": {
+  "name": "Barbell Guillotine Bench Press",
+  "src": "gen/pairs/p13.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "580bcb9c-1849-4c33-9e60-056c20e9771b": {
+  "name": "Cable Chest Press",
+  "src": "gen/pairs/p14.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "4c5f559e-317f-42a0-91da-1d1d42c3f479": {
+  "name": "Incline Cable Chest Press",
+  "src": "gen/pairs/p14.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "dcf1f2e4-ec1d-48c4-8bcc-7da21faa27cd": {
+  "name": "Bent Over Two-Dumbbell Row With Palms In",
+  "src": "gen/pairs/p15.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "b45c11d5-8286-40d2-82a0-f4d2395b5f23": {
+  "name": "Kettlebell Pistol Squat",
+  "src": "gen/pairs/p16.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "041f2d62-d916-4f8f-b0b6-954d05d83994": {
+  "name": "Wide-Grip Decline Barbell Bench Press",
+  "src": "gen/pairs/p16.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "322dae94-d9ce-4818-88c7-aaf4884275a7": {
+  "name": "One Leg Barbell Squat",
+  "src": "gen/pairs/p17.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "0ab3330f-ab36-457e-a2c7-bdf3a950bd5c": {
+  "name": "Exercise Ball Pull-In",
+  "src": "gen/pairs/p17.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "ea08fb4c-c3ba-445f-9b60-3746b11e9ede": {
+  "name": "Standing Concentration Curl",
+  "src": "gen/pairs/p18.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "ac659bfd-f5b0-423b-8e65-478e22058d03": {
+  "name": "Weighted Crunches",
+  "src": "gen/pairs/p18.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "d916acae-ae73-4108-a084-cd0242a84e9a": {
+  "name": "Low Cable Triceps Extension",
+  "src": "gen/pairs/p19.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "cea7f2ad-6f7d-4fde-988f-d6bb7f9e1efa": {
+  "name": "Front Squats With Two Kettlebells",
+  "src": "gen/pairs/p19.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "0995f4a3-1566-4039-8b8c-08d2e00b3460": {
+  "name": "Dumbbell Lying Rear Lateral Raise",
+  "src": "gen/pairs/p20.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "7722ee10-5b60-40e4-9cf6-e40bf169ee00": {
+  "name": "Kettlebell Seated Press",
+  "src": "gen/pairs/p20.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "e9749d6c-7d9c-41ca-9540-6cec074035cd": {
+  "name": "Lying Close-Grip Barbell Triceps Extension Behind The Head",
+  "src": "gen/pairs/p21.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "1f8aaaa9-14cc-4eb6-a7be-b5fee83065e5": {
+  "name": "Standing Barbell Press Behind Neck",
+  "src": "gen/pairs/p21.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "33b7deae-bbbf-49c1-b3ce-96da2850f6a3": {
+  "name": "One-Arm High-Pulley Cable Side Bends",
+  "src": "gen/pairs/p23.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "94b8bfeb-eaf8-4935-b299-12d7448cc1ea": {
+  "name": "Barbell Squat To A Bench",
+  "src": "gen/pairs/p23.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "9661741b-e7e1-41cb-8ca9-5f73e8a73ff2": {
+  "name": "Incline Barbell Triceps Extension",
+  "src": "gen/pairs/p24.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "dd836d3b-f2e0-4a34-a3d6-f2bef6b25012": {
+  "name": "Dumbbell One-Arm Upright Row",
+  "src": "gen/pairs/p24.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "0287b128-5f51-42cd-9156-68b83d6f1c65": {
+  "name": "Smith Machine Upright Row",
+  "src": "gen/pairs/p25.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "85550bd5-29ee-48dc-afa7-e4d6455efbf0": {
+  "name": "Suspended Reverse Crunch",
+  "src": "gen/pairs/p25.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "c8c504be-3b4d-4c69-b739-41cc1a6d2189": {
+  "name": "Reverse Barbell Preacher Curls",
+  "src": "gen/pairs/p26.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "2f24d464-893c-46df-84a0-f31d9e06a177": {
+  "name": "Hanging Pike",
+  "src": "gen/pairs/p26.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "562def1e-3f55-4160-821b-80eb6ee1cfd0": {
+  "name": "Cable Seated Crunch",
+  "src": "gen/pairs/p27.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "3f98631b-5957-480f-a677-f79a65db4770": {
+  "name": "Stiff Leg Barbell Good Morning",
+  "src": "gen/pairs/p27.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "b6f67592-5d2b-4613-843a-7d5202c13ee6": {
+  "name": "Pin Presses",
+  "src": "gen/pairs/p28.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "6adcc3bd-838d-4764-999f-25c23e675f8e": {
+  "name": "Standing Bent-Over Two-Arm Dumbbell Triceps Extension",
+  "src": "gen/pairs/p28.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "85ce64a9-e42a-4346-b478-e1d6ebfee8c1": {
+  "name": "Crunch - Hands Overhead",
+  "src": "gen/pairs/p29.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "06d530f9-2a48-49c5-88a2-010611f5700d": {
+  "name": "Standing Front Barbell Raise Over Head",
+  "src": "gen/pairs/p29.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "535a67ac-f6de-4ff1-9f80-780365c2c00d": {
+  "name": "Smith Machine Pistol Squat",
+  "src": "gen/pairs/p30.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "aa5073c4-8b86-435c-979b-640da2331ba2": {
+  "name": "Incline Push-Up Close-Grip",
+  "src": "gen/pairs/p30.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T1": "58"
+  }
+ },
+ "88960fb7-8de2-439c-ac8d-61aa64e44a83": {
+  "name": "Close-Grip EZ-Bar Press",
+  "src": "gen/pairs/p31.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "26cf3a29-ea8c-4ba2-b6fa-15c1eeced5f6": {
+  "name": "Barbell Side Bend",
+  "src": "gen/pairs/p31.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "31610072-5c60-499a-9d57-7ee93c8bd2df": {
+  "name": "Standing Dumbbell Straight-Arm Front Delt Raise Above Head",
+  "src": "gen/pairs/p32.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "979caf47-d724-4701-a605-5d7503bb586d": {
+  "name": "Seated Dumbbell Inner Biceps Curl",
+  "src": "gen/pairs/p33.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "f82de62a-19c6-44b9-a81f-1ca11fc054cc": {
+  "name": "Suspended Fallout",
+  "src": "gen/pairs/p33.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "82e6d928-a54c-480b-8088-3563fbfcc262": {
+  "name": "Cable Internal Rotation",
+  "src": "gen/pairs/p34.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "d518e800-dcde-4845-93c4-8923b804dcba": {
+  "name": "Bent-Knee Hip Raise",
+  "src": "gen/pairs/p34.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "dea2150a-8ef0-4f41-8fdd-51b67c75245c": {
+  "name": "Neck Press",
+  "src": "gen/pairs/p35.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "58e3b1e0-6a97-478d-9b63-363d05251811": {
+  "name": "Decline Dumbbell Triceps Extension",
+  "src": "gen/pairs/p36.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "6fdae1d6-9791-4394-a6ac-b2e64c890e02": {
+  "name": "Push-Ups With Feet On An Exercise Ball",
+  "src": "gen/pairs/p36.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "59df4ee1-91b8-4af0-86d3-718d81ef3156": {
+  "name": "Leg Pull-In",
+  "src": "gen/pairs/p37.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "fba0fcb3-f736-48ed-88dd-a2075c2e783b": {
+  "name": "Cable Seated Lateral Raise",
+  "src": "gen/pairs/p38.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "f69d54a8-8292-4224-a1b5-217a459e0f99": {
+  "name": "Suspended Split Squat",
+  "src": "gen/pairs/p38.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "221f2ab3-10b3-448f-9b39-670ceca547e0": {
+  "name": "Single-Arm Cable Crossover",
+  "src": "gen/pairs/p39.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "83af361c-9991-4e5e-bdc1-4005a1bf4e69": {
+  "name": "One-Arm Kettlebell Floor Press",
+  "src": "gen/pairs/p39.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "fb2e55be-7723-4f3e-a974-81e2a22c549d": {
+  "name": "Frog Sit-Ups",
+  "src": "gen/pairs/p40.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "b6093a13-bd99-4c2d-8374-c4b8453edd72": {
+  "name": "One-Arm Incline Lateral Raise",
+  "src": "gen/pairs/p41.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "4fc0d2fd-69e9-40fe-aff4-f9598145c0a0": {
+  "name": "Wide Stance Stiff Legs",
+  "src": "gen/pairs/p41.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "c2e5ccba-71c5-49e2-a9fb-29dae120e1c0": {
+  "name": "Standing Low-Pulley One-Arm Triceps Extension",
+  "src": "gen/pairs/p42.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "496063a3-6ffa-478f-8c49-f30d4a1602f2": {
+  "name": "One-Arm Long Bar Row",
+  "src": "gen/pairs/p43.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "acacd89f-e4dc-43af-84be-2098201244dc": {
+  "name": "Olympic Squat",
+  "src": "gen/pairs/p43.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "9a3867ae-5f6b-4ff0-9903-cae5ebb7b30c": {
+  "name": "Preacher Hammer Dumbbell Curl",
+  "src": "gen/pairs/p44.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "c3598366-8519-46a2-abb2-66c71fc82715": {
+  "name": "Smith Machine Close-Grip Bench Press",
+  "src": "gen/pairs/p45.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "a47cd742-4947-4c18-8515-5aecb68134ae": {
+  "name": "Seated Flat Bench Leg Pull-In",
+  "src": "gen/pairs/p45.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "ac2d703e-2fa4-441b-b795-c8abe7f5abb2": {
+  "name": "Cable Iron Cross",
+  "src": "gen/pairs/p46.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "7938cdf5-63b8-4eff-9912-441e586621d2": {
+  "name": "Tate Press",
+  "src": "gen/pairs/p47.mp4",
+  "style": "gen",
+  "side": "L"
+ },
+ "55a4dabf-a80d-4d27-9db2-743be7f4b645": {
+  "name": "Two-Arm Kettlebell Military Press",
+  "src": "gen/pairs/p47.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "be376668-3ac0-413c-8d52-e1a564c5311b": {
+  "name": "Bent-Arm Barbell Pullover",
+  "src": "gen/pairs/p48.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "ANCHOR": "L"
+  }
+ },
+ "87a5cc99-7366-4ad4-9a4c-7462654dbebb": {
+  "name": "Single-Arm Push-Up",
+  "src": "gen/pairs/p48.mp4",
+  "style": "gen",
+  "side": "R"
+ },
+ "bc0986c4-4cfa-4b07-a655-a9ba52230baa": {
+  "name": "Box Squat",
+  "src": "gen/box-squat.mp4",
+  "style": "gen"
+ },
+ "a6999f1f-e2fd-4137-b0e3-119d2edf4ef7": {
+  "name": "Cable Hip Adduction",
+  "src": "gen/pairs/p49.mp4",
+  "style": "gen",
+  "side": "L"
  }
 }

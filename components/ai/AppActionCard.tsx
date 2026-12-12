@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { Href } from 'expo-router';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -17,16 +17,18 @@ import { applyCoachAppAction, coachAppActionRoute, loadAppActionTarget, type App
 
 type Preview = { status: 'loading' } | { status: 'ready'; target: AppActionTarget | null } | { status: 'error'; message: string };
 
-export function AppActionCard({ action, db, userId, onOpen, initialStatus, onSettled }: {
+export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, initialStatus, initialAutomatic, onSettled }: {
   action: CoachAppAction;
   db: SupabaseClient;
   userId: string;
   onOpen: (route: Href, resumeChat?: boolean) => void;
+  claimAutomatic?: () => boolean;
   /** A card brought back from a stored chat that was already used or
    *  dismissed (lib/chatCards): it comes back that way, with no button. */
   initialStatus?: 'done' | 'dismissed';
   /** The card was used or dismissed, so the chat can keep it that way. */
-  onSettled?: (status: 'done' | 'dismissed') => void;
+  onSettled?: (status: 'done' | 'dismissed', automatic: boolean) => void;
+  initialAutomatic?: boolean;
 }) {
   const runDeviceAction = useCoachDeviceAction(db, userId);
   const importHevy = action.kind === 'device_action' && action.device.operation === 'import_hevy';
@@ -35,6 +37,7 @@ export function AppActionCard({ action, db, userId, onOpen, initialStatus, onSet
   const { flushNow, syncedTick } = useSync();
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [automatic, setAutomatic] = useState(initialAutomatic ?? false);
   const [status, setStatus] = useState<'pending' | 'saving' | 'done' | 'queued' | 'dismissed' | 'error'>(initialStatus ?? 'pending');
   // Saved on this device and waiting to sync counts as used.
   const settledAs = status === 'queued' ? 'done' : status === 'done' || status === 'dismissed' ? status : null;
@@ -44,8 +47,8 @@ export function AppActionCard({ action, db, userId, onOpen, initialStatus, onSet
   useEffect(() => {
     if (!settledAs || reported.current === settledAs) return;
     reported.current = settledAs;
-    onSettledRef.current?.(settledAs);
-  }, [settledAs]);
+    onSettledRef.current?.(settledAs, automatic);
+  }, [settledAs, automatic]);
   const [applyMessage, setApplyMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const inFlight = useRef(false);
@@ -68,9 +71,10 @@ export function AppActionCard({ action, db, userId, onOpen, initialStatus, onSet
   }, [db, userId, action, attempt]);
 
   const description = describeCoachAppAction(action, preview.status === 'ready' ? preview.target?.label : undefined);
-  const apply = async () => {
+  const apply = useCallback(async (automatically = false) => {
     if (inFlight.current || preview.status !== 'ready' || status !== 'pending') return;
     inFlight.current = true;
+    setAutomatic(automatically);
     setApplyMessage('');
     try {
       const route = coachAppActionRoute(action, preview.target);
@@ -113,7 +117,12 @@ export function AppActionCard({ action, db, userId, onOpen, initialStatus, onSet
     } finally {
       inFlight.current = false;
     }
-  };
+  }, [action, db, flushNow, onOpen, preview, runDeviceAction, setGoalWeight, setTheme, setWeightUnit, status, userId]);
+
+  useEffect(() => {
+    if (attempt || inFlight.current || preview.status !== 'ready' || status !== 'pending') return;
+    if (claimAutomatic?.()) void apply(true);
+  }, [apply, attempt, claimAutomatic, preview, status]);
 
   return (
     <View style={[styles.card, { backgroundColor: C.card, borderColor: C.primaryBorder }]}>
@@ -131,8 +140,8 @@ export function AppActionCard({ action, db, userId, onOpen, initialStatus, onSet
           </TouchableOpacity>
         </>
       )}
-      {status === 'done' && <Text accessibilityLiveRegion="polite" style={{ color: C.accentText }}>{applyMessage || (coachAppActionRoute(action, preview.status === 'ready' ? preview.target : null) ? 'Opened' : 'Applied')}</Text>}
-      {status === 'queued' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Saved on this device · Syncing</Text>}
+      {status === 'done' && <Text accessibilityLiveRegion="polite" style={{ color: C.accentText }}>{applyMessage || (coachAppActionRoute(action, preview.status === 'ready' ? preview.target : null) ? 'Opened' : automatic ? 'Applied automatically' : 'Applied')}</Text>}
+      {status === 'queued' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{automatic ? 'Applied automatically · Syncing' : 'Saved on this device · Syncing'}</Text>}
       {status === 'dismissed' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Dismissed</Text>}
       {status === 'error' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{applyMessage}</Text>}
       {showSettings && (

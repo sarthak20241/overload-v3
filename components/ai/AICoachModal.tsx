@@ -91,6 +91,8 @@ import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
 import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
 import { restorePlanExercise, swapExcludeIds, swapFromFor, swapPlanExercise } from '@/lib/planSwap';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
+import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
+import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
@@ -99,6 +101,10 @@ import { ScheduleChangeCard, type ScheduleApplyResult } from './ScheduleChangeCa
 import { OutsideWorkoutCard, type OutsideWorkoutResult } from './OutsideWorkoutCard';
 import { DayWorkoutCard } from './DayWorkoutCard';
 import { AppActionCard } from './AppActionCard';
+import { DronaChatSettings } from './DronaChatSettings';
+import { getDronaApproval, useDronaApproval } from '@/hooks/useDronaApproval';
+import { DRONA_APPROVAL_OPTIONS, DRONA_AUTO_RULES, dronaAppActionApproval,
+  mayAutoApplyDronaAction, type DronaApprovalRule } from '@/lib/dronaApproval';
 import { parseCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
 import { cardKey, cardsToRestore, isKeptTool, withCard, withCardDone, type StoredCard } from '@/lib/chatCards';
 import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
@@ -232,7 +238,8 @@ function genStatusFor(phase: string, payload: Record<string, unknown>): GenStatu
   if (phase === 'tool_use') {
     const tools = Array.isArray(payload.tools) ? (payload.tools as string[]) : [];
     let label = 'Checking your data';
-    if (tools.some((t) => t.includes('exercise_history'))) label = 'Looking up your sets';
+    if (tools.some((t) => t === 'draw_form_picture')) label = 'Drawing it for you';
+    else if (tools.some((t) => t.includes('exercise_history'))) label = 'Looking up your sets';
     else if (tools.some((t) => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
     else if (tools.some((t) => t.includes('muscle_volume'))) label = 'Checking your volume trends';
     else if (tools.some((t) => t.includes('exercise_catalog'))) label = 'Finding the right exercises';
@@ -575,6 +582,7 @@ interface StreamingOptions {
   // Photos and PDFs on this turn only (lib/chatAttach, ai-coach/chatAttachments.ts).
   attachments?: ReturnType<typeof attachmentsPayload>;
   appActions?: boolean;
+  actionApprovalReceipts?: boolean;
 }
 
 // The stream's `freshToken`: a token straight from Clerk with the cache
@@ -732,9 +740,12 @@ function callAICoachStreaming(
           messages,
           stream: true,
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
-          // and plays form clips for exercises Drona names (clips_v1). The
+          // plays form clips for exercises Drona names (clips_v1), gives every
+          // named exercise a card with a YouTube button (clips_v2), and shows a
+          // form picture the server drew (pictures_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : [])],
+          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : []),
+            ...(options.actionApprovalReceipts ? ['action_approval_receipts_v1'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
           ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
@@ -1383,6 +1394,14 @@ function ChatScreen({
   const router = useRouter();
   const closeCoach = useContext(CoachCloseContext);
   const coachSessionId = useContext(CoachSessionIdContext);
+  const approval = useDronaApproval(userId);
+  const [showChatSettings, setShowChatSettings] = useState(false);
+  // Consent is only for the successfully completed reply to an explicit
+  // typed message. It lives in memory and is consumed at most once.
+  const [autoTurn, setAutoTurn] = useState<{
+    messageId: string; owner: string; text: string; revision: number;
+  } | null>(null);
+  const consumedAutoTurn = useRef<string | null>(null);
   // Clerk getToken \u2014 used directly to authenticate the streaming SSE fetch.
   // Falls back to null in guest mode (no Clerk key).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -1434,7 +1453,7 @@ function ChatScreen({
     { id: string; messageId: string; plan: CoachDayWorkout; today: string; result: ScheduleApplyResult | null; busy: boolean }[]
   >([]);
   const [appActions, setAppActions] = useState<Record<string, {
-    owner: string; action: CoachAppAction | null; cardKey: string; status?: 'done' | 'dismissed';
+    owner: string; action: CoachAppAction | null; cardKey: string; status?: 'done' | 'dismissed'; automatic?: boolean;
   }>>({});
   // Cards on screen, by key (lib/chatCards). A stored card not in here is one
   // to bring back: the app was closed, or another chat was opened.
@@ -1485,7 +1504,7 @@ function ChatScreen({
   // above the input until the user applies or dismisses it. applyPhaseTargets
   // writes only the fields present, leaving the rest of the profile untouched.
   const [targetProposal, setTargetProposal] = useState<
-    null | { calories: number; protein_g: number; carb_g?: number; fat_g?: number; rationale?: string }
+    null | { messageId: string; calories: number; protein_g: number; carb_g?: number; fat_g?: number; rationale?: string }
   >(null);
   const [applyingTargets, setApplyingTargets] = useState(false);
   // Free tier: null while OK; set to which kind of 402 hit when the server
@@ -1567,7 +1586,7 @@ function ChatScreen({
       if (!userId || workoutContext) return;
       const action = used && kept?.action ? (kept.action as CoachAppAction) : parseCoachAppAction(input, localDayISO());
       appCardKeysRef.current.add(key);
-      setAppActions((prev) => ({ ...prev, [messageId]: { owner: userId, action, cardKey: key, status: card.status } }));
+      setAppActions((prev) => ({ ...prev, [messageId]: { owner: userId, action, cardKey: key, status: card.status, automatic: used && kept?.automatic === true } }));
       store();
       return;
     }
@@ -1698,6 +1717,10 @@ function ChatScreen({
     // Files in the box go with a typed send only (a chip's prompt leaves them).
     const files = opens || override != null ? [] : pendingFiles;
     if (loading || (!text && !opens && files.length === 0)) return;
+    setAutoTurn(null);
+    const requestedApproval = getDronaApproval(userId);
+    const mayGrantAuto = !!userId && !opens && override == null && !files.length && !!text
+      && requestedApproval.ready && requestedApproval.mode !== 'always_ask';
 
     // Lock the persisted conversation to this in-progress one so a late disk
     // hydrate can't overwrite it with a stale stored conversation.
@@ -1859,6 +1882,7 @@ function ChatScreen({
       // on the same object literal, where the second silently shadowed the
       // first and target proposals stopped rendering.
       onStructured: ({ name, input }) => {
+        if (pendingAssistantIdRef.current !== assistantId) return;
         if (name === 'propose_app_action') {
           showAppAction(input);
           return;
@@ -1894,6 +1918,7 @@ function ChatScreen({
             fat_g: input.fat_g != null ? Math.round(Number(input.fat_g)) : undefined,
           });
           setTargetProposal({
+            messageId: assistantId,
             calories: c.calories!,
             protein_g: c.protein_g!,
             carb_g: c.carb_g,
@@ -1915,7 +1940,8 @@ function ChatScreen({
           const tools = Array.isArray((payload as { tools?: unknown }).tools)
             ? ((payload as { tools: string[] }).tools)
             : [];
-          if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
+          if (tools.some(t => t === 'draw_form_picture')) label = 'Drawing it for you';
+          else if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
           else if (tools.some(t => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
           else if (tools.some(t => t.includes('workout_detail'))) label = 'Reviewing that workout';
           else if (tools.some(t => t.includes('muscle_volume'))) label = 'Checking your volume trends';
@@ -1930,6 +1956,7 @@ function ChatScreen({
         phaseShown = true;
       },
       onDone: ({ citations, structured }) => {
+        if (pendingAssistantIdRef.current !== assistantId) return;
         if (structured?.name === 'propose_app_action') showAppAction(structured.input);
         // Defensive fallback, mirroring the generate screens: if the live
         // `structured` event was missed, the same payload rides the done event.
@@ -1949,6 +1976,10 @@ function ChatScreen({
               ? { ...m, citations: citations && citations.length > 0 ? citations : undefined }
               : m
           ));
+          if (mayGrantAuto && userId && pendingAssistantIdRef.current === assistantId &&
+              AppState.currentState === 'active' && (coachSessionId == null || coachSessions.get(coachSessionId)?.visible)) {
+            setAutoTurn({ messageId: assistantId, owner: userId, text, revision: requestedApproval.revision });
+          }
           setLoading(false);
           streamRef.current = null;
         });
@@ -1993,6 +2024,7 @@ function ChatScreen({
       // over) and the ordinary coach chat both stay plain chat mode.
       ...(canEditWorkout ? { mode: LIVE_WORKOUT_MODE } : {}),
       appActions: !!userId && !workoutContext,
+      actionApprovalReceipts: mayGrantAuto,
       // Phase 1: persist this turn server-side under the active conversation
       // (ordinary chat only; the in-workout chat stays ephemeral, so no id).
       conversationId: workoutContext ? undefined : ensureActiveConversationId(userId),
@@ -2001,7 +2033,7 @@ function ChatScreen({
       ...(files.length ? { attachments: attachmentsPayload(files) } : {}),
       freshToken: freshTokenFrom(getToken),
     });
-  }, [input, pendingFiles, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId, loadRoutineRefs]);
+  }, [input, pendingFiles, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId, loadRoutineRefs, coachSessionId]);
 
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
@@ -2087,6 +2119,7 @@ function ChatScreen({
   // The user's turn stays: the API merges consecutive user turns, so the next
   // send is still well-formed.
   const handleStop = useCallback(() => {
+    setAutoTurn(null);
     if (!loading) return;
     // A reply cut short is not read aloud.
     skipReadAloudFor(pendingAssistantIdRef.current);
@@ -2386,6 +2419,58 @@ function ChatScreen({
     }
   }, [outsides, userId, loadRoutineRefs, flushNow]);
 
+  const claimAutomatic = useCallback((messageId: string, rule: DronaApprovalRule | null) => {
+    if (!autoTurn || autoTurn.messageId !== messageId || autoTurn.owner !== userId ||
+        consumedAutoTurn.current === messageId || loading || showChatSettings || showHistory ||
+        AppState.currentState !== 'active' || pendingAssistantIdRef.current !== messageId ||
+        messagesRef.current.at(-1)?.id !== messageId ||
+        (coachSessionId != null && !coachSessions.get(coachSessionId)?.visible)) return false;
+    const current = getDronaApproval(userId);
+    if (current.revision !== autoTurn.revision || !mayAutoApplyDronaAction(current.mode, autoTurn.text, rule)) return false;
+    consumedAutoTurn.current = messageId;
+    return true;
+  }, [autoTurn, userId, loading, showChatSettings, showHistory, coachSessionId]);
+
+  useEffect(() => {
+    if (!autoTurn) return;
+    const { messageId } = autoTurn;
+    const food = creates.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy &&
+      entry.create.estimated.length === 0 && entry.create.lines.every((line) => !line.estimated));
+    if (food && claimAutomatic(messageId, {
+      ...DRONA_AUTO_RULES.food, exactSubjects: [food.create.name, ...food.create.lines.map((line) => line.name)],
+    })) {
+      void handleApplyCreate(messageId);
+      return;
+    }
+    const edit = edits.find((entry) => entry.messageId === messageId && !entry.result);
+    if (edit && edit.edit.operations.every((op) => op.action !== 'remove' && op.action !== 'replace') &&
+        claimAutomatic(messageId, DRONA_AUTO_RULES.workoutEdit)) {
+      handleApplyEdit(messageId);
+      return;
+    }
+    const schedule = schedules.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy &&
+      !entry.schedule.problem && entry.schedule.changes.every((change) => change.action !== 'clear'));
+    if (schedule && claimAutomatic(messageId, DRONA_AUTO_RULES.schedule)) {
+      void handleApplySchedule(schedule.id);
+      return;
+    }
+    const day = dayPlans.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy && !entry.plan.problem);
+    if (day && claimAutomatic(messageId, DRONA_AUTO_RULES.schedule)) {
+      void handleApplyDayPlan(day.id);
+      return;
+    }
+    const workout = outsides.find((entry) => entry.messageId === messageId && !entry.result && !entry.busy && !entry.log.problem);
+    if (workout && claimAutomatic(messageId, DRONA_AUTO_RULES.workoutLog)) {
+      void handleApplyOutside(workout.id);
+      return;
+    }
+    if (targetProposal?.messageId === messageId && !applyingTargets &&
+        claimAutomatic(messageId, DRONA_AUTO_RULES.nutritionTargets)) {
+      void applyTargetProposal();
+    }
+  }, [autoTurn, claimAutomatic, creates, edits, schedules, dayPlans, outsides, targetProposal, applyingTargets,
+    handleApplyCreate, handleApplyEdit, handleApplySchedule, handleApplyDayPlan, handleApplyOutside, applyTargetProposal]);
+
   // ─── Drona orb ─────────────────────────────────────────────────────────
   // One orb, three moments (design: claude.ai/artifact/Xx75Wa3C26qtRSKj7kUwzn).
   //  1. Empty chat: the orb sits big in the hero and breathes.
@@ -2634,6 +2719,18 @@ function ChatScreen({
         {!workoutContext && (
           <View style={s.headerActions}>
             <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} />
+            {userId && (
+              <TouchableOpacity
+                onPress={() => { Keyboard.dismiss(); setShowChatSettings(true); }}
+                style={[s.headerBtn, { backgroundColor: C.muted }]}
+                accessibilityRole="button"
+                accessibilityLabel="Drona chat settings"
+                accessibilityValue={{ text: DRONA_APPROVAL_OPTIONS.find((option) => option.mode === approval.mode)?.label }}
+                hitSlop={8}
+              >
+                <Icon name="settings" size={16} color={C.foreground} />
+              </TouchableOpacity>
+            )}
             {messages.length > 1 && (
               <TouchableOpacity
                 onPress={() => {
@@ -2801,9 +2898,12 @@ function ChatScreen({
                     key={`${userId}:${proposal.cardKey}`}
                     action={appAction}
                     initialStatus={proposal.status}
-                    onSettled={(st) => setMessages((prev) => withCardDone(prev, proposal.cardKey, st, { action: appAction }))}
+                    initialAutomatic={proposal.automatic}
+                    onSettled={(st, automatic) => setMessages((prev) =>
+                      withCardDone(prev, proposal.cardKey, st, { action: appAction, automatic }))}
                     db={supabase}
                     userId={userId}
+                    claimAutomatic={() => claimAutomatic(msg.id, dronaAppActionApproval(appAction))}
                     onOpen={(route, resumeChat) => {
                       if (resumeChat && coachSessionId != null && typeof route !== 'string' &&
                           (route.pathname === '/upgrade' || route.pathname === '/food-photo' || route.pathname === '/form-check') &&
@@ -3131,6 +3231,10 @@ function ChatScreen({
         }}
       />
 
+      {showChatSettings && (
+        <DronaChatSettings mode={approval.mode} ready={approval.ready}
+          onChange={approval.setMode} onClose={() => setShowChatSettings(false)} />
+      )}
       <SelectTextSheet target={sheetTarget} onClose={() => setSheetTarget(null)} />
     </EdgeSwipeBack>
   );
@@ -3158,55 +3262,67 @@ function BriefRationale({ text, color }: { text: string; color: string }) {
   );
 }
 
-// One exercise, compact: number, name, sets x reps. A tap opens its rest and
-// the coach's cue underneath, so the day reads as a short list, not a page.
+// One exercise of a built plan, the same row as Today's preview: the form clip
+// (it plays while on screen), the name, then sets, reps and rest. A tap on the
+// tile or the name opens the exercise drawer (the clip large, the coach's tip,
+// the steps, YouTube), so a new user can see what the exercise is before they
+// keep it or swap it.
 function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; index: number; first: boolean; onSwap?: () => void }) {
   const { C } = useTheme();
-  const [open, setOpen] = useState(false);
   // A reply can leave reps out; then the row says the sets alone.
-  const setsText = ex.reps ? `${ex.sets} × ${ex.reps}` : `${ex.sets} sets`;
-  // A screen reader hears the rest always, and the cue once the row is open;
-  // closed, it hears that there is one to open.
+  const metaText = [ex.reps ? `${ex.sets} × ${ex.reps}` : `${ex.sets} sets`, ex.rest ? `${ex.rest} rest` : null].filter(Boolean).join(' · ');
   const spoken = [
     ex.reps ? `${ex.name}, ${ex.sets} sets of ${ex.reps}` : `${ex.name}, ${ex.sets} sets`,
     ex.rest ? `rest ${ex.rest}` : null,
-    ex.note ? (open ? ex.note : 'has a coaching tip') : null,
+    ex.planned ? `swapped from ${ex.planned.name}` : null,
+    ex.note ? 'has a coaching tip' : null,
   ].filter(Boolean).join(', ');
+  const details = { muscleGroup: ex.new_exercise?.muscle_group ?? null, cue: ex.note || null, from: 'plan' as const };
   return (
-    <Pressable
-      onPress={() => setOpen((o) => !o)}
-      style={[s.exRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.borderSubtle }]}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      accessibilityLabel={spoken}
-    >
-      <View style={s.exRowTop}>
-        <Text style={[s.exIndex, { color: C.textMuted }]}>{String(index + 1).padStart(2, '0')}</Text>
-        <Text style={[s.exName, { color: C.foreground }]} numberOfLines={open ? undefined : 1}>{ex.name}</Text>
-        <Text style={[s.exSets, { color: C.textSecondary }]}>{setsText}</Text>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
-        {onSwap ? (
-          // Same button as Today's preview: lit once this one is swapped.
-          <TouchableOpacity
-            onPress={onSwap}
-            style={[s.exSwapBtn, { backgroundColor: ex.planned ? C.primaryMuted : C.closeBtn }]}
-            hitSlop={8}
+    <ClipRow style={[s.exRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.borderSubtle }]}>
+      {(live) => (
+        <>
+          <ExerciseClipThumb
+            exercise={ex}
+            subject={details}
+            size={44}
+            live={live}
+            fallback={
+              // No clip yet: the step number, and a tap still opens the drawer.
+              <View style={[s.exNoClip, { backgroundColor: C.muted }]}>
+                <Text style={[s.exIndex, { color: C.textSecondary }]}>{index + 1}</Text>
+                <FormLinkMark />
+              </View>
+            }
+          />
+          <Pressable
+            onPress={() => openExerciseDetails(ex, details)}
+            style={({ pressed }) => [s.exMain, { opacity: pressed ? 0.6 : 1 }]}
             accessibilityRole="button"
-            accessibilityLabel={`Swap ${ex.name}`}
+            accessibilityLabel={spoken}
+            accessibilityHint="Opens how to do it and the coach's tip"
           >
-            <Icon name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
-          </TouchableOpacity>
-        ) : null}
-      </View>
-      {open && (
-        <Animated.View entering={FadeIn.duration(160)} style={s.exDetail}>
-          {ex.rest ? (
-            <Text style={[s.exDetailMeta, { color: C.textMuted }]}>Rest {ex.rest}</Text>
+            <Text style={[s.exName, { color: C.foreground }]}>{ex.name}</Text>
+            {ex.planned ? (
+              <Text style={[s.exMeta, { color: C.accentText }]}>Swapped from {ex.planned.name}</Text>
+            ) : null}
+            <Text style={[s.exMeta, { color: C.textMuted }]}>{metaText}</Text>
+          </Pressable>
+          {onSwap ? (
+            // Same button as Today's preview: lit once this one is swapped.
+            <TouchableOpacity
+              onPress={onSwap}
+              style={[s.exSwapBtn, { backgroundColor: ex.planned ? C.primaryMuted : C.closeBtn }]}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Swap ${ex.name}`}
+            >
+              <Icon name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
+            </TouchableOpacity>
           ) : null}
-          {ex.note ? <Text style={[s.exDetailNote, { color: C.textSecondary }]}>{ex.note}</Text> : null}
-        </Animated.View>
+        </>
       )}
-    </Pressable>
+    </ClipRow>
   );
 }
 
@@ -3891,7 +4007,7 @@ function GeneratePlanScreen({
             {phaseId && phaseNumber ? `Phase ${phaseNumber} workouts` : 'Your Plan'}
           </Text>
         </View>
-        <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
+        <ClipScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
           {/* Plan header + plan-level rationale (the "why" for the whole program) */}
           <Animated.View
             entering={FadeInDown.duration(300)}
@@ -3932,7 +4048,7 @@ function GeneratePlanScreen({
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
-        </ScrollView>
+        </ClipScrollView>
 
         {/*
           Action row: "Refine with AI" (secondary) opens RefineChatScreen
@@ -4565,7 +4681,7 @@ function GenerateWorkoutScreen({
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>Your Workout</Text>
         </View>
-        <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
+        <ClipScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
           <WorkoutCard workout={result} animated />
           {errorText && (
             <View style={[s.errorBanner, { backgroundColor: C.muted }]}>
@@ -4573,7 +4689,7 @@ function GenerateWorkoutScreen({
               <Text style={[s.errorBannerText, { color: C.mutedFg }]}>{errorText}</Text>
             </View>
           )}
-        </ScrollView>
+        </ClipScrollView>
 
         {/*
           Action row: "Refine with AI" (secondary) opens RefineChatScreen
@@ -5036,7 +5152,8 @@ function RefineChatScreen({
           const tools = Array.isArray((payload as { tools?: unknown }).tools)
             ? ((payload as { tools: string[] }).tools)
             : [];
-          if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
+          if (tools.some(t => t === 'draw_form_picture')) label = 'Drawing it for you';
+          else if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
           else if (tools.some(t => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
           else if (tools.some(t => t.includes('workout_detail'))) label = 'Reviewing that workout';
           else if (tools.some(t => t.includes('muscle_volume'))) label = 'Checking your volume trends';
@@ -7235,15 +7352,13 @@ const s = StyleSheet.create({
   dayCount: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
   daySub: { fontSize: FontSize.sm, marginTop: 2 },
   exList: { marginTop: Spacing.md },
-  exRow: { paddingVertical: 11 },
-  exRowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  exRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  exNoClip: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  exMain: { flex: 1, minWidth: 0 },
   exSwapBtn: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  exIndex: { width: 18, fontSize: FontSize.xs, fontWeight: FontWeight.semibold, fontVariant: ['tabular-nums'] },
-  exName: { flex: 1, fontSize: FontSize.base, fontWeight: FontWeight.medium },
-  exSets: { fontSize: FontSize.sm, fontWeight: FontWeight.medium, fontVariant: ['tabular-nums'] },
-  exDetail: { marginTop: 6, marginLeft: 28, marginRight: 22, gap: 3 },
-  exDetailMeta: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
-  exDetailNote: { fontSize: FontSize.sm, lineHeight: 18 },
+  exIndex: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, fontVariant: ['tabular-nums'] },
+  exName: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  exMeta: { fontSize: FontSize.sm, marginTop: 2, fontVariant: ['tabular-nums'] },
   planMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',

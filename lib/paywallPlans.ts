@@ -182,7 +182,7 @@ export interface StorePrice {
   price: number;
   priceString: string;
   currencyCode: string;
-  /** The regular price this one replaces, during the 30-minute offer
+  /** The regular price this one replaces, during the day 2 offer
    *  (lib/quickOffer.ts). Struck only when it is higher. */
   was?: { price: number; priceString: string } | null;
   /** The store's introductory offer (RevenueCat's field name, so a store
@@ -288,7 +288,7 @@ export function priceBox(
     const note = offer.each ? `a ${offer.each}, ${offer.span}` : offer.span;
     return { main: offer.price, struck: p.priceString, note, tag: 'LIMITED TIME' };
   }
-  // The 30-minute offer: the regular price struck, the countdown above the
+  // The day 2 offer: the regular price struck, the quiet line above the
   // boxes says it is limited. Yearly still shows why it is the cheap one.
   const struck = p.was && p.was.price > p.price ? p.was.priceString : null;
   if (period === 'monthly') return { main: p.priceString, struck, note: null, tag: null };

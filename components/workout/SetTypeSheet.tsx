@@ -8,7 +8,6 @@
  */
 import { useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, Switch, TouchableOpacity, StyleSheet, BackHandler, Platform } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
@@ -18,6 +17,7 @@ import { haptics } from '@/lib/haptics';
 import type { SetType } from '@/lib/types';
 import { SET_TYPE_META, SET_TYPE_ORDER, SetTypeBadge } from '@/components/workout/SetTypeBadge';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   visible: boolean;
@@ -72,68 +72,68 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
-            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-          >
-            <Pressable style={{ flexShrink: 1 }}>
-              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-              <View style={s.header}>
-                <View style={{ flex: 1 }}>
-                  <Text style={[s.title, { color: C.foreground }]}>Set type</Text>
-                  <Text style={[s.subtitle, { color: C.mutedFg }]}>Tag what this set was</Text>
-                </View>
-                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-                  <Icon name="x" size={15} color={C.foreground} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" canCancelContentTouches={false}>
-                <Text style={[s.sectionLabel, { color: C.textMuted }]}>Common</Text>
-                {COMMON.map((t) => <Row key={t} t={t} />)}
-                <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>More</Text>
-                {MORE.map((t) => <Row key={t} t={t} />)}
-
-                {onUnilateralChange && (
-                  <>
-                    <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>How you train it</Text>
-                    <View style={[s.row, { borderColor: C.borderSubtle }]}>
-                      <View style={[s.badgeWrap, { backgroundColor: C.muted }]}>
-                        <Icon name="repeat" size={16} color={C.foreground} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[s.rowTitle, { color: C.foreground }]}>One side at a time</Text>
-                        <Text style={[s.rowSub, { color: C.textMuted }]}>Log left then right as one set (L+R). Works with any type.</Text>
-                      </View>
-                      <Switch
-                        accessibilityLabel="One side at a time"
-                        accessibilityHint="Log the left side then the right as a single L+R set"
-                        value={unilateral}
-                        onValueChange={(v) => { haptics.selection(); onUnilateralChange(v); }}
-                        trackColor={{ true: C.primary, false: C.border }}
-                        thumbColor={Platform.OS === 'android' ? (unilateral ? C.primaryFg : '#f4f4f5') : undefined}
-                        ios_backgroundColor={C.border}
-                      />
-                    </View>
-                  </>
-                )}
-
-                {canRemove && (
-                  <TouchableOpacity
-                    style={[s.row, s.removeRow, { borderColor: C.borderSubtle }]}
-                    activeOpacity={0.7}
-                    onPress={() => { haptics.warning(); onRemove(); onClose(); }}
-                  >
-                    <View style={[s.badgeWrap, { backgroundColor: Colors.dangerBg }]}>
-                      <Icon name="trash-2" size={14} color={Colors.danger} />
-                    </View>
-                    <Text style={[s.rowTitle, { color: Colors.danger, flex: 1 }]}>Remove set</Text>
+          <SheetSlide inMs={350} outMs={200}>
+            <View
+              style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+            >
+              <Pressable style={{ flexShrink: 1 }}>
+                <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+                <View style={s.header}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.title, { color: C.foreground }]}>Set type</Text>
+                    <Text style={[s.subtitle, { color: C.mutedFg }]}>Tag what this set was</Text>
+                  </View>
+                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+                    <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
-                )}
-              </ScrollView>
-            </Pressable>
-          </Animated.View>
+                </View>
+
+                <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" canCancelContentTouches={false}>
+                  <Text style={[s.sectionLabel, { color: C.textMuted }]}>Common</Text>
+                  {COMMON.map((t) => <Row key={t} t={t} />)}
+                  <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>More</Text>
+                  {MORE.map((t) => <Row key={t} t={t} />)}
+
+                  {onUnilateralChange && (
+                    <>
+                      <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>How you train it</Text>
+                      <View style={[s.row, { borderColor: C.borderSubtle }]}>
+                        <View style={[s.badgeWrap, { backgroundColor: C.muted }]}>
+                          <Icon name="repeat" size={16} color={C.foreground} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[s.rowTitle, { color: C.foreground }]}>One side at a time</Text>
+                          <Text style={[s.rowSub, { color: C.textMuted }]}>Log left then right as one set (L+R). Works with any type.</Text>
+                        </View>
+                        <Switch
+                          accessibilityLabel="One side at a time"
+                          accessibilityHint="Log the left side then the right as a single L+R set"
+                          value={unilateral}
+                          onValueChange={(v) => { haptics.selection(); onUnilateralChange(v); }}
+                          trackColor={{ true: C.primary, false: C.border }}
+                          thumbColor={Platform.OS === 'android' ? (unilateral ? C.primaryFg : '#f4f4f5') : undefined}
+                          ios_backgroundColor={C.border}
+                        />
+                      </View>
+                    </>
+                  )}
+
+                  {canRemove && (
+                    <TouchableOpacity
+                      style={[s.row, s.removeRow, { borderColor: C.borderSubtle }]}
+                      activeOpacity={0.7}
+                      onPress={() => { haptics.warning(); onRemove(); onClose(); }}
+                    >
+                      <View style={[s.badgeWrap, { backgroundColor: Colors.dangerBg }]}>
+                        <Icon name="trash-2" size={14} color={Colors.danger} />
+                      </View>
+                      <Text style={[s.rowTitle, { color: Colors.danger, flex: 1 }]}>Remove set</Text>
+                    </TouchableOpacity>
+                  )}
+                </ScrollView>
+              </Pressable>
+            </View>
+          </SheetSlide>
         </Pressable>
       )}
     </Portal>

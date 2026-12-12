@@ -1,5 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { fitsOneLineWithTick, splitTodayTitle, todayTitleSize } from './todayTitle.ts';
+import { heroLayout, oneLineWithTick, splitTodayTitle, titleWidth, todayTitleSize } from './todayTitle.ts';
 
 Deno.test('a short name is big', () => {
   assertEquals(todayTitleSize('Full Body').fontSize, 40);
@@ -22,8 +22,58 @@ Deno.test('a very long word gets the small size', () => {
 });
 
 Deno.test('only a short name shares its line with the done tick', () => {
-  assertEquals(fitsOneLineWithTick('Full Body'), true);
-  assertEquals(fitsOneLineWithTick('Upper Body'), false);
+  const room = heroLayout(402, 20, 16).column + 14;
+  assertEquals(oneLineWithTick('Full Body', room)?.fontSize, 40);
+  assertEquals(oneLineWithTick('Upper Body', room), null);
+});
+
+// Phone widths: small Android, the common 360 px Android (Realme, Redmi, Galaxy
+// A), an iPhone, a big phone. With the text size setting at normal and at its
+// biggest common step.
+const SCREENS = [320, 360, 375, 393, 412, 430];
+const NAMES = ['Full Body Bodyweight', 'Hypertrophy', 'Upper Body Strength', 'Cardiovascular', 'Shoulder Hypertrophy Focus', 'Push A', 'Conditioning'];
+
+Deno.test('no word of a name is cut in two, on any phone width or text size', () => {
+  for (const screen of SCREENS) {
+    const { column } = heroLayout(screen, 20, 16);
+    for (const scale of [1, 1.15, 1.3, 2]) {
+      for (const name of NAMES) {
+        const { fontSize } = todayTitleSize(name, column, scale);
+        for (const word of name.split(' ')) {
+          const w = titleWidth(word, fontSize);
+          if (w > column) throw new Error(`"${word}" is ${w} px in a ${column} px column (${screen} px screen, text x${scale})`);
+        }
+      }
+    }
+  }
+});
+
+Deno.test('the name from the Realme report is still a headline on a 360 px phone', () => {
+  const { column } = heroLayout(360, 20, 16);
+  const { fontSize } = todayTitleSize('Full Body Bodyweight', column);
+  assertEquals(fontSize >= 30, true);
+});
+
+Deno.test('a big phone keeps the sizes it had, and the body its full size', () => {
+  const { artWidth, artHeight, column } = heroLayout(402, 20, 16);
+  assertEquals([artWidth, artHeight], [150, 194]);
+  assertEquals(todayTitleSize('Full Body', column).fontSize, 40);
+  assertEquals(todayTitleSize('Full Body Bodyweight', column).fontSize, 32);
+});
+
+Deno.test('the done tick is counted with the last word', () => {
+  const { column } = heroLayout(360, 20, 16);
+  const plain = todayTitleSize('Full Body Bodyweight', column).fontSize;
+  const ticked = todayTitleSize('Full Body Bodyweight', column, 1, 30).fontSize;
+  assertEquals(ticked < plain, true);
+});
+
+Deno.test('on a narrow phone a short name gets a little smaller beside the tick, then wraps', () => {
+  const at = (screen: number, scale = 1) => oneLineWithTick('Full Body', heroLayout(screen, 20, 16).column + 14, scale)?.fontSize;
+  assertEquals(at(360), 37);
+  assertEquals(at(360, 1.3), 37);
+  assertEquals(at(320), 35);
+  assertEquals(oneLineWithTick('Wednesday', heroLayout(320, 20, 16).column + 14), null);
 });
 
 Deno.test('a name is cut at its own marks: the day label, the name, the note in brackets', () => {

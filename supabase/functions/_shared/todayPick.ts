@@ -38,15 +38,29 @@
  * that training day must pass before the next session is due. A missed day
  * never piles up: once the rest has passed, the session simply stays due.
  *
- * Pure: no imports, no React, no network. Unit-tested in todayPick.test.ts.
+ * With no routines at all, the pick comes from the split the person's own
+ * sessions follow (historySplit.ts): someone who imported their history, or
+ * logs every session as a blank workout, is offered the most due day of it,
+ * built from their last session of that day.
+ *
+ * Pure: no React, no network; its one import is the history reading, pure too.
+ * Unit-tested in todayPick.test.ts and historySplit.test.ts.
  */
+import { detectHistorySplit, familyOf, sessionKey, type HistorySplit } from './historySplit.ts';
 
 /**
  * An embedded exercise row: all the pick reads is its muscle group. PostgREST
  * sends a to-one embed as one object; supabase-js without generated types
  * calls it a list, so both are read.
  */
-type PickExercise = { muscle_group?: string | null } | { muscle_group?: string | null }[] | null;
+type PickExerciseRow = {
+  muscle_group?: string | null;
+  /** Read only by the history pick (historySplit.ts), which builds a day from a session. */
+  name?: string | null;
+  category?: string | null;
+  metric_type?: string | null;
+};
+type PickExercise = PickExerciseRow | PickExerciseRow[] | null;
 const muscleGroupOf = (e: PickExercise | undefined) => (Array.isArray(e) ? e[0] : e)?.muscle_group;
 
 export interface PickRoutine {
@@ -62,6 +76,12 @@ export interface PickSet {
   completed?: boolean | null;
   set_type?: string | null;
   exercises?: PickExercise;
+  // What the history pick copies into the day it builds. Absent = not read.
+  weight_kg?: number | string | null;
+  reps?: number | string | null;
+  duration_seconds?: number | null;
+  distance_m?: number | string | null;
+  order?: number | null;
 }
 
 export interface PickWorkout {
@@ -98,6 +118,8 @@ export type TodayPick<R extends PickRoutine> =
   | { kind: 'rest'; routine: null; fromProgram: true; next: R; resumesOn: Date }
   | { kind: 'complete'; routine: null; completedWorkout: PickWorkout; fromProgram: false }
   | { kind: 'new'; routine: null; fromProgram: false }
+  /** No routines, but the sessions follow a split: `split.days[0]` is today's, as a day's own workout. */
+  | { kind: 'history'; routine: null; fromProgram: false; split: HistorySplit }
   /** `scheduled`: a week pattern was applied, so this session is due on this very day. */
   | { kind: 'planned'; routine: R; fromProgram: boolean; scheduled: boolean };
 
@@ -245,7 +267,12 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   if (completedWorkout) {
     return { kind: 'complete', routine: null, completedWorkout, fromProgram: false };
   }
-  if (routines.length === 0) return { kind: 'new', routine: null, fromProgram: false };
+  if (routines.length === 0) {
+    const split = detectHistorySplit(workouts, now);
+    return split
+      ? { kind: 'history', routine: null, fromProgram: false, split }
+      : { kind: 'new', routine: null, fromProgram: false };
+  }
 
   const phase = currentPhase(input.program, now);
   const phaseRoutines = phase ? routines.filter((r) => r.program_phase_id === phase.id) : [];
@@ -274,7 +301,14 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
     if (byId) return byId;
     const name = (w.name ?? '').trim().toLowerCase();
     if (!name) return undefined;
-    const named = pool.filter((r) => (r.name ?? '').trim().toLowerCase() === name);
+    let named = pool.filter((r) => (r.name ?? '').trim().toLowerCase() === name);
+    // "Push 1 + Cardio" and "mini Push 1" are Push 1 sessions too (historySplit
+    // sessionKey), when no routine has the exact name. Imported sessions carry
+    // names like these and muscle group "Other", so their muscles cannot match them.
+    if (named.length === 0) {
+      const key = sessionKey(name);
+      if (key) named = pool.filter((r) => sessionKey(r.name) === key);
+    }
     return fromProgram ? named[0] : named.find(offerable) ?? named[0];
   };
   const coverPool = fromProgram ? phaseRoutines : routines.filter(offerable);
@@ -347,8 +381,29 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   const trainedLately = (r: R) =>
     ((lastDone.get(r) ?? 0) >= since || coverage(muscles.get(r)!, lately) >= COVERS_DAY ? 1 : 0);
 
+  // Numbered days of one family ("Pull 1", "Pull 2") wait together: with no
+  // split, "Pull 1" is not due the day after "Pull 2". Muscles say the same
+  // when they are known; a routine saved from imported sessions (all "Other")
+  // has only its name to go by.
+  const familyLast = new Map<string, number>();
+  const familyKey = (r: R) => {
+    const k = sessionKey(r.name);
+    return k && familyOf(k) !== k ? familyOf(k) : null;
+  };
+  if (!fromProgram) {
+    for (const r of candidates) {
+      const f = familyKey(r);
+      if (f) familyLast.set(f, Math.max(familyLast.get(f) ?? 0, lastTrained.get(r) ?? 0));
+    }
+  }
+  const familyTrained = (r: R) => {
+    const f = fromProgram ? null : familyKey(r);
+    return f ? familyLast.get(f) ?? 0 : lastTrained.get(r) ?? 0;
+  };
+
   const pick = [...candidates].sort(
     (a, b) => trainedLately(a) - trainedLately(b)
+      || familyTrained(a) - familyTrained(b)
       || (lastTrained.get(a) ?? 0) - (lastTrained.get(b) ?? 0)
       || (fromProgram
         ? dayOrder(a, b)
@@ -497,6 +552,9 @@ export function resolveToday<R extends PickRoutine>(input: TodayPickInput<R> & {
   const basis = suggestionBasis(planKey(input.program, routines, now), latestWorkoutBeforeDay(input.workouts, now));
 
   if (local.kind === 'complete') return { view: local, basis, needsRequest: false };
+  // A day from history is the phone's own: the saved row can only say "no
+  // routines" ('new'), and it is made from the same workouts.
+  if (local.kind === 'history') return { view: local, basis, needsRequest: false };
 
   const saved = input.saved && input.saved.day === localISO(now) ? input.saved : null;
   const current = !!saved && (!input.dataReady || saved.basis === basis);

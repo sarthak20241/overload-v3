@@ -5,12 +5,19 @@
  *
  * Ranked by lib/exerciseSwaps: the exact muscle the plan chose first. Each
  * tier shows its best few rows; "Show more" opens the rest of that tier.
+ *
+ * Every row starts with its form clip, and the header shows the clip of the
+ * exercise being swapped out, so a person who does not know the names can pick
+ * by what the movement looks like. A tap on a clip opens it large and picks
+ * nothing; a tap on the rest of the row picks.
  */
 import { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
+import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { rankSwaps, type SwapExercise, type SwapOption, type SwapTier } from '@/lib/exerciseSwaps';
 import { COMMON_EXERCISE_NAMES, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 
@@ -42,6 +49,25 @@ function describe(e: SwapExercise): string {
   const muscle = (e.target_muscle || e.muscle_group || '').trim();
   const move = PATTERN_LABEL[(e.swap_pattern ?? '').trim()] ?? '';
   return [muscle, move].filter(Boolean).join(' · ');
+}
+
+/** The tile for one exercise: its clip, or a mark that opens the form links. */
+function SwapTile({ exercise, live }: { exercise: SwapExercise; live: boolean }) {
+  const { C } = useTheme();
+  return (
+    <ExerciseClipThumb
+      exercise={exercise}
+      subject={{ muscleGroup: exercise.muscle_group, from: 'swap' }}
+      size={44}
+      live={live}
+      fallback={
+        <View style={[s.noClip, { backgroundColor: C.muted }]}>
+          <Icon name="dumbbell" size={16} color={C.textMuted} />
+          <FormLinkMark />
+        </View>
+      }
+    />
+  );
 }
 
 interface Props {
@@ -98,9 +124,10 @@ export function ExerciseSwapList({
             {label ? `${label}. ${scopeNote}` : scopeNote}
           </Text>
         </View>
+        <SwapTile exercise={from} live />
       </View>
 
-      <ScrollView
+      <ClipScrollView
         style={{ flexShrink: 1, flexGrow: 1 }}
         contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
         showsVerticalScrollIndicator
@@ -131,11 +158,16 @@ export function ExerciseSwapList({
             <View key={tier} style={s.tier}>
               <Text style={[s.tierLabel, { color: C.textMuted }]}>{TIER_LABEL[tier].toUpperCase()}</Text>
               {shown.map((o) => (
+                <ClipRow key={o.exercise.id} style={[s.row, { borderBottomColor: C.borderSubtle }]}>
+                  {(live) => (
+                <>
+                <SwapTile exercise={o.exercise} live={live} />
                 <TouchableOpacity
-                  key={o.exercise.id}
                   onPress={() => onPick(o.exercise, tier)}
-                  style={[s.row, { borderBottomColor: C.borderSubtle }]}
+                  style={s.rowPick}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Swap to ${o.exercise.name}${o.done ? ', done before' : ''}`}
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={[s.rowName, { color: C.foreground }]}>{o.exercise.name}</Text>
@@ -151,6 +183,9 @@ export function ExerciseSwapList({
                   ) : null}
                   <Icon name="shuffle" size={13} color={C.textMuted} />
                 </TouchableOpacity>
+                </>
+                  )}
+                </ClipRow>
               ))}
               {more > 0 ? (
                 <TouchableOpacity onPress={() => setOpen((p) => ({ ...p, [tier]: true }))} style={s.moreBtn} hitSlop={6}>
@@ -160,7 +195,7 @@ export function ExerciseSwapList({
             </View>
           );
         })}
-      </ScrollView>
+      </ClipScrollView>
     </View>
   );
 }
@@ -222,9 +257,25 @@ const s = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 11,
+    gap: 12,
     borderBottomWidth: 1,
+  },
+  // The whole row but the clip picks: it keeps the row's full height to tap.
+  rowPick: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 64,
+    paddingVertical: 10,
+  },
+  noClip: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rowName: {
     fontSize: FontSize.base,

@@ -119,6 +119,52 @@ export async function cancelTrialReminder(): Promise<void> {
   }
 }
 
+const OFFER_NOTICE_ID = 'overload-day2-offer';
+/** Its own Android channel, so the phone's settings can turn off only this. */
+const OFFER_CHANNEL_ID = 'offers';
+
+/**
+ * The one notification about the day 2 offer (lib/quickOffer.ts), replacing
+ * one already set. Never asks for permission. Callers go through
+ * lib/offerNotice.ts, which checks that the person agreed to it.
+ */
+export async function scheduleOfferNotice(copy: { title: string; body: string }, seconds: number): Promise<boolean> {
+  const N = loadNotifications();
+  if (!N) return false;
+  try {
+    await N.cancelScheduledNotificationAsync(OFFER_NOTICE_ID).catch(() => {});
+    const perms = await N.getPermissionsAsync();
+    if (!perms.granted) return false;
+    if (Platform.OS === 'android') {
+      await N.setNotificationChannelAsync(OFFER_CHANNEL_ID, {
+        name: 'Price offers',
+        importance: N.AndroidImportance?.DEFAULT ?? 3,
+      });
+    }
+    await N.scheduleNotificationAsync({
+      identifier: OFFER_NOTICE_ID,
+      // No route: the app opens on the paywall by itself for the people who
+      // get this one, and a pushed second paywall would have a close button.
+      content: { ...copy, data: { type: 'offer' } },
+      trigger: {
+        type: N.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+        ...(Platform.OS === 'android' ? { channelId: OFFER_CHANNEL_ID } : {}),
+      },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Drop the offer notification (they paid, came back, said no, or signed out). */
+export async function cancelOfferNotice(): Promise<void> {
+  const N = loadNotifications();
+  if (!N) return;
+  await N.cancelScheduledNotificationAsync(OFFER_NOTICE_ID).catch(() => {});
+}
+
 /**
  * Show a notification now: Drona finished something while the app was in the
  * background (lib/readyNotice.ts). `data` rides along to the tap listener.

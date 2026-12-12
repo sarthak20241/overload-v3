@@ -113,8 +113,53 @@ export function clipNameIndex(names: Record<string, string>): Map<string, string
 }
 
 /**
+ * Catalog name -> what people and Drona also call that same exercise. The
+ * catalog says "Bench Press"; a reply says "Barbell Bench Press". Only true
+ * synonyms, each checked against its clip: the same equipment and the same
+ * movement. A near match (a dumbbell version, another angle) is not one.
+ */
+export const CLIP_OTHER_NAMES: Record<string, string[]> = {
+  'Bench Press': ['Barbell Bench Press', 'Flat Barbell Bench Press', 'Flat Bench Press'],
+  'Incline Bench Press': ['Incline Barbell Bench Press', 'Barbell Incline Bench Press'],
+  'Dumbbell Bench Press': ['Flat Dumbbell Bench Press', 'Flat Dumbbell Press'],
+  'Incline Dumbbell Press': ['Incline Dumbbell Bench Press', 'Dumbbell Incline Bench Press'],
+  'Chest Press': ['Machine Chest Press', 'Chest Press Machine', 'Seated Chest Press', 'Seated Machine Chest Press'],
+  'Butterfly': ['Pec Deck', 'Pec Deck Fly', 'Machine Fly', 'Machine Chest Fly'],
+  'Squat': ['Back Squat', 'Barbell Squat', 'Barbell Back Squat'],
+  'Front Barbell Squat': ['Front Squat', 'Barbell Front Squat'],
+  'Goblet Squat': ['Dumbbell Goblet Squat'],
+  'Deadlift': ['Barbell Deadlift', 'Conventional Deadlift'],
+  'Romanian Deadlift': ['Barbell Romanian Deadlift', 'RDL'],
+  'Hip Thrust': ['Barbell Hip Thrust'],
+  'Overhead Press': ['Barbell Overhead Press', 'Standing Barbell Overhead Press'],
+  'Standing Military Press': ['Military Press', 'Barbell Military Press'],
+  'Lateral Raise': ['Dumbbell Lateral Raise'],
+  'Rear Delt Fly': ['Dumbbell Rear Delt Fly', 'Bent-Over Rear Delt Fly'],
+  'Reverse Machine Flyes': ['Reverse Pec Deck', 'Machine Rear Delt Fly', 'Reverse Pec Deck Fly'],
+  'Face Pull': ['Cable Face Pull', 'Rope Face Pull'],
+  'Bent Over Barbell Row': ['Barbell Bent-Over Row', 'Bent-Over Row'],
+  'One-Arm Dumbbell Row': ['Single-Arm Dumbbell Row'],
+  'Dumbbell Incline Row': ['Chest-Supported Dumbbell Row', 'Incline Dumbbell Row'],
+  'Hammer Curl': ['Dumbbell Hammer Curl'],
+  'Triceps Pushdown - Rope Attachment': ['Rope Pushdown', 'Rope Triceps Pushdown', 'Triceps Rope Pushdown', 'Cable Rope Pushdown'],
+  'Cable Rope Overhead Triceps Extension': ['Overhead Cable Triceps Extension', 'Cable Overhead Triceps Extension', 'Rope Overhead Triceps Extension'],
+  'Hyperextensions (Back Extensions)': ['Back Extension'],
+  'Ab Roller': ['Ab Wheel Rollout', 'Ab Wheel', 'Ab Rollout'],
+  'Standing Cable Wood Chop': ['Cable Woodchop', 'Cable Wood Chop', 'Cable Woodchopper'],
+  'Thigh Abductor': ['Hip Abduction Machine', 'Machine Hip Abduction'],
+  'Thigh Adductor': ['Hip Adduction Machine', 'Machine Hip Adduction'],
+  "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry'],
+};
+
+const OTHER_NAMES = new Map(
+  Object.entries(CLIP_OTHER_NAMES).flatMap(([catalog, others]) =>
+    others.map((n) => [normClipName(n), normClipName(catalog)] as const)),
+);
+
+/**
  * The clip for an exercise: by catalog id when the caller has one, else by its
- * whole name. Never a partial match, so no exercise shows another one's form.
+ * whole name, else by another name of the same exercise (CLIP_OTHER_NAMES).
+ * Never a partial match, so no exercise shows another one's form.
  */
 export function findClipId(
   ex: { id?: string | null; name?: string | null },
@@ -123,5 +168,7 @@ export function findClipId(
 ): string | null {
   if (ex.id && has(ex.id)) return ex.id;
   const key = ex.name ? normClipName(ex.name) : '';
-  return (key && index.get(key)) || null;
+  if (!key) return null;
+  const same = OTHER_NAMES.get(key);
+  return index.get(key) ?? (same && index.get(same)) ?? null;
 }

@@ -111,7 +111,10 @@ export function buildSuggestion(input: {
   } else if (pick.kind === 'rest') {
     row = { day, kind: 'rest', routine_id: pick.next.id, resumes_on: localISO(pick.resumesOn), scheduled: true, basis };
   } else {
-    // 'complete' cannot happen (today's sessions were filtered out); 'new' = no routines.
+    // 'complete' cannot happen (today's sessions were filtered out); 'new' = no
+    // routines. 'history' (no routines, a split read from the sessions) saves as
+    // 'new' too: the row names a routine or none, and the app makes the day
+    // from the same workouts (todayPick resolveToday).
     return { day, kind: 'new', routine_id: null, resumes_on: null, scheduled: false, basis };
   }
 

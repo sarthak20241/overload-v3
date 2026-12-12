@@ -124,6 +124,9 @@ export type AnalyticsEvent =
   // Fresh store install waiting on the splash for the newest update
   // (FirstOpenUpdateGate): outcome reloading / up_to_date / timed_out / failed.
   | 'first_open_update'
+  // The same update landing after that wait, on the welcome screen: outcome
+  // reloading / too_late (already tapped) / failed.
+  | 'first_open_update_late'
   | 'account_deleted'
   | 'guest_mode_entered'
   | 'guest_converted'
@@ -258,6 +261,11 @@ export type AnalyticsEvent =
   | 'today_pick_announced'
   // The TODAY card showed, or started, a day's own workout from Drona.
   | 'today_day_workout_shown'
+  // No routines: TODAY offered a day from the person's own sessions (lib/historySplit),
+  // and the offer to save that split as routines was shown, taken or put off.
+  | 'history_split_offered'
+  | 'history_split_saved'
+  | 'history_split_dismissed'
   | 'ask_drona_tapped'
   | 'ask_drona_result'
   | 'saved_meal_saved'
@@ -401,9 +409,13 @@ export type AnalyticsEvent =
   | 'milestone_upsell_shown'
   | 'milestone_upsell_snoozed'
   | 'paywall_viewed'
-  // The 30-minute offer (lib/quickOffer.ts): its clock started or was read back, and it ran out on screen.
+  // The day 2 offer (lib/quickOffer.ts): its lower prices came on screen, they ran out on screen,
+  // its one notification was set for later, and that notification was turned on or off under More.
+  // `offer: 'day2'` on each; events with no `offer` are the old 30-minute one.
   | 'quick_offer_shown'
   | 'quick_offer_ended'
+  | 'quick_offer_notice_set'
+  | 'quick_offer_notice_switched'
   | 'paywall_dismissed'
   | 'paywall_step_advanced'
   | 'paywall_plan_selected'
