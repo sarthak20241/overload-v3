@@ -21,6 +21,8 @@ name: OTA update
 #   - A server change (supabase/functions or migrations) since the last
 #     published update: pushes are held back, because merging never deploys
 #     them (see CLAUDE.md, deploy:yes). Deploy them, then Run workflow here.
+#     When the last update's commit cannot be read, the push is held back too.
+#     So the first update of a new app version is always a Run workflow.
 #   - A production key missing, or a dev-only switch set: fails. Keys come from
 #     the EAS "production" environment plus eas.json's production env. A
 #     variable stored as "secret" in EAS is not returned by env:pull, so keep
@@ -158,19 +160,19 @@ jobs:
       # how a person publishes once the server is live.
       - name: No server change since the last published update
         if: steps.token.outputs.ok == 'true' && github.event_name == 'push'
-        env:
-          BEFORE: ${{ github.event.before }}
         run: |
-          # A failed list fails the run: falling back to this push alone could
-          # let an earlier held-back server change through.
-          eas update:list --branch production --limit 1 --json --non-interactive > updates.json
-          last=$(node scripts/ota/guard.mjs last-published updates.json)
-          if [ -z "$last" ]; then
-            # Nothing published from this history yet: this push is all there is.
-            if [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then echo "No previous commit."; exit 1; fi
-            last="$BEFORE"
-          fi
-          echo "Comparing with ${last:-(nothing)}"
+          # Any step that cannot name the last published commit fails the run.
+          # Never fall back to the previous push: it may be one that was held
+          # back, and its server change would then pass unseen.
+          # Only this app version's updates: ones for an older version go to
+          # the same branch, by hand, from other commits.
+          version=$(jq -r '.expo.version' app.json)
+          eas update:list --branch production --runtime-version "$version" --limit 1 --json --non-interactive > updates.json
+          # The list has no git commit; the update's own page does.
+          group=$(node scripts/ota/guard.mjs last-group updates.json)
+          eas update:view "$group" --json > update.json
+          last=$(node scripts/ota/guard.mjs last-published update.json)
+          echo "Comparing with $last (update group $group)"
           node scripts/ota/guard.mjs server "$last" "$GITHUB_SHA"
 
       - name: Production keys
