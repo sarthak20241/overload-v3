@@ -119,7 +119,7 @@ export class OpeningLine {
   push(text: string) {
     if (this.held === null) return this.say(text);
     this.held += text;
-    if (this.held.length > HOLD_MAX || this.held.trim().includes("\n")) this.release();
+    if (this.held.length > HOLD_MAX) this.release();
   }
   /** A tool call starts. */
   tool(isLoad: boolean) {

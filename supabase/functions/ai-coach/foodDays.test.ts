@@ -46,7 +46,7 @@ Deno.test("each day is held against its own goal: past goal, fuel day, one-day g
   });
   const r = await read({ days: 7 }, s);
   assertEquals(r.by_day.map((d: { goal_kcal: number }) => d.goal_kcal), [2000, 2000, 2300, 2600]);
-  assertEquals(r.against_goal, { average_goal_kcal: 2225, kcal_over_goal_per_day: 75, days_within_10_percent_of_kcal: 1, days_more_than_10_percent_over: 2, days_more_than_10_percent_under: 1, days_protein_goal_met: 3 });
+  assertEquals(r.against_goal, { average_goal_kcal: 2225, kcal_over_goal_per_day: 75, days_within_10_percent_of_kcal: 1, days_more_than_10_percent_over: 2, days_more_than_10_percent_under: 1, days_protein_goal_met: 3, days_with_protein_goal: 4 });
 });
 
 Deno.test("no calorie goal set: no goal numbers, never the app's default", async () => {
@@ -84,4 +84,22 @@ Deno.test("average and days hold only what they were asked for", async () => {
   });
   const days = await read({ show: "days", days: 3 }, s);
   assertEquals([days.by_day.length, days.weekend_average, days.against_goal, days.today], [2, undefined, undefined, undefined]);
+});
+
+Deno.test("a goal is checked on the full number, not the rounded one", async () => {
+  const r = await read({ days: 1 }, store([row(1, 2200.4, 149.6)]));
+  assertEquals([r.against_goal.days_more_than_10_percent_over, r.against_goal.days_within_10_percent_of_kcal, r.against_goal.days_protein_goal_met], [1, 0, 0]);
+  assertEquals([r.by_day[0].kcal, r.by_day[0].protein_g], [2200, 150]);
+});
+
+Deno.test("protein is held against that day's own goal, and a goal of 0 is never shown", async () => {
+  const goal = () => Promise.resolve({ daily_calorie_target: 2000, protein_target_g: 0 });
+  const rows = [row(0, 500, 40), row(1, 2000, 150), row(2, 2000, 100)];
+  const none = await read({ days: 2 }, store(rows, { goal }));
+  assertEquals([none.by_day[0].goal_protein_g, none.against_goal.days_protein_goal_met, none.today.left], [undefined, undefined, { kcal: 1500 }]);
+  const set = (back: number) => ({ day: addDays(TODAY, -back), kcal: 2000, protein_g: 120, carb_g: null, fat_g: null });
+  const oneDay = store(rows, { goal, dayGoals: () => Promise.resolve([set(0), set(1)]) });
+  const r = await read({ days: 2 }, oneDay);
+  assertEquals([r.against_goal.days_protein_goal_met, r.against_goal.days_with_protein_goal, r.today.left.protein_g], [1, 1, 80]);
+  assertEquals((await read({ days: 2, show: "average" }, oneDay)).goal_now, { kcal: 2000, protein_g: 120 });
 });

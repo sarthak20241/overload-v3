@@ -2007,6 +2007,8 @@ async function runStreamingToolLoop(
       }
       opening.release();
     } catch (e) {
+      // What was written before the failure is kept, as it was before lines were held.
+      opening.release();
       if ((e as Error)?.name === "AbortError") {
         throw new Error(`Anthropic streaming call exceeded ${ANTHROPIC_TIMEOUT_MS}ms timeout mid-stream`);
       }

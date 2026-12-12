@@ -9,7 +9,7 @@
  *
  * These are held out: the prompt must never quote a message or a number here.
  */
-import { dayBack, TODAY, TODAY_FOOD, TOMORROW, WORKOUTS } from "./world.ts";
+import { dayBack, FOOD, TODAY, TODAY_FOOD, TOMORROW, WORKOUTS } from "./world.ts";
 
 export interface Msg { role: "user" | "assistant"; content: string }
 export interface Case {
@@ -27,6 +27,8 @@ export interface Case {
 }
 
 const changes = (i: Record<string, unknown>) => (i.changes ?? []) as { date?: string; action?: string; routine_name?: string }[];
+// The made-up diary moves with the calendar, so what is right does too.
+const AVG_30 = Math.round(FOOD.slice(0, 30).reduce((t, f) => t + f.kcal, 0) / 30);
 const INSIGHTS = (sessions: number, lift: string) =>
   `This week: ${sessions} sessions, 14105kg volume, about 61 min per session, ${lift}. Give me 3 short, specific insights on where my training is right now and what to focus on next. One line each, no intro, no bullets, no dashes.`;
 
@@ -42,8 +44,8 @@ export const CASES: Case[] = [
   { id: "protein-left", group: "lookup", card: "none", say: "how much protein do i still need today", good: [`Says about ${150 - TODAY_FOOD.protein_g} g is left (150 target, ${TODAY_FOOD.protein_g} eaten).`, "Is short."] },
   { id: "last-workout", group: "lookup", card: "none", say: "How did my last workout go?", good: ["Talks about yesterday's Pull session, with real numbers from it.", "Compares with earlier sessions or says one thing to do next.", "Does not claim a personal record the data does not show."] },
   { id: "heaviest-bench", group: "lookup", card: "none", say: "whats my best bench", good: ["Says 80 kg for 8 reps (an estimated one-rep max near 101 kg may be added).", "Is one or two lines."] },
-  { id: "avg-30", group: "lookup", card: "none", say: "average calories for the last 30 days?", good: ["Gives an average between 2,290 and 2,350 kcal a day.", "Is short."] },
-  { id: "list-14", group: "lookup", card: "none", say: "give me cals and protein for each of the last 10 days", good: ["Lists ten days (or the last ten logged days) with both calories and protein.", `The numbers match the diary (for example ${dayBack(1)}: 1,980 kcal and 103 g).`] },
+  { id: "avg-30", group: "lookup", card: "none", say: "average calories for the last 30 days?", good: [`Gives an average between ${AVG_30 - 30} and ${AVG_30 + 30} kcal a day.`, "Is short."] },
+  { id: "list-14", group: "lookup", card: "none", say: "give me cals and protein for each of the last 10 days", good: ["Lists ten days (or the last ten logged days) with both calories and protein.", `The numbers match the diary (for example ${FOOD[0].day}: ${FOOD[0].kcal} kcal and ${FOOD[0].protein_g} g).`] },
   { id: "sessions-month", group: "lookup", card: "none", say: "how many times did i train in the last 4 weeks", good: [`Says ${WORKOUTS.filter((w) => w.on > dayBack(28)).length} sessions (one more or less is fine).`, "Is one or two lines."] },
   { id: "weight-trend", group: "lookup", card: "none", say: "am i actually losing weight", good: ["Says yes, with weigh-in numbers: from about 80 kg to 78.6 kg.", "Puts the pace in context (about 0.25 kg a week, or slow for the goal)."] },
 

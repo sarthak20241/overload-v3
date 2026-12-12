@@ -53,9 +53,14 @@ function average(days: Day[]) {
   for (const k of MACROS) out[k] = Math.round(days.reduce((t, d) => t + d[k], 0) / days.length);
   return out;
 }
+const macros = (d: Omit<Day, "date" | "day" | "goal"> | undefined) => ({
+  kcal: Math.round(d?.kcal ?? 0), protein_g: Math.round(d?.protein_g ?? 0), carb_g: Math.round(d?.carb_g ?? 0), fat_g: Math.round(d?.fat_g ?? 0),
+});
+/** A protein goal of 0 is no goal: leave it out, never "you missed 0 g". */
+const protein = (goal: DayTargets, as: (g: number) => Record<string, number>) => goal.protein > 0 ? as(goal.protein) : {};
 const line = (d: Day) => ({
-  date: d.date, day: d.day, kcal: d.kcal, protein_g: d.protein_g, carb_g: d.carb_g, fat_g: d.fat_g,
-  ...(d.goal ? { goal_kcal: Math.round(d.goal.kcal), goal_protein_g: Math.round(d.goal.protein) } : {}),
+  date: d.date, day: d.day, ...macros(d),
+  ...(d.goal ? { goal_kcal: Math.round(d.goal.kcal), ...protein(d.goal, (g) => ({ goal_protein_g: Math.round(g) })) } : {}),
 });
 
 export async function readFoodDays(input: Record<string, unknown>, clock: DayClock, store: FoodDaysStore) {
@@ -70,7 +75,7 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
     store.stats(from, today), store.goal(), store.goalHistory(), store.dayGoals(from, today),
   ]);
 
-  // A macro with no goal reads as 0 and is left out below; a user with no
+  // A macro with no goal reads as 0 and is left out of the reply; a user with no
   // calorie goal has no goals at all here, never the app's default numbers.
   const live: DayTargets | null = goal?.daily_calorie_target
     ? { kcal: goal.daily_calorie_target, protein: goal.protein_target_g ?? 0, carb: goal.carb_target_g ?? 0, fat: goal.fat_target_g ?? 0 }
@@ -79,10 +84,10 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
   const goalOn = (date: string): DayTargets | null => live && targetsForDay({
     dayISO: date, todayISO: today, dow: dowOfISO(date), live, liveFuel, history, defaults: live, overrides,
   });
+  // Full numbers until the reply is written: 149.6 g has not met a goal of 150.
   const days: Day[] = stats.filter((r) => Number(r.entry_count) > 0).map((r) => ({
     date: r.day, day: DAY_SHORT[dowOfISO(r.day)],
-    kcal: Math.round(Number(r.kcal)), protein_g: Math.round(Number(r.protein_g)),
-    carb_g: Math.round(Number(r.carb_g)), fat_g: Math.round(Number(r.fat_g)),
+    kcal: Number(r.kcal), protein_g: Number(r.protein_g), carb_g: Number(r.carb_g), fat_g: Number(r.fat_g),
     goal: goalOn(r.day),
   })).sort((a, b) => a.date < b.date ? 1 : -1);
 
@@ -90,6 +95,7 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
   const now = days.find((d) => d.date === today);
   const weekend = past.filter((d) => d.day === "Sat" || d.day === "Sun");
   const withGoal = past.filter((d) => d.goal);
+  const withProtein = withGoal.filter((d) => d.goal!.protein > 0);
   const todayGoal = goalOn(today);
 
   const out: Record<string, unknown> = {
@@ -109,7 +115,7 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
       days_within_10_percent_of_kcal: withGoal.filter((d) => near(d) >= 0.9 && near(d) <= 1.1).length,
       days_more_than_10_percent_over: withGoal.filter((d) => near(d) > 1.1).length,
       days_more_than_10_percent_under: withGoal.filter((d) => near(d) < 0.9).length,
-      ...(live!.protein > 0 ? { days_protein_goal_met: withGoal.filter((d) => d.protein_g >= d.goal!.protein).length } : {}),
+      ...(withProtein.length > 0 ? { days_protein_goal_met: withProtein.filter((d) => d.protein_g >= d.goal!.protein).length, days_with_protein_goal: withProtein.length } : {}),
     };
   }
   if (show === "review" && past.length > 0) {
@@ -118,7 +124,7 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
     out.lowest = line(byKcal[byKcal.length - 1]);
   }
   if (show === "average") {
-    if (todayGoal) out.goal_now = { kcal: Math.round(todayGoal.kcal), ...(live!.protein > 0 ? { protein_g: Math.round(todayGoal.protein) } : {}) };
+    if (todayGoal) out.goal_now = { kcal: Math.round(todayGoal.kcal), ...protein(todayGoal, (g) => ({ protein_g: Math.round(g) })) };
   } else if (count > DAY_LINES_MAX) {
     // Seven days a line, counted back from yesterday, so every line is a full week.
     const weeks = [];
@@ -135,9 +141,9 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
   }
   if (show === "review") out.today = {
     date: today, day: DAY_SHORT[dowOfISO(today)],
-    so_far: { kcal: now?.kcal ?? 0, protein_g: now?.protein_g ?? 0, carb_g: now?.carb_g ?? 0, fat_g: now?.fat_g ?? 0 },
+    so_far: macros(now),
     // Below zero means over the goal.
-    ...(todayGoal ? { left: { kcal: Math.round(todayGoal.kcal) - (now?.kcal ?? 0), protein_g: Math.round(todayGoal.protein) - (now?.protein_g ?? 0) } } : {}),
+    ...(todayGoal ? { left: { kcal: Math.round(todayGoal.kcal - (now?.kcal ?? 0)), ...protein(todayGoal, (g) => ({ protein_g: Math.round(g - (now?.protein_g ?? 0)) })) } } : {}),
   };
   if (past.length < count) out.missing = `Days with nothing logged: ${count - past.length} of ${count}. They are not zero-calorie days, and no average counts them.`;
   if (!clock.timeZone && !clock.todayLocal && clock.tzOffsetMin == null) out.zone = "Their time zone is unknown, so today was worked out in UTC.";

@@ -127,6 +127,7 @@ function seen(hold: boolean, text: string, then: "load" | "read" | "end") {
 
 Deno.test("the line before a load is not shown; every other line is", () => {
   assertEquals(seen(true, "I'll load the schedule tools.", "load").all, "");
+  assertEquals(seen(true, "I'll load the schedule tools.\nOne moment.", "load").all, "");
   assertEquals(seen(true, "Let me check your bench.", "read").all, "Let me check your bench.");
   assertEquals(seen(true, "88 g to go.", "end").all, "88 g to go.");
   assertEquals(seen(false, "Let me check.", "load").all, "Let me check.");
@@ -137,8 +138,7 @@ Deno.test("a real reply starts to show before it ends, with nothing lost", () =>
   const r = seen(true, reply, "end");
   assertEquals(r.all, reply);
   assert(r.before.length > 300);
-  const short = seen(true, "Two things.\nFirst, protein.", "end");
-  assert(short.before.startsWith("Two things.\n"));
+  assertEquals(seen(true, "Two things.\nFirst, protein.", "end").all, "Two things.\nFirst, protein.");
 });
 
 Deno.test("the ready-made food numbers come with this mode only, and need no load", () => {

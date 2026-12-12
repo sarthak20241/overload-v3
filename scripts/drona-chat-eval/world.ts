@@ -95,11 +95,18 @@ export const FOOD: Food[] = Array.from({ length: 47 }, (_, n) => {
 });
 type Item = [name: string, qty: number, unit: string, kcal: number, p: number, c: number, f: number];
 const mealsFor = (f: Food): Record<string, Item[]> => {
-  const part = (s: number, name: string, unit: string): Item => [name, 1, unit, Math.round(f.kcal * s), Math.round(f.protein_g * s), Math.round(f.carb_g * s), Math.round(f.fat_g * s)];
   const b: Item[] = [["Rolled oats", 60, "g", 228, 8, 39, 4], ["Whole milk", 250, "ml", 160, 8, 12, 9], ["Banana", 1, "piece", 105, 1, 27, 0]];
+  // The other three share what breakfast leaves, so the lines add up to the day's total.
+  const left = [f.kcal, f.protein_g, f.carb_g, f.fat_g].map((v, i) => v - b.reduce((t, x) => t + (x[i + 3] as number), 0));
+  const used = [0, 0, 0, 0];
+  const part = (s: number | "rest", name: string, unit: string): Item => {
+    const n = left.map((v, i) => s === "rest" ? v - used[i] : Math.round(v * s));
+    n.forEach((v, i) => { used[i] += v; });
+    return [name, 1, unit, n[0], n[1], n[2], n[3]];
+  };
   const rest = isWeekend(f.day)
-    ? { lunch: [part(0.28, "Paneer wrap", "wrap")], snack: [part(0.17, "Chocolate and crisps", "serving")], dinner: [part(0.39, "Takeaway pizza", "pizza")] }
-    : { lunch: [part(0.33, "Chickpea rice bowl", "bowl")], snack: [part(0.11, "Greek yogurt", "pot")], dinner: [part(0.32, "Dal, rice and paneer", "plate")] };
+    ? { lunch: [part(0.33, "Paneer wrap", "wrap")], snack: [part(0.2, "Chocolate and crisps", "serving")], dinner: [part("rest", "Takeaway pizza", "pizza")] }
+    : { lunch: [part(0.43, "Chickpea rice bowl", "bowl")], snack: [part(0.15, "Greek yogurt", "pot")], dinner: [part("rest", "Dal, rice and paneer", "plate")] };
   return { breakfast: b, ...rest };
 };
 const TODAY_MEALS: Record<string, Item[]> = {
