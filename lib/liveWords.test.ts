@@ -11,6 +11,7 @@
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
 import {
   boxWithDraft,
+  draftIsFull,
   draftToKeep,
   phoneHeardAll,
   liveLang,
@@ -33,6 +34,16 @@ Deno.test("words grow and are corrected in place", () => {
 
 Deno.test("Android: each finished phrase, then a new one", () => {
   assertEquals(hear(["two eggs"], ["two eggs", true], ["and"], ["and a banana"], ["and a banana", true]), "two eggs and a banana");
+});
+
+Deno.test("two finished phrases that begin alike are both kept", () => {
+  const said: [string, boolean?][] = [["I had two eggs", true], ["I had"], ["I had two bananas"], ["I had two bananas", true]];
+  assertEquals(hear(...said), "I had two eggs I had two bananas");
+  // Android: a finished phrase is closed, so even the same words said again stay.
+  const android = (...r: [string, boolean?][]) =>
+    liveText(r.reduce((s, [text, isFinal]) => liveStep(s, { text, isFinal: !!isFinal, closed: true }), NO_WORDS));
+  assertEquals(android(...said), "I had two eggs I had two bananas");
+  assertEquals(android(["one roti", true], ["one roti and dal"], ["one roti and dal", true]), "one roti one roti and dal");
 });
 
 Deno.test("iOS 18: a leading space, and the last phrase again at the end", () => {
@@ -82,6 +93,13 @@ Deno.test("a long draft shows its newest words, cut at a word", () => {
   assertEquals(boxWithDraft(typed, null, { tail: 30 }), typed);
 });
 
+Deno.test("the box is full: the talker is told, once their words no longer fit", () => {
+  assertFalse(draftIsFull("I had", "two eggs", 14));
+  assert(draftIsFull("I had", "two eggs and", 14));
+  assertFalse(draftIsFull("I had", null, 14));
+  assertFalse(draftIsFull("I had", "two eggs and more", undefined));
+});
+
 Deno.test("language: English (India) in India, else the phone's own", () => {
   assertEquals(liveLang("hi-IN", "Asia/Kolkata"), "en-IN");
   assertEquals(liveLang("en-US", "Asia/Calcutta"), "en-IN");
@@ -93,12 +111,14 @@ Deno.test("language: English (India) in India, else the phone's own", () => {
 });
 
 Deno.test("the phone's words are used as they are when it heard it all", () => {
-  assert(phoneHeardAll({ words: "two eggs", running: true, voicedSinceWordsMs: 800 }));
+  assert(phoneHeardAll({ words: "two eggs", running: true, finished: true, voicedSinceWordsMs: 800 }));
   // Nothing written, the engine failed, or it fell silent under the talker.
-  assertFalse(phoneHeardAll({ words: null, running: true, voicedSinceWordsMs: 0 }));
-  assertFalse(phoneHeardAll({ words: "", running: true, voicedSinceWordsMs: 0 }));
-  assertFalse(phoneHeardAll({ words: "two eggs", running: false, voicedSinceWordsMs: 0 }));
-  assertFalse(phoneHeardAll({ words: "two eggs", running: true, voicedSinceWordsMs: 6000 }));
+  assertFalse(phoneHeardAll({ words: null, running: true, finished: true, voicedSinceWordsMs: 0 }));
+  assertFalse(phoneHeardAll({ words: "", running: true, finished: true, voicedSinceWordsMs: 0 }));
+  assertFalse(phoneHeardAll({ words: "two eggs", running: false, finished: true, voicedSinceWordsMs: 0 }));
+  assertFalse(phoneHeardAll({ words: "two eggs", running: true, finished: true, voicedSinceWordsMs: 6000 }));
+  // It never got to write its last words.
+  assertFalse(phoneHeardAll({ words: "two eggs", running: true, finished: false, voicedSinceWordsMs: 0 }));
 });
 
 Deno.test("the server could not answer: the draft is kept", () => {

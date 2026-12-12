@@ -9,9 +9,10 @@
  * `text` stays what the user typed until the mic is done, so nothing half
  * heard can be sent, and the final words go in once (lib/liveWords.ts).
  */
-import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { insertTranscript } from '@/lib/voiceInput';
-import { boxWithDraft } from '@/lib/liveWords';
+import { boxWithDraft, draftIsFull, LIVE_COPY } from '@/lib/liveWords';
+import { useToast } from '@/components/ui/Toast';
 
 export function useMicDraft(
   text: string,
@@ -30,6 +31,13 @@ export function useMicDraft(
     liveRef.current = words;
     setLive(words);
   }, []);
+  // Told once per clip: past the limit the box stops moving while they talk.
+  const toast = useToast();
+  const full = draftIsFull(text, live, max);
+  useEffect(() => {
+    if (full) toast.show({ type: 'info', text: LIVE_COPY.full, durationMs: 4000 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it fills up
+  }, [full]);
   const onText = useCallback((said: string) => setText((prev) => insertTranscript(prev, said, max)), [setText, max]);
   // While the draft shows, the box holds our words, not the user's: an edit
   // would write the half-heard draft into their text.

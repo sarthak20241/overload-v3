@@ -75,8 +75,9 @@ export interface LiveSession {
   /** Why it stopped, or the last thing that went wrong. */
   error(): string | null;
   /** The mic closed: let the engine write its last words (`onWords` still
-   *  gets them), then wait until it has let go of the microphone. */
-  finish(): Promise<void>;
+   *  gets them), then wait until it has let go of the microphone. False when
+   *  it did not get there: words may be missing. */
+  finish(): Promise<boolean>;
   /** Stop at once, dropping any words on their way. */
   stop(): Promise<void>;
 }
@@ -95,7 +96,7 @@ let onDevice = Platform.OS === 'ios';
 /** Start writing words out. `onWords` gets the whole draft so far. */
 export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
   const speech = loadSpeech();
-  if (!speech) return { running: () => false, error: () => 'no-engine', finish: async () => {}, stop: async () => {} };
+  if (!speech) return { running: () => false, error: () => 'no-engine', finish: async () => false, stop: async () => {} };
 
   const intl = Intl.DateTimeFormat().resolvedOptions();
   let lang = liveLang(intl.locale, intl.timeZone);
@@ -131,7 +132,7 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
   const subs = [
     speech.addListener('result', (e) => {
       if (!active) return;
-      words = liveStep(words, { text: e.results[0]?.transcript ?? '', isFinal: e.isFinal });
+      words = liveStep(words, { text: e.results[0]?.transcript ?? '', isFinal: e.isFinal, closed: Platform.OS === 'android' });
       const text = liveText(words);
       if (text === shown) return;
       shown = text;
@@ -202,10 +203,17 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
     running: () => active,
     error: () => failed,
     finish: async () => {
-      if (!active) return;
+      if (!active) return false;
       finishing = true;
-      if (await ended(() => speech.stop(), FINISH_BUDGET_MS)) close();
-      else await stop();
+      lastError = null;
+      if (await ended(() => speech.stop(), FINISH_BUDGET_MS)) {
+        close();
+        // "No speech": nothing was said after the last finished phrase.
+        return lastError === null || lastError === 'no-speech';
+      }
+      failed = 'finish-timeout';
+      await stop();
+      return false;
     },
     stop,
   };

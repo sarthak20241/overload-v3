@@ -29,13 +29,15 @@ const keys = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').spl
 
 /** `next` is `done` said again with more on the end: some engines send the
  *  whole clip each time, some only the newest phrase. A few words may have
- *  been corrected since. */
+ *  been corrected since, but not the last one: "I had two bananas" is not
+ *  "I had two eggs" said again, and repeated words on screen are easier to
+ *  mend than lost ones. */
 function carriesOn(done: string, next: string): boolean {
   const a = keys(done);
   const b = keys(next);
   if (a.length === 0 || b.length < a.length) return false;
   const same = a.filter((w, i) => b[i] === w).length;
-  return same / a.length >= 0.6;
+  return b[a.length - 1] === a[a.length - 1] && same / a.length >= 0.6;
 }
 
 /** The engine dropped its phrase and began another without saying so (iOS
@@ -46,12 +48,13 @@ function startedOver(now: string, next: string): boolean {
   return a.length >= 3 && b.length * 2 <= a.length && a[0] !== b[0];
 }
 
-/** One result from the phone. */
-export function liveStep(s: LiveWords, r: { text: string; isFinal: boolean }): LiveWords {
+/** One result from the phone. `closed`: a finished phrase is never sent again
+ *  (Android sends each piece of the clip once), so nothing is compared. */
+export function liveStep(s: LiveWords, r: { text: string; isFinal: boolean; closed?: boolean }): LiveWords {
   const text = clean(r.text);
   if (!text) return r.isFinal && s.now ? { ...s, done: join(s.done, s.now), now: '' } : s;
   let done = s.done;
-  if (carriesOn(done, text)) done = '';
+  if (!r.closed && carriesOn(done, text)) done = '';
   else if (startedOver(s.now, text)) done = join(done, s.now);
   return r.isFinal ? { ...s, done: join(done, text), now: '' } : { ...s, done, now: text };
 }
@@ -80,6 +83,11 @@ export function tailOf(text: string, chars: number): string {
 export function boxWithDraft(typed: string, live: string | null, p: { max?: number; tail: number }): string {
   if (!live) return typed;
   return tailOf(insertTranscript(typed, live, p.max), p.tail);
+}
+
+/** The words no longer fit in the box: the rest of what they say is cut. */
+export function draftIsFull(typed: string, live: string | null, max: number | undefined): boolean {
+  return !!live && !!max && insertTranscript(typed, live).length > max;
 }
 
 /** The language the phone listens for. In India always English (India): it
@@ -123,10 +131,12 @@ export function phoneHeardAll(p: {
   words: string | null;
   /** The engine was still listening when the mic closed. */
   running: boolean;
+  /** It ended by itself after that, so its last words are in. */
+  finished: boolean;
   /** Voice heard since the last new words (lib/micEnd.ts). */
   voicedSinceWordsMs: number;
 }): boolean {
-  return !!p.words && p.running && p.voicedSinceWordsMs <= MISSED_VOICE_MS;
+  return !!p.words && p.running && p.finished && p.voicedSinceWordsMs <= MISSED_VOICE_MS;
 }
 
 /** The server gave no text. The draft to keep, or null for none. Kept also
@@ -141,4 +151,6 @@ export function draftToKeep(out: TranscribeOutcome, draft: string | null): strin
 export const LIVE_COPY = {
   /** Shown with a kept draft. */
   kept: "That's what your phone heard. Check it before you send.",
+  /** The box is full while they still talk. */
+  full: 'The box is full. Send this, then say the rest.',
 } as const;

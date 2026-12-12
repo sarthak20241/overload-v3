@@ -2801,8 +2801,9 @@ function ChatScreen({
                 {HERO_PROMPTS.map((prompt) => (
                   <TouchableOpacity
                     key={prompt}
+                    disabled={micBusy} // a send now would throw away what they are saying
                     onPress={() => { sendTriggerRef.current = 'chip'; handleSend(prompt); }}
-                    style={[s.heroChip, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
+                    style={[s.heroChip, { backgroundColor: C.card, borderColor: C.borderSubtle, opacity: micBusy ? 0.4 : 1 }]}
                     activeOpacity={0.7}
                     accessibilityRole="button"
                   >
@@ -2998,8 +2999,9 @@ function ChatScreen({
           {workoutCoachSuggestions(workoutContext).map((sugg) => (
             <TouchableOpacity
               key={sugg}
+              disabled={micBusy} // a send now would throw away what they are saying
               onPress={() => { sendTriggerRef.current = 'chip'; handleSend(sugg); }}
-              style={[s.suggestionChip, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}
+              style={[s.suggestionChip, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder, opacity: micBusy ? 0.4 : 1 }]}
               activeOpacity={0.7}
             >
               <Text style={[s.suggestionChipText, { color: C.accentText }]}>{sugg}</Text>
@@ -5445,8 +5447,9 @@ function RefineChatScreen({
       {showConfirm && (
         <Animated.View entering={FadeInDown.duration(250)} style={s.confirmRow}>
           <TouchableOpacity
+            disabled={micBusy} // a send now would throw away what they are saying
             onPress={() => { haptics.tap(); track('goal_intake_build_tapped'); handleSend({ text: BUILD_IT }); }}
-            style={[s.confirmBtn, { backgroundColor: C.accent }]}
+            style={[s.confirmBtn, { backgroundColor: C.accent, opacity: micBusy ? 0.4 : 1 }]}
             accessibilityRole="button"
             accessibilityLabel="Build this program"
           >

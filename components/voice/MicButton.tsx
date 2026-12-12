@@ -321,7 +321,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
     const live = liveRef.current;
     liveRef.current = null;
     const running = live?.running() ?? false;
-    await Promise.all([
+    const [finished] = await Promise.all([
       heard ? live?.finish() : live?.stop(),
       recorder.stop().catch(() => {
         /* the file below is what counts */
@@ -347,12 +347,12 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
         phone_engine: !live ? 'off' : draftRef.current ? 'words' : 'silent',
         phone_error: live?.error() ?? undefined,
       });
-    if (phoneHeardAll({ words: draftRef.current, running, voicedSinceWordsMs: voicedSinceWordsRef.current })) {
+    if (phoneHeardAll({ words: draftRef.current, running, finished: finished === true, voicedSinceWordsMs: voicedSinceWordsRef.current })) {
       deleteClip(uri);
       setP('idle');
       onTextRef.current(draftRef.current!);
+      report('phone', true); // reads the draft, so before it is cleared
       showDraft(null);
-      report('phone', true);
       return;
     }
     if (!uri || clipMs < MIN_CLIP_MS || !heard) {
