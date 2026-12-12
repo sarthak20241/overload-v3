@@ -192,20 +192,42 @@ Deno.test('after a put, a new caller does not join the older read of that key', 
 });
 
 Deno.test("readPastWrites reads again when its key was written during the read, and only then", async () => {
-  resetForTest();
-  let reads = 0;
-  const load = (during: () => void) => () => fetchShared("workouts:u:year", async () => {
-    reads += 1;
-    const mine = reads;
-    await Promise.resolve();
-    if (mine === 1) during();
-    return mine === 1 ? ["kept", "deleted"] : ["kept"];
-  });
-  assertEquals(await readPastWrites("workouts:u:year", load(() => invalidate("workouts:u"))), ["kept"]);
-  assertEquals(reads, 2);
+  for (const [prefix, want] of [["workouts:u", [["kept"]]], ["program:u", [["kept", "deleted"]]]] as const) {
+    resetForTest();
+    let reads = 0;
+    const applied: string[][] = [];
+    await readPastWrites("workouts:u:year", () => fetchShared("workouts:u:year", async () => {
+      reads += 1;
+      const first = reads === 1;
+      await Promise.resolve();
+      if (first) invalidate(prefix);
+      return first ? ["kept", "deleted"] : ["kept"];
+    }), (v) => { applied.push(v); });
+    assertEquals(applied, want.map((v) => [...v]));
+    assertEquals(reads, prefix === "workouts:u" ? 2 : 1);
+  }
+});
 
-  resetForTest();
-  reads = 0;
-  assertEquals(await readPastWrites("workouts:u:year", load(() => invalidate("program:u"))), ["kept", "deleted"]);
-  assertEquals(reads, 1);
+Deno.test("readPastWrites: a write at any moment after the answer lands never leaves the old answer applied", async () => {
+  // Delete `n` microtasks after the read answers. A delete also evicts the saved copy.
+  for (let n = 0; n < 12; n++) {
+    resetForTest();
+    const server = { rows: ["kept", "deleted"] };
+    let saved: string[] = [];
+    let del = Promise.resolve();
+    await readPastWrites("workouts:u:year", () => fetchShared("workouts:u:year", () => {
+      const rows = [...server.rows];
+      if (rows.length === 2) {
+        del = (async () => {
+          for (let i = 0; i < n; i++) await Promise.resolve();
+          server.rows = ["kept"];
+          saved = saved.filter((r) => r !== "deleted");
+          invalidate("workouts:u");
+        })();
+      }
+      return Promise.resolve(rows);
+    }), (v) => { saved = v; });
+    await del;
+    assertEquals(saved, ["kept"], `delete ${n} steps after the answer`);
+  }
 });

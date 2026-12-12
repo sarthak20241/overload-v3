@@ -948,7 +948,7 @@ function HistoryScreen() {
     // they never hold the list back. While the same answer is still fresh
     // there is nothing to shape or store again. A delete made while a read runs
     // reads again (readPastWrites), so the old answer never brings the row back.
-    const older = readPastWrites(`workouts:${clerkId}:year`, () => loadYearWorkouts(supabase, clerkId, { fresh })).then((data) => {
+    const older = readPastWrites(`workouts:${clerkId}:year`, () => loadYearWorkouts(supabase, clerkId, { fresh }), (data) => {
       if (data === yearShaped.current) return;
       yearShaped.current = data;
       writeCache('historyYearWorkouts', clerkId, data.map(toHistoryRow));
@@ -960,10 +960,10 @@ function HistoryScreen() {
       // Its notes embed carries its own exercises(name) join: an exercise can be
       // in a workout for its note alone (no completed sets), and then there is
       // no workout_sets row to read the name from.
-      const data = await readPastWrites(`workouts:${clerkId}`, () => loadRecentWorkouts(supabase, clerkId, { fresh }));
-      const transformed: WorkoutRaw[] = data.map(toHistoryRow);
-      writeCache('historyWorkouts', clerkId, transformed);
-      paintCached();
+      await readPastWrites(`workouts:${clerkId}`, () => loadRecentWorkouts(supabase, clerkId, { fresh }), (data) => {
+        writeCache('historyWorkouts', clerkId, data.map(toHistoryRow));
+        paintCached();
+      });
     } catch {
       // Offline / fetch failed — keep the cache-first + pending view; never blank.
     }

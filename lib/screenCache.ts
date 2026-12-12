@@ -103,13 +103,15 @@ export function put<T>(key: string, value: T): void {
 /**
  * For a caller that keeps the answer somewhere else too (lib/localCache):
  * `load` again when `key` was invalidated while it ran, so an answer from
- * before a delete never brings the row back. A write to another key costs nothing.
+ * before a delete never brings the row back. `apply` runs in the same step as
+ * the last check, so no write fits between the two. A write to another key costs
+ * nothing.
  */
-export async function readPastWrites<T>(key: string, load: () => Promise<T>): Promise<T> {
+export async function readPastWrites<T>(key: string, load: () => Promise<T>, apply: (v: T) => void): Promise<void> {
   for (;;) {
     const before = writesTo(key);
     const v = await load();
-    if (writesTo(key) === before) return v;
+    if (writesTo(key) === before) return apply(v);
   }
 }
 
