@@ -19,7 +19,8 @@
  *      incline press for day 4 is cross-day judgment. Fills never choose
  *      movements, so two days cannot collide by accident.
  *   2. Fills + rationale (N+1 calls, all in flight at once). Each fill turns
- *      one day's assigned exercises into sets/reps/rest/cue. Each receives the
+ *      one day's assigned exercises into sets/reps/rest. No cues since
+ *      2026-12-12: every exercise already has its how-to in the app. Each receives the
  *      COMPLETE skeleton, because input is the cheap axis (~85% of input
  *      tokens are cache reads) and context is near-free insurance.
  *   3. Assembly (no model). Deterministic, and the skeleton wins on naming so
@@ -133,6 +134,8 @@ export interface GeneratePlanDeps {
   call: TextCaller;
   /** Global exercise catalog names. Grounds the skeleton's slot assignment. */
   catalog: string[];
+  /** The part of it the model is shown (planCatalog.ts). Default: all of it. */
+  shown?: string[];
   /** Cached system blocks from buildSystemPrompt. */
   system: unknown[];
   /** Fires when the skeleton lands, so the client can render structure early. */
@@ -176,8 +179,8 @@ Rules:
 - One SLOT or NEW line per exercise, in the order they should be performed, compounds first.
 - SLOT carries ONLY the exercise name. No sets, no reps, no rest, no cue.
 - Every SLOT name must be copied character-for-character from the catalog.
-- NEW is for an exercise the catalog does not have, such as a stretch, a mobility drill, or a cardio or conditioning piece. Prefer the catalog: never write NEW for an exercise the catalog already has under any spelling.
-- A NEW name is a plain, specific exercise name a lifter would recognise.
+- NEW is for an exercise the catalog does not have: one the lifter asked for, or one that fits them better than anything in it (a stretch, a mobility drill, a cardio or conditioning piece, a move for their kit). Never write NEW for an exercise the catalog already has under any spelling.
+- A NEW name is a plain, specific exercise name a lifter would recognise, in the lifter's own words when they named it.
 - <muscle group> is one of: ${ALL_MUSCLE_GROUPS.join(", ")}.
 - <equipment> is one of: ${CATEGORIES.join(", ")}.
 - <measured by> is one of: ${METRIC_TYPE_VALUES.join(", ")}. A stretch, hold, or mobility drill is duration. Cardio covering ground is distance_duration; cardio on a machine set to a level is resistance_duration.
@@ -185,7 +188,7 @@ Rules:
 
 export const FILL_FORMAT_SPEC = `Emit ONLY EX lines, one per exercise, in the order given. No JSON, no markdown, no commentary, no DAY line.
 
-EX | <exercise name exactly as given> | <sets> | <reps> | <rest seconds> | <short coaching cue>
+EX | <exercise name exactly as given> | <sets> | <reps> | <rest seconds>
 
 Rules:
 - One EX line per assigned exercise, same order, same names. Do not add, drop, rename, or reorder exercises.
@@ -195,12 +198,12 @@ Rules:
   followed by s, e.g. 45s. For cardio done for time write minutes followed
   by min, e.g. 20min. For a carry or sled pushed for distance write meters
   followed by m, e.g. 20m.
-- <coaching cue> is a short phrase on intent or execution. Omit the trailing
-  " | <cue>" entirely if the exercise needs no cue.
+- Nothing after the rest. No tips, no cues: the app already shows how to do
+  each exercise.
 - Never use the | character inside a field value.`;
 
 // ── Parsers ─────────────────────────────────────────────────────────────────
-// Liberal by design: a dropped exercise is far worse than a slightly-off cue,
+// Liberal by design: a dropped exercise is far worse than a slightly-off rest,
 // so every field has a fallback and unparseable lines are skipped.
 
 const cell = (s: string | undefined) => (s ?? "").trim();
@@ -215,21 +218,22 @@ export const MAX_NEW_NAME = 60;
  * prompt asks for one or two cardio or mobility slots per session and, for a
  * person without equipment, a NEW line where the catalog has no move they can
  * do (EQUIPMENT_RULE); this is the ceiling the code holds.
- * 5, not 3: a plan for someone with no equipment needs bodyweight moves the
- * catalog does not have (a table row, a bodyweight split squat), on top of a
- * warm-up or a walk.
+ * Enough for a whole day the user asked for that the catalog does not cover
+ * (kettlebell flows, calisthenics skills, Pilates): an invention past the cap
+ * is dropped, and dropping what they asked for is worse than a long library.
  */
-export const MAX_NEW_PER_DAY = 5;
+export const MAX_NEW_PER_DAY = 8;
 
 /**
  * Most DISTINCT invented exercises one plan may keep. The per-day cap alone
- * still lets a 7-day plan create 21 library rows. Repeating an invention on
+ * still lets a 7-day plan create 56 library rows. Repeating an invention on
  * another day costs nothing here, since it is one row. In the CLI eval a
  * mobility plan used at most six. A no-equipment plan uses more: in
  * plan-kit-eval (2026-12-04) one invented 8 bodyweight moves, and the old cap
- * of 8 then dropped the yoga flow the user had asked for.
+ * of 8 then dropped the yoga flow the user had asked for. 30 covers a four or
+ * five day plan in a style the catalog does not have.
  */
-export const MAX_NEW_PER_PLAN = 14;
+export const MAX_NEW_PER_PLAN = 30;
 
 /**
  * Slowest first skeleton that still gets a second try. See runGeneratePlan:
@@ -314,7 +318,6 @@ export function parseFill(raw: string): PlanExercise[] {
       sets: toInt(parts[2], 3, 1, 6),
       reps: cell(parts[3]) || "8-12",
       rest_seconds: toInt(parts[4], 90, 30, 300),
-      note: cell(parts[5]) || undefined,
     });
   }
   return out;
@@ -363,8 +366,8 @@ export function groundSkeleton(skeleton: PlanSkeleton, catalog: string[]): PlanS
     let invented = 0;
     day.slots = day.slots.filter((slot) => !Object.hasOwn(defs, slot) || ++invented <= MAX_NEW_PER_DAY);
   }
-  // Plan-wide ceiling on distinct inventions, in plan order: the first eight
-  // names keep every day they appear on, later names are dropped everywhere.
+  // Plan-wide ceiling on distinct inventions, in plan order: the first
+  // MAX_NEW_PER_PLAN names keep every day they appear on, later names are dropped everywhere.
   const allowed = new Set<string>();
   for (const day of skeleton.days) {
     day.slots = day.slots.filter((slot) => {
@@ -428,7 +431,6 @@ export function buildWorkout(
         sets: hit?.sets ?? 3,
         reps: hit?.reps ?? fallbackReps(templateOf(newExercises, slot)),
         rest_seconds: hit?.rest_seconds ?? 90,
-        note: hit?.note,
       };
       const def = templateOf(newExercises, slot);
       if (def) ex.new_exercise = def;
@@ -454,7 +456,7 @@ export function stripToolDirectives(msg: string): string {
     .replace(/\s*Before calling generate_plan[^.]*\./g, "")
     .replace(
       /- Exercise names MUST be copied character-for-character from this catalog, nothing else: [^\n]*/,
-      "- Exercise names MUST be copied character-for-character from the <exercise_catalog> in the system prompt.",
+      "- Use the spelling of the <exercise_catalog> in the system prompt for every exercise it has.",
     );
 }
 
@@ -465,6 +467,14 @@ const VARIANT_RULE =
   `Design the STRUCTURE only. Assign the specific exercise for every slot yourself: across days that train the same muscle, deliberately pick complementary variants (for example a flat press on one day and an incline press on another, a squat pattern on one day and a hinge pattern on another). Do not repeat the same exercise on two different days unless the program genuinely calls for it.
 
 Not every slot has to be a lift. When the lifter's goals, preferences, or limitations call for it (fat loss or endurance, a stiff or tight area, a mobility or flexibility goal, a request for cardio), add cardio, conditioning, mobility, or stretching slots: usually a short warm-up drill at the start of a session or a finisher or cool-down at the end. Keep it to one or two such slots per session, so the session still fits its length. When nothing calls for it, keep the plan to lifting.`;
+
+/**
+ * The lifter's wishes against our list. The old rule said "Prefer the catalog"
+ * and nothing else, so an exercise they named that the catalog lacks could come
+ * back as the nearest one it has.
+ */
+export const WISHES_RULE =
+  `What the lifter asks for comes first, the catalog second. Read their training preferences, their notes and this request for anything they name: an exercise, a style (kettlebells, calisthenics, Olympic lifts, Pilates), a piece of kit, a skill, something they dislike. Every exercise or style they name is in the plan, as a SLOT when the catalog has that exercise and as a NEW line when it does not. Never put the nearest catalog exercise in its place, and never leave it out because the catalog lacks it. What they dislike stays out. Only an injury they told you about, or kit they do not have, comes before their wish; then use the closest thing that is safe and possible for them.`;
 
 /**
  * What the lifter can train with, and what the plan is for. Before this rule a
@@ -539,7 +549,7 @@ export async function runGeneratePlan(
     ...deps.system,
     {
       type: "text",
-      text: `<exercise_catalog>\n${deps.catalog.join("; ")}\n</exercise_catalog>`,
+      text: `<exercise_catalog>\n${(deps.shown ?? deps.catalog).join("; ")}\n</exercise_catalog>`,
       cache_control: { type: "ephemeral" },
     },
   ];
@@ -557,7 +567,7 @@ export async function runGeneratePlan(
   const skelTime = cap
     ? `\n\n${timeRule} That leaves room for about ${maxExercisesFor(cap)} exercises a session at most; assign no more.`
     : "";
-  const skelPrompt = `${stripRationaleDirective(intake)}${skelTime}\n\n${VARIANT_RULE}\n\n${EQUIPMENT_RULE}\n\n${SKELETON_FORMAT_SPEC}`;
+  const skelPrompt = `${stripRationaleDirective(intake)}${skelTime}\n\n${VARIANT_RULE}\n\n${WISHES_RULE}\n\n${EQUIPMENT_RULE}\n\n${SKELETON_FORMAT_SPEC}`;
   const runSkeleton = async (label: "skeleton" | "skeleton_retry") => {
     const started = now();
     const r = await deps.call({
@@ -661,7 +671,7 @@ export async function runGeneratePlan(
           ``,
           skelSummary,
           ``,
-          `Write the prescription for D${i + 1} (${day.name}) ONLY. The exercises and their order are fixed; your job is sets, reps, rest, and a coaching cue for each. Take the other days into account so weekly volume and fatigue make sense.`,
+          `Write the prescription for D${i + 1} (${day.name}) ONLY. The exercises and their order are fixed; your job is sets, reps and rest for each. Take the other days into account so weekly volume and fatigue make sense.`,
           ``,
           `Exercises for D${i + 1}, in order:`,
           ...day.slots.map((s) => `- ${s}`),

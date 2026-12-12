@@ -1,11 +1,12 @@
 // Sign-up's phase 1 build: one way forward.
 //
-// Sign-up ends with Drona building phase 1 in the coach sheet. People used to
+// Sign-up ends with Drona building phase 1 in the coach sheet, after the
+// paywall (lib/signupNext.ts). People used to
 // tap Back on the built plan and land in the coach menu with nothing saved
 // (seen in onboarding recordings, 2026-11-28). On the sign-up visit the sheet
 // has no way into the menu:
 //   - the built plan has one button forward, Continue, which saves it and
-//     goes on to the paywall (there is no separate Save to skip)
+//     goes on to the dashboard (there is no separate Save to skip)
 //   - Back on the built plan opens Drona to change it; Back from that chat,
 //     or from an exercise's swap list, returns to the plan
 //   - while Drona builds, Back does nothing (the plan is on its way)
@@ -24,7 +25,7 @@ export function signupPlanBack(s: { hasPlan: boolean; refineOpen: boolean; build
 
 /** The Goal screen visit at the end of sign-up (its params, read once on arrival). */
 export function isSignupBuildVisit(p: { then?: string; tour?: string }): boolean {
-  return p.then === 'upgrade' || p.tour === '1';
+  return p.then === 'home' || p.tour === '1';
 }
 
 // The build's state, for the film tour that plays on top of it (the tour says

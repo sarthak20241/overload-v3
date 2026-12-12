@@ -348,16 +348,10 @@ export type AnalyticsEvent =
   | 'signup_tour_shown'
   | 'signup_tour_scene'
   | 'signup_tour_done'
-  // The paywall after sign-up's phase 1 build (lib/postBuildPaywall.ts).
-  | 'post_build_paywall_armed'
-  | 'post_build_paywall_opened'
+  // The phase 1 build after the paywall opened (lib/signupNext.ts).
+  | 'phase1_build_opened'
   // Sign-up's built phase 1: Back or the button opened Drona to change it (lib/signupBuild.ts).
   | 'signup_plan_refine_opened'
-  // Phase 1 built before sign-up (flag phase1-build-timing, lib/phasePrebuild.ts).
-  | 'phase_prebuild_started'
-  | 'phase_prebuild_done'
-  | 'phase_prebuild_used'
-  | 'phase_prebuild_missed'
   // Spotlight intro + first-visit hints (components/spotlight/).
   | 'spotlight_shown'
   | 'spotlight_done'

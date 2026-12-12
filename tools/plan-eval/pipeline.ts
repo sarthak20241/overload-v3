@@ -160,7 +160,7 @@ export function buildOnboardingMessage(i: OnboardingIntake, catalog?: string[]):
 
 /** Mirrors buildInitialPrompt in components/ai/AICoachModal.tsx. */
 export function buildCoachMessage(i: CoachIntake): string {
-  return `Design a multi-day training plan for me. Goal: ${i.goal || 'general fitness'}. ${i.days}/week, ${i.sessionLength} sessions, ${i.level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme and add per-exercise notes for form, intent, or RIR cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
+  return `Design a multi-day training plan for me. Goal: ${i.goal || 'general fitness'}. ${i.days}/week, ${i.sessionLength} sessions, ${i.level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
 }
 
 export async function messageFor(c: EvalCase, width: CatalogWidth = 'library'): Promise<string> {

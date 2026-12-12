@@ -18,9 +18,9 @@
  * text only. Nothing here needs the metrics tables to exist.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getFlagVariant, track } from '@/lib/analytics';
+import { track } from '@/lib/analytics';
 import { readPlanChatParams } from '@/lib/coachAppAction';
-import { View, Text, Pressable, ScrollView, StyleSheet, Alert, BackHandler, useWindowDimensions } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, Alert, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -65,13 +65,7 @@ import { Colors, Radius, FontWeight } from '@/constants/theme';
 import { OrbRefreshControl, RefreshOrb } from '@/components/ui/OrbRefresh';
 import { SignupTour } from '@/components/onboarding/SignupTour';
 import { phaseLineFor } from '@/lib/signupTour';
-import {
-  DEFAULT_POST_BUILD_PAYWALL,
-  POST_BUILD_PAYWALL_FLAG,
-  postBuildPaywallStep,
-  timingFromFlag,
-  type PostBuildPaywallTiming,
-} from '@/lib/postBuildPaywall';
+import { clearPhaseOwed, markOwedBuildSent } from '@/lib/phaseOwed';
 import { isSignupBuildVisit, onSignupBuild, type SignupBuildState } from '@/lib/signupBuild';
 
 function fmtShortISO(iso: string): string {
@@ -103,8 +97,8 @@ export default function GoalPlanScreen() {
   // phase 1. It fires once, after the program loads. &seq=N builds that phase
   // instead (the next-phase card). &auto=1 skips the plan form and builds at
   // once; a draft waiting for the phase opens first either way.
-  // &then=upgrade (sign-up only): when the sheet closes, carry on to the
-  // onboarding paywall that used to come straight after sign-up.
+  // &then=home (sign-up only, after the paywall): when the sheet closes, go on
+  // to the dashboard.
   // &tour=1 (sign-up only): the film tour plays on top while the build runs
   // underneath, so the wait for phase 1 is the tour (components/onboarding/SignupTour).
   // ?drona=chat&ask=...&fresh=1 arrives from Drona's plan chat card in plain
@@ -119,7 +113,7 @@ export default function GoalPlanScreen() {
   // Where the phase 1 build under the tour stands, for the tour's status line.
   const [signupBuildState, setSignupBuildState] = useState<SignupBuildState>(null);
   useEffect(() => (signupVisit ? onSignupBuild(setSignupBuildState) : undefined), [signupVisit]);
-  // Read by the paywall hand-off below, which must not cut the tour short.
+  // Read by continueHome below, which must not cut the tour short.
   const tourOnRef = useRef(tourOn);
   tourOnRef.current = tourOn;
   const autoBuildFired = useRef(false);
@@ -317,76 +311,32 @@ export default function GoalPlanScreen() {
     const phase = (Number.isFinite(want) ? program.phases.find((ph) => ph.seq === want) : null)
       ?? currentPhase ?? program.phases[0] ?? null;
     autoBuildFired.current = true;
+    if (signupVisit) {
+      // Opened once per launch, whatever door led here: a build that fails
+      // must not bounce the person back from the dashboard.
+      markOwedBuildSent(clerkId);
+      track('phase1_build_opened', { already_built: !!phase && phase.routines.length > 0 });
+      if (phase && phase.routines.length > 0) void clearPhaseOwed(clerkId);
+    }
     // State too, not just the ref: the phase hint reads it, and a phase that
     // already has routines opens no coach, so nothing else would re-render.
     setHandoffDone(true);
     if (phase && phase.routines.length === 0) buildSplitFor(phase, autoParam === '1');
-    else if (thenParam === 'upgrade') void continueToUpgrade();
+    else continueHome();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildParam, seqParam, autoParam, currentPhase, program, buildSplitFor]);
 
-  // Sign-up's build came first; the onboarding paywall follows it, once.
-  // While the tour plays it waits, and goes when the tour ends. The PostHog
-  // flag post-build-paywall picks when (lib/postBuildPaywall.ts): after_save
-  // opens it as the build sheet closes; first_tap leaves the Goal screen
-  // showing and the first tap on it opens the paywall instead.
-  const upgradeFired = useRef(false);
-  const upgradeWaiting = useRef(false);
-  const upgradeDeciding = useRef(false);
-  const timingRead = useRef<Promise<{ timing: PostBuildPaywallTiming; fromFlag: boolean }> | null>(null);
-  if (thenParam === 'upgrade' && !timingRead.current) {
-    // Read while phase 1 builds, so the answer is in by the time it closes.
-    timingRead.current = getFlagVariant(POST_BUILD_PAYWALL_FLAG, DEFAULT_POST_BUILD_PAYWALL, 3000)
-      .then(({ variant, fromFlag }) => ({ timing: timingFromFlag(variant), fromFlag }));
-  }
-  const armed = useRef<{ timing: PostBuildPaywallTiming; fromFlag: boolean } | null>(null);
-  const [paywallArmed, setPaywallArmed] = useState(false);
-  const openPostBuildPaywall = useCallback((trigger: string, timing: PostBuildPaywallTiming | 'pending', fromFlag: boolean) => {
-    upgradeFired.current = true;
-    armed.current = null;
-    setPaywallArmed(false);
-    track('post_build_paywall_opened', { timing, trigger, flag_status: fromFlag ? 'resolved' : 'fallback' });
-    router.replace({ pathname: '/upgrade', params: { flow: 'onboarding' } } as any);
-  }, [router]);
-  const continueToUpgrade = useCallback(async () => {
-    if (thenParam !== 'upgrade' || upgradeFired.current || armed.current || upgradeDeciding.current) return;
-    if (tourOnRef.current) { upgradeWaiting.current = true; return; }
-    upgradeDeciding.current = true;
-    // Gate taps (and Android back) while the flag loads: either timing ends in a paywall.
-    setPaywallArmed(true);
-    try {
-      const { timing, fromFlag } = await (timingRead.current ?? Promise.resolve({ timing: DEFAULT_POST_BUILD_PAYWALL, fromFlag: false }));
-      const step = postBuildPaywallStep({ timing, event: 'build_closed', armed: !!armed.current, fired: upgradeFired.current });
-      if (step === 'open') openPostBuildPaywall('build_closed', timing, fromFlag);
-      else if (step === 'arm') {
-        armed.current = { timing, fromFlag };
-        track('post_build_paywall_armed', { timing, trigger: 'build_closed', flag_status: fromFlag ? 'resolved' : 'fallback' });
-      } else setPaywallArmed(false);
-    } finally {
-      upgradeDeciding.current = false;
-    }
-  }, [thenParam, openPostBuildPaywall]);
-  // first_tap: once armed, a tap that would leave or change the screen opens
-  // the paywall instead. True when it did (the caller then stops).
-  const paywallTap = useCallback((trigger: string): boolean => {
-    const a = armed.current;
-    const deciding = upgradeDeciding.current;
-    if (!a && !deciding) return false;
-    const step = postBuildPaywallStep({
-      timing: a?.timing ?? DEFAULT_POST_BUILD_PAYWALL, event: 'tap', armed: !!a, fired: upgradeFired.current, deciding,
-    });
-    if (step !== 'open') return false;
-    // Opened before the flag answered: the timing is not known yet.
-    openPostBuildPaywall(trigger, a ? a.timing : 'pending', a?.fromFlag ?? false);
-    return true;
-  }, [openPostBuildPaywall]);
-  const gate = (trigger: string, fn: () => void) => () => { if (!paywallTap(trigger)) fn(); };
-  // Android back while armed is a tap too.
-  useEffect(() => {
-    if (!paywallArmed) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => paywallTap('hardware_back'));
-    return () => sub.remove();
-  }, [paywallArmed, paywallTap]);
+  // Sign-up's last step (the paywall came first, lib/signupNext.ts): when the
+  // build sheet closes the person goes on to the dashboard, once. While the
+  // tour plays it waits, and goes when the tour ends.
+  const wentHome = useRef(false);
+  const homeWaiting = useRef(false);
+  const continueHome = useCallback(() => {
+    if (thenParam !== 'home' || wentHome.current) return;
+    if (tourOnRef.current) { homeWaiting.current = true; return; }
+    wentHome.current = true;
+    router.replace('/(app)');
+  }, [thenParam, router]);
 
   // Keyed on the card's params, not the once-only ref: a second card that
   // lands on a Goal screen still mounted opens its own request.
@@ -545,7 +495,7 @@ export default function GoalPlanScreen() {
               </Text>
               {hero.kind === 'custom' && (
                 <Pressable
-                  onPress={gate('log', () => { haptics.tap(); setLogOpen(true); })}
+                  onPress={() => { haptics.tap(); setLogOpen(true); }}
                   style={({ pressed }) => [styles.logBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Log ${heroCapsLabel(hero)}`}
@@ -602,7 +552,7 @@ export default function GoalPlanScreen() {
       : notStarted ? `Starts ${fmtShortISO(program.start_date)}` : ended ? 'Done' : `${ph.duration_weeks} weeks`;
     return (
       <Pressable
-        onPress={gate('phase_card', openPhase)}
+        onPress={openPhase}
         style={({ pressed }) => [styles.phaseCard, { backgroundColor: pal.card, opacity: pressed ? 0.85 : 1 }]}
         accessibilityRole="button"
         accessibilityLabel={`Open the ${ph.name} phase. ${when}${target ? `, ${target}` : ''}${pct != null ? `, ${pct} percent of the phase target` : ''}`}
@@ -660,11 +610,11 @@ export default function GoalPlanScreen() {
     <View style={[styles.root, { backgroundColor: pal.bg, paddingTop: insets.top }]}>
       <HeroWash />
       <View style={styles.header}>
-        <Pressable onPress={gate('back', back)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.headerBtn}>
+        <Pressable onPress={back} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.headerBtn}>
           <ChevronLeftIcon size={28} strokeWidth={1.75} color={C.foreground} />
         </Pressable>
         <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold, fontSize: 17, lineHeight: 22 }]}>Goal & Plan</Text>
-        <Pressable onPress={gate('menu', openMenu)} hitSlop={12} accessibilityRole="button" accessibilityLabel="More" style={styles.headerBtn}>
+        <Pressable onPress={openMenu} hitSlop={12} accessibilityRole="button" accessibilityLabel="More" style={styles.headerBtn}>
           <Icon name="more-horizontal" size={22} color={C.foreground} />
           {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: C.primary }]} />}
         </Pressable>
@@ -717,7 +667,7 @@ export default function GoalPlanScreen() {
             <Stagger index={2}>{phaseCard ? <View ref={phaseTarget} collapsable={false} style={styles.phaseSpot}>{phaseCard}</View> : null}</Stagger>
             {shownPhase && (
               <View style={{ marginTop: 19 }}>
-                <PlanRows phase={shownPhase} readinessToday={readinessToday} live={shownPhase.seq === program.currentPhaseSeq ? live : null} from="goal" staggerFrom={3} headingGap={13} onBeforeOpen={(pillar) => !paywallTap(`pillar_${pillar}`)} />
+                <PlanRows phase={shownPhase} readinessToday={readinessToday} live={shownPhase.seq === program.currentPhaseSeq ? live : null} from="goal" staggerFrom={3} headingGap={13} />
               </View>
             )}
 
@@ -747,10 +697,10 @@ export default function GoalPlanScreen() {
         <FooterAction
           label={unbuilt ? (draftWaiting ? 'Review and save workouts' : "Build this phase's workouts") : 'Adjust with Drona AI'}
           accessibilityLabel={unbuilt ? (draftWaiting ? "Review and save this phase's workouts" : "Build this phase's workouts") : 'Adjust this program with Drona AI'}
-          onPress={gate('footer', () => {
+          onPress={() => {
             if (unbuilt && currentPhase) buildSplitFor(currentPhase, true);
             else { setBuildSeed(null); setBuildPhaseId(null); setCoachOpen(true); }
-          })}
+          }}
         />
       )}
       </PageSheet>
@@ -775,7 +725,7 @@ export default function GoalPlanScreen() {
         // The tour above it owns Android back until it ends.
         deferHardwareBack={tourOn}
         source="goal_plan"
-        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); setProgramFresh(false); load(); void continueToUpgrade(); }}
+        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); setProgramFresh(false); load(); continueHome(); }}
         initialScreen={buildSeed ? 'plan' : 'program'}
         planSeed={buildSeed ?? undefined}
         planAutoStart={buildAuto}
@@ -810,7 +760,7 @@ export default function GoalPlanScreen() {
             setTourOn(false);
             // Once only: a remount with the same params must not replay it.
             router.setParams({ tour: undefined } as any);
-            if (upgradeWaiting.current) { upgradeWaiting.current = false; void continueToUpgrade(); }
+            if (homeWaiting.current) { homeWaiting.current = false; continueHome(); }
           }}
         />
       )}
