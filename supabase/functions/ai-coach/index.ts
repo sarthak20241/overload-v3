@@ -27,6 +27,7 @@ import {
   summarizeMeasurements,
 } from "./memory.ts";
 import { envInt } from "../_shared/envInt.ts";
+import { LOAD_TOOLS, onDemandFor, OnDemandLoader, type OnDemandPacks, OpeningLine } from "./onDemandTools.ts";
 import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
 import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
 import { AI_LIMITS } from "../_shared/aiLimits.ts";
@@ -206,6 +207,9 @@ import {
 // Chat sends a short user summary and reads the big sections on demand
 // (userContextLean.ts). LEAN_CHAT_CONTEXT=off sends the whole context again.
 const LEAN_CHAT_CONTEXT = Deno.env.get("LEAN_CHAT_CONTEXT") !== "off";
+// Chat loads the rules and tools few messages need only when it needs them
+// (onDemandTools.ts). CHAT_ON_DEMAND=off (default) | on | 1 to 99, a share of users.
+const CHAT_ON_DEMAND = Deno.env.get("CHAT_ON_DEMAND");
 
 // Auth model: Supabase third-party Clerk auth covers PostgREST/Realtime but
 // NOT Edge Functions. We deploy verify_jwt:false and verify the Clerk JWT
@@ -1464,6 +1468,18 @@ function recordToolCall(trace: CoachTrace, name: string, result: unknown): void 
 }
 
 /**
+ * Answers the load_tools calls of a turn and puts what came in on the trace
+ * (`load_tools:<topic>`). A card or read tool called before its topic was
+ * loaded is answered the same way, and logged as `<tool>__not_loaded`.
+ */
+function loadTools(loader: OnDemandLoader, uses: { id?: string; name?: string; input?: Record<string, unknown> }[], trace: CoachTrace) {
+  const out = loader.load(uses);
+  for (const u of uses) if (u.name !== LOAD_TOOLS) trace.tool_calls.push(`${u.name}__not_loaded`);
+  trace.tool_calls.push(...out.topics.map((t) => `${LOAD_TOOLS}:${t}`));
+  return out;
+}
+
+/**
  * Runs the memory tools (remember_fact / forget_fact) the model emitted in a
  * turn that ALSO carries a structured tool. The structured tool ends the loop
  * without a further model call, so anything else in that turn would otherwise
@@ -1801,7 +1817,10 @@ async function runStreamingToolLoop(
   held: HeldSections | null = null,
   // Talk mode's spoken turns run on Haiku (voiceTurn.ts); everything else on MODEL.
   model: string = MODEL,
+  // Chat with tools on demand (onDemandTools.ts): what load_tools can bring in.
+  packs: OnDemandPacks | null = null,
 ): Promise<StreamingLoopResult> {
+  const loader = new OnDemandLoader(packs);
   // Per-iteration wall clock, recorded in spans.stream_iterations. The whole
   // reason the program-chat report was hard to diagnose is that a turn's only
   // latency number was end-to-end: a 5-iteration turn and one slow call look
@@ -1873,6 +1892,22 @@ async function runStreamingToolLoop(
     // Has this iteration streamed any text yet? Used to insert a paragraph
     // break at the iteration boundary (see the text_delta branch below).
     let wroteTextThisIteration = false;
+    const say = (text: string) => {
+      // Iteration boundary. The pre-tool-call line ("Let me check your
+      // recent bench history.") and the post-tool answer ("82.5kg for
+      // 3-4 weeks straight") are two separate assistant turns, but the
+      // client appends every delta into one string, so without a
+      // separator they render glued together. Emit a paragraph break
+      // the first time a post-tool iteration produces text.
+      if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
+        accumulatedText += "\n\n";
+        sse.write("delta", { text: "\n\n" });
+      }
+      wroteTextThisIteration = true;
+      accumulatedText += text;
+      sse.write("delta", { text });
+    };
+    const opening = new OpeningLine(packs !== null, say);
 
     try {
       for await (const event of parseAnthropicStream(response.body)) {
@@ -1884,25 +1919,14 @@ async function runStreamingToolLoop(
           totalCacheRead += u.cache_read_input_tokens ?? 0;
         } else if (t === "content_block_start") {
           blocks[event.index] = { ...event.content_block, _text: "", _input: "" };
+          if (event.content_block?.type === "tool_use") opening.tool(loader.handles(event.content_block.name));
         } else if (t === "content_block_delta") {
           const d = event.delta;
           const blk = blocks[event.index];
           if (!blk) continue;
           if (d.type === "text_delta") {
-            // Iteration boundary. The pre-tool-call line ("Let me check your
-            // recent bench history.") and the post-tool answer ("82.5kg for
-            // 3-4 weeks straight") are two separate assistant turns, but the
-            // client appends every delta into one string, so without a
-            // separator they render glued together. Emit a paragraph break
-            // the first time a post-tool iteration produces text.
-            if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
-              accumulatedText += "\n\n";
-              sse.write("delta", { text: "\n\n" });
-            }
-            wroteTextThisIteration = true;
             blk._text += d.text;
-            accumulatedText += d.text;
-            sse.write("delta", { text: d.text });
+            opening.push(d.text);
           } else if (d.type === "input_json_delta") {
             blk._input += d.partial_json;
           } else if (d.type === "thinking_delta") {
@@ -1910,13 +1934,7 @@ async function runStreamingToolLoop(
             // me check your bench history."). Sonnet 4.6 sent these as text, so
             // they stream to the user as before.
             blk.thinking = (blk.thinking ?? "") + d.thinking;
-            if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
-              accumulatedText += "\n\n";
-              sse.write("delta", { text: "\n\n" });
-            }
-            wroteTextThisIteration = true;
-            accumulatedText += d.thinking;
-            sse.write("delta", { text: d.thinking });
+            opening.push(d.thinking);
           } else if (d.type === "signature_delta") {
             // The block must go back to the API unchanged, signature included,
             // or the next iteration's request is rejected.
@@ -1938,6 +1956,7 @@ async function runStreamingToolLoop(
           throw new Error(`Anthropic stream error: ${JSON.stringify(event.error ?? {})}`);
         }
       }
+      opening.release();
     } catch (e) {
       if ((e as Error)?.name === "AbortError") {
         throw new Error(`Anthropic streaming call exceeded ${ANTHROPIC_TIMEOUT_MS}ms timeout mid-stream`);
@@ -2007,7 +2026,7 @@ async function runStreamingToolLoop(
     // Tool calls. Separate the structured tools (generate_workout /
     // generate_plan / edit_active_workout) from regular data-fetch tools.
     const toolUses = cleanBlocks.filter((b: any) => b.type === "tool_use");
-    const terminalUse = toolUses.find((b: any) => STRUCTURED_TOOLS.has(b.name));
+    const terminalUse = toolUses.find((b: any) => STRUCTURED_TOOLS.has(b.name) && !loader.handles(b.name));
 
     if (terminalUse) {
       // Structured tool: emit input as a structured SSE event and exit. Don't
@@ -2024,8 +2043,10 @@ async function runStreamingToolLoop(
     if (toolUses.length > 0) {
       sse.write("status", { phase: "tool_use", tools: toolUses.map((t: any) => t.name) });
     }
+    const loadUses = toolUses.filter((b: any) => loader.handles(b.name));
+    const loads = loadTools(loader, loadUses, trace);
     const toolResults = await Promise.all(
-      toolUses.map(async (block: any) => {
+      toolUses.filter((b: any) => !loadUses.includes(b)).map(async (block: any) => {
         const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held);
         // Record after the call, not before: the result is what tells us
         // whether the tool actually worked.
@@ -2039,7 +2060,7 @@ async function runStreamingToolLoop(
     );
 
     conversation.push({ role: "assistant", content: cleanBlocks });
-    conversation.push({ role: "user", content: toolResults });
+    conversation.push({ role: "user", content: [...loads.results, ...toolResults, ...loads.rules] });
 
     if (iter === MAX_TOOL_ITERATIONS - 1) {
       hitIterationCap = true;
@@ -5932,9 +5953,13 @@ Deno.serve(async (req) => {
   const leanContext = LEAN_CHAT_CONTEXT && mode === "chat";
   const leaned = leanContext ? leanUserContext(userContext) : null;
   const leanHeld: HeldSections | null = leaned?.held ?? null;
-  let { system, tools } = buildSystemPrompt({
+  // Rules and tools few messages need wait until Drona loads them
+  // (onDemandTools.ts). Never on a spoken turn (it has no card tools worth a
+  // second step) or one that must end in a named tool.
+  const toolsOnDemand = leanContext && !voiceTurn && !forceTool && onDemandFor(CHAT_ON_DEMAND, userId);
+  let { system, tools, onDemand: onDemandPacks = null } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext, appActions, appActionsV2, appActionsV3, appActionsV4,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
@@ -5971,6 +5996,8 @@ Deno.serve(async (req) => {
   // Program chat was therefore impossible to measure separately, which is
   // exactly the question we could not answer when timeouts were reported.
   trace.mode = mode;
+  // Which prompt this turn ran with, so the two can be compared in coach_traces.
+  if (onDemandPacks) trace.spans = { ...(trace.spans ?? {}), tools_on_demand: true };
 
   // ── Fan-out plan generation ─────────────────────────────────────────────
   // A fresh generate_plan (NOT refine/discuss, which are conversational and
@@ -6085,7 +6112,7 @@ Deno.serve(async (req) => {
                 ? 'programming'
                 : 'thinking';
         sse.write("status", { phase: statusPhase });
-        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel);
+        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel, onDemandPacks);
 
         // Citations: same regex as non-streaming path
         const refs = new Set<number>();
@@ -6223,6 +6250,7 @@ Deno.serve(async (req) => {
     conversation.push(requireTool(effectiveForceTool));
   }
   let retriedForce = false;
+  const loader = new OnDemandLoader(onDemandPacks);
 
   try {
     for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter++) {
@@ -6288,7 +6316,7 @@ Deno.serve(async (req) => {
       // are NOT executed server-side; their `input` IS the structured response.
       const toolUses = contentBlocks.filter((b) => b.type === "tool_use");
       const terminalUse = toolUses.find(
-        (b) => typeof b.name === "string" && STRUCTURED_TOOLS.has(b.name),
+        (b) => typeof b.name === "string" && STRUCTURED_TOOLS.has(b.name) && !loader.handles(b.name),
       );
       if (terminalUse) {
         // Same as the streaming branch: save any decision emitted alongside
@@ -6309,8 +6337,10 @@ Deno.serve(async (req) => {
 
       // Regular data-fetch tools: execute each, append assistant + tool_result
       // turns, loop again.
+      const loadUses = toolUses.filter((b) => loader.handles(b.name));
+      const loads = loadTools(loader, loadUses, trace);
       const toolResults = await Promise.all(
-        toolUses.map(async (block) => {
+        toolUses.filter((b) => !loadUses.includes(b)).map(async (block) => {
           const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, leanHeld);
           // Record after the call, not before: the result is what tells us
           // whether the tool actually worked.
@@ -6324,7 +6354,7 @@ Deno.serve(async (req) => {
       );
 
       conversation.push({ role: "assistant", content: contentBlocks });
-      conversation.push({ role: "user", content: toolResults });
+      conversation.push({ role: "user", content: [...loads.results, ...toolResults, ...loads.rules] });
 
       // Last iteration safety: if we'd loop forever, break with whatever
       // intermediate text the model produced (or a fallback).

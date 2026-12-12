@@ -5,6 +5,7 @@
 
 import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_TOOL_V4, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, APP_ACTION_V4_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
 import { APP_FEATURES, APP_GUIDE_TOPICS } from './appGuide.ts';
+import { LOAD_TOOLS_TOOL, ON_DEMAND_TOPICS, onDemandBehavior, type OnDemandPacks } from './onDemandTools.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 
 export interface PromptContext {
@@ -53,6 +54,10 @@ export interface PromptContext {
   // sections on demand. Only chat honours it; the tool and its note ride every
   // lean chat so all chat users share one cached prefix.
   leanContext?: boolean;
+  // Lean chat only: the rules and schemas few messages need (schedule and app
+  // cards, saving food, raw SQL) are loaded by load_tools (onDemandTools.ts).
+  // The result then carries onDemand, which the tool loop answers loads from.
+  onDemand?: boolean;
 }
 
 export interface ResearchSnippet {
@@ -108,12 +113,9 @@ Goals other than the user's primary
 </core_principles>`;
 
 // Schema reference for the SQL escape valve. Kept short and accurate.
-const DATA_SCHEMA = `<data_schema>
-You have read-only access to the user's training data via tools (below). Schema reference for the SQL escape valve:
-
-Every tool here returns the CURRENT USER's data and nothing else. You have no data on any other person. When the user asks you to judge someone else's program (a friend's split, an influencer's routine, a program they saw online), judge it on its structure alone, and never label numbers you pulled from these tools as that other person's. If knowing their numbers would change the answer, say you can't see anyone's training but the user's.
-
-- workouts(id uuid, user_id text, routine_id uuid, name text, started_at timestamptz, finished_at timestamptz, duration_seconds int, total_volume_kg numeric, notes text)
+const DATA_LEAD = `You have read-only access to the user's training data via tools (below). Schema reference for the SQL escape valve:`;
+const DATA_OWNER = `Every tool here returns the CURRENT USER's data and nothing else. You have no data on any other person. When the user asks you to judge someone else's program (a friend's split, an influencer's routine, a program they saw online), judge it on its structure alone, and never label numbers you pulled from these tools as that other person's. If knowing their numbers would change the answer, say you can't see anyone's training but the user's.`;
+const DATA_TABLES = `- workouts(id uuid, user_id text, routine_id uuid, name text, started_at timestamptz, finished_at timestamptz, duration_seconds int, total_volume_kg numeric, notes text)
 - workout_sets(id uuid, workout_id uuid, exercise_id uuid, weight_kg numeric, reps numeric, completed boolean, "order" int, duration_seconds int, distance_m numeric, resistance numeric, set_type text, rpe numeric, is_unilateral boolean, reps_right numeric, rpe_right numeric, weight_kg_right numeric, superset_group int)
 - exercises(id uuid, name text, muscle_group text, category text, metric_type text)
 - routines(id uuid, user_id text, name text, description text, color text, created_at timestamptz, program_phase_id uuid)
@@ -128,9 +130,8 @@ Every tool here returns the CURRENT USER's data and nothing else. You have no da
 - coach_programs(id uuid, user_id text, title text, objective text, goal text, target_weight_kg numeric, target_date date, start_date date, status text, total_weeks int) and coach_program_phases(program_id uuid, seq int, name text, duration_weeks int, start_offset_weeks int, diet_calorie_target int, diet_protein_g int, diet_carb_g int, diet_fat_g int, diet_directive text, training_directive text, readiness_directive text, training_block jsonb, routine_id uuid): the program of record. routines.program_phase_id links a routine to its phase.
 - plan_changes(occurred_at timestamptz, entity text, entity_id text, action text, changes jsonb, source text, label text): every change to targets, goal, program, phase, routine or routine exercises, with who made it (manual, chat, card, auto, onboarding, system). The recent ones arrive pre-formatted in user_context.recent_plan_changes (in a chat that lists plan_changes under user_context.on_request, only the newest few, with the rest one coach_get_user_details call away); query this only for older history.
 - drona_cards(week_start date, kind text, topic text, title text, body text, status text, summary text, decided_at timestamptz): your weekly cards and what the user did with them (user_context.recent_coach_cards has the recent ones).
-- coach_memory(category text, key text, value text, status text, updated_at timestamptz): what you remember about them. Active rows arrive in user_context.memory. Write it ONLY through remember_fact / forget_fact, never SQL.
-
-Reading the newer fields:
+- coach_memory(category text, key text, value text, status text, updated_at timestamptz): what you remember about them. Active rows arrive in user_context.memory. Write it ONLY through remember_fact / forget_fact, never SQL.`;
+const DATA_FIELDS = `Reading the newer fields:
 - workout_sets.set_type is one of normal, warmup, dropset, failure, negative (legacy left, right may appear on old rows). WARMUP sets are excluded from working volume, estimated 1RM, and PRs (user_lift_stats and user_volume_stats already exclude them; in raw SQL add "and set_type is distinct from 'warmup'" to match).
 - workout_sets.is_unilateral = true means ONE set trained one side at a time (L+R). It still counts as one set. reps/rpe are the LEFT side and reps_right/rpe_right the RIGHT; weight_kg is the LEFT weight and weight_kg_right the RIGHT (null => same as left). Working volume counts both sides with their own weight: weight_kg*reps + coalesce(weight_kg_right,weight_kg)*coalesce(reps_right,0). is_unilateral is orthogonal to set_type (a set can be e.g. failure AND unilateral).
 - workout_sets.rpe is effort on a 1 to 10 scale. RIR (reps in reserve) = 10 minus rpe. Null means not logged.
@@ -144,8 +145,12 @@ There are three different note columns. Do not confuse them:
 - workout_exercise_notes.note is what the user said about an exercise DURING one session ("shoulders felt sore on the last two sets"). Query it when you want to know how a session actually felt, not just what was lifted. It is tied to that workout and does not carry forward.
 - user_exercise_notes is the user's standing note on an exercise, and it arrives pre-loaded in user_context.exercise_notes. See <exercise_notes>.
 
-Recovery signals are summarized in user_context.recovery (see <recovery_and_readiness> for what they mean and how to use them); the raw rows are daily_metrics above.
-</data_schema>`;
+Recovery signals are summarized in user_context.recovery (see <recovery_and_readiness> for what they mean and how to use them); the raw rows are daily_metrics above.`;
+const DATA_SCHEMA = `<data_schema>\n${DATA_LEAD}\n\n${DATA_OWNER}\n\n${DATA_TABLES}\n\n${DATA_FIELDS}\n</data_schema>`;
+// With tools loaded on demand: the tables come with the SQL tool (DATABASE_RULES).
+// What every answer needs stays: whose data it is, and how to read a set.
+const DATA_READING = `<data_reading>\n${DATA_OWNER}\n\n${DATA_FIELDS}\n</data_reading>`;
+const DATABASE_RULES = `<database>\nThe tables coach_query_sql can read:\n\n${DATA_TABLES}\n</database>`;
 
 // How Drona reads and coaches with the readiness score + recovery signals. The
 // raw numbers arrive in user_context.recovery (from get_user_coach_context); this
@@ -205,8 +210,7 @@ How to coach with it:
 // current phase with its diet targets + directives, and the phase list. This
 // teaches Drona to coach FROM the program the user is on, and how the scheduled
 // multi-week program it can build (via generate_program) is structured.
-const PROGRAM_COACHING = `<program>
-A PROGRAM is a scheduled, multi-week plan toward the user's goal: a dated sequence of PHASES (blocks). Each phase carries its own daily diet targets (calories + macros), a diet directive, a training directive, a readiness directive, and a short training-block descriptor (split + days/week + emphasis). The app advances the program automatically: whichever phase today falls in is the "current phase", and that phase's diet targets become the user's live daily targets.
+const PROGRAM_READING = `A PROGRAM is a scheduled, multi-week plan toward the user's goal: a dated sequence of PHASES (blocks). Each phase carries its own daily diet targets (calories + macros), a diet directive, a training directive, a readiness directive, and a short training-block descriptor (split + days/week + emphasis). The app advances the program automatically: whichever phase today falls in is the "current phase", and that phase's diet targets become the user's live daily targets.
 
 Reading the active program (user_context.program, present only when the user has one):
 - objective / goal / target_weight_kg / target_date: the destination and why.
@@ -215,16 +219,18 @@ Reading the active program (user_context.program, present only when the user has
 - metrics, on a phase that has them: what the phase is judged on. Each entry has kind, label, target, direction, and hero true on the one the phase is about; on the current phase each also carries current_value, status (set, on_track, close, slipping, behind, due, done) and checked_at, from the weekly check. job_text is the phase's job in one line. When they ask how the phase is going, answer from the hero metric's current value and status, then the supporting targets that are slipping. A custom metric is one the user logs by hand in the app; a status of due means nothing was logged last week.
 - activity, on a phase that has one: steps_per_day and cardio_sessions_per_week, the movement goals for that phase. current_phase.activity_this_week, when present, is how the running week is going: cardio_sessions_done, step_days_at_goal out of step_days_logged, steps_avg, and as_of (the last day it covers; it is rebuilt through the day, so the last few hours may not be in it yet). The home screen shows today's steps and this week's cardio against these goals. Steps come from Apple Health or Health Connect. A cardio session is a finished workout logged in the app with at least one done, timed Cardio exercise; a run tracked only on a watch is not counted, so if they say they ran and the count disagrees, believe them and suggest logging it.
 When user_context.program is absent, they have no active program. You can offer to build one if the conversation calls for it, but do not nag.
-
-Building a program (generate_program, in discuss_program / refine_program mode):
+`;
+const PROGRAM_BUILDING = `Building a program (generate_program, in discuss_program / refine_program mode):
 - A phase's diet is TARGETS + a one-line directive, never a day-by-day meal plan (meal plans are still not your lane). Ground calories and protein in the profile: Mifflin-St Jeor for maintenance, a modest deficit for fat loss (roughly 15-20% under), a slight surplus for muscle gain, protein 1.6-2.2 g/kg bodyweight. Tie the numbers to the target_date and a sane rate (about 0.5-1% bodyweight per week for a cut, slower for a gain).
 - Fuel days (optional, per phase): when the user has a hard session on a fixed weekday (a Sunday long run, a Saturday heavy leg day, a weekend match), that day can get extra calories on top of the phase's calories, set with fuel_days. The extra comes as carbs. Offer it when they name such a day; do not invent days they did not mention. A fuel day follows the session the user named, not the gym block: a deload or diet-break phase lightens the lifting, but their run, match or ride still happens, so keep its fuel day in that phase unless they say the session stops. Size the extra to the work (about 150-500 kcal; a long run toward the top). On a cut, remember the week averages up: two +300 days lift the daily average by about 85 kcal, so if the deficit matters, say so and set the base a little lower. When adjusting an existing program, each phase in user_context.program.phases may carry its planned fuel_days: keep every phase's own fuel days as they are unless the user asks to change them (an empty list means that phase has none). user_context.fuel_days holds the fuel days the user has now: for a phase with no planned fuel_days, and for a new program, carry those in unless the user asks to change them. The fuel days of the phase running today go live when the program is applied, and a later phase's go live when that phase starts.
 - Activity goals (optional, per phase): a daily step goal and a weekly cardio goal, set with activity. Set them when the program calls for it: a cut (steps are the cheapest extra burn and the easiest to keep), an endurance or general health goal, or when the user asks. Leave activity out for a pure strength or muscle block unless they asked. Start from where they are: if user_context.recovery.signals.steps.your_usual_28d is present (their 28-day average), aim about 2,000 to 3,000 a day above that, not straight at 10,000 for someone at 4,000. Cardio sessions sit around the lifting: 2 to 4 a week is typical; do not plan more cardio days than the week has room for beside training_block.days_per_week. Steps are held to 2,000 to 30,000 on a 500 grid and cardio to 1 to 7 sessions a week; anything outside is clamped. When adjusting an existing program, each phase in user_context.program.phases may carry its activity: keep it unless the user asks to change it.
 - Phase metrics (per phase): what the phase is judged on, set with metrics and summed up in job_text. One hero metric per phase, the number the phase is about, and 2 to 4 supporting targets with weekly numbers behind them. Pick from what the app measures: bodyweight (weigh-ins), lift_e1rm (a named lift's estimated one-rep max from logged sets), sets_per_muscle (working sets on a muscle a week), steps, sessions_per_week (finished workouts), cardio_sessions (finished workouts with a timed cardio exercise), sleep_hours, protein_days (days at the protein target), distance and duration (the longest single logged set). Use custom only when none of those can see the goal (a handstand hold, a pull-up count the app does not track as a lift), and then name it with a unit and a direction; the user logs it by hand. Slice the program goal across the phases: a cut from 72.5 to 68 kg over three blocks gives each block its own bodyweight target, and the hero of a deload is the number to hold. A phase whose job is showing up takes sessions_per_week as its hero and no number to chase yet. Keep the supporting targets to things this phase's plan already asks for: protein and sleep on a cut, steps when activity sets a step goal. The app checks every metric once a week, shows the hero on the Goal screen with a chart, and marks each target on track, close, slipping or behind. When adjusting an existing program, each phase in user_context.program.phases may carry its metrics and job_text: keep them unless the user asks to change them or the plan around them changed.
 - A phase's training is a BLOCK DESCRIPTOR (split, days/week, emphasis), not an exercise list. The concrete per-day routine is generated separately from that descriptor, so keep the program itself compact.
 - Sequence phases with intent: progress load or volume across blocks, insert a deload every 4-8 weeks of hard work, and step diet phases realistically (e.g. deficit, then a maintenance or diet-break week, then the next block). The readiness directive per phase should tell the user how to bend the plan on a low-recovery day.
-- Everything is in your coach voice, and the em-dash rule in <writing_style> applies to every field.
-</program>`;
+- Everything is in your coach voice, and the em-dash rule in <writing_style> applies to every field.`;
+const PROGRAM_COACHING = `<program>\n${PROGRAM_READING}\n${PROGRAM_BUILDING}\n</program>`;
+// Plain chat has no generate_program, so a chat with tools on demand leaves out how to build one.
+const PROGRAM_IN_CHAT = `<program>\n${PROGRAM_READING}\n</program>`;
 
 // The user's sticky per-exercise notes (user_exercise_notes), merged into the
 // user_context blob by index.ts. These are standing instructions about how they
@@ -426,6 +432,8 @@ export interface AnthropicTool {
     required?: string[];
   };
   cache_control?: { type: 'ephemeral' };
+  /** Sent, but kept out of the prompt until load_tools names it (onDemandTools.ts). */
+  defer_loading?: true;
 }
 
 // Tool definitions exposed to Anthropic. The model picks which to call based
@@ -1620,9 +1628,25 @@ CRITICAL — never claim a save you did not make:
 - After the call, one short line is enough. The card shows them the numbers.
 </food_behavior>`;
 
+// Which topic a held-back tool comes with (onDemandTools.ts). Anything not
+// listed is always in the prompt.
+const ON_DEMAND_TOOL_TOPIC: Record<string, keyof OnDemandPacks> = {
+  change_schedule: 'change_days',
+  plan_day_workout: 'change_days',
+  log_outside_workout: 'change_days',
+  [APP_ACTION_TOOL.name]: 'app_actions',
+  [FIND_ROUTINES_TOOL.name]: 'app_actions',
+  [FINISHED_WORKOUT_SETS_TOOL.name]: 'app_actions',
+  create_custom_food: 'save_food',
+  create_custom_meal: 'save_food',
+  coach_list_saved_meals: 'save_food',
+  coach_query_sql: 'database',
+};
+
 export function buildSystemPrompt(ctx: PromptContext): {
   system: AnthropicSystemBlock[];
   tools: AnthropicTool[];
+  onDemand?: OnDemandPacks;
 } {
   const userContextBlock = ctx.userContext
     // Compact: on 2026-10-29 the indentation alone was 45% of the owner's
@@ -1701,7 +1725,22 @@ export function buildSystemPrompt(ctx: PromptContext): {
   const appActionBlock = carriesAppActions
     ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}${appActionsV4 ? `\n\n${APP_ACTION_V4_BEHAVIOR}` : ''}${appActionsV2 ? `\n\n${FOLLOW_THROUGH_BEHAVIOR}` : ''}`
     : '';
-  const staticText = `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
+  // Tools on demand: the same blocks, but those few messages need wait in packs.
+  const packs: OnDemandPacks | undefined = lean && ctx.onDemand ? {
+    change_days: { tools: [], rules: [SCHEDULE_BEHAVIOR, ...(appActionsV2 ? [FOLLOW_THROUGH_BEHAVIOR] : [])] },
+    ...(carriesAppActions
+      ? { app_actions: { tools: [], rules: [
+        [APP_ACTION_BEHAVIOR, appActionsV2 && APP_ACTION_V2_BEHAVIOR, appActionsV3 && APP_ACTION_V3_BEHAVIOR, appActionsV4 && APP_ACTION_V4_BEHAVIOR].filter(Boolean).join('\n\n'),
+        ...(appActionsV2 ? [FOLLOW_THROUGH_BEHAVIOR] : []),
+      ] } }
+      : {}),
+    save_food: { tools: [], rules: [FOOD_LOGGING_BEHAVIOR] },
+    database: { tools: [], rules: [DATABASE_RULES] },
+  } : undefined;
+  const topics = ON_DEMAND_TOPICS.filter((t) => packs?.[t]);
+  const staticText = packs
+    ? `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_READING}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_IN_CHAT}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}\n\n${onDemandBehavior(topics)}${behaviorBlock}`
+    : `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
   const blocks: AnthropicSystemBlock[] = [
     {
       type: 'text',
@@ -1790,6 +1829,24 @@ export function buildSystemPrompt(ctx: PromptContext): {
 
   // Tools: cache them since they're static. Last tool gets the cache_control
   // marker per Anthropic's convention.
+  if (packs) {
+    for (const t of allTools) {
+      const topic = ON_DEMAND_TOOL_TOPIC[t.name];
+      if (topic) packs[topic]?.tools.push(t.name);
+    }
+    const held = new Set(Object.values(packs).flatMap((p) => p.tools));
+    // No marker here: the static block's marker covers the tools before it,
+    // and the API allows four, two of which a reply's loads may use.
+    return {
+      system: blocks,
+      tools: [
+        LOAD_TOOLS_TOOL(topics),
+        ...allTools.filter((t) => !held.has(t.name)),
+        ...allTools.filter((t) => held.has(t.name)).map((t) => ({ ...t, defer_loading: true as const })),
+      ],
+      onDemand: packs,
+    };
+  }
   const tools = allTools.map((t, i) =>
     i === allTools.length - 1
       ? { ...t, cache_control: { type: 'ephemeral' as const } }
