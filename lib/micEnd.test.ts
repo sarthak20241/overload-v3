@@ -161,3 +161,13 @@ Deno.test("nothing said on Android, with its empty readings: still closes on tim
   const holes = room(10000, -55).map((db, i) => (i % 3 === 2 ? -160 : db));
   assertEquals(play(holes), { verdict: "no_speech", atMs: MIC_END.noSpeechMs });
 });
+
+Deno.test("the first word right at the limit is not thrown away", () => {
+  const before = room(MIC_END.noSpeechMs - 100, -55);
+  // The meter skips a beat just as they start.
+  for (const gone of [undefined, -160]) {
+    closes(play([...before, gone, gone, ...talk(3000, -18, -55), ...room(6000, -55)]), MIC_END.noSpeechMs + 3100);
+  }
+  // Or it reads fine, and their voice has not lasted long enough to count yet.
+  closes(play([...before, ...talk(3000, -18, -55), ...room(6000, -55)]), MIC_END.noSpeechMs + 2900);
+});

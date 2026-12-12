@@ -148,7 +148,11 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
   const spoke = s.voicedMs >= MIC_END.minVoicedMs || words;
   // In a loud room "no voice" may be a soft one under the music: throwing that
   // clip away is worse than waiting for the tap.
-  if (!spoke) return s.heardMs >= MIC_END.noSpeechMs && !loudRoom ? 'no_speech' : 'listening';
+  // Nor on a reading that is missing or loud: their first word may be starting.
+  if (!spoke) {
+    const starting = s.gapMs > 0 || s.recent.includes(true);
+    return s.heardMs >= MIC_END.noSpeechMs && !loudRoom && !starting ? 'no_speech' : 'listening';
+  }
   const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
   if (s.metered && s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
   if (live && loudRoom && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
