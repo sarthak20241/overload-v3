@@ -4962,10 +4962,10 @@ async function handleAnonProgramEdit(args: {
   return respond({ program: { name: "generate_program", input: toolUse.input }, reply: reply.slice(0, 400) || null }, 200);
 }
 
-// ── Anonymous phase 1 workouts (flag phase1-build-timing = before_signup) ───
-// The app may ask for phase 1's workouts while the visitor reads their
-// program, before there is an account (lib/phasePrebuild.ts), so the week is
-// ready the moment they sign up. Same guards as the program route above:
+// ── Anonymous phase 1 workouts (old app versions only) ──────────────────────
+// Since 2026-12-12 the app builds phase 1 after the paywall and never asks for
+// this. Versions from before that still do (flag phase1-build-timing =
+// before_signup), so it stays until they are gone. Same guards as the program route above:
 // structured input only (the brief is built here), its own rate limit
 // (reserve_anon_phase_slot, 20261128140000), and no writes but the counter.
 // The slot is reserved BEFORE the model runs, so a burst from one device
@@ -5175,7 +5175,7 @@ Deno.serve(async (req) => {
     if (anonBody && anonBody.mode === "onboarding_plan") {
       return handleAnonOnboardingProgram({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
-    // Phase 1's workouts before sign-up (flag phase1-build-timing).
+    // Phase 1's workouts before sign-up: old app versions only.
     if (anonBody && anonBody.mode === "onboarding_phase1") {
       return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }

@@ -212,7 +212,9 @@ export default function OnboardingScreen() {
   const supabaseClient = useSupabaseClient();
   const basicInfo = useBasicInfo();
   const toast = useToast();
-  const { access: coachAccess } = useCoachAccess();
+  const { access: coachAccess, refreshFresh: refreshCoachAccess } = useCoachAccess();
+  const coachAccessRef = useRef(coachAccess);
+  coachAccessRef.current = coachAccess;
 
   const [step, setStep] = useState<Step>('welcome');
   // The short "Use my own AI" path, chosen on the welcome screen: goal and
@@ -806,7 +808,16 @@ export default function OnboardingScreen() {
         // build as soon as it lets the person in.
         if (firstPhaseId && isSignedIn && opts.dest !== '/(app)/routines') {
           await markPhaseOwed(user?.id);
-          const next = afterSignup({ hasPro: accessHasPlan(coachAccess, 'pro'), hasConnect: accessHasPlan(coachAccess, 'connect'), canBuy: isPurchasesAvailable() });
+          // Asked again, like the app layout does: an old or missing answer
+          // would show a payer the sale. Three seconds at most, then one tick
+          // so the new answer is in the ref.
+          await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
+          await new Promise((r) => setTimeout(r, 0));
+          const next = afterSignup({
+            hasPro: accessHasPlan(coachAccessRef.current, 'pro'),
+            hasConnect: accessHasPlan(coachAccessRef.current, 'connect'),
+            canBuy: isPurchasesAvailable(),
+          });
           router.replace((next === 'paywall' ? { pathname: '/upgrade', params: { flow: 'onboarding' } } : '/(app)') as any);
           return;
         }
@@ -826,7 +837,7 @@ export default function OnboardingScreen() {
         setFinishing(false);
       }
     },
-    [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit, coachAccess],
+    [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit, refreshCoachAccess],
   );
 
   // A change to the plan with Drona, from the reveal's text box.

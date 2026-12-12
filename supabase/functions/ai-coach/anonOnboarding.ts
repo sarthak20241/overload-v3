@@ -208,10 +208,10 @@ export function buildAnonProgramMessage(s: SanitizedIntake, todayISO: string, st
     .join("\n");
 }
 
-// ── Phase 1 workouts before sign-up ─────────────────────────────────────────
-// PostHog flag `phase1-build-timing` = before_signup: the app asks for phase
-// 1's workouts as soon as the program shows, before there is an account
-// (lib/phasePrebuild.ts). The client sends the intake (sanitized above) and
+// ── Phase 1 workouts before sign-up (old app versions only) ─────────────────
+// Versions from before 2026-12-12 may ask for phase 1's workouts as soon as
+// the program shows, before there is an account (PostHog flag
+// `phase1-build-timing`). The client sends the intake (sanitized above) and
 // phase 1's training block exactly as generate_program wrote it. The block's
 // words were written by the model, but they come back through the client, so
 // they are treated like user text: collapsed, capped, and fenced as data.
