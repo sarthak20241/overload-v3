@@ -414,12 +414,14 @@ export function patternLine(why: PatternWhy, daysAhead = 0): string {
   }
   const days = why.days - daysAhead;
   const ago = days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
-  return why.longest ? `You last did this ${ago}, longer ago than your other days.` : `You last did this ${ago}.`;
+  return why.longest ? `You last did this ${ago}. It has waited longest.` : `You last did this ${ago}.`;
 }
 
 // ── The day as a workout ────────────────────────────────────────────────────
 
+/** Share of a day's sets that makes a muscle part of its name. */
 const MAIN_MUSCLE = 0.2;
+const LEG_MUSCLES = new Set(['Quads', 'Hamstrings', 'Glutes', 'Calves']);
 
 /** What the person calls the day, or the muscles it trains when no name says. */
 function dayName(d: Day): string {
@@ -433,6 +435,7 @@ function dayName(d: Day): string {
   let all = 0;
   for (const s of d.list.slice(-BUILT_FROM)) for (const [m, n] of s.muscles) { sets.set(m, (sets.get(m) ?? 0) + n); all += n; }
   const main = [...sets].filter(([, n]) => n >= all * MAIN_MUSCLE).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m]) => title(m));
+  if (main.length >= 2 && main.every((m) => LEG_MUSCLES.has(m))) return 'Legs';
   if (sets.size >= 5 && main.length !== 1) return 'Full Body';
   if (main.length === 0) return sets.size > 0 ? 'Full Body' : 'Your usual workout';
   return main.length === 1 ? `${main[0]} Day` : main.length === 2 ? main.join(' & ') : `${main[0]}, ${main[1]} & ${main[2]}`;

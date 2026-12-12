@@ -57,6 +57,8 @@ Deno.test("blank workouts, no names, no routines: the day that comes next, built
   assert("split" in p);
   const bench = p.split.days[0].workout.exercises[0];
   assertEquals([bench.sets, bench.reps_min, bench.reps_max, bench.weight_kg], [3, 8, 10, 40]);
+  // No name to go by: the day is called after its muscles, and leg muscles are Legs.
+  assertEquals(p.split.rotation.map((d) => d.name), ["Chest, Shoulders & Triceps", "Back & Biceps", "Legs"]);
 });
 
 Deno.test("by weekday: the habit of this weekday wins when the order is broken, and no name says the day", () => {
@@ -186,7 +188,7 @@ Deno.test("the line counts what the log says", () => {
   assertEquals(patternLine({ clue: "weekday", weekday: 1, times: 3, of: 4 }), "You did this on 3 of your last 4 Mondays.");
   assertEquals(patternLine({ clue: "order", after: "Pull", times: 3, of: 3 }), "This came after Pull the last 3 times.");
   assertEquals(patternLine({ clue: "order", after: "Pull", times: 3, of: 4 }), "This came after Pull 3 of the last 4 times.");
-  assertEquals(patternLine({ clue: "gap", days: 6, longest: true }), "You last did this 6 days ago, longer ago than your other days.");
+  assertEquals(patternLine({ clue: "gap", days: 6, longest: true }), "You last did this 6 days ago. It has waited longest.");
   assertEquals(patternLine({ clue: "gap", days: 1, longest: false }), "You last did this yesterday.");
   // "Up next" is picked for tomorrow and read today.
   assertEquals(patternLine({ clue: "gap", days: 4, longest: false }, 1), "You last did this 3 days ago.");

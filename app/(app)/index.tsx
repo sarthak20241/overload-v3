@@ -912,6 +912,7 @@ function DashboardScreen() {
         routine: historyRoutine(pick.split) as any,
         fromProgram: false,
         reason: patternLine(pick.why),
+        reasonWhole: true,
         split: pick.split,
       };
     }
@@ -925,6 +926,7 @@ function DashboardScreen() {
       reason: pick.why
         ? patternLine(pick.why)
         : todayReason({ routine: pick.routine as any, workouts: workouts as any }),
+      reasonWhole: !!pick.why,
     };
   }, [today.view, workouts, dayRoutine, historyRoutine]);
 
