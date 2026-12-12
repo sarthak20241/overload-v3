@@ -139,7 +139,7 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
     // Below zero means over the goal.
     ...(todayGoal ? { left: { kcal: Math.round(todayGoal.kcal) - (now?.kcal ?? 0), protein_g: Math.round(todayGoal.protein) - (now?.protein_g ?? 0) } } : {}),
   };
-  if (past.length < count) out.missing = `${count - past.length} of these ${count} days have nothing logged. They are not zero-calorie days, and no average counts them.`;
+  if (past.length < count) out.missing = `Days with nothing logged: ${count - past.length} of ${count}. They are not zero-calorie days, and no average counts them.`;
   if (!clock.timeZone && !clock.todayLocal && clock.tzOffsetMin == null) out.zone = "Their time zone is unknown, so today was worked out in UTC.";
   return out;
 }

@@ -107,7 +107,7 @@ Deno.test("with it off, the loader touches nothing", () => {
 
 Deno.test("CHAT_ON_DEMAND: off by default, and a share keeps each user on one side", () => {
   for (const v of [undefined, "", "off", "0", "yes", "-5", "150"]) assert(!onDemandFor(v, "user_1"), String(v));
-  assert(onDemandFor("on", "user_1"));
+  for (const v of ["on", "100"]) assert(onDemandFor(v, "user_1"), v);
   const users = Array.from({ length: 2000 }, (_, i) => `user_${i * 7919}`);
   const at = (v: string) => users.filter((u) => onDemandFor(v, u));
   assert(Math.abs(at("20").length - 400) < 120, `${at("20").length} of 2000 at 20%`);

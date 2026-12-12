@@ -30,7 +30,7 @@ export type OnDemandPacks = Partial<Record<OnDemandTopic, OnDemandPack>>;
  *  user is always on the same side, so their cached prefix does not flip. */
 export function onDemandFor(setting: string | undefined, userId: string): boolean {
   const v = (setting ?? "off").trim().toLowerCase();
-  if (v === "on") return true;
+  if (v === "on" || v === "100") return true;
   const share = /^\d{1,2}$/.test(v) ? Number(v) : 0;
   let h = 0;
   for (const c of userId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
