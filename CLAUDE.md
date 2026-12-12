@@ -122,7 +122,7 @@ deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen
 deno test --allow-all lib/growList.test.ts # long lists (Routines, History) are drawn a few cards at a time: the first 8 with the screen, then 10 a step; a month keeps its place and its real count
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/localCache.test.ts # saved data at launch: the first screen's entries are read first, a named wait ends on its own entries, one read per key, sign-out reads again
 deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and routine cards: front or back view from the muscles trained
-deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name, never the phone's shrink-to-fit
+deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name and the real column width, so no word is cut in two on a 320 to 430 px phone or with big text
 deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)
 deno test --allow-all lib/androidAssetNames.test.ts # no two bundled assets share an Android resource name (Android drops the extension, so m-map.jpg + m-map.webp stop the release build)
 deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big exercise view: the best set of each session, warm-ups left out, reps or seconds when there is no weight
@@ -408,6 +408,16 @@ Every screen has one shape: a sky on top, and a rounded sheet below it.
 - One tone: the dashboard is bold (big type, the spinning body). All other screens are calm: no second accent, no loud fills.
 - On a tab screen, read the top gap from `useSafeAreaInsets().top` and set it as `paddingTop` with `edges={[]}`. `SafeAreaView edges={['top']}` gives 0 on the first frame of a tab, and the title then draws under the clock.
 - Check a new screen in the light theme too. A fixed white or black (for example a button fill next to `C.primaryFg` text) can hide the words in one theme.
+
+### Every phone
+
+Many Android phones (Realme, Redmi, Galaxy A) are 360 px wide, and many people set big text. A screen that is right on a 402 px iPhone can break there. So:
+
+- Check new UI at 360 px wide with text at 1.0 and 1.3. On the emulator (1280 px screen): `adb shell wm density 569` and `adb shell settings put system font_scale 1.3`; `wm density reset` after.
+- Do not write down a column width as a fact. Take it from `useWindowDimensions()` or let flex do it.
+- A label in a tight place (a tile, a button in a shared row) gets a `maxFontSizeMultiplier`. Text that people read (tips, steps, chat) wraps and grows freely.
+- An icon at the end of text that can wrap goes inside the `<Text>`, after a no-break space.
+- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard. Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
 
 ### XP/Leveling
 

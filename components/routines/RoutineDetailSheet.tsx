@@ -9,7 +9,6 @@ import {
   BackHandler,
   Pressable,
 } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
@@ -24,6 +23,7 @@ import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 // Shared routine-detail / session-preview sheet. Used by the Routines screen
 // (tap a routine) and by the dashboard's "today" card (tap the suggestion).
@@ -178,15 +178,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
           style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
           onPress={onClose}
         />
-        {/* The slide is on a full-screen wrapper, not on the sheet: Reanimated
-            pins the frame of a view with entering/exiting, and the sheet's
-            height must stay free to follow its content. */}
-        <Animated.View
-          entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
-          style={s.slide}
-          pointerEvents="box-none"
-        >
+        <SheetSlide inMs={350} outMs={200}>
         <View
           style={[s.detailSheet, swapSlot ? s.detailSheetTall : null, {
             backgroundColor: C.card,
@@ -354,7 +346,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                 activeOpacity={0.8}
               >
                 <Icon name="edit-2" size={14} color={C.foreground} />
-                <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Edit</Text>
+                <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>Edit</Text>
               </TouchableOpacity>
             ) : null}
             {onAskCoach ? (
@@ -364,7 +356,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                 activeOpacity={0.8}
               >
                 <Icon name="message-circle" size={14} color={C.accentText} />
-                <Text style={[s.secondaryBtnText, { color: C.foreground }]}>Ask Drona AI</Text>
+                <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>Ask Drona AI</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity
@@ -374,12 +366,16 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
               activeOpacity={0.8}
             >
               <Icon name="play" size={16} color={C.primaryFg} />
-              <Text style={[s.startWorkoutBtnText, { color: C.primaryFg }]}>Start Workout</Text>
+              {/* The buttons share one row. On a 360 px phone, big text ran
+                  to the edges of this one, so it grows only a little. */}
+              <Text style={[s.startWorkoutBtnText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.15} numberOfLines={1}>
+                Start Workout
+              </Text>
             </TouchableOpacity>
           </View>
           </>)}
         </View>
-        </Animated.View>
+        </SheetSlide>
       </View>
     </Portal>
   );
@@ -388,10 +384,6 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
 const s = StyleSheet.create({
   backdrop: {
     flex: 1,
-  },
-  slide: {
-    flex: 1,
-    justifyContent: 'flex-end',
   },
   handle: {
     width: 40,

@@ -11,7 +11,6 @@
  */
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
@@ -21,6 +20,7 @@ import { haptics } from '@/lib/haptics';
 import { formatSleepMinutes } from '@/lib/format';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   visible: boolean;
@@ -84,9 +84,8 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={saving ? undefined : onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
+          <SheetSlide inMs={350} outMs={200}>
+          <View
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable>
@@ -163,7 +162,8 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
                 )}
               </TouchableOpacity>
             </Pressable>
-          </Animated.View>
+          </View>
+          </SheetSlide>
         </Pressable>
       )}
     </Portal>

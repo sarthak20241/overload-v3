@@ -8,7 +8,6 @@
  */
 import { useEffect, useState, useCallback } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler, Keyboard } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
@@ -20,6 +19,7 @@ import { listSavedMeals, logSavedMeal, deleteSavedMeal, type SavedMeal } from '@
 import { useSupabaseClient } from '@/lib/supabase';
 import type { MealType } from '@/lib/foods';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   open: boolean;
@@ -85,9 +85,8 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
+        <SheetSlide inMs={320} outMs={180}>
+        <View
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
         >
           <Pressable style={{ flexShrink: 1 }}>
@@ -144,7 +143,8 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
               </ScrollView>
             )}
           </Pressable>
-        </Animated.View>
+        </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );
