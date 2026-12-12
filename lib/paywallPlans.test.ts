@@ -6,12 +6,21 @@ import {
   connectFirstPaywallParams,
   ctaLabel,
   initialSide,
-  layoutFromFlag,
   planFor,
   introForBuyer,
   priceBox,
+  paywallTitle,
+  type PaywallProgram,
+  planCard,
+  planCardLine,
   priceLine,
+  reminderAfterDays,
+  reminderDay,
+  reminderSeconds,
+  shortDay,
   trialLine,
+  trialReminderCopy,
+  trialSteps,
   storeOffer,
   SIDE_PERIODS,
   sideFeatures,
@@ -40,25 +49,15 @@ Deno.test('a trial is promised only when the store gives one', () => {
   assertEquals(priceLine('lifetime', '$49.99', 0), '$49.99 one time. Yours forever.');
 });
 
-Deno.test('six features per side; Drona has all, Connect locks the coach', () => {
-  assertEquals(sideFeatures('drona').length, 6);
+Deno.test('four features per side; Drona has all, Connect says it has no coach', () => {
+  assertEquals(sideFeatures('drona').length, 4);
   assertEquals(sideFeatures('drona').every((f) => f.included), true);
   const own = sideFeatures('own_ai');
-  assertEquals(own.length, 6);
-  assertEquals(own.filter((f) => !f.included).map((f) => f.label), [
-    'Coach in the app',
-    'A plan that adapts to you',
-    'Weekly insights',
-  ]);
-  // Included first, locked after.
-  assertEquals(own.slice(0, 3).every((f) => f.included), true);
+  assertEquals(own.map((f) => f.included), [true, true, true, false]);
+  assertEquals(own[3].label, 'No Drona AI coach in this plan');
 });
 
-Deno.test('layout A unless the flag says list; opens on Drona unless asked', () => {
-  assertEquals(layoutFromFlag('list'), 'list');
-  assertEquals(layoutFromFlag('tiles'), 'tiles');
-  assertEquals(layoutFromFlag(undefined), 'tiles');
-  assertEquals(layoutFromFlag('control'), 'tiles');
+Deno.test('opens on Drona unless the own-AI plan is asked for', () => {
   assertEquals(initialSide('connect'), 'own_ai');
   assertEquals(initialSide(null), 'drona');
   assertEquals(initialSide('cap_chat'), 'drona');
@@ -236,12 +235,102 @@ Deno.test('a paid store discount shows on iPhone only for a buyer Apple says can
   assertEquals(storeOffer(introForBuyer(paid, 0, 'ios')), null);
   // Android always answers "unknown"; Play itself lists only offers the buyer can get.
   assertEquals(introForBuyer(paid, 0, 'android').introPrice?.price, 4.99);
-  // A free trial is left as it is (the trial words have their own rule).
+  // A free trial goes only on a clear no: a returning buyer is charged at once.
   const trial = { ...paid, introPrice: { ...paid.introPrice, price: 0, priceString: '$0.00' } };
-  assertEquals(introForBuyer(trial, 1, 'ios').introPrice?.price, 0);
+  assertEquals(introForBuyer(trial, 1, 'ios').introPrice, null);
+  assertEquals(introForBuyer(trial, 0, 'ios').introPrice?.price, 0);
+  assertEquals(introForBuyer(trial, undefined, 'ios').introPrice?.price, 0);
+  assertEquals(introForBuyer(trial, 2, 'ios').introPrice?.price, 0);
+  assertEquals(introForBuyer(trial, 1, 'android').introPrice?.price, 0);
+  assertEquals(introForBuyer(trial, undefined, 'android').introPrice?.price, 0);
 });
 
-Deno.test('trial plan: one line says no payment today and the price after', () => {
-  assertEquals(trialLine('annual', '$49.99'), 'No payment today, then $49.99 a year');
-  assertEquals(trialLine('monthly', '$9.99'), 'No payment today, then $9.99 a month');
+const DEC_12 = new Date(2026, 11, 12, 18, 30);
+
+Deno.test('under "No payment today": the price and the day it starts', () => {
+  assertEquals(trialLine('annual', '$49.99', 7, DEC_12), '$49.99 a year from Dec 19. Cancel any time.');
+  assertEquals(trialLine('monthly', '₹799.00', 7, DEC_12), '₹799.00 a month from Dec 19. Cancel any time.');
+  // Over the year end.
+  assertEquals(trialLine('monthly', '$9.99', 7, new Date(2026, 11, 28)), '$9.99 a month from Jan 4. Cancel any time.');
+});
+
+Deno.test('the reminder screen names today, the reminder day and the last free day', () => {
+  const steps = trialSteps(7, DEC_12);
+  assertEquals(steps.map((x) => x.when), ['Today', 'Dec 17', 'Dec 19']);
+  // The cancel words stay on the reminder day, two days before the end:
+  // Apple wants a cancel at least 24 hours before the trial ends.
+  assertEquals(steps.filter((x) => /cancel/i.test(x.detail)).map((x) => x.when), ['Dec 17']);
+  // Notifications refused for good: the day stays, no reminder is promised.
+  const quiet = trialSteps(7, DEC_12, false);
+  assertEquals(quiet.map((x) => x.when), ['Today', 'Dec 17', 'Dec 19']);
+  assertEquals(quiet.some((x) => /remind/i.test(x.title + x.detail)), false);
+  // Too short for a reminder: none is promised.
+  assertEquals(trialSteps(2, DEC_12).map((x) => x.when), ['Today', 'Dec 14']);
+  assertEquals(reminderDay(2, DEC_12), null);
+  assertEquals(reminderAfterDays(3), 1);
+});
+
+Deno.test('the reminder comes on the day the screen named, and says the price', () => {
+  assertEquals(shortDay(reminderDay(7, DEC_12)!), trialSteps(7, DEC_12)[1].when);
+  const copy = trialReminderCopy({ trialDays: 7, start: DEC_12, price: '$49.99', period: 'annual', store: 'App Store' });
+  assertEquals(copy.title, 'Two days left in your free trial');
+  assertEquals(copy.body, 'It ends Dec 19. Then it is $49.99 a year. To stay, do nothing. To stop, cancel today in your App Store subscriptions.');
+  // Trial length unknown (0): the usual 7 days.
+  assertEquals(reminderAfterDays(0), 5);
+  assertEquals(trialReminderCopy({ trialDays: 0, start: DEC_12, price: '$9.99', period: 'monthly', store: 'Google Play' }).body.includes('Dec 19'), true);
+});
+
+Deno.test('the reminder is timed from the start of the trial, and never in the past', () => {
+  const day = 24 * 60 * 60;
+  assertEquals(reminderSeconds(7, DEC_12, DEC_12), 5 * day);
+  // Turned on three days after buying: the same moment, less to wait.
+  assertEquals(reminderSeconds(7, DEC_12, new Date(2026, 11, 15, 18, 30)), 2 * day);
+  // That time has passed, or the trial is too short: none.
+  assertEquals(reminderSeconds(7, DEC_12, new Date(2026, 11, 17, 18, 31)), null);
+  assertEquals(reminderSeconds(2, DEC_12, DEC_12), null);
+  // It lands on the day and clock time the screen named, over a clock change
+  // too (early November in the US; run with TZ=America/New_York to see it).
+  const oct30 = new Date(2026, 9, 30, 23, 45);
+  const at = new Date(oct30.getTime() + reminderSeconds(7, oct30, oct30)! * 1000);
+  assertEquals([at.getMonth(), at.getDate(), at.getHours(), at.getMinutes()], [10, 4, 23, 45]);
+});
+
+const program: PaywallProgram = {
+  target_weight_kg: 68,
+  target_date: '2027-03-14',
+  start_date: '2026-12-12',
+  currentPhaseSeq: 1,
+  phases: [
+    { seq: 2, name: 'Build', duration_weeks: 4 },
+    { seq: 1, name: 'Deficit block', duration_weeks: 5 },
+  ],
+};
+
+Deno.test("the card and the title show the buyer's own plan", () => {
+  const card = planCard(program, 'kg', DEC_12)!;
+  assertEquals(card.headline, '68 kg by Mar 14');
+  assertEquals(card.phaseLine, 'Phase 1 of 2: Deficit block, 5 weeks');
+  assertEquals(card.phases, [{ weeks: 5, on: true }, { weeks: 4, on: false }]);
+  assertEquals(paywallTitle('drona', card), 'Your plan to 68 kg is ready');
+  assertEquals(planCardLine(card).endsWith('we keep going to 68 kg.'), true);
+  assertEquals(planCard(program, 'lbs', DEC_12)!.goal, '150 lbs');
+  // Weeks into the plan it is not "ready" any more.
+  const later = planCard({ ...program, currentPhaseSeq: 2 }, 'kg', new Date(2027, 0, 20))!;
+  assertEquals(paywallTitle('drona', later), 'Keep going to 68 kg');
+  assertEquals(later.phases.every((p) => p.on), true);
+});
+
+Deno.test('no plan, or one that is over: the plain title, never a made-up goal', () => {
+  assertEquals(planCard(null, 'kg', DEC_12), null);
+  assertEquals(planCard({ ...program, phases: [] }, 'kg', DEC_12), null);
+  assertEquals(planCard({ ...program, currentPhaseSeq: null }, 'kg', new Date(2027, 5, 1)), null);
+  assertEquals(paywallTitle('drona', null), 'A coach for your food and workouts');
+  // A plan that starts later still shows.
+  assertEquals(planCard({ ...program, currentPhaseSeq: null, start_date: '2026-12-15' }, 'kg', DEC_12)!.phaseLine.startsWith('Phase 1'), true);
+  // No weight goal: the length instead.
+  const strength = planCard({ ...program, target_weight_kg: null, target_date: null }, 'kg', DEC_12)!;
+  assertEquals(strength.headline, '9 weeks');
+  assertEquals(paywallTitle('drona', strength), 'Your plan is ready');
+  // The Connect side never claims Drona's plan.
+  assertEquals(paywallTitle('own_ai', strength), 'Your food and workouts, in your own AI');
 });

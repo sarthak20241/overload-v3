@@ -15,14 +15,10 @@ export type PaywallPlan = 'annual' | 'monthly' | 'connect_annual' | 'connect_mon
 
 export type PaywallSide = 'drona' | 'own_ai';
 export type PaywallPeriod = 'annual' | 'monthly' | 'lifetime';
-/** The A/B test (PostHog flag `paywall-layout`): A = tiles, B = icon list. */
-export type PaywallLayout = 'tiles' | 'list';
 
-export const PAYWALL_LAYOUT_FLAG = 'paywall-layout';
-
-export function layoutFromFlag(variant: string | null | undefined): PaywallLayout {
-  return variant === 'list' ? 'list' : 'tiles';
-}
+/** Sent as `paywall_layout` with every paywall event, so PostHog can compare
+ *  this layout with the older 'tiles' one. Change it when the layout changes. */
+export const PAYWALL_LAYOUT = 'own_plan';
 
 /** Periods a side sells, in display order. Lifetime is Connect only. */
 export const SIDE_PERIODS: Record<PaywallSide, readonly PaywallPeriod[]> = {
@@ -47,29 +43,20 @@ export const PERIOD_LABEL: Record<PaywallPeriod, string> = {
   lifetime: 'Lifetime',
 };
 
-export const SIDE_LABEL: Record<PaywallSide, string> = {
-  drona: 'Drona AI',
-  own_ai: 'Your own AI',
-};
-
 export const SIDE_TITLE: Record<PaywallSide, string> = {
   drona: 'A coach for your food and workouts',
   own_ai: 'Your food and workouts, in your own AI',
 };
 
-export const SIDE_SUB: Record<PaywallSide, string> = {
-  drona: 'The coach inside the app',
-  own_ai: 'Log and analyze in ChatGPT, Claude, and more',
+/** The quiet link under the features that opens the other side. It was a
+ *  switch at the top until 2026-12-12: 6 in 10 people flipped it, many back
+ *  and forth, before they had read what either plan gives. */
+export const SIDE_LINK: Record<PaywallSide, string> = {
+  drona: 'Already use ChatGPT or Claude? See that plan',
+  own_ai: 'Want a coach in the app? See Drona AI',
 };
 
-export type FeatureIcon =
-  | 'mic'
-  | 'message-circle'
-  | 'refresh-cw'
-  | 'bar-chart-2'
-  | 'dumbbell'
-  | 'link'
-  | 'trending-up';
+export type FeatureIcon = 'mic' | 'message-circle' | 'refresh-cw' | 'dumbbell' | 'link' | 'trending-up';
 
 export interface Feature {
   icon: FeatureIcon;
@@ -78,25 +65,21 @@ export interface Feature {
   included: boolean;
 }
 
-/** Six features per side, the included ones first. Feather icon names. */
+/** Four rows per side, the included ones first. */
 export function sideFeatures(side: PaywallSide): Feature[] {
   if (side === 'drona') {
     return [
-      { icon: 'mic', label: 'Say a meal, it is logged', included: true },
-      { icon: 'message-circle', label: 'Ask your coach', included: true },
-      { icon: 'refresh-cw', label: 'A plan that adapts to you', included: true },
-      { icon: 'bar-chart-2', label: 'Weekly insights', included: true },
-      { icon: 'dumbbell', label: 'Food and workout tracker', included: true },
-      { icon: 'link', label: 'Log in ChatGPT, Claude, more', included: true },
+      { icon: 'refresh-cw', label: 'A plan that changes with your week', included: true },
+      { icon: 'mic', label: 'Say what you ate and it is logged', included: true },
+      { icon: 'message-circle', label: 'Ask your coach any time', included: true },
+      { icon: 'dumbbell', label: 'Every set, meal and result in one place', included: true },
     ];
   }
   return [
+    { icon: 'link', label: 'Log and ask in ChatGPT, Claude, and more', included: true },
     { icon: 'dumbbell', label: 'Food and workout tracker', included: true },
-    { icon: 'link', label: 'Log in ChatGPT, Claude, more', included: true },
     { icon: 'trending-up', label: 'Charts and history', included: true },
-    { icon: 'message-circle', label: 'Coach in the app', included: false },
-    { icon: 'refresh-cw', label: 'A plan that adapts to you', included: false },
-    { icon: 'bar-chart-2', label: 'Weekly insights', included: false },
+    { icon: 'message-circle', label: 'No Drona AI coach in this plan', included: false },
   ];
 }
 
@@ -111,10 +94,11 @@ export function ctaLabel(side: PaywallSide, period: PaywallPeriod, trialDays: nu
   return 'Continue';
 }
 
-/** A plan with a free trial and no discount offer: the one line under the
- *  button. It keeps the price after the trial in view, in few words. */
-export function trialLine(period: 'annual' | 'monthly', price: string): string {
-  return `No payment today, then ${price} ${period === 'annual' ? 'a year' : 'a month'}`;
+/** Under "No payment today", on a plan with a free trial and no discount
+ *  offer: the price after the trial and the day it starts, so the store's
+ *  sheet holds no surprise. */
+export function trialLine(period: 'annual' | 'monthly', price: string, trialDays: number, now: Date): string {
+  return `${price} ${period === 'annual' ? 'a year' : 'a month'} from ${shortDay(addDays(now, trialDays))}. Cancel any time.`;
 }
 
 /** The one line under the button. `price` is the store's localized string.
@@ -218,12 +202,15 @@ export interface StorePrice {
  * INTRO_ELIGIBILITY_STATUS 2); unknown or not eligible shows the regular
  * price, as RevenueCat advises. Android always answers "unknown", and Play
  * lists only offers the buyer can get, so there the store's offer stands.
- * A free trial (price 0) is left as it is: the trial words have their own
- * rule (lib/revenuecat.ts freeTrialDays).
+ * A free trial (price 0) goes only on a clear no (status 1): the iPhone
+ * product names its trial to everyone, so a returning buyer would be told
+ * "No payment today" and then charged. Unknown keeps it: nearly every buyer
+ * is new, and Apple's sheet shows the real terms.
  */
 export function introForBuyer<T extends StorePrice>(p: T, status: number | null | undefined, platform: 'ios' | 'android'): T {
   const i = p.introPrice;
-  if (!i || !(i.price > 0) || platform !== 'ios' || status === 2) return p;
+  if (!i || platform !== 'ios' || status === 2) return p;
+  if (!(i.price > 0) && status !== 1) return p;
   return { ...p, introPrice: null };
 }
 
@@ -311,4 +298,171 @@ export function priceBox(
     ? Math.floor((1 - p.price / (12 * m.price)) * 100)
     : 0;
   return { main: p.priceString, struck, note, tag: save >= 5 ? `SAVE ${save}%` : null };
+}
+
+// ── The free trial, day by day ──────────────────────────────────────────────
+
+/** The reminder comes this many days before the trial ends. The words below
+ *  say "two days": change both together. */
+export const REMIND_DAYS_BEFORE = 2;
+/** The usual trial, when the store's length could not be read. */
+const USUAL_TRIAL_DAYS = 7;
+
+function addDays(d: Date, days: number): Date {
+  const out = new Date(d.getTime());
+  out.setDate(out.getDate() + days);
+  return out;
+}
+
+/** "Dec 19". */
+export function shortDay(d: Date): string {
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** Days from the start of the trial to the reminder; null when the trial is
+ *  too short for one. 0 trial days = length unknown = the usual trial. */
+export function reminderAfterDays(trialDays: number): number | null {
+  const n = (trialDays > 0 ? trialDays : USUAL_TRIAL_DAYS) - REMIND_DAYS_BEFORE;
+  return n > 0 ? n : null;
+}
+
+/** The day the reminder comes, or null when the trial is too short for one. */
+export function reminderDay(trialDays: number, start: Date): Date | null {
+  const n = reminderAfterDays(trialDays);
+  return n === null ? null : addDays(start, n);
+}
+
+/** Seconds from `now` to the reminder, or null when there is none to send (the
+ *  trial is too short, or that time has passed). Same clock time on the day
+ *  the screens name, also when the clocks change in between. */
+export function reminderSeconds(trialDays: number, start: Date, now: Date): number | null {
+  const day = reminderDay(trialDays, start);
+  if (!day) return null;
+  const seconds = Math.round((day.getTime() - now.getTime()) / 1000);
+  return seconds > 0 ? seconds : null;
+}
+
+export interface TrialStep {
+  icon: 'dumbbell' | 'bell' | 'calendar' | 'star';
+  when: string;
+  title: string;
+  detail: string;
+}
+
+/**
+ * The trial as dated steps (the reminder screen). Real dates, because "two
+ * days before" asks the reader to count. "Cancel then" names the reminder day
+ * on purpose: Apple wants a cancel at least 24 hours before the trial ends,
+ * so "cancel before the last day" could still be charged. `canNotify` false
+ * (notifications already refused, and the phone will not ask again): the day
+ * stays, the promise to send something goes.
+ */
+export function trialSteps(trialDays: number, start: Date, canNotify = true): TrialStep[] {
+  const remind = reminderDay(trialDays, start);
+  return [
+    { icon: 'dumbbell', when: 'Today', title: 'You start your plan', detail: 'Everything is open. You pay nothing.' },
+    ...(remind
+      ? [{
+          icon: canNotify ? 'bell' as const : 'calendar' as const,
+          when: shortDay(remind),
+          title: canNotify ? 'I send you a reminder' : 'A good day to decide',
+          detail: 'Not for you? Cancel then and pay nothing.',
+        }]
+      : []),
+    { icon: 'star', when: shortDay(addDays(start, trialDays)), title: 'Your free days end', detail: 'If you stayed, this is your first payment.' },
+  ];
+}
+
+/** The reminder itself. It names the day and the price, and how to stop. */
+export function trialReminderCopy(o: {
+  trialDays: number;
+  start: Date;
+  price: string;
+  period: PaywallPeriod;
+  store: string;
+}): { title: string; body: string } {
+  const end = shortDay(addDays(o.start, o.trialDays > 0 ? o.trialDays : USUAL_TRIAL_DAYS));
+  const unit = o.period === 'monthly' ? 'a month' : 'a year';
+  return {
+    title: 'Two days left in your free trial',
+    body: `It ends ${end}. Then it is ${o.price} ${unit}. To stay, do nothing. To stop, cancel today in your ${o.store} subscriptions.`,
+  };
+}
+
+// ── The buyer's own plan ────────────────────────────────────────────────────
+
+/** The active program, as far as the paywall reads it (lib/programData.ts). */
+export interface PaywallProgram {
+  target_weight_kg: number | null;
+  target_date: string | null;
+  start_date: string;
+  currentPhaseSeq: number | null;
+  phases: { seq: number; name: string; duration_weeks: number }[];
+}
+
+export interface PlanCard {
+  /** "68 kg" in the buyer's unit, or null for a plan with no weight goal. */
+  goal: string | null;
+  /** Right side of the card: "68 kg by Mar 14", "68 kg" or "12 weeks". */
+  headline: string;
+  /** One bar segment per phase, as wide as its weeks. */
+  phases: { weeks: number; on: boolean }[];
+  /** "Phase 1 of 4: Deficit block, 5 weeks". */
+  phaseLine: string;
+  /** Started today or yesterday, or starts later: the plan is new to them. */
+  fresh: boolean;
+}
+
+const localDay = (iso: string): Date => {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+/**
+ * The buyer's own plan for the paywall card, or null (no plan, or one that
+ * has ended), and then the card shows an example and says so. Until
+ * 2026-12-12 everyone saw "Your goal: 72 kg by Mar 3", which was nobody's.
+ */
+export function planCard(
+  program: PaywallProgram | null | undefined,
+  unit: 'kg' | 'lbs',
+  now: Date,
+): PlanCard | null {
+  if (!program || program.phases.length === 0) return null;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const age = Math.round((today.getTime() - localDay(program.start_date).getTime()) / 86_400_000);
+  if (!Number.isFinite(age)) return null;
+  const phases = [...program.phases].sort((a, b) => a.seq - b.seq);
+  // No current phase: not started yet (show the first) or over (no card).
+  const at = program.currentPhaseSeq === null
+    ? (age < 0 ? 0 : -1)
+    : phases.findIndex((p) => p.seq === program.currentPhaseSeq);
+  if (at < 0) return null;
+  const kg = program.target_weight_kg;
+  const shown = kg === null ? null : unit === 'lbs' ? Math.round(kg * 2.20462) : Math.round(kg * 10) / 10;
+  const goal = shown === null ? null : `${shown} ${unit}`;
+  const weeks = phases.reduce((n, p) => n + p.duration_weeks, 0);
+  const by = program.target_date ? shortDay(localDay(program.target_date)) : null;
+  const now1 = phases[at];
+  const w = now1.duration_weeks;
+  return {
+    goal,
+    headline: goal ? (by ? `${goal} by ${by}` : goal) : `${weeks} weeks`,
+    phases: phases.map((p, i) => ({ weeks: Math.max(1, p.duration_weeks), on: i <= at })),
+    phaseLine: `Phase ${at + 1} of ${phases.length}: ${now1.name}, ${w} ${w === 1 ? 'week' : 'weeks'}`,
+    fresh: age <= 1,
+  };
+}
+
+/** The paywall's title: the buyer's own plan when there is one. */
+export function paywallTitle(side: PaywallSide, plan: PlanCard | null): string {
+  if (side !== 'drona' || !plan) return SIDE_TITLE[side];
+  if (plan.fresh) return plan.goal ? `Your plan to ${plan.goal} is ready` : 'Your plan is ready';
+  return plan.goal ? `Keep going to ${plan.goal}` : 'Keep your plan going';
+}
+
+/** Drona's line on the plan card. It must stay true to the app: Drona drafts
+ *  a change and the user approves it. */
+export function planCardLine(plan: PlanCard): string {
+  return `If you eat extra one week, I draft the next one to fit. You approve it, and we keep going${plan.goal ? ` to ${plan.goal}` : ''}.`;
 }

@@ -3,12 +3,15 @@
  * owner 2026-11-12, see .planning/connect-plan-paywall.md section 3:
  *
  *   - flat background, no glow
- *   - STRONG glass on the example chat card only (sheen, bright top and left
- *     edges, soft shadow): it is the hero
- *   - QUIET glass on the switch, the feature tiles or icon circles, and the
- *     price boxes (light fill, thin edge, faint top highlight)
- *   - white icons; the softer lime only on the goal bar, the selected price
- *     outline and the button
+ *   - STRONG glass on the plan card only (sheen, bright top and left edges,
+ *     soft shadow): it is the hero
+ *   - QUIET glass on the icon circles and the price boxes (light fill, thin
+ *     edge, faint top highlight)
+ *   - the highlight colour only on the goal bar, the selected price outline
+ *     and the button
+ *
+ * 2026-12-12: the hero shows the buyer's own plan, the features are four
+ * plain rows, and the switch between the two sides is a quiet link.
  *
  * No live blur: there is nothing behind the cards to blur. Every colour comes
  * from the theme mode, so the light theme gets the same look with dark ink.
@@ -17,17 +20,19 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Icon } from '@/components/ui/Icon';
-import { FontFamily } from '@/constants/theme';
+import { FontFamily, IconSize } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import {
   PERIOD_LABEL,
+  planCardLine,
   priceBox,
-  SIDE_LABEL,
+  SIDE_LINK,
   sideFeatures,
-  type PaywallLayout,
   type PaywallPeriod,
   type PaywallSide,
+  type PlanCard,
   type StorePrice,
+  type TrialStep,
 } from '@/lib/paywallPlans';
 
 /** This screen's highlight on dark. It was a lime; it is white now, like the app's main buttons. */
@@ -49,54 +54,71 @@ export function useGlass() {
     strongTo: tint(dark ? 0.13 : 0.04),
     strongEdge: tint(dark ? 0.16 : 0.1),
     strongEdgeLit: tint(dark ? 0.34 : 0.16),
-    selectedPill: tint(dark ? 0.12 : 0.07),
     bubbleMine: tint(dark ? 0.2 : 0.08),
     bubbleTheirs: dark ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.9)',
     track: dark ? 'rgba(0,0,0,0.35)' : 'rgba(0,0,0,0.08)',
     lime: dark ? PAYWALL_LIME : '#111112',
     /** Text and icons on a lime fill. */
     onLime: dark ? '#000000' : '#ffffff',
+    /** The lit pill behind a chosen row (connect screen, Connect nudge). */
+    selectedPill: tint(dark ? 0.12 : 0.07),
     dashed: tint(dark ? 0.14 : 0.14),
   };
 }
 
-// ── Switch ──────────────────────────────────────────────────────────────────
+// ── The other side ──────────────────────────────────────────────────────────
 
-export function PlanSwitch({ side, onChange, disabled }: {
+/** The quiet link that opens the other side (SIDE_LINK says why it is small). */
+export function SideLink({ side, onChange, disabled }: {
   side: PaywallSide;
   onChange: (s: PaywallSide) => void;
   disabled?: boolean;
 }) {
+  const { C } = useTheme();
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={() => onChange(side === 'drona' ? 'own_ai' : 'drona')}
+      style={s.sideLink}
+    >
+      <Text style={[s.sideLinkText, { color: C.textSecondary }]}>{SIDE_LINK[side]}</Text>
+      <Icon name="chevron-right" size={IconSize.xs} color={C.textSecondary} />
+    </TouchableOpacity>
+  );
+}
+
+// ── The free trial, day by day (the reminder screen) ────────────────────────
+
+/** Dated steps on one rail: today, the reminder (lit, it is the promise), the end. */
+export function TrialTimeline({ steps }: { steps: TrialStep[] }) {
   const g = useGlass();
   return (
-    <View
-      accessibilityRole="tablist"
-      style={[s.switch, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}
-    >
-      {(['drona', 'own_ai'] as PaywallSide[]).map((k) => {
-        const on = side === k;
+    <View style={t.wrap}>
+      {steps.map((step, i) => {
+        const lit = step.icon === 'bell';
+        const last = i === steps.length - 1;
         return (
-          <TouchableOpacity
-            key={k}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on, disabled }}
-            disabled={disabled}
-            onPress={() => onChange(k)}
-            // The pill is 36 tall; the slop stays inside the switch's
-            // 3 px padding (Android drops touches outside the parent).
-            hitSlop={{ top: 3, bottom: 3 }}
-            style={[s.switchItem, on && { backgroundColor: g.selectedPill }]}
-          >
-            <Text
-              style={[
-                s.switchText,
-                { color: on ? g.C.foreground : g.C.textSecondary },
-                on && { fontFamily: FontFamily.onboardingHeading },
-              ]}
-            >
-              {SIDE_LABEL[k]}
-            </Text>
-          </TouchableOpacity>
+          <View key={step.title} style={t.row} accessible accessibilityLabel={`${step.when}. ${step.title}. ${step.detail}`}>
+            <View style={t.rail}>
+              <View
+                style={[
+                  t.mark,
+                  lit
+                    ? { backgroundColor: g.lime, borderColor: g.lime }
+                    : { backgroundColor: g.quietFill, borderColor: g.strongEdge },
+                ]}
+              >
+                <Icon name={step.icon} size={IconSize.sm} color={lit ? g.onLime : g.C.foreground} />
+              </View>
+              {!last && <View style={[t.line, { backgroundColor: g.strongEdge }]} />}
+            </View>
+            <View style={[t.text, last && { paddingBottom: 0 }]}>
+              <Text style={[t.when, { color: g.C.textSecondary }]}>{step.when}</Text>
+              <Text style={[t.title, { color: g.C.foreground }]}>{step.title}</Text>
+              <Text style={[t.detail, { color: g.C.textSecondary }]}>{step.detail}</Text>
+            </View>
+          </View>
         );
       })}
     </View>
@@ -148,17 +170,35 @@ export function GlassCaption({ text }: { text: string }) {
   return <Text style={[s.caption, { color: g.C.textMuted }]}>{text}</Text>;
 }
 
-/** `roomy`: the bigger type and spacing for a tall phone (the paywall sets it). */
-export function ExampleCard({ side, roomy }: { side: PaywallSide; roomy?: boolean }) {
+/**
+ * The hero: the buyer's own plan when they have one, else an example that
+ * says it is one. `roomy`: the bigger type and spacing for a tall phone.
+ */
+export function ExampleCard({ side, plan, roomy }: { side: PaywallSide; plan: PlanCard | null; roomy?: boolean }) {
   const g = useGlass();
   return (
     <GlassCard roomy={roomy}>
-      {side === 'drona' ? (
+      {side === 'drona' && plan ? (
+        <>
+          <View style={[s.goalRow, roomy && r.goalRow]}>
+            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>{plan.goal ? 'Your goal' : 'Your plan'}</Text>
+            <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>{plan.headline}</Text>
+          </View>
+          <View style={s.phaseBar}>
+            {plan.phases.map((p, i) => (
+              <View key={i} style={[s.phaseSeg, { flex: p.weeks, backgroundColor: p.on ? g.lime : g.track }]} />
+            ))}
+          </View>
+          <Text style={[s.phaseLine, roomy && r.phaseLine, { color: g.C.textSecondary }]} numberOfLines={1}>{plan.phaseLine}</Text>
+          <Text style={[s.caption, roomy && r.caption, { color: g.C.textMuted }]}>Drona AI</Text>
+          <Bubble roomy={roomy} text={planCardLine(plan)} />
+        </>
+      ) : side === 'drona' ? (
         <>
           {/* An example of Drona's weekly card. It must stay true to the
               app: Drona proposes a change and the user approves it. */}
           <View style={[s.goalRow, roomy && r.goalRow]}>
-            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>Your goal</Text>
+            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>Example goal</Text>
             <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>72 kg by Mar 3</Text>
           </View>
           <View style={[s.goalTrack, roomy && r.goalTrack, { backgroundColor: g.track }]}>
@@ -180,59 +220,30 @@ export function ExampleCard({ side, roomy }: { side: PaywallSide; roomy?: boolea
   );
 }
 
-// ── Features: A = tiles, B = icon list ──────────────────────────────────────
+// ── Features: four plain rows ───────────────────────────────────────────────
 
-export function Features({ side, layout, roomy }: { side: PaywallSide; layout: PaywallLayout; roomy?: boolean }) {
+export function Features({ side, roomy }: { side: PaywallSide; roomy?: boolean }) {
   const g = useGlass();
-  const items = sideFeatures(side);
-  if (layout === 'list') {
-    return (
-      <View style={s.list}>
-        {items.map((f, i) => (
-          <View
-            key={f.label}
-            style={[s.listRow, roomy && r.listRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: g.quietEdge }]}
-            accessible
-            accessibilityLabel={f.included ? f.label : `${f.label}, not included`}
-          >
-            <View
-              style={[
-                s.listMark,
-                f.included
-                  ? { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }
-                  : { borderColor: g.dashed, borderStyle: 'dashed' },
-              ]}
-            >
-              <Icon name={f.included ? f.icon : 'lock'} size={12} color={f.included ? g.C.foreground : g.C.textMuted} />
-            </View>
-            <Text style={[s.listText, roomy && r.listText, { color: f.included ? g.C.foreground : g.C.textMuted }]}>{f.label}</Text>
-          </View>
-        ))}
-      </View>
-    );
-  }
   return (
-    <View style={[s.tiles, roomy && r.tiles]}>
-      {items.map((f) => (
+    <View style={s.list}>
+      {sideFeatures(side).map((f) => (
         <View
           key={f.label}
+          style={[s.listRow, roomy && r.listRow]}
           accessible
           accessibilityLabel={f.included ? f.label : `${f.label}, not included`}
-          style={[
-            s.tile,
-            roomy && r.tile,
-            f.included
-              ? { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }
-              : { borderColor: g.dashed, borderStyle: 'dashed' },
-          ]}
         >
-          <Icon name={f.included ? f.icon : 'lock'} size={roomy ? 16 : 14} color={f.included ? g.C.foreground : g.C.textMuted} />
-          <Text
-            numberOfLines={3}
-            style={[s.tileText, roomy && r.tileText, { color: f.included ? g.C.foreground : g.C.textMuted }]}
+          <View
+            style={[
+              s.listMark,
+              f.included
+                ? { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }
+                : { borderColor: g.dashed, borderStyle: 'dashed' },
+            ]}
           >
-            {f.label}
-          </Text>
+            <Icon name={f.included ? f.icon : 'lock'} size={IconSize.xs} color={f.included ? g.C.foreground : g.C.textMuted} />
+          </View>
+          <Text style={[s.listText, roomy && r.listText, { color: f.included ? g.C.foreground : g.C.textMuted }]}>{f.label}</Text>
         </View>
       ))}
     </View>
@@ -315,9 +326,8 @@ const HERO_RADIUS = 16;
 const s = StyleSheet.create({
   // Compact scale (2026-11-21): the paywall and the connect screen
   // (app/connect-ai.tsx) both use these, so both fit above their button.
-  switch: { flexDirection: 'row', borderRadius: 11, borderWidth: 1, padding: 3 },
-  switchItem: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
-  switchText: { fontSize: 13, fontFamily: FontFamily.onboardingBody },
+  sideLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 44 },
+  sideLinkText: { fontSize: 13, fontFamily: FontFamily.onboardingBody },
 
   heroShadow: {
     borderRadius: HERO_RADIUS,
@@ -334,29 +344,18 @@ const s = StyleSheet.create({
   goalValue: { fontSize: 12, fontFamily: FontFamily.onboardingHeading },
   goalTrack: { height: 5, borderRadius: 3, marginBottom: 10, overflow: 'hidden' },
   goalFill: { width: '62%', height: 5, borderRadius: 3 },
+  phaseBar: { flexDirection: 'row', gap: 3, marginBottom: 6 },
+  phaseSeg: { height: 5, borderRadius: 3 },
+  phaseLine: { fontSize: 11, marginBottom: 10, fontFamily: FontFamily.onboardingBody },
   caption: { fontSize: 11, marginBottom: 6, fontFamily: FontFamily.onboardingBody },
   bubbleRow: { flexDirection: 'row', marginBottom: 5 },
   bubble: { maxWidth: '86%', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
   bubbleText: { fontSize: 13, lineHeight: 17, fontFamily: FontFamily.onboardingBody },
 
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 },
-  tile: {
-    width: '31.5%',
-    minHeight: 60,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 5,
-    paddingVertical: 6,
-    gap: 4,
-  },
-  tileText: { fontSize: 11, lineHeight: 14, textAlign: 'center', fontFamily: FontFamily.onboardingBody },
-
   list: { paddingHorizontal: 2 },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  listMark: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  listText: { fontSize: 13, fontFamily: FontFamily.onboardingBody, flexShrink: 1 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
+  listMark: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  listText: { fontSize: 14, fontFamily: FontFamily.onboardingBody, flexShrink: 1 },
 
   prices: { flexDirection: 'row', gap: 6 },
   price: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 4 },
@@ -380,15 +379,26 @@ const r = StyleSheet.create({
   goalText: { fontSize: 14 },
   goalTrack: { marginBottom: 14 },
   caption: { fontSize: 12, marginBottom: 8 },
+  phaseLine: { fontSize: 12, marginBottom: 16 },
   bubble: { maxWidth: '94%', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   bubbleText: { fontSize: 14, lineHeight: 19 },
-  tiles: { rowGap: 8 },
-  tile: { minHeight: 60, borderRadius: 14, paddingVertical: 6, gap: 5 },
-  tileText: { fontSize: 12, lineHeight: 16 },
-  listRow: { paddingVertical: 9 },
+  listRow: { paddingVertical: 6 },
   listText: { fontSize: 15 },
   prices: { gap: 8 },
   price: { minHeight: 56, borderRadius: 14, paddingVertical: 8 },
   priceSmall: { fontSize: 12 },
   priceValue: { fontSize: 18, marginTop: 2 },
+});
+
+// The trial timeline on the reminder screen.
+const t = StyleSheet.create({
+  wrap: { alignSelf: 'stretch' },
+  row: { flexDirection: 'row', gap: 16 },
+  rail: { alignItems: 'center', width: 36 },
+  mark: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  line: { flex: 1, width: 2, borderRadius: 1, marginVertical: 4 },
+  text: { flex: 1, paddingBottom: 26 },
+  when: { fontSize: 13, fontFamily: FontFamily.onboardingBody },
+  title: { fontSize: 17, lineHeight: 23, marginTop: 1, fontFamily: FontFamily.onboardingHeading },
+  detail: { fontSize: 14, lineHeight: 20, marginTop: 2, fontFamily: FontFamily.onboardingBody },
 });

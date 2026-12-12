@@ -8,7 +8,7 @@
  * supabase/functions/drona-push; this file only gives it the token. The local
  * scope: the paywall funnel's trial reminder (two days before the trial ends).
  * The reminder screen PROMISES a notification two days before the trial
- * converts ("I'll remind you before you pay"), so this is a product
+ * ends ("I send you a reminder"), so this is a product
  * commitment, not a nice-to-have: scheduleTrialReminder() is called the
  * moment a trial purchase verifies, and cancelTrialReminder() if the user's
  * tier flips to a non-trial purchase or the sub is cancelled client-side.
@@ -21,13 +21,13 @@
 
 import { Platform } from 'react-native';
 import { track } from '@/lib/analytics';
+import { reminderSeconds } from '@/lib/paywallPlans';
 
 const TRIAL_REMINDER_ID = 'overload-trial-day5';
 // Connect has its own billing date, so its own reminder: a Connect trial must
 // not replace a Pro trial's reminder, or the reverse.
 const CONNECT_TRIAL_REMINDER_ID = 'overload-connect-trial-reminder';
 const reminderId = (plan: 'pro' | 'connect') => (plan === 'connect' ? CONNECT_TRIAL_REMINDER_ID : TRIAL_REMINDER_ID);
-const TRIAL_REMINDER_DAY = 5; // only when the trial length is unknown: day 5 of the usual 7
 
 // Loosely typed on purpose (same as lib/revenuecat.ts): the module may not
 // be installed yet, and `typeof import(...)` would fail typecheck until it is.
@@ -75,38 +75,33 @@ export async function requestNotificationPermission(): Promise<boolean> {
 }
 
 /**
- * Schedule the "your trial converts in 2 days" reminder (two days before the end), replacing any
- * previously scheduled one. No-ops (returning false) without the module or
- * permission, so callers never branch. A Connect trial has no Drona, so it
- * gets the plain reminder instead of Drona's voice.
+ * Schedule the trial reminder (two days before the end), replacing any
+ * previously scheduled one. `copy` comes from lib/paywallPlans.ts
+ * trialReminderCopy. No-ops (returning false) without the module or
+ * permission: callers must then not promise the reminder. `start` is when the
+ * trial began, for a reminder turned on later than the purchase.
  */
-export async function scheduleTrialReminder(plan: 'pro' | 'connect' = 'pro', trialDays = 0): Promise<boolean> {
-  // trialDays 0 = unknown: day 5 of the usual 7. A known trial too short for
-  // "two days left" gets no reminder, never one after the charge.
+export async function scheduleTrialReminder(
+  plan: 'pro' | 'connect',
+  trialDays: number,
+  copy: { title: string; body: string },
+  start: Date = new Date(),
+): Promise<boolean> {
   const N = loadNotifications();
   if (!N) return false;
   try {
     // Cancel first: a reminder left from an earlier trial must not fire after
     // a new one, even when the new one gets no reminder.
     await N.cancelScheduledNotificationAsync(reminderId(plan)).catch(() => {});
-    if (trialDays > 0 && trialDays < 3) return false;
+    const seconds = reminderSeconds(trialDays, start, new Date());
+    if (seconds === null) return false;
     const perms = await N.getPermissionsAsync();
     if (!perms.granted) return false;
     await N.scheduleNotificationAsync({
       identifier: reminderId(plan),
-      content: {
-        // "two days" matches the trigger below (trialDays - 2). Change both together.
-        title: 'Two days left on your trial',
-        body: plan === 'connect'
-          ? 'Your Overload Connect trial converts in two days. To keep it, do nothing. To stop it, cancel in Settings.'
-          : "Drona AI here. Your trial converts in two days. Staying is one tap of nothing; leaving is two taps in Settings. Either way, you were warned like I promised.",
-      },
-      trigger: {
-        // SDK 53 time-interval trigger. Seconds from now to two days before the end.
-        type: N.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        // Two days before the trial ends; day 5 when the length is unknown.
-        seconds: (trialDays > 0 ? trialDays - 2 : TRIAL_REMINDER_DAY) * 24 * 60 * 60,
-      },
+      content: copy,
+      // SDK 53 time-interval trigger.
+      trigger: { type: N.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds },
     });
     return true;
   } catch {
@@ -114,7 +109,8 @@ export async function scheduleTrialReminder(plan: 'pro' | 'connect' = 'pro', tri
   }
 }
 
-/** Cancel the pending trial reminders, Pro and Connect (sign-out). */
+/** Cancel the pending trial reminders, Pro and Connect (sign-out, or a trial
+ *  that will not renew: nothing will be charged, so nothing to warn about). */
 export async function cancelTrialReminder(): Promise<void> {
   const N = loadNotifications();
   if (!N) return;
