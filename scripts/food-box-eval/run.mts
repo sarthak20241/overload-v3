@@ -229,7 +229,7 @@ if (env("WRITE_BASELINE") === "1") {
         ? "With the thread store on (FOOD_THREADS=on): earlier cards are in the thread, and the agent has restore_card."
         : "Thread store off, as live today: earlier cards are not sent.",
       `Model calls ${env("EVAL_VIA_CLI") === "1" ? "through the Claude CLI: times are the CLI's, not the pipeline's" : "through the API"}.`,
-      `Web label lookup ${env("EVAL_WEB") === "1" ? "on (Tavily)" : "off"}. Models answer differently run to run, so a case near a range edge can flip.`,
+      `Web label lookup ${env("EVAL_WEB") === "1" ? "on (Exa)" : "off"}. Models answer differently run to run, so a case near a range edge can flip.`,
       "",
       `**${passed.length} of ${ran.length} cases pass.** On the ${ran.filter((r) => r.c.recorded).length} cases that have a recording: ` +
       `${passed.filter((r) => r.c.recorded).length} pass (the recorded section above is the same cases as served on the day).`,

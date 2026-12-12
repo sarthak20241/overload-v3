@@ -14,12 +14,12 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   cleanRewrite,
-  runTavilyLookup,
+  runExaLookup,
   type SearchRewrite,
   type SeenResult,
-  type TavilyLookupDeps,
+  type ExaLookupDeps,
   type WebFoodItem,
-} from "./tavilyLookup.ts";
+} from "./exaLookup.ts";
 import { OTHER_BRAND_FLOOR, otherBrandRows, rowsToAsk } from "./brandCheck.ts";
 import {
   type CandidateFood,
@@ -44,49 +44,40 @@ const PANEL = "Nutrition per 100 g: Energy 380 kcal, Protein 28 g, Carbohydrate 
 const OTHER_FLAVOUR = {
   title: "Fitzo Protein Bar Choco Hazelnut",
   url: "https://shop.example.in/fitzo-choco-hazelnut",
-  content: "Fitzo Choco Hazelnut. Energy 410 kcal per 100 g",
-  score: 0.8,
-  raw_content: "Fitzo Protein Bar Choco Hazelnut. Energy 410 kcal, Protein 25 g, Carbohydrate 42 g, Fat 15 g per 100 g",
+  highlights: ["Fitzo Protein Bar Choco Hazelnut. Energy 410 kcal, Protein 25 g, Carbohydrate 42 g, Fat 15 g per 100 g"],
 };
 const RIGHT = {
   title: "Fitzo Protein Bar Vanilla Wafer 60 g",
   url: "https://grocer.example.in/fitzo-vanilla-wafer",
-  content: "Fitzo Vanilla Wafer. " + PANEL,
-  score: 0.8,
-  raw_content: "Fitzo Protein Bar Vanilla Wafer. " + PANEL,
+  highlights: ["Fitzo Protein Bar Vanilla Wafer. " + PANEL],
 };
 
 interface Net {
   searches: string[];
-  /** Food names Jev was asked to judge pages against. */
+  /** Food names Exa was asked to judge pages against. */
   judgedAs: string[];
   reads: number;
 }
 
-/** Tavily answers by query; Jev says yes only when the page title is the food
- *  it was asked about; the reader copies "Energy N kcal" off the page. */
-function fakeNet(byQuery: (q: string) => unknown[], net: Net, opts: { failFrom?: number } = {}): typeof fetch {
+/** Exa's answer to one search: the pages, and a yes only for a page whose
+ *  title is the food it was asked about. */
+function exaReply(body: any, results: Array<{ title: string }>, yes: (title: string) => number) {
+  const answers: Record<string, unknown> = {};
+  results.forEach((r, i) => { answers[`r${i + 1}`] = { type: "noul", noul: yes(r.title) }; });
+  return Response.json({ results, decisions: { answers } });
+}
+
+/** Exa answers by query; the reader copies "Energy N kcal" off the page. */
+function fakeNet(byQuery: (q: string) => Array<{ title: string }>, net: Net, opts: { failFrom?: number } = {}): typeof fetch {
   return (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (u.includes("api.tavily.com/search")) {
+    if (u.includes("api.exa.ai/search")) {
       net.searches.push(body.query);
-      if (opts.failFrom !== undefined && net.searches.length > opts.failFrom) return new Response("x", { status: 432 });
-      return Response.json({ results: byQuery(body.query) });
-    }
-    if (u.includes("api.tavily.com/extract")) return Response.json({ results: [] });
-    if (u.includes("typesafe.ai")) {
-      const food = body.state.food.name as string;
+      if (opts.failFrom !== undefined && net.searches.length > opts.failFrom) return new Response("x", { status: 402 });
+      const food = JSON.parse(/The food: (\{.*?\})\. /.exec(body.decisions.decisionPrompt)![1]).name as string;
       net.judgedAs.push(food);
-      const answers: Record<string, unknown> = {};
-      for (const r of body.state.results) {
-        const same = r.title.toLowerCase().includes("vanilla wafer") && /wafer/i.test(food);
-        answers[r.id] = { type: "noul", noul: same ? 0.92 : 0.05 };
-        if (body.questions[`${r.id}_piece`]) {
-          answers[`${r.id}_piece`] = { type: "choice", choice: "p1", confidence: 0.9, probabilities: { p1: 0.9 } };
-        }
-      }
-      return Response.json({ model: "jev-test", answers, usage: { input_tokens: 1, output_tokens: 1 } });
+      return exaReply(body, byQuery(body.query), (t) => (/vanilla wafer/i.test(t) && /wafer/i.test(food) ? 0.92 : 0.05));
     }
     throw new Error(`unexpected fetch ${u}`);
   }) as typeof fetch;
@@ -113,11 +104,10 @@ function reader(net: Net) {
 
 const newNet = (): Net => ({ searches: [], judgedAs: [], reads: 0 });
 
-function deps(fetchFn: typeof fetch, net: Net, suggest?: TavilyLookupDeps["suggestSearch"]): TavilyLookupDeps {
+function deps(fetchFn: typeof fetch, net: Net, suggest?: ExaLookupDeps["suggestSearch"]): ExaLookupDeps {
   return {
-    tavily: { apiKey: "t", timeoutMs: 1000, fetchFn },
-    jev: { apiKey: "j", timeoutMs: 1000, fetchFn },
-    country: "india",
+    exa: { apiKey: "t", timeoutMs: 1000, fetchFn },
+    country: "IN",
     model: "m",
     callModel: reader(net),
     suggestSearch: suggest,
@@ -132,7 +122,7 @@ const byQuery = (q: string) => (/wafer/i.test(q) ? [RIGHT] : [OTHER_FLAVOUR]);
 Deno.test("a nickname the label never prints: the rewrite searches under the sold name and finds it", async () => {
   const net = newNet();
   let seenByRewrite: SeenResult[] = [];
-  const out = await runTavilyLookup(
+  const out = await runExaLookup(
     deps(fakeNet(byQuery, net), net, async (_item, seen) => {
       seenByRewrite = seen;
       return { name: SOLD_AS, queries: [`${SOLD_AS} nutrition facts`] };
@@ -153,7 +143,7 @@ Deno.test("a nickname the label never prints: the rewrite searches under the sol
 Deno.test("the rewrite never runs when the user's own words find the label", async () => {
   const net = newNet();
   let asked = 0;
-  const out = await runTavilyLookup(
+  const out = await runExaLookup(
     deps(fakeNet(() => [RIGHT], net), net, async () => { asked++; return null; }),
     { name: "vanilla wafer protein bar", brand: "Fitzo" },
   );
@@ -164,7 +154,7 @@ Deno.test("the rewrite never runs when the user's own words find the label", asy
 
 Deno.test("the rewrite cannot loosen the match: a different flavour under the new name is still refused", async () => {
   const net = newNet();
-  const out = await runTavilyLookup(
+  const out = await runExaLookup(
     deps(fakeNet(() => [OTHER_FLAVOUR], net), net, async () => ({ name: SOLD_AS, queries: ["fitzo bar wafer label"] })),
     ITEM,
   );
@@ -176,7 +166,7 @@ Deno.test("the rewrite cannot loosen the match: a different flavour under the ne
 
 Deno.test("an outage during the rewrite's search is not an outage of the lookup", async () => {
   const net = newNet();
-  const out = await runTavilyLookup(
+  const out = await runExaLookup(
     deps(fakeNet(byQuery, net, { failFrom: 2 }), net, async () => ({ name: SOLD_AS, queries: ["q wafer"] })),
     ITEM,
   );
@@ -187,10 +177,10 @@ Deno.test("an outage during the rewrite's search is not an outage of the lookup"
 
 Deno.test("no rewrite dep, or a rewrite that adds nothing: two searches and done", async () => {
   const net = newNet();
-  await runTavilyLookup(deps(fakeNet(byQuery, net), net), ITEM);
+  await runExaLookup(deps(fakeNet(byQuery, net), net), ITEM);
   assertEquals(net.searches.length, 2);
   const net2 = newNet();
-  await runTavilyLookup(deps(fakeNet(byQuery, net2), net2, async () => ({ name: ITEM.name, queries: [] })), ITEM);
+  await runExaLookup(deps(fakeNet(byQuery, net2), net2, async () => ({ name: ITEM.name, queries: [] })), ITEM);
   assertEquals(net2.searches.length, 2);
 });
 
@@ -281,13 +271,11 @@ function preciseDeps(run: Run, catalog: (q: string) => CandidateFood[]): ParseMe
   const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = String(url);
     const body = init?.body ? JSON.parse(String(init.body)) : {};
-    if (u.includes("api.tavily.com/search")) return Response.json({ results: [OTHER_FLAVOUR] });
-    if (u.includes("api.tavily.com/extract")) return Response.json({ results: [] });
+    if (u.includes("api.exa.ai/search")) return exaReply(body, [OTHER_FLAVOUR], () => 0.05);
     if (u.includes("typesafe.ai")) {
       const answers: Record<string, unknown> = {};
-      // Brand check rows, and every web page: "different company" / "not this food".
+      // Brand check rows: "different company".
       for (const r of body.state.rows ?? []) answers[r.id] = { type: "noul", noul: r.name.startsWith("Nova") ? 0.97 : 0.1 };
-      for (const r of body.state.results ?? []) answers[r.id] = { type: "noul", noul: 0.05 };
       return Response.json({ model: "jev-test", answers, usage: { input_tokens: 1, output_tokens: 1 } });
     }
     if (u.includes("openfoodfacts")) return Response.json({ products: [] });
@@ -315,8 +303,8 @@ function preciseDeps(run: Run, catalog: (q: string) => CandidateFood[]): ParseMe
     searchFatSecret: async (q) => { run.fatsecretQueries.push(q); return []; },
     backfillOffFood: async () => null, getFoodPer100: async () => null,
     fetchFn,
-    webLookup: "tavily",
-    tavily: { apiKey: "t", timeoutMs: 1000, fetchFn },
+    webLookup: "exa",
+    exa: { apiKey: "t", timeoutMs: 1000, fetchFn },
     jev: { apiKey: "j", timeoutMs: 1000, fetchFn },
     searchCountry: "india",
   };
@@ -545,7 +533,7 @@ Deno.test("an untouched line keeps the user's words through a double check", asy
 
 Deno.test("a rewrite that keeps the user's words is a retry, not a new name", async () => {
   const net = newNet();
-  const out = await runTavilyLookup(
+  const out = await runExaLookup(
     deps(fakeNet(byQuery, net), net, async () => ({ name: "Fitzo biscotti protein bar", queries: ["fitzo biscotti bar label"] })),
     ITEM,
   );
@@ -557,19 +545,19 @@ Deno.test("a rewrite that keeps the user's words is a retry, not a new name", as
 Deno.test("no results at all: the rewrite is not asked to guess from the name alone", async () => {
   const net = newNet();
   let asked = 0;
-  await runTavilyLookup(deps(fakeNet(() => [], net), net, async () => { asked++; return null; }), ITEM);
+  await runExaLookup(deps(fakeNet(() => [], net), net, async () => { asked++; return null; }), ITEM);
   assertEquals(asked, 0);
 });
 
 Deno.test("an outage is not 'no label': decide is not told the label was searched for and missing", async () => {
   const run = newRun();
   const d = preciseDeps(run, () => []);
-  // Tavily down; the fallback lookup then fails too.
+  // Exa down; the fallback lookup then fails too.
   const base = d.fetchFn!;
   const down = (async (url: string | URL | Request, init?: RequestInit) =>
-    String(url).includes("api.tavily.com") ? new Response("no credits", { status: 432 }) : base(url, init)) as typeof fetch;
+    String(url).includes("api.exa.ai") ? new Response("no credits", { status: 402 }) : base(url, init)) as typeof fetch;
   d.fetchFn = down;
-  d.tavily = { ...d.tavily!, fetchFn: down };
+  d.exa = { ...d.exa!, fetchFn: down };
   await runParseMeal(d, INPUT).catch(() => null);
   assertEquals(run.decidePayload?.items[0].label_not_found, undefined);
 });
@@ -597,9 +585,9 @@ Deno.test("checking everything: a label for 'chicken breast' does not land on th
 
 function cacheDeps(rows: Array<{ cache_key: string; display_name: string }>, aliases: unknown[][]): ParseMealDeps {
   const net = newNet();
-  const tav = fakeNet(byQuery, net);
+  const web = fakeNet(byQuery, net);
   const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
-    if (!String(url).includes("anthropic")) return tav(url, init);
+    if (!String(url).includes("anthropic")) return web(url, init);
     const body = JSON.parse(String(init?.body));
     const name = (body.tools ?? [])[0]?.name;
     if (name === "search_again") {
@@ -614,8 +602,8 @@ function cacheDeps(rows: Array<{ cache_key: string; display_name: string }>, ali
   return {
     anthropicApiKey: "k", model: "m", maxTokens: 100, timeoutMs: 1000, webSearchEnabled: true,
     searchFoods: async () => [], backfillOffFood: async () => null, getFoodPer100: async () => null,
-    fetchFn, webLookup: "tavily",
-    tavily: { apiKey: "t", timeoutMs: 1000, fetchFn },
+    fetchFn, webLookup: "exa",
+    exa: { apiKey: "t", timeoutMs: 1000, fetchFn },
     jev: { apiKey: "j", timeoutMs: 1000, fetchFn },
     preciseCachePut: async (row) => { rows.push(row); return "row-1"; },
     preciseAliasPut: async (...args) => { aliases.push(args); },
