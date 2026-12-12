@@ -4,9 +4,10 @@
  * is expo-audio's and does not depend on it, so a phone with no engine, no
  * language pack or no permission has the mic it always had.
  *
- * iOS: SFSpeechRecognizer, on the phone itself when its language is there
- * (else Apple's service). The audio session is asked for exactly as expo-audio
- * sets it, so starting this does not disturb the recorder.
+ * iOS: SFSpeechRecognizer, on the phone itself when its speech files are there
+ * (else Apple's service, see liveTriesService). The audio session is asked for
+ * exactly as expo-audio sets it, so starting this does not disturb the
+ * recorder.
  * Android 13+: the phone's recognizer, fed by this app's own microphone stream.
  * Below 13 the recognizer opens the microphone itself and would fight the
  * recorder for it, so it is not used.
@@ -23,6 +24,7 @@ import {
   liveRestarts,
   liveStep,
   liveText,
+  liveTriesService,
   NO_WORDS,
   type LiveWords,
 } from '@/lib/liveWords';
@@ -77,6 +79,11 @@ export interface LiveSession {
 /** The engine lets go in a few ms; never hold the user's clip for longer. */
 const STOP_BUDGET_MS = 400;
 
+/** On the phone itself where it can (iOS). Off for the rest of this app run
+ *  once the phone's own speech files turned out to be missing. Android's
+ *  default engine picks for itself: asked to stay on the phone, it fails. */
+let onDevice = Platform.OS === 'ios';
+
 /** Start writing words out. `onWords` gets the whole draft so far. */
 export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
   const speech = loadSpeech();
@@ -100,9 +107,7 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
       interimResults: true,
       continuous: true,
       maxAlternatives: 1,
-      // iOS falls back to Apple's service where the language is not on the
-      // phone. Android would fail instead, so its default engine is used.
-      requiresOnDeviceRecognition: Platform.OS === 'ios',
+      requiresOnDeviceRecognition: onDevice,
       iosTaskHint: 'dictation',
       // What expo-audio sets for a recording (AudioModule.swift).
       iosCategory: { category: 'playAndRecord', categoryOptions: ['allowBluetooth'], mode: 'default' },
@@ -129,6 +134,8 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
       const ranMs = Date.now() - startedAt;
       if (lastError === 'language-not-supported' && lang !== LIVE_FALLBACK_LANG) {
         lang = LIVE_FALLBACK_LANG;
+      } else if (liveTriesService({ onDevice, error: lastError, heard: shown !== '' })) {
+        onDevice = false;
       } else if (liveRestarts({ error: lastError, ranMs, restarts })) {
         restarts++;
         words = liveRestart(words);

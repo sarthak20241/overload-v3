@@ -102,6 +102,14 @@ export function liveRestarts(p: { error: string | null; ranMs: number; restarts:
   return p.ranMs >= MIN_RUN_MS && p.restarts < MAX_RESTARTS;
 }
 
+/** An iPhone can say it does this itself while its speech files are not on it
+ *  yet: the engine then fails at once. Apple's speech service is the one
+ *  retry, as the permission text says. */
+const NOT_ON_PHONE = new Set(['audio-capture', 'service-not-allowed', 'network']);
+export function liveTriesService(p: { onDevice: boolean; error: string | null; heard: boolean }): boolean {
+  return p.onDevice && !p.heard && !!p.error && NOT_ON_PHONE.has(p.error);
+}
+
 /** The server gave no text. The draft to keep, or null for none. A plan
  *  without in-app voice, or no sign-in, keeps nothing. */
 export function draftToKeep(out: TranscribeOutcome, draft: string | null): string | null {

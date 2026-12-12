@@ -17,6 +17,7 @@ import {
   liveRestarts,
   liveStep,
   liveText,
+  liveTriesService,
   NO_WORDS,
   tailOf,
 } from "./liveWords.ts";
@@ -101,4 +102,14 @@ Deno.test("an engine that ended is started again only when that can help", () =>
   assertFalse(liveRestarts({ error: "network", ranMs: 5000, restarts: 0 }));
   assertFalse(liveRestarts({ error: null, ranMs: 200, restarts: 0 }));
   assertFalse(liveRestarts({ error: null, ranMs: 8000, restarts: 5 }));
+});
+
+Deno.test("an iPhone without its speech files gets one try with Apple's service", () => {
+  assert(liveTriesService({ onDevice: true, error: "audio-capture", heard: false }));
+  assert(liveTriesService({ onDevice: true, error: "service-not-allowed", heard: false }));
+  // Already on the service, it worked until now, or the person said no.
+  assertFalse(liveTriesService({ onDevice: false, error: "audio-capture", heard: false }));
+  assertFalse(liveTriesService({ onDevice: true, error: "audio-capture", heard: true }));
+  assertFalse(liveTriesService({ onDevice: true, error: "not-allowed", heard: false }));
+  assertFalse(liveTriesService({ onDevice: true, error: null, heard: false }));
 });
