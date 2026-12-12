@@ -264,8 +264,9 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_vo
 deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
 deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one; yearly per-month + save tag; a price struck only for a real offer; the buyer's own plan on the card, never a made-up goal; the trial reminder's day and words
-deno test --allow-all lib/quickOffer.test.ts    # 30-minute offer: clock from the server start time, countdown, offer packages are Pro only
-deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: starts once per account, clients cannot reset it, account delete (not in CI)
+deno test --allow-all lib/quickOffer.test.ts    # day 2 offer: opens on a visit the day after the first, 24 hours from the server start time, its one notification in the daytime and never before the offer can open, offer packages are Pro only
+deno test --allow-all --import-map=lib/offerNotice.test-import-map.json lib/offerNotice.test.ts # the price notification: only for an account that agreed to it, a no, a purchase or a sign-out wins over one still being set, never claimed when the phone did not take it
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: first visit only written down, opens once 18 hours later, an older app's 30 minutes unchanged, clients cannot reset it, account delete (not in CI)
 deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude connect screen: which step is lit, a failed copy still moves on, card link = copied link
 deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect product is never sold as Pro
 deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)

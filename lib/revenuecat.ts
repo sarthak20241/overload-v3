@@ -327,7 +327,7 @@ export function isPurchasesAvailable(): boolean {
 export async function getCoachOfferings(): Promise<{
   byPlan: Partial<Record<PlanKey, RCPackage>>;
   raw: RevenueCatOffering | null;
-  /** The 30-minute offer's Pro packages (lib/quickOffer.ts), apart from the
+  /** The day 2 offer's Pro packages (lib/quickOffer.ts), apart from the
    *  regular ones. Empty when the offering is not set up. */
   quick: Partial<Record<'monthly' | 'annual', RCPackage>>;
 } | null> {
