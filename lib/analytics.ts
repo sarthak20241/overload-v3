@@ -399,9 +399,13 @@ export type AnalyticsEvent =
   | 'milestone_upsell_shown'
   | 'milestone_upsell_snoozed'
   | 'paywall_viewed'
-  // The 30-minute offer (lib/quickOffer.ts): its clock started or was read back, and it ran out on screen.
+  // The day 2 offer (lib/quickOffer.ts): its lower prices came on screen, they ran out on screen,
+  // its one notification was set for later, and that notification was turned on or off under More.
+  // `offer: 'day2'` on each; events with no `offer` are the old 30-minute one.
   | 'quick_offer_shown'
   | 'quick_offer_ended'
+  | 'quick_offer_notice_set'
+  | 'quick_offer_notice_switched'
   | 'paywall_dismissed'
   | 'paywall_step_advanced'
   | 'paywall_plan_selected'

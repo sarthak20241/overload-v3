@@ -16,7 +16,7 @@ export type ClipSubject = {
   exerciseId?: string | null;
   muscleGroup?: string | null;
   /** Where it was opened, for analytics. */
-  from?: 'library' | 'today' | 'workout' | 'chat' | 'picker';
+  from?: 'library' | 'today' | 'workout' | 'chat' | 'picker' | 'plan' | 'swap';
   /** The coach's tip for this exercise in this session, shown above the steps. */
   cue?: string | null;
 };

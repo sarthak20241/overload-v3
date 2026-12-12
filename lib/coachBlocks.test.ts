@@ -1,6 +1,7 @@
 // deno test --allow-all lib/coachBlocks.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
 import { coachBlocksPlainText, parseCoachBlocks } from './coachBlocks.ts';
+import { formPictureUrl } from './formPicture.ts';
 
 const BENCH_TABLE = `Your bench this month:
 
@@ -161,4 +162,35 @@ Deno.test('a finished reply whose clip fence never closed keeps the text after i
 
 Deno.test('copied or read-aloud text leaves clips out', () => {
   assertEquals(coachBlocksPlainText('Hinge at the hip.\n\n```clip\nRomanian Deadlift\n```'), 'Hinge at the hip.');
+});
+
+// ── A drawn form picture ─────────────────────────────────────────────────────
+// The server draws it and writes the fence; the app builds the address itself.
+
+const PIC = '11111111-2222-4333-8444-555555555555';
+
+Deno.test('a picture fence becomes a picture block between the words', () => {
+  const blocks = parseCoachBlocks('Tuck your elbows.\n\n```picture\n{"id":"' + PIC + '","caption":"About 45 degrees"}\n```\n\nStart light.');
+  assertEquals(blocks, [
+    { type: 'paragraph', text: 'Tuck your elbows.' },
+    { type: 'picture', id: PIC, caption: 'About 45 degrees' },
+    { type: 'paragraph', text: 'Start light.' },
+  ]);
+});
+
+Deno.test('a picture fence can only name a file id, never an address', () => {
+  for (const id of ['https://evil.example/x.jpg', '../../secret', '', PIC + '/../x']) {
+    assertEquals(parseCoachBlocks('```picture\n' + JSON.stringify({ id, caption: 'x' }) + '\n```'), [], id);
+  }
+  assertEquals(parseCoachBlocks('```picture\nnot json\n```'), []);
+  assertEquals(
+    formPictureUrl(PIC, 'https://abc.supabase.co/'),
+    `https://abc.supabase.co/storage/v1/object/public/form-pictures/${PIC}`,
+  );
+  assertEquals(formPictureUrl(PIC, undefined), null);
+});
+
+Deno.test('a picture still arriving is a placeholder, and copies as its caption', () => {
+  assertEquals(parseCoachBlocks('```picture\n{"id":"111', true), [{ type: 'pending', what: 'picture' }]);
+  assertEquals(coachBlocksPlainText('Tuck.\n\n```picture\n{"id":"' + PIC + '","caption":"About 45 degrees"}\n```'), 'Tuck.\n\nAbout 45 degrees');
 });

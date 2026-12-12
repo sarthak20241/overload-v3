@@ -145,6 +145,20 @@ Deno.test("showing_form is taught only when the client can play clips", () => {
   assertStringIncludes(withClips("chat"), "shows nothing");
 });
 
+// clips_v2: the app draws a card for every name, and each card has a YouTube
+// button. The old rule ("it shows nothing") would then be false, and the other
+// way round an older app must never be told about a button it does not have.
+Deno.test("a client with cards for every name is told about the YouTube button, an older one is not", () => {
+  const text = (clipCards: boolean) =>
+    buildSystemPrompt({ userContext: null, mode: "chat", clipReplies: true, clipCards }).system[0].text;
+  assertStringIncludes(text(true), "YouTube button");
+  assertStringIncludes(text(true), "Never write a link yourself");
+  assert(!text(true).includes("shows nothing"));
+  assert(!text(false).includes("YouTube button"));
+  assertStringIncludes(text(false), "shows nothing");
+  for (const t of [text(true), text(false)]) assertStringIncludes(t, "```clip\nBarbell Row\n```");
+});
+
 // The user block went into the cache pretty-printed: on 2026-10-29 the indent
 // alone was 45% of the owner's user_context. Compact JSON says the same thing.
 Deno.test("user_context is sent as compact JSON", () => {
@@ -303,6 +317,15 @@ Deno.test('native action cards are offered only when the client advertises the n
     assertEquals(JSON.stringify(app.input_schema).includes('restore_purchases'), newer);
     assertEquals(system.some((block) => block.text.includes('<device_actions>')), newer);
   }
+});
+
+Deno.test('approval-aware chat leaves the result and the confirmation decision to the app', () => {
+  const base = { mode: 'chat' as const, userContext: null, appActions: true };
+  const manual = buildSystemPrompt(base);
+  const automatic = buildSystemPrompt({ ...base, actionApprovalReceipts: true });
+  assertEquals(manual.system.some((block) => block.text.includes('<action_approval_receipts>')), false);
+  assertEquals(automatic.system.some((block) => block.text.includes('<action_approval_receipts>')), true);
+  assertEquals(automatic.tools, manual.tools);
 });
 
 Deno.test('Goal & Plan cards (change, new goal, delete) are offered only to an app that can open and apply them', () => {

@@ -21,7 +21,7 @@
  * components/ui/Portal.tsx).
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Alert, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
@@ -34,7 +34,8 @@ import { track } from '@/lib/analytics';
 import { closeExerciseClip, currentExerciseClip, subscribeExerciseClip } from '@/lib/exerciseClipViewer';
 import { exerciseClipName, loadClipManifest } from '@/lib/exerciseClips';
 import { everydaySteps } from '@/lib/exerciseSteps';
-import { formImagesUrl, formVideosUrl } from '@/lib/exerciseFormSearch';
+import { formVideosUrl } from '@/lib/exerciseFormSearch';
+import { openFormImages, openFormVideos } from './openFormSearch';
 import { ExerciseClipLoop, clipStageColor } from './ExerciseClip';
 import { MiniAreaChart } from '@/components/ui/MiniAreaChart';
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
@@ -218,16 +219,7 @@ export function ExerciseClipViewer() {
 
   const stage = Math.min(width - Spacing.lg * 2, STAGE_MAX, Math.round(height * 0.5));
   const dark = clipId ? clipStageColor(clipId) !== '#ffffff' : false;
-  const videosUrl = formVideosUrl(subject.name);
-  const imagesUrl = formImagesUrl(subject.name);
-  const openSearch = (kind: 'videos' | 'images', url: string | null) => {
-    if (!url) return;
-    haptics.selection();
-    track('exercise_form_search_opened', { exercise: subject.name, kind, from: subject.from ?? 'unknown', has_clip: clipId != null });
-    Linking.openURL(url).catch(() => {
-      Alert.alert('Could not open that', 'Your phone has no app for this link. Try again with a browser installed.');
-    });
-  };
+  const opened = { from: subject.from ?? 'unknown', hasClip: clipId != null };
 
   return (
     <Portal layer={VIEWER_LAYER}>
@@ -322,7 +314,7 @@ export function ExerciseClipViewer() {
                 <ProgressBlock progress={progress} width={Math.min(width, 520) - Spacing.lg * 2 - Spacing.md * 2} />
               ) : null}
 
-              {videosUrl ? (
+              {formVideosUrl(subject.name) ? (
                 <View style={[s.help, { backgroundColor: C.muted }]}>
                   <Text style={[s.helpTitle, { color: C.foreground }]}>
                     {clipId ? 'More visual help' : 'See how it is done'}
@@ -332,7 +324,7 @@ export function ExerciseClipViewer() {
                   </Text>
                   <View style={s.helpRow}>
                     <Pressable
-                      onPress={() => openSearch('videos', videosUrl)}
+                      onPress={() => openFormVideos(subject.name, opened)}
                       accessibilityRole="link"
                       accessibilityLabel={`Find videos of ${subject.name} on YouTube`}
                       style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
@@ -342,7 +334,7 @@ export function ExerciseClipViewer() {
                       <Icon name="arrow-up-right" size={11} color={C.textMuted} />
                     </Pressable>
                     <Pressable
-                      onPress={() => openSearch('images', imagesUrl)}
+                      onPress={() => openFormImages(subject.name, opened)}
                       accessibilityRole="link"
                       accessibilityLabel={`Find pictures of ${subject.name}`}
                       style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
