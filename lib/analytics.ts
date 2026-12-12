@@ -216,6 +216,8 @@ export type AnalyticsEvent =
   | 'readiness_card_tapped'
   // Dashboard cardio row: the sheet, a session started from it, one logged after the fact.
   | 'cardio_sheet_opened'
+  | 'steps_card_tapped'
+  | 'history_view_switched'
   | 'cardio_started'
   | 'cardio_logged'
   // ── Nutrition ────────────────────────────────────────────────────────────

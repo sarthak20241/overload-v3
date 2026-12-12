@@ -16,6 +16,7 @@ import { storeReadinessParts } from './readinessParts';
 import { targetsForDay, type DayTargetRow, type TargetHistoryRow } from './targetHistory';
 import { fetchShared, peek, put } from './screenCache';
 import { loadDayGoals, loadProfileRow, loadTargetHistory } from './profileReads';
+import { stepsSynced } from './stepsWeek';
 
 const BASELINE_DAYS = 28;
 // sleep_quality rides along for today's read only; it is a subjective modifier, so
@@ -365,6 +366,9 @@ export async function runHealthSyncAndReadiness(
   // inputs are what the dashboard card just read, so its shared answer (or the
   // read it has in flight) is used instead of running every read again.
   const nothingNew = !synced && !cardio;
+  // New steps or sessions: the steps card and Activity view read again now,
+  // not on the next tab switch.
+  if (!nothingNew) stepsSynced(userId);
   const readiness = await computeAndStoreReadiness(supabase, userId, nothingNew);
   return { synced, cardio, readiness };
 }
