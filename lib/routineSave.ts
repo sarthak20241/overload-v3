@@ -2,15 +2,15 @@
  * Saving a built split from the coach sheet (AICoachModal handleSaveRoutines).
  *
  * Sign-up's phase 1 Continue used to close the sheet first and save after.
- * Closing the sheet opens the post-build paywall (app/goal-plan.tsx), so the
- * save then ran behind it, and its only report on failure was a toast. On
- * 2026-11-29 a new user's save sent nothing to the server (no PATCH or POST to
+ * Closing the sheet left the Goal screen (app/goal-plan.tsx; the paywall then,
+ * the dashboard since 2026-12-12), so the save ran behind the next screen, and
+ * its only report on failure was a toast. On 2026-11-29 a new user's save sent nothing to the server (no PATCH or POST to
  * routines in the edge logs, no phase_draft_saved, no error event); she saw
  * the paywall, and the dashboard asked her to build phase 1 again.
  *
  * So, for sign-up, the sheet stays open on "Saving..." until the routines are
- * on the server, and only then closes into the paywall. A failure keeps the
- * sheet open with Retry. Every save, sign-up or not, reports a failure
+ * on the server, and only then closes. A failure keeps the sheet open with
+ * Retry. Every save, sign-up or not, reports a failure
  * (coach_routines_save_failed) and a save still running after `stallMs`
  * (coach_routines_save_stalled). A stalled sign-up save closes the sheet
  * anyway, so nobody waits on a spinner for ever; the save keeps going and the
