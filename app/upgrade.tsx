@@ -183,11 +183,16 @@ interface TrialReminder {
 }
 
 /** Schedule the promised reminder. The day it comes, or null when it cannot
- *  (notifications off, or a trial too short for one). */
+ *  (notifications off, or a trial too short for one). Capped at 3 s: a buyer
+ *  who paid never waits on it for the success screen, which then offers the
+ *  button instead. */
 async function setTrialReminder(r: TrialReminder): Promise<string | null> {
   const day = reminderDay(r.trialDays, r.start);
   if (!day) return null;
-  const ok = await scheduleTrialReminder(r.plan, r.trialDays, trialReminderCopy({ ...r, store: STORE_NAME }), r.start);
+  const ok = await Promise.race([
+    scheduleTrialReminder(r.plan, r.trialDays, trialReminderCopy({ ...r, store: STORE_NAME }), r.start),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000)),
+  ]);
   return ok ? shortDay(day) : null;
 }
 
@@ -907,13 +912,17 @@ export default function UpgradeScreen() {
   // coming back sets the reminder.
   const needsReminder = step === 'success' && !!outcome?.onTrial && !outcome.remindOn
     && reminderSeconds(outcome.trialDays, outcome.reminder.start, new Date()) !== null;
-  const trySetReminder = useCallback(async (): Promise<boolean> => {
-    if (!outcome) return false;
+  // One at a time: the phone's question also makes the app active again, so
+  // the tap and the listener below would both set it and both be counted.
+  const settingReminder = useRef(false);
+  const trySetReminder = useCallback(async () => {
+    if (!outcome || settingReminder.current) return;
+    settingReminder.current = true;
     const on = await setTrialReminder(outcome.reminder);
-    if (!on) return false;
+    // A set one stays locked: the listener can fire before this screen updates.
+    if (!on) { settingReminder.current = false; return; }
     track('trial_reminder_scheduled', { scheduled: true, plan: outcome.plan, via: 'success_screen' });
     if (mounted.current) setOutcome((o) => (o ? { ...o, remindOn: on } : o));
-    return true;
   }, [outcome]);
   const turnOnReminder = useCallback(async () => {
     const granted = await requestPushPermission(user?.id);
@@ -975,7 +984,7 @@ export default function UpgradeScreen() {
               <View style={[u.quoteBubble, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[u.quoteText, { color: C.foreground }]}>
                   {buyerPlan?.fresh
-                    ? `I'm Drona AI, your coach. I made your plan${buyerPlan.goal ? ` to ${buyerPlan.goal}` : ''}. Now I check on you, and change the plan when life gets busy.`
+                    ? `I'm Drona AI, your coach. I made your plan${buyerPlan.goal ? ` to reach ${buyerPlan.goal}` : ''}. Now I check on you, and change the plan when life gets busy.`
                     : "I'm Drona AI, your coach. I make your plan, check on you, and change the plan when life gets busy."}
                 </Text>
               </View>
