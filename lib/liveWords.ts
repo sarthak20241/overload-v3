@@ -110,7 +110,9 @@ export function liveTriesService(p: { onDevice: boolean; error: string | null; h
   return p.onDevice && !p.heard && !!p.error && NOT_ON_PHONE.has(p.error);
 }
 
-/** The server gave no text. The draft to keep, or null for none. A plan
+/** The server gave no text. The draft to keep, or null for none. Kept also
+ *  when the server heard nothing: they saw those words, and nothing is sent
+ *  until they check them. A plan
  *  without in-app voice, or no sign-in, keeps nothing. */
 export function draftToKeep(out: TranscribeOutcome, draft: string | null): string | null {
   if (out.ok || !draft) return null;

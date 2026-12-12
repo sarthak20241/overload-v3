@@ -105,6 +105,9 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
     speech.start({
       lang,
       interimResults: true,
+      // Also what makes Android 13+ feed the recognizer from this app's own
+      // stream (EXTRA_AUDIO_SOURCE in ExpoSpeechService.kt) and not open the
+      // microphone against the recorder. Do not turn it off.
       continuous: true,
       maxAlternatives: 1,
       requiresOnDeviceRecognition: onDevice,
