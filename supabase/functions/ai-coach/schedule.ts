@@ -7,8 +7,14 @@
  * once at midnight" and it could not change it. It now sees the card and the
  * plan here, and changes them with change_schedule (prompt.ts).
  *
+ * With no routines, the TODAY card offers the most due day of the split the
+ * user's own sessions follow (../_shared/historySplit.ts), imported sessions
+ * included. Drona sees that day and the rotation here, so "what should I do
+ * today" gets the same answer as the card, not "you have no routines".
+ *
  * Pure. The reads happen in index.ts (step 4e) through the user's own client.
  */
+import type { HistorySplit } from "../_shared/historySplit.ts";
 
 /** daily_suggestions as index.ts reads it, routine name embedded. */
 export interface TodayRow {
@@ -64,6 +70,8 @@ export function scheduleForContext(
   today: string,
   todayRow: TodayRow | null | undefined,
   planned: PlannedRow[] | null | undefined,
+  /** The split read from the user's sessions, when they have no routines. */
+  history?: HistorySplit | null,
 ): Record<string, unknown> | null {
   const plannedDays = (planned ?? [])
     .filter((p) => p.day >= today)
@@ -80,10 +88,11 @@ export function scheduleForContext(
     if (todayPlan) card = sessionOf(todayPlan);
     else if (todayRow.kind === "planned" && routine) card = { session: routine };
     else if (todayRow.kind === "rest") card = { rest: true, next: routine, next_on: todayRow.resumes_on };
-    else if (todayRow.kind === "new") card = { no_routines: true };
+    else if (todayRow.kind === "new") card = history ? historyCard(history) : { no_routines: true };
     if (card) card.set_by = setByPlan ? "plan" : "rotation";
   }
   if (!card && todayPlan) card = { ...sessionOf(todayPlan), set_by: "plan" };
+  if (!card && history) card = { ...historyCard(history), set_by: "rotation" };
   if (!card && plannedDays.length === 0) return null;
   return {
     ...(card ? { today_card: card } : {}),
@@ -92,6 +101,24 @@ export function scheduleForContext(
       "finished today shows there as done instead. planned_days are days set by hand with " +
       "change_schedule or plan_day_workout; every other day follows the rotation. A session with " +
       "exercises is that day's own workout; changed_copy_of names the saved routine it was made " +
-      "from, which itself is unchanged.",
+      "from, which itself is unchanged." +
+      (card?.from_history
+        ? " from_history: the user has no saved routines, so today_card is the most due day of the split their " +
+          "logged sessions follow (imported ones included); rotation lists those days, the one done longest ago " +
+          "first. Suggest that day with those exercises and loads. The TODAY card offers to save the split as " +
+          "routines; when they ask you to, offer create_routine for each day with that day's exercises."
+        : ""),
+  };
+}
+
+/** today_card for a day picked from the user's own sessions. */
+function historyCard(split: HistorySplit): Record<string, unknown> {
+  const day = split.days[0];
+  const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  return {
+    session: day.name,
+    from_history: true,
+    exercises: dayWorkoutLines(day.workout as PlannedRow["workout"]),
+    rotation: split.rotation.map((d) => ({ day: d.name, last_done: date(d.lastDone), sessions_6_weeks: d.sessions })),
   };
 }

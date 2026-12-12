@@ -38,6 +38,30 @@ interface Props {
   onPress: () => void;
   /** `user_profiles.gender`: 'F' shows the female body in the hero. */
   gender?: string | null;
+  /** Today's session came from the person's own sessions (no routines yet):
+   *  a quiet line under Start offers to save that split as routines. */
+  saveSplit?: { days: number; onPress: () => void } | null;
+}
+
+/** The offer to save the split from history as routines: one quiet line, like the custom start above it. */
+function SaveSplitLink({ days, onPress }: { days: number; onPress: () => void }) {
+  const { C } = useTheme();
+  const what = days === 1 ? 'this day as a routine' : `these ${days} days as routines`;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      style={({ pressed }) => [s.customLink, pressed && { opacity: 0.5 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`Save ${what}`}
+    >
+      <Icon name="layers" size={13} color={C.foreground} />
+      <Text style={[s.customText, { color: C.foreground, fontWeight: FontWeight.semibold, marginLeft: 4 }]}>
+        Save {what}
+      </Text>
+      <Icon name="chevron-right" size={14} color={colorWithAlpha(C.foreground, 0.6)} />
+    </Pressable>
+  );
 }
 
 /** The second choice, under today's button: one quiet line that opens the start
@@ -62,7 +86,7 @@ function CustomStart() {
   );
 }
 
-export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
+export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit }: Props) {
   const { C } = useTheme();
   // A tap on the coaching line opens it in full; a second tap folds it back.
   // The tap stays on the line, so it does not also open the session.
@@ -229,6 +253,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
             <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
           </View>
           {isNew ? null : <CustomStart />}
+          {!isNew && saveSplit ? <SaveSplitLink days={saveSplit.days} onPress={saveSplit.onPress} /> : null}
         </View>
       </View>
       <View style={s.heroArt}>

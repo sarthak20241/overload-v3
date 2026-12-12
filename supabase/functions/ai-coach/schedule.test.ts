@@ -62,3 +62,29 @@ Deno.test("a day's own workout reads as its exercises, and what it was made from
   });
   assertEquals((s.planned_days as Record<string, unknown>[])[1], { day: "2026-12-11", session: "Hotel gym", one_off: true, exercises: [] });
 });
+
+Deno.test("no routines: today_card is the day from the user's own sessions, with the rotation", () => {
+  const exercise = (name: string, weight: number) => ({
+    name, muscle_group: "Other", category: "Custom", metric_type: "weight_reps", sets: 3, reps_min: 8, reps_max: 10,
+    rest_seconds: 90, weight_kg: weight, target_duration_seconds: null, target_distance_m: null, note: null,
+  });
+  const day = (name: string, last: string, ex: ReturnType<typeof exercise>[]) => ({
+    key: name.toLowerCase(), name, family: name.toLowerCase().replace(/\s+\d+$/, ""), sessions: 2,
+    lastDone: Date.parse(`${last}T18:00:00Z`), familyLastDone: Date.parse(`${last}T18:00:00Z`),
+    workout: { name, exercises: ex },
+  });
+  const push = day("Push 1", "2026-12-08", [exercise("Bench Press (Barbell)", 40)]);
+  const pull = day("Pull 1", "2026-12-07", [exercise("Lat Pulldown (Cable)", 30)]);
+  const s = scheduleForContext("2026-12-12", { day: "2026-12-12", kind: "new", resumes_on: null }, [], { days: [push, pull], rotation: [pull, push] });
+  const card = s?.today_card as Record<string, unknown>;
+  assertEquals(card.session, "Push 1");
+  assertEquals(card.from_history, true);
+  assertEquals(card.exercises, ["Bench Press (Barbell) 3x8-10 @40kg, rest 90s"]);
+  assertEquals(card.rotation, [
+    { day: "Pull 1", last_done: "2026-12-07", sessions_6_weeks: 2 },
+    { day: "Push 1", last_done: "2026-12-08", sessions_6_weeks: 2 },
+  ]);
+  // Without a split to read, the card still says there are no routines.
+  const none = scheduleForContext("2026-12-12", { day: "2026-12-12", kind: "new", resumes_on: null }, [], null);
+  assertEquals(none?.today_card, { no_routines: true, set_by: "rotation" });
+});

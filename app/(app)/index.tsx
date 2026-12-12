@@ -62,6 +62,9 @@ import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
 import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
 import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
+import { dismissSplitPrompt, historyReason, readSplitPromptDismissed, saveHistorySplit, splitSignature, type HistorySplit } from '@/lib/historySplit';
+import { mergePendingRoutines } from '@/lib/routineQueue';
+import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
 import { groupSetsByExercise } from '@/lib/workoutSummary';
 import { useTodayNutrition, useNutritionTargets } from '@/lib/dietData';
@@ -186,7 +189,7 @@ function DashboardScreen() {
   const { user, isLoaded: clerkLoaded, getToken } = useClerkUser();
   const isGuestSession = useIsGuestSession();
   const supabase = useSupabaseClient();
-  const { pendingCount, syncedTick } = useSync();
+  const { pendingCount, syncedTick, flushNow } = useSync();
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [routines, setRoutines] = useState<any[]>([]);
   // The active coach program, just enough to know today's phase. The TODAY
@@ -412,7 +415,10 @@ function DashboardScreen() {
           .eq('user_id', clerkId)
           .order('created_at', { ascending: false });
         if (error) throw error;
-        if (!cancelled) setRoutines(unlessSame((data as any[]) || []));
+        // Pending creates ride along (a split saved from history a moment ago
+        // is not on the server yet): without them TODAY would fall back to
+        // history until the sync lands.
+        if (!cancelled) setRoutines(unlessSame(mergePendingRoutines((data as any[]) || [], clerkId)));
       } catch {
         // Offline — keep the cached routines.
       }
@@ -613,14 +619,29 @@ function DashboardScreen() {
 
   // Today's own workout in the routine shape the card, the preview sheet and
   // the workout screen read. Exercises this device knows keep their ids.
+  const knownExercise = useCallback((name: string) => {
+    const own = readCache<{ id: string; name: string; muscle_group: string; category: string; metric_type?: string | null }[]>('exercises', user?.id) ?? [];
+    return own.find((e) => typeof e.id === 'string' && !e.id.startsWith('local-ex-') && e.name.toLowerCase() === name.toLowerCase()) ?? null;
+  }, [user?.id]);
   const dayRoutine = useMemo<DayWorkoutRoutine | null>(() => {
     const clerkId = user?.id;
     if (!clerkId || !dayPlan || dayPlan.day !== localDayISO()) return null;
-    const own = readCache<{ id: string; name: string; muscle_group: string; category: string; metric_type?: string | null }[]>('exercises', clerkId) ?? [];
-    const known = (name: string) =>
-      own.find((e) => typeof e.id === 'string' && !e.id.startsWith('local-ex-') && e.name.toLowerCase() === name.toLowerCase()) ?? null;
-    return dayWorkoutRoutine(dayPlan.day, dayPlan.workout, dayPlan.routine_id, clerkId, known);
-  }, [dayPlan, user?.id]);
+    return dayWorkoutRoutine(dayPlan.day, dayPlan.workout, dayPlan.routine_id, clerkId, knownExercise);
+  }, [dayPlan, user?.id, knownExercise]);
+
+  // A day picked from the person's own sessions (no routines yet), in the
+  // shape of a day's own workout: the card, the preview and Start read it like
+  // one, so the session starts as a one-off named after the day ("Push 1"),
+  // which keeps the rotation turning. Weights and reps are left to the workout
+  // screen's last-time prefill, set by set.
+  const historyRoutine = useCallback((split: HistorySplit) => {
+    const day = split.days[0];
+    const workout: DayWorkout = {
+      name: day.workout.name,
+      exercises: day.workout.exercises.map((e) => ({ ...e, weight_kg: null, note: null })),
+    };
+    return dayWorkoutRoutine(localDayISO(), workout, null, user?.id ?? 'guest', knownExercise);
+  }, [user?.id, knownExercise]);
 
   const signedIn = !isGuestSession && !!user?.id;
   const today = useMemo(
@@ -885,6 +906,15 @@ function DashboardScreen() {
         reason: `Recovery is part of the plan. ${name} is up ${whenFrom(pick.resumesOn, new Date())}.`,
       };
     }
+    if (pick.kind === 'history') {
+      return {
+        kind: 'planned' as const,
+        routine: historyRoutine(pick.split) as any,
+        fromProgram: false,
+        reason: historyReason(pick.split),
+        split: pick.split,
+      };
+    }
     if (pick.kind !== 'planned') return { kind: pick.kind, routine: null as any, fromProgram: false };
     // The line under the title: why this session, today. Deterministic, from
     // the same workouts the card is already holding, so it costs one pass.
@@ -894,7 +924,7 @@ function DashboardScreen() {
       fromProgram: pick.fromProgram,
       reason: todayReason({ routine: pick.routine as any, workouts: workouts as any }),
     };
-  }, [today.view, workouts, dayRoutine]);
+  }, [today.view, workouts, dayRoutine, historyRoutine]);
 
   // What the done-today sheet offers next: the same pick, run from tomorrow.
   // Only worth computing once today is done. With a week pattern it is really
@@ -903,6 +933,9 @@ function DashboardScreen() {
     if (todaySuggestion.kind !== 'complete') return null;
     const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program });
     if (pick.kind === 'new') return { kind: 'new' };
+    if (pick.kind === 'history') {
+      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: historyReason(pick.split, tomorrow) };
+    }
     if (pick.kind === 'rest') {
       const name = pick.next.name?.trim() || 'Your next session';
       return {
@@ -918,7 +951,54 @@ function DashboardScreen() {
       tomorrow: pick.scheduled,
       reason: todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow }),
     };
-  }, [todaySuggestion.kind, routines, workouts, program]);
+  }, [todaySuggestion.kind, routines, workouts, program, historyRoutine]);
+
+  // ── Save the split from history as routines ─────────────────────────────
+  // While TODAY comes from the person's own sessions (no routines yet), the card
+  // offers to save that split as routines. Nothing is written until they tap
+  // Save in the sheet. "Not now" holds until the split changes.
+  const historySplit: HistorySplit | null = 'split' in todaySuggestion ? (todaySuggestion.split as HistorySplit) : null;
+  const [splitDismissed, setSplitDismissed] = useState<string | null | undefined>(undefined);
+  const [splitAskOpen, setSplitAskOpen] = useState(false);
+  useEffect(() => {
+    const clerkId = user?.id;
+    if (isGuestSession || !clerkId) return;
+    let live = true;
+    void readSplitPromptDismissed(clerkId).then((sig) => { if (live) setSplitDismissed(sig); });
+    return () => { live = false; };
+  }, [user?.id, isGuestSession]);
+  const offerSplit = !!historySplit && signedIn && splitDismissed !== undefined && splitDismissed !== splitSignature(historySplit);
+  const offeredSplitRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!offerSplit || !historySplit) return;
+    const sig = splitSignature(historySplit);
+    if (offeredSplitRef.current === sig) return;
+    offeredSplitRef.current = sig;
+    track('history_split_offered', { days: historySplit.days.length });
+  }, [offerSplit, historySplit]);
+
+  const handleSaveSplit = async () => {
+    const clerkId = user?.id;
+    const split = historySplit;
+    setSplitAskOpen(false);
+    if (!clerkId || !split) return;
+    try {
+      const n = await saveHistorySplit(clerkId, split, knownExercise);
+      track('history_split_saved', { days: n });
+      setRoutines(readCache<any[]>('routines', clerkId) ?? []);
+      toast.success(n === 1 ? 'Saved 1 routine' : `Saved ${n} routines`);
+      void flushNow();
+    } catch {
+      toast.error('Could not save those routines. Try again.');
+    }
+  };
+  const handleDismissSplit = () => {
+    const clerkId = user?.id;
+    setSplitAskOpen(false);
+    if (!clerkId || !historySplit) return;
+    track('history_split_dismissed', { days: historySplit.days.length });
+    void dismissSplitPrompt(clerkId, historySplit).then(setSplitDismissed);
+  };
 
   // The body map's silhouette. Read when the sheet opens, from the profile the
   // Profile/Analytics screens cache; no fetch of its own, null draws the default.
@@ -1383,7 +1463,12 @@ function DashboardScreen() {
             directive). Lime outline marks it as the primary action. */}
         <View style={{ paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, paddingBottom: 28 }}>
           <View ref={todayTarget} collapsable={false}>
-            <TodaySuggestionCard suggestion={todaySuggestion} onPress={handleTodayPress} gender={bodyGender} />
+            <TodaySuggestionCard
+              suggestion={todaySuggestion}
+              onPress={handleTodayPress}
+              gender={bodyGender}
+              saveSplit={offerSplit && historySplit ? { days: historySplit.days.length, onPress: () => setSplitAskOpen(true) } : null}
+            />
           </View>
 
           {/* Tell Drona what to change today, in your own words. One round
@@ -1853,6 +1938,22 @@ function DashboardScreen() {
         upNext={upNext}
         onClose={closeDoneSheet}
         onUpNextPress={handleUpNextPress}
+      />
+
+      {/* Save the split from history as routines: the one place they are written. */}
+      <ThemedAlert
+        visible={splitAskOpen && !!historySplit}
+        icon="layers"
+        title="Save your split as routines?"
+        message={historySplit
+          ? `Your sessions follow a split. Each day becomes a routine with the exercises and sets from its last session, and Today follows them.\n\n${historySplit.rotation
+            .map((d) => `${d.name} · ${d.workout.exercises.length} exercises`).join('\n')}`
+          : undefined}
+        buttons={[
+          { text: 'Not now', onPress: handleDismissSplit },
+          { text: historySplit && historySplit.days.length === 1 ? 'Save routine' : `Save ${historySplit?.days.length ?? ''} routines`, style: 'primary', onPress: () => { void handleSaveSplit(); } },
+        ]}
+        onClose={() => setSplitAskOpen(false)}
       />
 
       {/* Session preview — the shared routine-detail sheet, opened from the
