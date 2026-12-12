@@ -58,12 +58,17 @@ ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 # answers? Same CLI rule.
 EVAL_VIA_CLI=1 npx tsx scripts/lean-context-eval/run.mts
 
+# Drona chat, 50 messages like real ones: right answer, right card, true numbers, and what a
+# reply costs with a cold and a warm cache. ARM=full (today) or ondemand (CHAT_ON_DEMAND).
+# COMPARE=1 = blind side-by-side of the saved answers; SAY="a|b" = your own messages. API credit, ~$2 an arm.
+ARM=ondemand deno run -A --node-modules-dir=none scripts/drona-chat-eval/run.ts   # ONLY=id,id REPEAT=3 SHOW=1
+
 # Day change: a stated limit (little time, a sore muscle, no sleep, no kit, a day
 # away) gets Drona's change card in that reply, from the chat and from the
 # dashboard box; an unrelated message gets none. Same CLI rule (API key: API credit). REPEAT=3 ONLY=id DOOR=box SHOW=1
 # fx-* cases: follow-through with the chat's action cards on (a weight that differs
 # from the log, a lasting injury, kit or session length, a wrong set, a goal); unrelated talk gets no card.
-EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts
+EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts   # ON_DEMAND=1: chat that loads its card rules when needed (API only)
 
 # Region rules (FOOD_REGION_RULES=on, Precise): EVAL_REGION=india|us|uk sets the
 # time zone for both evals; EVAL_PRECISE=1 runs parse-meal-eval in Precise.
@@ -100,6 +105,9 @@ deno test --allow-all supabase/functions/revenuecat-webhook/
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
+deno test --allow-all supabase/functions/_shared/ownPattern.test.ts # TODAY with no goal plan: the day that comes next in what they really train (by weekday, order or gap, each scored on their own sessions), a saved routine as itself or the day built from their last sessions, never stuck, "Other" read from target_muscle
+# TODAY replay: old pick against new pick on past mornings. Data stays outside the repo; the read-only SQL is in its README.
+DATA=/path/data.json OLD=/path/old/todayPick.ts deno run -A scripts/today-replay/run.ts   # PERSON=9 SHOW=1  FROM=2026-11-12
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
 deno test --allow-all supabase/functions/_shared/dronaReflect.test.ts # Drona's nightly think: notes + chat + workouts in, at most 8 save/end changes, an injury, diet or constraint note never ended alone
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_memory_life.check.ts # coach_memory kind + last day, replaces_key ends the old note, ended vs forgotten, who is due a think (PGlite; not in CI)
@@ -113,6 +121,9 @@ deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the Ch
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
 deno test --allow-all lib/xp.test.ts
+deno test --allow-all lib/unitPrefs.test.ts # units by country (kg/lbs, cm/ft, km/mi, g/oz), typed numbers back to kg with no drift, food amounts in oz, our own kg sentences read in lbs
+deno test --allow-all --no-check --unstable-sloppy-imports lib/programUnits.test.ts # Goal & Plan screens: a plan stored in kg reads in the person's unit, numbers and sentences together
+deno test --allow-all supabase/functions/ai-coach/userUnits.test.ts # the units Drona is told (user_context.units): nothing for a metric person, only the units that differ for the rest
 deno test --allow-all lib/otaProps.test.ts # every PostHog event names the running OTA (ota_update_id, channel, runtime, created at, embedded); dev builds send only ota_enabled=false
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
@@ -220,6 +231,8 @@ deno test --allow-all supabase/functions/ai-coach/chatAttachments.test.ts # chat
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/voice_rate_limit.check.ts # voice_rate_limit on PGlite: burst + day cap with a wait, own slots only, slot given back by the service role only, 5 refunds a day, account delete (not in CI)
 deno test --allow-all supabase/functions/speak/ # talk mode's voice: Gemini TTS request shape, a WAV back (raw PCM gets a header), auth and access before the text, the text before a slot, never the text in logs
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/speak_rate_limit.check.ts # speak_rate_limit on PGlite: burst + day cap with a wait, own slots only, account delete (not in CI)
+deno test --allow-all supabase/functions/ai-coach/onDemandTools.test.ts # chat loads the rules and tools few messages need only when it needs them (secret CHAT_ON_DEMAND: off by default, on, or 1-99 = share of users): nothing lost, API request shape, the "I'll load the tool" line never shown
+deno test --allow-all supabase/functions/ai-coach/foodDays.test.ts # coach_get_food_days (only with CHAT_ON_DEMAND): average, day list or review with the sums done in code; today in no average, a day with no log is not zero, each day against its own goal
 deno test --allow-all supabase/functions/ai-coach/voiceTurn.test.ts # talk mode's spoken turns: plain streamed chat only, Haiku 5.5 at low effort, 2 or 3 sentences, cache prefix unchanged
 deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts # talk mode in the app: a streaming reply cut into sentences, the turn ends after 1.5 s quiet, copy
 deno test --allow-all --unstable-sloppy-imports lib/speakerCore.test.ts # Drona's streaming voice (talk mode + read-aloud): sentences in order while streaming, phone voice on a failed file, finished once, a late callback never touches the next reply
@@ -430,6 +443,17 @@ Many Android phones (Realme, Redmi, Galaxy A) are 360 px wide, and many people s
 - A label in a tight place (a tile, a button in a shared row) gets a `maxFontSizeMultiplier`. Text that people read (tips, steps, chat) wraps and grows freely.
 - An icon at the end of text that can wrap goes inside the `<Text>`, after a no-break space.
 - A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard. Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
+
+### Units
+
+Every stored number is metric (kg, cm, m, g). What a person reads and types follows five units: `lift`, `body`, `length`, `distance`, `food`.
+
+- `lib/unitPrefs.ts` holds the rules: the default for each country (the time zone wins over the phone's region), and every conversion. A phone that used the app before this keeps the units it had.
+- In a component, read `useUnits()` from `@/hooks/useBasicInfo`. A pure `lib/` function takes the unit as a required argument, so the type check finds a screen that forgot it. Put the units in the `useMemo` deps.
+- Never write "kg", "cm", "km" or "g" next to a number by hand. Use `weightText`, `liftInput` / `parseLift`, `distanceTextIn` / `parseDistance`, `heightText`, `formatServing`. Macros stay in grams.
+- Where a person types a number, put `<UnitSwitch kind surface />` (`components/ui/UnitSwitch.tsx`) beside it. A tap changes the whole app.
+- `parseLift(text, unit, known)`: pass the weights the box was filled from. 60 kg reads 132.3 lbs, and saved untouched it must stay 60 kg.
+- Sentences from the server (cards, plan lines) are written in kg. Show them through `textInUnits`. Drona's live chat needs no change: the server tells Drona the person's units (`supabase/functions/ai-coach/userUnits.ts`, from `user_profiles.unit_prefs`).
 
 ### XP/Leveling
 

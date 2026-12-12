@@ -1,10 +1,10 @@
 /**
- * The split a person's own sessions follow (supabase/functions/_shared/historySplit.ts),
+ * The days a person's own sessions follow (supabase/functions/_shared/ownPattern.ts),
  * and the TODAY card's offer to save it as routines.
  *
- * The offer shows while the TODAY pick comes from history (no routines yet).
- * Saving makes one routine per day of the split, from the same last session
- * the card shows, through the routine write queue like any routine the user
+ * The offer shows while the TODAY pick comes from history and they have no
+ * routines. Saving makes one routine per day they keep coming back to, with the
+ * same exercises the card shows, through the routine write queue like any routine the user
  * saves by hand. Nothing is saved until they tap Save. "Not now" holds until
  * the split itself changes (a new day joins or one drops out).
  */
@@ -17,6 +17,7 @@ import type { MetricType } from '@/lib/exercises';
 import { splitSignature, type HistorySplit } from '../supabase/functions/_shared/historySplit';
 
 export * from '../supabase/functions/_shared/historySplit';
+export { patternLine } from '../supabase/functions/_shared/ownPattern';
 
 type Known = (name: string) => { id: string } | null;
 

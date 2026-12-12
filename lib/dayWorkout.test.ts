@@ -15,6 +15,7 @@ import {
   peekDayWorkoutStart,
   setDayWorkoutStart,
 } from "./dayWorkout.ts";
+import { METRIC, unitsForCountry } from "./unitPrefs.ts";
 
 const TODAY = "2026-12-09";
 const routines = [{ id: "r-push", name: "Push" }, { id: "r-pull", name: "Pull" }];
@@ -33,7 +34,9 @@ Deno.test("a changed routine for today: matched to the saved routine, sent with 
   const c = parseCoachDayWorkout(lighterPush, routines, TODAY)!;
   assertEquals(c.problem, null);
   assertEquals(c.base?.id, "r-push");
-  assertEquals(c.workout.exercises.map(dayExerciseLine), ["3 x 8-10 · 20 kg · rest 2:00", "3 x 45s · rest 1:00"]);
+  assertEquals(c.workout.exercises.map((e) => dayExerciseLine(e, METRIC)), ["3 x 8-10 · 20 kg · rest 2:00", "3 x 45s · rest 1:00"]);
+  // A target to load: a round number on an American bar.
+  assertEquals(dayExerciseLine(c.workout.exercises[0], unitsForCountry("US")), "3 x 8-10 · 45 lbs · rest 2:00");
   assertEquals(dayWorkoutChange(c).routine_id, "r-push");
   assertEquals(dayWorkoutChange(c).action, "workout");
 });

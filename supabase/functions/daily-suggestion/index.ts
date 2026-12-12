@@ -83,12 +83,12 @@ async function generate(
     .then((r) => (r.error ? [] : (r.data ?? []) as PlannedDay[]), () => [] as PlannedDay[]);
   const [routinesRes, workoutsRes, programRes] = await Promise.all([
     retried(() => db.from("routines")
-      .select("id, name, created_at, program_phase_id, routine_exercises(exercises(muscle_group))").eq("user_id", userId)
+      .select("id, name, created_at, program_phase_id, routine_exercises(exercises(name, muscle_group, target_muscle, metric_type))").eq("user_id", userId)
       // Newest first, as the dashboard reads them: with no split, ties go to
       // the list's order, so an unordered read picked another routine.
       .order("created_at", { ascending: false })),
     retried(() => db.from("workouts")
-      .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, exercises(muscle_group))")
+      .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, order, exercises(name, muscle_group, target_muscle, metric_type))")
       .eq("user_id", userId).gte("started_at", since)),
     retried(() => db.from("coach_programs").select("id, start_date").eq("user_id", userId).eq("status", "active").maybeSingle()),
   ]);

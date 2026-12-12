@@ -19,7 +19,7 @@ export interface SuggestionRoutine {
   name: string | null;
   created_at: string | null;
   program_phase_id: string | null;
-  /** Its exercises' muscle groups: what the day trains. */
+  /** Its exercises' names and muscles: what the day trains. */
   routine_exercises?: PickRoutine['routine_exercises'];
 }
 export interface SuggestionWorkout {
@@ -28,7 +28,7 @@ export interface SuggestionWorkout {
   started_at: string | null;
   finished_at: string | null;
   created_at: string | null;
-  /** Its sets' muscle groups: what the session trained. */
+  /** Its sets, with exercise names and muscles: what the session trained. */
   workout_sets?: PickSet[] | null;
 }
 export interface SuggestionProgram {
@@ -112,10 +112,10 @@ export function buildSuggestion(input: {
     row = { day, kind: 'rest', routine_id: pick.next.id, resumes_on: localISO(pick.resumesOn), scheduled: true, basis };
   } else {
     // 'complete' cannot happen (today's sessions were filtered out); 'new' = no
-    // routines. 'history' (no routines, a split read from the sessions) saves as
-    // 'new' too: the row names a routine or none, and the app makes the day
-    // from the same workouts (todayPick resolveToday).
-    return { day, kind: 'new', routine_id: null, resumes_on: null, scheduled: false, basis };
+    // routines. 'history' (a day built from their sessions, no saved routine is
+    // it) saves as 'new' too: the row names a routine or none, and the app makes
+    // the day from the same workouts (todayPick resolveToday).
+    row = { day, kind: 'new', routine_id: null, resumes_on: null, scheduled: false, basis };
   }
 
   const ids = new Set(routines.map((r) => r.id));
@@ -145,7 +145,8 @@ export function buildSuggestion(input: {
   if (later.kind === 'planned') {
     return { day, kind: 'rest', routine_id: later.routine.id, resumes_on: next, scheduled: true, basis };
   }
-  return { ...row, kind: 'rest', routine_id: row.routine_id, resumes_on: next, scheduled: true };
+  // The day after is one built from their sessions, or there is nothing to pick.
+  return { ...row, kind: 'rest', routine_id: null, resumes_on: next, scheduled: true };
 }
 
 /** A runtime-local Date as YYYY-MM-DD (todayPick hands its days out that way). */

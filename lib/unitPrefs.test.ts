@@ -2,7 +2,8 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   METRIC, cmFromFeet, distanceNum, distanceTextIn, feetInches, foodAmountIn, gramsText, heightText, homeCountry,
-  liftInput, liftTextIn, loadableKg, parseDistance, parseLift, readUnits, stepLift, textInUnits, typedNumber,
+  liftInput, liftTextIn, loadableKg, parseDistance, parseLift, readUnits, servingChoices,
+  servingLabelIn, stepLift, textInUnits, typedNumber,
   unitsBefore, unitsForCountry, weightText, type Units,
 } from './unitPrefs.ts';
 
@@ -135,6 +136,19 @@ Deno.test('food amounts follow the food unit, named portions do not', () => {
   assertEquals(foodAmountIn(4, 'oz', 'oz'), { quantity: 4, label: 'oz' });
   assertEquals(gramsText(40.4, 'g'), '40 g');
   assertEquals(gramsText(40, 'oz'), '1.4 oz');
+});
+
+Deno.test('servings to pick from: ounces are offered, and words are kept', () => {
+  assertEquals(servingLabelIn('100 g', 'oz'), '3.5 oz');
+  assertEquals(servingLabelIn('100 g', 'g'), '100 g');
+  assertEquals(servingLabelIn('1 roti', 'oz'), '1 roti');
+  assertEquals(servingLabelIn('1/2 cup', 'oz'), '1/2 cup');
+  const s = [{ label: '1 roti', grams: 40 }, { label: '100 g', grams: 100 }];
+  assertEquals(servingChoices(s, 'g', 'g', '1 roti'), s);
+  assertEquals(servingChoices(s, 'g', 'oz', '1 roti').at(-1), { label: 'oz', grams: 28.3495 });
+  assertEquals(servingChoices(s, 'ml', 'oz', '1 roti').at(-1), { label: 'fl oz', grams: 29.5735 });
+  // Picked in ounces, then switched to grams: the picked chip must not vanish.
+  assertEquals(servingChoices(s, 'g', 'g', 'oz').length, 3);
 });
 
 Deno.test('sentences written in kg read in lbs', () => {

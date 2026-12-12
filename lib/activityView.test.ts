@@ -79,15 +79,23 @@ Deno.test("stats: distance and time from the sets, warm-ups and undone sets left
 });
 
 Deno.test("distance and pace read the way a runner says them", () => {
-  assertEquals(formatDistance(640), "640 m");
-  assertEquals(formatDistance(8240), "8.24 km");
-  assertEquals(formatDistance(42195), "42.2 km");
-  assertEquals(formatPace("run", { distanceM: 10005, seconds: 4414 }), "7:21 /km");
-  assertEquals(formatPace("ride", { distanceM: 24300, seconds: 3600 }), "24.3 km/h");
+  assertEquals(formatDistance(640, "km"), "640 m");
+  assertEquals(formatDistance(8240, "km"), "8.24 km");
+  assertEquals(formatDistance(42195, "km"), "42.2 km");
+  assertEquals(formatPace("run", { distanceM: 10005, seconds: 4414 }, "km"), "7:21 /km");
+  assertEquals(formatPace("ride", { distanceM: 24300, seconds: 3600 }, "km"), "24.3 km/h");
   // A watch left running on a short walk: no pace rather than 81 min/km.
-  assertEquals(formatPace("walk", { distanceM: 627, seconds: 3058 }), null);
-  assertEquals(formatPace("run", { distanceM: null, seconds: 600 }), null);
-  assertEquals(formatPace("swim", { distanceM: 1500, seconds: 1800 }), null);
+  assertEquals(formatPace("walk", { distanceM: 627, seconds: 3058 }, "km"), null);
+  assertEquals(formatPace("run", { distanceM: null, seconds: 600 }, "km"), null);
+  assertEquals(formatPace("swim", { distanceM: 1500, seconds: 1800 }, "km"), null);
+});
+
+Deno.test("the same walk in miles", () => {
+  assertEquals(formatDistance(8240, "mi"), "5.12 mi");
+  assertEquals(formatDistance(42195, "mi"), "26.2 mi");
+  // 10 km in 1:13:34 is 7:21 a km, 11:50 a mile.
+  assertEquals(formatPace("run", { distanceM: 10005, seconds: 4414 }, "mi"), "11:50 /mi");
+  assertEquals(formatPace("ride", { distanceM: 24300, seconds: 3600 }, "mi"), "15.1 mph");
 });
 
 Deno.test("the week line counts this week's activities only", () => {
