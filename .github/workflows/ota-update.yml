@@ -161,6 +161,7 @@ jobs:
       - name: No server change since the last published update
         if: steps.token.outputs.ok == 'true' && github.event_name == 'push'
         run: |
+          set -euo pipefail
           # Any step that cannot name the last published commit fails the run.
           # Never fall back to the previous push: it may be one that was held
           # back, and its server change would then pass unseen.

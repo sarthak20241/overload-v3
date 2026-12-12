@@ -154,7 +154,8 @@ function runServerStep({ list = updateList(), view = (c) => updateView(c.publish
   writeFileSync(join(bin, 'eas'), `#!/bin/sh\necho "$*" >> "${root}/calls"\ncase "$1" in\n  update:list) cat "${root}/list.json";;\n  update:view) cat "${root}/view.json";;\n  *) exit 9;;\nesac\n`);
   chmodSync(join(bin, 'eas'), 0o755);
   writeFileSync(join(root, 'step.sh'), stepScript('No server change since the last published update'));
-  const r = spawnSync('bash', ['-e', join(root, 'step.sh')], {
+  // No -e here: the step must stop on an error by itself, whatever shell flags GitHub uses.
+  const r = spawnSync('bash', [join(root, 'step.sh')], {
     cwd: repo, encoding: 'utf8',
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, BEFORE: commits[before], GITHUB_SHA: commits[sha] },
   });
