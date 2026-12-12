@@ -43,10 +43,16 @@
  * logs every session as a blank workout, is offered the most due day of it,
  * built from their last session of that day.
  *
+ * The same goes for someone who has a plan or routines but trains their own
+ * way: when most of their lifting sessions of the last 2 weeks (since the
+ * phase began, for a plan) count as none of the plan's days or routines, the
+ * pick follows the split those other sessions make, and `instead` keeps what
+ * the plan or routines would have offered.
+ *
  * Pure: no React, no network; its one import is the history reading, pure too.
  * Unit-tested in todayPick.test.ts and historySplit.test.ts.
  */
-import { detectHistorySplit, familyOf, sessionKey, type HistorySplit } from './historySplit.ts';
+import { detectHistorySplit, familyOf, isLiftingSession, sessionKey, type HistorySplit, type InsteadOf } from './historySplit.ts';
 
 /**
  * An embedded exercise row: all the pick reads is its muscle group. PostgREST
@@ -118,8 +124,19 @@ export type TodayPick<R extends PickRoutine> =
   | { kind: 'rest'; routine: null; fromProgram: true; next: R; resumesOn: Date }
   | { kind: 'complete'; routine: null; completedWorkout: PickWorkout; fromProgram: false }
   | { kind: 'new'; routine: null; fromProgram: false }
-  /** No routines, but the sessions follow a split: `split.days[0]` is today's, as a day's own workout. */
-  | { kind: 'history'; routine: null; fromProgram: false; split: HistorySplit }
+  /**
+   * The sessions follow a split of their own: `split.days[0]` is today's, as a
+   * day's own workout. With no routines, `instead` is absent. With routines or
+   * a plan the person mostly trains around, `instead` is what those would have
+   * offered (the plan's day, or its rest day).
+   */
+  | {
+    kind: 'history';
+    routine: null;
+    fromProgram: false;
+    split: HistorySplit;
+    instead?: { kind: 'planned'; routine: R; fromProgram: boolean; scheduled: boolean } | { kind: 'rest'; routine: null; fromProgram: true; next: R; resumesOn: Date };
+  }
   /** `scheduled`: a week pattern was applied, so this session is due on this very day. */
   | { kind: 'planned'; routine: R; fromProgram: boolean; scheduled: boolean };
 
@@ -229,6 +246,12 @@ const ACTIVE_SESSIONS = 3;
 const ACTIVE_DAYS = 14;
 /** With no split, a trainer's TODAY comes from the routines used in this many days. */
 const IN_USE_DAYS = 28;
+/** Their own way: lifting sessions of this many days that counted as no day or routine... */
+const OWN_DAYS = 14;
+/** ...at least this many of them... */
+const OWN_MIN_SESSIONS = 3;
+/** ...and at least this share of the lifting sessions in that time. */
+const OWN_SHARE = 0.6;
 /** A routine smaller than this is never offered on its own merit. */
 const MIN_EXERCISES = 3;
 
@@ -401,6 +424,27 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
     return f ? familyLast.get(f) ?? 0 : lastTrained.get(r) ?? 0;
   };
 
+  // ── Their own way ─────────────────────────────────────────────────────────
+  // Lifting sessions of the last OWN_DAYS (since the phase began, for a plan)
+  // that counted as no day or routine. When most of them did, the person trains
+  // a split of their own: offer that, read from those sessions alone.
+  const ownSince = Math.max(
+    startOfToday - OWN_DAYS * 86_400_000,
+    fromProgram && input.program
+      ? startOfToday - ((daysSince(input.program.start_date, now) ?? 0) - phase!.start_offset_weeks * 7) * 86_400_000
+      : 0,
+  );
+  const recentLifts = workouts.filter((w) => {
+    const at = doneAt(w);
+    return at >= ownSince && at < startOfToday && isLiftingSession(w);
+  });
+  const offRoutine = recentLifts.filter((w) => !countsAs.has(w));
+  const ownSplit = offRoutine.length >= OWN_MIN_SESSIONS && offRoutine.length / recentLifts.length >= OWN_SHARE
+    ? detectHistorySplit(workouts.filter((w) => !countsAs.has(w)), now)
+    : null;
+  const own = (instead: NonNullable<Extract<TodayPick<R>, { kind: 'history' }>['instead']>): TodayPick<R> =>
+    ownSplit ? { kind: 'history', routine: null, fromProgram: false, split: ownSplit, instead } : instead;
+
   const pick = [...candidates].sort(
     (a, b) => trainedLately(a) - trainedLately(b)
       || familyTrained(a) - familyTrained(b)
@@ -415,7 +459,7 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   const pattern = fromProgram && phase?.week_pattern?.length === 7 ? phase.week_pattern : null;
   const trainingSlots = pattern ? pattern.flatMap((label, i) => (label === REST_LABEL ? [] : [i])) : [];
   if (!pattern || trainingSlots.length === 0 || !input.program) {
-    return { kind: 'planned', routine: pick, fromProgram, scheduled: false };
+    return own({ kind: 'planned', routine: pick, fromProgram, scheduled: false });
   }
 
   // This phase's sessions so far, oldest first.
@@ -428,7 +472,7 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
     .filter((t) => t > 0 && dayNumber(new Date(t)) >= phaseStartDay)
     .sort((a, b) => a - b);
   if (sessions.length === 0) {
-    return { kind: 'planned', routine: pick, fromProgram, scheduled: true };
+    return own({ kind: 'planned', routine: pick, fromProgram, scheduled: true });
   }
 
   // The last session sat on training slot k; the next one is k + 1 (wrapping
@@ -441,9 +485,19 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   const dueDay = dayNumber(new Date(sessions[sessions.length - 1])) + restDays + 1;
 
   if (dayNumber(now) < dueDay) {
-    return { kind: 'rest', routine: null, fromProgram: true, next: pick, resumesOn: fromDayNumber(dueDay) };
+    return own({ kind: 'rest', routine: null, fromProgram: true, next: pick, resumesOn: fromDayNumber(dueDay) });
   }
-  return { kind: 'planned', routine: pick, fromProgram, scheduled: true };
+  return own({ kind: 'planned', routine: pick, fromProgram, scheduled: true });
+}
+
+/** What the plan or routines would have offered, for a day from the person's own way (else null). */
+export function insteadOf<R extends PickRoutine>(p: TodayPick<R> | { kind: string }): InsteadOf | null {
+  if (p.kind !== 'history') return null;
+  const i = (p as Extract<TodayPick<R>, { kind: 'history' }>).instead;
+  if (!i) return null;
+  return i.kind === 'rest'
+    ? { name: i.next.name?.trim() || 'Your next session', fromPlan: true, rest: true }
+    : { name: i.routine.name?.trim() || 'a session', fromPlan: i.fromProgram };
 }
 
 /**
