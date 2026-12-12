@@ -388,7 +388,11 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       return;
     }
     // One button only: the message always goes on to the phone's ask.
-    const body = onLiveRef.current && liveSpeechSupported() ? MIC_COPY.explainBodyLive : MIC_COPY.explainBody;
+    const body = !(onLiveRef.current && liveSpeechSupported())
+      ? MIC_COPY.explainBody
+      : Platform.OS === 'ios'
+        ? MIC_COPY.explainBodyLiveIos
+        : MIC_COPY.explainBodyLiveAndroid;
     Alert.alert(MIC_COPY.explainTitle, body, [
       {
         text: MIC_COPY.explainAllow,

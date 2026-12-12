@@ -163,6 +163,11 @@ Deno.test("mic copy: says what leaves the phone, and no em dashes", () => {
   assert(/don't keep|do not keep/i.test(MIC_COPY.explainBody));
   // A Drona question's words are also tidied by an AI service (Anthropic).
   assert(/\bAI\b/.test(MIC_COPY.explainBody), MIC_COPY.explainBody);
+  // Live words: the phone's engine may send the voice to its maker's service.
+  assert(/Apple's speech service/.test(MIC_COPY.explainBodyLiveIos));
+  assertFalse(/Google/.test(MIC_COPY.explainBodyLiveIos));
+  assert(/Google/.test(MIC_COPY.explainBodyLiveAndroid));
+  assertFalse(/Apple|Google/.test(MIC_COPY.explainBody), "no live words, no such service");
   for (const v of Object.values(MIC_COPY)) assertFalse(v.includes("\u2014"));
 });
 

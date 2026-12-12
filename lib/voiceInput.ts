@@ -199,9 +199,10 @@ function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
   return { ok: false, kind, message: MESSAGES[kind] };
 }
 
-const explainBody = (live: boolean) =>
+/** `service`: who writes the live words when the phone cannot do it alone. */
+const explainBody = (service?: string) =>
   'Tap the mic and say it. ' +
-  (live ? "You see the words as you talk: your phone's own speech recognition writes those. " : '') +
+  (service ? `You see the words as you talk: your phone writes those, or sends your voice to ${service} to do it. ` : '') +
   "I stop listening when you stop, and write it out in the box so you can check it before you send. " +
   'The clip goes to our speech service to be turned into text, with the food names you log so it spells them right. ' +
   "For questions to me, our AI tidies the words. We don't keep the clip.";
@@ -211,12 +212,14 @@ const explainBody = (live: boolean) =>
  *  out, and a Devanagari transcript to Anthropic for Latin letters; for a food
  *  log, the names of foods the user logs go with it as spelling hints; a
  *  chat question's words are tidied by Drona's model (Anthropic) before
- *  they land in the box. Overload keeps neither the audio nor the words. */
+ *  they land in the box. The live words come from the phone's speech engine,
+ *  which may use its maker's service (liveSpeech.ts). Overload keeps neither the audio nor the words. */
 export const MIC_COPY = {
   explainTitle: 'Talk instead of typing',
-  explainBody: explainBody(false),
+  explainBody: explainBody(),
   /** Where the phone can show the words live. */
-  explainBodyLive: explainBody(true),
+  explainBodyLiveIos: explainBody("Apple's speech service"),
+  explainBodyLiveAndroid: explainBody("its speech service, such as Google's,"),
   // One button that always goes on to the phone's ask: App Review 5.1.1(iv)
   // (rejected 1.0.6 for "Turn on the mic" + a "Not now" that closed it).
   explainAllow: 'Continue',
