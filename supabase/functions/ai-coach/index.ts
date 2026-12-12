@@ -2017,7 +2017,7 @@ async function runStreamingToolLoop(
     } finally {
       clearTimeout(streamTimeoutId);
       const iterMs = Date.now() - iterStartedAt;
-      iterationTimings.push({ iter, ms: iterMs, stop_reason: stopReason });
+      iterationTimings.push({ iter, ms: iterMs, stop_reason: stopReason, ...(opening.dropped > 0 ? { dropped_chars: opening.dropped } : {}) });
       trace.spans = { ...(trace.spans ?? {}), stream_iterations: iterationTimings };
       console.log(
         `[ai-coach] stream iter=${iter} mode=${trace.mode ?? "null"} ms=${iterMs} `

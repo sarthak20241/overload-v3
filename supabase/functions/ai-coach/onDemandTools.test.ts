@@ -142,6 +142,21 @@ Deno.test("the line before a load is not shown; every other line is", () => {
   assertEquals(seen(false, "Let me check.", "load").all, "Let me check.");
 });
 
+Deno.test("the trace can say how much was dropped, and only when something was", () => {
+  const dropped = (text: string, isLoad: boolean) => {
+    const line = new OpeningLine(true, () => {});
+    if (text) line.push(text);
+    line.tool(isLoad);
+    line.tool(isLoad);
+    return line.dropped;
+  };
+  assertEquals(dropped("I'll load it.\n", true), 13);
+  assertEquals(dropped("", true), 0);
+  assertEquals(dropped("Let me check your bench.", false), 0);
+  // Long enough to be a real reply: already shown, so nothing is dropped.
+  assertEquals(dropped("x".repeat(300), true), 0);
+});
+
 Deno.test("a real reply starts to show before it ends, with nothing lost", () => {
   const reply = `${"Your squat is up again. ".repeat(20)}\n\nBench is flat.`;
   const r = seen(true, reply, "end");

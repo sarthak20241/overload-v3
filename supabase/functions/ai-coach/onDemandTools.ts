@@ -115,6 +115,9 @@ export class OnDemandLoader {
 const HOLD_MAX = 200;
 export class OpeningLine {
   private held: string | null;
+  /** Characters written before a load and never shown. A load note is short,
+   *  so a long one in the trace means a real answer may have been lost. */
+  dropped = 0;
   constructor(hold: boolean, private readonly say: (text: string) => void) { this.held = hold ? "" : null; }
   push(text: string) {
     if (this.held === null) return this.say(text);
@@ -123,8 +126,9 @@ export class OpeningLine {
   }
   /** A tool call starts. */
   tool(isLoad: boolean) {
-    if (isLoad) this.held = null;
-    else this.release();
+    if (!isLoad) return this.release();
+    this.dropped += this.held?.trim().length ?? 0;
+    this.held = null;
   }
   /** The model call is over, or the text is a real reply. */
   release() {
