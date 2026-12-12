@@ -23,7 +23,8 @@ Deno.test("the first prompt is much smaller", () => {
 });
 
 Deno.test("no tool is lost: each is in the prompt or in exactly one topic", () => {
-  assertEquals(names(small).filter((n) => n !== LOAD_TOOLS).sort(), names(full).sort());
+  const added = [LOAD_TOOLS, "coach_get_food_days"];
+  assertEquals(names(small).filter((n) => !added.includes(n)).sort(), names(full).sort());
   const packed = Object.values(small.onDemand!).flatMap((p) => p.tools);
   assertEquals([...packed].sort(), small.tools.filter((t) => t.defer_loading).map((t) => t.name).sort());
   assertEquals(new Set(packed).size, packed.length);
@@ -138,4 +139,12 @@ Deno.test("a real reply starts to show before it ends, with nothing lost", () =>
   assert(r.before.length > 300);
   const short = seen(true, "Two things.\nFirst, protein.", "end");
   assert(short.before.startsWith("Two things.\n"));
+});
+
+Deno.test("the ready-made food numbers come with this mode only, and need no load", () => {
+  const ctx = { userContext: {}, mode: "chat" as const, leanContext: true };
+  const on = buildSystemPrompt({ ...ctx, onDemand: true });
+  const tool = on.tools.find((t) => t.name === "coach_get_food_days");
+  assert(tool && !tool.defer_loading);
+  assert(!buildSystemPrompt(ctx).tools.some((t) => t.name === "coach_get_food_days"));
 });

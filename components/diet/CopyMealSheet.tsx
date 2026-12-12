@@ -9,7 +9,6 @@
  */
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler, Keyboard } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
@@ -18,6 +17,7 @@ import { Portal } from '@/components/ui/Portal';
 import { formatServing } from '@/lib/foods';
 import { copyableFromDay, type HistoryEntry } from '@/lib/foodPatterns';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   open: boolean;
@@ -74,71 +74,71 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
-          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-        >
-          <Pressable style={{ flexShrink: 1 }}>
-            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-            <View style={s.header}>
-              <View style={{ flex: 1 }}>
-                <Text style={[s.title, { color: C.foreground }]}>{title}</Text>
-                <Text style={[s.subtitle, { color: C.mutedFg }]}>{subtitle}</Text>
+        <SheetSlide inMs={320} outMs={180}>
+          <View
+            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+          >
+            <Pressable style={{ flexShrink: 1 }}>
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+              <View style={s.header}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.title, { color: C.foreground }]}>{title}</Text>
+                  <Text style={[s.subtitle, { color: C.mutedFg }]}>{subtitle}</Text>
+                </View>
+                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
+                  <Icon name="x" size={15} color={C.foreground} />
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
-                <Icon name="x" size={15} color={C.foreground} />
-              </TouchableOpacity>
-            </View>
 
-            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
-              {shown.lines.map((l, i) => {
-                const on = picked.has(i);
-                const already = !fresh.has(i);
-                return (
-                  <Pressable
-                    key={`${i}:${l.food_name}`}
-                    onPress={() => toggle(i)}
-                    style={[s.row, { borderColor: C.borderSubtle }]}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={`${l.food_name}, ${formatServing(l.quantity, l.serving_unit)}, ${Math.round(l.kcal)} calories${already ? ', already in this meal' : ''}`}
-                  >
-                    <View style={[s.check, on
-                      ? { backgroundColor: C.primary, borderColor: C.primary }
-                      : { borderColor: C.border }]}
+              <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
+                {shown.lines.map((l, i) => {
+                  const on = picked.has(i);
+                  const already = !fresh.has(i);
+                  return (
+                    <Pressable
+                      key={`${i}:${l.food_name}`}
+                      onPress={() => toggle(i)}
+                      style={[s.row, { borderColor: C.borderSubtle }]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={`${l.food_name}, ${formatServing(l.quantity, l.serving_unit)}, ${Math.round(l.kcal)} calories${already ? ', already in this meal' : ''}`}
                     >
-                      {on && <Icon name="check" size={11} color={C.primaryFg} />}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[s.name, { color: on ? C.foreground : C.textMuted }]} numberOfLines={1}>
-                        {l.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(l.quantity, l.serving_unit)}</Text>
-                      </Text>
-                      <Text style={[s.meta, { color: C.textMuted }]}>
-                        {`${Math.round(l.kcal)} cal · ${Math.round(l.protein_g)}g P`}
-                        {already ? '  ·  already in' : ''}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                      <View style={[s.check, on
+                        ? { backgroundColor: C.primary, borderColor: C.primary }
+                        : { borderColor: C.border }]}
+                      >
+                        {on && <Icon name="check" size={11} color={C.primaryFg} />}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.name, { color: on ? C.foreground : C.textMuted }]} numberOfLines={1}>
+                          {l.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(l.quantity, l.serving_unit)}</Text>
+                        </Text>
+                        <Text style={[s.meta, { color: C.textMuted }]}>
+                          {`${Math.round(l.kcal)} cal · ${Math.round(l.protein_g)}g P`}
+                          {already ? '  ·  already in' : ''}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
 
-            <Pressable
-              onPress={() => onCopy(chosen)}
-              disabled={busy || chosen.length === 0}
-              style={[s.copyBtn, { backgroundColor: C.accent, opacity: busy || chosen.length === 0 ? 0.45 : 1 }]}
-              accessibilityRole="button"
-            >
-              <Icon name="copy" size={15} color={C.primaryFg} />
-              <Text style={[s.copyTxt, { color: C.primaryFg }]}>
-                {chosen.length === 0
-                  ? 'Pick what you had'
-                  : busy ? 'Copying...' : `Copy ${chosen.length} · ${kcal} kcal · ${protein}g P`}
-              </Text>
+              <Pressable
+                onPress={() => onCopy(chosen)}
+                disabled={busy || chosen.length === 0}
+                style={[s.copyBtn, { backgroundColor: C.accent, opacity: busy || chosen.length === 0 ? 0.45 : 1 }]}
+                accessibilityRole="button"
+              >
+                <Icon name="copy" size={15} color={C.primaryFg} />
+                <Text style={[s.copyTxt, { color: C.primaryFg }]}>
+                  {chosen.length === 0
+                    ? 'Pick what you had'
+                    : busy ? 'Copying...' : `Copy ${chosen.length} · ${kcal} kcal · ${protein}g P`}
+                </Text>
+              </Pressable>
             </Pressable>
-          </Pressable>
-        </Animated.View>
+          </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );

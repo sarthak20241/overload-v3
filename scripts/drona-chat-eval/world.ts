@@ -15,6 +15,7 @@
  * Dates are counted back from the real today, so relative words always hold.
  */
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
+import { readFoodDays } from "../../supabase/functions/ai-coach/foodDays.ts";
 import { lookupAppGuide } from "../../supabase/functions/ai-coach/appGuide.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 
@@ -275,6 +276,13 @@ export async function makeWorld(): Promise<{ tool: (name: string, input: Record<
         if (input.metric === "body_fat") return { metric: "body_fat", unit: "%", summary: null, readings: [], note: "No body fat entries in this window." };
         return { metric: "weight", unit: "kg", summary: { count: 7, latest: { on: dayBack(2), value: 78.6 }, earliest: { on: dayBack(44), value: 80.2 }, change: -1.6 }, readings: WEIGHTS.map(([b, value]) => ({ on: dayBack(b), value, source: "manual" })) };
       }
+      case "coach_get_food_days": return await readFoodDays(input, { todayLocal: TODAY }, {
+        stats: async (from, to) => (await sql("select day::text as day, kcal, protein_g, carb_g, fat_g, entry_count from user_nutrition_stats where day between $1 and $2", [from, to])) as never,
+        goal: async () => ({ daily_calorie_target: TARGETS.kcal, protein_target_g: TARGETS.protein_g, carb_target_g: TARGETS.carb_g, fat_target_g: TARGETS.fat_g }),
+        // Their cut began 19 days ago (recent_plan_changes).
+        goalHistory: async () => [[60, 2300], [19, TARGETS.kcal]].map(([b, kcal]) => ({ effective_from: dayBack(b), kcal, protein_g: TARGETS.protein_g, carb_g: TARGETS.carb_g, fat_g: TARGETS.fat_g, calorie_day_boosts: null })),
+        dayGoals: async () => [],
+      });
       case "coach_list_logged_meals": {
         const date = typeof input.date === "string" && input.date ? input.date : dayBack(num(input.days_ago, 0));
         const d = days.find((x) => x.day === date);

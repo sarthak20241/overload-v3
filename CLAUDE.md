@@ -127,7 +127,7 @@ deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen
 deno test --allow-all lib/growList.test.ts # long lists (Routines, History) are drawn a few cards at a time: the first 8 with the screen, then 10 a step; a month keeps its place and its real count
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/localCache.test.ts # saved data at launch: the first screen's entries are read first, a named wait ends on its own entries, one read per key, sign-out reads again
 deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and routine cards: front or back view from the muscles trained
-deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name, never the phone's shrink-to-fit
+deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name and the real column width, so no word is cut in two on a 320 to 430 px phone or with big text
 deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)
 deno test --allow-all lib/androidAssetNames.test.ts # no two bundled assets share an Android resource name (Android drops the extension, so m-map.jpg + m-map.webp stop the release build)
 deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big exercise view: the best set of each session, warm-ups left out, reps or seconds when there is no weight
@@ -172,6 +172,12 @@ deno test --allow-all --unstable-sloppy-imports lib/exerciseSwaps.test.ts # swap
 deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: Today preview hand-over, in-workout swap before the first logged set, back to the plan
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
+deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)
+deno test --allow-all supabase/functions/ai-coach/formPicture.test.ts # Drona draws a form point in chat (draw_form_picture, FORM_PICTURE=off stops it): reserve, draw, a second model checks, store; a refused picture is never shown
+# Form questions in chat: card, drawn picture or words only, and never a made-up link. API credit, about $0.04 a
+# case. ONLY=id REPEAT=2 SHOW=1; DRAW=1 GEMINI_API_KEY=... OUT=<folder> really draws (about $0.07 each).
+ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/form-reply-eval/run.mts
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/form_pictures.check.ts # form_picture_usage + the form-pictures bucket on PGlite: burst + day cap, own slots only, account delete (not in CI)
 deno test --allow-all lib/exerciseFormSearch.test.ts # "More visual help" in the big clip view: YouTube + Google image search for any exercise name, also one with no clip (custom or invented by Drona)
 # Make or add clips (sources outside the repo in ~/.config/overload/exercise-videos): scripts/exercise-clips/render.py header. R2 upload: sh scripts/exercise-clips/upload.sh; Worker: workers/exercise-clips
 deno test --allow-all --unstable-sloppy-imports lib/exerciseOrder.test.ts # live workout pill drag: new order, flags follow, a drop never breaks a superset
@@ -218,6 +224,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/voice_r
 deno test --allow-all supabase/functions/speak/ # talk mode's voice: Gemini TTS request shape, a WAV back (raw PCM gets a header), auth and access before the text, the text before a slot, never the text in logs
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/speak_rate_limit.check.ts # speak_rate_limit on PGlite: burst + day cap with a wait, own slots only, account delete (not in CI)
 deno test --allow-all supabase/functions/ai-coach/onDemandTools.test.ts # chat loads the rules and tools few messages need only when it needs them (secret CHAT_ON_DEMAND: off by default, on, or 1-99 = share of users): nothing lost, API request shape, the "I'll load the tool" line never shown
+deno test --allow-all supabase/functions/ai-coach/foodDays.test.ts # coach_get_food_days (only with CHAT_ON_DEMAND): average, day list or review with the sums done in code; today in no average, a day with no log is not zero, each day against its own goal
 deno test --allow-all supabase/functions/ai-coach/voiceTurn.test.ts # talk mode's spoken turns: plain streamed chat only, Haiku 5.5 at low effort, 2 or 3 sentences, cache prefix unchanged
 deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts # talk mode in the app: a streaming reply cut into sentences, the turn ends after 1.5 s quiet, copy
 deno test --allow-all --unstable-sloppy-imports lib/speakerCore.test.ts # Drona's streaming voice (talk mode + read-aloud): sentences in order while streaming, phone voice on a failed file, finished once, a late callback never touches the next reply
@@ -270,8 +277,9 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_vo
 deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
 deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one; yearly per-month + save tag; a price struck only for a real offer; the buyer's own plan on the card, never a made-up goal; the trial reminder's day and words
-deno test --allow-all lib/quickOffer.test.ts    # 30-minute offer: clock from the server start time, countdown, offer packages are Pro only
-deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: starts once per account, clients cannot reset it, account delete (not in CI)
+deno test --allow-all lib/quickOffer.test.ts    # day 2 offer: opens on a visit the day after the first, 24 hours from the server start time, its one notification in the daytime and never before the offer can open, offer packages are Pro only
+deno test --allow-all --import-map=lib/offerNotice.test-import-map.json lib/offerNotice.test.ts # the price notification: only for an account that agreed to it, a no, a purchase or a sign-out wins over one still being set, never claimed when the phone did not take it
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: first visit only written down, opens once 18 hours later, an older app's 30 minutes unchanged, clients cannot reset it, account delete (not in CI)
 deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude connect screen: which step is lit, a failed copy still moves on, card link = copied link
 deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect product is never sold as Pro
 deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)
@@ -351,7 +359,10 @@ main. It needs an `EXPO_TOKEN` repo secret (without it the job stays green and
 publishes nothing). It refuses a native change since the oldest finished
 production store build of the current app version (that needs a store build), holds back a push that also changes
 `supabase/functions` or migrations (deploy those, then Actions -> "OTA update"
--> Run workflow), and fails when a production key is missing. Merging a change
+-> Run workflow), and fails when a production key is missing. The server check
+compares with the commit of the last update published for this app version; when it
+cannot read that commit it holds the push back, so the first update of a new app
+version is always a Run workflow. Merging a change
 to `.github/` or `scripts/` alone publishes nothing.
 
 ```bash
@@ -413,6 +424,16 @@ Every screen has one shape: a sky on top, and a rounded sheet below it.
 - One tone: the dashboard is bold (big type, the spinning body). All other screens are calm: no second accent, no loud fills.
 - On a tab screen, read the top gap from `useSafeAreaInsets().top` and set it as `paddingTop` with `edges={[]}`. `SafeAreaView edges={['top']}` gives 0 on the first frame of a tab, and the title then draws under the clock.
 - Check a new screen in the light theme too. A fixed white or black (for example a button fill next to `C.primaryFg` text) can hide the words in one theme.
+
+### Every phone
+
+Many Android phones (Realme, Redmi, Galaxy A) are 360 px wide, and many people set big text. A screen that is right on a 402 px iPhone can break there. So:
+
+- Check new UI at 360 px wide with text at 1.0 and 1.3. On the emulator (1280 px screen): `adb shell wm density 569` and `adb shell settings put system font_scale 1.3`; `wm density reset` after.
+- Do not write down a column width as a fact. Take it from `useWindowDimensions()` or let flex do it.
+- A label in a tight place (a tile, a button in a shared row) gets a `maxFontSizeMultiplier`. Text that people read (tips, steps, chat) wraps and grows freely.
+- An icon at the end of text that can wrap goes inside the `<Text>`, after a no-break space.
+- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard. Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
 
 ### XP/Leveling
 

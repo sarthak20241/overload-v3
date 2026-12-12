@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
 import { openStartSheet } from '@/lib/startSheet';
-import { fitsOneLineWithTick, splitTodayTitle, todayTitleSize, TITLE_MAX_LINES } from '@/lib/todayTitle';
+import { heroLayout, oneLineWithTick, splitTodayTitle, todayTitleSize, TITLE_LETTER_SPACING, TITLE_MAX_LINES } from '@/lib/todayTitle';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, FontFamily, IconSize, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -38,6 +38,30 @@ interface Props {
   onPress: () => void;
   /** `user_profiles.gender`: 'F' shows the female body in the hero. */
   gender?: string | null;
+  /** Today's session came from the person's own sessions (no routines yet):
+   *  a quiet line under Start offers to save that split as routines. */
+  saveSplit?: { days: number; onPress: () => void } | null;
+}
+
+/** The offer to save the split from history as routines: one quiet line, like the custom start above it. */
+function SaveSplitLink({ days, onPress }: { days: number; onPress: () => void }) {
+  const { C } = useTheme();
+  const what = days === 1 ? 'this day as a routine' : `these ${days} days as routines`;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      style={({ pressed }) => [s.customLink, pressed && { opacity: 0.5 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`Save ${what}`}
+    >
+      <Icon name="layers" size={13} color={C.foreground} />
+      <Text style={[s.customText, { color: C.foreground, fontWeight: FontWeight.semibold, marginLeft: 4 }]}>
+        Save {what}
+      </Text>
+      <Icon name="chevron-right" size={14} color={colorWithAlpha(C.foreground, 0.6)} />
+    </Pressable>
+  );
 }
 
 /** The second choice, under today's button: one quiet line that opens the start
@@ -56,18 +80,26 @@ function CustomStart() {
     >
       <Text style={[s.customText, { color: colorWithAlpha(C.foreground, 0.6) }]}>
         or start a <Text style={{ color: C.foreground, fontWeight: FontWeight.semibold }}>custom workout</Text>
+        {/* Inside the text and joined to its last word, so the arrow follows the
+            words when the line wraps on a narrow phone or with big text. */}
+        {'\u00A0'}
+        <Icon name="chevron-right" size={12} color={colorWithAlpha(C.foreground, 0.6)} style={s.customArrow} />
       </Text>
-      <Icon name="chevron-right" size={14} color={colorWithAlpha(C.foreground, 0.6)} />
     </Pressable>
   );
 }
 
-export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
+export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit }: Props) {
   const { C } = useTheme();
   // A tap on the coaching line opens it in full; a second tap folds it back.
   // The tap stays on the line, so it does not also open the session.
   const [reasonOpen, setReasonOpen] = useState(false);
   const { kind, routine, reason, completedWorkout, next } = suggestion;
+  // Sizes come from the real screen: on a narrow phone the body gives the text
+  // some room back, and the name is drawn as big as its longest word allows.
+  const { width, fontScale } = useWindowDimensions();
+  const { artWidth, artHeight, column } = heroLayout(width, HERO_SIDE, HERO_GAP);
+  const art = { width: artWidth, height: artHeight };
 
   if (kind === 'preparing') {
     // The day's pick is being made on the server (it was not ready yet, or the
@@ -77,14 +109,14 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
       <View style={s.hero} accessibilityLabel="Just a moment. Setting up today's session.">
         <View style={s.heroText}>
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
-          <Text style={[s.heroTitle, { color: C.foreground }]} numberOfLines={2}>Just a moment</Text>
+          <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize('Just a moment', column, fontScale)]} allowFontScaling={false} numberOfLines={2}>Just a moment</Text>
           <View style={s.heroDoneRow}>
             {/* Drona's orb, thinking: the pick is being made right now. */}
             <OrbStage size={20} state="thinking" />
             <Text style={[s.heroMeta, { color: C.textSecondary, marginTop: 0 }]}>Setting up today's session</Text>
           </View>
         </View>
-        <View style={s.heroArt}>
+        <View style={art}>
           <BodyHologram body={hologramBody(gender)} />
         </View>
       </View>
@@ -97,6 +129,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
     // asked of the user now, so the pill is a quiet outline, not the filled one.
     const title = completedWorkout?.name?.trim() || 'Workout complete';
     const parts = splitTodayTitle(title);
+    const oneLine = oneLineWithTick(parts.main, column + TICK_BLEED, fontScale);
     const counts = muscleSetCounts((completedWorkout?.sets ?? completedWorkout?.workout_sets) as SummarySet[] | null | undefined);
     const groups = Object.entries(counts).flatMap(([g, n]) => Array.from({ length: n }, () => g));
     return (
@@ -111,16 +144,20 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
               joins "Today", the note in brackets goes under the name. */}
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? `Today · ${parts.lead}` : 'Today'}</Text>
           {/* Done: a green tick right after the name says it, no extra line. */}
-          {fitsOneLineWithTick(parts.main) ? (
+          {oneLine ? (
             // A short name: one line, the tick right after it.
             <View style={s.heroTitleRow}>
-              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }]}>{parts.main}</Text>
+              <Text style={[s.heroTitle, s.heroTitleDone, { color: C.foreground }, oneLine]} allowFontScaling={false}>{parts.main}</Text>
               <Icon name="check-circle" size={24} color={C.successText} />
             </View>
           ) : (
             // A longer name wraps and shows in full (lib/todayTitle.ts sets its
             // size); the tick stays joined to its last word.
-            <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(parts.main)]} numberOfLines={TITLE_MAX_LINES}>
+            <Text
+              style={[s.heroTitle, { color: C.foreground }, todayTitleSize(parts.main, column, fontScale, WRAPPED_TICK)]}
+              allowFontScaling={false}
+              numberOfLines={TITLE_MAX_LINES}
+            >
               {parts.main}{'\u00A0'}
               <Icon name="check-circle" size={20} color={C.successText} />
             </Text>
@@ -134,7 +171,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
             <CustomStart />
           </View>
         </View>
-        <View style={s.heroArt}>
+        <View style={art}>
           <BodyHologram glow={hologramGlow(groups)} body={hologramBody(gender)} />
         </View>
       </PressableScale>
@@ -148,7 +185,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
       <>
         <View style={s.heroText}>
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
-          <Text style={[s.heroTitle, { color: C.foreground }]}>Rest day</Text>
+          <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize('Rest day', column, fontScale)]} allowFontScaling={false}>Rest day</Text>
           {reason ? (
             <Text
               style={[s.heroReason, { color: C.textSecondary }]}
@@ -169,7 +206,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
             </View>
           ) : null}
         </View>
-        <View style={s.heroArt}>
+        <View style={art}>
           <BodyHologram body={hologramBody(gender)} />
         </View>
       </>
@@ -205,7 +242,13 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
       <View style={s.heroText}>
         <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? `Today · ${parts.lead}` : 'Today'}</Text>
         {/* The whole name shows: lib/todayTitle.ts cuts it at its own marks and picks a size that fits. */}
-        <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(parts.main)]} numberOfLines={TITLE_MAX_LINES}>{parts.main}</Text>
+        <Text
+          style={[s.heroTitle, { color: C.foreground }, todayTitleSize(parts.main, column, fontScale)]}
+          allowFontScaling={false}
+          numberOfLines={TITLE_MAX_LINES}
+        >
+          {parts.main}
+        </Text>
         {parts.note ? <Text style={[s.heroNote, { color: C.textSecondary }]} numberOfLines={2}>{parts.note}</Text> : null}
         {!isNew && exCount > 0 ? (
           <Text style={[s.heroMeta, { color: C.textSecondary }]}>{exCount} exercises</Text>
@@ -229,14 +272,24 @@ export function TodaySuggestionCard({ suggestion, onPress, gender }: Props) {
             <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
           </View>
           {isNew ? null : <CustomStart />}
+          {!isNew && saveSplit ? <SaveSplitLink days={saveSplit.days} onPress={saveSplit.onPress} /> : null}
         </View>
       </View>
-      <View style={s.heroArt}>
+      <View style={art}>
         <BodyHologram glow={glow} body={hologramBody(gender)} />
       </View>
     </PressableScale>
   );
 }
+
+// The dashboard's side padding (app/(app)/index.tsx) and the space between the
+// text and the body: what is left is the text column (heroLayout).
+const HERO_SIDE = Spacing.xl;
+const HERO_GAP = Spacing.lg;
+// A done day's one-line name may run this far into the gap before the body.
+const TICK_BLEED = 14;
+// The tick joined to the last word of a name that wraps: its space and the icon.
+const WRAPPED_TICK = 32;
 
 const s = StyleSheet.create({
   card: {
@@ -262,10 +315,10 @@ const s = StyleSheet.create({
   reason: { fontSize: FontSize.xs, lineHeight: 16, marginTop: 3 },
   // No box: the session sits straight on the screen's hero surface, with room
   // to breathe. The picture is the only shape.
-  hero: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: HERO_GAP },
   heroText: { flex: 1, minWidth: 0 },
   heroEyebrow: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
-  heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: -1, marginTop: 4 },
+  heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: TITLE_LETTER_SPACING, marginTop: 4 },
   heroMeta: { fontSize: FontSize.base, fontWeight: FontWeight.medium, marginTop: 4 },
   heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 8 },
   heroPill: {
@@ -280,16 +333,16 @@ const s = StyleSheet.create({
   },
   heroPillText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
-  // The row may run 14 px into the gap before the body, so a 9-letter name fits at full size.
-  heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginRight: -14 },
+  heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginRight: -TICK_BLEED },
   heroTitleDone: { flexShrink: 1, marginTop: 0 },
   heroNote: { fontSize: FontSize.lg, fontWeight: FontWeight.medium, marginTop: 4 },
   // Today's button, and the Custom line under it.
   actions: { alignItems: 'flex-start', marginTop: 18 },
   heroPillInRow: { marginTop: 0 },
-  customLink: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 12, marginLeft: 4 },
+  // It may use the gap before the body, so it stays on one line on a 360 px phone.
+  customLink: { marginTop: 12, marginLeft: 4, marginRight: -HERO_GAP },
   customText: { fontSize: 13, fontWeight: FontWeight.medium },
+  // An icon inside text stands on the line: down a little, to the middle of the letters.
+  customArrow: { transform: [{ translateY: 2 }] },
   heroDoneRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  // No box: the body is drawn clear on the hero surface (BodyHologram).
-  heroArt: { width: 150, height: 194 },
 });

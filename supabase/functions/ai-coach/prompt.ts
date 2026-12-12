@@ -5,6 +5,7 @@
 
 import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_TOOL_V4, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, APP_ACTION_V4_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
 import { APP_FEATURES, APP_GUIDE_TOPICS } from './appGuide.ts';
+import { FORM_PICTURE_BEHAVIOR, FORM_PICTURE_TOOL } from './formPicture.ts';
 import { LOAD_TOOLS_TOOL, ON_DEMAND_TOPICS, onDemandBehavior, type OnDemandPacks } from './onDemandTools.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 
@@ -45,11 +46,18 @@ export interface PromptContext {
   appActions?: boolean;
   appActionsV2?: boolean;
   appActionsV3?: boolean;
+  actionApprovalReceipts?: boolean;
   // Goal & Plan cards (plan_chat, delete_program): ui app_actions_v4.
   appActionsV4?: boolean;
   // The client plays form clips (it sent ui: clips_v1). Same reasoning: an
   // older app would show the clip fence as text.
   clipReplies?: boolean;
+  // ui: clips_v2. A name with no clip gets a card too, and every card has a
+  // YouTube button. Says so instead of "shows nothing".
+  clipCards?: boolean;
+  // ui: pictures_v1, a key, and FORM_PICTURE not off: Drona may draw a picture
+  // of a form point (formPicture.ts). Never on its own, always with clips.
+  formPictures?: boolean;
   // Chat sends a short user summary (userContextLean.ts) and reads the big
   // sections on demand. Only chat honours it; the tool and its note ride every
   // lean chat so all chat users share one cached prefix.
@@ -398,7 +406,7 @@ Rules:
 // declare they can play them; see PromptContext.clipReplies. The app has a
 // clip for many exercises, not all, and draws nothing for the rest: the last
 // rule exists so a reply never points at a picture that is not there.
-export const CLIP_REPLY_BEHAVIOR = `<showing_form>
+const CLIP_RULES = `<showing_form>
 The app can play a short silent loop of an exercise inside your reply, so the user sees the movement. Write a fenced block tagged clip with one exercise name per line, at most 3 names.
 \`\`\`clip
 Barbell Row
@@ -406,8 +414,19 @@ Barbell Row
 
 - Use it when the user asks how to do an exercise, asks about its form or setup, or when you bring in an exercise they may not know (a swap, a new movement). One clip is usually enough.
 - Write the name the way the app's exercise list would: the plain full name with its equipment where that matters (Dumbbell Bench Press, Lat Pulldown, Push-Up, Seated Cable Rows). No sets, reps or notes inside the fence.
-- Do not add clips to plan or routine summaries, to progress reviews, or to replies that are not about how a movement is done.
+- Do not add clips to plan or routine summaries, to progress reviews, or to replies that are not about how a movement is done.`;
+
+export const CLIP_REPLY_BEHAVIOR = `${CLIP_RULES}
 - The app has clips for many exercises, not all. For a name it has no clip for, it shows nothing. So never refer to the clip in your words ("as the clip shows", "watch the loop above"). Your written cues must make sense without it.
+</showing_form>`;
+
+// The same for a client that draws a card for every name (ui: clips_v2,
+// components/coach/CoachBlocks.tsx ClipsView).
+export const CLIP_CARD_BEHAVIOR = `${CLIP_RULES}
+- Each name gets a card with a YouTube button that searches for that exercise's form. The card plays the loop when the app has a clip of that exercise. When it has none, the card has the YouTube button only.
+- When the user asks for a video, a link or YouTube, answer with the card. Never write a link yourself: you would have to guess it.
+- You cannot see which card plays a loop, so do not describe the loop ("as the clip shows"). Your written cues must make sense without it.
+- For a question about form, give 2 to 4 short cues for that exact point, and the one mistake to look for. Then the card.
 </showing_form>`;
 
 // In-chat target changes (P4). Teaches the coach to route any calorie/macro
@@ -1067,6 +1086,25 @@ export const LIST_LOGGED_MEALS_TOOL: AnthropicTool = {
   },
 };
 
+// Chat with tools on demand only (onDemandTools.ts): it answers the most common
+// question that chat would load the database topic for. foodDays.ts.
+export const FOOD_DAYS_TOOL: AnthropicTool = {
+  name: 'coach_get_food_days',
+  description:
+    'Calories and macros over more than one day, with the sums done: "what have I averaged this month", "how much protein did I get each day this week", "what is wrong with my diet". user_context.nutrition has only today and a 3-day average. The numbers are final: give them as they are and do not work them out again. For the foods themselves on one day, use coach_list_logged_meals.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      show: {
+        type: 'string', enum: ['average', 'days', 'review'],
+        description: 'average: one average over the range, for a question that wants a number. days: a line per day. review: weekdays against weekends, days on, over and under goal, the highest and lowest day and a line per day, only when they ask how they are eating or what to change.',
+      },
+      days: { type: 'integer', description: 'How many days before today: 7 for a week, 30 for a month. Default 14, max 90. Over 31 gives a line per week, not per day.' },
+    },
+    required: ['show'],
+  },
+};
+
 // Lean chat only (userContextLean.ts). Served from the context already read for
 // this request, so no database call.
 export const GET_USER_DETAILS_TOOL: AnthropicTool = {
@@ -1709,7 +1747,10 @@ export function buildSystemPrompt(ctx: PromptContext): {
   // Drawn blocks only where the reply is shown as a chat message, and only to
   // a client that can draw them.
   const richBlock = ctx.richReplies && !forcedMode ? `\n\n${RICH_REPLY_BEHAVIOR}` : '';
-  const clipBlock = ctx.clipReplies && !forcedMode ? `\n\n${CLIP_REPLY_BEHAVIOR}` : '';
+  const clipBlock = ctx.clipReplies && !forcedMode ? `\n\n${ctx.clipCards ? CLIP_CARD_BEHAVIOR : CLIP_REPLY_BEHAVIOR}` : '';
+  // Derived once for both the words and the tool, like carriesProposeTargets.
+  const carriesFormPictures = ctx.formPictures === true && ctx.clipReplies === true && !forcedMode;
+  const pictureBlock = carriesFormPictures ? `\n\n${FORM_PICTURE_BEHAVIOR}` : '';
   // Derived once for both the note and the tool, like carriesProposeTargets.
   const lean = mode === 'chat' && ctx.leanContext === true;
   const leanBlock = lean ? `\n\n${ON_REQUEST_CONTEXT}` : '';
@@ -1725,6 +1766,9 @@ export function buildSystemPrompt(ctx: PromptContext): {
   const appActionBlock = carriesAppActions
     ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}${appActionsV4 ? `\n\n${APP_ACTION_V4_BEHAVIOR}` : ''}${appActionsV2 ? `\n\n${FOLLOW_THROUGH_BEHAVIOR}` : ''}`
     : '';
+  const approvalReceiptBlock = ctx.actionApprovalReceipts && (carriesAppActions || mode === 'live_workout')
+    ? '\n\n<action_approval_receipts>For this reply the app may apply an eligible card automatically. For any action card, describe the proposed change and let the card show whether confirmation is needed or the change was applied. Do not tell the user they need to tap unless the action requires native confirmation or deletes data. Never say a proposed change already happened. The app determines approval. Use the same tools and only propose changes the user explicitly requested.</action_approval_receipts>'
+    : '';
   // Tools on demand: the same blocks, but those few messages need wait in packs.
   const packs: OnDemandPacks | undefined = lean && ctx.onDemand ? {
     change_days: { tools: [], rules: [SCHEDULE_BEHAVIOR, ...(appActionsV2 ? [FOLLOW_THROUGH_BEHAVIOR] : [])] },
@@ -1739,8 +1783,8 @@ export function buildSystemPrompt(ctx: PromptContext): {
   } : undefined;
   const topics = ON_DEMAND_TOPICS.filter((t) => packs?.[t]);
   const staticText = packs
-    ? `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_READING}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_IN_CHAT}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}\n\n${onDemandBehavior(topics)}${behaviorBlock}`
-    : `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}`;
+    ? `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_READING}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_IN_CHAT}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${pictureBlock}\n\n${onDemandBehavior(topics)}${behaviorBlock}${approvalReceiptBlock}`
+    : `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${pictureBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}${approvalReceiptBlock}`;
   const blocks: AnthropicSystemBlock[] = [
     {
       type: 'text',
@@ -1803,6 +1847,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
                   ? [...COACH_TOOLS, PROPOSE_TARGETS_TOOL]
                   : [...COACH_TOOLS];
   if (lean) baseTools.push(GET_USER_DETAILS_TOOL);
+  if (packs) baseTools.push(FOOD_DAYS_TOOL);
   if (!forcedMode) baseTools.push(...FOOD_TOOLS.map((tool) => {
     if (!carriesAppActions || (tool.name !== 'create_custom_food' && tool.name !== 'create_custom_meal')) return tool;
     return {
@@ -1820,6 +1865,8 @@ export function buildSystemPrompt(ctx: PromptContext): {
   if (carriesAppActions) baseTools.push(appActionsV4 ? APP_ACTION_TOOL_V4 : appActionsV3 ? APP_ACTION_TOOL_V3 : appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
   if (appActionsV2) baseTools.push(FINISHED_WORKOUT_SETS_TOOL);
   if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, PLAN_DAY_WORKOUT_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
+
+  if (carriesFormPictures) baseTools.push(FORM_PICTURE_TOOL);
 
   // Memory tools ride every CONVERSATIONAL mode. The forced generate modes
   // pin tool_choice to their one terminal tool, so a memory tool there could

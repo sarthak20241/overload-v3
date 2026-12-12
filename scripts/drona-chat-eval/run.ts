@@ -67,7 +67,7 @@ const cold = (steps: Usage[]) => steps.reduce((t, s, i) => t + price(i ? s : { .
 const warm = (steps: Usage[]) => steps.reduce((t, s, i) => t + price(i ? s : { ...s, write: 0, read: s.write + s.read }), 0);
 
 const built = buildSystemPrompt({
-  userContext: USER_CONTEXT, mode: "chat", leanContext: true, richReplies: true, clipReplies: true,
+  userContext: USER_CONTEXT, mode: "chat", leanContext: true, richReplies: true, clipReplies: true, clipCards: true,
   appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, onDemand: ARM === "ondemand",
 });
 const world = await makeWorld();

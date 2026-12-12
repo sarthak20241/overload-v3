@@ -5,8 +5,8 @@
 // clip, plus clips added after the build. The manifest on R2 says which clips
 // exist there and at which revision, so a re-cut clip gets a new URL.
 
-import { assertEquals } from 'jsr:@std/assert@1';
-import { clipNameIndex, clipSources, clipUrl, findClipId, manifestIsStale, normClipName, parseClipManifest, type ClipManifest } from './exerciseClipPick.ts';
+import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { CLIP_OTHER_NAMES, clipNameIndex, clipSources, clipUrl, findClipId, manifestIsStale, normClipName, parseClipManifest, type ClipManifest } from './exerciseClipPick.ts';
 
 const BASE = 'https://clips.example.dev';
 const BUNDLED = new Map<string, number>([['bench', 101]]);
@@ -128,4 +128,29 @@ Deno.test('catalog names that normalize alike always share the same clip source'
     if (sources.size > 1) clashes.push(`${key}: ${ids.map((id) => recipes[id].name).join(' / ')}`);
   }
   assertEquals(clashes, []);
+});
+
+// Drona and people say "Barbell Bench Press"; the catalog clip is "Bench Press".
+// Reads the build's own clip list as text: the file itself needs Metro.
+Deno.test('every other name leads to a clip the build has, and to one exercise only', async () => {
+  const src = await Deno.readTextFile(new URL('./exerciseClips.bundled.ts', import.meta.url));
+  const info = src.slice(src.indexOf('CLIP_INFO'));
+  const names: Record<string, string> = {};
+  for (const m of info.matchAll(/['"]([^'"]+)['"]:\s*\["([^"]+)"/g)) names[m[1]] = m[2];
+  const index = clipNameIndex(names);
+  const taken = new Map<string, string>();
+  for (const [catalog, others] of Object.entries(CLIP_OTHER_NAMES)) {
+    const id = index.get(normClipName(catalog));
+    assert(id, `no clip is called ${catalog}`);
+    for (const other of others) {
+      const key = normClipName(other);
+      assertEquals(findClipId({ name: other }, () => false, index), id, other);
+      assert(!index.has(key), `${other} is a catalog name of its own`);
+      assert(!taken.has(key), `${other} is listed twice`);
+      taken.set(key, catalog);
+    }
+  }
+  // Near matches stay apart.
+  assertEquals(findClipId({ name: 'Jefferson Curl' }, () => false, index), null);
+  assertEquals(findClipId({ name: 'Dumbbell Romanian Deadlift' }, () => false, index), null);
 });

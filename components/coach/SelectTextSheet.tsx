@@ -13,17 +13,17 @@
  *
  * Portal sheet, not RN <Modal> (see components/ui/Portal.tsx). Mounted from
  * inside the coach sheet's own Portal, so it registers later and paints above
- * it. No keyboard here, so the plain SlideInDown idiom is enough.
+ * it. No keyboard here, so the plain <SheetSlide> is enough.
  */
 import { useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { coachBlocksPlainText } from '@/lib/coachBlocks';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 export interface MessageSheetTarget {
   role: 'user' | 'assistant';
@@ -76,35 +76,35 @@ export function SelectTextSheet({
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(280).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
-          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
-        >
-          <Pressable style={{ flex: 1 }}>
-            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-            <View style={s.header}>
-              <Text style={[s.eyebrow, { color: C.textMuted }]}>{who.toUpperCase()}</Text>
-              <Pressable
-                onPress={onClose}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Done"
-                style={({ pressed }) => [s.doneBtn, { backgroundColor: pressed ? C.muted : C.card, borderColor: C.border }]}
+        <SheetSlide inMs={280} outMs={180}>
+          <View
+            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
+          >
+            <Pressable style={{ flex: 1 }}>
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+              <View style={s.header}>
+                <Text style={[s.eyebrow, { color: C.textMuted }]}>{who.toUpperCase()}</Text>
+                <Pressable
+                  onPress={onClose}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Done"
+                  style={({ pressed }) => [s.doneBtn, { backgroundColor: pressed ? C.muted : C.card, borderColor: C.border }]}
+                >
+                  <Text style={[s.doneText, { color: C.foreground }]}>Done</Text>
+                </Pressable>
+              </View>
+              <Text style={[s.hint, { color: C.textSecondary }]}>Press and hold a word to start selecting.</Text>
+              <ScrollView
+                style={[s.selectScroll, { backgroundColor: C.card, borderColor: C.border }]}
+                contentContainerStyle={s.selectContent}
+                showsVerticalScrollIndicator
               >
-                <Text style={[s.doneText, { color: C.foreground }]}>Done</Text>
-              </Pressable>
-            </View>
-            <Text style={[s.hint, { color: C.textSecondary }]}>Press and hold a word to start selecting.</Text>
-            <ScrollView
-              style={[s.selectScroll, { backgroundColor: C.card, borderColor: C.border }]}
-              contentContainerStyle={s.selectContent}
-              showsVerticalScrollIndicator
-            >
-              <Text selectable style={[s.selectText, { color: C.foreground }]}>{target.text}</Text>
-            </ScrollView>
-          </Pressable>
-        </Animated.View>
+                <Text selectable style={[s.selectText, { color: C.foreground }]}>{target.text}</Text>
+              </ScrollView>
+            </Pressable>
+          </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );

@@ -20,7 +20,6 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
@@ -36,6 +35,7 @@ import {
   type MaintenanceCounter, type MaintenanceFacts, type MaintenanceView,
 } from '@/lib/maintenance';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 export function MaintenanceRow() {
   const { C } = useTheme();
@@ -163,58 +163,58 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          entering={SlideInDown.duration(320).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(180)}
-          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
-        >
-          <Pressable>
-            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-            <Text style={[s.eyebrow, { color: C.textDim }]}>YOUR MAINTENANCE</Text>
-            <View style={s.bigLine}>
-              <Text style={[s.big, { color: C.foreground }]}>{view.kcal}</Text>
-              <Text style={[s.unit, { color: C.textMuted }]}>kcal a day</Text>
-              <View style={[s.pill, { borderColor: C.border }]}>
-                <Text style={[s.pillTxt, { color: C.textSecondary }]}>{view.label}</Text>
-              </View>
-            </View>
-            <Text style={[s.detail, { color: C.textSecondary }]}>{view.detail}</Text>
-
-            {view.source !== 'measured' && (
-              <View style={s.progressBlock}>
-                <View style={[s.track, { backgroundColor: C.muted }]}>
-                  <View style={[s.fill, { backgroundColor: C.accentText, width: `${Math.round(view.progress * 100)}%` }]} />
+        <SheetSlide inMs={320} outMs={180}>
+          <View
+            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
+          >
+            <Pressable>
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+              <Text style={[s.eyebrow, { color: C.textDim }]}>YOUR MAINTENANCE</Text>
+              <View style={s.bigLine}>
+                <Text style={[s.big, { color: C.foreground }]}>{view.kcal}</Text>
+                <Text style={[s.unit, { color: C.textMuted }]}>kcal a day</Text>
+                <View style={[s.pill, { borderColor: C.border }]}>
+                  <Text style={[s.pillTxt, { color: C.textSecondary }]}>{view.label}</Text>
                 </View>
-                <Text style={[s.caption, { color: C.textDim }]}>
-                  {`Learned so far: ${Math.round(view.progress * 100)}%. ${DATA_WEEKS_TO_MEASURE} good weeks make it measured.`}
-                </Text>
               </View>
-            )}
+              <Text style={[s.detail, { color: C.textSecondary }]}>{view.detail}</Text>
 
-            <View style={[s.facts, { backgroundColor: C.muted }]}>
-              {facts.map((f, i) => (
-                <View key={f.label} style={s.factWrap}>
-                  {i > 0 && <View style={[s.factDivider, { backgroundColor: C.borderSubtle }]} />}
-                  <View style={s.fact}>
-                    <Text style={[s.factValue, { color: C.foreground }]}>{f.value}</Text>
-                    <Text style={[s.factLabel, { color: C.textDim }]} numberOfLines={2}>{f.label}</Text>
+              {view.source !== 'measured' && (
+                <View style={s.progressBlock}>
+                  <View style={[s.track, { backgroundColor: C.muted }]}>
+                    <View style={[s.fill, { backgroundColor: C.accentText, width: `${Math.round(view.progress * 100)}%` }]} />
                   </View>
+                  <Text style={[s.caption, { color: C.textDim }]}>
+                    {`Learned so far: ${Math.round(view.progress * 100)}%. ${DATA_WEEKS_TO_MEASURE} good weeks make it measured.`}
+                  </Text>
                 </View>
-              ))}
-            </View>
-            <Text style={[s.caption, { color: C.textDim }]}>Counted over the last 4 weeks. A full day is one where you logged everything you ate.</Text>
+              )}
 
-            <View style={s.nextRow}>
-              <Icon name="arrow-right" size={12} color={C.accentText} style={{ marginTop: 3 }} />
-              <Text style={[s.next, { color: C.foreground }]}>{view.next}</Text>
-            </View>
+              <View style={[s.facts, { backgroundColor: C.muted }]}>
+                {facts.map((f, i) => (
+                  <View key={f.label} style={s.factWrap}>
+                    {i > 0 && <View style={[s.factDivider, { backgroundColor: C.borderSubtle }]} />}
+                    <View style={s.fact}>
+                      <Text style={[s.factValue, { color: C.foreground }]}>{f.value}</Text>
+                      <Text style={[s.factLabel, { color: C.textDim }]} numberOfLines={2}>{f.label}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+              <Text style={[s.caption, { color: C.textDim }]}>Counted over the last 4 weeks. A full day is one where you logged everything you ate.</Text>
 
-            <Text style={[s.how, { color: C.textMuted }]}>
-              It started from a formula using your stats. Every day, your weigh-ins and full days of food move
-              it toward what your body really burns. Your calorie goal never changes on its own.
-            </Text>
-          </Pressable>
-        </Animated.View>
+              <View style={s.nextRow}>
+                <Icon name="arrow-right" size={12} color={C.accentText} style={{ marginTop: 3 }} />
+                <Text style={[s.next, { color: C.foreground }]}>{view.next}</Text>
+              </View>
+
+              <Text style={[s.how, { color: C.textMuted }]}>
+                It started from a formula using your stats. Every day, your weigh-ins and full days of food move
+                it toward what your body really burns. Your calorie goal never changes on its own.
+              </Text>
+            </Pressable>
+          </View>
+        </SheetSlide>
       </Pressable>
     </Portal>
   );
