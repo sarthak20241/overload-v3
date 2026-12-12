@@ -180,25 +180,62 @@ if (process.env.NO_PHASE_FUEL === "1") {
   }
 }
 
+/** A lookup's answer: the saved program as its tables hold it, every column
+ *  filled like a real one, but no fuel days. What Drona must keep of those is in
+ *  its context, and the columns it asks for leave them out. */
+function lookup(c: Case, b: { name?: string; input?: Record<string, unknown> }): string {
+  const prog = c.userContext.program as { title?: string; goal?: string; start_date?: string; total_weeks?: number; phases?: Record<string, unknown>[] } | undefined;
+  if (!prog || !/coach_program/i.test(JSON.stringify(b.input ?? {}))) return JSON.stringify({ rows: [], row_count: 0 });
+  const rows = (prog.phases ?? []).map((ph) => ({
+    title: prog.title, goal: prog.goal, status: "active", start_date: prog.start_date, total_weeks: prog.total_weeks,
+    objective: "Hold weight near 82 kg while running and lifting both improve.", target_weight_kg: null, target_date: null,
+    success_criteria: ["Bodyweight within 1 kg of 82", "Every main lift up 2.5 kg"],
+    seq: ph.seq, name: ph.name, duration_weeks: ph.duration_weeks, start_offset_weeks: ph.start_offset_weeks,
+    diet_calorie_target: ph.calories, diet_protein_g: 165, diet_fat_g: 70, diet_carb_g: Math.round((Number(ph.calories) - 165 * 4 - 70 * 9) / 4),
+    diet_directive: "Protein at every meal, most carbs around training.",
+    training_directive: "Main lifts 3-5 sets of 4-8 at RIR 2, accessories 8-12.",
+    readiness_directive: "Seven hours of sleep, skip a hard day when two nights run short.",
+    training_block: { split_type: "Upper/Lower", emphasis: "squat, bench, hinge", days_per_week: 4, weekly_pattern: ["upper", "lower", "upper", "lower"] },
+    metrics: [{ key: "bodyweight", label: "Bodyweight", target: 82, unit: "kg" }], steps_target: null, cardio_sessions_target: null,
+  }));
+  return JSON.stringify({ rows, row_count: rows.length });
+}
+
 async function runCase(c: Case): Promise<{ ok: boolean; note: string }> {
   const { system, tools } = buildSystemPrompt({ userContext: c.userContext, mode: c.mode } as never);
-  const res = await fetchFn("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({
-      model: MODEL,
-      max_tokens: 8000, // GENERATE_PROGRAM_MAX_TOKENS
-      system,
-      tools,
-      // Required, not forced, exactly as ai-coach sends it. No second ask here:
-      // a missing call fails the case, so the eval is the stricter of the two.
-      messages: [...c.turns, requireTool("generate_program")],
-      ...SONNET_SETTINGS,
-    }),
-  });
-  const body = await res.json() as { content?: { type: string; name?: string; input?: Record<string, unknown> }[]; error?: unknown };
-  const call = body.content?.find((b) => b.type === "tool_use" && b.name === "generate_program");
-  if (!call?.input) return { ok: false, note: `no generate_program call: ${JSON.stringify(body).slice(0, 200)}` };
+  type Block = { type: string; id?: string; name?: string; input?: Record<string, unknown> };
+  const messages: unknown[] = [...c.turns, requireTool("generate_program")];
+  let call: Block | undefined;
+  let last = "";
+  // Drona may look something up before it builds; the server answers and goes on
+  // (up to its loop limit), so the eval does too. No second ask when a turn ends
+  // with no call: that still fails the case, so the eval is the stricter of the two.
+  for (let turn = 0; turn < 5 && !call; turn++) {
+    const res = await fetchFn("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 8000, // GENERATE_PROGRAM_MAX_TOKENS
+        system,
+        tools,
+        // Required, not forced, exactly as ai-coach sends it.
+        messages,
+        ...SONNET_SETTINGS,
+      }),
+    });
+    const body = await res.json() as { content?: Block[]; error?: unknown };
+    last = JSON.stringify(body.content?.filter((b) => b.type !== "thinking") ?? body).slice(0, 300);
+    const uses = (body.content ?? []).filter((b) => b.type === "tool_use");
+    call = uses.find((b) => b.name === "generate_program");
+    if (call || uses.length === 0) break;
+    // What the tables hold for this made-up user: the saved program, or no rows.
+    messages.push({ role: "assistant", content: body.content }, {
+      role: "user",
+      content: uses.map((b) => ({ type: "tool_result", tool_use_id: b.id, content: lookup(c, b) })),
+    });
+  }
+  if (!call?.input) return { ok: false, note: `no generate_program call: ${last}` };
   const phases = (Array.isArray(call.input.phases) ? call.input.phases : []) as Record<string, unknown>[];
   if (phases.length === 0) return { ok: false, note: "no phases" };
   const fuel = phases.map((p) => fuelDaysFromCoach(p.fuel_days));

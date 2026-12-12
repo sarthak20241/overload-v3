@@ -1,0 +1,206 @@
+/**
+ * Activity vs workouts: walks, runs, rides and other cardio sessions are kept
+ * apart from strength training on screen. History has an Activity view of its
+ * own, and the dashboard's workout tiles and "Recent workouts" count strength
+ * sessions only.
+ *
+ * Nothing is moved in the database: an activity is still a row in `workouts`
+ * (cardio goals, readiness and Drona read them there). This file only decides,
+ * on the phone, which rows are activities, and works out what an activity card
+ * shows (distance, time, pace) and the 7 days of steps beside them.
+ *
+ * Pure on purpose: no imports, so `deno test lib/activityView.test.ts` reaches it.
+ */
+
+/** workouts.source values for a session brought in from a health hub. */
+const HUB_SOURCES = new Set(['healthkit', 'health_connect']);
+const CARDIO = 'cardio';
+
+/** Muscle groups a workout row names, from any of the shapes the screens hold. */
+function muscleGroups(w: any): string[] {
+  const out: string[] = [];
+  // History rows (lib/historyRows, lib/pendingAdapters, guest workouts).
+  for (const ex of w?.exercises ?? []) {
+    const g = ex?.muscle_group ?? ex?.def?.muscle_group;
+    if (typeof g === 'string' && g) out.push(g);
+  }
+  // Server rows (workout_sets) and the dashboard's copy of them (sets).
+  for (const s of [...(w?.workout_sets ?? []), ...(w?.sets ?? [])]) {
+    const g = s?.exercises?.muscle_group ?? s?.exercise?.muscle_group;
+    if (typeof g === 'string' && g) out.push(g);
+  }
+  return out;
+}
+
+/**
+ * Is this workout an activity (a walk, run, ride...) rather than a training
+ * session? Yes when it came from Apple Health or Health Connect, or when every
+ * exercise in it is a Cardio exercise. "Push + 20 min bike" stays a workout,
+ * and so does a session with no exercises at all (nothing says it is cardio).
+ */
+export function isActivityWorkout(w: any): boolean {
+  if (!w) return false;
+  if (HUB_SOURCES.has(w.source)) return true;
+  const groups = muscleGroups(w);
+  return groups.length > 0 && groups.every((g) => g.toLowerCase() === CARDIO);
+}
+
+/** Split a list into training sessions and activities, each in its own order. */
+export function splitActivities<T>(list: readonly T[]): { workouts: T[]; activities: T[] } {
+  const workouts: T[] = [];
+  const activities: T[] = [];
+  for (const w of list) (isActivityWorkout(w) ? activities : workouts).push(w);
+  return { workouts, activities };
+}
+
+/** The kind of activity, for its icon. Read from the name the import gives (lib/healthCardio labels). */
+export type ActivityKind = 'walk' | 'run' | 'ride' | 'swim' | 'row' | 'hike' | 'other';
+
+const KIND_WORDS: [ActivityKind, RegExp][] = [
+  ['hike', /\bhik(e|ing)\b/],
+  ['walk', /\bwalk(ing)?\b/],
+  ['run', /\b(run|running|jog|jogging)\b/],
+  ['ride', /\b(ride|bike|biking|cycl(e|ing)|spin)\b/],
+  ['swim', /\bswim(ming)?\b/],
+  ['row', /\b(row|rowing|erg)\b/],
+];
+
+export function activityKind(w: any): ActivityKind {
+  const names = [w?.name, ...(w?.exercises ?? []).map((e: any) => e?.name)]
+    .filter((s): s is string => typeof s === 'string')
+    .join(' ')
+    .toLowerCase();
+  for (const [kind, re] of KIND_WORDS) if (re.test(names)) return kind;
+  return 'other';
+}
+
+/** Distance and moving time an activity card shows. */
+export interface ActivityStats {
+  /** Metres over every completed set; null when no set has a distance. */
+  distanceM: number | null;
+  /** Seconds: the sets' own time when they have one, else the workout's. */
+  seconds: number | null;
+}
+
+function setsOf(w: any): any[] {
+  if (Array.isArray(w?.exercises) && w.exercises.length > 0) {
+    return w.exercises.flatMap((ex: any) => ex?.sets ?? []);
+  }
+  return [...(w?.workout_sets ?? []), ...(w?.sets ?? [])];
+}
+
+const positive = (v: unknown): number | null => {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+export function activityStats(w: any): ActivityStats {
+  let distance = 0;
+  let hasDistance = false;
+  let setSeconds = 0;
+  for (const s of setsOf(w)) {
+    if (s?.completed === false || s?.set_type === 'warmup') continue;
+    const d = positive(s?.distance_m);
+    if (d != null) { distance += d; hasDistance = true; }
+    const t = positive(s?.duration_seconds);
+    if (t != null) setSeconds += t;
+  }
+  const seconds = setSeconds > 0 ? setSeconds : positive(w?.duration_seconds);
+  return { distanceM: hasDistance ? distance : null, seconds };
+}
+
+/** 8240 -> "8.24 km", 640 -> "640 m". */
+export function formatDistance(m: number): string {
+  if (m < 1000) return `${Math.round(m)} m`;
+  const km = m / 1000;
+  return `${km >= 100 ? Math.round(km) : km.toFixed(km >= 10 ? 1 : 2)} km`;
+}
+
+/**
+ * Pace per km for walks, runs and hikes ("6:12 /km"), speed for rides
+ * ("24.3 km/h"); null when it would mislead (no distance, under 200 m, or a
+ * pace slower than 30 min/km, which is a watch left running).
+ */
+export function formatPace(kind: ActivityKind, stats: ActivityStats): string | null {
+  const { distanceM, seconds } = stats;
+  if (distanceM == null || seconds == null || distanceM < 200) return null;
+  if (kind === 'ride') {
+    const kmh = (distanceM / 1000) / (seconds / 3600);
+    return Number.isFinite(kmh) ? `${kmh.toFixed(1)} km/h` : null;
+  }
+  if (kind === 'swim' || kind === 'row') return null;
+  const secPerKm = seconds / (distanceM / 1000);
+  if (!Number.isFinite(secPerKm) || secPerKm > 30 * 60) return null;
+  const whole = Math.round(secPerKm);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')} /km`;
+}
+
+/** This week's activities in one line: count, time and distance. */
+export interface ActivityWeek {
+  count: number;
+  seconds: number;
+  distanceM: number;
+}
+
+/** Local midnight on the Monday of `now`'s week (the device's week, like the dashboard). */
+export function weekStartLocal(now: Date = new Date()): Date {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+
+export function activityWeek(activities: readonly any[], now: Date = new Date()): ActivityWeek {
+  const from = weekStartLocal(now).getTime();
+  const out: ActivityWeek = { count: 0, seconds: 0, distanceM: 0 };
+  for (const w of activities) {
+    const t = Date.parse(w?.started_at);
+    if (!Number.isFinite(t) || t < from || t > now.getTime()) continue;
+    const s = activityStats(w);
+    out.count += 1;
+    out.seconds += s.seconds ?? 0;
+    out.distanceM += s.distanceM ?? 0;
+  }
+  return out;
+}
+
+/** 'YYYY-MM-DD' for a local calendar day. */
+export function localDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** One day's steps; null when the phone sent no reading for it. */
+export interface StepsDay {
+  date: string;
+  steps: number | null;
+}
+
+/**
+ * The last `days` local days, oldest first, each with its steps reading
+ * (daily_metrics rows: metric_date + value). A 0 is kept as no reading: a hub
+ * that writes 0 for a day the phone was off would read as a lazy day.
+ */
+export function stepsDays(
+  rows: readonly { metric_date?: unknown; value?: unknown }[],
+  now: Date = new Date(),
+  days = 7,
+): StepsDay[] {
+  const byDay = new Map<string, number>();
+  for (const r of rows) {
+    const v = positive(r?.value);
+    if (typeof r?.metric_date === 'string' && v != null) byDay.set(r.metric_date, Math.round(v));
+  }
+  const out: StepsDay[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const key = localDay(d);
+    out.push({ date: key, steps: byDay.get(key) ?? null });
+  }
+  return out;
+}
+
+/** The average over the days that have a reading, today left out (it is not over); null with none. */
+export function stepsAverage(days: readonly StepsDay[]): number | null {
+  const past = days.slice(0, -1).map((d) => d.steps).filter((s): s is number => s != null);
+  if (past.length === 0) return null;
+  return Math.round(past.reduce((a, b) => a + b, 0) / past.length);
+}

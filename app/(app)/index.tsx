@@ -25,6 +25,7 @@ import { getGuestWorkoutsDetailed, getGuestRoutines, getGuestProfile } from '@/l
 import type { Workout } from '@/lib/types';
 import { getLevelInfo, getXpForWorkout, isMaxLevel, tierDisplayColor } from '@/lib/xp';
 import { ReadinessCard } from '@/components/ui/ReadinessCard';
+import { splitActivities } from '@/lib/activityView';
 import { ActivityGoalsCard } from '@/components/program/ActivityGoalsCard';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { dronaCardTopic, insightTopic, type CoachTopic } from '@/lib/coachTopic';
@@ -1116,7 +1117,11 @@ function DashboardScreen() {
     const _now = new Date();
     const weekAgo = new Date(_now);
     weekAgo.setDate(_now.getDate() - 7);
-    const _weekWorkouts = workouts.filter(w => new Date(w.started_at) >= weekAgo);
+    // Walks, runs and rides (most from Apple Health / Health Connect) live in
+    // History's Activity view: the workout tiles and "Recent workouts" count
+    // training sessions only. The streak still counts any active day.
+    const training = splitActivities(workouts).workouts;
+    const _weekWorkouts = training.filter(w => new Date(w.started_at) >= weekAgo);
 
     let _streak = 0;
     const sortedDays = new Set(workouts.map(w => new Date(w.started_at).toDateString()));
@@ -1143,7 +1148,7 @@ function DashboardScreen() {
       avgDuration: _avgDuration,
       totalSets: _totalSets,
       totalReps: _totalReps,
-      recentWorkouts: workouts.slice(0, 3),
+      recentWorkouts: training.slice(0, 3),
       weekWorkouts: _weekWorkouts,
     };
   }, [workouts]);
@@ -2011,7 +2016,8 @@ function DashboardScreen() {
         ready={splitState != null && screenFocused}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
-        hasProgram={!!splitState?.hasProgram}
+        // Connect has no Drona in the app, so he offers no build there.
+        hasProgram={!!splitState?.hasProgram && !coachAccess.aiBlocked}
         phaseRoutineCount={splitState?.count ?? null}
         hasDraft={!!splitState?.hasDraft}
         phaseId={splitState?.phaseId ?? null}
