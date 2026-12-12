@@ -22,7 +22,7 @@ import { clearCache } from '@/lib/screenCache';
 import { loadProfileRow } from '@/lib/profileReads';
 import { captureInstallSourceOnce } from '@/lib/installSource';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
-import { cancelOfferNotice } from '@/lib/notifications';
+import { dropOfferNotice } from '@/lib/offerNotice';
 import { planPropsFromAccess } from '@/lib/planProps';
 
 /** Person props re-read from user_profiles at most this often on foreground. */
@@ -50,7 +50,7 @@ export function AnalyticsBridge() {
   // notification about a lower price has nothing left to say. Here because
   // this is the one always-mounted reader of the plan.
   const hasPlan = access.state === 'paid' || access.state === 'trialing' || access.connect === true;
-  useEffect(() => { if (hasPlan) void cancelOfferNotice(); }, [hasPlan]);
+  useEffect(() => { if (hasPlan) void dropOfferNotice(); }, [hasPlan]);
 
   const lastScreen = useRef<string | null>(null);
   const identified = useRef<string | null>(null);

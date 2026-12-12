@@ -57,14 +57,22 @@ export function quickOfferLeft(endsAt: string | null | undefined, now: number): 
 
 /**
  * The one quiet line over the prices: "Welcome back price until 6:40 PM
- * tomorrow". A clock time, not a countdown. `left` comes from the server's
- * time; `now` is the phone's and only names the moment the way the phone's
- * own clock will. The minute is cut, not rounded, so the line never promises
- * a minute the offer does not have.
+ * tomorrow". A clock time, not a countdown. Both are the phone's time: the
+ * end is worked out once from the server's time left, and only names the
+ * moment the way the phone's own clock will. The minute is cut, not rounded,
+ * so the line never promises a minute the offer does not have.
  */
-export function offerLine(left: number, now: Date, time: (d: Date) => string = clockTime): string {
-  const end = new Date(now.getTime() + Math.max(0, left));
-  return `Welcome back price until ${time(end)} ${end.toDateString() === now.toDateString() ? 'today' : 'tomorrow'}`;
+export function offerLine(end: Date, now: Date, time: (d: Date) => string = clockTime): string {
+  return `Welcome back price until ${time(end)} ${dayWord(end, now)}`;
+}
+
+/** "on Monday" is for the one night a year when the clocks go forward and 24
+ *  hours reach the day after tomorrow. */
+function dayWord(end: Date, now: Date): string {
+  if (end.toDateString() === now.toDateString()) return 'today';
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (end.toDateString() === next.toDateString()) return 'tomorrow';
+  return `on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][end.getDay()]}`;
 }
 
 /** "6:40 PM", or "18:40" where the phone counts to 24. */
@@ -77,7 +85,6 @@ function clockTime(d: Date): string {
 /** Drona never writes at night: 9 in the morning until 8 in the evening. */
 const NOTICE_FROM_HOUR = 9;
 const NOTICE_UNTIL_HOUR = 20;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** True whenever it is read: the 24 hours start when the person comes back. */
 export const OFFER_NOTICE = {
@@ -89,14 +96,16 @@ export const OFFER_NOTICE = {
  * Seconds from now until the notification, or null when its time has passed:
  * the same hour the next day, moved into the daytime (an evening first visit
  * gets 8 PM the next day, one after midnight gets 9 AM the next morning or
- * later). Never sooner than 20 hours after the first visit, and the server
+ * later). Never sooner than 19 hours after the first visit (20, less the hour
+ * lost when the clocks go forward), and the server
  * opens the offer after 18, so it never points at an offer that is not there.
  *
  * `sinceFirstSeenMs` is the server's count; `now` is the phone's clock.
  */
 export function offerNoticeSeconds(sinceFirstSeenMs: number, now: Date): number | null {
   if (!Number.isFinite(sinceFirstSeenMs) || sinceFirstSeenMs < 0) return null;
-  const at = new Date(now.getTime() - sinceFirstSeenMs + DAY_MS);
+  const at = new Date(now.getTime() - sinceFirstSeenMs);
+  at.setDate(at.getDate() + 1); // the next day by the calendar, not 24 hours
   if (at.getHours() < NOTICE_FROM_HOUR) at.setHours(NOTICE_FROM_HOUR, 0, 0, 0);
   else if (at.getHours() >= NOTICE_UNTIL_HOUR) at.setHours(NOTICE_UNTIL_HOUR, 0, 0, 0);
   const seconds = Math.round((at.getTime() - now.getTime()) / 1000);

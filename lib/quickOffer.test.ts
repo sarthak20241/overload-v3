@@ -33,9 +33,30 @@ Deno.test('time comes from the server plus a monotonic clock, never the phone da
 Deno.test('the line names the hour the offer ends, today or tomorrow, and no countdown', () => {
   const hm = (d: Date) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
   const evening = new Date(2026, 11, 13, 18, 40, 30);
-  assertEquals(offerLine(QUICK_OFFER_MS, evening, hm), 'Welcome back price until 18:40 tomorrow');
-  // Back the next morning: the same end, now "today".
-  assertEquals(offerLine(8 * HOUR, new Date(2026, 11, 14, 10, 40, 30), hm), 'Welcome back price until 18:40 today');
+  const end = new Date(evening.getTime() + QUICK_OFFER_MS);
+  assertEquals(offerLine(end, evening, hm), 'Welcome back price until 18:40 tomorrow');
+  // Left open past midnight, or back the next morning: the same end, now "today".
+  assertEquals(offerLine(end, new Date(2026, 11, 14, 0, 0, 5), hm), 'Welcome back price until 18:40 today');
+});
+
+Deno.test('the night the clocks change: the right day in the line, and no day skipped by the note', () => {
+  const was = Deno.env.get('TZ');
+  Deno.env.set('TZ', 'America/New_York');
+  try {
+    const late = new Date(2026, 2, 7, 23, 30); // the clocks go forward on March 8
+    assertEquals(new Date(late.getTime() + QUICK_OFFER_MS).getDate(), 9); // the zone is really on
+    const hm = (d: Date) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+    assertEquals(offerLine(new Date(late.getTime() + QUICK_OFFER_MS), late, hm), 'Welcome back price until 0:30 on Monday');
+    for (let m = 0; m < 48 * 60; m += 7) {
+      const first = new Date(2026, 2, 7, 0, m);
+      const at = new Date(first.getTime() + offerNoticeSeconds(0, first)! * 1000);
+      const next = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 1);
+      assertEquals(at.toDateString(), next.toDateString(), `first visit ${first}`);
+      if (at.getTime() - first.getTime() < 18 * HOUR) throw new Error(`before the offer can open: ${first}`);
+    }
+  } finally {
+    if (was === undefined) Deno.env.delete('TZ'); else Deno.env.set('TZ', was);
+  }
 });
 
 Deno.test('the notification comes the next day, in the daytime, after the offer can open', async () => {

@@ -118,7 +118,7 @@ import {
   type StorePrice,
 } from '@/lib/paywallPlans';
 import { offerLine, parseTime, quickOfferLeft, serverNow } from '@/lib/quickOffer';
-import { OFFER_CONSENT, offerNoticeChoice, planOfferNotice, setOfferNoticeChoice, type OfferNoticeChoice } from '@/lib/offerNotice';
+import { dropOfferNotice, OFFER_CONSENT, offerNoticeChoice, offerNoticeTurn, planOfferNotice, REMINDER_CONSENT, setOfferNoticeChoice, type OfferNoticeChoice } from '@/lib/offerNotice';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
 import { ExampleCard, Features, PriceBoxes, SideLink, TrialTimeline, useGlass } from '@/components/paywall/PaywallParts';
@@ -132,7 +132,7 @@ import { invalidateCoachAccess, useCoachAccess } from '@/hooks/useCoachAccess';
 import { prefetchDashboard } from '@/lib/dashboardData';
 import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
 import { loadBasicInfo } from '@/lib/bodyStats';
-import { cancelOfferNotice, getPushPermission, scheduleTrialReminder } from '@/lib/notifications';
+import { getPushPermission, scheduleTrialReminder } from '@/lib/notifications';
 import { requestPushPermission } from '@/lib/pushRegistration';
 import {
   ensureIdentity,
@@ -263,9 +263,10 @@ export default function UpgradeScreen() {
   const [introStatus, setIntroStatus] = useState<Record<string, number>>({});
   // When the server first saw this account here, when the offer ends (null = not
   // open yet) and its clock at the reply, plus the monotonic time of that
-  // reply: the end never depends on the phone's date. `line` is worded once
-  // per reply, so its minute does not flicker.
-  const [quickReply, setQuickReply] = useState<{ firstSeenAt: string; endsAt: string | null; serverNow: string; mono: number; line: string } | null>(null);
+  // reply: the end never depends on the phone's date. `endsOnPhone` is the
+  // end on the phone's clock, worked out once per reply, so the minute in the
+  // line does not flicker.
+  const [quickReply, setQuickReply] = useState<{ firstSeenAt: string; endsAt: string | null; serverNow: string; mono: number; endsOnPhone: number } | null>(null);
   const [monoNow, setMonoNow] = useState(() => performance.now());
   // Two sides (Drona = Pro, Your own AI = Connect) and a period. The plan
   // sold is derived from both (lib/paywallPlans.ts). Yearly is preselected.
@@ -576,6 +577,7 @@ export default function UpgradeScreen() {
     setQuickBusy(true);
     const wake = quickWake;
     void (async () => {
+      const noticeTurn = offerNoticeTurn();
       const { data, error } = await supabase.rpc('day2_offer');
       const mono = performance.now();
       const firstSeenAt = typeof data?.first_seen_at === 'string' ? data.first_seen_at : null;
@@ -591,12 +593,12 @@ export default function UpgradeScreen() {
         return;
       }
       const left = quickOfferLeft(endsAt, parseTime(serverAt));
-      setQuickReply({ firstSeenAt, endsAt, serverNow: serverAt, mono, line: offerLine(left, new Date()) });
+      setQuickReply({ firstSeenAt, endsAt, serverNow: serverAt, mono, endsOnPhone: Date.now() + left });
       setMonoNow(mono);
       if (!endsAt) {
         // Not open yet: set the one notification about it, for the people who
         // agreed to it. Set again on each visit, at the same time.
-        const set = await planOfferNotice(user.id, parseTime(serverAt) - parseTime(firstSeenAt));
+        const set = await planOfferNotice(user.id, parseTime(serverAt) - parseTime(firstSeenAt), noticeTurn);
         if (set && !noticeSetTracked.current) {
           noticeSetTracked.current = true;
           track('quick_offer_notice_set', { offer: 'day2', context, source });
@@ -604,7 +606,7 @@ export default function UpgradeScreen() {
         return;
       }
       // They are back: nothing left to tell them.
-      void cancelOfferNotice();
+      void dropOfferNotice();
       if (left > 0 && !quickShownTracked.current) {
         quickShownTracked.current = true;
         track('quick_offer_shown', {
@@ -878,7 +880,13 @@ export default function UpgradeScreen() {
   const switchNotice = useCallback(async () => {
     if (!user?.id || !noticeChoice) return;
     const next = noticeChoice === 'on' ? 'off' : 'on';
-    await setOfferNoticeChoice(user.id, next);
+    const saved = await setOfferNoticeChoice(user.id, next);
+    if (!saved) {
+      // Never a promise the phone did not keep. A no holds until the app
+      // closes either way, and the row still offers it.
+      toast.error("I couldn't save that. Try again.");
+      return;
+    }
     if (next === 'on') {
       // Say yes only when it is really set. Not set (notifications are off on
       // this phone, or the server did not answer yet): it stays off, as it was before the tap.
@@ -963,13 +971,12 @@ export default function UpgradeScreen() {
     const granted = await requestPushPermission(user?.id);
     // A yes to the question OFFER_CONSENT stood over is also a yes to the one
     // price note. Saved before the prices, which set that note.
-    if (granted && willAsk && user?.id) {
-      await setOfferNoticeChoice(user.id, 'on');
-      setNoticeChoice('on');
+    if (granted && willAsk && isLocked && user?.id) {
+      if (await setOfferNoticeChoice(user.id, 'on')) setNoticeChoice('on');
     }
     track('paywall_step_advanced', { from: 'reminder', to: 'paywall', notifications_granted: granted, context });
     setStep('paywall');
-  }, [canRemind, context, user?.id, willAsk]);
+  }, [canRemind, context, user?.id, willAsk, isLocked]);
 
   useEffect(() => {
     if (step !== 'reminder' || loading || canRemind) return;
@@ -1109,7 +1116,7 @@ export default function UpgradeScreen() {
                 question (App Review 5.1.1(iv)); this line says why it asks. */}
             {canRemind && willAsk && (
               <Text style={[u.askNote, { color: C.textSecondary }]}>
-                {OFFER_CONSENT}
+                {isLocked ? OFFER_CONSENT : REMINDER_CONSENT}
               </Text>
             )}
             <PressableScale
@@ -1241,7 +1248,7 @@ export default function UpgradeScreen() {
             {/* A clock time, never a ticking countdown: the page says take
                 your time, so nothing on it may rush. */}
             {!loading && !sideUnavailable && quickLive && quickReply && (
-              <Text style={[u.quickLine, { color: C.foreground }]}>{quickReply.line}</Text>
+              <Text style={[u.quickLine, { color: C.foreground }]}>{offerLine(new Date(quickReply.endsOnPhone), new Date())}</Text>
             )}
             {!loading && !sideUnavailable && (
               <View style={u.pwPrices}>

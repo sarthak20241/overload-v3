@@ -264,13 +264,9 @@ export async function logOutRevenueCat(): Promise<void> {
   // (lib/notifications may want to peek at RC state in the future).
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { cancelTrialReminder, cancelOfferNotice } = require('./notifications');
+    const { cancelTrialReminder } = require('./notifications');
     if (typeof cancelTrialReminder === 'function') {
       cancelTrialReminder().catch(() => {});
-    }
-    // The day 2 offer belongs to the account that saw the prices.
-    if (typeof cancelOfferNotice === 'function') {
-      cancelOfferNotice().catch(() => {});
     }
   } catch {
     /* notifications module missing (Expo Go); no reminder to cancel */

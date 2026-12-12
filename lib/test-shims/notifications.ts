@@ -1,8 +1,14 @@
 // Stand-in for lib/notifications in Deno tests (lib/offerNotice.test.ts):
-// keeps the one price note that would be set on the phone.
-export const phone: { allowed: boolean; note: { title: string; seconds: number } | null } = { allowed: true, note: null };
-export const scheduleOfferNotice = (copy: { title: string; body: string }, seconds: number) => {
+// keeps the one price note that would be set on the phone. `slow` holds the
+// phone's answer back, for a change of mind while a note is being set.
+export const phone: {
+  allowed: boolean;
+  note: { title: string; seconds: number } | null;
+  slow: Promise<void> | null;
+} = { allowed: true, note: null, slow: null };
+export const scheduleOfferNotice = async (copy: { title: string; body: string }, seconds: number) => {
+  if (phone.slow) await phone.slow;
   phone.note = phone.allowed ? { title: copy.title, seconds } : null;
-  return Promise.resolve(phone.allowed);
+  return phone.allowed;
 };
 export const cancelOfferNotice = () => { phone.note = null; return Promise.resolve(); };

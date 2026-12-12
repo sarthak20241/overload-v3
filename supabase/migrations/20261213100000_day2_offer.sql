@@ -7,8 +7,8 @@
 -- opens again. The reply carries ends_at, so the length lives here alone.
 --
 -- 18 hours, not 24: someone who signed up at night and comes back the next
--- evening must find it, and the app's one notification about it (20 hours
--- after the first visit at the earliest, offerNoticeAt) must never arrive
+-- evening must find it, and the app's one notification about it (19 hours
+-- after the first visit at the earliest, offerNoticeSeconds) must never arrive
 -- before the offer can open.
 --
 -- A new function, because phones on an older app still call
