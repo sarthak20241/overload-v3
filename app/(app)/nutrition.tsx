@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { useWidgetFuel } from '@/hooks/useWidgetFuel';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { HeroWash } from '@/components/ui/HeroWash';
@@ -1175,6 +1176,9 @@ export default function NutritionScreen() {
       prev[totalsDayIso] === totals.kcal ? prev : { ...prev, [totalsDayIso]: totals.kcal }
     ));
   }, [totalsDayIso, totals.kcal]);
+
+  // A log here shows on the phone's widgets at once, not at the next dashboard visit.
+  useWidgetFuel(totalsDayIso, totals, targetsOn, !!isSignedIn);
 
   // Step the diary a day back/forward; never past the last day a log can
   // land on (a few weeks ahead, for planning).

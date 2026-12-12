@@ -139,6 +139,8 @@ export type AnalyticsEvent =
   | 'set_type_changed'
   | 'rest_started'
   | 'rest_skipped'
+  | 'workout_card_action'
+  | 'widget_opened'
   | 'exercise_finished'
   | 'exercise_added'
   | 'exercise_removed'

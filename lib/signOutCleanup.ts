@@ -9,6 +9,7 @@ import { flushEditQueue, getPendingEditCount } from '@/lib/editQueue';
 import { clearUserCache } from '@/lib/localCache';
 import { clearCoachConversations } from '@/lib/coachConversations';
 import { invalidateCoachAccess } from '@/hooks/useCoachAccess';
+import { clearWidgets } from '@/lib/glance';
 import type { useSupabaseClient } from '@/lib/supabase';
 
 export async function signOutAndCleanUp(opts: {
@@ -49,6 +50,7 @@ export async function signOutAndCleanUp(opts: {
   await setGuestMode(false);
   invalidateCustomExercisesCache();
   invalidateCoachAccess();
+  clearWidgets();
   // Per-user keyed, so the next account never sees them. allSettled so a
   // storage failure can't block the redirect after auth teardown.
   if (prevUserId) {

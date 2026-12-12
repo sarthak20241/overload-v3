@@ -6,9 +6,14 @@ import { useWorkout } from '@/hooks/useWorkout';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { Colors } from '@/constants/theme';
 import { track } from '@/lib/analytics';
+import { card } from '@/lib/glance';
+import { openedFromLiveCard } from '@/lib/widgetLinks';
+import { workoutCardStore } from '@/lib/workoutCardStore';
+import { dueSetKey } from '@/lib/workoutGlance';
 import {
   getActiveWorkoutSnapshot,
   clearActiveWorkout,
+  snapshotSessionId,
   type ActiveWorkoutSnapshot,
 } from '@/lib/activeWorkoutPersistence';
 
@@ -38,6 +43,21 @@ export function ResumeWorkoutPrompt() {
     if (saved.ownerId !== (user?.id ?? null)) {
       // Belongs to a different account — don't leak it into this session.
       clearActiveWorkout();
+      return;
+    }
+    // They came from the workout's own card on the Lock Screen: a button there
+    // started the app, or a tap opened it. That is a yes, so no question.
+    if (card.pending().some((a) => a.sessionId === snapshotSessionId(saved)) || openedFromLiveCard()) {
+      const cap = saved.capture;
+      if (cap?.inputWeight != null && cap.inputReps != null) {
+        workoutCardStore.setLogger({
+          setKey: dueSetKey({ exercises: saved.exercises, started: saved.exerciseStarted, finished: saved.exerciseFinished, currentIdx: saved.currentIdx }),
+          inputs: { weight: cap.inputWeight, reps: cap.inputReps },
+          screenOnly: cap.activeUnilateral,
+          warmup: false,
+        });
+      }
+      workout.hydrateFromSnapshot(saved);
       return;
     }
     track('workout_resume_prompted', {

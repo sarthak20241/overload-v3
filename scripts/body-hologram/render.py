@@ -11,7 +11,10 @@
 # Areas: chest back shoulders arms core glutes legs calves (none = nothing lit)
 # Girl body: --body-object GEO-body_female_realistic
 # Look: --base 6aa0ff --glow dff2ff (hex colours), --see-through
-# --still N renders only frame N (a quick look). Frames -> clip:
+# --scan 260 --scan-min 0.55: how many scan lines, and how dark the dark ones are.
+# --still N renders only frame N (a quick look). --no-rings leaves the floor empty
+# (the widget pictures, render-widget.sh, crop the body at any height).
+# Frames -> clip:
 #   ffmpeg -framerate 24 -i frames/%04d.png -c:v libx264 -pix_fmt yuv420p -crf 20 out.mp4
 import math
 import sys
@@ -126,12 +129,12 @@ def hologram(name, color, strength, rim_power, lit_gain=0.0, lit_fill=0.0):
     layer.inputs["Blend"].default_value = rim_power
     geo = n("ShaderNodeNewGeometry")
     sep = n("ShaderNodeSeparateXYZ")
-    scan = n("ShaderNodeMath"); scan.operation = "MULTIPLY"; scan.inputs[1].default_value = 260.0
+    scan = n("ShaderNodeMath"); scan.operation = "MULTIPLY"; scan.inputs[1].default_value = float(arg("--scan", "260"))
     sine = n("ShaderNodeMath"); sine.operation = "SINE"
     lines = n("ShaderNodeMapRange")
     lines.inputs["From Min"].default_value = -1.0
     lines.inputs["From Max"].default_value = 1.0
-    lines.inputs["To Min"].default_value = 0.55
+    lines.inputs["To Min"].default_value = float(arg("--scan-min", "0.55"))
     lines.inputs["To Max"].default_value = 1.0
     rim = n("ShaderNodeMath"); rim.operation = "ADD"; rim.inputs[1].default_value = 0.10
     mul = n("ShaderNodeMath"); mul.operation = "MULTIPLY"
@@ -328,7 +331,7 @@ for n in range(3):
                     for side in ((1, -1) if name.endswith("*") else (1,))])
 
 # The projector: two thin rings on the floor (not in an area map).
-for radius, strength in (() if MASK else ((0.46, 0.22), (0.34, 0.10))):
+for radius, strength in (() if MASK or "--no-rings" in argv else ((0.46, 0.22), (0.34, 0.10))):
     bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=0.006, major_segments=96, location=(0, 0, 0.0))
     ring = bpy.context.object
     ring.data.materials.append(hologram(f"ring{radius}", BASE, strength * 4, 0.9))

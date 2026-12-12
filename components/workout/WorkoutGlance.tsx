@@ -1,0 +1,204 @@
+/**
+ * Keeps the live workout card (Lock Screen + Dynamic Island) in step with the
+ * workout, and does what its buttons ask. Renders nothing.
+ *
+ * Lives at the root, not in the workout screen: the card must go on when the
+ * screen is minimized, and after iOS starts the closed app for a button press.
+ * With the screen open, the screen does the action itself (its own logger and
+ * rest clock); else the same step runs here, on the workout alone.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+import { useTheme } from '@/hooks/useTheme';
+import { useWorkout } from '@/hooks/useWorkout';
+import { getActiveWorkoutSnapshot, onActiveWorkoutCleared, type ActiveWorkoutCapture } from '@/lib/activeWorkoutPersistence';
+import { track } from '@/lib/analytics';
+import { metricTypeOf } from '@/lib/exercises';
+import { card, glanceAvailable, updateWidgets, type CardAction } from '@/lib/glance';
+import { workoutCardStore } from '@/lib/workoutCardStore';
+import {
+  buildAfterLog, buildCardState, dueSetKey, logDueSet, seedInputs, startNextExercise,
+  type CardInput, type GlanceSession,
+} from '@/lib/workoutGlance';
+
+/** A tap on the card, or on the widget while a workout runs (lib/widgetLinks). */
+const LIVE_URL = 'overload:///(app)?today=live';
+
+export function WorkoutGlance() {
+  return glanceAvailable() ? <Bridge /> : null;
+}
+
+function Bridge() {
+  const workout = useWorkout();
+  const { theme } = useTheme();
+  const live = useRef({ workout, theme });
+  live.current = { workout, theme };
+  const [loggerTick, setLoggerTick] = useState(0);
+  useEffect(() => workoutCardStore.subscribe(() => setLoggerTick((t) => t + 1)), []);
+
+  const session = (): GlanceSession => {
+    const w = live.current.workout;
+    return { exercises: w.exercises, started: w.exerciseStarted, finished: w.exerciseFinished, currentIdx: w.currentIdx };
+  };
+
+  const input = useCallback((): CardInput => {
+    const s = session();
+    const { startMs, pausedElapsed } = live.current.workout.timerAnchor();
+    const saved = workoutCardStore.logger();
+    const logger = saved?.setKey === dueSetKey(s) ? saved : null;
+    return {
+      session: s, theme: live.current.theme, startMs, pausedElapsed,
+      inputs: logger?.inputs ?? null, screenOnly: logger?.screenOnly, warmup: logger?.warmup,
+      rest: workoutCardStore.rest(), nowMs: Date.now(),
+    };
+  }, []);
+
+  // Presses this run has taken. One that still waits has already changed the card on
+  // its own: our older numbers must not draw over it.
+  const seen = useRef(new Set<string>());
+  const waits = () => card.pending().some((a) => !seen.current.has(a.id));
+
+  // The last card iOS took. The same content again is not sent.
+  const sent = useRef('');
+  const sync = useCallback(async () => {
+    const w = live.current.workout;
+    if (!w.isActive || waits()) return;
+    const now = input();
+    const after = buildAfterLog(now);
+    const json = JSON.stringify({
+      sessionId: w.timerAnchor().sessionId, workoutName: w.routineName, url: LIVE_URL, state: buildCardState(now),
+    });
+    const afterJson = after ? JSON.stringify(after) : null;
+    if (sent.current === json + afterJson) return;
+    if (await card.sync(json, afterJson)) sent.current = json + afterJson;
+  }, [input]);
+
+  // ── The workout changed: send the new card, after the typing stops. ─────────
+  const { isActive, isPaused, exercises, exerciseStarted, exerciseFinished, currentIdx, routineName } = workout;
+  useEffect(() => {
+    if (!isActive) return;
+    const t = setTimeout(() => void sync(), 200);
+    return () => clearTimeout(t);
+  }, [isActive, isPaused, exercises, exerciseStarted, exerciseFinished, currentIdx, theme, loggerTick, sync]);
+
+  useEffect(() => { updateWidgets({ theme }); }, [theme]);
+  useEffect(() => {
+    if (!isActive) { updateWidgets({ live: null }); return; }
+    const { startMs, pausedElapsed } = live.current.workout.timerAnchor();
+    updateWidgets({ live: { name: routineName || 'Workout', startedAt: startMs / 1000, pausedElapsed, url: LIVE_URL } });
+  }, [isActive, isPaused, routineName]);
+
+  // ── The workout is over (finished, or thrown away): so is its card. ─────────
+  useEffect(() => {
+    const end = () => { sent.current = ''; workoutCardStore.clear(); void card.end(); };
+    // A card with no workout behind it, from a run that iOS ended.
+    if (!getActiveWorkoutSnapshot()) end();
+    return onActiveWorkoutCleared(end);
+  }, []);
+
+  // ── The card's buttons. ────────────────────────────────────────────────────
+  const busy = useRef(false);
+  const runActions = useCallback(async () => {
+    // No workout yet: the app just started for this press, and the saved one is
+    // on its way (ResumeWorkoutPrompt). The action waits for it.
+    if (busy.current || !live.current.workout.isActive) return;
+    busy.current = true;
+    try {
+      for (;;) {
+        const action = card.pending().find((a) => !seen.current.has(a.id));
+        if (!action) break;
+        seen.current.add(action.id);
+        const due = buildCardState(input());
+        const mine = action.sessionId === live.current.workout.timerAnchor().sessionId;
+        // Buttons that name a set: that set must still be the one that is due.
+        const current = !action.setKey || action.setKey === due.setKey;
+        if (mine && current) {
+          const screen = workoutCardStore.handler();
+          track('workout_card_action', { kind: action.kind, screen_open: !!screen });
+          if (screen) screen(action);
+          else runAlone(action, input(), live.current.workout);
+          await new Promise((r) => setTimeout(r, 60)); // React commits the change
+          // Saved before iOS stops the app.
+          await Promise.all([live.current.workout.flushCapture(), workoutCardStore.flush()]);
+        }
+        sent.current = ''; // The button drew its own card: send the true one.
+        await sync();
+        card.ack(action.id);
+      }
+    } finally {
+      busy.current = false;
+    }
+  }, [input, sync]);
+  useEffect(() => card.onAction(() => void runActions()), [runActions]);
+  useEffect(() => { if (isActive) void runActions(); }, [isActive, runActions]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', () => {
+      void sync(); // leaving: the card must hold the last typed number. Back: iOS may refuse a card from the background.
+      void runActions();
+    });
+    return () => sub.remove();
+  }, [sync, runActions]);
+
+  return null;
+}
+
+/** What the workout screen reads back when it opens. Numbers typed on other exercises stay. */
+function captureOf(typed: { weight: string; reps: string; exId: string } | null): ActiveWorkoutCapture {
+  return {
+    pendingFirst: null, sideEntering: 'left', firstSide: 'left', activeUnilateral: false, stopwatchSeconds: 0,
+    inputDrafts: getActiveWorkoutSnapshot()?.capture?.inputDrafts,
+    ...(typed && { inputWeight: typed.weight, inputReps: typed.reps, editedForExId: typed.exId }),
+  };
+}
+
+/** The action with the workout screen closed. */
+function runAlone(action: CardAction, now: CardInput, w: ReturnType<typeof useWorkout>) {
+  const { session } = now;
+  const ex = session.exercises[session.currentIdx];
+  const rest = workoutCardStore.rest();
+  const apply = (next: GlanceSession) => {
+    w.updateExercises(next.exercises);
+    w.setExerciseStarted(next.started);
+    w.setExerciseFinished(next.finished);
+    w.setCurrentIdx(next.currentIdx);
+    // The typed numbers were for the set that is now logged.
+    w.setCaptureState(captureOf(null));
+    workoutCardStore.setLogger(null);
+  };
+  switch (action.kind) {
+    case 'log': {
+      const { weight } = now.inputs ?? seedInputs(ex);
+      const { session: next, set, restSeconds } = logDueSet(session, { weight, reps: String(action.value) }, { warmup: now.warmup });
+      apply(next);
+      workoutCardStore.setRest((restSeconds ?? 0) > 0 ? { startMs: action.at * 1000, seconds: restSeconds!, group: ex.supersetGroup ?? null } : null);
+      track('set_logged', {
+        set_type: set.set_type, weight_kg: set.weight_kg, reps: set.reps, is_unilateral: false,
+        metric_type: metricTypeOf(ex.exercise), muscle_group: ex.exercise.muscle_group ?? null,
+        in_superset: ex.supersetGroup != null, exercise_index: session.currentIdx, from_card: true,
+      });
+      break;
+    }
+    case 'reps': {
+      const { weight } = now.inputs ?? seedInputs(ex);
+      const reps = String(action.value);
+      workoutCardStore.setLogger({ setKey: action.setKey, inputs: { weight, reps }, screenOnly: false, warmup: !!now.warmup });
+      // The workout screen opens with this number too, also after a restart.
+      w.setCaptureState(captureOf({ weight, reps, exId: ex.exercise.id }));
+      break;
+    }
+    case 'restAdd':
+      if (rest) workoutCardStore.setRest({ ...rest, seconds: rest.seconds + action.value });
+      break;
+    case 'restSkip':
+      workoutCardStore.setRest(null);
+      break;
+    case 'next': {
+      const next = startNextExercise(session);
+      if (!next) break;
+      apply(next);
+      workoutCardStore.setRest(null);
+      break;
+    }
+  }
+}

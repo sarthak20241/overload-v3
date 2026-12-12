@@ -271,6 +271,10 @@ deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect pr
 deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referral_codes.check.ts # referral + campaign codes on PGlite: both get a month, no cap, no own code, old-app rules kept (not in CI)
+deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/workoutGlance.test.ts # live workout card (Lock Screen + Dynamic Island): what it says for a set, a rest, the next exercise; what its buttons do to the workout; the card after "log" is made ahead
+deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/widgetData.test.ts # phone widgets: food against each day's goal for a week ahead, today's session and the one after it, trained days
+deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/glanceAttributes.test.ts # the card's struct is the same in the widget, the native module and TypeScript; one App Group name
+# Body pictures of the widgets (Blender + a Python with pillow + numpy): sh scripts/body-hologram/render-widget.sh
 deno test --allow-all lib/paceBand.test.ts      # pace slider bands: which speed picture lights up, where a tap on one puts the slider, each band on the slider under its own picture
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs
 deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
@@ -411,6 +415,15 @@ Every screen has one shape: a sky on top, and a rounded sheet below it.
 ### XP/Leveling
 
 `lib/xp.ts` implements a 50-level progression system (extended from 11 so every `TITLE_TIERS` title, up to Legend at level 50, is reachable). Levels 1-11 are frozen: the thresholds apply to a stored `user_profiles.xp`, so editing an early one re-levels every existing account. XP formula: `(sets × 2) + (volume / 100)`. Covered by `lib/xp.test.ts` (`deno test lib/xp.test.ts`).
+
+### iPhone widgets and the live workout card
+
+SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fed by the native module `modules/glance`. A change to either needs a store build, not an OTA; a change to what they say (`lib/widgetData.ts`, `lib/workoutGlance.ts`) goes by OTA.
+
+- The app writes one JSON into the App Group store (`lib/glance.ts` `updateWidgets`). The dashboard sends today's session and food, the Nutrition screen sends food. Colours are a copy of the app themes in `targets/widget/Theme.swift`: change both.
+- `components/workout/WorkoutGlance.tsx` (mounted at the root) keeps the live card in step with the workout. A card button runs in the app's process (`targets/widget/_shared/WorkoutIntents.swift`): it changes the card at once, saves the action, and waits for JavaScript to do it. With the workout screen open, the screen's own handlers do it (`handleCardAction`); else `runAlone` does.
+- A button names the set it is for (`setKey`), so a late or double tap never logs twice.
+- `WorkoutActivityAttributes` lives in two Swift files that must stay the same (`lib/glanceAttributes.test.ts`).
 
 ### Path Aliases
 

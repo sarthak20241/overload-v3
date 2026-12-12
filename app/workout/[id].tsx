@@ -50,7 +50,10 @@ import {
 import { useServerGuide, useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { useSync } from '@/components/SyncProvider';
 import type { ActiveWorkoutExercise, ActiveSet, SetType } from '@/lib/types';
-import { groupWithPartners, dissolveGroupAt, normalizeSupersetGroups } from '@/lib/supersets';
+import { groupWithPartners, dissolveGroupAt, nextSupersetStep, normalizeSupersetGroups } from '@/lib/supersets';
+import { widgetWorkoutDone, type CardAction } from '@/lib/glance';
+import { workoutCardStore } from '@/lib/workoutCardStore';
+import { dueSetKey, startNextExercise } from '@/lib/workoutGlance';
 import { SetTypeBadge, countsAsWorkingSet } from '@/components/workout/SetTypeBadge';
 import { SetTypeSheet } from '@/components/workout/SetTypeSheet';
 import { SupersetSheet } from '@/components/workout/SupersetSheet';
@@ -120,22 +123,6 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const keepInSavedWorkout = (e: ActiveWorkoutExercise): boolean =>
   e.sets.some((s) => s.completed) || !!e.sessionNote?.trim();
 
-// ─── Supersets (migration 0060) ──────────────────────────────────────────────
-// After a set is logged for exercise `fromIdx`, decide the next step within its
-// superset group (members share supersetGroup, kept contiguous in the array):
-//  - 'solo'      : not in a group of 2+ → normal one-exercise-at-a-time behaviour.
-//  - 'advance'   : a member is BEHIND this round → hop to it with NO rest (mid-round).
-//  - 'round'     : the round is complete → rest, then go to the next round's first
-//                  member (idx; restTarget = the group's pinned round rest).
-//  - 'groupDone' : every member has finished all its sets → normal rest, stay.
-// The "next to log" is always the in-rotation member with the fewest completed sets
-// (ties by array order), which also handles unequal target sets for free.
-type SupersetStep =
-  | { kind: 'solo' }
-  | { kind: 'advance'; idx: number }
-  | { kind: 'round'; idx: number; restTarget: number }
-  | { kind: 'groupDone' };
-
 /** The targets a session slot hands to a routine row: only the keys that are
  *  set, and only for the axes the exercise logs. */
 function sessionTargets(ex: ActiveWorkoutExercise): Partial<RoutineTargets> {
@@ -158,26 +145,6 @@ function headerTarget(ex: ActiveWorkoutExercise): string {
   if (target) return ` × ${target}`;
   if (!usesReps(ex.exercise.metric_type)) return '';
   return ` × ${ex.repsMin === ex.repsMax ? ex.repsMin : `${ex.repsMin}-${ex.repsMax}`} reps`;
-}
-
-function nextSupersetStep(exs: ActiveWorkoutExercise[], fromIdx: number, finished: boolean[]): SupersetStep {
-  const g = exs[fromIdx]?.supersetGroup;
-  if (g == null) return { kind: 'solo' };
-  const members = exs.map((e, i) => (e.supersetGroup === g ? i : -1)).filter((i) => i >= 0);
-  if (members.length < 2) return { kind: 'solo' };
-  const done = (i: number) => exs[i].sets.filter((s) => s.completed).length;
-  const target = (i: number) => exs[i].targetSets ?? 0;
-  // A member drops out of the rotation when it has hit its target OR the user has
-  // manually finished it — so finishing one member mid-superset can't wedge the hop.
-  const rotation = members.filter((i) => done(i) < target(i) && !finished[i]);
-  if (rotation.length === 0) return { kind: 'groupDone' };
-  const minDone = Math.min(...rotation.map(done));
-  if (minDone < done(fromIdx)) {
-    return { kind: 'advance', idx: rotation.find((i) => done(i) === minDone)! };
-  }
-  // Round-end rest = the just-logged (round-closing) member's rest, i.e. the rest set
-  // on the exercise you just finished the round on.
-  return { kind: 'round', idx: rotation[0], restTarget: exs[fromIdx].restSeconds ?? 0 };
 }
 
 // The member the pager WILL hop to after the current set on `fromIdx` is logged —
@@ -1449,7 +1416,8 @@ export default function ActiveWorkoutScreen() {
   };
 
   // Log a set
-  const handleLogSet = () => {
+  // `cardReps`: the reps chosen on the Lock Screen card, which win over the field.
+  const handleLogSet = (cardReps?: number) => {
     if (!currentEx) return;
     const axes = metricTypeDef(metricTypeOf(currentEx.exercise)).axes;
     const usesWeight = axes.some(a => a === 'weight' || a === 'added_weight' || a === 'assist_weight');
@@ -1458,7 +1426,8 @@ export default function ActiveWorkoutScreen() {
     const usesDistance = axes.includes('distance');
     const usesResistance = axes.includes('resistance');
     const weight = usesWeight ? (parseFloat(inputWeight) || 0) : 0;
-    const reps = usesReps ? (parseFloat(inputReps) || 0) : 0;
+    const reps = usesReps ? (cardReps ?? (parseFloat(inputReps) || 0)) : 0;
+    if (cardReps != null) setInputReps(String(cardReps));
 
     // All-time weight PR: this set beats the best weight ever logged for this
     // exercise (all cached history + earlier sets today). allTimeBestWeight is
@@ -1659,6 +1628,83 @@ export default function ActiveWorkoutScreen() {
     track('rest_skipped', { rest_elapsed_seconds: restTimer });
     stopRestTimer();
   };
+
+  // ── The live workout card (Lock Screen + Dynamic Island) ───────────────────
+  // This screen holds the typed numbers and the rest clock, so it tells the card
+  // (lib/workoutCardStore -> components/workout/WorkoutGlance) and, while it is
+  // open, does the card's button presses with its own handlers.
+  useEffect(() => {
+    if (!currentEx) { workoutCardStore.setLogger(null); return; }
+    workoutCardStore.setLogger({
+      setKey: dueSetKey({ exercises, started: exerciseStarted, finished: exerciseFinished, currentIdx }),
+      inputs: { weight: inputWeight, reps: inputReps },
+      screenOnly: activeUnilateral || pendingFirst != null,
+      warmup: activeSetType === 'warmup',
+    });
+  }, [currentEx, exercises, exerciseStarted, exerciseFinished, currentIdx, inputWeight, inputReps, activeUnilateral, pendingFirst, activeSetType]);
+
+  // A rest that was still running when the workout was minimized goes on.
+  // Declared before the effect below, which would otherwise clear it first.
+  useEffect(() => {
+    const rest = workoutCardStore.rest();
+    if (!rest || rest.startMs + rest.seconds * 1000 <= Date.now()) return;
+    lastSetTimeRef.current = rest.startMs;
+    const tick = () => { if (lastSetTimeRef.current) setRestTimer(Math.floor((Date.now() - lastSetTimeRef.current) / 1000)); };
+    tick();
+    setRestGroupTarget(rest.seconds);
+    setRestGroupId(rest.group);
+    setIsResting(true);
+    restTimerRef.current = setInterval(tick, 1000);
+  }, []);
+  const firstRestPublish = useRef(true);
+  useEffect(() => {
+    if (firstRestPublish.current) { firstRestPublish.current = false; return; }
+    const seconds = restOverrideTarget ?? restGroupTarget ?? (currentEx?.restSeconds ?? 0);
+    const startMs = lastSetTimeRef.current;
+    workoutCardStore.setRest(isResting && startMs != null && seconds > 0 ? { startMs, seconds, group: restGroupId } : null);
+    // `exercises`: a set logged during a rest starts a new one with the same target.
+  }, [isResting, restOverrideTarget, restGroupTarget, restGroupId, currentEx?.restSeconds, exercises, workout.isPaused]);
+
+  const handleCardAction = (a: CardAction) => {
+    switch (a.kind) {
+      case 'log':
+        if (!exerciseStarted[currentIdx]) handleStartExercise();
+        handleLogSet(a.value);
+        break;
+      case 'reps':
+        markEdited();
+        setInputReps(String(a.value));
+        break;
+      case 'restAdd': {
+        if (!isResting) break;
+        const target = (restOverrideTarget ?? restGroupTarget ?? (currentEx?.restSeconds ?? 0)) + a.value;
+        if (restOverrideTarget != null) setRestOverrideTarget(target);
+        else setRestGroupTarget(target); // pinned for this rest only
+        break;
+      }
+      case 'restSkip':
+        handleSkipRest();
+        break;
+      case 'next': {
+        const next = startNextExercise({ exercises, started: exerciseStarted, finished: exerciseFinished, currentIdx });
+        if (!next) break;
+        stopRestTimer();
+        setExerciseStarted(next.started);
+        setExerciseFinished(next.finished);
+        setCurrentIdx(next.currentIdx);
+        startExerciseTimer();
+        break;
+      }
+    }
+  };
+  const cardActionRef = useRef(handleCardAction);
+  cardActionRef.current = handleCardAction;
+  const isThisWorkout = workout.isActive && workout.routineId === id;
+  useEffect(() => {
+    if (!isThisWorkout) return;
+    workoutCardStore.setHandler((a) => cardActionRef.current(a));
+    return () => workoutCardStore.setHandler(null);
+  }, [isThisWorkout]);
 
   // Delete a set
   const handleDeleteSet = (setIdx: number) => {
@@ -2900,6 +2946,8 @@ export default function ActiveWorkoutScreen() {
         gender: readCache<{ profile: { gender?: string | null } | null }>('profile', user?.id)
           ?.profile?.gender ?? null,
       };
+
+      widgetWorkoutDone(pendingRecapRef.current);
 
       // The activation event. Fired once per saved session, from the one place
       // both the guest and signed-in save paths pass through, using the recap

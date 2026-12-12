@@ -20,6 +20,7 @@ import { BasicInfoProvider } from '@/hooks/useBasicInfo';
 import { PreferencesProvider } from '@/hooks/usePreferences';
 import { hydrateGuestStore } from '@/lib/guestStore';
 import { hydrateActiveWorkout } from '@/lib/activeWorkoutPersistence';
+import { workoutCardStore } from '@/lib/workoutCardStore';
 import { holdSplashForGate, SessionRefreshGate } from '@/components/SessionRefreshGate';
 import { FirstOpenUpdateGate } from '@/components/FirstOpenUpdateGate';
 import { ClerkSupabaseBridge } from '@/components/ClerkSupabaseBridge';
@@ -27,6 +28,7 @@ import { RevenueCatBridge } from '@/components/RevenueCatBridge';
 import { SyncProvider } from '@/components/SyncProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AnalyticsBridge } from '@/components/AnalyticsBridge';
+import { WorkoutGlance } from '@/components/workout/WorkoutGlance';
 import { posthog } from '@/lib/analytics';
 import { ExerciseClipViewer } from '@/components/exercises/ExerciseClipViewer';
 import { PortalProvider } from '@/components/ui/Portal';
@@ -81,6 +83,8 @@ function AppInner() {
             <PortalProvider>
               <SpotlightProvider>
                 <AnalyticsBridge />
+                {/* The live workout card on the Lock Screen and in the Dynamic Island. */}
+                <WorkoutGlance />
                 <StatusBar style={C.statusBar} />
                 <Stack screenOptions={{ headerShown: false }}>
                   <Stack.Screen name="index" options={{ headerShown: false }} />
@@ -114,9 +118,9 @@ function AppContent() {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     // Hydrate local stores before rendering: the guest store (data routing) and
-    // the active-workout snapshot (so a crashed/killed session can be resumed on
-    // first paint).
-    Promise.all([hydrateGuestStore(), hydrateActiveWorkout()]).finally(() => setHydrated(true));
+    // the active-workout snapshot with its rest clock (so a crashed/killed session
+    // can be resumed on first paint).
+    Promise.all([hydrateGuestStore(), hydrateActiveWorkout(), workoutCardStore.hydrate()]).finally(() => setHydrated(true));
   }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

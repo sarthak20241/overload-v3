@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { REQUIRED_ENV, buildBaseline, changedDeps, envProblems, hasNativeCode, lastPublishedCommit, mergeEnv, nativePathChanges, parseDotenv, serverChanges } from './guard.mjs';
 
 test('native paths need a store build; app code does not', () => {
-  assert.deepEqual(nativePathChanges(['app/(app)/index.tsx', 'app.json', 'plugins/x.js', 'lib/a.ts', 'modules/m/index.ts']), ['app.json', 'plugins/x.js', 'modules/m/index.ts']);
+  assert.deepEqual(nativePathChanges(['app/(app)/index.tsx', 'app.json', 'plugins/x.js', 'lib/a.ts', 'modules/m/index.ts', 'targets/widget/Parts.swift']), ['app.json', 'plugins/x.js', 'modules/m/index.ts', 'targets/widget/Parts.swift']);
 });
 
 test('server changes are functions and migrations only', () => {

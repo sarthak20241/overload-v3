@@ -19,7 +19,13 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.overload.tracker",
+      "appleTeamId": "JSA76PM8YB",
       "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.overload.tracker"
+        ]
+      },
       "icon": {
         "light": "./assets/icon.png",
         "dark": "./assets/icon.png",
@@ -31,6 +37,7 @@
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Overload listens only while you tap the mic, to write out what you say for your food log or your question to Drona. The recording is sent to our speech service to be turned into text, and a question's words are tidied by our AI. Overload does not keep the recording.",
         "ITSAppUsesNonExemptEncryption": false,
+        "NSSupportsLiveActivities": true,
         "NSCameraUsageDescription": "Overload uses your camera to check your lifting form and to photograph meals you log. Form check video is analysed on your phone and never uploaded. Meal photos are sent to Drona to read the food."
       }
     },
@@ -114,7 +121,8 @@
       "./plugins/withMedia3Pin",
       "./plugins/withOptionalPortrait",
       "react-native-fast-tflite",
-      "expo-localization"
+      "expo-localization",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true
