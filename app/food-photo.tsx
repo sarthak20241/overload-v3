@@ -30,9 +30,13 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
 import { Icon } from '@/components/ui/Icon';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
@@ -50,6 +54,9 @@ import {
 import { canPickPhoto, discardShots, pickPhoto, preparePhoto } from '@/lib/foodPhotoCapture';
 
 type Step = 'camera' | 'review';
+
+/** How far the review sheet laps over the photo: its corner radius. */
+const SHEET_LAP = 36;
 
 const isMeal = (v: unknown): v is PendingPhotoMeal => v === 'breakfast' || v === 'lunch' || v === 'dinner' || v === 'snack';
 
@@ -224,9 +231,7 @@ export default function FoodPhotoScreen() {
   // shared hook makes the room and scrolls. On iOS the screen shrinks by
   // itself, and the note is the last thing on the page.
   const { kbHeight, scrollRef: reviewScroll, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
-  // The review step's header bar, measured, so the page starts right below it
-  // whatever the bar grows to. 0 until the first layout.
-  const [reviewBar, setReviewBar] = useState(0);
+  const { width: screenW, height: screenH } = useWindowDimensions();
   const showNote = useCallback(() => {
     if (Platform.OS === 'android') scrollFocusedIntoView();
     else setTimeout(() => reviewScroll.current?.scrollToEnd({ animated: true }), 250);
@@ -268,6 +273,7 @@ export default function FoodPhotoScreen() {
   if (step === 'camera') {
     return (
       <View style={[styles.root, { backgroundColor: '#000' }]}>
+        <StatusBar style="light" />
         {hasPermission && device ? (
           <Camera style={StyleSheet.absoluteFill} isActive={appActive} device={device} outputs={[photoOutput]} onError={() => setProblem('The camera stopped. Close this and try again.')} />
         ) : (
@@ -301,6 +307,9 @@ export default function FoodPhotoScreen() {
           </View>
         )}
 
+        {hasPermission && device && (
+          <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.6)', 'rgba(0,0,0,0)']} style={[styles.photoShade, { height: insets.top + 96 }]} />
+        )}
         <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
           <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
             <Icon name="x" size={20} color="#fff" />
@@ -310,12 +319,17 @@ export default function FoodPhotoScreen() {
         </View>
 
         {hasPermission && device && (
-          <View style={[styles.cameraFoot, { paddingBottom: insets.bottom + Spacing.lg }]}>
-            <Text style={styles.tip}>
-              {shots.length
-                ? 'From the side this time, so I can see how deep it is.'
-                : 'From above, with the whole plate in frame. A fork or your hand beside it helps me judge size.'}
-            </Text>
+          <View style={[styles.cameraFoot, { paddingBottom: insets.bottom + Spacing.xl }]}>
+            {/* A soft shade, not a band: the food stays the picture. */}
+            <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.65)', 'rgba(0,0,0,0.85)']} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
+            <View style={styles.tipBox}>
+              <Text style={styles.tip}>
+                {shots.length ? 'Now from the side' : 'From above, whole plate in frame'}
+              </Text>
+              <Text style={styles.tipSub}>
+                {shots.length ? 'So I can see how deep it is.' : 'A fork or your hand beside it shows me the size.'}
+              </Text>
+            </View>
             {problem && <Text style={styles.problem}>{problem}</Text>}
             {/* The gallery sits beside the shutter, as in a phone's own
                 camera. The empty box on the right keeps the shutter centred. */}
@@ -354,79 +368,71 @@ export default function FoodPhotoScreen() {
 
   // ── review ─────────────────────────────────────────────────────────────────
 
+  // One photo keeps its own shape; the cap leaves room for the question, the
+  // chips and the button with no scroll.
+  const first = shots[0];
+  const photoH = Math.min(
+    shots.length > 1 || !first ? screenW : Math.round(screenW / photoFrameAspect(first.width, first.height)),
+    Math.round(screenH * 0.54),
+  );
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: C.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {/* A solid bar: the photo scrolls under it when the keyboard is up. */}
-      <View
-        onLayout={(e) => setReviewBar(e.nativeEvent.layout.height)}
-        style={[styles.header, { paddingTop: insets.top + Spacing.sm, paddingBottom: Spacing.sm, backgroundColor: C.background }]}
-      >
-        <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
-          <Icon name="x" size={20} color={C.foreground} />
-        </Pressable>
-        <Text style={[styles.title, { color: C.foreground }]}>Your meal</Text>
-        <View style={styles.closeBtn} />
-      </View>
-
+      <StatusBar style="light" />
       <ScrollView
         ref={reviewScroll}
         {...scrollProps}
-        // Below the header bar. Before the bar is measured: its known size.
-        contentContainerStyle={[
-          styles.reviewBody,
-          { paddingTop: (reviewBar || insets.top + 48) + Spacing.sm },
-          Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
-        ]}
+        contentContainerStyle={Platform.OS === 'android' && kbHeight > 0 ? { paddingBottom: kbHeight + 120 } : undefined}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        bounces={false}
       >
-        {/* One photo is the page: big, in its own shape. Two sit side by side. */}
-        <View style={styles.photos}>
+        {/* The meal is the sky of this page: edge to edge, the sheet laps over
+            its foot. Two photos share the width. */}
+        <View style={[styles.photos, { height: photoH, backgroundColor: C.card }]}>
           {shots.map((s, i) => (
-            <View
-              key={s.uri}
-              style={[
-                styles.photo,
-                { backgroundColor: C.card, aspectRatio: shots.length > 1 ? 3 / 4 : photoFrameAspect(s.width, s.height) },
-              ]}
-            >
+            <View key={s.uri} style={styles.photo}>
               <Image source={{ uri: s.uri }} style={styles.photoImg} resizeMode="cover" />
-              <Pressable
-                onPress={() => retake(s.uri)}
-                hitSlop={8}
-                style={styles.photoX}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove photo ${i + 1}`}
-              >
-                <Icon name="x" size={14} color="#fff" />
-              </Pressable>
-              {shots.length < PHOTO_MAX_IMAGES && (
+              <View style={styles.photoTools}>
                 <Pressable
-                  onPress={() => setStep('camera')}
+                  onPress={() => retake(s.uri)}
                   hitSlop={8}
-                  style={({ pressed }) => [styles.addAngle, pressed && { opacity: 0.7 }]}
+                  style={({ pressed }) => [styles.photoPill, pressed && { opacity: 0.7 }]}
                   accessibilityRole="button"
-                  accessibilityLabel="Add a side angle"
+                  accessibilityLabel={shots.length > 1 ? `Remove photo ${i + 1}` : 'Retake the photo'}
                 >
-                  <Icon name="plus" size={14} color="#fff" />
-                  <Text style={styles.addAngleText}>Side angle</Text>
+                  <Icon name={shots.length > 1 ? 'x' : 'rotate-ccw'} size={14} color="#fff" />
+                  <Text style={styles.photoPillText}>{shots.length > 1 ? 'Remove' : 'Retake'}</Text>
                 </Pressable>
-              )}
+                {shots.length < PHOTO_MAX_IMAGES && (
+                  <Pressable
+                    onPress={() => setStep('camera')}
+                    hitSlop={8}
+                    style={({ pressed }) => [styles.photoPill, pressed && { opacity: 0.7 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Add a side angle"
+                  >
+                    <Icon name="plus" size={14} color="#fff" />
+                    <Text style={styles.photoPillText}>Side angle</Text>
+                  </Pressable>
+                )}
+              </View>
             </View>
           ))}
+          {/* Keeps the clock and the close button readable on a bright photo. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0)']}
+            style={[styles.photoShade, { height: insets.top + 72 }]}
+          />
         </View>
 
+        <PageSheet style={styles.sheet}>
         <Text style={[styles.noteLabel, { color: C.foreground }]}>Anything I can't see?</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          style={styles.chipStrip}
-          contentContainerStyle={styles.chips}
-        >
+        <View style={styles.chips}>
           {PHOTO_NOTE_CHIPS.map((chip) => {
             const on = noteHasChip(note, chip);
             return (
@@ -435,20 +441,20 @@ export default function FoodPhotoScreen() {
                 onPress={() => tapChip(chip)}
                 style={({ pressed }) => [
                   styles.chip,
-                  { borderColor: on ? C.foreground : C.border, backgroundColor: on ? C.foreground : 'transparent' },
+                  { backgroundColor: on ? C.primary : C.card },
                   pressed && { opacity: 0.7 },
                 ]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={chip}
               >
-                <Text style={[styles.chipText, { color: on ? C.background : C.foreground }]}>{chip}</Text>
+                <Text style={[styles.chipText, { color: on ? C.primaryFg : C.foreground }]}>{chip}</Text>
               </Pressable>
             );
           })}
-        </ScrollView>
+        </View>
         <TextInput
-          style={[styles.noteInput, { color: C.foreground, backgroundColor: C.inputBg }]}
+          style={[styles.noteInput, { color: C.foreground, backgroundColor: C.card }]}
           value={note}
           onChangeText={setNote}
           onFocus={showNote}
@@ -457,16 +463,23 @@ export default function FoodPhotoScreen() {
           multiline
           maxLength={PHOTO_NOTE_MAX}
         />
+        </PageSheet>
       </ScrollView>
+
+      <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]} pointerEvents="box-none">
+        <Pressable onPress={close} hitSlop={12} style={styles.closeOnPhoto} accessibilityRole="button" accessibilityLabel="Close">
+          <Icon name="x" size={18} color="#fff" />
+        </Pressable>
+      </View>
 
       <View style={[styles.reviewFoot, { paddingBottom: insets.bottom + Spacing.lg }]}>
         <Pressable
           onPress={send}
-          style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}
+          style={({ pressed }) => [styles.primaryBtn, styles.sendBtn, { backgroundColor: C.accent }, pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
           accessibilityLabel="Send to Drona AI"
         >
-          <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>Send to Drona AI</Text>
+          <Text style={[styles.primaryLabel, styles.sendLabel, { color: C.primaryFg }]}>Send to Drona AI</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -499,10 +512,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.md,
     paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.lg,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    paddingTop: 64,
   },
-  tip: { color: '#fff', fontSize: FontSize.base, textAlign: 'center', lineHeight: 20 },
+  tipBox: { alignItems: 'center', gap: 4, marginBottom: Spacing.sm },
+  tip: { color: '#fff', fontSize: FontSize.lg, fontWeight: FontWeight.semibold, textAlign: 'center' },
+  tipSub: { color: 'rgba(255,255,255,0.75)', fontSize: FontSize.base, textAlign: 'center', lineHeight: 20 },
   problem: { color: '#ffb4a8', fontSize: FontSize.sm, textAlign: 'center' },
   shutter: {
     width: 72,
@@ -518,40 +532,41 @@ const styles = StyleSheet.create({
   sideBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   galleryBtn: { backgroundColor: 'rgba(255,255,255,0.18)' },
   link: { color: '#fff', fontSize: FontSize.sm, textDecorationLine: 'underline' },
-  reviewBody: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg, gap: Spacing.md },
-  photos: { flexDirection: 'row', gap: Spacing.sm },
-  photo: { flex: 1, borderRadius: Radius.xl, overflow: 'hidden' },
+  photos: { flexDirection: 'row', gap: 2 },
+  photo: { flex: 1, overflow: 'hidden' },
   photoImg: { width: '100%', height: '100%' },
-  photoX: {
-    position: 'absolute',
-    top: Spacing.md,
-    right: Spacing.md,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+  photoShade: { position: 'absolute', top: 0, left: 0, right: 0 },
+  closeOnPhoto: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // On the photo itself, so the page has no empty box asking for a second one.
-  addAngle: {
+  // On the photo itself, above the part of it the sheet covers.
+  photoTools: {
     position: 'absolute',
-    left: Spacing.md,
-    bottom: Spacing.md,
+    left: Spacing.lg,
+    right: Spacing.lg,
+    bottom: SHEET_LAP + Spacing.lg,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  photoPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 34,
-    paddingHorizontal: Spacing.md,
+    height: 36,
+    paddingHorizontal: 14,
     borderRadius: Radius.full,
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
-  addAngleText: { color: '#fff', fontSize: FontSize.md, fontWeight: FontWeight.semibold },
-  noteLabel: { fontSize: FontSize.xl, fontWeight: FontWeight.semibold, letterSpacing: -0.2, marginTop: Spacing.sm },
-  // The strip runs to the screen edges, so a cut-off chip says "there are more".
-  chipStrip: { marginHorizontal: -Spacing.lg, flexGrow: 0 },
-  chips: { paddingHorizontal: Spacing.lg, gap: Spacing.sm },
-  chip: { height: 34, paddingHorizontal: 14, borderRadius: Radius.full, borderWidth: 1, justifyContent: 'center' },
+  photoPillText: { color: '#fff', fontSize: FontSize.md, fontWeight: FontWeight.semibold },
+  sheet: { marginTop: -SHEET_LAP, paddingTop: Spacing.xl, paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg, gap: Spacing.lg },
+  noteLabel: { fontSize: FontSize.xl, fontWeight: FontWeight.semibold, letterSpacing: -0.2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  chip: { height: 38, paddingHorizontal: 16, borderRadius: Radius.full, justifyContent: 'center' },
   chipText: { fontSize: FontSize.md, fontWeight: FontWeight.medium },
   noteInput: {
     minHeight: 48,
@@ -562,7 +577,9 @@ const styles = StyleSheet.create({
     fontSize: FontSize.base,
     textAlignVertical: 'top',
   },
-  reviewFoot: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm },
+  reviewFoot: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm },
+  sendBtn: { borderRadius: Radius.full, paddingVertical: 16 },
+  sendLabel: { fontSize: FontSize.lg },
   primaryBtn: {
     backgroundColor: Colors.primary,
     borderRadius: Radius.lg,
