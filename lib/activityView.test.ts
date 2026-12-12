@@ -1,0 +1,120 @@
+// Run with: deno test --allow-all lib/activityView.test.ts
+//
+// Walks, runs and rides apart from training: which rows are activities, what
+// an activity card shows, the week line and the 7 days of steps.
+
+import { assertEquals } from "jsr:@std/assert@1";
+import {
+  activityKind,
+  activityStats,
+  activityWeek,
+  formatDistance,
+  formatPace,
+  isActivityWorkout,
+  splitActivities,
+  stepsAverage,
+  stepsDays,
+} from "./activityView.ts";
+
+const cardioSet = (extra: Record<string, unknown> = {}) => ({
+  completed: true, set_type: "normal", exercises: { muscle_group: "Cardio", metric_type: "distance_duration" }, ...extra,
+});
+const chestSet = { completed: true, set_type: "normal", exercises: { muscle_group: "Chest" } };
+
+Deno.test("a hub import is an activity, whatever its sets", () => {
+  assertEquals(isActivityWorkout({ source: "health_connect", workout_sets: [] }), true);
+  assertEquals(isActivityWorkout({ source: "healthkit" }), true);
+});
+
+Deno.test("an in-app session is an activity only when every exercise is cardio", () => {
+  assertEquals(isActivityWorkout({ source: null, workout_sets: [cardioSet()] }), true);
+  assertEquals(isActivityWorkout({ source: null, workout_sets: [cardioSet(), chestSet] }), false);
+  // The dashboard keeps the server sets under `sets`.
+  assertEquals(isActivityWorkout({ sets: [cardioSet()] }), true);
+  // History rows group sets by exercise.
+  assertEquals(isActivityWorkout({ exercises: [{ muscle_group: "Cardio", sets: [] }] }), true);
+  assertEquals(isActivityWorkout({ exercises: [{ muscle_group: "Cardio" }, { muscle_group: "Legs" }] }), false);
+  // A queued workout (lib/syncQueue) keeps the group on def.
+  assertEquals(isActivityWorkout({ exercises: [{ def: { muscle_group: "Cardio" } }] }), true);
+});
+
+Deno.test("a session with nothing in it, or an MCP one, stays a workout", () => {
+  assertEquals(isActivityWorkout({ source: null, workout_sets: [] }), false);
+  assertEquals(isActivityWorkout({ source: "mcp", workout_sets: [chestSet] }), false);
+  assertEquals(isActivityWorkout(null), false);
+});
+
+Deno.test("splitActivities keeps each list in order", () => {
+  const a = { id: "a", source: "health_connect" };
+  const b = { id: "b", workout_sets: [chestSet] };
+  const c = { id: "c", workout_sets: [cardioSet()] };
+  const { workouts, activities } = splitActivities([a, b, c]);
+  assertEquals(workouts.map((w) => w.id), ["b"]);
+  assertEquals(activities.map((w) => w.id), ["a", "c"]);
+});
+
+Deno.test("the kind comes from the name the import gave, or the exercise", () => {
+  assertEquals(activityKind({ name: "Walk" }), "walk");
+  assertEquals(activityKind({ name: "Treadmill run" }), "run");
+  assertEquals(activityKind({ name: "Ride" }), "ride");
+  assertEquals(activityKind({ name: "Hike" }), "hike");
+  assertEquals(activityKind({ name: "Cardio", exercises: [{ name: "Stationary Bike" }] }), "ride");
+  assertEquals(activityKind({ name: "Stairs" }), "other");
+});
+
+Deno.test("stats: distance and time from the sets, warm-ups and undone sets left out", () => {
+  const w = {
+    duration_seconds: 4000,
+    workout_sets: [
+      cardioSet({ distance_m: "10005", duration_seconds: 3600 }),
+      cardioSet({ distance_m: 500, duration_seconds: 300, set_type: "warmup" }),
+      cardioSet({ distance_m: 800, duration_seconds: 200, completed: false }),
+    ],
+  };
+  assertEquals(activityStats(w), { distanceM: 10005, seconds: 3600 });
+  // No set time: the workout's own.
+  assertEquals(activityStats({ duration_seconds: 1800, workout_sets: [cardioSet({ distance_m: 2000 })] }), { distanceM: 2000, seconds: 1800 });
+  // No distance at all.
+  assertEquals(activityStats({ duration_seconds: 900, workout_sets: [cardioSet()] }), { distanceM: null, seconds: 900 });
+});
+
+Deno.test("distance and pace read the way a runner says them", () => {
+  assertEquals(formatDistance(640), "640 m");
+  assertEquals(formatDistance(8240), "8.24 km");
+  assertEquals(formatDistance(42195), "42.2 km");
+  assertEquals(formatPace("run", { distanceM: 10005, seconds: 4414 }), "7:21 /km");
+  assertEquals(formatPace("ride", { distanceM: 24300, seconds: 3600 }), "24.3 km/h");
+  // A watch left running on a short walk: no pace rather than 81 min/km.
+  assertEquals(formatPace("walk", { distanceM: 627, seconds: 3058 }), null);
+  assertEquals(formatPace("run", { distanceM: null, seconds: 600 }), null);
+  assertEquals(formatPace("swim", { distanceM: 1500, seconds: 1800 }), null);
+});
+
+Deno.test("the week line counts this week's activities only", () => {
+  // Saturday 12 Dec 2026, local time.
+  const now = new Date(2026, 11, 12, 20, 0);
+  const at = (d: number, h = 8) => new Date(2026, 11, d, h).toISOString();
+  const list = [
+    { started_at: at(12), duration_seconds: 1800, workout_sets: [cardioSet({ distance_m: 2000 })] },
+    { started_at: at(7), duration_seconds: 600, workout_sets: [cardioSet({ distance_m: 1000 })] }, // Monday
+    { started_at: at(6), duration_seconds: 900, workout_sets: [] }, // last Sunday
+  ];
+  assertEquals(activityWeek(list, now), { count: 2, seconds: 2400, distanceM: 3000 });
+});
+
+Deno.test("steps: 7 local days oldest first, a 0 kept as no reading, the average leaves today out", () => {
+  const now = new Date(2026, 11, 12, 9, 0);
+  const days = stepsDays([
+    { metric_date: "2026-12-12", value: 1200 },
+    { metric_date: "2026-12-11", value: "10400" },
+    { metric_date: "2026-12-10", value: 0 },
+    { metric_date: "2026-12-06", value: 8000 },
+    { metric_date: "2026-12-01", value: 99999 }, // older than the window
+  ], now);
+  assertEquals(days.map((d) => d.date), [
+    "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12",
+  ]);
+  assertEquals(days.map((d) => d.steps), [8000, null, null, null, null, 10400, 1200]);
+  assertEquals(stepsAverage(days), 9200);
+  assertEquals(stepsAverage(stepsDays([], now)), null);
+});
