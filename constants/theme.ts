@@ -381,3 +381,8 @@ export const Shadow = {
     elevation: 4,
   },
 };
+
+/** The launch screen's navy. Keep it equal to the splash backgroundColor in
+ *  app.json: it fills every moment between the launch screen and the first
+ *  real screen, so nothing flashes white in between. */
+export const SPLASH_NAVY = '#0d1630';

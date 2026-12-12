@@ -124,6 +124,9 @@ export type AnalyticsEvent =
   // Fresh store install waiting on the splash for the newest update
   // (FirstOpenUpdateGate): outcome reloading / up_to_date / timed_out / failed.
   | 'first_open_update'
+  // The same update landing after that wait, on the welcome screen: outcome
+  // reloading / too_late (already tapped) / failed.
+  | 'first_open_update_late'
   | 'account_deleted'
   | 'guest_mode_entered'
   | 'guest_converted'
