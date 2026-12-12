@@ -38,6 +38,7 @@ export const clipUri = (press: FoodPress) => `file://${(JSON.parse(press.payload
 interface GlanceNative {
   mergeWidgets(parts: string): void;
   getWidgets(): string | null;
+  homeWidgets(): Promise<string[] | null>;
   syncCard(json: string, afterLog: string | null): Promise<boolean>;
   endCard(): Promise<void>;
   pendingActions(): CardAction[];
@@ -94,6 +95,12 @@ export function updateWidgetQuick(part: Partial<WidgetQuick>): void {
 }
 
 export const widgetFuel = (): WidgetFuel | null => { const n = load(); return (n && held(n).fuel) ?? null; };
+
+/** Our widgets on this phone, each as "fuel systemMedium". Null: not known. */
+export const homeWidgets = async (): Promise<string[] | null> => (await load()?.homeWidgets().catch(() => null)) ?? null;
+
+/** What the food widgets show now. */
+export const widgetQuick = (): WidgetQuick | null => { const n = load(); return (n && held(n).quick) ?? null; };
 
 /** A workout was saved: the widgets say so at once. */
 export function widgetWorkoutDone(workout: Parameters<typeof withWorkoutDone>[1]): void {

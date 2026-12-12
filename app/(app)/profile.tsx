@@ -68,6 +68,8 @@ import { isLifetimeTier, PLAN_BENEFITS, tierLabel, trialDaysLeftLabel } from '@/
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { invalidateProfile, loadProfileRow } from '@/lib/profileReads';
+import { glanceAvailable } from '@/lib/glance';
+import { openWidgetGuide } from '@/lib/widgetGuideHost';
 
 type Gender = 'M' | 'F' | 'O';
 type WeightUnit = 'kg' | 'lbs';
@@ -1455,6 +1457,20 @@ function ProfileScreen() {
                   onChange={(v) => { if (v !== weightUnit) track('units_changed', { unit: v, surface: 'preferences' }); setWeightUnit(v); }}
                 />
               </View>
+
+              {/* iPhone only: how to put the widget on the Home Screen. */}
+              {user && glanceAvailable() ? (
+                <TouchableOpacity
+                  onPress={() => openWidgetGuide('profile')}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}
+                >
+                  <RowIcon name="smartphone" color={Colors.rowIcon.height} />
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Home Screen widget</Text>
+                  <Icon name="chevron-right" size={14} color={C.textDim} />
+                </TouchableOpacity>
+              ) : null}
 
               {/* Rate Overload: the store page, open to anyone at any time. */}
               <TouchableOpacity

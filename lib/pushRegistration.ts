@@ -16,6 +16,7 @@ import { getExpoPushToken, getPushPermission, requestNotificationPermission } fr
 import { ASK_COPY, askDecision, askThenSave, noteFoodDay } from '@/lib/pushAsk';
 import { localDayISO } from '@/lib/bodyLog';
 import { track } from '@/lib/analytics';
+import { offerWidgetGuide } from '@/lib/widgetGuideHost';
 
 const TOKEN_KEY = 'push.token.v1'; // { token, savedAt }
 const DAYS_KEY = 'push.foodDays.v1';
@@ -118,6 +119,8 @@ export function noteFoodLogged(): void {
         // Let the saved meal settle on screen first.
         setTimeout(askNow, 1200);
       }
+      // One thing at a time: the widget guide waits for a log that asks nothing.
+      if (decision !== 'ask') offerWidgetGuide(days);
     } catch {
       /* never in the way of a food log */
     }

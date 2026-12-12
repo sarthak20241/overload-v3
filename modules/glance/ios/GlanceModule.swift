@@ -80,6 +80,13 @@ public class GlanceModule: Module {
       self.store?.string(forKey: Self.widgetsKey)
     }
 
+    /// Our widgets that the person has on this phone, each as "fuel systemMedium".
+    AsyncFunction("homeWidgets") { (promise: Promise) in
+      WidgetCenter.shared.getCurrentConfigurations { found in
+        promise.resolve((try? found.get())?.map { "\($0.kind) \($0.family)" })
+      }
+    }
+
     /// Starts or updates the card. False: iOS did not take it (not allowed, or
     /// the app is in the background with no card yet), so ask again later.
     AsyncFunction("syncCard") { (json: String, afterLog: String?) async -> Bool in
