@@ -53,7 +53,7 @@ export function DayWorkoutCard({
       <View style={s.list}>
         {plan.workout.exercises.map((e, i) => (
           <View key={i} style={s.exercise}>
-            <Text style={[s.exName, { color: C.foreground }]} numberOfLines={1}>{e.name}</Text>
+            <Text style={[s.exName, { color: C.foreground }]}>{e.name}</Text>
             <Text style={[s.line, { color: C.textMuted }]}>{dayExerciseLine(e)}</Text>
             {!!e.note && <Text style={[s.line, { color: C.textDim }]}>{e.note}</Text>}
           </View>

@@ -63,7 +63,7 @@ export function OutsideWorkoutCard({
       <View style={s.list}>
         {log.exercises.map((e, i) => (
           <View key={i} style={s.exercise}>
-            <Text style={[s.exName, { color: C.foreground }]} numberOfLines={1}>{e.name}</Text>
+            <Text style={[s.exName, { color: C.foreground }]}>{e.name}</Text>
             <Text style={[s.sets, { color: C.textMuted }]}>{e.sets.map(setLabel).join('  ·  ')}</Text>
           </View>
         ))}

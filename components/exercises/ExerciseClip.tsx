@@ -16,7 +16,7 @@
  * way as components/onboarding/DemoLoop.tsx; the still shows instead.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Image, Keyboard, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { useReducedMotion } from 'react-native-reanimated';
 import {
@@ -152,6 +152,23 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
 }
 
 /**
+ * Open the exercise drawer (clip, coach's tip, how to do it) for an exercise.
+ * The small tile and the exercise's name both call this, so they open the same
+ * thing, with or without a clip.
+ */
+export function openExerciseDetails(
+  exercise: ExerciseRef | null | undefined,
+  subject?: Omit<ClipSubject, 'clipId' | 'name'>,
+): void {
+  const clipId = exerciseClipId(exercise);
+  const name = exercise?.name?.trim() ?? '';
+  if (!clipId && !name) return;
+  // The drawer sits at the foot of the screen: an open keyboard would cover it.
+  Keyboard.dismiss();
+  openExerciseClip({ clipId: clipId ?? null, name, exerciseId: exercise?.id ?? null, ...subject });
+}
+
+/**
  * The tile for a row: the playing loop while `live`, the still otherwise.
  * With no clip it draws `fallback` (nothing if none is given); the fallback is
  * tappable too and opens the big view without a clip, where the YouTube and
@@ -187,7 +204,7 @@ export function ExerciseClipThumb({
       <Pressable
         onPress={() => {
           onOpen?.();
-          openExerciseClip({ clipId: null, name, exerciseId: exercise?.id ?? null, ...subject });
+          openExerciseDetails(exercise, subject);
         }}
         hitSlop={6}
         accessibilityRole="button"
@@ -206,7 +223,7 @@ export function ExerciseClipThumb({
     <Pressable
       onPress={() => {
         onOpen?.();
-        openExerciseClip({ clipId, name, exerciseId: exercise?.id ?? null, ...subject });
+        openExerciseDetails(exercise, subject);
       }}
       hitSlop={6}
       accessibilityRole="button"
