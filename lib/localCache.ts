@@ -20,6 +20,8 @@ export type CacheEntity =
   | 'swapCatalog'
   | 'dashboardWorkouts'
   | 'historyWorkouts'
+  /** History's older months, beside the 90 days above (a year in one entry is big). */
+  | 'historyYearWorkouts'
   | 'analyticsWorkouts'
   | 'profileXp'
   | 'profile'
@@ -39,6 +41,7 @@ const ENTITIES: CacheEntity[] = [
   'swapCatalog',
   'dashboardWorkouts',
   'historyWorkouts',
+  'historyYearWorkouts',
   'analyticsWorkouts',
   'profileXp',
   'profile',
@@ -171,7 +174,7 @@ export function evictWorkoutFromCaches(
   workoutId: string,
 ): void {
   if (!userId) return;
-  const entities: CacheEntity[] = ['dashboardWorkouts', 'historyWorkouts', 'analyticsWorkouts'];
+  const entities: CacheEntity[] = ['dashboardWorkouts', 'historyWorkouts', 'historyYearWorkouts', 'analyticsWorkouts'];
   for (const entity of entities) {
     const cached = readCache<any[]>(entity, userId);
     if (cached) writeCache(entity, userId, cached.filter((w) => w?.id !== workoutId));

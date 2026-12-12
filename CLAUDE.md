@@ -145,6 +145,7 @@ deno test --allow-all lib/screenCache.test.ts  # Goal & Plan screens paint from 
 deno test --allow-all lib/syncTick.test.ts     # screens re-read only when a sync flush lands; a local save merges with no read
 deno test --allow-all lib/workoutWindows.test.ts # Analytics: the shared 90-day workouts read plus the older half
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/dashboardProgram.test.ts # dashboard TODAY pick + activity goals from the shared program read
+deno test --allow-all lib/historyRows.test.ts   # History: the year grid is filled by two reads with no gap (90 days shared, older months lean), sets grouped by exercise
 deno test --allow-all lib/foodReads.test.ts     # meals with entries, saved meals with items: one read each; the day read fills its week
 deno test --allow-all --unstable-sloppy-imports lib/profileReads.test.ts # one shared user_profiles / goal history / day-goal read; every write clears it
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/dashboardCards.test.ts # dashboard Drona cards + bell count from one read

@@ -96,7 +96,7 @@ export async function applyFinishedWorkout(
     const match = before.notes == null ? update.is('notes', null) : update.eq('notes', before.notes);
     const { data, error } = await match.select('id').maybeSingle();
     if (error || !data) throw new Error('Couldn’t save the workout. Refresh its details first.');
-    for (const entity of ['dashboardWorkouts', 'historyWorkouts', 'analyticsWorkouts'] as const) {
+    for (const entity of ['dashboardWorkouts', 'historyWorkouts', 'historyYearWorkouts', 'analyticsWorkouts'] as const) {
       const cached = readCache<{ id: string }[]>(entity, userId);
       if (cached) writeCache(entity, userId, cached.map((row) => row.id === before.id
         ? { ...row, name: plan.name, notes: plan.notes } : row));

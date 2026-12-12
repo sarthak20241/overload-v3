@@ -15,10 +15,12 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchShared, invalidate } from '@/lib/screenCache';
-import { olderWindow } from '@/lib/workoutWindows';
+import { olderWindow, yearWindow } from '@/lib/workoutWindows';
 
 const WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 export const WORKOUTS_FRESH_MS = 30_000;
+/** Months-old workouts hardly change, and every write here clears them anyway. */
+const YEAR_FRESH_MS = 10 * 60_000;
 
 export const RECENT_WORKOUTS_SELECT =
   '*, workout_exercise_notes(exercise_id, note, exercises(name, metric_type, muscle_group)), workout_sets(*, exercises(*))';
@@ -77,7 +79,33 @@ export function loadOlderWorkouts(
   return fetchShared(`workouts:${clerkId}:older`, read, opts?.fresh ? undefined : { maxAgeMs: WORKOUTS_FRESH_MS });
 }
 
-/** A workout was written or deleted: the next read of either half goes to the server. */
+/**
+ * History's older part: a year back to 89 days back (lib/workoutWindows), with
+ * only the columns its cards draw, because a year of full set rows is big.
+ */
+export function loadYearWorkouts(
+  supabase: Supa,
+  clerkId: string | null | undefined,
+  opts?: { fresh?: boolean },
+): Promise<any[]> {
+  const read = async () => {
+    const { sinceIso, beforeIso } = yearWindow();
+    let q = supabase
+      .from('workouts')
+      .select('*, workout_exercise_notes(exercise_id, note, exercises(name, metric_type, muscle_group)), workout_sets(id, exercise_id, weight_kg, reps, completed, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, superset_group, exercises(name, metric_type, muscle_group))')
+      .gte('started_at', sinceIso)
+      .lt('started_at', beforeIso)
+      .order('started_at', { ascending: false });
+    if (clerkId) q = q.eq('user_id', clerkId);
+    const { data, error } = await q;
+    if (error) throw error;
+    return (data as any[]) ?? [];
+  };
+  if (!clerkId) return read();
+  return fetchShared(`workouts:${clerkId}:year`, read, opts?.fresh ? undefined : { maxAgeMs: YEAR_FRESH_MS });
+}
+
+/** A workout was written or deleted: the next read of any part goes to the server. */
 export function invalidateWorkouts(clerkId: string | null | undefined): void {
   if (clerkId) invalidate(`workouts:${clerkId}`);
 }

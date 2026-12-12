@@ -19,6 +19,7 @@
  *   pillar:week:<clerkId>:<monday>     pillar:nights:<clerkId>:<today>
  *   pillar:vitals:<clerkId>:<today>    pillar:routines:<clerkId>:<routine ids>
  *   workouts:<clerkId>                 workouts:<clerkId>:older
+ *   workouts:<clerkId>:year
  *   readiness:<clerkId>:<today>
  *
  * Memory only: it lives as long as the JS runtime, and a cold start reads

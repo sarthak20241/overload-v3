@@ -285,7 +285,8 @@ export default function EditWorkoutScreen() {
       }
 
       // SYNCED — server row. Date/duration come from the history cache (offline-safe).
-      const cacheRow = uid ? readCache<any[]>('historyWorkouts', uid)?.find((w) => w?.id === id) : null;
+      const cached = (entity: 'historyWorkouts' | 'historyYearWorkouts') => readCache<any[]>(entity, uid)?.find((w) => w?.id === id);
+      const cacheRow = cached('historyWorkouts') ?? cached('historyYearWorkouts');
       const cacheMeta = { startedAt: cacheRow?.started_at, durationSeconds: cacheRow?.duration_seconds };
 
       // Re-editing before the previous edit synced: load the queued edit so this
