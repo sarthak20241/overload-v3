@@ -129,6 +129,8 @@ jobs:
           deno test --allow-all supabase/functions/transcribe/
           deno test --allow-all supabase/functions/speak/
           deno test --allow-all lib/voiceInput.test.ts
+          deno test --allow-all lib/micEnd.test.ts
+          deno test --allow-all --unstable-sloppy-imports lib/liveWords.test.ts
           deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts
           deno test --allow-all --unstable-sloppy-imports lib/speakerCore.test.ts
           deno test --allow-all lib/readAloud.test.ts

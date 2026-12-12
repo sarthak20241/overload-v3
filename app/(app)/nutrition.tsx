@@ -108,8 +108,8 @@ import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/O
 import { learnPatterns, mealsToSuggest, copyableFromDay, withPreviousDay, type FoodSuggestion, type HistoryEntry } from '@/lib/foodPatterns';
 import { useFoodHistory, useDayMealLines, relogLines, lineAsItem } from '@/lib/foodPatternsData';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import { roundSlot } from '@/lib/foodBoxRow';
-import { insertTranscript } from '@/lib/voiceInput';
 import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 /** The AI-logging flow state driving the bar + the ParsedMealCard above it.
@@ -2384,6 +2384,8 @@ export default function NutritionScreen() {
   // The row's one round button: mic or send (lib/foodBoxRow).
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  // The words as they talk. Two controls share the row, so four lines hold less.
+  const draft = useMicDraft(text, setText, { tail: 110 });
   const rowSlot = roundSlot({ hasText: text.trim().length > 0, micAvailable, micBusy });
   const openPhoto = useCallback(() => {
     track('meal_photo_opened', {});
@@ -3038,14 +3040,14 @@ export default function NutritionScreen() {
             <TextInput
               ref={inputRef}
               style={s.inputText}
-              value={text}
-              onChangeText={setText}
+              value={draft.value}
+              onChangeText={draft.onChangeText}
               // "Just log it" changes what send DOES, and the placeholder is the
               // honest always-visible signal of that: send now commits.
               placeholder={autoLog ? 'Tell Drona AI what you ate, it goes straight in' : 'Tell Drona AI what you ate'}
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
-              onSubmitEditing={onSend}
+              onSubmitEditing={() => { if (!draft.drafting) onSend(); }}
               blurOnSubmit={false}
               // Wrap + grow for long entries (e.g. several metrics at once)
               // instead of scrolling off one clipped line. Submit via the arrow.
@@ -3085,7 +3087,8 @@ export default function NutritionScreen() {
                 disabled={parseInFlight}
                 fill={C.accentText}
                 onBusyChange={setMicBusy}
-                onText={(t) => setText((prev) => insertTranscript(prev, t))}
+                onLive={draft.onLive}
+                onText={draft.onText}
               />
             ) : (
               <Pressable

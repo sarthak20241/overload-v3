@@ -1,11 +1,16 @@
 /**
- * The mic for the food box and Drona chat: tap to talk, tap to stop, and
- * what was said is added to the box for the user to check and send.
+ * The mic for the food box and Drona chat: tap to talk, and it stops by
+ * itself when the user does (lib/micEnd.ts; a tap stops it too). What was said
+ * is added to the box for the user to check and send.
  *
- * Self-contained, so each screen mounts it with one line:
- *   <MicButton purpose="food" onText={(t) => setText((prev) => insertTranscript(prev, t))} />
- * The screen passes a functional update, so text typed while the clip
- * uploads is kept and the transcript goes after it (lib/voiceInput.ts).
+ * While they talk, the phone's own speech engine writes a draft (`onLive`,
+ * liveSpeech.ts); the server's text takes its place when the clip is done.
+ *
+ * Self-contained, so each screen mounts it with its box's draft:
+ *   const draft = useMicDraft(text, setText);
+ *   <MicButton purpose="food" onLive={draft.onLive} onText={draft.onText} />
+ * The text goes in as a functional update, after whatever is in the box
+ * (useMicDraft.ts, lib/voiceInput.ts).
  *
  * Shown only when all of these hold (otherwise it renders nothing):
  *   - the binary declares the microphone (VOICE_FROM_VERSION). On an older
@@ -14,12 +19,14 @@
  *   - signed in, with in-app AI: free, trial or Pro, not Connect. The same
  *     gate as the AI food log; the server checks it again.
  *
- * Permission: the first tap explains in our words, then the phone asks. A
- * "never" offers Settings. A "no" leaves typing as it was.
+ * Permission: the first tap explains in our words, then the phone asks for
+ * the microphone, and an iPhone for speech recognition too (once; a "no" there
+ * only means no live words). A "never" offers Settings. A "no" to the
+ * microphone leaves typing as it was.
  *
  * States: idle (mic), starting and sending (spinner), recording (stop square,
  * a ring that swells with the voice level, a buzz at start). It stops itself
- * at 60 s. A mic that has not started in 4 s gives up and says so.
+ * at 60 s whatever it hears. A mic that has not started in 4 s gives up and says so.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
@@ -44,6 +51,9 @@ import {
   voiceSupported,
 } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
+import { micEndStart, micEndStep } from '@/lib/micEnd';
+import { draftToKeep, LIVE_COPY } from '@/lib/liveWords';
+import { liveSpeechReady, liveSpeechSupported, startLiveSpeech, type LiveSession } from '@/components/voice/liveSpeech';
 import { busyNotice } from '@/lib/foodBoxRow';
 import { setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
 
@@ -95,6 +105,10 @@ interface Props {
   purpose: 'food' | 'chat';
   /** Called with what was heard. Add it to the box; never send it. */
   onText: (text: string) => void;
+  /** The draft as the user talks, then null once it is settled (onText has
+   *  the final words, or nothing came). Never called on a phone that cannot
+   *  write words live. */
+  onLive?: (words: string | null) => void;
   disabled?: boolean;
   /** Tap target and ring size. 28 in the food box, 36 in chat. */
   size?: number;
@@ -131,7 +145,7 @@ export function MicButton(props: Props) {
 
 type Phase = 'idle' | 'starting' | 'recording' | 'sending';
 
-function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style, fill, onBusyChange, visitor = false, audio }: Props & { audio: ExpoAudio }) {
+function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor, style, fill, onBusyChange, visitor = false, audio }: Props & { audio: ExpoAudio }) {
   const { C } = useTheme();
   const toast = useToast();
   const recorder = audio.useAudioRecorder(VOICE_RECORDING as unknown as Parameters<ExpoAudio['useAudioRecorder']>[0]);
@@ -140,6 +154,17 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   const mounted = useRef(true);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
+  const onLiveRef = useRef(onLive);
+  onLiveRef.current = onLive;
+  // The phone's speech engine for the clip in progress, and its draft.
+  const liveRef = useRef<LiveSession | null>(null);
+  const draftRef = useRef<string | null>(null);
+  const newWordsRef = useRef(false);
+  const showDraft = (words: string | null) => {
+    if (draftRef.current === words) return;
+    draftRef.current = words;
+    if (mounted.current) onLiveRef.current?.(words);
+  };
   const onBusyRef = useRef(onBusyChange);
   onBusyRef.current = onBusyChange;
   const setP = (p: Phase) => {
@@ -167,13 +192,17 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       mounted.current = false;
       if (phaseRef.current !== 'idle') onBusyRef.current?.(false);
       uploadRef.current?.abort();
+      if (draftRef.current) onLiveRef.current?.(null);
       // Leaving the screen mid-clip: stop, drop the file, give the audio
       // session back. Nothing is uploaded.
       if (phaseRef.current === 'recording') {
         setMicActive(false);
         const r = recorderRef.current;
+        const quiet = liveRef.current?.stop();
+        liveRef.current = null;
         void r.stop().then(() => deleteClip(r.uri), () => {});
-        releaseSession(audioRef.current);
+        // The session cannot be handed back while the engine still listens.
+        void Promise.resolve(quiet).then(() => releaseSession(audioRef.current));
       }
     };
   }, []);
@@ -188,23 +217,40 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   const heldMsRef = useRef(0);
   // How long the meter read a voice-loud level (sent with the clip).
   const voicedMsRef = useRef(0);
-  const finishRef = useRef<() => Promise<void>>(async () => {});
+  const finishRef = useRef<(heard?: boolean) => Promise<void>>(async () => {});
   useEffect(() => {
     if (phase !== 'recording') {
       level.value = withTiming(0, { duration: 120 });
       return;
     }
+    let end = micEndStart();
+    let last = Date.now();
     const t = setInterval(() => {
+      let db: number | undefined;
       try {
         const st = recorder.getStatus();
         level.value = withTiming(levelFromMetering(st.metering), { duration: 120 });
         voicedMsRef.current = voicedAfter(voicedMsRef.current, st.metering, VOICE_POLL_MS);
         heldMsRef.current = st.durationMillis ?? 0;
+        db = st.metering;
       } catch {
         /* a status read that fails leaves the ring still */
       }
       // A minute is the cap: stop and write out what is there.
-      if (heldMsRef.current >= MAX_CLIP_MS) void finishRef.current();
+      if (heldMsRef.current >= MAX_CLIP_MS) return void finishRef.current();
+      // Closed by itself once they stop talking. Real time, not the poll's: a
+      // busy phone runs this late. A long gap (the app was away) is one step.
+      const now = Date.now();
+      const step = micEndStep(end, {
+        db,
+        stepMs: Math.min(now - last, 500),
+        newWords: newWordsRef.current,
+        live: liveRef.current?.running() ?? false,
+      });
+      last = now;
+      newWordsRef.current = false;
+      end = step.state;
+      if (step.verdict !== 'listening') void finishRef.current(step.verdict === 'done');
     }, VOICE_POLL_MS);
     return () => clearInterval(t);
   }, [phase]);
@@ -213,7 +259,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     transform: [{ scale: 1 + level.value * 0.55 }],
   }));
 
-  const begin = useCallback(async () => {
+  const begin = useCallback(async (withWords: boolean) => {
     setP('starting');
     heldMsRef.current = 0;
     voicedMsRef.current = 0;
@@ -233,6 +279,15 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       recorder.record();
       setMicActive(true);
       haptics.tap();
+      newWordsRef.current = false;
+      // After the recorder, so the clip never waits for it.
+      liveRef.current = withWords
+        ? startLiveSpeech((words) => {
+          if (phaseRef.current !== 'recording') return;
+          newWordsRef.current = true;
+          showDraft(words);
+        })
+        : null;
       setP('recording');
     } catch {
       deleteClip(recorder.uri); // a prepare that timed out may have made one
@@ -242,7 +297,8 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     }
   }, [audio, recorder]);
 
-  const finish = useCallback(async () => {
+  // `heard` false: nothing was said (lib/micEnd), so nothing is sent.
+  const finish = useCallback(async (heard = true) => {
     if (phaseRef.current !== 'recording') return;
     // A status read that throws must not leave the button stuck on
     // 'recording': fall back to the length last polled.
@@ -255,11 +311,14 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     setP('sending');
     setMicActive(false);
     haptics.tick();
-    try {
-      await recorder.stop();
-    } catch {
-      /* the file below is what counts */
-    }
+    const live = liveRef.current;
+    liveRef.current = null;
+    await Promise.all([
+      live?.stop(),
+      recorder.stop().catch(() => {
+        /* the file below is what counts */
+      }),
+    ]);
     releaseSession(audio);
     const uri = recorder.uri;
     // The screen closed while the recorder stopped: nobody will see the
@@ -268,9 +327,11 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       deleteClip(uri);
       return;
     }
-    if (!uri || clipMs < MIN_CLIP_MS) {
+    if (!uri || clipMs < MIN_CLIP_MS || !heard) {
       deleteClip(uri);
+      showDraft(null);
       setP('idle');
+      if (!heard) toast.show({ type: 'info', text: MIC_COPY.nothingSaid, durationMs: 4000 });
       return;
     }
     const upload = new AbortController();
@@ -279,7 +340,14 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
     uploadRef.current = null;
     if (!mounted.current) return;
     setP('idle');
+    // The final words (or a kept draft) and the end of the draft land
+    // together, so the box never flashes empty between them.
+    const kept = draftToKeep(out, draftRef.current);
     if (out.ok) onTextRef.current(out.text);
+    else if (kept) onTextRef.current(kept);
+    showDraft(null);
+    if (out.ok) return;
+    if (kept) toast.show({ type: 'info', text: LIVE_COPY.kept, durationMs: 4000 });
     else toast.show({ type: out.kind === 'nothing_heard' ? 'info' : 'error', text: out.message, durationMs: 4000 });
   }, [audio, recorder, purpose, visitor]);
   finishRef.current = finish;
@@ -288,6 +356,14 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
   // prompt is open, so "Allow" reads the latest value before it starts.
   const disabledRef = useRef(disabled);
   disabledRef.current = disabled;
+
+  // The microphone is allowed. An iPhone may ask about speech recognition
+  // here, so the mic starts only if nothing changed meanwhile.
+  const start = useCallback(async () => {
+    const withWords = !!onLiveRef.current && (await liveSpeechReady());
+    if (!mounted.current || disabledRef.current || phaseRef.current !== 'idle') return;
+    await begin(withWords);
+  }, [begin]);
 
   const onPress = useCallback(async () => {
     if (phaseRef.current === 'recording') return void finish();
@@ -299,7 +375,7 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       perm = null;
     }
     const step = micStep(perm);
-    if (step === 'record') return void begin();
+    if (step === 'record') return void start();
     if (step === 'unavailable') {
       toast.show({ type: 'error', text: "The mic isn't available on this phone. Typing works." });
       return;
@@ -312,7 +388,8 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
       return;
     }
     // One button only: the message always goes on to the phone's ask.
-    Alert.alert(MIC_COPY.explainTitle, MIC_COPY.explainBody, [
+    const body = onLiveRef.current && liveSpeechSupported() ? MIC_COPY.explainBodyLive : MIC_COPY.explainBody;
+    Alert.alert(MIC_COPY.explainTitle, body, [
       {
         text: MIC_COPY.explainAllow,
         onPress: async () => {
@@ -321,16 +398,15 @@ function MicButtonLive({ purpose, onText, disabled, size = 28, iconColor, style,
             if (!asked.granted) toast.show({ type: 'info', text: MIC_COPY.deniedToast, durationMs: 2500 });
             // Granted, but a send started while the prompt was open: the
             // mic stays off quietly; the next tap records.
-            // Only from idle: a tap while the prompt was open may have
-            // started (or be starting) the mic already.
-            else if (!disabledRef.current && phaseRef.current === 'idle') void begin();
+            // (start() also checks that no other tap began a clip.)
+            else void start();
           } catch {
             toast.show({ type: 'error', text: "The mic didn't start. Try again, or type it." });
           }
         },
       },
     ]);
-  }, [audio, begin, finish]);
+  }, [audio, start, finish]);
 
   const recording = phase === 'recording';
   // Filled (the food box's round button): the fill shows until it records.

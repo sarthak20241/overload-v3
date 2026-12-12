@@ -1,0 +1,138 @@
+// The mic closes by itself when the user stops talking.
+//
+//   deno test --allow-all lib/micEnd.test.ts
+//
+// What it pins: a pause closes it in a quiet room AND in a loud gym; a short
+// pause, a soft voice or a dropped weight does not; new words on screen hold
+// it open; saying nothing sends nothing; a phone with no level meter keeps the
+// old tap-to-stop mic.
+
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { MIC_END, micEndStart, micEndStep, type MicEndVerdict } from "./micEnd.ts";
+
+const POLL = 100;
+
+/** Speech as the meter sees it: syllables near `loud`, dips between them. */
+const talk = (ms: number, loud: number, room: number) =>
+  Array.from({ length: ms / POLL }, (_, i) => Math.max(room, loud + [0, -4, -9, -2, -20, -6, -3, -24][i % 8]));
+/** A room: wobbles `by` dB under `level`. */
+const room = (ms: number, level: number, by = 4) =>
+  Array.from({ length: ms / POLL }, (_, i) => level - ((i * 7) % 5) * (by / 4));
+
+function play(levels: (number | undefined)[], o: { wordsAt?: number[]; live?: boolean } = {}): { verdict: MicEndVerdict; atMs: number } {
+  let s = micEndStart();
+  for (let i = 0; i < levels.length; i++) {
+    const r = micEndStep(s, {
+      db: levels[i],
+      stepMs: POLL,
+      newWords: o.wordsAt?.includes(i * POLL) ?? false,
+      live: o.live ?? !!o.wordsAt,
+    });
+    s = r.state;
+    if (r.verdict !== "listening") return { verdict: r.verdict, atMs: (i + 1) * POLL };
+  }
+  return { verdict: "listening", atMs: levels.length * POLL };
+}
+
+/** Closed within this of the pause it should close on. */
+function closes(r: { verdict: MicEndVerdict; atMs: number }, talkEndsMs: number) {
+  assertEquals(r.verdict, "done");
+  assert(r.atMs > talkEndsMs + MIC_END.quietMs - 600, `closed too early, at ${r.atMs}`);
+  assert(r.atMs <= talkEndsMs + MIC_END.quietMs + 300, `closed too late, at ${r.atMs}`);
+}
+
+Deno.test("quiet room: closes after the pause", () => {
+  closes(play([...room(500, -55), ...talk(4000, -18, -55), ...room(6000, -55)]), 4500);
+});
+
+Deno.test("talking from the first moment, before the room was ever heard", () => {
+  closes(play([...talk(4000, -18, -55), ...room(6000, -55)]), 4000);
+});
+
+Deno.test("loud gym: music at -28 is not the talker at -10", () => {
+  closes(play([...room(500, -28, 8), ...talk(5000, -10, -30), ...room(8000, -28, 8)]), 5500);
+});
+
+Deno.test("music that swings far over its own quiet parts is still not the talker", () => {
+  closes(play([...room(500, -30, 14), ...talk(5000, -8, -35), ...room(8000, -30, 14)]), 5500);
+});
+
+Deno.test("a beat as loud as the talker is short, and a voice is not", () => {
+  // 120 a minute: one or two loud readings, then the gap to the next.
+  const beat = (ms: number) => Array.from({ length: ms / POLL }, (_, i) => [-16, -22, -34, -38, -38][i % 5]);
+  const over = (a: number[], b: number[]) => a.map((x, i) => Math.max(x, b[i]));
+  closes(play([...beat(500), ...over(talk(5000, -14, -50), beat(5000)), ...beat(8000)]), 5500);
+});
+
+Deno.test("long notes far over the music's own quiet moments are still under the talker", () => {
+  const song = (ms: number) => Array.from({ length: ms / POLL }, (_, i) => (i % 12 < 9 ? -35 : -52));
+  closes(play([...song(1200), ...talk(6000, -12, -35), ...song(8400)]), 7200);
+});
+
+Deno.test("the old fixed level would never have closed in that gym", () => {
+  assert(room(8000, -28, 8).every((db) => db >= -40));
+});
+
+Deno.test("a pause to think keeps it open", () => {
+  const r = play([...room(300, -55), ...talk(2000, -18, -55), ...room(1800, -55), ...talk(2000, -18, -55), ...room(5000, -55)]);
+  closes(r, 6100);
+});
+
+Deno.test("a soft voice in a quiet room is a voice", () => {
+  closes(play([...room(500, -62), ...talk(4000, -36, -62), ...room(6000, -62)]), 4500);
+});
+
+Deno.test("a voice that trails off is still followed", () => {
+  closes(play([...room(300, -55), ...talk(2000, -12, -55), ...talk(3000, -24, -55), ...room(6000, -55)]), 5300);
+});
+
+Deno.test("a dropped weight does not turn the talker into the room", () => {
+  const before = talk(2000, -27, -55);
+  const after = talk(5000, -27, -55);
+  const r = play([...room(300, -55), ...before, -1, ...after, ...room(6000, -55)]);
+  closes(r, 7400);
+});
+
+Deno.test("a whole minute of talk is never cut", () => {
+  assertEquals(play([...room(300, -50), ...talk(59000, -18, -50)]).verdict, "listening");
+});
+
+Deno.test("new words hold it open while the meter says quiet", () => {
+  // A voice too soft for the meter: it stops at 4 s, the words run on to 6.2 s.
+  const r = play([...room(300, -55), ...talk(3700, -18, -55), ...room(8000, -55)], { wordsAt: [1000, 2000, 3000, 4000, 5000, 6200] });
+  assertEquals(r, { verdict: "done", atMs: 6200 + MIC_END.wordsHoldMs + POLL });
+});
+
+Deno.test("a room as loud as the talker: closed by the words stopping", () => {
+  // Voices all around: as loud as the talker, and as steady.
+  const loud = Array.from({ length: 200 }, (_, i) => [-11, -12, -11, -22][i % 4]);
+  const r = play(loud, { wordsAt: [1000, 2000, 3000] });
+  assertEquals(r.verdict, "done");
+  assertEquals(r.atMs, 3000 + MIC_END.wordsOnlyMs + POLL);
+  // The engine died instead: its silence proves nothing.
+  assertEquals(play(loud, { wordsAt: [1000, 2000, 3000], live: false }).verdict, "listening");
+});
+
+Deno.test("the phone's engine falls silent under someone still talking: not cut off", () => {
+  const r = play([...room(500, -50), ...talk(20000, -15, -50), ...room(6000, -50)], { wordsAt: [1000, 2000, 3000] });
+  closes(r, 20500);
+});
+
+Deno.test("nothing said: closes, and says so", () => {
+  assertEquals(play(room(10000, -55)), { verdict: "no_speech", atMs: MIC_END.noSpeechMs });
+  assertEquals(play(room(10000, -30, 6)).verdict, "no_speech");
+});
+
+Deno.test("a tap of noise is not speech", () => {
+  assertEquals(play([...room(1000, -55), -20, ...room(9000, -55)]).verdict, "no_speech");
+});
+
+Deno.test("no level meter: the tap and the minute cap end it, as before", () => {
+  assertEquals(play(Array(300).fill(undefined)).verdict, "listening");
+  assertEquals(play(Array(300).fill(-160)).verdict, "listening");
+});
+
+Deno.test("Android's empty -160 readings between real ones change nothing", () => {
+  const holes = (x: number[]) => x.flatMap((db, i) => (i % 3 === 2 ? [-160] : [db]));
+  closes(play([...holes(room(600, -55)), ...holes(talk(4000, -18, -55)), ...holes(room(6000, -55))]), 4600);
+});

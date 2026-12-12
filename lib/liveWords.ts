@@ -1,0 +1,115 @@
+/**
+ * Words on screen while the user talks: the rules, with no native imports
+ * (Deno tests them, lib/liveWords.test.ts). The phone's speech engine is
+ * components/voice/liveSpeech.ts; the box is components/voice/useMicDraft.ts.
+ *
+ * These words are a draft. The recording still goes to the server when the
+ * mic closes, and the server's text takes the draft's place: it knows Hinglish
+ * and the foods this user logs. When the server cannot answer (no signal, a
+ * limit, a fault), the draft is kept instead of losing what was said.
+ */
+import { insertTranscript, type TranscribeOutcome } from './voiceInput';
+
+export interface LiveWords {
+  /** Phrases the phone has finished with. */
+  done: string;
+  /** The phrase it is still changing. */
+  now: string;
+}
+
+export const NO_WORDS: LiveWords = { done: '', now: '' };
+
+const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+const join = (a: string, b: string) => (a && b ? `${a} ${b}` : a || b);
+const keys = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean);
+
+/** `next` is `done` said again with more on the end: some engines send the
+ *  whole clip each time, some only the newest phrase. A few words may have
+ *  been corrected since. */
+function carriesOn(done: string, next: string): boolean {
+  const a = keys(done);
+  const b = keys(next);
+  if (a.length === 0 || b.length < a.length) return false;
+  const same = a.filter((w, i) => b[i] === w).length;
+  return same / a.length >= 0.6;
+}
+
+/** The engine dropped its phrase and began another without saying so (iOS
+ *  does this after a pause). A correction keeps its first word or its length. */
+function startedOver(now: string, next: string): boolean {
+  const a = keys(now);
+  const b = keys(next);
+  return a.length >= 3 && b.length * 2 <= a.length && a[0] !== b[0];
+}
+
+/** One result from the phone. */
+export function liveStep(s: LiveWords, r: { text: string; isFinal: boolean }): LiveWords {
+  const text = clean(r.text);
+  if (!text) return r.isFinal && s.now ? { done: join(s.done, s.now), now: '' } : s;
+  let done = s.done;
+  if (carriesOn(done, text)) done = '';
+  else if (startedOver(s.now, text)) done = join(done, s.now);
+  return r.isFinal ? { done: join(done, text), now: '' } : { done, now: text };
+}
+
+/** The engine stopped and is being started again: keep its last phrase. */
+export function liveRestart(s: LiveWords): LiveWords {
+  return { done: join(s.done, s.now), now: '' };
+}
+
+export function liveText(s: LiveWords): string {
+  return join(s.done, s.now);
+}
+
+/** The end of a long draft, cut at a word: the newest words are the ones the
+ *  user is checking, and a one-line box shows only its start. */
+export function tailOf(text: string, chars: number): string {
+  if (text.length <= chars) return text;
+  const at = text.length - chars;
+  const cut = text.slice(at);
+  // Already at the start of a word: nothing to drop.
+  const space = text[at - 1] === ' ' ? -1 : cut.indexOf(' ');
+  return `… ${(space >= 0 ? cut.slice(space + 1) : cut).trim()}`;
+}
+
+/** What the box shows: what is typed, then the draft. `live` null: no clip. */
+export function boxWithDraft(typed: string, live: string | null, p: { max?: number; tail: number }): string {
+  if (!live) return typed;
+  return tailOf(insertTranscript(typed, live, p.max), p.tail);
+}
+
+/** The language the phone listens for. In India always English (India): it
+ *  writes Latin letters, as the app and the server do, and a Hindi phone
+ *  would write Devanagari. Elsewhere, the phone's own. */
+export function liveLang(locale: string | undefined, timeZone: string | undefined): string {
+  if (timeZone === 'Asia/Kolkata' || timeZone === 'Asia/Calcutta' || /[-_]IN$/i.test(locale ?? '')) return 'en-IN';
+  const m = /^([a-z]{2,3})(?:[-_][A-Za-z]{4})?[-_]([A-Z]{2})$/.exec(locale ?? '');
+  return m ? `${m[1]}-${m[2]}` : LIVE_FALLBACK_LANG;
+}
+
+/** Tried once when the phone does not know `liveLang`'s answer. */
+export const LIVE_FALLBACK_LANG = 'en-US';
+
+/** Errors after which starting the engine again cannot help. */
+const FATAL = new Set(['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture', 'network', 'interrupted']);
+/** A run shorter than this is an engine that does not work here, not a pause. */
+const MIN_RUN_MS = 1500;
+const MAX_RESTARTS = 5;
+
+/** The engine ended while the mic is still open: start it again? */
+export function liveRestarts(p: { error: string | null; ranMs: number; restarts: number }): boolean {
+  if (p.error && FATAL.has(p.error)) return false;
+  return p.ranMs >= MIN_RUN_MS && p.restarts < MAX_RESTARTS;
+}
+
+/** The server gave no text. The draft to keep, or null for none. A plan
+ *  without in-app voice, or no sign-in, keeps nothing. */
+export function draftToKeep(out: TranscribeOutcome, draft: string | null): string | null {
+  if (out.ok || !draft) return null;
+  return out.kind === 'no_access' || out.kind === 'signed_out' ? null : draft;
+}
+
+export const LIVE_COPY = {
+  /** Shown with a kept draft. */
+  kept: "That's what your phone heard. Check it before you send.",
+} as const;
