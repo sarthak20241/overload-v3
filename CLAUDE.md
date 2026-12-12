@@ -263,7 +263,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_ed
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_voice_usage.check.ts # the no-account mic (plan reveal) own rate limit on PGlite: device day + life, IP hour + day, all visitors a day (not in CI)
 deno test --allow-all lib/phasePrebuild.test.ts   # phase 1 built before sign-up (flag phase1-build-timing): handed over once, waited for, never built twice
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
-deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one; yearly per-month + save tag; a price struck only for a real offer
+deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro, Your own AI = Connect; trial words only when the store gives one; yearly per-month + save tag; a price struck only for a real offer; the buyer's own plan on the card, never a made-up goal; the trial reminder's day and words
 deno test --allow-all lib/quickOffer.test.ts    # 30-minute offer: clock from the server start time, countdown, offer packages are Pro only
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: starts once per account, clients cannot reset it, account delete (not in CI)
 deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude connect screen: which step is lit, a failed copy still moves on, card link = copied link
