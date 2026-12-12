@@ -64,7 +64,8 @@ export function ClipScrollView({ children, onScroll, onLayout, onContentSizeChan
   );
 }
 
-/** One row. `children` gets whether its clip should play now. */
+/** One row. `children` gets whether its clip should play now. Outside a
+ *  ClipScrollView nothing says when a row is near, so its clip just plays. */
 export function ClipRow({ children, style }: { children: (live: boolean) => React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const list = useContext(ClipListContext);
   const ref = useRef<View>(null);
@@ -87,5 +88,5 @@ export function ClipRow({ children, style }: { children: (live: boolean) => Reac
 
   useEffect(() => list?.subscribe((moved) => (moved ? measure() : check())), [list, measure, check]);
 
-  return <View ref={ref} onLayout={measure} style={style}>{children(live)}</View>;
+  return <View ref={ref} onLayout={measure} style={style}>{children(list ? live : true)}</View>;
 }

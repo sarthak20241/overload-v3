@@ -144,6 +144,8 @@ export interface FormPictureDeps {
   checkModel?: string;
   /** One slot of the user's day, taken before any paid call. */
   reserve: () => Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** Gives that slot back: Google refused the draw, so nothing was paid. */
+  release?: () => Promise<void>;
   /** Saves the picture under this name. Throws or returns false when it could not. */
   store: (name: string, bytes: Uint8Array, mime: string) => Promise<boolean>;
   log?: (use: GeminiUse, step: "draw" | "check", ok: boolean) => void;
@@ -167,7 +169,7 @@ async function callGemini(
   model: string,
   body: Record<string, unknown>,
   timeoutMs: number,
-): Promise<{ ok: true; parts: Part[]; use: GeminiUse } | { ok: false; error: string }> {
+): Promise<{ ok: true; parts: Part[]; use: GeminiUse } | { ok: false; error: string; refused?: boolean }> {
   const t0 = Date.now();
   const ctl = new AbortController();
   // Covers the body too: a picture arrives as one large JSON body.
@@ -179,7 +181,7 @@ async function callGemini(
       body: JSON.stringify(body),
       signal: ctl.signal,
     });
-    if (!res.ok) return { ok: false, error: `${res.status} ${(await res.text()).slice(0, 160)}` };
+    if (!res.ok) return { ok: false, refused: true, error: `${res.status} ${(await res.text()).slice(0, 160)}` };
     // deno-lint-ignore no-explicit-any
     const data = await res.json() as any;
     const u = data?.usageMetadata ?? {};
@@ -239,7 +241,14 @@ export async function drawFormPicture(
       contents: [{ parts: [{ text: drawPrompt(input) }] }],
       generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "4:3" } },
     }, DRAW_TIMEOUT_MS);
-    if (!drawn.ok) return { ok: false, reason: "draw_failed", detail: drawn.error };
+    if (!drawn.ok) {
+      // Google does not bill an error status. A timeout or a lost connection
+      // may still be billed, so that slot stays used.
+      if (drawn.refused) {
+        try { await deps.release?.(); } catch { /* the slot stays used */ }
+      }
+      return { ok: false, reason: "draw_failed", detail: drawn.error };
+    }
     const pic = drawn.parts.find((p) => p.inlineData?.data && !p.thought)?.inlineData;
     const mime = pic?.mimeType ?? "";
     deps.log?.(drawn.use, "draw", !!pic);

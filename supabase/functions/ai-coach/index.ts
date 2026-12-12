@@ -6119,6 +6119,15 @@ Deno.serve(async (req) => {
             if (error || row?.inserted !== true) return { ok: false, reason: error?.message ?? row?.reason ?? "no slot" };
             return { ok: true };
           },
+          // The newest slot is the one just taken: one picture per reply.
+          release: async () => {
+            const { data } = await admin.from("form_picture_usage").select("request_at")
+              .eq("user_id", userId).order("request_at", { ascending: false }).limit(1).maybeSingle();
+            if (!data) return;
+            const { error } = await admin.from("form_picture_usage").delete()
+              .eq("user_id", userId).eq("request_at", data.request_at);
+            if (error) console.log("[ai-coach] form picture slot not given back:", error.message);
+          },
           store: async (name, bytes, mime) => {
             const { error } = await admin.storage.from(FORM_PICTURE_BUCKET)
               .upload(name, bytes, { contentType: mime, cacheControl: "31536000" });
