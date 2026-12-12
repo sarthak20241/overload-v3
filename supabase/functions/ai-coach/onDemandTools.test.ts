@@ -5,7 +5,7 @@
 // every chat message failing).
 
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
-import { buildSystemPrompt, STRUCTURED_TOOLS } from "./prompt.ts";
+import { buildSystemPrompt, STRUCTURED_TOOLS, TERMINAL_TOOLS } from "./prompt.ts";
 import { LOAD_TOOLS, onDemandFor, OnDemandLoader, OpeningLine } from "./onDemandTools.ts";
 
 const APP = {
@@ -28,6 +28,15 @@ Deno.test("no tool is lost: each is in the prompt or in exactly one topic", () =
   const packed = Object.values(small.onDemand!).flatMap((p) => p.tools);
   assertEquals([...packed].sort(), small.tools.filter((t) => t.defer_loading).map((t) => t.name).sort());
   assertEquals(new Set(packed).size, packed.length);
+});
+
+Deno.test("free tier: a load never names a tool index.ts took out, and no topic is empty", () => {
+  for (const app of [APP, { ...APP, appActions: false }]) for (const freeTier of [false, true]) {
+    for (const [topic, pack] of Object.entries(buildSystemPrompt({ ...app, freeTier, onDemand: true }).onDemand!)) {
+      assert(pack.tools.length > 0, topic);
+      assertEquals(pack.tools.filter((t) => TERMINAL_TOOLS.has(t)), [], topic);
+    }
+  }
 });
 
 Deno.test("no rule block is lost: each is in the prompt or in a topic", () => {

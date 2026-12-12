@@ -80,7 +80,7 @@ Deno.test("average and days hold only what they were asked for", async () => {
     from: "2026-12-06", to: "2026-12-08", days_asked: 3, days_logged: 2,
     average: { days: 2, kcal: 2500, protein_g: 120, carb_g: 200, fat_g: 60 },
     goal_now: { kcal: 2000, protein_g: 150 },
-    missing: "Days with nothing logged: 1 of 3. They are not zero-calorie days, and no average counts them.",
+    missing: "Days with nothing logged: 1 of 3. They are not zero-calorie days, and no average counts them. The first logged day in this range is 2026-12-06; they may not have used the diary before it.",
   });
   const days = await read({ show: "days", days: 3 }, s);
   assertEquals([days.by_day.length, days.weekend_average, days.against_goal, days.today], [2, undefined, undefined, undefined]);
