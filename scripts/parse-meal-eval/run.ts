@@ -121,10 +121,10 @@ const JEV_API_KEY = env("JEV_API_KEY");
 const THOROUGH_MATCH = (["shadow", "on"] as const)
   .find((m) => m === (env("THOROUGH_MATCH_MODE") || env("THOROUGH_MATCH"))) ?? "off";
 // EVAL_BRAND_WEB=1: a Pro user, so a branded product with no row gets its
-// label from the web. Through Tavily, because the CLI cannot run Anthropic's
-// server web_search tool. Spends Tavily credits; nothing is written to the
+// label from the web. Through Exa, because the CLI cannot run Anthropic's
+// server web_search tool. Spends Exa credit; nothing is written to the
 // Precise cache (no preciseCachePut here).
-const BRAND_WEB = env("EVAL_BRAND_WEB") === "1" && !!env("TAVILY_API_KEY") && THOROUGH_MATCH !== "off";
+const BRAND_WEB = env("EVAL_BRAND_WEB") === "1" && !!env("EXA_API_KEY") && THOROUGH_MATCH !== "off";
 async function embedQueryForEval(text: string): Promise<number[] | null> {
   if (!VOYAGE_API_KEY) return null;
   try {
@@ -290,7 +290,7 @@ const deps: ParseMealDeps = {
       },
     }
     : undefined,
-  ...(BRAND_WEB ? { webLookup: "tavily" as const, tavily: { apiKey: env("TAVILY_API_KEY"), timeoutMs: 20_000 } } : {}),
+  ...(BRAND_WEB ? { webLookup: "exa" as const, exa: { apiKey: env("EXA_API_KEY"), timeoutMs: 20_000 } } : {}),
   log: () => {},
 };
 
@@ -565,8 +565,7 @@ async function main() {
             "thorough_brand_web",
             "user_memory",
             "saved_food_check",
-            "tavily_search",
-            "tavily_extract",
+            "exa_search",
             "web_relevance",
             "web_panels",
             "web_read",

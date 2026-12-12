@@ -782,7 +782,7 @@ export function startFoodAgent(args: {
           }
           : undefined,
         // find_label: the Precise web lookup for one product. Its model tokens
-        // and Tavily credits get their own rows here: a label read may end in
+        // and Exa searches get their own rows here: a label read may end in
         // a reply, where no parse result carries them.
         findLabel: later && args.card
           ? async (product) => {
@@ -800,12 +800,12 @@ export function startFoodAgent(args: {
                 metadata: { user_id: args.userId, found: !!r.label, ...(fb ? { request_id: fb.requestId } : {}) },
               });
             }
-            if (r?.usage.tavily_credits) {
+            if (r?.usage.exa_usd) {
               args.logUsage({
                 pipeline: "parse_meal",
-                provider: "tavily",
-                model: "tavily-search",
-                metadata: { user_id: args.userId, tavily_credits: r.usage.tavily_credits, via: "find_label", ...(fb ? { request_id: fb.requestId } : {}) },
+                provider: "exa",
+                model: "exa-search",
+                metadata: { user_id: args.userId, exa_usd: r.usage.exa_usd, via: "find_label", ...(fb ? { request_id: fb.requestId } : {}) },
               });
             }
             return r?.label ?? null;

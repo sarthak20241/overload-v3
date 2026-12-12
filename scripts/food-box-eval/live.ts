@@ -19,8 +19,7 @@
 //   - A CLI process that dies (HTTP 502 from the shim) is retried once. That
 //     can also hide a real 502, which the pipeline never sees in production
 //     from the CLI anyway: read a case's failure detail before blaming either.
-//   - The web label lookup is off unless EVAL_WEB=1 (Tavily, spends credits).
-//     Production uses Anthropic's server web search, which the CLI cannot run.
+//   - The web label lookup is off unless EVAL_WEB=1 (Exa, as in production; spends Exa credit).
 //   - FOOD_THREADS (off by default, as live) decides whether the thread store
 //     is in play. With FOOD_THREADS=on the case's `thread.earlierCards` and its
 //     card on screen are loaded into an in-memory store (foodThreads.ts
@@ -130,24 +129,16 @@ const PARSE_MODEL = "claude-haiku-5-5"; // PARSE_MEAL_MODEL in index.ts
 const VIA_CLI = env("EVAL_VIA_CLI") === "1";
 const API_KEY = env("ANTHROPIC_API_KEY");
 const JEV_API_KEY = env("JEV_API_KEY");
-const WEB = env("EVAL_WEB") === "1" && !!env("TAVILY_API_KEY");
-/** Tavily credits this run spent, counted the way tavily.ts bills them: a
- *  search that answered is 1 (basic), an extract is 1 per 5 pages returned.
- *  Printed once at exit, so a run's web spend is on its own output. */
-let tavilyCredits = 0;
-const tavilyCounted: typeof fetch = async (input, init) => {
+const WEB = env("EVAL_WEB") === "1" && !!env("EXA_API_KEY");
+/** Dollars Exa charged this run, as its responses report them. Printed once at
+ *  exit, so a run's web spend is on its own output. */
+let exaUsd = 0;
+const exaCounted: typeof fetch = async (input, init) => {
   const res = await fetch(input, init);
-  const url = String(input instanceof Request ? input.url : input);
-  if (res.ok && url.includes("api.tavily.com")) {
-    if (url.includes("/search")) tavilyCredits += 1;
-    else if (url.includes("/extract")) {
-      const pages = ((await res.clone().json().catch(() => null))?.results ?? []).length;
-      tavilyCredits += pages > 0 ? Math.ceil(pages / 5) : 0;
-    }
-  }
+  if (res.ok) exaUsd += Number((await res.clone().json().catch(() => null))?.costDollars?.total) || 0;
   return res;
 };
-if (WEB) process.on("exit", () => console.log(`Tavily credits spent this run: ${tavilyCredits}`));
+if (WEB) process.on("exit", () => console.log(`Exa spend this run: $${exaUsd.toFixed(3)}`));
 const INTENT_MODE = parseFoodIntentMode(env("FOOD_INTENT_MODE") || "on");
 const THREADS = parseFoodThreadsMode(env("FOOD_THREADS"));
 const LATER = parseFoodAgentLaterMode(env("FOOD_AGENT_LATER"));
@@ -473,7 +464,7 @@ function parseDeps(c: FoodBoxCase, zone: string): ParseMealDeps {
     backfillOffFood: async () => null,
     // Read only: no preciseCachePut, no preciseAliasPut.
     preciseCacheGet: preciseCacheRead ? async (key: string) => (await preciseCacheRead(key)) as never : undefined,
-    ...(WEB ? { webLookup: "tavily" as const, tavily: { apiKey: env("TAVILY_API_KEY"), timeoutMs: 20_000, fetchFn: tavilyCounted } } : {}),
+    ...(WEB ? { webLookup: "exa" as const, exa: { apiKey: env("EXA_API_KEY"), timeoutMs: 20_000, fetchFn: exaCounted } } : {}),
     searchRewrite: true,
     jev: JEV_API_KEY ? { apiKey: JEV_API_KEY, timeoutMs: 5000 } : undefined,
     searchCountry: c.region ?? "india",
@@ -713,7 +704,7 @@ async function runLiveCase(c: FoodBoxCase, m: Meter): Promise<Outcome> {
   // The agent's own parses (a later message) carry their steps in its result.
   // The agent's own find_label is a label check too, whatever the run ended in.
   const lookedUp = [...(firstParse.steps ?? []), ...(outcome.result?.steps ?? [])]
-    .some((s) => /web|lookup_packaged|fatsecret|tavily/i.test(String(s.tool))) ||
+    .some((s) => /web|lookup_packaged|fatsecret|exa_/i.test(String(s.tool))) ||
     (outcome.agent?.turns ?? []).some((t) => t.tools.some((x) => x.name === "find_label"));
   const withLookup = (a: Action[]): Action[] => (lookedUp && !a.includes("look_up") ? [...a, "look_up"] : a);
 
