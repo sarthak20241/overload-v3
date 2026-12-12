@@ -111,7 +111,9 @@ function Pill({
   }, [shake, index]);
 
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${rot.value}deg` }] }));
-  const label = item.name.length > 16 ? item.name.slice(0, 14) + '…' : item.name;
+  // Closed pills are short so the row stays easy to scan; the open one shows its
+  // whole name, so a tap on a pill is also how to read a long one.
+  const label = !isCurrent && item.name.length > 16 ? item.name.slice(0, 14).trimEnd() + '…' : item.name;
 
   return (
     <Animated.View style={[styles.cell, shakeStyle]}>
@@ -166,6 +168,8 @@ export const ExercisePillStrip = forwardRef<ExercisePillStripHandle, Props>(func
   }, [exercises]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const currentIdxRef = useRef(currentIdx);
+  currentIdxRef.current = currentIdx;
   const reorderModeRef = useRef(reorderMode);
   reorderModeRef.current = reorderMode;
 
@@ -224,7 +228,11 @@ export const ExercisePillStrip = forwardRef<ExercisePillStripHandle, Props>(func
   const onWidth = useCallback((key: string, width: number) => {
     widthsRef.current.set(key, width);
     const pending = pendingRevealRef.current;
-    if (pending == null) return;
+    if (pending == null) {
+      // The open pill just grew to its whole name: keep all of it on screen.
+      if (itemsRef.current[currentIdxRef.current]?.key === key) reveal(currentIdxRef.current);
+      return;
+    }
     if (pending >= itemsRef.current.length) { pendingRevealRef.current = null; return; }
     if (frameOf(pending)) reveal(pending);
     // eslint-disable-next-line react-hooks/exhaustive-deps

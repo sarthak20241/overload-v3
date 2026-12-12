@@ -2220,7 +2220,7 @@ function AnalyticsScreen() {
                         { borderBottomColor: C.borderSubtle, borderBottomWidth: i === personalRecords.length - 1 ? 0 : 1 },
                       ]}
                     >
-                      <Text style={[styles.prName, { color: C.foreground }]} numberOfLines={1}>{name}</Text>
+                      <Text style={[styles.prName, { color: C.foreground }]}>{name}</Text>
                       <View style={styles.prRight}>
                         {isWeight && trend !== 0 && (
                           <Text style={[styles.prTrend, { color: trend > 0 ? C.successText : C.dangerText }]}>

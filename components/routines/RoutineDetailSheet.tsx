@@ -15,11 +15,10 @@ import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
-import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { usesReps } from '@/lib/exercises';
 import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
 import { track } from '@/lib/analytics';
-import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
+import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { useClipManifestVersion } from '@/lib/exerciseClips';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
@@ -96,8 +95,6 @@ function routineSlotLabel(re: RoutineExerciseRaw): string {
 export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap }: Props) {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
-  // A null routine means the sheet is closed; don't fetch until it opens.
-  const { noteFor } = useExerciseNotes(!!routine);
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);
   const canSwap = !!allowSwap && swapCatalog.available;
   // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.
@@ -181,10 +178,17 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
           style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
           onPress={onClose}
         />
+        {/* The slide is on a full-screen wrapper, not on the sheet: Reanimated
+            pins the frame of a view with entering/exiting, and the sheet's
+            height must stay free to follow its content. */}
         <Animated.View
           entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
           exiting={SlideOutDown.duration(200)}
-          style={[s.detailSheet, {
+          style={s.slide}
+          pointerEvents="box-none"
+        >
+        <View
+          style={[s.detailSheet, swapSlot ? s.detailSheetTall : null, {
             backgroundColor: C.card,
             borderColor: C.border,
             paddingBottom: insets.bottom + Spacing.md,
@@ -228,14 +232,9 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
           {/* Header */}
           <View style={s.detailHeader}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.detailTitle, { color: C.foreground }]} numberOfLines={1}>
+              <Text style={[s.detailTitle, { color: C.foreground }]} numberOfLines={3}>
                 {routine.name}
               </Text>
-              {routine.description ? (
-                <Text style={[s.detailDesc, { color: C.mutedFg }]} numberOfLines={2}>
-                  {routine.description}
-                </Text>
-              ) : null}
             </View>
             <TouchableOpacity onPress={onClose} style={[s.sheetCloseBtn, { backgroundColor: C.closeBtn }]}>
               <Icon name="x" size={15} color={C.foreground} />
@@ -256,7 +255,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
 
           <ScrollView
             ref={listRef}
-            style={{ flexShrink: 1, flexGrow: 1 }}
+            style={{ flexShrink: 1, flexGrow: 0 }}
             contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
             showsVerticalScrollIndicator
             scrollEventThrottle={100}
@@ -267,6 +266,8 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
               const { grouped, isFirstInGroup } = supersetRows[i];
               const shown = shownOf(re);
               const swapped = shown !== re.exercises;
+              // What the drawer shows; the row itself stays a name and a target.
+              const details = { muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' as const };
               return (
                 <View
                   key={`${re.exercise_id}-${i}`}
@@ -295,7 +296,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                         loop), else the step number (a tap opens the form links). */}
                     <ExerciseClipThumb
                       exercise={shown}
-                      subject={{ muscleGroup: shown?.muscle_group, cue: swapped ? null : re.note, from: 'today' }}
+                      subject={details}
                       size={40}
                       live={rowOnScreen(i)}
                       fallback={
@@ -309,48 +310,24 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                         </View>
                       }
                     />
-                    <View style={{ flex: 1 }}>
+                    <Pressable
+                      onPress={() => openExerciseDetails(shown, details)}
+                      style={({ pressed }) => [s.detailExMain, { opacity: pressed ? 0.6 : 1 }]}
+                      accessibilityRole="button"
+                      accessibilityHint="Opens how to do it and the coach's tip"
+                    >
                       <Text style={[s.detailExName, { color: C.foreground }]}>
                         {shown?.name || 'Unknown'}
                       </Text>
                       {swapped ? (
-                        <Text style={[s.detailExSwapped, { color: C.accentText }]} numberOfLines={1}>
+                        <Text style={[s.detailExSwapped, { color: C.accentText }]}>
                           Swapped from {re.exercises?.name || 'the plan'}
                         </Text>
                       ) : null}
                       <Text style={[s.detailExMeta, { color: C.textMuted }]}>
                         {re.sets} sets · {routineSlotLabel(re)}{re.rest_seconds}s rest
                       </Text>
-                      {re.note && !swapped ? (
-                        <Text style={[s.detailExNote, { color: C.accentText }]} numberOfLines={3}>
-                          {re.note}
-                        </Text>
-                      ) : null}
-                      {/* The user's own sticky note for this exercise. Follows
-                          the exercise into every routine that uses it, so it
-                          shows here without the routine storing anything.
-                          Deliberately quieter than the coach cue above and
-                          marked with the same bookmark icon the session screen
-                          uses, so the two never read as one voice. */}
-                      {(() => {
-                        const own = noteFor(shown?.name);
-                        return own ? (
-                          <View style={s.detailExOwnNoteRow}>
-                            <Icon name="bookmark" size={10} color={C.textMuted} style={s.detailExOwnNoteIcon} />
-                            <Text style={[s.detailExOwnNote, { color: C.mutedFg }]} numberOfLines={3}>
-                              {own}
-                            </Text>
-                          </View>
-                        ) : null;
-                      })()}
-                    </View>
-                    {shown?.muscle_group && shown.muscle_group !== 'Other' ? (
-                      <View style={[s.detailExBadge, { backgroundColor: C.muted }]}>
-                        <Text style={[s.detailExBadgeText, { color: C.textSecondary }]}>
-                          {shown.muscle_group}
-                        </Text>
-                      </View>
-                    ) : null}
+                    </Pressable>
                     {canSwap ? (
                       <TouchableOpacity
                         ref={re === sortedExercises[0] ? swapTarget : undefined}
@@ -401,6 +378,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
             </TouchableOpacity>
           </View>
           </>)}
+        </View>
         </Animated.View>
       </View>
     </Portal>
@@ -409,6 +387,9 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
 
 const s = StyleSheet.create({
   backdrop: {
+    flex: 1,
+  },
+  slide: {
     flex: 1,
     justifyContent: 'flex-end',
   },
@@ -426,11 +407,16 @@ const s = StyleSheet.create({
     borderTopRightRadius: Radius.xxl,
     borderTopWidth: 1,
     paddingBottom: Spacing.xxl,
+    // As tall as its exercises, up to this; past it the list scrolls.
+    maxHeight: '80%',
+  },
+  // The swap list fills the sheet.
+  detailSheetTall: {
     height: '80%',
   },
   detailHeader: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
@@ -442,11 +428,6 @@ const s = StyleSheet.create({
     fontSize: FontSize.xl,
     fontWeight: FontWeight.bold,
     letterSpacing: -0.3,
-  },
-  detailDesc: {
-    fontSize: FontSize.sm,
-    marginTop: 4,
-    lineHeight: 18,
   },
   sheetCloseBtn: {
     width: 32,
@@ -487,6 +468,8 @@ const s = StyleSheet.create({
   detailExDotSlot: { width: 40, alignItems: 'center' },
   // As tall as a still, so the play mark sits on the dot's corner.
   detailExDotTap: { height: 40, justifyContent: 'center' },
+  // Fills the row's height, so the whole of it between tile and swap is a tap.
+  detailExMain: { flex: 1, minHeight: 40, justifyContent: 'center' },
   detailExRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -527,35 +510,6 @@ const s = StyleSheet.create({
   detailExMeta: {
     fontSize: FontSize.xs,
     marginTop: 2,
-  },
-  detailExNote: {
-    fontSize: FontSize.xs,
-    fontStyle: 'italic',
-    marginTop: 4,
-    lineHeight: 14,
-  },
-  detailExOwnNoteRow: {
-    flexDirection: 'row',
-    gap: 4,
-    marginTop: 4,
-  },
-  // Top-aligned so the icon stays on the first line of a wrapped note.
-  detailExOwnNoteIcon: {
-    marginTop: 1,
-  },
-  detailExOwnNote: {
-    flex: 1,
-    fontSize: FontSize.xs,
-    lineHeight: 14,
-  },
-  detailExBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.full,
-  },
-  detailExBadgeText: {
-    fontSize: FontSize.xs,
-    fontWeight: FontWeight.medium,
   },
   detailFooter: {
     flexDirection: 'row',

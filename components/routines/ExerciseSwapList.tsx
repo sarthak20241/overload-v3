@@ -93,7 +93,7 @@ export function ExerciseSwapList({
           <Icon name="chevron-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: C.foreground }]} numberOfLines={1}>Swap {from.name}</Text>
+          <Text style={[s.title, { color: C.foreground }]}>Swap {from.name}</Text>
           <Text style={[s.subtitle, { color: C.mutedFg }]} numberOfLines={1}>
             {label ? `${label}. ${scopeNote}` : scopeNote}
           </Text>
@@ -112,7 +112,7 @@ export function ExerciseSwapList({
             activeOpacity={0.8}
           >
             <Icon name="rotate-ccw" size={13} color={C.accentText} />
-            <Text style={[s.restoreText, { color: C.foreground }]} numberOfLines={1}>
+            <Text style={[s.restoreText, { color: C.foreground }]}>
               Back to {original.name}
             </Text>
           </TouchableOpacity>
@@ -138,7 +138,7 @@ export function ExerciseSwapList({
                   activeOpacity={0.7}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={[s.rowName, { color: C.foreground }]} numberOfLines={1}>{o.exercise.name}</Text>
+                    <Text style={[s.rowName, { color: C.foreground }]}>{o.exercise.name}</Text>
                     <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={1}>
                       {[describe(o.exercise), o.exercise.category && o.exercise.category !== 'Other' && o.exercise.category !== 'Custom' ? o.exercise.category : '']
                         .filter(Boolean).join(' · ')}

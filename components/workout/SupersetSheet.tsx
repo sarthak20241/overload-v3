@@ -114,7 +114,7 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                             {on && <Icon name="check" size={13} color={C.primaryFg} />}
                           </View>
                           <View style={{ flex: 1 }}>
-                            <Text style={[s.rowTitle, { color: C.foreground }]} numberOfLines={1}>{o.name}</Text>
+                            <Text style={[s.rowTitle, { color: C.foreground }]}>{o.name}</Text>
                             {o.pairedWith ? (
                               <Text style={[s.rowSub, { color: C.textMuted }]} numberOfLines={1}>
                                 In a superset with {o.pairedWith}. Picking it pulls it out.

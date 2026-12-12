@@ -32,7 +32,7 @@ import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, sw
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
 import { ExerciseSwapSheet } from '@/components/workout/ExerciseSwapSheet';
-import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
+import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { ExercisePillStrip, type ExercisePillStripHandle } from '@/components/workout/ExercisePillStrip';
 import { moveExercise } from '@/lib/exerciseOrder';
 import { enqueueRoutine, applyRoutineToCache, type PendingRoutine } from '@/lib/routineQueue';
@@ -99,6 +99,10 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
+
+// Letters past which the exercise name drops one text size, so a long name is
+// still about two lines. It wraps in full at either size.
+const LONG_EXERCISE_NAME = 34;
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -3134,6 +3138,8 @@ export default function ActiveWorkoutScreen() {
     });
   }, [setCurrentIdx]);
 
+  // Where a touch on the exercise name began (see the name's onPress).
+  const nameTouch = useRef({ x: 0, y: 0 });
   const pagerPan = useMemo(() => Gesture.Pan()
     // On iOS a recognizer cancels touches in native children by default. Keep
     // number inputs/buttons responsive even if a tap contains a little drift.
@@ -3363,6 +3369,8 @@ export default function ActiveWorkoutScreen() {
       );
     };
 
+    const details = { muscleGroup: currentEx.exercise.muscle_group, cue: currentEx.coachNote, from: 'workout' as const };
+
     return (
           <>
             {/* Exercise Header */}
@@ -3371,7 +3379,7 @@ export default function ActiveWorkoutScreen() {
                   With no clip, a plain tile opens the form links. */}
               <ExerciseClipThumb
                 exercise={currentEx.exercise}
-                subject={{ muscleGroup: currentEx.exercise.muscle_group, cue: currentEx.coachNote, from: 'workout' }}
+                subject={details}
                 size={52}
                 // Only the centred page plays; its neighbours show the still.
                 live={interactive}
@@ -3386,14 +3394,66 @@ export default function ActiveWorkoutScreen() {
                 }
               />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.muscleLabel, { color: C.textDim }]}>
-                  {currentEx.exercise.muscle_group || 'Exercise'}
-                </Text>
-                <Text style={[styles.exerciseName, { color: C.foreground }]} numberOfLines={1}>
-                  {currentEx.exercise.name}
-                </Text>
+                {/* The buttons share this short line, so the name below has the
+                    whole width and wraps in full: a name is never cut here. */}
+                <View style={styles.exerciseTopRow}>
+                  <Text style={[styles.muscleLabel, { color: C.textDim }]} numberOfLines={1}>
+                    {currentEx.exercise.muscle_group || 'Exercise'}
+                  </Text>
+                  {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
+                    <TouchableOpacity
+                      // Only the page on screen: every exercise page draws this header.
+                      ref={interactive ? liveSwapTarget : undefined}
+                      onPress={() => { swapHintUsed(); haptics.selection(); setShowSwapSheet(true); }}
+                      style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Swap ${currentEx.exercise.name}`}
+                    >
+                      <Icon name="shuffle" size={12} color={currentEx.swappedFrom ? C.accentText : C.textDim} />
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity
+                    onPress={removeExercise}
+                    style={[styles.removeBtn, { backgroundColor: C.muted }]}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${currentEx.exercise.name}`}
+                  >
+                    <Icon name="trash-2" size={12} color={C.textDim} />
+                  </TouchableOpacity>
+                </View>
+                {/* The name opens the same drawer as the tile: the clip, the
+                    coach's tip, the steps. None of that text is on this page. */}
+                <Pressable
+                  // The pager leaves touches alive during a swipe (cancelsTouchesInView
+                  // is off), so a swipe or a scroll that starts on the name is not a tap.
+                  onPressIn={(e) => { nameTouch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; }}
+                  onPress={(e) => {
+                    const { pageX, pageY } = e.nativeEvent;
+                    if (Math.abs(pageX - nameTouch.current.x) > 12 || Math.abs(pageY - nameTouch.current.y) > 12) return;
+                    haptics.selection();
+                    openExerciseDetails(currentEx.exercise, details);
+                  }}
+                  hitSlop={{ top: 2, bottom: 6 }}
+                  style={({ pressed }) => [styles.exerciseNameRow, { opacity: pressed ? 0.6 : 1 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={currentEx.exercise.name}
+                  accessibilityHint="Opens how to do it and the coach's tip"
+                >
+                  <Text
+                    style={[
+                      styles.exerciseName,
+                      currentEx.exercise.name.length > LONG_EXERCISE_NAME && styles.exerciseNameLong,
+                      { color: C.foreground },
+                    ]}
+                  >
+                    {currentEx.exercise.name}
+                  </Text>
+                  <Icon name="chevron-right" size={16} color={C.textMuted} />
+                </Pressable>
                 {currentEx.swappedFrom ? (
-                  <Text style={[styles.exerciseMeta, { color: C.accentText }]} numberOfLines={1}>
+                  <Text style={[styles.exerciseMeta, { color: C.accentText }]}>
                     Swapped from {currentEx.swappedFrom.exercise.name}
                   </Text>
                 ) : null}
@@ -3413,7 +3473,7 @@ export default function ActiveWorkoutScreen() {
                   return (
                     <View style={styles.supersetBanner}>
                       <Icon name="repeat" size={11} color={C.accentText} />
-                      <Text style={[styles.supersetBannerText, { color: C.accentText }]} numberOfLines={1}>
+                      <Text style={[styles.supersetBannerText, { color: C.accentText }]} numberOfLines={3}>
                         Superset · {members.map(m => m.exercise.name).join(' + ')}
                         {nextName ? <Text style={styles.supersetNext}>{`   ·   up next: ${nextName}`}</Text> : null}
                       </Text>
@@ -3446,34 +3506,7 @@ export default function ActiveWorkoutScreen() {
                     </View>
                   );
                 })()}
-                {currentEx.coachNote ? (
-                  <Text style={[styles.coachCue, { color: C.accentText }]} numberOfLines={3}>
-                    {currentEx.coachNote}
-                  </Text>
-                ) : null}
               </View>
-              {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
-                <TouchableOpacity
-                  // Only the page on screen: every exercise page draws this header.
-                  ref={interactive ? liveSwapTarget : undefined}
-                  onPress={() => { swapHintUsed(); haptics.selection(); setShowSwapSheet(true); }}
-                  style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Swap ${currentEx.exercise.name}`}
-                >
-                  <Icon name="shuffle" size={13} color={currentEx.swappedFrom ? C.accentText : C.textDim} />
-                </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity
-                onPress={removeExercise}
-                style={[styles.removeBtn, { backgroundColor: C.muted }]}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${currentEx.exercise.name}`}
-              >
-                <Icon name="trash-2" size={13} color={C.textDim} />
-              </TouchableOpacity>
             </View>
 
             {/* The per-exercise "elapsed" card was retired here: workout-elapsed
@@ -4619,13 +4652,12 @@ const styles = StyleSheet.create({
   // Exercise header
   noClipTile: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   exerciseHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: Spacing.xl },
-  muscleLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 },
-  exerciseName: { fontSize: FontSize.xxl, fontWeight: FontWeight.black, letterSpacing: -0.5 },
+  muscleLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, flex: 1 },
+  exerciseTopRow: { flexDirection: 'row', alignItems: 'center', minHeight: 28, marginBottom: 2 },
+  exerciseNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  exerciseName: { fontSize: FontSize.xxl, lineHeight: 26, fontWeight: FontWeight.black, letterSpacing: -0.5, flexShrink: 1 },
+  exerciseNameLong: { fontSize: FontSize.xl, lineHeight: 22, letterSpacing: -0.3 },
   exerciseMeta: { fontSize: 11, marginTop: 4 },
-  // Phase 2.5: AI Coach's per-exercise cue surfaced on the active workout
-  // card so the user remembers the intent ("RIR 2", "Hams-focused", etc.)
-  // while they're doing the set.
-  coachCue: { fontSize: 12, fontStyle: 'italic', marginTop: 6, lineHeight: 16 },
   supersetBanner: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
   supersetBannerText: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.3, flexShrink: 1 },
   // The "up next" tail on the superset banner — same lime, lighter weight so the
@@ -4635,7 +4667,7 @@ const styles = StyleSheet.create({
   supersetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 7 },
   supersetActionChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 9, borderRadius: Radius.full, borderWidth: 1 },
   supersetActionText: { fontSize: 11, fontWeight: FontWeight.semibold },
-  removeBtn: { width: 32, height: 32, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginLeft: Spacing.md },
+  removeBtn: { width: 28, height: 28, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginLeft: Spacing.sm },
 
   // Timers
   timersRow: {
