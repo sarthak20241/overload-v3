@@ -52,6 +52,10 @@ export const MIC_END = {
    *  can fall silent under someone still talking (Hindi, a slow network). */
   wordsOnlyMs: 5000,
   loudRoomDb: -35,
+  /** The meter reads nothing while words come (a phone that gives the sound to
+   *  its speech engine only): words came, then none for this long. Longer than
+   *  a pause in the voice, as words land late. */
+  wordsNoMeterMs: 3500,
   /** Nothing said at all by now (not judged in a loud room). */
   noSpeechMs: 8000,
   /** The meter skips a reading now and then. Gone for longer than this, it
@@ -82,10 +86,12 @@ export interface MicEndState {
   voicedSinceWordsMs: number;
   /** The meter has worked at least once. */
   metered: boolean;
+  /** Words landed long after the last reading: the meter cannot hear them. */
+  deaf: boolean;
 }
 
 export function micEndStart(): MicEndState {
-  return { heardMs: 0, gapMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, recent: [], sinceWordsMs: null, voicedSinceWordsMs: 0, metered: false };
+  return { heardMs: 0, gapMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, recent: [], sinceWordsMs: null, voicedSinceWordsMs: 0, metered: false, deaf: false };
 }
 
 /**
@@ -131,13 +137,15 @@ export function micEndStep(
     heardMs: s.heardMs + (gapMs <= MIC_END.meterGapMs ? p.stepMs : 0),
     gapMs,
     voicedMs: s.voicedMs + (voice ? p.stepMs : 0),
-    quietMs: voice ? 0 : s.quietMs + (blind ? 0 : p.stepMs),
+    // Time the meter could not hear is not quiet.
+    quietMs: voice || (s.deaf && db !== null) ? 0 : s.quietMs + (blind ? 0 : p.stepMs),
     floor,
     peak,
     recent,
     sinceWordsMs: p.newWords ? 0 : s.sinceWordsMs === null ? null : s.sinceWordsMs + p.stepMs,
     voicedSinceWordsMs: p.newWords ? 0 : s.voicedSinceWordsMs + (voice ? p.stepMs : 0),
     metered: s.metered || db !== null,
+    deaf: db === null && (s.deaf || (p.newWords && gapMs > MIC_END.wordsHoldMs)),
   };
   return { state, verdict: verdictOf(state, p.live) };
 }
@@ -147,6 +155,8 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
   // No level and no words: nothing to judge by. The tap and the minute cap
   // still end the clip, as they always did.
   if (!s.metered && !words) return 'listening';
+  // Only the words to judge by. An engine that stopped says nothing either.
+  if (words && (s.deaf || !s.metered)) return live && s.sinceWordsMs! >= MIC_END.wordsNoMeterMs ? 'done' : 'listening';
   const loudRoom = s.floor !== null && s.floor >= MIC_END.loudRoomDb;
   const spoke = s.voicedMs >= MIC_END.minVoicedMs || words;
   // In a loud room "no voice" may be a soft one under the music: throwing that
@@ -157,7 +167,7 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
     return s.heardMs >= MIC_END.noSpeechMs && !loudRoom && !starting ? 'no_speech' : 'listening';
   }
   const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
-  if (s.metered && s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
+  if (s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
   if (live && loudRoom && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
   return 'listening';
 }

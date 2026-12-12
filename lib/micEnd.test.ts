@@ -153,6 +153,28 @@ Deno.test("no reading at all is not a pause: it cannot close the mic on a talker
   assertEquals(play([...room(300, -55), ...talk(3000, -18, -55), ...Array(300).fill(undefined)]).verdict, "listening");
 });
 
+Deno.test("the meter never works but the words come: closed by the words stopping", () => {
+  // Seen on an Android phone: the recorder read -160 all the way while the
+  // phone's engine wrote every word. The mic stayed open for the full minute.
+  for (const gone of [undefined, -160]) {
+    const dead = Array(300).fill(gone);
+    const words = [1500, 2000, 2400, 5000];
+    assertEquals(play(dead, { wordsAt: words }), { verdict: "done", atMs: 5000 + MIC_END.wordsNoMeterMs + POLL });
+    assertEquals(play(dead, { wordsAt: words, live: false }).verdict, "listening", "the engine died: its silence proves nothing");
+  }
+});
+
+Deno.test("the meter dies early and the words run on: a pause to think does not close it", () => {
+  const r = play([...room(300, -50), ...Array(300).fill(-160)], { wordsAt: [2000, 3000, 5000, 8000] });
+  assertEquals(r, { verdict: "done", atMs: 8000 + MIC_END.wordsNoMeterMs + POLL });
+});
+
+Deno.test("a meter that comes back starts its own count of the quiet", () => {
+  const r = play([...room(300, -50), ...Array(80).fill(-160), ...room(9000, -50)], { wordsAt: [2000, 4000, 6000, 8000] });
+  assertEquals(r.verdict, "done");
+  assert(r.atMs >= 8300 + MIC_END.quietMs && r.atMs <= 8300 + MIC_END.quietMs + 300, `${r.atMs}`);
+});
+
 Deno.test("a phone that goes fully silent (-160) after the talking still closes", () => {
   closes(play([...room(300, -55), ...talk(3000, -18, -55), ...Array(100).fill(-160)]), 3300);
 });
