@@ -297,6 +297,33 @@ Deno.test("every search says what it is for: the food as eaten, and the maker's 
   assert(searchObjective({ name: "x ".repeat(5000), brand: "y ".repeat(5000) }).length <= 4096);
 });
 
+Deno.test("a yes for a place with no result is not used", async () => {
+  // Seen live 2026-12-12: 3 results came back, and questions 4 to 8 said yes.
+  const calls = newCalls();
+  const fetchFn = (async () =>
+    Response.json({
+      results: [WRONG],
+      decisions: { answers: { r1: { type: "noul", noul: 0.1 }, r2: { type: "noul", noul: 0.95 }, r8: { type: "noul", noul: 0.9 } } },
+    })) as typeof fetch;
+  const out = await runExaLookup(lookupDeps(fetchFn, calls), DAHI);
+  assertEquals(calls.read, 0);
+  assertEquals(out.searchedNoLabel, true);
+});
+
+Deno.test("Exa refusing our options shows in the trace, and the reader still gets the pages", async () => {
+  const calls = newCalls();
+  let n = 0;
+  const fetchFn = (async () =>
+    n++ === 0 ? Response.json({ error: "userLocation is not valid" }, { status: 400 }) : Response.json({ results: [RIGHT] })) as typeof fetch;
+  const out = await runExaLookup(lookupDeps(fetchFn, calls), DAHI);
+  assertEquals(out.finding?.readings.length, 1);
+  const search = out.steps.find((s) => s.tool === "exa_search")!.result as { options_rejected?: string };
+  assert(search.options_rejected?.includes("userLocation"), JSON.stringify(search));
+  // A normal search carries no such note.
+  const ok = await runExaLookup(lookupDeps(fakeNet({ searches: [{ results: [RIGHT] }] }, newCalls()), newCalls()), DAHI);
+  assert(!("options_rejected" in (ok.steps[0].result as object)));
+});
+
 // ── The client ──────────────────────────────────────────────────────────────
 
 Deno.test("a rejected option is retried once as a bare search", async () => {

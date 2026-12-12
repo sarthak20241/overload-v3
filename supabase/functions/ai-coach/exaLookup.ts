@@ -383,8 +383,13 @@ export const matchQuestion = (index: number) => `r${index + 1}`;
 /**
  * "Is this page exactly this food?", once per search result, asked inside the
  * search itself. The results do not exist yet when the questions are written,
- * so each names its result by place: r1 is the first one returned. Checked
- * 2026-12-12 on 48 pages: the answers follow the order of `results`.
+ * so each names its result by place: r1 is the first one returned.
+ *
+ * The answers follow the order of `results`: asked which site each result's URL
+ * is on, something code can check, Exa was right 240 times in 240 (80 pages,
+ * 2026-12-12). When fewer results come back than were asked about, the spare
+ * questions still get a yes (0.6 to 0.99), so an answer counts only when its
+ * result exists. The reader's same_food check is the second gate.
  */
 export function matchDecisions(item: WebFoodItem, results: number): ExaDecisions {
   // The user's own words go into every question, and Exa caps their total.
@@ -780,6 +785,9 @@ export async function runExaLookup(deps: ExaLookupDeps, item: WebFoodItem): Prom
       result: {
         results: s.results.length,
         new: fresh.length,
+        // Exa refused the country, objective or questions and searched without
+        // them: the pages below were judged by nobody but the reader.
+        ...(s.optionsRejected ? { options_rejected: s.optionsRejected } : {}),
         sites: fresh.map(({ r }) => hostOf(r.url)),
         // Titles too: the sites alone could not say WHICH product a search
         // brought back, and that is the first question when a lookup misses.

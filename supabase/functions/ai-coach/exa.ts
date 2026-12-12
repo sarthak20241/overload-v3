@@ -93,6 +93,9 @@ export type ExaSearchResult =
     /** Answers by question name. Empty when none were asked, or when Exa could
      *  not judge (every question refused). */
     answers: Record<string, JevAnswer>;
+    /** Set when Exa rejected the optional parts and this is the bare retry:
+     *  nobody judged these pages. Holds what Exa said. */
+    optionsRejected?: string;
     usd: number;
   }
   | { ok: false; failure: ExaFailure; detail: string; usd: number };
@@ -186,8 +189,10 @@ export async function exaSearch(query: string, opts: ExaSearchOptions, deps: Exa
   const hasOptional = Object.keys(full).length > Object.keys(base).length;
 
   let res = await post(full, deps);
+  let optionsRejected: string | undefined;
   if (!res.ok && res.failure === "invalid_request" && hasOptional) {
     deps.log?.(`[exa] optional params rejected, retrying bare: ${res.detail}`);
+    optionsRejected = res.detail;
     res = await post(base, deps);
   }
   if (!res.ok) return { ...res, usd: 0 };
@@ -211,6 +216,7 @@ export async function exaSearch(query: string, opts: ExaSearchOptions, deps: Exa
     // its place in this list, so dropping one would shift the answers.
     results,
     answers: answers && typeof answers === "object" ? answers : {},
+    ...(optionsRejected ? { optionsRejected } : {}),
     usd: typeof total === "number" && Number.isFinite(total) && total >= 0 ? total : EXA_SEARCH_USD,
   };
 }
