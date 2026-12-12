@@ -325,7 +325,7 @@ export default function MealBuilderScreen() {
             <Pressable onPress={() => stepPick(-0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="minus" size={18} color={C.textSecondary} /></Pressable>
             <TextInput value={pickQty} onChangeText={(t) => setPickQty(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus onFocus={scrollFocusedIntoView} style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]} />
             <Pressable onPress={() => stepPick(0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="plus" size={18} color={C.textSecondary} /></Pressable>
-            <Text style={s.qtyHint}>× {servingLabelIn(pickLabel, foodUnit)}{pickGrams > 0 ? `  ·  ${formatServing(round(pickGrams), picking.base_unit, foodUnit)}` : ''}</Text>
+            <Text style={s.qtyHint}>× {servingLabelIn(pickLabel, foodUnit)}{pickGrams > 0 ? `  ·  ${formatServing(foodUnit === 'oz' ? pickGrams : round(pickGrams), picking.base_unit, foodUnit)}` : ''}</Text>
           </View>
 
           {pickNutr && (

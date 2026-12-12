@@ -249,7 +249,7 @@ export default function FoodDetailScreen() {
           <Pressable onPress={() => step(0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
             <Icon name="plus" size={18} color={C.textSecondary} />
           </Pressable>
-          <Text style={s.qtyHint}>× {servingLabelIn(servingLabel, foodUnit)}{nutr!.grams > 0 ? `  ·  ${formatServing(r0(nutr!.grams), food.base_unit, foodUnit)}` : ''}</Text>
+          <Text style={s.qtyHint}>× {servingLabelIn(servingLabel, foodUnit)}{nutr!.grams > 0 ? `  ·  ${formatServing(foodUnit === 'oz' ? nutr!.grams : r0(nutr!.grams), food.base_unit, foodUnit)}` : ''}</Text>
         </View>
 
         {/* Meal */}
