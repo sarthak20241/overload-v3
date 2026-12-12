@@ -56,6 +56,17 @@ Deno.test("started again: the last phrase stays", () => {
   assertEquals(liveText(liveStep(s, { text: "and a banana", isFinal: false })), "two eggs and a banana");
 });
 
+Deno.test("started again: a new phrase that begins like the last one does not replace it", () => {
+  let s = liveStep(NO_WORDS, { text: "I had two eggs", isFinal: true });
+  s = liveRestart(s);
+  s = liveStep(s, { text: "I had two bananas", isFinal: false });
+  assertEquals(liveText(s), "I had two eggs I had two bananas");
+  // Inside the new run, an engine that repeats itself is still not doubled.
+  s = liveStep(s, { text: "I had two bananas", isFinal: true });
+  s = liveStep(s, { text: "I had two bananas and milk", isFinal: true });
+  assertEquals(liveText(s), "I had two eggs I had two bananas and milk");
+});
+
 Deno.test("the box: typed text, then the draft", () => {
   assertEquals(boxWithDraft("2 eggs", null, { tail: 100 }), "2 eggs");
   assertEquals(boxWithDraft("2 eggs", "and toast", { tail: 100 }), "2 eggs and toast");

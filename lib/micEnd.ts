@@ -54,6 +54,9 @@ export const MIC_END = {
   loudRoomDb: -35,
   /** Nothing said at all by now (not judged in a loud room). */
   noSpeechMs: 8000,
+  /** The meter skips a reading now and then. Gone for longer than this, it
+   *  may be missing a voice: that time never counts as "nothing said". */
+  meterGapMs: 500,
 } as const;
 
 /** Below this the meter gave no reading (Android says -160 when asked twice
@@ -61,7 +64,10 @@ export const MIC_END = {
 const NO_READING_DB = -100;
 
 export interface MicEndState {
-  elapsedMs: number;
+  /** Time the meter was working: "nothing said" is judged on this. */
+  heardMs: number;
+  /** Since the last reading. */
+  gapMs: number;
   voicedMs: number;
   quietMs: number;
   /** The room (dBFS). Null until the first reading. */
@@ -77,7 +83,7 @@ export interface MicEndState {
 }
 
 export function micEndStart(): MicEndState {
-  return { elapsedMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, recent: [], sinceWordsMs: null, metered: false };
+  return { heardMs: 0, gapMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, recent: [], sinceWordsMs: null, metered: false };
 }
 
 /**
@@ -115,10 +121,15 @@ export function micEndStep(
   }
 
   const voice = db !== null ? recent.filter(Boolean).length >= MIC_END.holdMin : false;
+  // A bottomed-out meter (-160) can be a phone that silences a quiet room, so
+  // after talking it counts as a pause. No number at all says nothing.
+  const blind = typeof p.db !== 'number' || !Number.isFinite(p.db);
+  const gapMs = db === null ? s.gapMs + p.stepMs : 0;
   const state: MicEndState = {
-    elapsedMs: s.elapsedMs + p.stepMs,
+    heardMs: s.heardMs + (gapMs <= MIC_END.meterGapMs ? p.stepMs : 0),
+    gapMs,
     voicedMs: s.voicedMs + (voice ? p.stepMs : 0),
-    quietMs: voice ? 0 : s.quietMs + p.stepMs,
+    quietMs: voice ? 0 : s.quietMs + (blind ? 0 : p.stepMs),
     floor,
     peak,
     recent,
@@ -137,7 +148,7 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
   const spoke = s.voicedMs >= MIC_END.minVoicedMs || words;
   // In a loud room "no voice" may be a soft one under the music: throwing that
   // clip away is worse than waiting for the tap.
-  if (!spoke) return s.elapsedMs >= MIC_END.noSpeechMs && !loudRoom ? 'no_speech' : 'listening';
+  if (!spoke) return s.heardMs >= MIC_END.noSpeechMs && !loudRoom ? 'no_speech' : 'listening';
   const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
   if (s.metered && s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
   if (live && loudRoom && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';

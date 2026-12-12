@@ -11,13 +11,16 @@
 import { insertTranscript, type TranscribeOutcome } from './voiceInput';
 
 export interface LiveWords {
+  /** Everything from before the engine was last started again. A new start
+   *  never repeats it, so it is never compared with what comes now. */
+  before: string;
   /** Phrases the phone has finished with. */
   done: string;
   /** The phrase it is still changing. */
   now: string;
 }
 
-export const NO_WORDS: LiveWords = { done: '', now: '' };
+export const NO_WORDS: LiveWords = { before: '', done: '', now: '' };
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const join = (a: string, b: string) => (a && b ? `${a} ${b}` : a || b);
@@ -45,20 +48,20 @@ function startedOver(now: string, next: string): boolean {
 /** One result from the phone. */
 export function liveStep(s: LiveWords, r: { text: string; isFinal: boolean }): LiveWords {
   const text = clean(r.text);
-  if (!text) return r.isFinal && s.now ? { done: join(s.done, s.now), now: '' } : s;
+  if (!text) return r.isFinal && s.now ? { ...s, done: join(s.done, s.now), now: '' } : s;
   let done = s.done;
   if (carriesOn(done, text)) done = '';
   else if (startedOver(s.now, text)) done = join(done, s.now);
-  return r.isFinal ? { done: join(done, text), now: '' } : { done, now: text };
+  return r.isFinal ? { ...s, done: join(done, text), now: '' } : { ...s, done, now: text };
 }
 
-/** The engine stopped and is being started again: keep its last phrase. */
+/** The engine stopped and is being started again: keep all it wrote. */
 export function liveRestart(s: LiveWords): LiveWords {
-  return { done: join(s.done, s.now), now: '' };
+  return { before: liveText(s), done: '', now: '' };
 }
 
 export function liveText(s: LiveWords): string {
-  return join(s.done, s.now);
+  return join(s.before, join(s.done, s.now));
 }
 
 /** The end of a long draft, cut at a word: the newest words are the ones the

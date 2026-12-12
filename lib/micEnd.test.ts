@@ -141,3 +141,23 @@ Deno.test("Android's empty -160 readings between real ones change nothing", () =
   const holes = (x: number[]) => x.flatMap((db, i) => (i % 3 === 2 ? [-160] : [db]));
   closes(play([...holes(room(600, -55)), ...holes(talk(4000, -18, -55)), ...holes(room(6000, -55))]), 4600);
 });
+
+Deno.test("the meter stops while someone talks: the clip is never thrown away as silence", () => {
+  for (const gone of [undefined, -160]) {
+    const r = play([...room(1500, -55), ...Array(300).fill(gone)]);
+    assertEquals(r.verdict, "listening", `meter gave ${gone}`);
+  }
+});
+
+Deno.test("no reading at all is not a pause: it cannot close the mic on a talker", () => {
+  assertEquals(play([...room(300, -55), ...talk(3000, -18, -55), ...Array(300).fill(undefined)]).verdict, "listening");
+});
+
+Deno.test("a phone that goes fully silent (-160) after the talking still closes", () => {
+  closes(play([...room(300, -55), ...talk(3000, -18, -55), ...Array(100).fill(-160)]), 3300);
+});
+
+Deno.test("nothing said on Android, with its empty readings: still closes on time", () => {
+  const holes = room(10000, -55).map((db, i) => (i % 3 === 2 ? -160 : db));
+  assertEquals(play(holes), { verdict: "no_speech", atMs: MIC_END.noSpeechMs });
+});
