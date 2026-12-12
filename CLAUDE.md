@@ -57,12 +57,17 @@ ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 # answers? Same CLI rule.
 EVAL_VIA_CLI=1 npx tsx scripts/lean-context-eval/run.mts
 
+# Drona chat, 50 messages like real ones: right answer, right card, true numbers, and what a
+# reply costs with a cold and a warm cache. ARM=full (today) or ondemand (CHAT_ON_DEMAND).
+# COMPARE=1 = blind side-by-side of the saved answers; SAY="a|b" = your own messages. API credit, ~$2 an arm.
+ARM=ondemand deno run -A --node-modules-dir=none scripts/drona-chat-eval/run.ts   # ONLY=id,id REPEAT=3 SHOW=1
+
 # Day change: a stated limit (little time, a sore muscle, no sleep, no kit, a day
 # away) gets Drona's change card in that reply, from the chat and from the
 # dashboard box; an unrelated message gets none. Same CLI rule (API key: API credit). REPEAT=3 ONLY=id DOOR=box SHOW=1
 # fx-* cases: follow-through with the chat's action cards on (a weight that differs
 # from the log, a lasting injury, kit or session length, a wrong set, a goal); unrelated talk gets no card.
-EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts
+EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts   # ON_DEMAND=1: chat that loads its card rules when needed (API only)
 
 # Region rules (FOOD_REGION_RULES=on, Precise): EVAL_REGION=india|us|uk sets the
 # time zone for both evals; EVAL_PRECISE=1 runs parse-meal-eval in Precise.
@@ -218,6 +223,8 @@ deno test --allow-all supabase/functions/ai-coach/chatAttachments.test.ts # chat
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/voice_rate_limit.check.ts # voice_rate_limit on PGlite: burst + day cap with a wait, own slots only, slot given back by the service role only, 5 refunds a day, account delete (not in CI)
 deno test --allow-all supabase/functions/speak/ # talk mode's voice: Gemini TTS request shape, a WAV back (raw PCM gets a header), auth and access before the text, the text before a slot, never the text in logs
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/speak_rate_limit.check.ts # speak_rate_limit on PGlite: burst + day cap with a wait, own slots only, account delete (not in CI)
+deno test --allow-all supabase/functions/ai-coach/onDemandTools.test.ts # chat loads the rules and tools few messages need only when it needs them (secret CHAT_ON_DEMAND: off by default, on, or 1-99 = share of users): nothing lost, API request shape, the "I'll load the tool" line never shown
+deno test --allow-all supabase/functions/ai-coach/foodDays.test.ts # coach_get_food_days (only with CHAT_ON_DEMAND): average, day list or review with the sums done in code; today in no average, a day with no log is not zero, each day against its own goal
 deno test --allow-all supabase/functions/ai-coach/voiceTurn.test.ts # talk mode's spoken turns: plain streamed chat only, Haiku 5.5 at low effort, 2 or 3 sentences, cache prefix unchanged
 deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts # talk mode in the app: a streaming reply cut into sentences, the turn ends after 1.5 s quiet, copy
 deno test --allow-all --unstable-sloppy-imports lib/speakerCore.test.ts # Drona's streaming voice (talk mode + read-aloud): sentences in order while streaming, phone voice on a failed file, finished once, a late callback never touches the next reply
