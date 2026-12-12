@@ -1999,7 +1999,8 @@ function DashboardScreen() {
         ready={splitState != null && screenFocused}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
-        hasProgram={!!splitState?.hasProgram}
+        // Connect has no Drona in the app, so he offers no build there.
+        hasProgram={!!splitState?.hasProgram && !coachAccess.aiBlocked}
         phaseRoutineCount={splitState?.count ?? null}
         hasDraft={!!splitState?.hasDraft}
         phaseId={splitState?.phaseId ?? null}

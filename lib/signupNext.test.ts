@@ -8,23 +8,30 @@ import { afterSignup, opensOwedBuild, PHASE1_BUILD_PARAMS } from "./signupNext.t
 import { isSignupBuildVisit } from "./signupBuild.ts";
 
 Deno.test("sign-up goes to the paywall; only a payer, or a build with no store, goes straight to phase 1", () => {
-  assertEquals(afterSignup({ hasPlan: false, canBuy: true }), "paywall");
-  assertEquals(afterSignup({ hasPlan: true, canBuy: true }), "build");
-  assertEquals(afterSignup({ hasPlan: false, canBuy: false }), "build");
+  assertEquals(afterSignup({ hasPro: false, hasConnect: false, canBuy: true }), "paywall");
+  assertEquals(afterSignup({ hasPro: true, hasConnect: false, canBuy: true }), "build");
+  assertEquals(afterSignup({ hasPro: false, hasConnect: false, canBuy: false }), "build");
 });
 
-const paid = { owed: true, sentThisLaunch: false, gateApplies: true, hasPlan: true } as const;
+// The server refuses Drona to a Connect account, so a build there was a film
+// that said "I'm building your first week" and then an error.
+Deno.test("Connect buys no Drona: no paywall again, and no build", () => {
+  assertEquals(afterSignup({ hasPro: false, hasConnect: true, canBuy: true }), "app");
+  assertEquals(afterSignup({ hasPro: true, hasConnect: true, canBuy: true }), "build");
+});
 
-Deno.test("past the paywall with a plan, the build opens", () => {
+const paid = { owed: true, sentThisLaunch: false, gateApplies: true, hasPro: true } as const;
+
+Deno.test("past the paywall with Pro or a trial, the build opens", () => {
   assertEquals(opensOwedBuild(paid), true);
 });
 
-Deno.test("a new account let in without paying gets no build", () => {
-  assertEquals(opensOwedBuild({ ...paid, hasPlan: false }), false);
+Deno.test("a new account let in without Pro (Connect, or the store was down) gets no build", () => {
+  assertEquals(opensOwedBuild({ ...paid, hasPro: false }), false);
 });
 
 Deno.test("an account from before the hard paywall keeps its free build", () => {
-  assertEquals(opensOwedBuild({ ...paid, gateApplies: false, hasPlan: false }), true);
+  assertEquals(opensOwedBuild({ ...paid, gateApplies: false, hasPro: false }), true);
 });
 
 Deno.test("nothing owed, not read yet, or already opened this launch: the app opens", () => {

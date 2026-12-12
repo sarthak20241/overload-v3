@@ -547,11 +547,12 @@ export default function AppLayout() {
         if (isSignedIn && firstPhaseId && dest !== '/(app)/routines') {
           await markPhaseOwed(target.clerkId);
           const next = afterSignup({
-            hasPlan: accessHasPlan(coachAccessRef.current, 'either'),
+            hasPro: accessHasPlan(coachAccessRef.current, 'pro'),
+            hasConnect: accessHasPlan(coachAccessRef.current, 'connect'),
             canBuy: isPurchasesAvailable(),
           });
           if (next === 'paywall') router.replace({ pathname: '/upgrade', params: { flow: 'onboarding' } } as any);
-          else {
+          else if (next === 'build') {
             markOwedBuildSent(target.clerkId);
             router.replace({ pathname: '/goal-plan', params: PHASE1_BUILD_PARAMS } as any);
           }
@@ -705,7 +706,7 @@ export default function AppLayout() {
     owed: phaseOwed,
     sentThisLaunch: owedBuildSent(user?.id),
     gateApplies,
-    hasPlan: gateFresh && accessHasPlan(coachAccess, 'either'),
+    hasPro: gateFresh && accessHasPlan(coachAccess, 'pro'),
   });
   if (gateStep === 'wait' || (!!user?.id && phaseOwed === null)) {
     return (

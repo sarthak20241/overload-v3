@@ -806,7 +806,7 @@ export default function OnboardingScreen() {
         // build as soon as it lets the person in.
         if (firstPhaseId && isSignedIn && opts.dest !== '/(app)/routines') {
           await markPhaseOwed(user?.id);
-          const next = afterSignup({ hasPlan: accessHasPlan(coachAccess, 'either'), canBuy: isPurchasesAvailable() });
+          const next = afterSignup({ hasPro: accessHasPlan(coachAccess, 'pro'), hasConnect: accessHasPlan(coachAccess, 'connect'), canBuy: isPurchasesAvailable() });
           router.replace((next === 'paywall' ? { pathname: '/upgrade', params: { flow: 'onboarding' } } : '/(app)') as any);
           return;
         }

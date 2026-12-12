@@ -1,7 +1,9 @@
 // What comes after sign-up: the paywall first, then phase 1's workouts.
 //
-// Drona builds phase 1 only for someone who has a plan (Pro, a trial or
-// Connect). Until 2026-12-12 it was built before the paywall, and in the first
+// Drona builds phase 1 only for someone who has Pro or a trial. Connect (your
+// own ChatGPT or Claude) has no Drona in the app: the server refuses the build
+// (_shared/connectAccess.ts), and their own AI makes the workouts instead. The
+// note stays, so a later move to Pro opens the build. Until 2026-12-12 it was built before the paywall, and in the first
 // 12 days of December 105 people got one and 4 bought: most of what Drona cost
 // was spent on workouts nobody trained.
 //
@@ -20,12 +22,15 @@
 
 /** Right after a sign-up whose program is saved: where to? */
 export function afterSignup(o: {
-  /** Pro, a trial or Connect already (a returning payer). */
-  hasPlan: boolean;
+  /** Pro or a trial already (a returning payer). */
+  hasPro: boolean;
+  /** Overload Connect already. */
+  hasConnect: boolean;
   /** This binary can sell (lib/revenuecat isPurchasesAvailable). */
   canBuy: boolean;
-}): 'paywall' | 'build' {
-  return o.canBuy && !o.hasPlan ? 'paywall' : 'build';
+}): 'paywall' | 'build' | 'app' {
+  if (o.hasPro || !o.canBuy) return 'build';
+  return o.hasConnect ? 'app' : 'paywall';
 }
 
 /**
@@ -39,13 +44,13 @@ export function opensOwedBuild(o: {
   sentThisLaunch: boolean;
   /** A new account on a phone that can buy (the hard paywall's own test). */
   gateApplies: boolean;
-  /** Pro, a trial or Connect, on a fresh server answer. */
-  hasPlan: boolean;
+  /** Pro or a trial, on a fresh server answer. Not Connect. */
+  hasPro: boolean;
 }): boolean {
   if (o.owed !== true || o.sentThisLaunch) return false;
-  // Let in without paying (the store was down, the access read failed): the
-  // app opens, but phase 1 waits for the plan.
-  return !o.gateApplies || o.hasPlan;
+  // Let in without Pro (Connect, the store was down, the access read failed):
+  // the app opens, but phase 1 waits for Pro.
+  return !o.gateApplies || o.hasPro;
 }
 
 /** The Goal screen visit that builds phase 1, then goes to the dashboard. */
