@@ -43,6 +43,11 @@ import { ShareSheet } from '@/components/share/ShareSheet';
 import { BodyShareCard } from '@/components/share/BodyShareCard';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { NutritionTrendsCard } from '@/components/diet/NutritionTrendsCard';
+import { SampleChart } from '@/components/ui/SampleChart';
+import { openStartSheet } from '@/lib/startSheet';
+import {
+  sectionView, sampleWeight, SAMPLE_BODY_FAT, SAMPLE_DURATION, SAMPLE_LIFT, SAMPLE_MEASURE, SAMPLE_MUSCLES, SAMPLE_RECORDS, SAMPLE_VOLUME,
+} from '@/lib/sampleCharts';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
@@ -63,6 +68,9 @@ import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/O
 import { loadProfileRow } from '@/lib/profileReads';
 
 const ROUTINE_COLORS = Colors.routineColors;
+
+/** How long the first workouts read may hold the screen before it counts as failed. */
+const READ_WAIT_MS = 8000;
 
 interface WorkoutRaw {
   id: string;
@@ -124,7 +132,7 @@ function AnimatedBar({ progress, color, bg, delay = 0 }: { progress: number; col
 
 // ─── Mini area card (Volume / Duration) ───────────────────────────────────────
 function MiniAreaCard({
-  icon, label, value, format, suffix, color, data, labels, valueSuffix,
+  icon, label, value, format, suffix, color, data, labels, valueSuffix, sample,
 }: {
   icon: IconName;
   label: string;
@@ -135,6 +143,8 @@ function MiniAreaCard({
   data: number[];
   labels: string[];
   valueSuffix?: string;
+  /** Example data, drawn faded: pass it only when the user has no workout at all. */
+  sample?: number[];
 }) {
   const { C } = useTheme();
   const hasData = data.some((v) => v > 0);
@@ -160,6 +170,12 @@ function MiniAreaCard({
             tooltipBgColor={C.elevated}
             tooltipTextColor={C.foreground}
           />
+        </View>
+      ) : sample ? (
+        <View style={{ marginTop: 4, marginHorizontal: -2 }}>
+          <SampleChart>
+            <MiniAreaChart data={sample} width={140} height={68} color={color} />
+          </SampleChart>
         </View>
       ) : (
         <View style={styles.noDataMini}>
@@ -571,13 +587,15 @@ function HistoryDrawer({
 
 // ─── Trend Card (Weight / Body Fat) ───────────────────────────────────────────
 function TrendCard({
-  title, icon, color, unit, log, goal, chartWidth, onAdd, onDelete, onRefreshLog,
+  title, icon, color, unit, log, ready, goal, chartWidth, onAdd, onDelete, onRefreshLog,
 }: {
   title: string;
   icon: IconName;
   color: string;
   unit: string;
   log: { date: string; value: number }[];
+  /** The log was read: until then an empty one shows no example. */
+  ready: boolean;
   goal?: number | null;
   chartWidth: number;
   onAdd: () => void;
@@ -622,9 +640,10 @@ function TrendCard({
         </View>
 
         {sorted.length === 0 ? (
-          <View style={styles.emptyTrend}>
-            <Text style={[styles.emptyText, { color: C.textMuted }]}>No {title.toLowerCase()} entries yet</Text>
-            <Text style={[styles.emptyHint, { color: C.textDim }]}>Tap + to log your first entry</Text>
+          <View style={styles.sampleWrap}>
+            <SampleChart pending={!ready} hint="Tap + now and then to see your line.">
+              <MiniAreaChart data={SAMPLE_BODY_FAT} width={chartWidth} height={120} color={color} />
+            </SampleChart>
           </View>
         ) : hasChart ? (
           <View style={{ marginTop: 8 }}>
@@ -643,9 +662,10 @@ function TrendCard({
             )}
           </View>
         ) : (
-          <View style={styles.emptyTrend}>
-            <Text style={[styles.singleValue, { color: C.accentText }]}>{latest.value} {unit}</Text>
-            <Text style={[styles.emptyHint, { color: C.textDim }]}>Log more to see a trend</Text>
+          <View style={styles.sampleWrap}>
+            <SampleChart hint="Log another day to see your line.">
+              <MiniAreaChart data={SAMPLE_BODY_FAT} width={chartWidth} height={120} color={color} />
+            </SampleChart>
           </View>
         )}
 
@@ -704,10 +724,12 @@ function useLocalDayIndex(): number {
 // The 7-day average, the weekly pace in the goal's colors, and the gap to the
 // goal (numbers: lib/weightTrend.ts, chart: components/ui/WeightTrendChart.tsx).
 function WeightTrendCard({
-  unit, log, goal, chartWidth, onAdd, onDelete,
+  unit, log, ready, goal, chartWidth, onAdd, onDelete,
 }: {
   unit: WeightUnit;
   log: { date: string; value: number }[];
+  /** The log was read: until then an empty one shows no example. */
+  ready: boolean;
   goal: number | null;
   chartWidth: number;
   onAdd: () => void;
@@ -764,9 +786,10 @@ function WeightTrendCard({
         </View>
 
         {trend.latestAvg == null ? (
-          <View style={styles.emptyTrend}>
-            <Text style={[styles.emptyText, { color: C.textMuted }]}>No weigh-ins yet</Text>
-            <Text style={[styles.emptyHint, { color: C.textDim }]}>Tap + to log one</Text>
+          <View style={styles.sampleWrap}>
+            <SampleChart pending={!ready} hint="Tap + to weigh in and start your line.">
+              <MiniAreaChart data={sampleWeight(null)} width={chartWidth} height={120} color={color} />
+            </SampleChart>
           </View>
         ) : (
           <>
@@ -838,9 +861,11 @@ function WeightTrendCard({
                 />
               </View>
             ) : (
-              <Text style={[styles.emptyHint, { color: C.textDim, marginTop: 12 }]}>
-                Log another day to see your line
-              </Text>
+              <View style={styles.sampleWrap}>
+                <SampleChart hint="Log another day to see your line.">
+                  <MiniAreaChart data={sampleWeight(dir)} width={chartWidth} height={120} color={color} />
+                </SampleChart>
+              </View>
             )}
           </>
         )}
@@ -1128,6 +1153,8 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
   const isGuestSession = useIsGuestSession();
   const signedIn = !isGuestSession && !!user?.id;
   const [data, setData] = useState<MeasurementsData>({ entries: [], unit: 'cm' });
+  // Set once the entries were read, so the example never flashes before them.
+  const [ready, setReady] = useState(false);
   const [selectedKey, setSelectedKey] = useState<MeasurementKey>('chest');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -1148,7 +1175,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
 
   useEffect(() => {
     if (!clerkLoaded) return;
-    load().catch(() => {});
+    load().catch(() => {}).finally(() => setReady(true));
   }, [clerkLoaded, load]);
 
   const update = async (next: MeasurementsData) => {
@@ -1263,20 +1290,10 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
       </View>
 
       {!hasEntries ? (
-        <View style={[styles.mEmptyCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-          <View style={[styles.mEmptyIcon, { backgroundColor: C.muted }]}>
-            <Icon name="maximize-2" size={22} color={C.textDim} />
-          </View>
-          <Text style={[styles.mEmptyTitle, { color: C.foreground }]}>No measurements yet</Text>
-          <Text style={[styles.mEmptySub, { color: C.textMuted }]}>Track your body changes over time</Text>
-          <TouchableOpacity
-            onPress={() => setLogOpen(true)}
-            style={[styles.mEmptyBtn, { backgroundColor: C.accent }]}
-            activeOpacity={0.8}
-          >
-            <Icon name="plus" size={12} color={C.primaryFg} />
-            <Text style={[styles.mEmptyBtnText, { color: C.primaryFg }]}>Log First Measurement</Text>
-          </TouchableOpacity>
+        <View style={[styles.mMainCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
+          <SampleChart pending={!ready} hint="Log your chest, waist or arms and see them change.">
+            <MiniAreaChart data={SAMPLE_MEASURE} width={chartWidth} height={120} color={C.foreground} />
+          </SampleChart>
         </View>
       ) : (
         <View style={[styles.mMainCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
@@ -1378,10 +1395,10 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
               />
             </View>
           ) : (
-            <View style={styles.mChartEmpty}>
-              <Text style={[styles.mChartEmptyText, { color: C.textMuted }]}>
-                Log one more entry to see the progress chart
-              </Text>
+            <View style={styles.sampleWrap}>
+              <SampleChart hint="Log another day to see your line.">
+                <MiniAreaChart data={SAMPLE_MEASURE} width={chartWidth} height={120} color={selectedField.color} />
+              </SampleChart>
             </View>
           )}
 
@@ -1480,6 +1497,16 @@ function AnalyticsScreen() {
   const bigChartWidth = winWidth - Spacing.xl * 2 - Spacing.lg * 2;
   const [workouts, setWorkouts] = useState<WorkoutRaw[]>([]);
   const [loading, setLoading] = useState(true);
+  // Which account's workouts were read, and how it went. The example charts
+  // wait for it: "nothing yet" and "not read yet" look the same in `workouts`,
+  // and a user with history must never see examples in its place.
+  const readFor = isGuestSession ? 'guest' : user?.id ?? '';
+  const [workoutsRead, setWorkoutsRead] = useState<{ who: string; state: 'done' | 'failed' } | null>(null);
+  const readState = workoutsRead?.who === readFor ? workoutsRead.state : 'reading';
+  const markRead = useCallback((who: string, state: 'done' | 'failed') => {
+    // A failed re-read does not undo a good one.
+    setWorkoutsRead((prev) => (prev?.who === who && (prev.state === state || prev.state === 'done') ? prev : { who, state }));
+  }, []);
 
   const [selectedExercise, setSelectedExercise] = useState('');
   const [chartMode, setChartMode] = useState<'weight' | 'volume'>('weight');
@@ -1496,6 +1523,9 @@ function AnalyticsScreen() {
   // Body stats
   const [weightLog, setWeightLog] = useState<WeightEntry[]>([]);
   const [bodyFatLog, setBodyFatLog] = useState<BodyFatEntry[]>([]);
+  // Whose weight and body fat were read (see readFor): an example waits for it.
+  const [weightReadFor, setWeightReadFor] = useState<string | null>(null);
+  const [bodyFatReadFor, setBodyFatReadFor] = useState<string | null>(null);
   const { goalWeight: ctxGoal, weightUnit, ready: basicInfoReady } = useBasicInfo();
   // The goal is stored in kg; the chart draws in the chosen unit.
   const goalWeight = ctxGoal != null && ctxGoal > 0 ? fromKg(ctxGoal, weightUnit) : null;
@@ -1527,6 +1557,7 @@ function AnalyticsScreen() {
     if (isGuestSession) {
       apply(getGuestWorkoutsDetailed() as any[]);
       setProfileGender(getGuestProfile().gender ?? null);
+      markRead('guest', 'done');
       return;
     }
 
@@ -1556,6 +1587,7 @@ function AnalyticsScreen() {
     // offline workout appears in the charts immediately.
     const mergedCached = withPending(cached ?? []);
     if (cached || mergedCached.length > 0) apply(mergedCached);
+    if (cached) markRead(clerkId ?? '', 'done');
     // Clear the spinner after the cache read; the network revalidation below
     // runs in the background and must not hold the spinner (offline it hangs).
     setLoading(false);
@@ -1585,7 +1617,9 @@ function AnalyticsScreen() {
       const rows = mergeWorkoutWindows(recent as WorkoutRaw[], older as WorkoutRaw[]);
       writeCache('analyticsWorkouts', clerkId, rows);
       apply(withPending(rows));
+      markRead(clerkId ?? '', 'done');
     } catch {
+      markRead(clerkId ?? '', 'failed');
       // Offline — keep the cache-first + pending view.
     }
   }, [user?.id, isGuestSession]);
@@ -1597,6 +1631,13 @@ function AnalyticsScreen() {
     if (!clerkLoaded) return;
     fetchData().finally(() => setLoading(false));
   }, [fetchData, clerkLoaded, syncedTick]);
+
+  // A read that hangs (a dead connection) must not hold the screen on the orb.
+  useEffect(() => {
+    if (loading || readState !== 'reading') return;
+    const t = setTimeout(() => markRead(readFor, 'failed'), READ_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [loading, readState, readFor, markRead]);
 
   // A local save (the queue grew): merge it on with no read. A drop is a flush
   // landing, which bumps syncedTick and re-reads above.
@@ -1625,10 +1666,10 @@ function AnalyticsScreen() {
   useEffect(() => {
     if (!clerkLoaded || !basicInfoReady) return;
     let live = true;
-    loadWeightSeries().then((wl) => { if (live) setWeightLog(wl); }).catch(() => {});
-    loadBodyFatSeries().then((bfl) => { if (live) setBodyFatLog(bfl); }).catch(() => {});
+    loadWeightSeries().then((wl) => { if (live) { setWeightLog(wl); setWeightReadFor(readFor); } }).catch(() => {});
+    loadBodyFatSeries().then((bfl) => { if (live) { setBodyFatLog(bfl); setBodyFatReadFor(readFor); } }).catch(() => {});
     return () => { live = false; };
-  }, [loadWeightSeries, loadBodyFatSeries, clerkLoaded, basicInfoReady, syncedTick]);
+  }, [loadWeightSeries, loadBodyFatSeries, clerkLoaded, basicInfoReady, syncedTick, readFor]);
 
   // The hook ends the orb even when a read throws.
   const { refreshing, onRefresh: handleRefresh } = usePullRefresh(useCallback(async () => {
@@ -1929,9 +1970,10 @@ function AnalyticsScreen() {
     return counts;
   }, [workouts]);
 
-  const hasMuscleData = Object.keys(muscleCounts).length > 0;
-
-  const hasAny = workouts.length > 0 || weightLog.length > 0 || bodyFatLog.length > 0;
+  const workoutsView = sectionView(workouts.length, readState);
+  const muscleView = sectionView(Object.keys(muscleCounts).length, readState);
+  const exerciseView = sectionView(allExerciseNames.length, readState);
+  const isSample = workoutsView === 'example';
 
   // A focus effect, not a `focused` state: a state redraws this whole screen
   // on every visit and every leave.
@@ -1967,16 +2009,41 @@ function AnalyticsScreen() {
         </View>
 
         <PageSheet fill style={{ paddingBottom: 120 }}>
-        {!hasAny ? (
-          <View style={styles.emptyState}>
-            <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
-              <Icon name="bar-chart-2" size={24} color={C.textDim} />
-            </View>
-            <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No data yet</Text>
-            <Text style={[styles.emptyHint, { color: C.textDim }]}>Complete workouts or log body stats to see analytics</Text>
-          </View>
+        {workoutsView === 'wait' ? (
+          <OrbLoader size="large" state="searching" style={{ marginTop: 60 }} />
         ) : (
           <View style={{ paddingHorizontal: Spacing.xl, gap: Spacing.md }}>
+            {workoutsView === 'failed' && (
+              <Text style={[styles.emptyHint, { color: C.textMuted, marginVertical: Spacing.md }]}>
+                Couldn't load your workouts. Pull down to try again.
+              </Text>
+            )}
+
+            {/* 0. Nothing trained yet: say the faded charts are examples, and how to start. */}
+            {isSample && (
+              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
+                <View style={styles.startRow}>
+                  <View style={[styles.aiIcon, { backgroundColor: C.primaryMuted }]}>
+                    <DronaMark size={18} state="idle" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.aiTitle, { color: C.foreground }]}>Your progress shows up here</Text>
+                    <Text style={[styles.startSub, { color: C.textMuted }]}>
+                      The faded charts are examples. Yours take their place as you log.
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  onPress={openStartSheet}
+                  style={[styles.startBtn, { backgroundColor: C.accent }]}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.startBtnText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.3}>Start a workout</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {/* 1. AI Coaching Insights */}
             {workouts.length > 0 && (
               <Animated.View
@@ -2026,7 +2093,7 @@ function AnalyticsScreen() {
             )}
 
             {/* 2. Volume + Duration */}
-            {workouts.length > 0 && (
+            {workoutsView !== 'failed' && (
               <View style={styles.row2}>
                 <MiniAreaCard
                   icon="trending-up"
@@ -2038,6 +2105,7 @@ function AnalyticsScreen() {
                   data={volumeSeries.data}
                   labels={volumeSeries.labels}
                   valueSuffix="kg"
+                  sample={isSample ? SAMPLE_VOLUME : undefined}
                 />
                 <MiniAreaCard
                   icon="clock"
@@ -2049,12 +2117,13 @@ function AnalyticsScreen() {
                   data={durationSeries.data}
                   labels={durationSeries.labels}
                   valueSuffix="min"
+                  sample={isSample ? SAMPLE_DURATION : undefined}
                 />
               </View>
             )}
 
             {/* 3. Sets + Reps */}
-            {workouts.length > 0 && (
+            {workoutsView !== 'failed' && (
               <View style={styles.row2}>
                 <StatMiniCard
                   icon="target"
@@ -2078,14 +2147,14 @@ function AnalyticsScreen() {
             )}
 
             {/* 3.5 Body Distribution (moved here from the dashboard). */}
-            {hasMuscleData && (
+            {muscleView !== 'failed' && (
               <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
                     <Icon name="activity" size={14} color={C.textSecondary} />
                     <Text style={[styles.trendTitle, { color: C.foreground }]}>Body Distribution</Text>
                   </View>
-                  {isShareAvailable() && (
+                  {muscleView === 'data' && isShareAvailable() && (
                     <TouchableOpacity
                       onPress={() => setShareBodyOpen(true)}
                       hitSlop={12}
@@ -2096,16 +2165,36 @@ function AnalyticsScreen() {
                     </TouchableOpacity>
                   )}
                 </View>
-                <BodyHeatmap counts={muscleCounts} gender={profileGender} width={bigChartWidth} />
+                {muscleView === 'data' ? (
+                  <BodyHeatmap counts={muscleCounts} gender={profileGender} width={bigChartWidth} />
+                ) : (
+                  <View style={styles.sampleWrap}>
+                    <SampleChart hint="Train and the muscles you work light up.">
+                      <BodyHeatmap counts={SAMPLE_MUSCLES} gender={profileGender} width={bigChartWidth} legendLimit={0} />
+                    </SampleChart>
+                  </View>
+                )}
               </View>
             )}
 
-            {/* 3.6 Nutrition trends, below the body chart (self-gating: renders only
-                once a period has food logged). */}
+            {/* 3.6 Nutrition trends, below the body chart (an example until food is logged). */}
             <NutritionTrendsCard />
 
             {/* 4. Exercise Progress */}
-            {allExerciseNames.length > 0 && (
+            {exerciseView === 'example' && (
+              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
+                <View style={styles.trendHeaderLeft}>
+                  <Icon name="trending-up" size={14} color={C.primary} />
+                  <Text style={[styles.trendTitle, { color: C.foreground }]}>Exercise Progress</Text>
+                </View>
+                <View style={styles.sampleWrap}>
+                  <SampleChart hint="Log a lift twice and watch it climb.">
+                    <MiniAreaChart data={SAMPLE_LIFT} width={bigChartWidth} height={120} color={C.primary} />
+                  </SampleChart>
+                </View>
+              </View>
+            )}
+            {exerciseView === 'data' && (
               <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
@@ -2146,11 +2235,15 @@ function AnalyticsScreen() {
                     </Text>
                   </View>
                 ) : exerciseSessionData.data.length === 1 ? (
-                  <View style={styles.emptyTrend}>
+                  <View>
                     <Text style={[styles.singleValue, { color: C.accentText }]}>
                       {formatChartValue(exerciseSessionData.data[0])}
                     </Text>
-                    <Text style={[styles.emptyHint, { color: C.textDim }]}>Log more to see a trend</Text>
+                    <View style={styles.sampleWrap}>
+                      <SampleChart hint="Log it once more to see your line.">
+                        <MiniAreaChart data={SAMPLE_LIFT} width={bigChartWidth} height={120} color={C.primary} />
+                      </SampleChart>
+                    </View>
                   </View>
                 ) : (
                   <View>
@@ -2176,6 +2269,7 @@ function AnalyticsScreen() {
             <WeightTrendCard
               unit={weightUnit}
               log={weightEntries}
+              ready={weightReadFor === readFor}
               goal={goalWeight}
               chartWidth={bigChartWidth}
               onAdd={() => setAddWeightOpen(true)}
@@ -2189,6 +2283,7 @@ function AnalyticsScreen() {
               color={C.foreground}
               unit="%"
               log={bfEntries}
+              ready={bodyFatReadFor === readFor}
               chartWidth={bigChartWidth}
               onAdd={() => setAddBfOpen(true)}
               onDelete={deleteBodyFat}
@@ -2203,6 +2298,32 @@ function AnalyticsScreen() {
             <BodyMeasurementsCard chartWidth={bigChartWidth} />
 
             {/* 8. Personal Records */}
+            {exerciseView === 'example' && (
+              <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
+                <View style={styles.trendHeaderLeft}>
+                  <Icon name="award" size={14} color={C.textSecondary} />
+                  <Text style={[styles.trendTitle, { color: C.foreground }]}>Personal Records</Text>
+                </View>
+                <View style={styles.sampleWrap}>
+                  <SampleChart hint="Your best lifts land here after your first workout.">
+                    <View style={{ paddingTop: 22 }}>
+                      {SAMPLE_RECORDS.map(({ name, label }, i) => (
+                        <View
+                          key={name}
+                          style={[
+                            styles.prRow,
+                            { borderBottomColor: C.borderSubtle, borderBottomWidth: i === SAMPLE_RECORDS.length - 1 ? 0 : 1 },
+                          ]}
+                        >
+                          <Text style={[styles.prName, { color: C.foreground }]}>{name}</Text>
+                          <Text style={[styles.prMax, { color: C.accentText }]}>{label}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </SampleChart>
+                </View>
+              </View>
+            )}
             {personalRecords.length > 0 && (
               <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeader}>
@@ -2289,9 +2410,11 @@ const styles = StyleSheet.create({
   screenTitle: { fontSize: FontSize.xxl, fontWeight: FontWeight.regular },
   screenSub: { fontSize: FontSize.sm, marginTop: 3 },
 
-  emptyState: { alignItems: 'center', paddingVertical: 80, paddingHorizontal: Spacing.xxl },
-  emptyIcon: { width: 64, height: 64, borderRadius: Radius.xxl, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.lg },
-  emptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
+  sampleWrap: { marginTop: Spacing.md },
+  startRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  startSub: { fontSize: FontSize.sm, lineHeight: 18, marginTop: 2 },
+  startBtn: { alignItems: 'center', justifyContent: 'center', borderRadius: Radius.md, paddingVertical: 12, marginTop: Spacing.md },
+  startBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   emptyHint: { fontSize: FontSize.xs, marginTop: 4, textAlign: 'center' },
 
   // Rows
@@ -2508,12 +2631,6 @@ const styles = StyleSheet.create({
   mLogBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.md },
   mLogBtnText: { fontSize: 12, fontWeight: FontWeight.medium },
 
-  mEmptyCard: { borderRadius: Radius.xl, borderWidth: 0, padding: Spacing.xxl, alignItems: 'center' },
-  mEmptyIcon: { width: 56, height: 56, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md },
-  mEmptyTitle: { fontSize: FontSize.base, fontWeight: FontWeight.regular, marginBottom: 4 },
-  mEmptySub: { fontSize: FontSize.xs, marginBottom: Spacing.lg },
-  mEmptyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: Spacing.lg, paddingVertical: 10, borderRadius: Radius.md },
-  mEmptyBtnText: { fontSize: 12, fontWeight: FontWeight.medium },
 
   mMainCard: { borderRadius: Radius.xl, borderWidth: 0, padding: Spacing.lg, overflow: 'hidden' },
   mSelectorRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -2534,8 +2651,6 @@ const styles = StyleSheet.create({
   mStatBadgeText: { fontSize: 11, fontWeight: FontWeight.medium },
   mEntryCount: { fontSize: 10, fontWeight: FontWeight.medium },
 
-  mChartEmpty: { paddingVertical: 28, alignItems: 'center' },
-  mChartEmptyText: { fontSize: 11 },
 
   mDot: { width: 8, height: 8, borderRadius: 4 },
 

@@ -466,8 +466,12 @@ export async function loadNutritionHistory(supabase: Supa | null, days = 14): Pr
 }
 
 /** Per-day macro totals for `days` calendar days starting at `startDate`
- *  (oldest → newest), zeros for unlogged days. Used by the diary week strip. */
-export async function loadNutritionRange(supabase: Supa | null, startDate: Date, days: number): Promise<DayNutrition[]> {
+ *  (oldest → newest), zeros for unlogged days. Used by the diary week strip.
+ *  A failed read answers zeros too, unless `strict`: then it throws, for a
+ *  caller that must tell "nothing logged" from "could not read". */
+export async function loadNutritionRange(
+  supabase: Supa | null, startDate: Date, days: number, opts?: { strict?: boolean },
+): Promise<DayNutrition[]> {
   // The day skeleton, so gaps render as zeros in order.
   const dayIsos: string[] = [];
   for (let i = 0; i < days; i++) {
@@ -479,9 +483,10 @@ export async function loadNutritionRange(supabase: Supa | null, startDate: Date,
   const { start } = dayRange(startDate);
   const { end } = dayRange(lastDate);
   // One trip: each meal with its entries' macros embedded.
-  const { data: meals } = await supabase
+  const { data: meals, error } = await supabase
     .from('meals').select('logged_at, meal_entries(kcal, protein_g, carb_g, fat_g)')
     .gte('logged_at', start).lte('logged_at', end);
+  if (error && opts?.strict) throw error;
   return dayTotalsFromMeals(dayIsos, (meals ?? []) as any[], dayOf);
 }
 
