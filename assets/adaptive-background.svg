@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Android adaptive icon background. A mask shows only the middle 72 of 108 dp,
+       so the gradient runs inside that part and the visible icon matches iOS. -->
+  <defs>
+    <linearGradient id="navy" gradientUnits="userSpaceOnUse" x1="0" y1="171" x2="0" y2="853">
+      <stop offset="0" stop-color="#0d1630"/>
+      <stop offset="1" stop-color="#24386e"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#navy)"/>
+</svg>

@@ -11,27 +11,32 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const ASSETS = path.join(ROOT, 'assets');
+const STORE = path.join(ROOT, 'docs', 'store');
 const DOWNLOADS = path.join(ROOT, 'downloads');
 
-async function convert(svgPath, pngPath, width, height = width) {
+// `opaque`: no alpha channel (the App Store refuses an icon that has one).
+async function convert(svgPath, pngPath, width, height = width, { opaque = false } = {}) {
   if (!fs.existsSync(svgPath)) {
     console.error(`  ✗ missing: ${svgPath}`);
     return;
   }
   const svg = fs.readFileSync(svgPath);
-  await sharp(svg, { density: 384 })
-    .resize(width, height, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-    .png()
-    .toFile(pngPath);
+  const image = sharp(svg, { density: 384 })
+    .resize(width, height, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } });
+  if (opaque) image.removeAlpha();
+  await image.png().toFile(pngPath);
   console.log(`  ✓ ${path.relative(ROOT, pngPath)}  (${width}×${height})`);
 }
 
 async function main() {
   console.log('Building app assets…');
-  await convert(path.join(ASSETS, 'icon.svg'),          path.join(ASSETS, 'icon.png'),          1024);
+  await convert(path.join(ASSETS, 'icon.svg'),          path.join(ASSETS, 'icon.png'),          1024, 1024, { opaque: true });
   await convert(path.join(ASSETS, 'adaptive-icon.svg'), path.join(ASSETS, 'adaptive-icon.png'), 1024);
+  await convert(path.join(ASSETS, 'adaptive-background.svg'), path.join(ASSETS, 'adaptive-background.png'), 1024, 1024, { opaque: true });
   await convert(path.join(ASSETS, 'splash-icon.svg'),   path.join(ASSETS, 'splash-icon.png'),   2048);
   await convert(path.join(ASSETS, 'favicon.svg'),       path.join(ASSETS, 'favicon.png'),       64);
+  // The Play Store listing icon (uploaded by hand in Play Console, not bundled).
+  await convert(path.join(ASSETS, 'icon.svg'),          path.join(STORE, 'play-icon-512.png'),  512, 512, { opaque: true });
 
   console.log('\nBuilding website downloads…');
   // Icons (multi-size PNG for site / social / press)
