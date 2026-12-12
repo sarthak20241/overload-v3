@@ -126,7 +126,8 @@ export async function readFoodDays(input: Record<string, unknown>, clock: DayClo
   if (show === "average") {
     if (todayGoal) out.goal_now = { kcal: Math.round(todayGoal.kcal), ...protein(todayGoal, (g) => ({ protein_g: Math.round(g) })) };
   } else if (count > DAY_LINES_MAX) {
-    // Seven days a line, counted back from yesterday, so every line is a full week.
+    // Seven days a line, counted back from yesterday. The oldest line holds what
+    // is left over and can be shorter; its from and to say so.
     const weeks = [];
     for (let back = 1; back <= count; back += 7) {
       const end = addDays(today, -back);
