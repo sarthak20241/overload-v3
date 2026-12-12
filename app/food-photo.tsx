@@ -36,7 +36,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { Icon } from '@/components/ui/Icon';
-import { PageSheet } from '@/components/ui/PageSheet';
+import { PAGE_SHEET_RADIUS, PageSheet } from '@/components/ui/PageSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
@@ -56,7 +56,7 @@ import { canPickPhoto, discardShots, pickPhoto, preparePhoto } from '@/lib/foodP
 type Step = 'camera' | 'review';
 
 /** How far the review sheet laps over the photo: its corner radius. */
-const SHEET_LAP = 36;
+const SHEET_LAP = PAGE_SHEET_RADIUS;
 
 const isMeal = (v: unknown): v is PendingPhotoMeal => v === 'breakfast' || v === 'lunch' || v === 'dinner' || v === 'snack';
 
@@ -422,12 +422,6 @@ export default function FoodPhotoScreen() {
               </View>
             </View>
           ))}
-          {/* Keeps the clock and the close button readable on a bright photo. */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0)']}
-            style={[styles.photoShade, { height: insets.top + 72 }]}
-          />
         </View>
 
         <PageSheet style={styles.sheet}>
@@ -466,6 +460,13 @@ export default function FoodPhotoScreen() {
         </PageSheet>
       </ScrollView>
 
+      {/* Keeps the clock and the close button readable on a bright photo. Fixed:
+          the page scrolls under it when the keyboard is up. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0)']}
+        style={[styles.photoShade, { height: insets.top + 72 }]}
+      />
       <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]} pointerEvents="box-none">
         <Pressable onPress={close} hitSlop={12} style={styles.closeOnPhoto} accessibilityRole="button" accessibilityLabel="Close">
           <Icon name="x" size={18} color="#fff" />

@@ -5,6 +5,9 @@ import type { ReactNode } from 'react';
 import { View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
 
+/** The sheet's round top corners. */
+export const PAGE_SHEET_RADIUS = 36;
+
 /** `fill`: a sheet inside a scroll view reaches the screen foot even when its content is short. */
 export function PageSheet({ children, style, fill }: { children: ReactNode; style?: StyleProp<ViewStyle>; fill?: boolean }) {
   const { C } = useTheme();
@@ -14,8 +17,8 @@ export function PageSheet({ children, style, fill }: { children: ReactNode; styl
       style={[
         {
           backgroundColor: C.background,
-          borderTopLeftRadius: 36,
-          borderTopRightRadius: 36,
+          borderTopLeftRadius: PAGE_SHEET_RADIUS,
+          borderTopRightRadius: PAGE_SHEET_RADIUS,
           paddingTop: 20,
           overflow: 'hidden',
         },
