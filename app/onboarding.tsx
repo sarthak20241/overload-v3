@@ -88,7 +88,7 @@ import { CommitmentHold } from '@/components/onboarding/CommitmentHold';
 import { CommitReady } from '@/components/onboarding/CommitReady';
 import { BuildMoment } from '@/components/onboarding/BuildMoment';
 import { DronaHeroOrb } from '@/components/coach/DronaHeroOrb';
-import { DemoLoop } from '@/components/onboarding/DemoLoop';
+import { DemoLoop, WELCOME_STAGE } from '@/components/onboarding/DemoLoop';
 import {
   EMPTY_ANSWERS,
   type OnboardingAnswers,
@@ -1816,9 +1816,7 @@ export default function OnboardingScreen() {
   );
 }
 
-/** The welcome film's dark stage, shown before the first frame paints. */
-const WELCOME_STAGE = '#0c1018';
-/** The same dark slate, fading in under the buttons. */
+/** The film's dark slate (WELCOME_STAGE), a little deeper, fading in under the buttons. */
 const WELCOME_SCRIM = ['rgba(8,10,16,0)', 'rgba(8,10,16,0.85)', 'rgba(8,10,16,0.96)'] as const;
 /** The secondary link on the film: light in either theme. */
 const WELCOME_LINK = 'rgba(255,255,255,0.72)';
