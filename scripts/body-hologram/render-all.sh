@@ -1,6 +1,7 @@
 #!/bin/sh
 # Renders the dashboard hologram clips into assets/body-hologram: ONE clip per
-# body (m-map.webp, f-map.webp; needs img2webp from "brew install webp") plus its first frame (.jpg).
+# body (m-map.webp, f-map.webp; needs img2webp from "brew install webp") plus its first frame
+# (m-still.jpg, f-still.jpg: not m-map.jpg, Android ignores the extension and the names would clash).
 #
 # A clip is a 3 x 3 grid of 340x440 cells. Cell 0 is the plain spinning body.
 # Cells 1 to 8 are grey area maps (white = that area's skin), in this order:
@@ -46,6 +47,6 @@ for body in m:GEO-body_male_realistic f:GEO-body_female_realistic; do
   # An animated WebP, not a video: Skia reads its frames in plain memory.
   # Video frames live on the graphics card and closed the app at random.
   img2webp -loop 0 -lossy -q 60 -m 4 -d 42 "$TMP"/grid-*.png -o "$OUT/$tag-map.webp" >/dev/null
-  "$FFMPEG" -y -loglevel error -i "$TMP/grid-0001.png" -frames:v 1 -q:v 4 "$OUT/$tag-map.jpg"
-  echo "done $tag-map"
+  "$FFMPEG" -y -loglevel error -i "$TMP/grid-0001.png" -frames:v 1 -q:v 4 "$OUT/$tag-still.jpg"
+  echo "done $tag"
 done
