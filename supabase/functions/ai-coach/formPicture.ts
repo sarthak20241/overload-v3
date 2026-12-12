@@ -148,6 +148,8 @@ export interface FormPictureDeps {
   store: (name: string, bytes: Uint8Array, mime: string) => Promise<boolean>;
   log?: (use: GeminiUse, step: "draw" | "check", ok: boolean) => void;
   newId?: () => string;
+  /** The wait before a failed check is asked again. */
+  retryMs?: number;
 }
 
 export type DrawResult =
@@ -208,7 +210,7 @@ function bytesOf(base64: string): Uint8Array {
   return out;
 }
 
-const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png" };
+const PICTURE_TYPES = new Set(["image/jpeg", "image/png"]);
 
 /** All three must be a real true: a missing or garbled answer is a no. */
 export function pictureApproved(text: string): boolean {
@@ -241,15 +243,23 @@ export async function drawFormPicture(
     const pic = drawn.parts.find((p) => p.inlineData?.data && !p.thought)?.inlineData;
     const mime = pic?.mimeType ?? "";
     deps.log?.(drawn.use, "draw", !!pic);
-    if (!pic?.data || !EXT[mime]) return { ok: false, reason: "draw_failed", detail: `no picture (${mime || "none"})` };
+    if (!pic?.data || !PICTURE_TYPES.has(mime)) return { ok: false, reason: "draw_failed", detail: `no picture (${mime || "none"})` };
     const bytes = bytesOf(pic.data);
     if (bytes.length === 0 || bytes.length > MAX_BYTES) return { ok: false, reason: "draw_failed", detail: `${bytes.length} bytes` };
 
-    const checks = await Promise.all(Array.from({ length: CHECKS }, () =>
+    const check = () =>
       callGemini(deps, deps.checkModel ?? FORM_PICTURE_CHECK_MODEL, {
         contents: [{ parts: [{ inlineData: { mimeType: mime, data: pic.data } }, { text: checkPrompt(input) }] }],
         generationConfig: { responseMimeType: "application/json" },
-      }, CHECK_TIMEOUT_MS)));
+      }, CHECK_TIMEOUT_MS);
+    const checks = await Promise.all(Array.from({ length: CHECKS }, async () => {
+      const first = await check();
+      // The picture is paid for and one of the user's few a day: a busy Google
+      // gets a second ask. Not after a timeout, the user has waited enough.
+      if (first.ok || first.error.startsWith("timeout")) return first;
+      await new Promise((r) => setTimeout(r, deps.retryMs ?? 1_000));
+      return check();
+    }));
     let failed: DrawResult | null = null;
     for (const checked of checks) {
       if (!checked.ok) { failed ??= { ok: false, reason: "check_failed", detail: checked.error }; continue; }
@@ -261,7 +271,8 @@ export async function drawFormPicture(
     if (failed) return failed;
 
     const id = (deps.newId ?? (() => crypto.randomUUID()))();
-    const stored = await deps.store(`${id}.jpg`, bytes, mime);
+    // The id alone, no extension: the stored content type says what it is.
+    const stored = await deps.store(id, bytes, mime);
     return stored ? { ok: true, id, caption: input.caption } : { ok: false, reason: "store_failed" };
   } catch (e) {
     return { ok: false, reason: "store_failed", detail: String(e).slice(0, 160) };

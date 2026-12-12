@@ -27,13 +27,14 @@ const ASK = { exercise: "Barbell Bench Press", show: "From above. Left: elbows f
 const GOOD = '{"seen":"two figures","matches":true,"safe":true,"clear":true}';
 const ID = "11111111-2222-4333-8444-555555555555";
 
-function fakes(opts: { verdict?: string; verdicts?: string[]; drawStatus?: number; checkStatus?: number; noPicture?: boolean; slot?: boolean; store?: boolean } = {}) {
+function fakes(opts: { verdict?: string; verdicts?: string[]; drawStatus?: number; checkStatus?: number; failFirstChecks?: number; noPicture?: boolean; slot?: boolean; store?: boolean } = {}) {
   const calls: string[] = [];
   const stored: string[] = [];
   const used: string[] = [];
   const deps: FormPictureDeps = {
     apiKey: "k",
     newId: () => ID,
+    retryMs: 0,
     reserve: () => {
       calls.push("reserve");
       return Promise.resolve(opts.slot === false ? { ok: false, reason: "day_cap" } : { ok: true });
@@ -46,7 +47,8 @@ function fakes(opts: { verdict?: string; verdicts?: string[]; drawStatus?: numbe
     fetchFn: ((url: string) => {
       const draw = url.includes(FORM_PICTURE_MODEL);
       calls.push(draw ? "draw" : "check");
-      const status = (draw ? opts.drawStatus : opts.checkStatus) ?? 200;
+      const busy = !draw && calls.filter((c) => c === "check").length <= (opts.failFirstChecks ?? 0);
+      const status = (draw ? opts.drawStatus : busy ? 503 : opts.checkStatus) ?? 200;
       if (status !== 200) return Promise.resolve(new Response("busy", { status }));
       const parts = draw
         ? (opts.noPicture ? [{ text: "I cannot draw that." }] : [{ inlineData: { mimeType: "image/jpeg", data: btoa("jpegbytes") } }])
@@ -61,7 +63,7 @@ Deno.test("a good picture is drawn, checked by the second model, saved, in that 
   const f = fakes();
   assertEquals(await drawFormPicture(ASK, f.deps), { ok: true, id: ID, caption: ASK.caption });
   assertEquals(f.calls, ["reserve", "draw", "check", "check", "check"]);
-  assertEquals(f.stored, [`${ID}.jpg`]);
+  assertEquals(f.stored, [ID]);
   assertEquals(f.used, ["draw:true", "check:true", "check:true", "check:true"]);
 });
 
@@ -84,6 +86,18 @@ Deno.test("a picture the check turns down, or cannot judge, is never saved or sh
     assertEquals(f.stored, [], JSON.stringify(opts));
     assertEquals(drawToolResult(r).drawn, false);
   }
+});
+
+Deno.test("a check that fails on Google's side is asked once more; a real no is not", async () => {
+  const busy = fakes({ failFirstChecks: 3 });
+  assert((await drawFormPicture(ASK, busy.deps)).ok, "one busy moment does not cost the user a picture");
+  assertEquals(busy.calls.filter((c) => c === "check").length, 6);
+  const down = fakes({ checkStatus: 503 });
+  assertEquals((await drawFormPicture(ASK, down.deps) as { reason: string }).reason, "check_failed");
+  assertEquals(down.calls.filter((c) => c === "check").length, 6, "once more, not forever");
+  const no = fakes({ verdict: '{"matches":false,"safe":true,"clear":true}' });
+  assertEquals((await drawFormPicture(ASK, no.deps) as { reason: string }).reason, "rejected");
+  assertEquals(no.calls.filter((c) => c === "check").length, 3);
 });
 
 Deno.test("no slot means no paid call; a failed draw, no picture and a failed save are all a plain no", async () => {

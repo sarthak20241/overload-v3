@@ -6,5 +6,5 @@
  */
 export function formPictureUrl(id: string, supabaseUrl: string | undefined): string | null {
   if (!supabaseUrl || !id) return null;
-  return `${supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/public/form-pictures/${encodeURIComponent(id)}.jpg`;
+  return `${supabaseUrl.replace(/\/+$/, '')}/storage/v1/object/public/form-pictures/${encodeURIComponent(id)}`;
 }

@@ -185,7 +185,7 @@ Deno.test('a picture fence can only name a file id, never an address', () => {
   assertEquals(parseCoachBlocks('```picture\nnot json\n```'), []);
   assertEquals(
     formPictureUrl(PIC, 'https://abc.supabase.co/'),
-    `https://abc.supabase.co/storage/v1/object/public/form-pictures/${PIC}.jpg`,
+    `https://abc.supabase.co/storage/v1/object/public/form-pictures/${PIC}`,
   );
   assertEquals(formPictureUrl(PIC, undefined), null);
 });
