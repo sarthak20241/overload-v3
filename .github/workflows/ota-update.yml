@@ -4,7 +4,8 @@ name: OTA update
 # production channel) when app code lands on main, so nobody has to run
 # `eas update` from a laptop.
 #
-#   pull_request -> type check only (npx tsc --noEmit -p tsconfig.app.json). Nothing is published.
+#   pull_request -> type check (npx tsc --noEmit -p tsconfig.app.json) and the
+#                   Android asset name test. Nothing is published.
 #   push to main -> type check, then publish, unless a guard below says no.
 #   Run workflow -> the same, for main as it is now (say, after a server
 #                   deploy that a push was held back for).
@@ -98,6 +99,17 @@ jobs:
 
       - name: Type check
         run: npx tsc --noEmit -p tsconfig.app.json
+
+      # Two assets with one Android name stop the Play build, not an update, so
+      # this runs on pull requests only and never holds back a publish.
+      - uses: denoland/setup-deno@v2
+        if: github.event_name == 'pull_request'
+        with:
+          deno-version: v2.x
+
+      - name: Android asset names
+        if: github.event_name == 'pull_request'
+        run: deno test --allow-read lib/androidAssetNames.test.ts
 
       - name: Token present?
         id: token

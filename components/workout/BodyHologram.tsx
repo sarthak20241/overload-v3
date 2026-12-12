@@ -80,9 +80,11 @@ function rgb(hex: string): [number, number, number] {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
+// The still needs its own name, not only its own extension: Android drops the
+// extension, and two assets with one name stop the release build.
 const CLIPS: Record<HologramBody, { clip: number; still: number }> = {
-  m: { clip: require('@/assets/body-hologram/m-map.webp'), still: require('@/assets/body-hologram/m-map.jpg') },
-  f: { clip: require('@/assets/body-hologram/f-map.webp'), still: require('@/assets/body-hologram/f-map.jpg') },
+  m: { clip: require('@/assets/body-hologram/m-map.webp'), still: require('@/assets/body-hologram/m-still.jpg') },
+  f: { clip: require('@/assets/body-hologram/f-map.webp'), still: require('@/assets/body-hologram/f-still.jpg') },
 };
 
 /**
