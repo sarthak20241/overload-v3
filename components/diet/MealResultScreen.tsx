@@ -40,6 +40,8 @@ import Animated, { SlideInDown, SlideOutDown, Easing, FadeIn } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { Colors, Spacing, Radius, FontWeight, LetterSpacing } from '@/constants/theme';
 import { Portal } from '@/components/ui/Portal';
@@ -124,6 +126,7 @@ export function MealResultScreen(props: Props) {
     onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onEditWords, linesRef, addRef,
   } = props;
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const s = makeStyles(C);
   // A meal stored as waiting before Thorough was retired can still carry
   // 'thorough': no chip for it, rather than a lookup that finds nothing.
@@ -232,10 +235,10 @@ export function MealResultScreen(props: Props) {
               disabled={frozen}
               style={({ pressed }) => [s.amountTxtBox, !stepper && s.amountPlain, pressed && s.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`Amount ${formatServing(it.quantity, it.serving_label, it.grams)}`}
+              accessibilityLabel={`Amount ${formatServing(it.quantity, it.serving_label, foodUnit, it.grams)}`}
               accessibilityHint="Opens the editor to change the amount or the unit"
             >
-              <Text style={s.amountTxt} numberOfLines={1}>{formatServing(it.quantity, it.serving_label, it.grams)}</Text>
+              <Text style={s.amountTxt} numberOfLines={1}>{formatServing(it.quantity, it.serving_label, foodUnit, it.grams)}</Text>
             </Pressable>
             {stepper && (
               <Pressable
@@ -412,6 +415,7 @@ export function MealResultScreen(props: Props) {
                 <Text style={[s.tierTxt, tier !== 'quick' && { color: C.accentText }]}>{tierFace.label}</Text>
               </View>
             )}
+            <UnitSwitch kind="food" surface="meal_result" />
           </View>
 
           <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>

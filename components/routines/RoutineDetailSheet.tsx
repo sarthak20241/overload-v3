@@ -16,6 +16,8 @@ import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme
 import { useTheme } from '@/hooks/useTheme';
 import { usesReps } from '@/lib/exercises';
 import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
+import { useUnits } from '@/hooks/useBasicInfo';
+import type { DistanceUnit } from '@/lib/unitPrefs';
 import { track } from '@/lib/analytics';
 import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { useClipManifestVersion } from '@/lib/exerciseClips';
@@ -85,8 +87,8 @@ interface Props {
 /** "0:45 · " for a timed slot with a target, "8-12 reps · " for a rep slot, and
  *  nothing for a timed slot without one (its stored 8-12 reps is only the
  *  table default, not a prescription). */
-function routineSlotLabel(re: RoutineExerciseRaw): string {
-  const target = slotTargetLabel(re.exercises?.metric_type, readRoutineTargets(re));
+function routineSlotLabel(re: RoutineExerciseRaw, unit: DistanceUnit): string {
+  const target = slotTargetLabel(re.exercises?.metric_type, readRoutineTargets(re), unit);
   if (target) return `${target} · `;
   if (!usesReps(re.exercises?.metric_type)) return '';
   return `${re.reps_min === re.reps_max ? re.reps_min : `${re.reps_min}-${re.reps_max}`} reps · `;
@@ -94,6 +96,7 @@ function routineSlotLabel(re: RoutineExerciseRaw): string {
 
 export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap }: Props) {
   const { C } = useTheme();
+  const units = useUnits();
   const insets = useSafeAreaInsets();
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);
   const canSwap = !!allowSwap && swapCatalog.available;
@@ -317,7 +320,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                           </Text>
                         ) : null}
                         <Text style={[s.detailExMeta, { color: C.textMuted }]}>
-                          {re.sets} sets · {routineSlotLabel(re)}{re.rest_seconds}s rest
+                          {re.sets} sets · {routineSlotLabel(re, units.distance)}{re.rest_seconds}s rest
                         </Text>
                       </Pressable>
                       {canSwap ? (

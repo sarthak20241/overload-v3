@@ -13,10 +13,11 @@
  * of the rotation, which is what moves the TODAY card on. That is the case
  * that asked for this (2026-12-08): Push done in Bevel, Push still offered.
  *
- * No app imports on purpose, so `deno test lib/coachWorkoutLog.test.ts`
+ * No React and no storage on purpose, so `deno test lib/coachWorkoutLog.test.ts`
  * reaches it. The entry shape mirrors lib/syncQueue's PendingWorkout; the
  * caller's assignment to that type keeps them in step (like lib/cardioLog).
  */
+import { distanceNum, weightText, type Units } from './unitPrefs.ts';
 
 /** How far back a session can be added. */
 export const OUTSIDE_DAYS_BACK = 30;
@@ -301,10 +302,10 @@ export function outsideSessionKey(log: CoachWorkoutLog): string {
 }
 
 /** One set as the card writes it: "80 kg x 8", "12 reps", "1.2 km in 6:00". */
-export function setLabel(s: OutsideSet): string {
+export function setLabel(s: OutsideSet, units: Pick<Units, 'lift' | 'distance'>): string {
   const parts: string[] = [];
-  if (s.reps > 0) parts.push(s.weightKg > 0 ? `${s.weightKg} kg x ${s.reps}` : `${s.reps} reps`);
-  if ((s.distanceM ?? 0) > 0) parts.push(s.distanceM! >= 1000 ? `${r1(s.distanceM! / 1000)} km` : `${s.distanceM} m`);
+  if (s.reps > 0) parts.push(s.weightKg > 0 ? `${weightText(s.weightKg, units.lift, ' ')} x ${s.reps}` : `${s.reps} reps`);
+  if ((s.distanceM ?? 0) > 0) parts.push(s.distanceM! >= 1000 ? `${distanceNum(s.distanceM, units.distance)} ${units.distance}` : `${s.distanceM} m`);
   if ((s.durationSeconds ?? 0) > 0) {
     const t = s.durationSeconds!;
     parts.push(`${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);

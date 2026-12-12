@@ -33,6 +33,8 @@ import { abbreviateNumber } from '@/lib/format';
 import { metricTypeOf } from '@/lib/exercises';
 import type { MetricType } from '@/lib/exercises';
 import { setLabel, setBestLabel } from '@/lib/setDisplay';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightIn, type WeightUnit } from '@/lib/unitPrefs';
 import { SetTypeBadge, setTypeOf } from '@/components/workout/SetTypeBadge';
 import { getXpForWorkout } from '@/lib/xp';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -141,9 +143,9 @@ function formatDateShort(iso: string) {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-function formatVolume(kg?: number) {
+function formatVolume(kg: number | undefined, unit: WeightUnit) {
   if (!kg) return '—';
-  return `${abbreviateNumber(kg)} kg`;
+  return `${abbreviateNumber(weightIn(kg, unit))} ${unit}`;
 }
 
 function isSameDay(d1: Date, d2: Date) {
@@ -576,6 +578,7 @@ function SessionCardInner({
 }) {
   renderCounted('SessionCard');
   const { C } = useTheme();
+  const units = useUnits();
   const { prefs } = usePreferences();
   const intensityScale = prefs.intensityScale;
   const [expanded, setExpanded] = useState(false);
@@ -706,7 +709,7 @@ function SessionCardInner({
                 <View style={styles.wMetaItem}>
                   <Icon name="trending-up" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
-                    {formatVolume(workout.total_volume_kg)}
+                    {formatVolume(workout.total_volume_kg, units.lift)}
                   </Text>
                 </View>
               ) : null}
@@ -795,7 +798,7 @@ function SessionCardInner({
                             <SetTypeBadge type={setTypeOf(set.set_type)} size={15} />
                           )}
                           <Text style={[styles.setPillText, { color: C.mutedFg }]}>
-                            {setLabel(mt, set)}
+                            {setLabel(mt, set, units)}
                           </Text>
                           {(() => {
                             const label = intensityLabel(set.rpe, set.rpe_right, !!set.is_unilateral, intensityScale);
@@ -821,7 +824,7 @@ function SessionCardInner({
                       defined answer for an empty list. */}
                   {logged ? (
                     <View style={styles.exerciseBest}>
-                      <Text style={[styles.bestWeight, { color: C.accentText }]}>{setBestLabel(mt, completedSets)}</Text>
+                      <Text style={[styles.bestWeight, { color: C.accentText }]}>{setBestLabel(mt, completedSets, units)}</Text>
                       <Text style={[styles.bestLabel, { color: C.textMuted }]}>best</Text>
                     </View>
                   ) : null}
@@ -874,11 +877,12 @@ function formatClock(iso: string) {
 /** Time, distance and pace (or speed) of one activity. */
 function ActivityMeta({ workout }: { workout: WorkoutRaw }) {
   const { C } = useTheme();
+  const units = useUnits();
   const stats = activityStats(workout);
-  const pace = formatPace(activityKind(workout), stats);
+  const pace = formatPace(activityKind(workout), stats, units.distance);
   const parts: { icon: 'clock' | 'map-pin' | 'timer'; text: string }[] = [];
   if (stats.seconds) parts.push({ icon: 'clock', text: formatDuration(stats.seconds) });
-  if (stats.distanceM != null) parts.push({ icon: 'map-pin', text: formatDistance(stats.distanceM) });
+  if (stats.distanceM != null) parts.push({ icon: 'map-pin', text: formatDistance(stats.distanceM, units.distance) });
   if (pace) parts.push({ icon: 'timer', text: pace });
   return (
     <View style={styles.wMeta}>
@@ -898,6 +902,7 @@ function ActivityMeta({ workout }: { workout: WorkoutRaw }) {
  */
 function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; clerkId: string | null }) {
   const { C } = useTheme();
+  const units = useUnits();
   const supabase = useSupabaseClient();
   const [week, setWeek] = useState<StepsDay[] | null>(() => (clerkId ? peekStepsWeek(clerkId) ?? null : null));
   useEffect(() => {
@@ -917,7 +922,7 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
     : [
         `${sum.count} ${sum.count === 1 ? 'activity' : 'activities'}`,
         sum.seconds > 0 ? formatDuration(sum.seconds) : null,
-        sum.distanceM > 0 ? formatDistance(sum.distanceM) : null,
+        sum.distanceM > 0 ? formatDistance(sum.distanceM, units.distance) : null,
       ].filter(Boolean).join(' · ');
   const color = Colors.stat.steps;
   return (
@@ -1002,6 +1007,7 @@ function SkeletonCards() {
 function HistoryScreen() {
   useRenderCost('history');
   const { C } = useTheme();
+  const units = useUnits();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
   // inset comes one frame late, so a tab's first open drew the title under the clock.
   const safeTop = useSafeAreaInsets().top;
@@ -1532,7 +1538,7 @@ function HistoryScreen() {
                 {split.activities.length} {split.activities.length === 1 ? 'activity' : 'activities'}
               </Text>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
-                {totalDistance > 0 ? `${formatDistance(totalDistance)} total` : ' '}
+                {totalDistance > 0 ? `${formatDistance(totalDistance, units.distance)} total` : ' '}
               </Text>
             </>
           ) : (
@@ -1541,7 +1547,7 @@ function HistoryScreen() {
                 {totalWorkouts} workouts
               </Text>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
-                {`${abbreviateNumber(totalVolume)} kg`}{' '}
+                {`${abbreviateNumber(weightIn(totalVolume, units.lift))} ${units.lift}`}{' '}
                 total volume
               </Text>
             </>

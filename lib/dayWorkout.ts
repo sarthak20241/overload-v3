@@ -10,10 +10,11 @@
  * any routine, and Start hands it to the workout screen once
  * (setDayWorkoutStart), which builds the session from it.
  *
- * Pure apart from the one-shot hand-off; its only import is the shared rules.
+ * Pure apart from the one-shot hand-off; it imports only the shared rules and units.
  * Tested in lib/dayWorkout.test.ts.
  */
 import { addDaysISO, cleanDayWorkout, isISODay, PLAN_DAYS_AHEAD, type DayWorkout, type DayWorkoutExercise } from '../supabase/functions/_shared/plannedDays';
+import { distanceNum, loadableKg, weightText, type Units } from './unitPrefs';
 
 export type { DayWorkout, DayWorkoutExercise };
 
@@ -77,16 +78,16 @@ export function parseCoachDayWorkout(
 }
 
 /** "3 x 8-10 · 20 kg · rest 2:00", "3 x 45s", for the card and the preview. */
-export function dayExerciseLine(e: DayWorkoutExercise): string {
+export function dayExerciseLine(e: DayWorkoutExercise, units: Pick<Units, 'lift' | 'distance'>): string {
   const amount = e.reps_min > 0
     ? (e.reps_min === e.reps_max ? `${e.reps_min}` : `${e.reps_min}-${e.reps_max}`)
     : e.target_duration_seconds
     ? `${e.target_duration_seconds}s`
     : e.target_distance_m
-    ? `${e.target_distance_m >= 1000 ? `${Math.round(e.target_distance_m / 100) / 10} km` : `${e.target_distance_m} m`}`
+    ? `${e.target_distance_m >= 1000 ? `${distanceNum(e.target_distance_m, units.distance)} ${units.distance}` : `${e.target_distance_m} m`}`
     : '';
   const parts = [`${e.sets} x ${amount}`.trim()];
-  if (e.weight_kg) parts.push(`${e.weight_kg} kg`);
+  if (e.weight_kg) parts.push(weightText(loadableKg(e.weight_kg, units.lift), units.lift, ' '));
   const m = Math.floor(e.rest_seconds / 60);
   const sec = e.rest_seconds % 60;
   parts.push(`rest ${m}:${String(sec).padStart(2, '0')}`);

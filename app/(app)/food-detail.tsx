@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
@@ -21,9 +23,10 @@ import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/Food
 import { useSupabaseClient } from '@/lib/supabase';
 import { loadServings, logFood, logParsedMeal, getLogMeal, setLogMeal, type PickerFood, type ParsedMealItem } from '@/lib/dietData';
 import {
-  defaultServing, nutrientsForAmount, resolveBaseAmount,
+  defaultServing, formatServing, nutrientsForAmount, resolveBaseAmount,
   type FoodServing, type MealType,
 } from '@/lib/foods';
+import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
@@ -41,6 +44,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export default function FoodDetailScreen() {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
   // Android edge-to-edge never shrinks the window for the keyboard: pad the
   // scroll and lift the focused field above it (see useKeyboardAwareScroll).
@@ -205,12 +209,15 @@ export default function FoodDetailScreen() {
         <FoodCompositionCard n={n} C={C} />
 
         {/* Serving size */}
-        <Text style={s.eyebrow}>Serving size</Text>
+        <View style={s.labelRow}>
+          <Text style={s.eyebrow}>Serving size</Text>
+          <UnitSwitch kind="food" surface="food_detail" style={s.labelSwitch} />
+        </View>
         {loadingServ ? (
           <OrbLoader color={C.textMuted} style={{ alignSelf: 'flex-start', marginLeft: Spacing.xl }} />
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow} keyboardShouldPersistTaps="handled">
-            {servings.map((sv) => {
+            {servingChoices(servings, food.base_unit, foodUnit, servingLabel).map((sv) => {
               const active = sv.label.toLowerCase() === servingLabel.toLowerCase();
               return (
                 <Pressable
@@ -218,7 +225,7 @@ export default function FoodDetailScreen() {
                   onPress={() => { setServingLabel(sv.label); haptics.tick(); }}
                   style={[s.chip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
                 >
-                  <Text style={[s.chipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{sv.label}</Text>
+                  <Text style={[s.chipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{servingLabelIn(sv.label, foodUnit)}</Text>
                 </Pressable>
               );
             })}
@@ -242,7 +249,7 @@ export default function FoodDetailScreen() {
           <Pressable onPress={() => step(0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
             <Icon name="plus" size={18} color={C.textSecondary} />
           </Pressable>
-          <Text style={s.qtyHint}>× {servingLabel}{nutr!.grams > 0 ? `  ·  ${r0(nutr!.grams)} ${food.base_unit}` : ''}</Text>
+          <Text style={s.qtyHint}>× {servingLabelIn(servingLabel, foodUnit)}{nutr!.grams > 0 ? `  ·  ${formatServing(r0(nutr!.grams), food.base_unit, foodUnit)}` : ''}</Text>
         </View>
 
         {/* Meal */}
@@ -292,6 +299,8 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
 
     eyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.textDim, paddingHorizontal: Spacing.xl, marginTop: Spacing.xl, marginBottom: Spacing.sm },
 
+    labelRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+    labelSwitch: { marginRight: Spacing.xl, marginBottom: Spacing.sm },
     chipRow: { paddingHorizontal: Spacing.xl, gap: 8 },
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.full, borderWidth: 1 },
     chipTxt: { fontSize: 13, fontWeight: FontWeight.semibold },

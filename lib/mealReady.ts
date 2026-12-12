@@ -19,8 +19,10 @@
  * on - or + changes how much was eaten, and every number on the line moves
  * with it.
  *
- * No imports, so Deno can test it directly: deno test lib/mealReady.test.ts
+ * Imports only lib/unitPrefs.ts, so Deno can test it directly:
+ * deno test lib/mealReady.test.ts
  */
+import { foodAmountIn, type FoodUnit } from './unitPrefs.ts';
 
 /** Same union as lib/foods MealType, kept local so this file stays import-free. */
 export type ReadyMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -227,6 +229,19 @@ export function stepAmount(quantity: number, isMeasurement: boolean, dir: 1 | -1
   const snapped = dir > 0 ? Math.floor(q / step + 1e-9) * step + step : Math.ceil(q / step - 1e-9) * step - step;
   const next = Math.max(step, Math.round(snapped * 1000) / 1000);
   return dir < 0 && next >= q ? q : next;
+}
+
+/**
+ * The same tap on a line as the person reads it. Grams and ml move by the
+ * steps above; ounces, cups and spoons move by a half like a serving does (a
+ * step of 5 took "6 oz" to 10). A "150 g" line read as 5.3 oz steps to 5.5
+ * oz, and is still stored in grams. Returns the line's new stored quantity.
+ */
+export function stepFood(quantity: number, label: string, unit: FoodUnit, dir: 1 | -1): number {
+  const shown = foodAmountIn(quantity, label, unit);
+  const next = stepAmount(shown.quantity, /^(g|ml)$/i.test(shown.label.trim()), dir);
+  if (shown.label === label) return next;
+  return shown.quantity > 0 ? Math.round(quantity * (next / shown.quantity) * 1000) / 1000 : quantity;
 }
 
 /** The numbers a line carries that scale with how much was eaten. */

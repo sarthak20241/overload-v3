@@ -24,7 +24,9 @@ import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
-import { useBasicInfo } from '@/hooks/useBasicInfo';
+import { useBasicInfo, useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { liftTextIn, tapeUnit, typedNumber, weightIn, weightText, type UnitKind } from '@/lib/unitPrefs';
 import { fromKg, weightLogInUnit, type WeightUnit } from '@/lib/bodyLog';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useToast } from '@/components/ui/Toast';
@@ -60,7 +62,7 @@ import { applyEditsToDashboardRows } from '@/lib/editQueue';
 import { useSync } from '@/components/SyncProvider';
 import {
   loadWeightLog, saveWeightLog, loadBodyFatLog, saveBodyFatLog,
-  loadMeasurements, saveMeasurements, saveMeasurementUnit,
+  loadMeasurements, loadMeasurementsIn, measurementIn, saveMeasurements,
   type WeightEntry, type BodyFatEntry, type MeasurementEntry, type MeasurementsData,
 } from '@/lib/bodyStats';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -447,13 +449,15 @@ function BottomDrawer({
 
 // ─── Add Entry Modal ──────────────────────────────────────────────────────────
 function AddEntryModal({
-  visible, onClose, title, label, unit, initial, color, icon, onSave,
+  visible, onClose, title, label, unit, unitKind, initial, color, icon, onSave,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   label: string;
   unit: string;
+  /** Set for a number with a unit choice: the unit in the box can be switched. */
+  unitKind?: UnitKind;
   initial: string;
   color: string;
   icon: IconName;
@@ -474,9 +478,17 @@ function AddEntryModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial]);
   const onChange = (v: string) => { edited.current = true; setValue(v); };
+  // A unit switched with the box open: a typed number follows it (one that was
+  // only prefilled comes back through `initial`).
+  const boxUnit = useRef(unit);
+  useEffect(() => {
+    const from = boxUnit.current;
+    boxUnit.current = unit;
+    if (from !== unit && edited.current && unitKind === 'body') setValue((v) => liftTextIn(v, from as WeightUnit, unit as WeightUnit));
+  }, [unit, unitKind]);
 
   const submit = () => {
-    const num = parseFloat(value);
+    const num = typedNumber(value);
     if (isNaN(num) || num <= 0) return;
     onSave(num);
     onClose();
@@ -497,7 +509,10 @@ function AddEntryModal({
         </TouchableOpacity>
       </View>
       <View style={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.xl }}>
-        <Text style={[styles.fieldLabel, { color: C.textMuted }]}>{label} ({unit})</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Text style={[styles.fieldLabel, { color: C.textMuted }]}>{label} ({unit})</Text>
+          {unitKind && <UnitSwitch kind={unitKind} surface="log_weight" />}
+        </View>
         <SheetTextInput
           value={value}
           onChangeText={onChange}
@@ -779,6 +794,7 @@ function WeightTrendCard({
           <View style={styles.trendHeaderLeft}>
             <Icon name="trending-up" size={14} color={color} />
             <Text style={[styles.trendTitle, { color: C.foreground }]}>Weight</Text>
+            <UnitSwitch kind="body" surface="analytics_weight" />
           </View>
           <TouchableOpacity onPress={onAdd} style={[styles.plusBtn, { backgroundColor: `${color}26` }]} accessibilityLabel="Log weight">
             <Icon name="plus" size={14} color={color} />
@@ -1051,7 +1067,7 @@ function LogMeasurementsDrawer({
     }
   }, [visible, lastEntry]);
 
-  const canSave = Object.values(values).some((v) => v && Number(v) > 0);
+  const canSave = Object.values(values).some((v) => typedNumber(v) > 0);
 
   const submit = () => {
     if (!canSave) return;
@@ -1060,10 +1076,8 @@ function LogMeasurementsDrawer({
       date: new Date(date).toISOString(),
     };
     MEASUREMENT_FIELDS.forEach((f) => {
-      const v = values[f.key];
-      if (v && !isNaN(Number(v)) && Number(v) > 0) {
-        (entry as any)[f.key] = Number(v);
-      }
+      const v = typedNumber(values[f.key]);
+      if (v > 0) (entry as any)[f.key] = v;
     });
     onSave(entry);
     onClose();
@@ -1161,33 +1175,26 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   // Signed in: entries live in body_measurements (cm) and are shown in the
-  // cm/in choice, which stays on the phone. Guests keep the device list. The
-  // first signed-in load uploads that list, in the unit it was typed in.
+  // person's cm/in choice. Guests keep the device list, in the unit it was
+  // typed in. The first signed-in load uploads that list.
   const serverLog = (unit: 'cm' | 'in') => serverMeasurementLog(supabase, user!.id, unit);
-  const load = useCallback(async (unitOverride?: 'cm' | 'in') => {
-    const local = await loadMeasurements();
-    const unit = unitOverride ?? local.unit;
-    if (!signedIn) return setData({ ...local, unit });
-    const entries = await serverLog(unit).load();
+  const unit = tapeUnit(useUnits().length);
+  const load = useCallback(async () => {
+    const entries = signedIn ? await serverLog(unit).load() : await loadMeasurementsIn(unit);
     setData({ entries: entries as MeasurementEntry[], unit });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn, supabase, user?.id]);
+  }, [signedIn, supabase, user?.id, unit]);
 
   useEffect(() => {
     if (!clerkLoaded) return;
     load().catch(() => {}).finally(() => setReady(true));
   }, [clerkLoaded, load]);
 
-  const update = async (next: MeasurementsData) => {
-    setData(next);
-    await saveMeasurements(next);
-  };
-
-  const toggleUnit = async () => {
-    const unit = data.unit === 'cm' ? 'in' : 'cm';
-    if (!signedIn) return update({ ...data, unit });
-    await saveMeasurementUnit(unit);
-    await load(unit).catch(() => {});
+  /** Guests: change the stored list (in its own unit), then show it again. */
+  const updateStored = async (change: (stored: MeasurementsData) => MeasurementEntry[]) => {
+    const stored = await loadMeasurements();
+    await saveMeasurements({ ...stored, entries: change(stored) });
+    await load();
   };
 
   const addEntry = async (entry: MeasurementEntry) => {
@@ -1209,10 +1216,9 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
       unit: data.unit,
       entry_count_after: data.entries.length + 1,
     });
-    const entries = [entry, ...data.entries].sort(
+    await updateStored((stored) => [measurementIn(entry, data.unit, stored.unit), ...stored.entries].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-    update({ ...data, entries });
+    ));
   };
 
   const deleteEntry = async (id: string) => {
@@ -1222,7 +1228,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
       setData({ ...data, entries: entries as MeasurementEntry[] });
       return;
     }
-    update({ ...data, entries: data.entries.filter((e) => e.id !== id) });
+    await updateStored((stored) => stored.entries.filter((e) => e.id !== id));
   };
 
   const latestValues = useMemo(() => {
@@ -1265,20 +1271,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
     <View>
       {/* Header: unit toggle + Log button */}
       <View style={styles.mHeaderRow}>
-        <View style={[styles.mUnitToggle, { backgroundColor: C.muted, borderColor: C.border }]}>
-          {(['cm', 'in'] as const).map((u) => {
-            const active = data.unit === u;
-            return (
-              <TouchableOpacity
-                key={u}
-                onPress={() => data.unit !== u && toggleUnit()}
-                style={[styles.mUnitPill, active && { backgroundColor: C.primary }]}
-              >
-                <Text style={[styles.mUnitText, { color: active ? C.primaryFg : C.textMuted }]}>{u}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <UnitSwitch kind="length" label={unit} surface="analytics_measurements" />
         <TouchableOpacity
           onPress={() => setLogOpen(true)}
           style={[styles.mLogBtn, { backgroundColor: C.accent }]}
@@ -1526,7 +1519,7 @@ function AnalyticsScreen() {
   // Whose weight and body fat were read (see readFor): an example waits for it.
   const [weightReadFor, setWeightReadFor] = useState<string | null>(null);
   const [bodyFatReadFor, setBodyFatReadFor] = useState<string | null>(null);
-  const { goalWeight: ctxGoal, weightUnit, ready: basicInfoReady } = useBasicInfo();
+  const { goalWeight: ctxGoal, weightUnit, units, ready: basicInfoReady } = useBasicInfo();
   // The goal is stored in kg; the chart draws in the chosen unit.
   const goalWeight = ctxGoal != null && ctxGoal > 0 ? fromKg(ctxGoal, weightUnit) : null;
   const [addWeightOpen, setAddWeightOpen] = useState(false);
@@ -1685,7 +1678,7 @@ function AnalyticsScreen() {
   // ── Stats ──
   const weekStart = getWeekStart();
   const weekWorkouts = workouts.filter((w) => new Date(w.started_at) >= weekStart);
-  const weekVolume = roundVolume(weekWorkouts.reduce((s, w) => s + (w.total_volume_kg || 0), 0));
+  const weekVolume = roundVolume(weightIn(weekWorkouts.reduce((s, w) => s + (w.total_volume_kg || 0), 0), units.lift));
   const avgDurationMin = workouts.length > 0
     ? Math.round(workouts.reduce((s, w) => s + (w.duration_seconds || 0), 0) / workouts.length / 60)
     : 0;
@@ -1696,7 +1689,10 @@ function AnalyticsScreen() {
       + ((set as any).is_unilateral ? ((set as any).reps_right || 0) : 0), 0) || 0), 0
   );
 
-  const volumeSeries = useMemo(() => get6WeekVolume(workouts), [workouts]);
+  const volumeSeries = useMemo(() => {
+    const { data, labels } = get6WeekVolume(workouts);
+    return { data: data.map((kg) => roundVolume(weightIn(kg, units.lift))), labels };
+  }, [workouts, units.lift]);
   const durationSeries = useMemo(() => get7DayDuration(workouts), [workouts]);
 
   const allExerciseNames = useMemo(() => [...new Set(
@@ -1727,22 +1723,23 @@ function AnalyticsScreen() {
     // Non-weight exercises have no meaningful kg volume, so always plot the primary.
     const useVolume = isWeight && chartMode === 'volume';
     return {
-      data: recent.map((p) => useVolume ? p.volume : p.primary),
+      // Volume is drawn in the person's unit; `primary` stays stored (formatChartValue converts it).
+      data: recent.map((p) => useVolume ? weightIn(p.volume, units.lift) : p.primary),
       labels: recent.map((p) => formatDateShort(p.date)),
       primaries: recent.map((p) => p.primary),
       metricType,
       isWeight,
     };
-  }, [workouts, selectedExercise, chartMode]);
+  }, [workouts, selectedExercise, chartMode, units.lift]);
 
   const prMetricType = exerciseSessionData.metricType;
   const pr = exerciseSessionData.primaries.length > 0 ? Math.max(...exerciseSessionData.primaries) : null;
-  const prLabel = pr != null ? formatPrimaryValue(prMetricType, pr) : null;
+  const prLabel = pr != null ? formatPrimaryValue(prMetricType, pr, units) : null;
   // What the chart's current series should read as: kg volume when in volume mode,
   // otherwise the metric's primary unit (kg / reps / mm:ss / km).
   const showingVolume = exerciseSessionData.isWeight && chartMode === 'volume';
   const formatChartValue = (v: number) =>
-    showingVolume ? `${abbreviateNumber(v)} kg` : formatPrimaryValue(prMetricType, v);
+    showingVolume ? `${abbreviateNumber(v)} ${units.lift}` : formatPrimaryValue(prMetricType, v, units);
 
   // ── Personal records ──
   const personalRecords = useMemo(() => {
@@ -1767,7 +1764,7 @@ function AnalyticsScreen() {
         const trend = isWeight && sessions.length >= 2
           ? sessions[sessions.length - 1].value - sessions[sessions.length - 2].value
           : 0;
-        prMap[name] = { label: formatPrimaryValue(metricType, max), max, trend, isWeight };
+        prMap[name] = { label: formatPrimaryValue(metricType, max, units), max, trend, isWeight };
       }
     });
     // Weight PRs first (ranked by kg), then non-weight (ranked within their own unit) —
@@ -1775,7 +1772,7 @@ function AnalyticsScreen() {
     return Object.entries(prMap)
       .sort((a, b) => (Number(b[1].isWeight) - Number(a[1].isWeight)) || (b[1].max - a[1].max))
       .slice(0, 6);
-  }, [workouts, allExerciseNames]);
+  }, [workouts, allExerciseNames, units]);
 
   // ── Handlers ──
   const addWeight = async (v: number) => {
@@ -1845,9 +1842,9 @@ function AnalyticsScreen() {
   const localInsights = (): string[] => {
     const out: string[] = [];
     if (weekWorkouts.length > 0) out.push(`${weekWorkouts.length} sessions in the bag this week. That consistency is what moves the needle.`);
-    if (weekVolume > 0) out.push(`You moved ${abbreviateNumber(weekVolume)}kg this week. Add a set somewhere next week and we keep climbing.`);
+    if (weekVolume > 0) out.push(`You moved ${abbreviateNumber(weekVolume)}${units.lift} this week. Add a set somewhere next week and we keep climbing.`);
     if (pr != null) out.push(exerciseSessionData.isWeight
-      ? `Your ${selectedExercise} top set sits at ${prLabel}. Next time, chase a clean 2.5kg jump.`
+      ? `Your ${selectedExercise} top set sits at ${prLabel}. Next time, chase a clean ${units.lift === 'lbs' ? '5lbs' : '2.5kg'} jump.`
       : `Your ${selectedExercise} best is ${prLabel}. Aim to edge past it next time.`);
     if (avgDurationMin > 0) out.push(`Sessions average ${avgDurationMin} min. That is a solid window for volume and recovery both.`);
     if (out.length === 0) out.push('Log a few sessions and I will start reading your training for you.');
@@ -1909,7 +1906,7 @@ function AnalyticsScreen() {
     // Only a real coach read is news; the local fallback is not "ready".
     let fromCoach = false;
     try {
-      const summary = `This week: ${weekWorkouts.length} sessions, ${weekVolume}kg volume, about ${avgDurationMin} min per session${pr != null ? `, ${selectedExercise} best ${prLabel}` : ''}.`;
+      const summary = `This week: ${weekWorkouts.length} sessions, ${weekVolume}${units.lift} volume, about ${avgDurationMin} min per session${pr != null ? `, ${selectedExercise} best ${prLabel}` : ''}.`;
       const messages = [{
         role: 'user',
         content: `${summary} Give me 3 short, specific insights on where my training is right now and what to focus on next. One line each, no intro, no bullets, no dashes.`,
@@ -2100,11 +2097,11 @@ function AnalyticsScreen() {
                   label="Volume"
                   value={weekVolume}
                   format={abbreviateNumber}
-                  suffix="kg"
+                  suffix={units.lift}
                   color={C.foreground}
                   data={volumeSeries.data}
                   labels={volumeSeries.labels}
-                  valueSuffix="kg"
+                  valueSuffix={units.lift}
                   sample={isSample ? SAMPLE_VOLUME : undefined}
                 />
                 <MiniAreaCard
@@ -2218,12 +2215,13 @@ function AnalyticsScreen() {
                 </View>
 
                 {exerciseSessionData.isWeight && (
-                  <View style={{ alignSelf: 'flex-start', marginBottom: Spacing.md }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md }}>
                     <SegmentedToggle
                       options={[{ key: 'weight', label: 'Max Weight' }, { key: 'volume', label: 'Volume' }]}
                       selected={chartMode}
                       onSelect={(v) => setChartMode(v as any)}
                     />
+                    <UnitSwitch kind="lift" surface="analytics_exercise" />
                   </View>
                 )}
 
@@ -2345,7 +2343,7 @@ function AnalyticsScreen() {
                       <View style={styles.prRight}>
                         {isWeight && trend !== 0 && (
                           <Text style={[styles.prTrend, { color: trend > 0 ? C.successText : C.dangerText }]}>
-                            {trend > 0 ? '+' : ''}{trend}kg
+                            {trend > 0 ? '+' : '-'}{weightText(Math.abs(trend), units.lift)}
                           </Text>
                         )}
                         <Text style={[styles.prMax, { color: C.accentText }]}>{label}</Text>
@@ -2367,6 +2365,7 @@ function AnalyticsScreen() {
         title="Log Weight"
         label="Weight"
         unit={weightUnit}
+        unitKind="body"
         color={C.foreground}
         icon="trending-up"
         initial={shownWeightLog.length > 0 ? String(shownWeightLog[shownWeightLog.length - 1].weight) : ''}

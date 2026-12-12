@@ -68,10 +68,9 @@ import { isLifetimeTier, PLAN_BENEFITS, tierLabel, trialDaysLeftLabel } from '@/
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { invalidateProfile, loadProfileRow } from '@/lib/profileReads';
+import { UNIT_OPTIONS, cmFromFeet, feetInches, typedNumber, type HeightUnit, type UnitKind, type Units, type WeightUnit } from '@/lib/unitPrefs';
 
 type Gender = 'M' | 'F' | 'O';
-type WeightUnit = 'kg' | 'lbs';
-type HeightUnit = 'cm' | 'ft';
 
 // Profile row-icon accent colours now live in Colors.rowIcon (constants/theme.ts).
 
@@ -126,8 +125,10 @@ function RowIcon({
 
 // ─── Mini segmented toggle (used for cm/ft, kg/lbs, dark/light) ──────────────
 function MiniSegmented<T extends string>({
-  options, value, onChange, renderOption,
+  options, value, onChange, renderOption, names,
 }: {
+  /** Shown in place of the option's own text. */
+  names?: Partial<Record<string, string>>;
   options: T[];
   value: T;
   onChange: (v: T) => void;
@@ -155,7 +156,7 @@ function MiniSegmented<T extends string>({
                 styles.segmentedText,
                 { color: active ? C.primaryFg : C.textMuted },
               ]}>
-                {opt}
+                {names?.[opt] ?? opt}
               </Text>
             )}
           </TouchableOpacity>
@@ -202,8 +203,8 @@ function GenderPills({
 
 // ─── Inline number input used in info rows ───────────────────────────────────
 function InlineNumberInput({
-  value, onChangeText, placeholder, width = 70, onFocus,
-}: { value: string; onChangeText: (v: string) => void; placeholder?: string; width?: number; onFocus?: () => void }) {
+  value, onChangeText, placeholder, width = 70, onFocus, label,
+}: { value: string; onChangeText: (v: string) => void; placeholder?: string; width?: number; onFocus?: () => void; label?: string }) {
   const { C } = useTheme();
   return (
     <TextInput
@@ -213,6 +214,7 @@ function InlineNumberInput({
       // up (Android edge-to-edge doesn't auto-scroll; see useKeyboardAwareScroll).
       onFocus={onFocus}
       placeholder={placeholder}
+      accessibilityLabel={label}
       placeholderTextColor={C.textDim}
       keyboardType="numeric"
       style={[
@@ -227,6 +229,60 @@ function InlineNumberInput({
     />
   );
 }
+
+// ─── Height: one box in cm, two in feet and inches ───────────────────────────
+function HeightInput({ cm, unit, onChange, onFocus }: {
+  cm: number | null; unit: HeightUnit; onChange: (cm: number | null) => void; onFocus?: () => void;
+}) {
+  const { C } = useTheme();
+  const textOf = (v: number | null) => {
+    if (!v) return { main: '', inch: '' };
+    if (unit === 'cm') return { main: String(Math.round(v * 10) / 10), inch: '' };
+    const h = feetInches(v);
+    return { main: String(h.ft), inch: String(h.inch) };
+  };
+  const [text, setText] = useState(() => textOf(cm));
+  // What was typed here is left as typed; any other change (the profile loads,
+  // the unit switches) writes the boxes again.
+  const typed = useRef<number | null>(cm);
+  const shownUnit = useRef(unit);
+  useEffect(() => {
+    if (cm === typed.current && shownUnit.current === unit) return;
+    typed.current = cm;
+    shownUnit.current = unit;
+    setText(textOf(cm));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cm, unit]);
+  const edit = (next: { main: string; inch: string }) => {
+    setText(next);
+    const main = typedNumber(next.main);
+    const v = !(main > 0) ? null : unit === 'cm' ? main : cmFromFeet(main, typedNumber(next.inch));
+    // "1" on the way to "175" is not a height, and neither is "59".
+    if (v != null && (v < 50 || v > 280)) return;
+    typed.current = v;
+    onChange(v);
+  };
+  if (unit === 'cm') {
+    return <InlineNumberInput value={text.main} onFocus={onFocus} onChangeText={(v) => edit({ main: v, inch: '' })} placeholder="175" />;
+  }
+  return (
+    <View style={styles.heightFeet}>
+      <InlineNumberInput value={text.main} onFocus={onFocus} onChangeText={(v) => edit({ ...text, main: v })} placeholder="5" width={38} label="Height, feet" />
+      <Text style={[styles.unitSuffix, { color: C.textMuted }]}>ft</Text>
+      <InlineNumberInput value={text.inch} onFocus={onFocus} onChangeText={(v) => edit({ ...text, inch: v })} placeholder="9" width={44} label="Height, inches" />
+      <Text style={[styles.unitSuffix, { color: C.textMuted }]}>in</Text>
+    </View>
+  );
+}
+
+const UNIT_ROWS: { kind: UnitKind; label: string }[] = [
+  { kind: 'lift', label: 'Lifting weights' },
+  { kind: 'body', label: 'Body weight' },
+  { kind: 'length', label: 'Height and tape' },
+  { kind: 'distance', label: 'Distance' },
+  { kind: 'food', label: 'Food' },
+];
+const UNIT_LABEL: Partial<Record<string, string>> = { ft: 'ft, in' };
 
 function ProfileScreen() {
   useRenderCost('profile');
@@ -253,7 +309,7 @@ function ProfileScreen() {
   // All stats start unset — new users (guest or signed-in) see empty inputs
   // with placeholders, never demo values.
   const [gender, setGender] = useState<Gender | ''>('');
-  const [height, setHeight] = useState('');
+  const [heightCm, setHeightCm] = useState<number | null>(null);
   const [weight, setWeight] = useState('');
   const [goalWeight, setGoalWeight] = useState('');
   // The saved values, in kilograms. `weight` / `goalWeight` are the input text
@@ -264,10 +320,10 @@ function ProfileScreen() {
   const {
     weightUnit,
     ready: basicInfoReady,
-    setWeightUnit,
+    units,
+    setUnit,
     setGoalWeight: setCtxGoalWeight,
   } = useBasicInfo();
-  const [heightUnit, setHeightUnit] = useState<HeightUnit>('cm');
   const [totalXP, setTotalXP] = useState(0);
   const [totalWorkouts, setTotalWorkouts] = useState(0);
   const [joinDate, setJoinDate] = useState('');
@@ -509,7 +565,7 @@ function ProfileScreen() {
     if (lastIdentityRef.current !== identity) {
       lastIdentityRef.current = identity;
       setGender('');
-      setHeight('');
+      setHeightCm(null);
       setWeight('');
       setGoalWeight('');
       setWeightKg(null);
@@ -532,7 +588,7 @@ function ProfileScreen() {
         // anything they haven't set stays unset.
         const p = getGuestProfile();
         setGender((p.gender || '') as Gender | '');
-        setHeight(p.height_cm ? String(p.height_cm) : '');
+        setHeightCm(Number(p.height_cm) || null);
         applyWeights(p.weight_kg, p.goal_weight_kg);
         setBodyFat(p.body_fat_percent ? String(p.body_fat_percent) : '');
         setCoachGoals(selectedGoals(p));
@@ -547,7 +603,7 @@ function ProfileScreen() {
       const applyProfileRow = (profile: any) => {
         // Unset fields stay empty (placeholder shows) — no demo fallbacks.
         setGender((profile.gender || '') as Gender | '');
-        setHeight(profile.height_cm ? String(profile.height_cm) : '');
+        setHeightCm(Number(profile.height_cm) || null);
         applyWeights(profile.weight_kg, profile.goal_weight_kg);
         setBodyFat(profile.body_fat_percent ? String(profile.body_fat_percent) : '');
         setTotalXP(profile.xp || 0);
@@ -1074,19 +1130,19 @@ function ProfileScreen() {
                 <RowIcon name="bar-chart-2" color={Colors.rowIcon.height} />
                 <Text style={[styles.infoLabel, { color: C.foreground }]}>Height</Text>
                 <View style={styles.infoRight}>
-                  <InlineNumberInput
-                    value={height}
+                  <HeightInput
+                    cm={heightCm}
+                    unit={units.length}
                     onFocus={scrollFocusedIntoView}
-                    onChangeText={(v) => {
-                      setHeight(v);
-                      persistField({ height_cm: parseFloat(v) || null });
+                    onChange={(cm) => {
+                      setHeightCm(cm);
+                      persistField({ height_cm: cm });
                     }}
-                    placeholder={heightUnit === 'cm' ? '175' : '5.9'}
                   />
                   <MiniSegmented
-                    options={['cm', 'ft'] as HeightUnit[]}
-                    value={heightUnit}
-                    onChange={setHeightUnit}
+                    options={[...UNIT_OPTIONS.length]}
+                    value={units.length}
+                    onChange={(v) => setUnit('length', v, 'basic_info')}
                   />
                 </View>
               </View>
@@ -1123,7 +1179,7 @@ function ProfileScreen() {
                   <MiniSegmented
                     options={['kg', 'lbs'] as WeightUnit[]}
                     value={weightUnit}
-                    onChange={(v) => { if (v !== weightUnit) track('units_changed', { unit: v, surface: 'basic_info' }); setWeightUnit(v); }}
+                    onChange={(v) => setUnit('body', v, 'basic_info')}
                   />
                 </View>
               </View>
@@ -1443,17 +1499,25 @@ function ProfileScreen() {
                 />
               </View>
 
-              {/* Weight Unit */}
-              <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
-                <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
-                  <Icon name="weight" size={11} color={C.mutedFg} />
+              {/* Units: five, because people mix them (lbs in the gym, km on the road). */}
+              <View style={[styles.infoRow, styles.unitsRow, { borderBottomColor: C.borderSubtle }]}>
+                <View style={styles.unitsHead}>
+                  <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
+                    <Icon name="ruler" size={11} color={C.mutedFg} />
+                  </View>
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Units</Text>
                 </View>
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Weight Unit</Text>
-                <MiniSegmented
-                  options={['kg', 'lbs'] as WeightUnit[]}
-                  value={weightUnit}
-                  onChange={(v) => { if (v !== weightUnit) track('units_changed', { unit: v, surface: 'preferences' }); setWeightUnit(v); }}
-                />
+                {UNIT_ROWS.map(({ kind, label }) => (
+                  <View key={kind} style={styles.unitsLine}>
+                    <Text style={[styles.infoLabel, { color: C.textSecondary, flex: 1 }]}>{label}</Text>
+                    <MiniSegmented
+                      options={[...UNIT_OPTIONS[kind]] as string[]}
+                      value={units[kind]}
+                      onChange={(v) => setUnit(kind, v as Units[typeof kind], 'preferences')}
+                      names={UNIT_LABEL}
+                    />
+                  </View>
+                ))}
               </View>
 
               {/* Rate Overload: the store page, open to anyone at any time. */}
@@ -1948,6 +2012,10 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   unitSuffix: { fontSize: 11 },
+  heightFeet: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  unitsRow: { flexDirection: 'column', alignItems: 'stretch', gap: 10 },
+  unitsHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  unitsLine: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 34 },
   goalDiffText: { fontSize: 10, fontWeight: FontWeight.semibold },
 
   // Segmented (cm/ft, kg/lbs, dark/light)

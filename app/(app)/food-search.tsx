@@ -35,6 +35,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
@@ -46,7 +47,8 @@ import {
   listSavedMeals, logSavedMeal, setBuilderMeal,
   type PickerFood, type SavedMeal,
 } from '@/lib/dietData';
-import { defaultServing, resolveBaseAmount, searchFoods, type MealType } from '@/lib/foods';
+import { defaultServing, formatServing, resolveBaseAmount, searchFoods, type MealType } from '@/lib/foods';
+import { foodAmountIn, servingLabelIn } from '@/lib/unitPrefs';
 import { matchYourFoods, mergeYourFoods, portionText, type YourFood } from '@/lib/yourFoods';
 import { haptics } from '@/lib/haptics';
 import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
@@ -88,6 +90,7 @@ const round = (n: number) => Math.round(n);
 
 export default function FoodSearchScreen() {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
   const supabase = useSupabaseClient();
   const { isSignedIn } = useClerkUser();
@@ -397,7 +400,9 @@ export default function FoodSearchScreen() {
     const grams = yours
       ? resolveBaseAmount({ ...item, servings: item.servings.length ? item.servings : [ds] }, yours.servingLabel, yours.quantity) ?? ds.grams
       : ds.grams;
-    const portion = yours ? portionText(yours) : ds.label;
+    const portion = !yours ? servingLabelIn(ds.label, foodUnit)
+      : foodAmountIn(yours.quantity, yours.servingLabel, foodUnit).label === yours.servingLabel ? portionText(yours)
+      : formatServing(yours.quantity, yours.servingLabel, foodUnit);
     const f = grams / 100;
     const kc = item.kcal * f;
     const key = keyOf(item, index);

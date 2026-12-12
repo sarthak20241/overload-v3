@@ -8,6 +8,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { track, trackError } from '@/lib/analytics';
 import { useToast } from '@/components/ui/Toast';
 import { useSync } from '@/components/SyncProvider';
@@ -50,7 +51,9 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
   const inFlight = useRef(false);
   const [csvText, setCsvText] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>('');
-  const [unit, setUnit] = useState<ImportUnit>('kg');
+  // Hevy writes the file in the unit the person lifts in, so start on theirs.
+  const { lift } = useUnits();
+  const [unit, setUnit] = useState<ImportUnit>(lift);
   const [phase, setPhase] = useState<Phase>('idle');
   const [parseError, setParseError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);

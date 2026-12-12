@@ -59,6 +59,8 @@ import {
 import { useWorkout } from '@/hooks/useWorkout';
 import { actionTarget } from '@/lib/dronaRules';
 import { todayReason } from '@/lib/todayReason';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightIn } from '@/lib/unitPrefs';
 import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
 import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
@@ -175,6 +177,7 @@ function DashboardScreen() {
   useRenderCost('index');
   const router = useRouter();
   const { C } = useTheme();
+  const units = useUnits();
   const fuel = useTodayNutrition();
   // `reload` too: a calories card changes the targets underneath this ring,
   // and so does a chat with Drona on another screen. Re-read on every focus
@@ -923,7 +926,7 @@ function DashboardScreen() {
       kind: 'planned' as const,
       routine: pick.routine,
       fromProgram: pick.fromProgram,
-      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any }),
+      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any, unit: units.lift }),
     };
   }, [today.view, workouts, dayRoutine, historyRoutine]);
 
@@ -950,7 +953,7 @@ function DashboardScreen() {
       kind: 'planned',
       routine: pick.routine,
       tomorrow: pick.scheduled,
-      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow }),
+      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow, unit: units.lift }),
     };
   }, [todaySuggestion.kind, routines, workouts, program, historyRoutine]);
 
@@ -1835,7 +1838,7 @@ function DashboardScreen() {
                                   <View style={styles.workoutStat}>
                                     <View style={styles.workoutStatIcon}><Icon name="dumbbell" size={12} color={C.mutedFg} /></View>
                                     <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
-                                      {abbreviateNumber(w.total_volume_kg)} kg
+                                      {abbreviateNumber(weightIn(w.total_volume_kg, units.lift))} {units.lift}
                                     </Text>
                                   </View>
                                 ) : null}
@@ -1853,7 +1856,7 @@ function DashboardScreen() {
                                       styles.deltaText,
                                       { color: delta > 0 ? C.successText : C.dangerText },
                                     ]}>
-                                      {delta > 0 ? '+' : ''}{Math.round(delta)} kg
+                                      {delta > 0 ? '+' : ''}{Math.round(weightIn(delta, units.lift))} {units.lift}
                                     </Text>
                                   </View>
                                 )}
@@ -1913,7 +1916,7 @@ function DashboardScreen() {
                                           ]}
                                         >
                                           <Text style={[styles.expandedSetText, { color: C.textSecondary }]}>
-                                            {setLabel(metricTypeOf({ metric_type: g.metricType }), s)}
+                                            {setLabel(metricTypeOf({ metric_type: g.metricType }), s, units)}
                                           </Text>
                                         </View>
                                       ))}

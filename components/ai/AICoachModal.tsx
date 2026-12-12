@@ -24,6 +24,8 @@ import { Portal } from '@/components/ui/Portal';
 import { GoalIntake } from '@/components/program/GoalIntake';
 import { ClampedText, ProgramRoad } from '@/components/program/ProgramRoad';
 import { ProjectedCurve } from '@/components/onboarding/ProjectedCurve';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { textInUnits } from '@/lib/unitPrefs';
 import { formatWeight as formatIntakeWeight, goalIntakeMessage, goalIntakeSummary, type GoalIntakeAnswers } from '@/lib/goalIntake';
 import { BUILD_IT, asksToBuild, isPureAffirmative } from '@/lib/coachAffirm';
 import { weekPatternFor, weekPatternText } from '@/lib/weekPattern';
@@ -4277,6 +4279,8 @@ function GenerateProgramScreen({
   // Intended: Back leaves the chat, and "Ask Drona to plan it" then starts a
   // fresh one on the (maybe changed) answers. The old talk is not carried over.
   const [lastAnswers, setLastAnswers] = useState<GoalIntakeAnswers | undefined>(undefined);
+  // The plan is written in kg; its sentences are shown in the person's unit.
+  const planUnits = useUnits();
   const intakeSend = useMemo(
     () => (typeof intake === 'object' ? { text: goalIntakeMessage(intake), shown: goalIntakeSummary(intake) } : undefined),
     [intake],
@@ -4327,7 +4331,7 @@ function GenerateProgramScreen({
   // the weight curve when there is a weight to move, the road of phases
   // (components/program/ProgramRoad, shared with onboarding), and Drona's why.
   const totalWeeks = result.phases.reduce((n, p) => n + p.duration_weeks, 0);
-  const unit = lastAnswers?.unit ?? 'kg';
+  const unit = lastAnswers?.unit ?? planUnits.body;
   const nowKg = lastAnswers?.currentKg ?? null;
   const goalKg = result.target_weight_kg ?? null;
   const endDate = result.target_date
@@ -4358,7 +4362,7 @@ function GenerateProgramScreen({
       </View>
       <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24 }}>
         <Animated.View entering={FadeInDown.duration(300)}>
-          <Text style={[s.draftTitle, { color: C.foreground }]}>{result.title}</Text>
+          <Text style={[s.draftTitle, { color: C.foreground }]}>{textInUnits(result.title, planUnits, 'body')}</Text>
           {draftSub !== '' && <Text style={[s.draftSub, { color: C.textMuted }]}>{draftSub}</Text>}
         </Animated.View>
 
@@ -4383,7 +4387,7 @@ function GenerateProgramScreen({
               <SparkleIcon size={12} color={C.accentText} />
             </View>
             <View style={{ flex: 1 }}>
-              <ClampedText lines={4} style={[s.draftCoachText, { color: C.foreground }]} text={result.rationale} />
+              <ClampedText lines={4} style={[s.draftCoachText, { color: C.foreground }]} text={textInUnits(result.rationale, planUnits, 'body')} />
               <Text style={[s.draftCoachSig, { color: C.accentText }]}>WHY THIS PROGRAM</Text>
             </View>
           </Animated.View>

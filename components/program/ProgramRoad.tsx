@@ -13,6 +13,8 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { textInUnits } from '@/lib/unitPrefs';
 import { FontSize, FontWeight, LetterSpacing, Radius, Spacing } from '@/constants/theme';
 import { REST, shortDayLabel, weekPatternFor } from '@/lib/weekPattern';
 import { fuelDaysText } from '@/lib/fuelDays';
@@ -75,6 +77,8 @@ export function ProgramRoad({
   trajectory?: { direction: 'loss' | 'gain' | null; startLabel: string; endLabel: string };
 }) {
   const { C, mode } = useTheme();
+  // The plan is written in kg, also inside its sentences.
+  const units = useUnits();
   const roadRows = useMemo(() => {
     let offset = 0;
     return program.phases.map((ph, idx) => {
@@ -108,7 +112,7 @@ export function ProgramRoad({
         { icon: 'dumbbell' as const, label: 'TRAINING', text: ph.training_directive ?? null },
         { icon: 'footprints' as const, label: 'MOVEMENT', text: ph.activity ? activityText(ph.activity) : null },
         { icon: 'moon' as const, label: 'RECOVERY', text: ph.readiness_directive ?? null },
-      ].filter((d) => !!d.text) as Directive[];
+      ].filter((d) => !!d.text).map((d) => ({ ...d, text: textInUnits(d.text!, units, d.label === 'TRAINING' ? 'lift' : 'body') })) as Directive[];
       return {
         key: `${idx}-${ph.name}`,
         weeks,
@@ -126,7 +130,7 @@ export function ProgramRoad({
         directives,
       };
     });
-  }, [program]);
+  }, [program, units]);
 
   // Which row is open, if any. One at a time: every open row is a long scroll.
   const [openPhase, setOpenPhase] = useState<string | null>(
@@ -461,10 +465,10 @@ export function ProgramRoad({
   const body = (
     <>
       <Text style={[st.eyebrow, { color: C.textMuted }]}>YOUR PLAN</Text>
-      <Text style={[st.roadTitle, { color: C.foreground }]}>{program.title}</Text>
+      <Text style={[st.roadTitle, { color: C.foreground }]}>{textInUnits(program.title, units, 'body')}</Text>
       {program.objective ? (
         <ClampedText
-          text={program.objective}
+          text={textInUnits(program.objective, units, 'body')}
           lines={2}
           style={[st.roadObjective, { color: C.textSecondary }]}
         />

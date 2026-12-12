@@ -44,7 +44,8 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { getGuestWorkoutsDetailed } from '@/lib/guestStore';
 import { loadRecentWorkouts } from '@/lib/recentWorkouts';
 import { exerciseProgress, type ExerciseProgress, type WorkoutRow } from '@/lib/exerciseProgress';
-import { formatWeight } from '@/lib/format';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightNum } from '@/lib/unitPrefs';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
 
@@ -120,7 +121,6 @@ function useProgress(openKey: string | null, ex: { id?: string | null; name?: st
   return progress;
 }
 
-const UNIT_WORD = { kg: 'kg', reps: 'reps', sec: 'sec' } as const;
 
 function shortDay(iso: string): string {
   const d = new Date(iso);
@@ -129,6 +129,7 @@ function shortDay(iso: string): string {
 
 function ProgressBlock({ progress, width }: { progress: ExerciseProgress; width: number }) {
   const { C } = useTheme();
+  const { lift } = useUnits();
   const { points, unit, latest, best, change } = progress;
   if (latest == null) {
     return (
@@ -138,8 +139,9 @@ function ProgressBlock({ progress, width }: { progress: ExerciseProgress; width:
       </View>
     );
   }
-  const show = (v: number) => (unit === 'kg' ? formatWeight(v) : String(Math.round(v)));
-  const word = UNIT_WORD[unit];
+  // Stored in kg; drawn and said in the person's unit.
+  const show = (v: number) => (unit === 'kg' ? weightNum(v, lift) : String(Math.round(v)));
+  const word = unit === 'kg' ? lift : unit;
   return (
     <View style={[s.progress, { backgroundColor: C.muted }]}>
       <Text style={[s.helpTitle, { color: C.foreground }]}>Your progress</Text>

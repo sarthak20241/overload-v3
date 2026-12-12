@@ -10,7 +10,8 @@
  * from a database without the columns simply has no target.
  */
 import { metricTypeDef } from './exercises';
-import { formatDistanceKm, formatDuration, parseDistanceKm, parseDuration } from './format';
+import { formatDuration, parseDuration } from './format';
+import { distanceNum, parseDistance, type DistanceUnit } from './unitPrefs.ts';
 
 /** The migration's CHECK bounds: a set is at most a day and 1000 km. */
 export const MAX_TARGET_SECONDS = 86400;
@@ -140,9 +141,9 @@ export function bareMAsMinutes(t: TimedTarget, metricType: string | null | undef
 }
 
 /** A short label for a target: "0:45", "20:00", "5 km". Null when there is none. */
-export function formatRoutineTarget(t: RoutineTargets): string | null {
+export function formatRoutineTarget(t: RoutineTargets, unit: DistanceUnit): string | null {
   const parts: string[] = [];
-  if (t.target_distance_m) parts.push(`${formatDistanceKm(t.target_distance_m)} km`);
+  if (t.target_distance_m) parts.push(`${distanceNum(t.target_distance_m, unit)} ${unit}`);
   if (t.target_duration_seconds) parts.push(formatDuration(t.target_duration_seconds));
   return parts.length ? parts.join(' in ') : null;
 }
@@ -153,8 +154,8 @@ export function formatRoutineTarget(t: RoutineTargets): string | null {
  * rep-based exercise, even if a stale target sits on the row (an exercise
  * swapped for a lift keeps the row, and its target means nothing there).
  */
-export function slotTargetLabel(metricType: string | null | undefined, t: RoutineTargets): string | null {
-  return formatRoutineTarget(targetsFor(metricType, t));
+export function slotTargetLabel(metricType: string | null | undefined, t: RoutineTargets, unit: DistanceUnit): string | null {
+  return formatRoutineTarget(targetsFor(metricType, t), unit);
 }
 
 /** Only the targets this metric type logs: a time for a timed type, a
@@ -166,11 +167,11 @@ export function targetsFor(metricType: string | null | undefined, t: Partial<Rou
   };
 }
 
-/** Routine editor fields ("0:45", "5") for a slot's targets. */
-export function targetEditorText(t: RoutineTargets): { duration: string; distance: string } {
+/** Routine editor fields ("0:45", "5") for a slot's targets, the distance in `unit`. */
+export function targetEditorText(t: RoutineTargets, unit: DistanceUnit): { duration: string; distance: string } {
   return {
     duration: t.target_duration_seconds ? formatDuration(t.target_duration_seconds) : '',
-    distance: t.target_distance_m ? formatDistanceKm(t.target_distance_m) : '',
+    distance: t.target_distance_m ? distanceNum(t.target_distance_m, unit) : '',
   };
 }
 
@@ -187,14 +188,15 @@ export function parseEditorDuration(text: string | null | undefined): number {
 }
 
 /**
- * The routine editor's Km field in meters: a plain number, with a dot or a
- * comma for decimals ("5", "1.5", "1,5"). Anything else is 0, never a guess:
- * parseDistanceKm alone read "1,5" as 1 km and "5abc" as 5 km.
+ * The routine editor's distance field in meters: a plain number of `unit`, with
+ * a dot or a comma for decimals ("5", "1.5", "1,5"). Anything else is 0, never
+ * a guess: "5abc" is not 5. `known` is the loaded target, so 5 km shown as
+ * "3.11" miles saves as 5 km again (lib/unitPrefs parseDistance).
  */
-export function parseEditorDistance(text: string | null | undefined): number {
+export function parseEditorDistance(text: string | null | undefined, unit: DistanceUnit, known?: number | null): number {
   const t = (text ?? '').trim();
   if (!/^\d+(?:[.,]\d+)?$/.test(t)) return 0;
-  return parseDistanceKm(t.replace(',', '.'));
+  return parseDistance(t, unit, [known]);
 }
 
 /**
@@ -202,15 +204,17 @@ export function parseEditorDistance(text: string | null | undefined): number {
  * saves nothing, so picking a lift over a stretch drops the stretch's time.
  * An unknown metric type (a row from a cache without it) keeps what was
  * loaded rather than guess it away. The fields are read by
- * parseEditorDuration and parseEditorDistance (km).
+ * parseEditorDuration and parseEditorDistance.
  */
 export function targetsFromEditor(
   metricType: string | null | undefined,
   text: { duration?: string; distance?: string },
+  unit: DistanceUnit,
+  knownDistanceM?: number | null,
 ): RoutineTargets {
   const known = metricType != null;
   const secs = !known || takesDurationTarget(metricType) ? parseEditorDuration(text.duration) : 0;
-  const meters = !known || takesDistanceTarget(metricType) ? parseEditorDistance(text.distance) : 0;
+  const meters = !known || takesDistanceTarget(metricType) ? parseEditorDistance(text.distance, unit, knownDistanceM) : 0;
   // Past the column bounds is a typo: kept, it would show locally and then
   // be dropped at sync, so it is dropped here (and the label says so).
   return {

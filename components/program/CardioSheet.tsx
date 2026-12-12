@@ -11,13 +11,16 @@
  * Portal-based, never RN <Modal> (Android edge-to-edge). No text inputs, only
  * steppers and chips, so the sheet never fights the keyboard.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { useRouter } from 'expo-router';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useBasicInfo } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { METERS_PER_MILE } from '@/lib/unitPrefs';
 import { useWorkout } from '@/hooks/useWorkout';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -46,8 +49,10 @@ interface Props {
 type Mode = 'start' | 'log';
 
 const MINUTE_STEP = 5;
-const KM_STEP = 0.5;
-const MAX_KM = 100;
+const KM_PER_MILE = METERS_PER_MILE / 1000;
+/** Half a km or half a mile, in the person's unit. */
+const DISTANCE_STEP = 0.5;
+const MAX_DISTANCE = 100;
 
 // The catalog's cardio list, kept for the app session: it changes only when a
 // migration adds a row, and the sheet should open with it already there.
@@ -67,7 +72,15 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
   const [picked, setPicked] = useState<CardioExercise | null>(null);
   const [mode, setMode] = useState<Mode>('start');
   const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
-  const [km, setKm] = useState(0);
+  // In the person's unit (km or mi); saved in km.
+  const { units } = useBasicInfo();
+  const [distance, setDistance] = useState(0);
+  const shownUnit = useRef(units.distance);
+  useEffect(() => {
+    const from = shownUnit.current;
+    shownUnit.current = units.distance;
+    if (from !== units.distance) setDistance((d) => Math.round((from === 'mi' ? d * KM_PER_MILE : d / KM_PER_MILE) * 10) / 10);
+  }, [units.distance]);
   const [dayIso, setDayIso] = useState('');
   const [saving, setSaving] = useState(false);
   const days = useMemo(() => cardioDays(new Date()), [visible]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,7 +91,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
     setPicked(null);
     setMode('start');
     setMinutes(DEFAULT_MINUTES);
-    setKm(0);
+    setDistance(0);
     setDayIso(days[0].iso);
     setSaving(false);
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -116,7 +129,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
   const pick = (ex: CardioExercise) => {
     haptics.selection();
     setPicked(ex);
-    if (!usesDistance(ex)) setKm(0);
+    if (!usesDistance(ex)) setDistance(0);
   };
 
   const start = () => {
@@ -139,7 +152,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
         ownerId,
         exercise: picked,
         minutes,
-        distanceKm: km,
+        distanceKm: units.distance === 'mi' ? distance * KM_PER_MILE : distance,
         dayIso,
         now: new Date(),
       });
@@ -148,7 +161,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
         exercise: picked.name,
         metric_type: picked.metric_type,
         minutes,
-        has_distance: showDistance && km > 0,
+        has_distance: showDistance && distance > 0,
         days_ago: Math.max(0, days.findIndex((d) => d.iso === dayIso)),
       });
       // The card counts the queued entry, so nothing waits on the upload.
@@ -167,9 +180,9 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
     haptics.tick();
     setMinutes((m) => Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, m + delta)));
   };
-  const stepKm = (delta: number) => {
+  const stepDistance = (delta: number) => {
     haptics.tick();
-    setKm((k) => Math.min(MAX_KM, Math.max(0, Math.round((k + delta) * 10) / 10)));
+    setDistance((d) => Math.min(MAX_DISTANCE, Math.max(0, Math.round((d + delta) * 10) / 10)));
   };
 
   return (
@@ -262,13 +275,16 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
 
                     {showDistance && (
                       <View style={s.stepRow}>
-                        <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
+                        <View style={s.stepLabelRow}>
+                          <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
+                          <UnitSwitch kind="distance" surface="cardio_sheet" />
+                        </View>
                         <View style={s.stepper}>
-                          <TouchableOpacity onPress={() => stepKm(-KM_STEP)} disabled={saving || km <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre less">
+                          <TouchableOpacity onPress={() => stepDistance(-DISTANCE_STEP)} disabled={saving || distance <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={`Half a ${units.distance === 'mi' ? 'mile' : 'kilometre'} less`}>
                             <Icon name="minus" size={14} color={C.foreground} />
                           </TouchableOpacity>
-                          <Text style={[s.stepValue, { color: km > 0 ? C.foreground : C.textMuted }]}>{km > 0 ? `${km} km` : 'Skip'}</Text>
-                          <TouchableOpacity onPress={() => stepKm(KM_STEP)} disabled={saving || km >= MAX_KM} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre more">
+                          <Text style={[s.stepValue, { color: distance > 0 ? C.foreground : C.textMuted }]}>{distance > 0 ? `${distance} ${units.distance}` : 'Skip'}</Text>
+                          <TouchableOpacity onPress={() => stepDistance(DISTANCE_STEP)} disabled={saving || distance >= MAX_DISTANCE} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={`Half a ${units.distance === 'mi' ? 'mile' : 'kilometre'} more`}>
                             <Icon name="plus" size={14} color={C.foreground} />
                           </TouchableOpacity>
                         </View>
@@ -351,6 +367,7 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.full, borderWidth: 1 },
   chipText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md },
+  stepLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepLabel: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   stepBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

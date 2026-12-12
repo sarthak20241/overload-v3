@@ -21,6 +21,7 @@ import {
   loadBasicInfo,
   loadBodyFatLog,
   loadMeasurements,
+  loadMeasurementsIn,
   loadWeightLog,
   type MeasurementEntry,
 } from './bodyStats';
@@ -151,7 +152,7 @@ export function measurementLog(supabase: SupabaseClient, userId: string, unit: L
     store: AsyncStorage,
     db: measurementDb(supabase, userId),
     legacy: {
-      load: async () => (await loadMeasurements()).entries as unknown as Record<string, unknown>[],
+      load: async () => (await loadMeasurementsIn(unit)) as unknown as Record<string, unknown>[],
       clear: clearMeasurementEntries,
     },
   });

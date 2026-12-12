@@ -16,6 +16,8 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { gramsText } from '@/lib/unitPrefs';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { createActionLabel, type CoachFoodCreate, type CoachFoodCreateResult } from '@/lib/coachFoodCreate';
 import type { MealType } from '@/lib/foods';
@@ -43,6 +45,7 @@ export function FoodCreateCard({
   fullWidth?: boolean;
 }) {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const done = !!result && !result.error;
   const partial = !!result?.error && !!result.savedMealId;
 
@@ -95,7 +98,7 @@ export function FoodCreateCard({
             <View key={i} style={s.row}>
               <Text style={[s.item, { color: C.foreground }]} numberOfLines={1}>
                 {l.quantity !== 1 ? `${l.quantity} ` : ''}{l.name}
-                {l.grams ? ` (${l.grams}g)` : ''}
+                {l.grams ? ` (${gramsText(l.grams, foodUnit)})` : ''}
               </Text>
               <Text style={[s.kcal, { color: l.estimated ? C.textDim : C.textMuted }]}>
                 {l.kcal} cal{l.estimated ? ' ~' : ''}

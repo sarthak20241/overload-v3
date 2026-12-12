@@ -700,6 +700,25 @@ export default function OnboardingScreen() {
     setHeightUnit('cm');
   }, [heightUnit]);
 
+  // The wheels open in the country's units (lib/unitPrefs.ts), and a pick here
+  // is the person's choice for the whole app. The one weight question stands
+  // for both the scale and the bar; Profile can split them.
+  const { units: savedUnits, ready: unitsReady, setUnit } = basicInfo;
+  useEffect(() => {
+    if (!unitsReady) return;
+    setWeightUnitTo(savedUnits.body);
+    setHeightUnitTo(savedUnits.length);
+  }, [unitsReady, savedUnits.body, savedUnits.length, setWeightUnitTo, setHeightUnitTo]);
+  const pickWeightUnit = useCallback((u: 'kg' | 'lbs') => {
+    setWeightUnitTo(u);
+    setUnit('body', u, 'onboarding');
+    setUnit('lift', u, 'onboarding');
+  }, [setWeightUnitTo, setUnit]);
+  const pickHeightUnit = useCallback((u: 'cm' | 'ft') => {
+    setHeightUnitTo(u);
+    setUnit('length', u, 'onboarding');
+  }, [setHeightUnitTo, setUnit]);
+
   const onHeightCm = useCallback((v: number) => {
     setHeightCm(v);
     heightCmKept.current = v;
@@ -779,9 +798,8 @@ export default function OnboardingScreen() {
       };
       try {
         await saveOnboardingProfile(answers, targets, target);
-        // Keep the device-local basics (unit preference, goal weight) in sync
-        // so Profile reflects the intake immediately.
-        basicInfo.setWeightUnit(weightUnit);
+        // Keep the device-local goal weight in sync so Profile reflects the
+        // intake immediately. The unit was saved when it was picked.
         if (answers.goalWeightKg && answers.goalWeightKg > 0) basicInfo.setGoalWeight(answers.goalWeightKg);
         // The program only. The workouts come from the Goal screen's build,
         // which the dashboard prompts for next.
@@ -994,7 +1012,6 @@ export default function OnboardingScreen() {
       };
       try {
         await saveOnboardingProfile(a, null, target);
-        basicInfo.setWeightUnit(weightUnit);
         track('onboarding_completed', { ...done, outcome: 'saved' });
       } catch {
         toast.error("Couldn't save your goal and weight. You can set them in Profile.");
@@ -1504,7 +1521,7 @@ export default function OnboardingScreen() {
                     <UnitWheel
                       options={HEIGHT_UNITS}
                       value={heightUnit}
-                      onChange={setHeightUnitTo}
+                      onChange={pickHeightUnit}
                       accessibilityLabel={`Height unit, now ${heightUnit === 'cm' ? 'centimeters' : 'feet and inches'}`}
                     />
                   </View>
@@ -1546,7 +1563,7 @@ export default function OnboardingScreen() {
                     <UnitWheel
                       options={WEIGHT_UNITS}
                       value={weightUnit}
-                      onChange={setWeightUnitTo}
+                      onChange={pickWeightUnit}
                       width={72}
                       accessibilityLabel={`Weight unit, now ${weightUnit}`}
                     />
@@ -1582,7 +1599,7 @@ export default function OnboardingScreen() {
                     <UnitWheel
                       options={WEIGHT_UNITS}
                       value={weightUnit}
-                      onChange={setWeightUnitTo}
+                      onChange={pickWeightUnit}
                       width={72}
                       accessibilityLabel={`Weight unit, now ${weightUnit}`}
                     />
@@ -1607,7 +1624,7 @@ export default function OnboardingScreen() {
                       recommended={paceCtx.bounds.recommended}
                       value={weeklyRate}
                       unitLabel={weightUnit}
-                      onUnitChange={setWeightUnitTo}
+                      onUnitChange={pickWeightUnit}
                       tone={pace?.tone}
                       caption={paceCtx.direction === 'loss' ? 'Weight loss a week' : 'Weight gain a week'}
                       onChange={setWeeklyRate}

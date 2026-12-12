@@ -18,6 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { track } from '@/lib/analytics';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
@@ -28,6 +30,7 @@ import {
   type PickerFood, type ParsedMealItem, type SavedMeal, type SavedMealItem,
 } from '@/lib/dietData';
 import { defaultServing, resolveBaseAmount, nutrientsForAmount, formatServing, type FoodServing, type ResolvedNutrients, type MealType } from '@/lib/foods';
+import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -65,6 +68,7 @@ function parsedToSavedItem(it: ParsedMealItem): SavedMealItem {
 
 export default function MealBuilderScreen() {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
   // Android edge-to-edge never shrinks the window for the keyboard: pad the
   // scroll and lift the focused field above it (see useKeyboardAwareScroll).
@@ -297,16 +301,19 @@ export default function MealBuilderScreen() {
 
           {pickNutr && <FoodCompositionCard n={pickNutr} C={C} />}
 
-          <Text style={s.sectionLabel}>Serving size</Text>
+          <View style={s.labelRow}>
+            <Text style={s.sectionLabel}>Serving size</Text>
+            <UnitSwitch kind="food" surface="meal_builder" style={s.labelSwitch} />
+          </View>
           {pickLoading ? (
             <OrbLoader style={{ alignSelf: 'flex-start', marginLeft: Spacing.xl, marginTop: 4 }} color={C.textMuted} />
           ) : (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow} keyboardShouldPersistTaps="handled">
-              {pickServings.map((sv) => {
+              {servingChoices(pickServings, picking.base_unit, foodUnit, pickLabel).map((sv) => {
                 const on = sv.label.toLowerCase() === pickLabel.toLowerCase();
                 return (
                   <Pressable key={sv.label} onPress={() => { setPickLabel(sv.label); haptics.tick(); }} style={[s.chip, { borderColor: on ? C.primary : C.border, backgroundColor: on ? C.primary : 'transparent' }]}>
-                    <Text style={[s.chipTxt, { color: on ? C.primaryFg : C.textSecondary }]}>{sv.label}</Text>
+                    <Text style={[s.chipTxt, { color: on ? C.primaryFg : C.textSecondary }]}>{servingLabelIn(sv.label, foodUnit)}</Text>
                   </Pressable>
                 );
               })}
@@ -318,7 +325,7 @@ export default function MealBuilderScreen() {
             <Pressable onPress={() => stepPick(-0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="minus" size={18} color={C.textSecondary} /></Pressable>
             <TextInput value={pickQty} onChangeText={(t) => setPickQty(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus onFocus={scrollFocusedIntoView} style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]} />
             <Pressable onPress={() => stepPick(0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="plus" size={18} color={C.textSecondary} /></Pressable>
-            <Text style={s.qtyHint}>× {pickLabel}{pickGrams > 0 ? `  ·  ${round(pickGrams)} ${picking.base_unit}` : ''}</Text>
+            <Text style={s.qtyHint}>× {servingLabelIn(pickLabel, foodUnit)}{pickGrams > 0 ? `  ·  ${formatServing(round(pickGrams), picking.base_unit, foodUnit)}` : ''}</Text>
           </View>
 
           {pickNutr && (
@@ -379,7 +386,7 @@ export default function MealBuilderScreen() {
               <Pressable style={s.row} onPress={() => openPicker(item)} android_ripple={{ color: C.surfaceHover }}>
                 <View style={{ flex: 1, paddingRight: Spacing.md }}>
                   <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
-                  <Text style={s.rowMeta}>{round(item.kcal * f)} cal · {ds.label}</Text>
+                  <Text style={s.rowMeta}>{round(item.kcal * f)} cal · {servingLabelIn(ds.label, foodUnit)}</Text>
                 </View>
                 <View style={[s.addBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
                   <Icon name="plus" size={18} color={C.accentText} />
@@ -439,7 +446,7 @@ export default function MealBuilderScreen() {
           items.map((it, i) => (
             <View key={i} style={[s.item, { borderColor: C.borderSubtle }]}>
               <Pressable style={{ flex: 1 }} onPress={() => editItem(it, i)}>
-                <Text style={s.itemName} numberOfLines={1}>{it.food_name}<Text style={s.itemServ}>{'  '}{formatServing(it.quantity, it.serving_label)}</Text></Text>
+                <Text style={s.itemName} numberOfLines={1}>{it.food_name}<Text style={s.itemServ}>{'  '}{formatServing(it.quantity, it.serving_label, foodUnit)}</Text></Text>
                 <View style={s.itemMacros}>
                   <Text style={[s.macro, { color: C.foreground }]}>{round(it.kcal)} cal</Text>
                   <Text style={[s.macro, { color: C.macro.protein }]}>{round(it.protein_g)} P</Text>
@@ -494,6 +501,8 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     nameInput: { marginHorizontal: Spacing.xl, marginTop: Spacing.md, borderWidth: 1, borderRadius: Radius.md, paddingHorizontal: Spacing.md, paddingVertical: 12, fontSize: FontSize.base, fontWeight: FontWeight.medium },
 
     sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, textTransform: 'uppercase', letterSpacing: 0.6, color: C.textDim, marginHorizontal: Spacing.xl, marginTop: Spacing.xl, marginBottom: Spacing.xs },
+    labelRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+    labelSwitch: { marginRight: Spacing.xl, marginBottom: Spacing.xs },
     emptyItems: { fontSize: FontSize.sm, color: C.textDim, marginHorizontal: Spacing.xl, marginTop: 4 },
 
     item: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginHorizontal: Spacing.xl, paddingVertical: Spacing.md, borderTopWidth: StyleSheet.hairlineWidth },

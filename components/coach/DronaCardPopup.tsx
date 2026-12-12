@@ -7,6 +7,8 @@ import { haptics } from '@/lib/haptics';
 import { bellPoint, bumpBell } from '@/lib/bellTarget';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { textInUnits } from '@/lib/unitPrefs';
 import { Portal } from '@/components/ui/Portal';
 import { OrbStage } from '@/components/coach/OrbStage';
 import type { SavedDronaCard } from '@/lib/dronaCard';
@@ -58,6 +60,9 @@ const MEASURE_TIMEOUT_MS = 250;
 
 export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker, primaryLabel, secondary, flyToBell = true }: Props) {
   const { C } = useTheme();
+  // The server writes cards in kg.
+  const units = useUnits();
+  const say = (t: string) => textInUnits(t, units, 'body');
   const isNotice = card.kind === 'notice';
   const undoable = isNotice && card.payload.action === 'undo_swap';
   const primary = {
@@ -205,8 +210,8 @@ export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker
           </View>
 
           {/* What, and why */}
-          <Text ref={titleRef} accessibilityRole="header" style={[s.title, { color: C.foreground }]}>{card.title}</Text>
-          <Text style={[s.body, { color: C.textSecondary }]}>{card.body}</Text>
+          <Text ref={titleRef} accessibilityRole="header" style={[s.title, { color: C.foreground }]}>{say(card.title)}</Text>
+          <Text style={[s.body, { color: C.textSecondary }]}>{say(card.body)}</Text>
 
           {/* The proof: equal columns, hairline between them */}
           {evidence.length > 0 && (
@@ -215,7 +220,7 @@ export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker
                 <View key={e.label} style={s.factWrap}>
                   {i > 0 && <View style={[s.factDivider, { backgroundColor: C.borderSubtle }]} />}
                   <View style={s.fact}>
-                    <Text style={[s.factValue, { color: C.foreground }]}>{e.value}</Text>
+                    <Text style={[s.factValue, { color: C.foreground }]}>{say(e.value)}</Text>
                     <Text style={[s.factLabel, { color: C.textMuted }]} numberOfLines={2}>{e.label}</Text>
                   </View>
                 </View>

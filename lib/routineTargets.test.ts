@@ -92,34 +92,34 @@ Deno.test('only a missing target column is retried without it', () => {
 });
 
 Deno.test('a target reads as a short label', () => {
-  assertEquals(formatRoutineTarget({ target_duration_seconds: 45, target_distance_m: null }), '0:45');
-  assertEquals(formatRoutineTarget({ target_duration_seconds: 1500, target_distance_m: 5000 }), '5 km in 25:00');
-  assertEquals(formatRoutineTarget({ target_duration_seconds: null, target_distance_m: null }), null);
+  assertEquals(formatRoutineTarget({ target_duration_seconds: 45, target_distance_m: null }, 'km'), '0:45');
+  assertEquals(formatRoutineTarget({ target_duration_seconds: 1500, target_distance_m: 5000 }, 'km'), '5 km in 25:00');
+  assertEquals(formatRoutineTarget({ target_duration_seconds: null, target_distance_m: null }, 'km'), null);
 });
 
 Deno.test('a slot shows a target only when its exercise is measured that way', () => {
   const t = { target_duration_seconds: 45, target_distance_m: 400 };
-  assertEquals(slotTargetLabel('duration', t), '0:45');
-  assertEquals(slotTargetLabel('distance_duration', t), '0.4 km in 0:45');
-  assertEquals(slotTargetLabel('weight_reps', t), null);
-  assertEquals(slotTargetLabel(undefined, t), null);
+  assertEquals(slotTargetLabel('duration', t, 'km'), '0:45');
+  assertEquals(slotTargetLabel('distance_duration', t, 'km'), '0.4 km in 0:45');
+  assertEquals(slotTargetLabel('weight_reps', t, 'km'), null);
+  assertEquals(slotTargetLabel(undefined, t, 'km'), null);
 });
 
 Deno.test('the routine editor round-trips a target through its text fields', () => {
   const t = { target_duration_seconds: 45, target_distance_m: 5000 };
-  const text = targetEditorText(t);
+  const text = targetEditorText(t, 'km');
   assertEquals(text, { duration: '0:45', distance: '5' });
-  assertEquals(targetsFromEditor('distance_duration', text), t);
-  assertEquals(targetsFromEditor('duration', { duration: '45' }), { target_duration_seconds: 45, target_distance_m: null });
-  assertEquals(targetEditorText({ target_duration_seconds: null, target_distance_m: null }), { duration: '', distance: '' });
+  assertEquals(targetsFromEditor('distance_duration', text, 'km'), t);
+  assertEquals(targetsFromEditor('duration', { duration: '45' }, 'km'), { target_duration_seconds: 45, target_distance_m: null });
+  assertEquals(targetEditorText({ target_duration_seconds: null, target_distance_m: null }, 'km'), { duration: '', distance: '' });
 });
 
 Deno.test('the editor saves no target for an exercise that does not log one', () => {
-  assertEquals(targetsFromEditor('weight_reps', { duration: '0:45', distance: '5' }), {
+  assertEquals(targetsFromEditor('weight_reps', { duration: '0:45', distance: '5' }, 'km'), {
     target_duration_seconds: null,
     target_distance_m: null,
   });
-  assertEquals(targetsFromEditor('duration', { duration: '0:00', distance: '5' }), {
+  assertEquals(targetsFromEditor('duration', { duration: '0:00', distance: '5' }, 'km'), {
     target_duration_seconds: null,
     target_distance_m: null,
   });
@@ -133,7 +133,7 @@ Deno.test('the editor Time field never guesses at a malformed time', () => {
   assertEquals(parseEditorDuration('1.5'), 0);
   assertEquals(parseEditorDuration('abc'), 0);
   assertEquals(parseEditorDuration(''), 0);
-  assertEquals(targetsFromEditor('duration', { duration: '1.5' }), { target_duration_seconds: null, target_distance_m: null });
+  assertEquals(targetsFromEditor('duration', { duration: '1.5' }, 'km'), { target_duration_seconds: null, target_distance_m: null });
 });
 
 Deno.test('a routine saved from a session keeps only the targets its exercise logs', () => {
@@ -179,11 +179,11 @@ Deno.test('a bare m is trusted as meters only where meters make sense', () => {
 });
 
 Deno.test('the editor keeps a loaded target when it does not know the exercise type', () => {
-  assertEquals(targetsFromEditor(undefined, { duration: '0:45', distance: '' }), {
+  assertEquals(targetsFromEditor(undefined, { duration: '0:45', distance: '' }, 'km'), {
     target_duration_seconds: 45,
     target_distance_m: null,
   });
-  assertEquals(targetsFromEditor(null, { duration: '', distance: '' }), {
+  assertEquals(targetsFromEditor(null, { duration: '', distance: '' }, 'km'), {
     target_duration_seconds: null,
     target_distance_m: null,
   });
@@ -199,11 +199,11 @@ Deno.test('a write never sends a target past the column bounds', () => {
 });
 
 Deno.test('the editor drops a target past the column bounds instead of showing it', () => {
-  assertEquals(targetsFromEditor('distance_duration', { duration: '25:00:01', distance: '99999' }), {
+  assertEquals(targetsFromEditor('distance_duration', { duration: '25:00:01', distance: '99999' }, 'km'), {
     target_duration_seconds: null,
     target_distance_m: null,
   });
-  assertEquals(targetsFromEditor('distance_duration', { duration: '24:00:00', distance: '1000' }), {
+  assertEquals(targetsFromEditor('distance_duration', { duration: '24:00:00', distance: '1000' }, 'km'), {
     target_duration_seconds: 86400,
     target_distance_m: 1_000_000,
   });
@@ -230,13 +230,13 @@ Deno.test('the client bounds match the migration CHECK bounds', async () => {
 });
 
 Deno.test('the editor Km field takes a comma decimal and never guesses', () => {
-  assertEquals(parseEditorDistance('5'), 5000);
-  assertEquals(parseEditorDistance('1.5'), 1500);
-  assertEquals(parseEditorDistance('1,5'), 1500);
-  assertEquals(parseEditorDistance('5abc'), 0);
-  assertEquals(parseEditorDistance('1.5.2'), 0);
-  assertEquals(parseEditorDistance(''), 0);
-  assertEquals(targetsFromEditor('distance_duration', { distance: '1,5' }), {
+  assertEquals(parseEditorDistance('5', 'km'), 5000);
+  assertEquals(parseEditorDistance('1.5', 'km'), 1500);
+  assertEquals(parseEditorDistance('1,5', 'km'), 1500);
+  assertEquals(parseEditorDistance('5abc', 'km'), 0);
+  assertEquals(parseEditorDistance('1.5.2', 'km'), 0);
+  assertEquals(parseEditorDistance('', 'km'), 0);
+  assertEquals(targetsFromEditor('distance_duration', { distance: '1,5' }, 'km'), {
     target_duration_seconds: null,
     target_distance_m: 1500,
   });
@@ -268,4 +268,13 @@ Deno.test('the next set keeps the time just logged, else the target', () => {
     durationSeconds: null,
     distanceM: null,
   });
+});
+
+Deno.test('a distance target in miles: shown in miles, and untouched it saves as the same metres', () => {
+  const t = { target_duration_seconds: null, target_distance_m: 5000 };
+  assertEquals(slotTargetLabel('distance_duration', t, 'mi'), '3.11 mi');
+  const text = targetEditorText(t, 'mi');
+  assertEquals(text.distance, '3.11');
+  assertEquals(targetsFromEditor('distance_duration', text, 'mi', 5000).target_distance_m, 5000);
+  assertEquals(targetsFromEditor('distance_duration', { distance: '3' }, 'mi', 5000).target_distance_m, 4828);
 });

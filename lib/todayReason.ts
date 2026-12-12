@@ -10,9 +10,11 @@
  *   2. the case  - which muscle in it is the most rested
  *   3. the aim   - the lift that opens the session, at the weight it left off
  *
- * Pure: no imports, no React, no network. Unit-tested in todayReason.test.ts.
+ * Pure: no React, no network. Unit-tested in todayReason.test.ts.
  * Deliberately NOT the AI coach: the model writes the plan, this narrates it.
  */
+
+import { weightText, type WeightUnit } from './unitPrefs.ts';
 
 export interface ReasonSet {
   completed?: boolean;
@@ -48,6 +50,8 @@ export interface TodayReasonInput {
   workouts: ReasonWorkout[] | null | undefined;
   /** Defaults to now; injectable for tests. */
   now?: Date;
+  /** The unit the person lifts in. */
+  unit: WeightUnit;
 }
 
 // Catch-all buckets, not anatomy. Calling one of these "your most rested
@@ -69,17 +73,12 @@ function daysBetween(then: number, now: number): number {
   return Math.max(0, Math.floor((now - then) / 86400000));
 }
 
-/** Trailing ".0" is noise on a plate weight: 70 not 70.0, but 67.5 stays. */
-function fmtWeight(kg: number): string {
-  return `${Math.round(kg * 10) / 10}`.replace(/\.0$/, '');
-}
-
 /**
  * A sentence explaining today's pick, or null when the data cannot support one
  * (no history at all, or no routine). Safe to render directly.
  */
 export function todayReason(input: TodayReasonInput): string | null {
-  const { routine } = input;
+  const { routine, unit } = input;
   const workouts = (input.workouts ?? []).filter((w) => w && w.started_at);
   if (!routine || workouts.length === 0) return null;
 
@@ -160,7 +159,7 @@ export function todayReason(input: TodayReasonInput): string | null {
     if (!n) continue;
     const hit = heaviestByExercise.get(n);
     if (hit) {
-      aim = `${n} opens at ${fmtWeight(hit.weight)} kg`;
+      aim = `${n} opens at ${weightText(hit.weight, unit, ' ')}`;
       break;
     }
   }
