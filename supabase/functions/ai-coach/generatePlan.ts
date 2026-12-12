@@ -334,6 +334,8 @@ function templateOf(defs: PlanSkeleton["new_exercises"], slot: string): NewExerc
 const catalogKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 /** Looser still: also ignores spacing, so "TBar Row" finds "T-Bar Row". */
 const squashedKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+/** Singular and plural are one exercise: "Incline Dumbbell Curl" finds "Incline Dumbbell Curls". */
+const pluralKey = (s: string) => catalogKey(s).split(" ").map((w) => w.length > 3 ? w.replace(/([^s])s$/, "$1") : w).join("");
 
 /**
  * Hold the skeleton to the catalog. Any slot, SLOT or NEW, whose name is a
@@ -348,10 +350,12 @@ export function groundSkeleton(skeleton: PlanSkeleton, catalog: string[]): PlanS
   // passes' preference for the catalog's own spelling.
   const bySquashed = new Map<string, string>();
   for (const c of catalog) if (!bySquashed.has(squashedKey(c))) bySquashed.set(squashedKey(c), c);
+  const byPlural = new Map<string, string>();
+  for (const c of catalog) if (!byPlural.has(pluralKey(c))) byPlural.set(pluralKey(c), c);
   const defs = skeleton.new_exercises ?? {};
   for (const day of skeleton.days) {
     day.slots = day.slots.map((slot) => {
-      const hit = byKey.get(catalogKey(slot)) ?? bySquashed.get(squashedKey(slot));
+      const hit = byKey.get(catalogKey(slot)) ?? bySquashed.get(squashedKey(slot)) ?? byPlural.get(pluralKey(slot));
       if (!hit) return slot;
       // Templates are keyed by name, not by day, so one delete covers every
       // day that used this name; a later day finding it gone is a no-op.

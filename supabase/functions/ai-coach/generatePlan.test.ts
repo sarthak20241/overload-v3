@@ -383,3 +383,10 @@ Deno.test("a shortened list is what the model sees, and the full one still folds
   assertEquals(r.plan!.workouts[0].exercises.map((e) => e.name), ["Plank", "T-Bar Row"]);
   assertEquals(r.plan!.workouts[0].exercises[1].new_exercise, undefined);
 });
+
+Deno.test("a singular or plural spelling folds to the catalog's own", () => {
+  const list = ["Incline Dumbbell Curls", "Bench Press", "Kettlebell Swing"];
+  const s = groundSkeleton(parseSkeleton("DAY | A | b\nNEW | Incline Dumbbell Curl | Biceps | Dumbbell | weight_reps\nSLOT | Kettlebell Swings\nSLOT | Bench Press")!, list);
+  assertEquals(s.days[0].slots, ["Incline Dumbbell Curls", "Kettlebell Swing", "Bench Press"]);
+  assertEquals(s.new_exercises, undefined);
+});

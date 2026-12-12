@@ -478,7 +478,8 @@ export async function runCompact(c: EvalCase, o: VariantOpts): Promise<RunResult
 export async function runFanout(c: EvalCase, o: VariantOpts): Promise<RunResult> {
   const model = o.model ?? DEFAULT_MODEL;
   const catalog = await catalogNames(o.catalog ?? 'full');
-  const { system } = buildSystemPrompt({ userContext: userContextFor(c), mode: 'chat' });
+  // The mode the server builds a fresh plan with: the short rules (prompt.ts buildRules).
+  const { system } = buildSystemPrompt({ userContext: userContextFor(c), mode: 'generate_plan' });
 
   const runStarted = Date.now();
   let firstTtft = 0;
