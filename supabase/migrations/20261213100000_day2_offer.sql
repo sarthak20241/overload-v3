@@ -15,7 +15,10 @@
 -- start_quick_offer(): for them the row is made as before (started_at
 -- defaults to now) and their 30 minutes do not change. An account whose
 -- offer already started there has had its offer: day2_offer() gives back that
--- start time and opens nothing new.
+-- start time and opens nothing new. The other way round (a newer app came
+-- first, then an older one on a second phone) start_quick_offer() finds the
+-- row and gives back a null started_at: the older app reads that as "no
+-- clock" and shows the regular prices.
 --
 -- Same rules as before: RLS on with no policies, a client can only ask, and
 -- an account delete takes the row (the trigger in 20261130120000).

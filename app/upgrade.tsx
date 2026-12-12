@@ -879,11 +879,22 @@ export default function UpgradeScreen() {
     if (!user?.id || !noticeChoice) return;
     const next = noticeChoice === 'on' ? 'off' : 'on';
     await setOfferNoticeChoice(user.id, next);
-    setNoticeChoice(next);
-    if (next === 'on' && quickReply) {
-      const now = serverNow(quickReply.serverNow, quickReply.mono, performance.now());
-      await planOfferNotice(user.id, now - parseTime(quickReply.firstSeenAt));
+    if (next === 'on') {
+      // Say yes only when it is really set. Not set (notifications are off on
+      // this phone, or the server did not answer yet): it stays off.
+      const set = !!quickReply && (await planOfferNotice(
+        user.id,
+        serverNow(quickReply.serverNow, quickReply.mono, performance.now()) - parseTime(quickReply.firstSeenAt),
+      ));
+      if (!set) {
+        await setOfferNoticeChoice(user.id, 'off');
+        toast.info((await getPushPermission()) === 'granted'
+          ? "I couldn't set that. Try again in a minute."
+          : 'Notifications are off for Overload. Turn them on in Settings first.');
+        return;
+      }
     }
+    setNoticeChoice(next);
     track('quick_offer_notice_switched', { offer: 'day2', to: next, context });
     toast.info(next === 'on' ? "Okay. I'll tell you once." : "Okay. I won't message you about prices.");
   }, [user?.id, noticeChoice, quickReply, context, toast]);
