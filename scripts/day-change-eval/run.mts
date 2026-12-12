@@ -17,6 +17,8 @@
  *   EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts            # subscription, via claude -p
  *   ANTHROPIC_API_KEY=... npx tsx scripts/day-change-eval/run.mts     # API credit
  *   Composable: REPEAT=3  ONLY=case-a,case-b  DOOR=box  SHOW=1 (print replies)
+ *   ON_DEMAND=1 runs the chat that loads its card rules when it needs them
+ *   (CHAT_ON_DEMAND, onDemandTools.ts). API only: the CLI has no tool_reference.
  *
  * Follow-through cases (fx-*) run with the signed-in chat's action cards on
  * (app_actions v1-v3, as the app sends them) and grade on their own card
@@ -27,6 +29,7 @@
  * The prompt must not name these cases' words: they are the held-out set.
  */
 import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai-coach/prompt.ts";
+import { OnDemandLoader } from "../../supabase/functions/ai-coach/onDemandTools.ts";
 import { leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
 import { coachTopicContext, todayEditTopic } from "../../lib/coachTopic.ts";
@@ -40,6 +43,8 @@ const API_KEY = process.env.ANTHROPIC_API_KEY ?? "";
 // sent, so a pass rate here is close to, not the same as, an API run.
 const VIA_CLI = process.env.EVAL_VIA_CLI === "1";
 if (!VIA_CLI && !API_KEY) { console.error("Set EVAL_VIA_CLI=1 (subscription) or ANTHROPIC_API_KEY (API credit)."); process.exit(2); }
+const ON_DEMAND = process.env.ON_DEMAND === "1";
+if (ON_DEMAND && VIA_CLI) { console.error("ON_DEMAND=1 needs ANTHROPIC_API_KEY, not EVAL_VIA_CLI."); process.exit(2); }
 const REPEAT = Math.max(1, Number(process.env.REPEAT || "") || 2);
 const ONLY = (process.env.ONLY ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const DOOR = process.env.DOOR ?? "";
@@ -312,13 +317,14 @@ interface Result { id: string; ok: boolean; note: string; reply: string; reads?:
 async function runCase(c: Case): Promise<Result> {
   const { summary, held } = leanUserContext(FULL_CONTEXT);
   const actions = !!c.cards;
-  const { system, tools } = buildSystemPrompt({ userContext: summary, mode: "chat", richReplies: true, leanContext: true,
+  const { system, tools, onDemand } = buildSystemPrompt({ userContext: summary, mode: "chat", richReplies: true, leanContext: true, onDemand: ON_DEMAND,
     appActions: actions, appActionsV2: actions, appActionsV3: actions });
   const first = c.door === "box"
     ? coachTopicContext(todayEditTopic({ name: "Push", exerciseCount: 5 }, c.said))
     : c.said;
   const messages: { role: string; content: unknown }[] = [{ role: "user", content: first }];
   const trace: string[] = [];
+  const loader = new OnDemandLoader(onDemand);
   let reply = "";
   let card: Block | null = null;
   for (let hop = 0; hop < MAX_HOPS && !card; hop++) {
@@ -327,11 +333,13 @@ async function runCase(c: Case): Promise<Result> {
     const uses = content.filter((b) => b.type === "tool_use");
     trace.push(...uses.map((u) => u.name ?? "?"));
     // The server ends the loop on the first structured tool: the app draws its card.
-    const structured = uses.find((u) => STRUCTURED_TOOLS.has(u.name ?? ""));
+    const structured = uses.find((u) => STRUCTURED_TOOLS.has(u.name ?? "") && !loader.handles(u.name));
     if (structured) { card = structured; break; }
     if (uses.length === 0) break;
+    const loadUses = uses.filter((u) => loader.handles(u.name));
+    const loads = loader.load(loadUses);
     messages.push({ role: "assistant", content });
-    messages.push({ role: "user", content: uses.map((u) => ({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(fakeTool(u.name ?? "", u.input ?? {}, held)) })) });
+    messages.push({ role: "user", content: [...loads.results, ...uses.filter((u) => !loadUses.includes(u)).map((u) => ({ type: "tool_result", tool_use_id: u.id, content: JSON.stringify(fakeTool(u.name ?? "", u.input ?? {}, held)) })), ...loads.rules] });
   }
   const cardName = card?.name === "propose_app_action" ? String(card.input?.action ?? "") : card?.name ?? "";
   if (c.cards) {
