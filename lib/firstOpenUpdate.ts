@@ -11,9 +11,15 @@
  * So while the app runs its built-in code, and only for its first few opens,
  * components/FirstOpenUpdateGate.tsx keeps the splash up, asks for an update,
  * and reloads into it. It waits at most FIRST_OPEN_CAP_MS. Past the cap it
- * opens the built-in code and never reloads under the user; whatever finished
- * downloading runs on the next open, as before. Offline, the check fails fast
- * and the app opens at once.
+ * opens the built-in code. Offline, the check fails fast and the app opens at
+ * once.
+ *
+ * Five seconds is too short for many phones: in the 30 days to 2026-12-12 the
+ * old code opened for 89 of 185 new people. So the download goes on, and if
+ * it lands while the welcome screen still waits for its first tap, the app
+ * reloads there (createLateReload). After the first tap it never reloads
+ * under the user: the update runs on the next open, as before. Half of the
+ * people who hit the cap stayed 8 seconds or more on that screen.
  *
  * Pure: no React Native imports, so the rules run under Deno
  * (lib/firstOpenUpdate.test.ts).
@@ -85,13 +91,16 @@ export type FirstOpenSteps = {
   /** True once the app has opened some other way (the gate's backstop).
    *  Nothing starts after that, so nothing can reload under the user. */
   isCancelled?: () => boolean;
+  /** The newer update finished downloading after the cap, with the app open. */
+  onLate?: () => void;
   capMs?: number;
 };
 
 /**
  * Check, download, reload, all inside the cap. Resolves with the outcome as
  * soon as it is known, and by the cap at the latest. A download that lands
- * after the cap never reloads: the app is open by then.
+ * after the cap never reloads here: the app is open by then. It goes to
+ * onLate, which knows if a reload is still safe.
  */
 export function runFirstOpenUpdate(steps: FirstOpenSteps): Promise<FirstOpenOutcome> {
   const capMs = steps.capMs ?? FIRST_OPEN_CAP_MS;
@@ -112,10 +121,14 @@ export function runFirstOpenUpdate(steps: FirstOpenSteps): Promise<FirstOpenOutc
     (async () => {
       if (stopped()) return;
       const { isAvailable } = await steps.check();
-      if (stopped()) return;
+      // Past the cap the download still runs when someone waits for it.
+      if (stopped() && !steps.onLate) return;
       if (!isAvailable) return settle('up_to_date');
       const { isNew, isRollBackToEmbedded } = await steps.fetch();
-      if (stopped()) return;
+      if (stopped()) {
+        if (isNew) steps.onLate?.();
+        return;
+      }
       // A rollback to the built-in code is what is already running. Anything
       // else that is not new is a failed download: keep the retries.
       if (!isNew) return settle(isRollBackToEmbedded ? 'up_to_date' : 'failed');
@@ -130,4 +143,84 @@ export function runFirstOpenUpdate(steps: FirstOpenSteps): Promise<FirstOpenOutc
       settle('failed');
     });
   });
+}
+
+export type LateOutcome =
+  | 'reloading' // reloading into the update, on the untouched welcome screen
+  | 'too_late' // the person had already tapped: the update waits for the next open
+  | 'failed'; // the save or the reload threw: the app stays as it is
+
+export type LateReload = {
+  /** The update is downloaded and ready to run. */
+  landed: () => void;
+  /** The welcome screen is up and nobody has tapped yet. */
+  openWindow: () => void;
+  /** The first tap. For good: after it there are answers to lose. */
+  closeWindow: () => void;
+  /** Is the app in the foreground? */
+  setActive: (active: boolean) => void;
+};
+
+/**
+ * Reloads into a late update at most once, and only while the welcome screen
+ * is open, in the foreground and untouched. The state is saved before the
+ * reload, and the window is checked again after the save: a tap that lands in
+ * between wins.
+ */
+export function createLateReload(steps: {
+  beforeReload: () => Promise<void>;
+  reload: () => Promise<void>;
+  report: (outcome: LateOutcome) => void;
+}): LateReload {
+  let ready = false;
+  let tapped = false;
+  let windowOpen = false;
+  let active = true;
+  let saving = false;
+  let done = false;
+
+  const finish = (outcome: LateOutcome) => {
+    done = true;
+    steps.report(outcome);
+  };
+
+  const tryReload = () => {
+    if (!ready || done || saving) return;
+    if (tapped) return finish('too_late');
+    if (!windowOpen || !active) return;
+    saving = true;
+    (async () => {
+      try {
+        await steps.beforeReload();
+      } catch {
+        // Unsaved, a bad update could reload here on every open. Stay put.
+        return finish('failed');
+      } finally {
+        saving = false;
+      }
+      if (tapped || !windowOpen || !active) return tryReload();
+      finish('reloading');
+      await steps.reload();
+    })().catch(() => steps.report('failed'));
+  };
+
+  return {
+    landed: () => {
+      ready = true;
+      tryReload();
+    },
+    openWindow: () => {
+      windowOpen = true;
+      tryReload();
+    },
+    closeWindow: () => {
+      tapped = true;
+      windowOpen = false;
+      tryReload();
+    },
+    setActive: (a) => {
+      active = a;
+      tryReload();
+    },
+  };
 }

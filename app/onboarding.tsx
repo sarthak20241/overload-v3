@@ -109,6 +109,7 @@ import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } f
 import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
 import { structuredToPlan } from '@/lib/generatedPlan';
 import { ProgramRoad, REVEAL_SKY, revealSurface } from '@/components/program/ProgramRoad';
+import { useLateUpdateWindow } from '@/components/FirstOpenUpdateGate';
 import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
 import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget } from '@/lib/planEdit';
 import { haptics } from '@/lib/haptics';
@@ -238,6 +239,9 @@ export default function OnboardingScreen() {
   const sourceSkipSent = useRef(false);
   const [finishing, setFinishing] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
+  // A newer app version that finished downloading after the first open may
+  // reload the app here, until the first tap (components/FirstOpenUpdateGate).
+  const welcomeTouched = useLateUpdateWindow(step === 'welcome' && !finishing);
 
   // "Something else" opens a text box under six cards; once the keyboard is
   // up, scroll it into view or the user types blind.
@@ -1122,7 +1126,7 @@ export default function OnboardingScreen() {
             <View style={[s.stepFill, s.welcomeFill]}>
               {/* The film carries the promise and the three features; only the
                   buttons sit on top of it, in the bottom quarter it keeps clear. */}
-              <Animated.View entering={FadeInDown.delay(500).duration(450)} style={s.footer}>
+              <Animated.View entering={FadeInDown.delay(500).duration(450)} style={s.footer} onTouchStart={welcomeTouched}>
                 <PrimaryCta
                   label="Start with my goal"
                   onPress={() => { setConnectPath(false); track('onboarding_path_chosen', { path: 'coach' }); goTo('goal'); }}
