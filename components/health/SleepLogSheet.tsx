@@ -85,84 +85,84 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={saving ? undefined : onClose}>
           <SheetSlide inMs={350} outMs={200}>
-          <View
-            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-          >
-            <Pressable>
-              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
-              <View style={s.header}>
-                <Text style={[s.title, { color: C.foreground }]}>{editing ? 'Update sleep' : 'Log sleep'}</Text>
-                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
-                  <Icon name="x" size={15} color={C.foreground} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Duration readout with steppers on either side */}
-              <View style={s.durationRow}>
-                <TouchableOpacity onPress={() => step(-STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes less">
-                  <Icon name="minus" size={20} color={C.foreground} />
-                </TouchableOpacity>
-                <View style={s.readout}>
-                  <Text style={[s.value, { color: C.foreground }]}>{formatSleepMinutes(minutes)}</Text>
-                  <Text style={[s.readoutSub, { color: C.textMuted }]}>asleep</Text>
+            <View
+              style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+            >
+              <Pressable>
+                <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
+                <View style={s.header}>
+                  <Text style={[s.title, { color: C.foreground }]}>{editing ? 'Update sleep' : 'Log sleep'}</Text>
+                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+                    <Icon name="x" size={15} color={C.foreground} />
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity onPress={() => step(STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes more">
-                  <Icon name="plus" size={20} color={C.foreground} />
+
+                {/* Duration readout with steppers on either side */}
+                <View style={s.durationRow}>
+                  <TouchableOpacity onPress={() => step(-STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes less">
+                    <Icon name="minus" size={20} color={C.foreground} />
+                  </TouchableOpacity>
+                  <View style={s.readout}>
+                    <Text style={[s.value, { color: C.foreground }]}>{formatSleepMinutes(minutes)}</Text>
+                    <Text style={[s.readoutSub, { color: C.textMuted }]}>asleep</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => step(STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes more">
+                    <Icon name="plus" size={20} color={C.foreground} />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Quick jumps */}
+                <View style={s.chipRow}>
+                  {QUICK_HOURS.map((h) => {
+                    const active = minutes === h * 60;
+                    return (
+                      <TouchableOpacity
+                        key={h}
+                        onPress={() => setHours(h)}
+                        disabled={saving}
+                        style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{h}h</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Optional quality */}
+                <Text style={[s.qLabel, { color: C.textMuted }]}>How did it feel? (optional)</Text>
+                <View style={s.qRow}>
+                  {QUALITY_LABELS.map((label, i) => {
+                    const rating = i + 1;
+                    const active = quality === rating;
+                    return (
+                      <TouchableOpacity
+                        key={rating}
+                        onPress={() => pickQuality(rating)}
+                        disabled={saving}
+                        style={[s.qCell, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[s.qCellText, { color: active ? accent : C.textSecondary, fontWeight: active ? FontWeight.bold : FontWeight.medium }]}>{label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <TouchableOpacity
+                  onPress={() => { haptics.selection(); onSave(minutes, quality); }}
+                  disabled={saving}
+                  style={[s.saveBtn, { backgroundColor: C.accent }, saving && { opacity: 0.85 }]}
+                  activeOpacity={0.85}
+                >
+                  {saving ? (
+                    <OrbLoader color={C.primaryFg} />
+                  ) : (
+                    <Text style={[s.saveText, { color: C.primaryFg }]}>{editing ? 'Update' : 'Save'}</Text>
+                  )}
                 </TouchableOpacity>
-              </View>
-
-              {/* Quick jumps */}
-              <View style={s.chipRow}>
-                {QUICK_HOURS.map((h) => {
-                  const active = minutes === h * 60;
-                  return (
-                    <TouchableOpacity
-                      key={h}
-                      onPress={() => setHours(h)}
-                      disabled={saving}
-                      style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{h}h</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Optional quality */}
-              <Text style={[s.qLabel, { color: C.textMuted }]}>How did it feel? (optional)</Text>
-              <View style={s.qRow}>
-                {QUALITY_LABELS.map((label, i) => {
-                  const rating = i + 1;
-                  const active = quality === rating;
-                  return (
-                    <TouchableOpacity
-                      key={rating}
-                      onPress={() => pickQuality(rating)}
-                      disabled={saving}
-                      style={[s.qCell, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[s.qCellText, { color: active ? accent : C.textSecondary, fontWeight: active ? FontWeight.bold : FontWeight.medium }]}>{label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <TouchableOpacity
-                onPress={() => { haptics.selection(); onSave(minutes, quality); }}
-                disabled={saving}
-                style={[s.saveBtn, { backgroundColor: C.accent }, saving && { opacity: 0.85 }]}
-                activeOpacity={0.85}
-              >
-                {saving ? (
-                  <OrbLoader color={C.primaryFg} />
-                ) : (
-                  <Text style={[s.saveText, { color: C.primaryFg }]}>{editing ? 'Update' : 'Save'}</Text>
-                )}
-              </TouchableOpacity>
-            </Pressable>
-          </View>
+              </Pressable>
+            </View>
           </SheetSlide>
         </Pressable>
       )}

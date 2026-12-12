@@ -177,155 +177,155 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={saving ? undefined : onClose}>
           <SheetSlide inMs={350} outMs={200}>
-          <View
-            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-          >
-            <Pressable>
-              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
-              <View style={s.header}>
-                <Text style={[s.title, { color: C.foreground }]}>Cardio</Text>
-                <View style={{ flex: 1 }} />
-                {/* The card's cardio half opens this sheet, so the way to the
-                    goals themselves lives here (a cardio-only card has no other). */}
-                <TouchableOpacity
-                  onPress={() => { haptics.tap(); onClose(); router.push('/goal-plan'); }}
-                  disabled={saving}
-                  style={s.planLink}
-                  accessibilityRole="link"
-                  accessibilityLabel="See your plan"
-                >
-                  <Text style={[s.planLinkText, { color: C.textSecondary }]}>See your plan</Text>
-                  <Icon name="chevron-right" size={13} color={C.textSecondary} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={onClose} disabled={saving} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
-                  <Icon name="x" size={15} color={C.foreground} />
-                </TouchableOpacity>
-              </View>
+            <View
+              style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+            >
+              <Pressable>
+                <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
+                <View style={s.header}>
+                  <Text style={[s.title, { color: C.foreground }]}>Cardio</Text>
+                  <View style={{ flex: 1 }} />
+                  {/* The card's cardio half opens this sheet, so the way to the
+                      goals themselves lives here (a cardio-only card has no other). */}
+                  <TouchableOpacity
+                    onPress={() => { haptics.tap(); onClose(); router.push('/goal-plan'); }}
+                    disabled={saving}
+                    style={s.planLink}
+                    accessibilityRole="link"
+                    accessibilityLabel="See your plan"
+                  >
+                    <Text style={[s.planLinkText, { color: C.textSecondary }]}>See your plan</Text>
+                    <Icon name="chevron-right" size={13} color={C.textSecondary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={onClose} disabled={saving} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+                    <Icon name="x" size={15} color={C.foreground} />
+                  </TouchableOpacity>
+                </View>
 
-              <View style={[s.segment, { backgroundColor: C.muted }]}>
-                {(['start', 'log'] as const).map((m) => {
-                  const active = mode === m;
-                  return (
-                    <TouchableOpacity
-                      key={m}
-                      onPress={() => { haptics.selection(); setMode(m); }}
-                      disabled={saving}
-                      style={[s.segmentBtn, active && { backgroundColor: C.card }]}
-                      activeOpacity={0.8}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[s.segmentText, { color: active ? C.foreground : C.textMuted }]}>
-                        {m === 'start' ? 'Start now' : 'Already done'}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={[s.label, { color: C.textMuted }]}>
-                {mode === 'start' ? 'What are you doing?' : 'What did you do?'}
-              </Text>
-              <ScrollView style={s.chipScroll} contentContainerStyle={s.chipWrap} showsVerticalScrollIndicator={false}>
-                {choices.map((ex) => {
-                  const active = picked?.name === ex.name;
-                  return (
-                    <TouchableOpacity
-                      key={ex.name}
-                      onPress={() => pick(ex)}
-                      disabled={saving}
-                      style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
-                      activeOpacity={0.7}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{ex.name}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {mode === 'log' && (
-                <>
-                  <View style={s.stepRow}>
-                    <Text style={[s.stepLabel, { color: C.textSecondary }]}>Time</Text>
-                    <View style={s.stepper}>
-                      <TouchableOpacity onPress={() => stepMinutes(-MINUTE_STEP)} disabled={saving || minutes <= MIN_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes less">
-                        <Icon name="minus" size={14} color={C.foreground} />
+                <View style={[s.segment, { backgroundColor: C.muted }]}>
+                  {(['start', 'log'] as const).map((m) => {
+                    const active = mode === m;
+                    return (
+                      <TouchableOpacity
+                        key={m}
+                        onPress={() => { haptics.selection(); setMode(m); }}
+                        disabled={saving}
+                        style={[s.segmentBtn, active && { backgroundColor: C.card }]}
+                        activeOpacity={0.8}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[s.segmentText, { color: active ? C.foreground : C.textMuted }]}>
+                          {m === 'start' ? 'Start now' : 'Already done'}
+                        </Text>
                       </TouchableOpacity>
-                      <Text style={[s.stepValue, { color: C.foreground }]}>{minutes} min</Text>
-                      <TouchableOpacity onPress={() => stepMinutes(MINUTE_STEP)} disabled={saving || minutes >= MAX_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes more">
-                        <Icon name="plus" size={14} color={C.foreground} />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
+                    );
+                  })}
+                </View>
 
-                  {showDistance && (
+                <Text style={[s.label, { color: C.textMuted }]}>
+                  {mode === 'start' ? 'What are you doing?' : 'What did you do?'}
+                </Text>
+                <ScrollView style={s.chipScroll} contentContainerStyle={s.chipWrap} showsVerticalScrollIndicator={false}>
+                  {choices.map((ex) => {
+                    const active = picked?.name === ex.name;
+                    return (
+                      <TouchableOpacity
+                        key={ex.name}
+                        onPress={() => pick(ex)}
+                        disabled={saving}
+                        style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{ex.name}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                {mode === 'log' && (
+                  <>
                     <View style={s.stepRow}>
-                      <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
+                      <Text style={[s.stepLabel, { color: C.textSecondary }]}>Time</Text>
                       <View style={s.stepper}>
-                        <TouchableOpacity onPress={() => stepKm(-KM_STEP)} disabled={saving || km <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre less">
+                        <TouchableOpacity onPress={() => stepMinutes(-MINUTE_STEP)} disabled={saving || minutes <= MIN_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes less">
                           <Icon name="minus" size={14} color={C.foreground} />
                         </TouchableOpacity>
-                        <Text style={[s.stepValue, { color: km > 0 ? C.foreground : C.textMuted }]}>{km > 0 ? `${km} km` : 'Skip'}</Text>
-                        <TouchableOpacity onPress={() => stepKm(KM_STEP)} disabled={saving || km >= MAX_KM} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre more">
+                        <Text style={[s.stepValue, { color: C.foreground }]}>{minutes} min</Text>
+                        <TouchableOpacity onPress={() => stepMinutes(MINUTE_STEP)} disabled={saving || minutes >= MAX_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes more">
                           <Icon name="plus" size={14} color={C.foreground} />
                         </TouchableOpacity>
                       </View>
                     </View>
-                  )}
 
-                  <Text style={[s.label, { color: C.textMuted }]}>When</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayRow}>
-                    {days.map((d) => {
-                      const active = dayIso === d.iso;
-                      return (
-                        <TouchableOpacity
-                          key={d.iso}
-                          onPress={() => { haptics.selection(); setDayIso(d.iso); }}
-                          disabled={saving}
-                          style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{d.label}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </>
-              )}
-
-              {mode === 'start' && (
-                <Text style={[s.hint, { color: C.textMuted }]}>
-                  {busyWorkout
-                    ? 'You have a workout going. Finish that one first.'
-                    : "Timed like any workout. Tap Finish when you're done."}
-                </Text>
-              )}
-
-              {(() => {
-                const disabled = !picked || saving || (mode === 'start' && busyWorkout);
-                const label = !picked
-                  ? 'Pick one above'
-                  : mode === 'start' ? `Start ${picked.name}` : 'Save session';
-                return (
-                  <TouchableOpacity
-                    onPress={mode === 'start' ? start : save}
-                    disabled={disabled}
-                    style={[s.saveBtn, { backgroundColor: disabled ? C.muted : C.primary }]}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                  >
-                    {saving ? (
-                      <OrbLoader color={C.primaryFg} />
-                    ) : (
-                      <Text style={[s.saveText, { color: disabled ? C.textMuted : C.primaryFg }]}>{label}</Text>
+                    {showDistance && (
+                      <View style={s.stepRow}>
+                        <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
+                        <View style={s.stepper}>
+                          <TouchableOpacity onPress={() => stepKm(-KM_STEP)} disabled={saving || km <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre less">
+                            <Icon name="minus" size={14} color={C.foreground} />
+                          </TouchableOpacity>
+                          <Text style={[s.stepValue, { color: km > 0 ? C.foreground : C.textMuted }]}>{km > 0 ? `${km} km` : 'Skip'}</Text>
+                          <TouchableOpacity onPress={() => stepKm(KM_STEP)} disabled={saving || km >= MAX_KM} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre more">
+                            <Icon name="plus" size={14} color={C.foreground} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
                     )}
-                  </TouchableOpacity>
-                );
-              })()}
-            </Pressable>
-          </View>
+
+                    <Text style={[s.label, { color: C.textMuted }]}>When</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayRow}>
+                      {days.map((d) => {
+                        const active = dayIso === d.iso;
+                        return (
+                          <TouchableOpacity
+                            key={d.iso}
+                            onPress={() => { haptics.selection(); setDayIso(d.iso); }}
+                            disabled={saving}
+                            style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{d.label}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </>
+                )}
+
+                {mode === 'start' && (
+                  <Text style={[s.hint, { color: C.textMuted }]}>
+                    {busyWorkout
+                      ? 'You have a workout going. Finish that one first.'
+                      : "Timed like any workout. Tap Finish when you're done."}
+                  </Text>
+                )}
+
+                {(() => {
+                  const disabled = !picked || saving || (mode === 'start' && busyWorkout);
+                  const label = !picked
+                    ? 'Pick one above'
+                    : mode === 'start' ? `Start ${picked.name}` : 'Save session';
+                  return (
+                    <TouchableOpacity
+                      onPress={mode === 'start' ? start : save}
+                      disabled={disabled}
+                      style={[s.saveBtn, { backgroundColor: disabled ? C.muted : C.primary }]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                    >
+                      {saving ? (
+                        <OrbLoader color={C.primaryFg} />
+                      ) : (
+                        <Text style={[s.saveText, { color: disabled ? C.textMuted : C.primaryFg }]}>{label}</Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })()}
+              </Pressable>
+            </View>
           </SheetSlide>
         </Pressable>
       )}

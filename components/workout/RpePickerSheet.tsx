@@ -61,47 +61,47 @@ export function RpePickerSheet({ visible, scale, value, onChange, onClose }: Pro
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
           <SheetSlide inMs={350} outMs={200}>
-          <View
-            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-          >
-            <Pressable>
-              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-              <View style={s.header}>
-                <Text style={[s.title, { color: C.foreground }]}>{label}</Text>
-                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
-                  <Icon name="x" size={15} color={C.foreground} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Big live value + what it means */}
-              <View style={s.readout}>
-                <View style={s.valueRow}>
-                  <Text style={[s.scaleTag, { color: C.textMuted }]}>{label}</Text>
-                  <Text style={[s.value, { color: value == null ? C.textMuted : C.primary }]}>{shown}</Text>
-                </View>
-                <Text style={[s.meaningTitle, { color: C.foreground }]}>{m.title}</Text>
-                <Text style={[s.meaningSub, { color: C.textMuted }]}>{m.sub}</Text>
-              </View>
-
-              <RpeSlider value={value} onChange={(rpe) => onChange(rpe)} />
-              <View style={s.anchors}>
-                <Text style={[s.anchor, { color: C.textMuted }]}>{scale === 'rir' ? 'Easy (9)' : 'Easy (1)'}</Text>
-                <Text style={[s.anchor, { color: C.textMuted }]}>{scale === 'rir' ? 'Failure (0)' : 'Max (10)'}</Text>
-              </View>
-
-              <View style={s.footer}>
-                {value != null && (
-                  <TouchableOpacity onPress={() => { haptics.selection(); onChange(null); }} style={[s.clearBtn, { borderColor: C.border }]} activeOpacity={0.7}>
-                    <Icon name="x-circle" size={15} color={C.textMuted} />
-                    <Text style={[s.clearText, { color: C.textMuted }]}>Clear</Text>
+            <View
+              style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+            >
+              <Pressable>
+                <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+                <View style={s.header}>
+                  <Text style={[s.title, { color: C.foreground }]}>{label}</Text>
+                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+                    <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
-                )}
-                <TouchableOpacity onPress={() => { haptics.selection(); onClose(); }} style={[s.doneBtn, { backgroundColor: C.accent }]} activeOpacity={0.85}>
-                  <Text style={[s.doneText, { color: C.primaryFg }]}>Done</Text>
-                </TouchableOpacity>
-              </View>
-            </Pressable>
-          </View>
+                </View>
+
+                {/* Big live value + what it means */}
+                <View style={s.readout}>
+                  <View style={s.valueRow}>
+                    <Text style={[s.scaleTag, { color: C.textMuted }]}>{label}</Text>
+                    <Text style={[s.value, { color: value == null ? C.textMuted : C.primary }]}>{shown}</Text>
+                  </View>
+                  <Text style={[s.meaningTitle, { color: C.foreground }]}>{m.title}</Text>
+                  <Text style={[s.meaningSub, { color: C.textMuted }]}>{m.sub}</Text>
+                </View>
+
+                <RpeSlider value={value} onChange={(rpe) => onChange(rpe)} />
+                <View style={s.anchors}>
+                  <Text style={[s.anchor, { color: C.textMuted }]}>{scale === 'rir' ? 'Easy (9)' : 'Easy (1)'}</Text>
+                  <Text style={[s.anchor, { color: C.textMuted }]}>{scale === 'rir' ? 'Failure (0)' : 'Max (10)'}</Text>
+                </View>
+
+                <View style={s.footer}>
+                  {value != null && (
+                    <TouchableOpacity onPress={() => { haptics.selection(); onChange(null); }} style={[s.clearBtn, { borderColor: C.border }]} activeOpacity={0.7}>
+                      <Icon name="x-circle" size={15} color={C.textMuted} />
+                      <Text style={[s.clearText, { color: C.textMuted }]}>Clear</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity onPress={() => { haptics.selection(); onClose(); }} style={[s.doneBtn, { backgroundColor: C.accent }]} activeOpacity={0.85}>
+                    <Text style={[s.doneText, { color: C.primaryFg }]}>Done</Text>
+                  </TouchableOpacity>
+                </View>
+              </Pressable>
+            </View>
           </SheetSlide>
         </Pressable>
       )}

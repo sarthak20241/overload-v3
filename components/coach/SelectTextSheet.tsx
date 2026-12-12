@@ -77,33 +77,33 @@ export function SelectTextSheet({
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
         <SheetSlide inMs={280} outMs={180}>
-        <View
-          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
-        >
-          <Pressable style={{ flex: 1 }}>
-            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-            <View style={s.header}>
-              <Text style={[s.eyebrow, { color: C.textMuted }]}>{who.toUpperCase()}</Text>
-              <Pressable
-                onPress={onClose}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Done"
-                style={({ pressed }) => [s.doneBtn, { backgroundColor: pressed ? C.muted : C.card, borderColor: C.border }]}
+          <View
+            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
+          >
+            <Pressable style={{ flex: 1 }}>
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
+              <View style={s.header}>
+                <Text style={[s.eyebrow, { color: C.textMuted }]}>{who.toUpperCase()}</Text>
+                <Pressable
+                  onPress={onClose}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Done"
+                  style={({ pressed }) => [s.doneBtn, { backgroundColor: pressed ? C.muted : C.card, borderColor: C.border }]}
+                >
+                  <Text style={[s.doneText, { color: C.foreground }]}>Done</Text>
+                </Pressable>
+              </View>
+              <Text style={[s.hint, { color: C.textSecondary }]}>Press and hold a word to start selecting.</Text>
+              <ScrollView
+                style={[s.selectScroll, { backgroundColor: C.card, borderColor: C.border }]}
+                contentContainerStyle={s.selectContent}
+                showsVerticalScrollIndicator
               >
-                <Text style={[s.doneText, { color: C.foreground }]}>Done</Text>
-              </Pressable>
-            </View>
-            <Text style={[s.hint, { color: C.textSecondary }]}>Press and hold a word to start selecting.</Text>
-            <ScrollView
-              style={[s.selectScroll, { backgroundColor: C.card, borderColor: C.border }]}
-              contentContainerStyle={s.selectContent}
-              showsVerticalScrollIndicator
-            >
-              <Text selectable style={[s.selectText, { color: C.foreground }]}>{target.text}</Text>
-            </ScrollView>
-          </Pressable>
-        </View>
+                <Text selectable style={[s.selectText, { color: C.foreground }]}>{target.text}</Text>
+              </ScrollView>
+            </Pressable>
+          </View>
         </SheetSlide>
       </Pressable>
     </Portal>

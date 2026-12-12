@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
 import { openStartSheet } from '@/lib/startSheet';
-import { heroLayout, oneLineWithTick, splitTodayTitle, todayTitleSize, TITLE_MAX_LINES } from '@/lib/todayTitle';
+import { heroLayout, oneLineWithTick, splitTodayTitle, todayTitleSize, TITLE_LETTER_SPACING, TITLE_MAX_LINES } from '@/lib/todayTitle';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, FontFamily, IconSize, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -293,7 +293,7 @@ const s = StyleSheet.create({
   hero: { flexDirection: 'row', alignItems: 'center', gap: HERO_GAP },
   heroText: { flex: 1, minWidth: 0 },
   heroEyebrow: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
-  heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: -1, marginTop: 4 },
+  heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: TITLE_LETTER_SPACING, marginTop: 4 },
   heroMeta: { fontSize: FontSize.base, fontWeight: FontWeight.medium, marginTop: 4 },
   heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 8 },
   heroPill: {
