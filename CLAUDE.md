@@ -167,6 +167,12 @@ deno test --allow-all --unstable-sloppy-imports lib/exerciseSwaps.test.ts # swap
 deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: Today preview hand-over, in-workout swap before the first logged set, back to the plan
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
+deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)
+deno test --allow-all supabase/functions/ai-coach/formPicture.test.ts # Drona draws a form point in chat (draw_form_picture, FORM_PICTURE=off stops it): reserve, draw, a second model checks, store; a refused picture is never shown
+# Form questions in chat: card, drawn picture or words only, and never a made-up link. API credit, about $0.04 a
+# case. ONLY=id REPEAT=2 SHOW=1; DRAW=1 GEMINI_API_KEY=... OUT=<folder> really draws (about $0.07 each).
+ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/form-reply-eval/run.mts
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/form_pictures.check.ts # form_picture_usage + the form-pictures bucket on PGlite: burst + day cap, own slots only, account delete (not in CI)
 deno test --allow-all lib/exerciseFormSearch.test.ts # "More visual help" in the big clip view: YouTube + Google image search for any exercise name, also one with no clip (custom or invented by Drona)
 # Make or add clips (sources outside the repo in ~/.config/overload/exercise-videos): scripts/exercise-clips/render.py header. R2 upload: sh scripts/exercise-clips/upload.sh; Worker: workers/exercise-clips
 deno test --allow-all --unstable-sloppy-imports lib/exerciseOrder.test.ts # live workout pill drag: new order, flags follow, a drop never breaks a superset

@@ -29,7 +29,7 @@ import {
 import { envInt } from "../_shared/envInt.ts";
 import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
 import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
-import { AI_LIMITS } from "../_shared/aiLimits.ts";
+import { AI_LIMITS, FORM_PICTURE_LIMITS } from "../_shared/aiLimits.ts";
 import { aiBlocked, connectRefusal } from "../_shared/connectAccess.ts";
 import { cooldownBody, reserveProSlot } from "../_shared/aiCooldown.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
@@ -94,6 +94,17 @@ import { parseFoodBuildRecipeMode } from "./recipe.ts";
 import { readJsonLimited } from "./bodyLimit.ts";
 import { attachmentTraceView, attachRefusal, readChatAttachments, withAttachments } from "./chatAttachments.ts";
 import { dbGeminiGate, geminiLimits } from "./geminiBudget.ts";
+import {
+  drawFormPicture,
+  type DrawResult,
+  drawToolResult,
+  FORM_PICTURE_BUCKET,
+  FORM_PICTURE_TOOL_NAME,
+  type GeminiUse,
+  hidePictures,
+  pictureFence,
+  usdOf,
+} from "./formPicture.ts";
 import {
   type AssumedFat,
   foodPhotoModel,
@@ -393,6 +404,10 @@ const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
  *  GEMINI_API_KEY is not set. */
 const FOOD_PHOTO_MODEL = foodPhotoModel(Deno.env.get("FOOD_PHOTO_MODEL"));
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? null;
+/** Pictures Drona draws to explain form (formPicture.ts). On when there is a
+ *  Google key and the app can show them (ui: pictures_v1); FORM_PICTURE=off
+ *  stops them. */
+const FORM_PICTURE = (Deno.env.get("FORM_PICTURE") ?? "on").trim().toLowerCase() !== "off";
 /** Gemini's limits we hold ourselves to (geminiBudget.ts): the free tier's
  *  15 RPM / 250K TPM / 500 RPD at 80% unless GEMINI_RPM, GEMINI_TPM,
  *  GEMINI_RPD or GEMINI_LIMIT_SHARE say otherwise. Near one, Haiku reads. */
@@ -1801,6 +1816,8 @@ async function runStreamingToolLoop(
   held: HeldSections | null = null,
   // Talk mode's spoken turns run on Haiku (voiceTurn.ts); everything else on MODEL.
   model: string = MODEL,
+  // Draws one form picture; null when this turn does not carry the tool.
+  drawPicture: ((input: Record<string, unknown>) => Promise<DrawResult>) | null = null,
 ): Promise<StreamingLoopResult> {
   // Per-iteration wall clock, recorded in spans.stream_iterations. The whole
   // reason the program-chat report was hard to diagnose is that a turn's only
@@ -1826,6 +1843,8 @@ async function runStreamingToolLoop(
   if (forceTool && lastRole === "user") conversation.push(requireTool(forceTool));
   // One second ask when the model answers a required turn in text.
   let retriedForce = false;
+  // One picture a reply, whatever the model asks for: each costs about $0.07.
+  let pictureAsked = false;
 
   for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter++) {
     const iterStartedAt = Date.now();
@@ -2026,7 +2045,29 @@ async function runStreamingToolLoop(
     }
     const toolResults = await Promise.all(
       toolUses.map(async (block: any) => {
-        const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held);
+        let result: unknown;
+        if (block.name === FORM_PICTURE_TOOL_NAME && drawPicture) {
+          if (pictureAsked) {
+            result = { drawn: false, note: "One picture per reply. Carry on in words." };
+          } else {
+            pictureAsked = true;
+            const drawn = await drawPicture(block.input ?? {});
+            if (drawn.ok) {
+              // The server writes the fence, so it is in the reply, in what the
+              // app saves, and in the trace, and the model never handles the id.
+              const fence = `${accumulatedText ? "\n\n" : ""}${pictureFence(drawn)}\n\n`;
+              accumulatedText += fence;
+              sse.write("delta", { text: fence });
+            } else {
+              // Nothing was spent on a call with no input, so he may ask again.
+              if (drawn.reason === "bad_input") pictureAsked = false;
+              (trace.spans ??= {}).form_picture = { reason: drawn.reason, detail: drawn.detail ?? null };
+            }
+            result = drawToolResult(drawn);
+          }
+        } else {
+          result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held);
+        }
         // Record after the call, not before: the result is what tells us
         // whether the tool actually worked.
         recordToolCall(trace, block.name ?? "<unknown>", result);
@@ -5928,6 +5969,11 @@ Deno.serve(async (req) => {
   const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
   // Form clips for exercises Drona names (ui: ["clips_v1"]); never on a spoken turn.
   const clipReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("clips_v1");
+  // ui clips_v2: every named exercise gets a card, with or without a clip.
+  const clipCards = clipReplies && clientUi.includes("clips_v2");
+  // Only a streamed turn can wait for a picture and place it in the reply.
+  const formPictures = clipReplies && clientUi.includes("pictures_v1") && FORM_PICTURE && !!GEMINI_API_KEY
+    && (body as { stream?: unknown }).stream === true;
   // Chat sends the short summary; the held sections answer coach_get_user_details.
   // userContext itself stays whole for everything after this point.
   const leanContext = LEAN_CHAT_CONTEXT && mode === "chat";
@@ -5935,7 +5981,7 @@ Deno.serve(async (req) => {
   const leanHeld: HeldSections | null = leaned?.held ?? null;
   let { system, tools } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, leanContext, appActions, appActionsV2, appActionsV3, appActionsV4, actionApprovalReceipts,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, appActions, appActionsV2, appActionsV3, appActionsV4, actionApprovalReceipts,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
@@ -6030,7 +6076,8 @@ Deno.serve(async (req) => {
   if (streamMode) {
     const initialConversation: AnthropicMessage[] = withAttachments(incomingMessages.map((m) => ({
       role: m.role as "user" | "assistant",
-      content: m.content,
+      // A past picture goes back as what it showed, never as its fence.
+      content: m.role === "assistant" ? hidePictures(m.content) : m.content,
     })), attachedFiles) as AnthropicMessage[];
     const { response: sseResponse, sse } = createSSEResponse();
 
@@ -6057,6 +6104,51 @@ Deno.serve(async (req) => {
           : voiceTurn
           ? VOICE_MAX_TOKENS
           : CHAT_MAX_TOKENS;
+
+    const drawPicture = formPictures
+      ? (input: Record<string, unknown>) =>
+        drawFormPicture(input, {
+          apiKey: GEMINI_API_KEY!,
+          reserve: async () => {
+            const { data, error } = await userClient.rpc("try_reserve_form_picture", {
+              p_burst: FORM_PICTURE_LIMITS.burst,
+              p_burst_seconds: FORM_PICTURE_LIMITS.burstWindowSeconds,
+              p_day_cap: freeTier ? FORM_PICTURE_LIMITS.freeDay : FORM_PICTURE_LIMITS.paidDay,
+            });
+            const row = (Array.isArray(data) ? data[0] : data) as { inserted?: boolean; reason?: string } | null;
+            // No migration yet, or a failed read: no slot, so no paid call.
+            if (error || row?.inserted !== true) return { ok: false, reason: error?.message ?? row?.reason ?? "no slot" };
+            return { ok: true };
+          },
+          // The newest slot is the one just taken: one picture per reply.
+          release: async () => {
+            const { data } = await admin.from("form_picture_usage").select("request_at")
+              .eq("user_id", userId).order("request_at", { ascending: false }).limit(1).maybeSingle();
+            if (!data) return;
+            const { error } = await admin.from("form_picture_usage").delete()
+              .eq("user_id", userId).eq("request_at", data.request_at);
+            if (error) console.log("[ai-coach] form picture slot not given back:", error.message);
+          },
+          store: async (name, bytes, mime) => {
+            const { error } = await admin.storage.from(FORM_PICTURE_BUCKET)
+              .upload(name, bytes, { contentType: mime, cacheControl: "31536000" });
+            if (error) console.log("[ai-coach] form picture upload failed:", error.message);
+            return !error;
+          },
+          log: (use: GeminiUse, step, ok) => {
+            void logTokenUsage(admin, {
+              pipeline: "form_picture",
+              provider: "google",
+              model: use.model,
+              input_tokens: use.input_tokens,
+              output_tokens: use.text_tokens + use.image_tokens,
+              latency_ms: use.latency_ms,
+              status: "success",
+              metadata: { user_id: userId, step, ok, picture_usd: usdOf(use, new Date()) },
+            });
+          },
+        })
+      : null;
 
     // Headers flush as soon as we return; body fills asynchronously.
     //
@@ -6086,7 +6178,7 @@ Deno.serve(async (req) => {
                 ? 'programming'
                 : 'thinking';
         sse.write("status", { phase: statusPhase });
-        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel);
+        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel, drawPicture);
 
         // Citations: same regex as non-streaming path
         const refs = new Set<number>();
