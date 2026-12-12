@@ -121,5 +121,7 @@ Deno.test("steps: 7 local days oldest first, a 0 kept as no reading, the average
   assertEquals(stepsAverage(days), { steps: 9200, days: 2 });
   assertEquals(stepsAverage(stepsDays([], now)), null);
   assertEquals(averageLabel(2), "2-day average");
-  assertEquals(averageLabel(1), "yesterday");
+  assertEquals(averageLabel(1), "1-day average");
+  // A lone reading 5 days back is a 1-day average, never "yesterday".
+  assertEquals(stepsAverage(stepsDays([{ metric_date: "2026-12-07", value: 7000 }], now)), { steps: 7000, days: 1 });
 });

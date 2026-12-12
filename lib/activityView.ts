@@ -209,7 +209,11 @@ export function stepsAverage(days: readonly StepsDay[]): { steps: number; days: 
   return { steps: Math.round(past.reduce((a, b) => a + b, 0) / past.length), days: past.length };
 }
 
-/** "6-day average" / "1 day" in front of an average, so a single reading never passes for a week's habit. */
+/**
+ * "6-day average": how many days an average rests on, so one reading never
+ * passes for a week's habit. The days are any of the 6 before today, not
+ * always the latest ones, so no day is named.
+ */
 export function averageLabel(days: number): string {
-  return days === 1 ? 'yesterday' : `${days}-day average`;
+  return `${days}-day average`;
 }

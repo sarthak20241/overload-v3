@@ -67,11 +67,9 @@ function StepsWeekHalf({ week, today, color }: { week: StepsDay[]; today: number
   // Says how many days the average rests on: one reading is not a habit.
   const line = avg == null
     ? 'Steps today'
-    : avg.days === 1
-      ? `${shortSteps(avg.steps)} yesterday`
-      : today >= avg.steps
-        ? `Above your ${avg.days}-day average of ${shortSteps(avg.steps)}`
-        : `Your ${averageLabel(avg.days)} is ${shortSteps(avg.steps)}`;
+    : today >= avg.steps
+      ? `Above your ${averageLabel(avg.days)} of ${shortSteps(avg.steps)}`
+      : `Your ${averageLabel(avg.days)} is ${shortSteps(avg.steps)}`;
   return (
     <View style={{ flex: 1, gap: 6 }}>
       <View style={styles.head}>

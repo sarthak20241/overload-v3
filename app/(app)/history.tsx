@@ -933,7 +933,7 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
             <Text style={[styles.actWeekLabel, { color }]}>Steps</Text>
             <View style={{ flex: 1 }} />
             <Text style={[styles.actWeekValue, { color: C.textMuted }]}>
-              {avg == null ? '' : avg.days === 1 ? `${shortSteps(avg.steps)} yesterday` : `${shortSteps(avg.steps)} a day, ${averageLabel(avg.days)}`}
+              {avg == null ? '' : `${shortSteps(avg.steps)} a day, ${averageLabel(avg.days)}`}
             </Text>
           </View>
           <View style={styles.actBars}>
