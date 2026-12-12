@@ -57,6 +57,18 @@ Deno.test("music that swings far over its own quiet parts is still not the talke
   closes(play([...room(500, -30, 14), ...talk(5000, -8, -35), ...room(8000, -30, 14)]), 5500);
 });
 
+Deno.test("a beat as loud as the talker is short, and a voice is not", () => {
+  // 120 a minute: one or two loud readings, then the gap to the next.
+  const beat = (ms: number) => Array.from({ length: ms / POLL }, (_, i) => [-16, -22, -34, -38, -38][i % 5]);
+  const over = (a: number[], b: number[]) => a.map((x, i) => Math.max(x, b[i]));
+  closes(play([...beat(500), ...over(talk(5000, -14, -50), beat(5000)), ...beat(8000)]), 5500);
+});
+
+Deno.test("long notes far over the music's own quiet moments are still under the talker", () => {
+  const song = (ms: number) => Array.from({ length: ms / POLL }, (_, i) => (i % 12 < 9 ? -35 : -52));
+  closes(play([...song(1200), ...talk(6000, -12, -35), ...song(8400)]), 7200);
+});
+
 Deno.test("the old fixed level would never have closed in that gym", () => {
   assert(room(8000, -28, 8).every((db) => db >= -40));
 });
@@ -92,12 +104,18 @@ Deno.test("new words hold it open while the meter says quiet", () => {
 });
 
 Deno.test("a room as loud as the talker: closed by the words stopping", () => {
-  const loud = talk(20000, -14, -20);
+  // Voices all around: as loud as the talker, and as steady.
+  const loud = Array.from({ length: 200 }, (_, i) => [-11, -12, -11, -22][i % 4]);
   const r = play(loud, { wordsAt: [1000, 2000, 3000] });
   assertEquals(r.verdict, "done");
   assertEquals(r.atMs, 3000 + MIC_END.wordsOnlyMs + POLL);
   // The engine died instead: its silence proves nothing.
   assertEquals(play(loud, { wordsAt: [1000, 2000, 3000], live: false }).verdict, "listening");
+});
+
+Deno.test("the phone's engine falls silent under someone still talking: not cut off", () => {
+  const r = play([...room(500, -50), ...talk(20000, -15, -50), ...room(6000, -50)], { wordsAt: [1000, 2000, 3000] });
+  closes(r, 20500);
 });
 
 Deno.test("nothing said: closes, and says so", () => {

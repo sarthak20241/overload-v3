@@ -12,6 +12,9 @@
  *   floor  the room: drops at once to a lower reading, climbs slowly
  *   peak   the talker: the level their own voice has been reaching. Music
  *          well below it is not them.
+ * A voice also lasts: a beat crosses the bar and is gone, so most of the last
+ * 0.4 s must be over it. (Tuned on spoken clips mixed with hiss and with music
+ * at 100 to 170 beats a minute, on both phones' meters.)
  *
  * When the phone writes the words out live (lib/liveWords.ts), new words are
  * proof of talking too, and hold the mic open while the level says quiet.
@@ -24,14 +27,19 @@ export const MIC_END = {
    *  (a voice at the phone always gets here). */
   minVoiceDb: -50,
   maxVoiceDb: -14,
-  /** And no further than this below the talker's own level. */
-  underPeakDb: 16,
+  /** And at least this far up from the room to the talker's own level: music
+   *  with a beat swings far over its quiet moments, the talker further. */
+  towardPeak: 0.5,
   /** The room level climbs this slowly, so talking does not become "the room". */
   floorRisePerSec: 1.5,
   peakFallPerSec: 1,
   /** The share of the way to a louder reading per poll: one dropped weight
    *  does not become the talker's level. */
   peakAttack: 0.3,
+  /** A voice fills this many of its last readings (0.4 s); a drum beat or a
+   *  dropped weight is over in one or two. */
+  holdOf: 4,
+  holdMin: 3,
   /** This much voice before a pause can close the mic. */
   minVoicedMs: 300,
   /** This long with no voice closes it. Long enough to think of the next
@@ -39,8 +47,11 @@ export const MIC_END = {
   quietMs: 2500,
   /** New words on screen this recently keep it open. They land a beat late. */
   wordsHoldMs: 1200,
-  /** A room too loud to judge: words came, then none for this long. */
+  /** A room too loud to judge by level: words came, then none for this long.
+   *  Only there. In a quieter one the level knows better: the phone's engine
+   *  can fall silent under someone still talking (Hindi, a slow network). */
   wordsOnlyMs: 5000,
+  loudRoomDb: -35,
   /** Nothing said at all by now. */
   noSpeechMs: 8000,
 } as const;
@@ -57,6 +68,8 @@ export interface MicEndState {
   floor: number | null;
   /** The talker (dBFS). Null until a voice is heard. */
   peak: number | null;
+  /** The last readings, newest last: over the bar or not. */
+  recent: boolean[];
   /** Since the live words last changed. Null when none came. */
   sinceWordsMs: number | null;
   /** The meter has worked at least once. */
@@ -64,7 +77,7 @@ export interface MicEndState {
 }
 
 export function micEndStart(): MicEndState {
-  return { elapsedMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, sinceWordsMs: null, metered: false };
+  return { elapsedMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, recent: [], sinceWordsMs: null, metered: false };
 }
 
 /**
@@ -90,22 +103,25 @@ export function micEndStep(
   const sec = p.stepMs / 1000;
 
   let { floor, peak } = s;
-  let voice = false;
+  let { recent } = s;
   if (db !== null) {
     floor = floor === null ? db : db < floor ? db : Math.min(db, floor + MIC_END.floorRisePerSec * sec);
     const overRoom = Math.max(MIC_END.minVoiceDb, Math.min(MIC_END.maxVoiceDb, floor + MIC_END.overFloorDb));
-    const overTalker = peak === null ? -Infinity : Math.min(MIC_END.maxVoiceDb, peak - MIC_END.underPeakDb);
-    voice = db >= Math.max(overRoom, overTalker);
+    const overTalker = peak === null ? -Infinity : floor + (peak - floor) * MIC_END.towardPeak;
+    const loud = db >= Math.max(overRoom, overTalker);
+    recent = [...recent, loud].slice(-MIC_END.holdOf);
     if (peak !== null) peak -= MIC_END.peakFallPerSec * sec;
-    if (voice) peak = peak === null ? db : db > peak ? peak + (db - peak) * MIC_END.peakAttack : peak;
+    if (loud) peak = peak === null ? db : db > peak ? peak + (db - peak) * MIC_END.peakAttack : peak;
   }
 
+  const voice = db !== null ? recent.filter(Boolean).length >= MIC_END.holdMin : false;
   const state: MicEndState = {
     elapsedMs: s.elapsedMs + p.stepMs,
     voicedMs: s.voicedMs + (voice ? p.stepMs : 0),
     quietMs: voice ? 0 : s.quietMs + p.stepMs,
     floor,
     peak,
+    recent,
     sinceWordsMs: p.newWords ? 0 : s.sinceWordsMs === null ? null : s.sinceWordsMs + p.stepMs,
     metered: s.metered || db !== null,
   };
@@ -121,6 +137,7 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
   if (!spoke) return s.elapsedMs >= MIC_END.noSpeechMs ? 'no_speech' : 'listening';
   const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
   if (s.metered && s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
-  if (live && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
+  const loudRoom = s.floor !== null && s.floor >= MIC_END.loudRoomDb;
+  if (live && loudRoom && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
   return 'listening';
 }
