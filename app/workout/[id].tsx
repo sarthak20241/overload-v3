@@ -3139,7 +3139,7 @@ export default function ActiveWorkoutScreen() {
   }, [setCurrentIdx]);
 
   // Where a touch on the exercise name began (see the name's onPress).
-  const nameTouchX = useRef(0);
+  const nameTouch = useRef({ x: 0, y: 0 });
   const pagerPan = useMemo(() => Gesture.Pan()
     // On iOS a recognizer cancels touches in native children by default. Keep
     // number inputs/buttons responsive even if a tap contains a little drift.
@@ -3427,10 +3427,11 @@ export default function ActiveWorkoutScreen() {
                     coach's tip, the steps. None of that text is on this page. */}
                 <Pressable
                   // The pager leaves touches alive during a swipe (cancelsTouchesInView
-                  // is off), so a swipe that starts on the name is not a tap.
-                  onPressIn={(e) => { nameTouchX.current = e.nativeEvent.pageX; }}
+                  // is off), so a swipe or a scroll that starts on the name is not a tap.
+                  onPressIn={(e) => { nameTouch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; }}
                   onPress={(e) => {
-                    if (Math.abs(e.nativeEvent.pageX - nameTouchX.current) > 12) return;
+                    const { pageX, pageY } = e.nativeEvent;
+                    if (Math.abs(pageX - nameTouch.current.x) > 12 || Math.abs(pageY - nameTouch.current.y) > 12) return;
                     haptics.selection();
                     openExerciseDetails(currentEx.exercise, details);
                   }}
