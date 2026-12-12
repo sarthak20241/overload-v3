@@ -14,7 +14,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
-import { loadNutritionRange, useNutritionTargets, ymd, type DayNutrition } from '@/lib/dietData';
+import { hasLoggedFood, loadNutritionRange, useNutritionTargets, ymd, type DayNutrition } from '@/lib/dietData';
 import { calorieBars, canStepBack, periodFor, PERIODS, RANGE_PCT, type BarStatus, type CalorieBar, type PeriodDays } from '@/lib/calorieBars';
 import { CalorieBarChart } from '@/components/diet/CalorieBarChart';
 import { useViewChoice } from '@/lib/viewChoice';
@@ -57,8 +57,9 @@ export function NutritionTrendsCard() {
   // The loaded days and which period they are, so a period still loading is
   // drawn dimmed instead of under the new period's header.
   const [loaded, setLoaded] = useState<{ key: string; history: DayNutrition[] } | null>(null);
-  // Once any period has shown food, the card stays, so stepping back to a
-  // period with nothing logged never takes the controls away with it.
+  // Whether the user has ever logged food. Then the real card stays, with its
+  // controls, even for a period with nothing logged; only a user who never
+  // logged sees the example.
   const [everLogged, setEverLogged] = useState(false);
   // Bumped each time the screen comes into focus, so food logged elsewhere
   // shows on return. Starts at 0: the first focus does the first load.
@@ -76,13 +77,17 @@ export function NutritionTrendsCard() {
     const { start } = periodFor(new Date(), days, offset);
     // strict: a failed read must not pass for "no food logged" and show the example.
     loadNutritionRange(supabase, start, days, { strict: true })
-      .then((h) => {
+      .then(async (h) => {
+        // An empty period is not "never": ask once more before the example.
+        const ever = h.some((d) => d.kcal > 0) || everLogged || await hasLoggedFood(supabase);
         if (!on) return;
+        if (ever) setEverLogged(true);
         setLoaded({ key: `${days}:${offset}`, history: h });
-        if (h.some((d) => d.kcal > 0)) setEverLogged(true);
       })
       .catch(() => { if (on) setFailed(`${days}:${offset}`); });
     return () => { on = false; };
+    // everLogged only saves a read here; a change to it needs no reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, days, offset, focusTick]);
 
   if (!loaded) return null;

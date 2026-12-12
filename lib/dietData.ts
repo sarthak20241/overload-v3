@@ -490,6 +490,16 @@ export async function loadNutritionRange(
   return dayTotalsFromMeals(dayIsos, (meals ?? []) as any[], dayOf);
 }
 
+/** Whether the user has ever logged a food, on any day. Throws on a failed read,
+ *  so a caller never takes "could not read" for "never". */
+export async function hasLoggedFood(supabase: Supa | null): Promise<boolean> {
+  if (!supabase) return false;
+  // inner: a meal whose foods were all deleted does not count.
+  const { data, error } = await supabase.from('meals').select('id, meal_entries!inner(id)').limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
 /** Consecutive days (ending today) on which the user logged at least one meal.
  *  Today not-yet-logged does NOT break the streak (mirrors the workout streak):
  *  we start the count from yesterday in that case. Derived from meals.logged_at,
