@@ -12,6 +12,7 @@ import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
 import {
   boxWithDraft,
   draftToKeep,
+  phoneHeardAll,
   liveLang,
   liveRestart,
   liveRestarts,
@@ -89,6 +90,15 @@ Deno.test("language: English (India) in India, else the phone's own", () => {
   assertEquals(liveLang("zh-Hant-TW", "Asia/Taipei"), "zh-TW");
   assertEquals(liveLang("en", "America/New_York"), "en-US");
   assertEquals(liveLang(undefined, undefined), "en-US");
+});
+
+Deno.test("the phone's words are used as they are when it heard it all", () => {
+  assert(phoneHeardAll({ words: "two eggs", running: true, voicedSinceWordsMs: 800 }));
+  // Nothing written, the engine failed, or it fell silent under the talker.
+  assertFalse(phoneHeardAll({ words: null, running: true, voicedSinceWordsMs: 0 }));
+  assertFalse(phoneHeardAll({ words: "", running: true, voicedSinceWordsMs: 0 }));
+  assertFalse(phoneHeardAll({ words: "two eggs", running: false, voicedSinceWordsMs: 0 }));
+  assertFalse(phoneHeardAll({ words: "two eggs", running: true, voicedSinceWordsMs: 6000 }));
 });
 
 Deno.test("the server could not answer: the draft is kept", () => {

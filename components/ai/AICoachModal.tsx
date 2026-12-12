@@ -7077,7 +7077,12 @@ const s = StyleSheet.create({
     flex: 1,
     fontSize: FontSize.base,
     maxHeight: 100,
-    paddingVertical: 6,
+    // One line is as tall as the round button beside it, with the words in the
+    // middle. Android centers them; iOS starts at the top, so padding does it.
+    minHeight: 36,
+    paddingVertical: Platform.OS === 'ios' ? 9 : 6,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   sendBtn: {
     width: 36, height: 36, borderRadius: 18,

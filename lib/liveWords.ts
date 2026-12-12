@@ -3,10 +3,11 @@
  * (Deno tests them, lib/liveWords.test.ts). The phone's speech engine is
  * components/voice/liveSpeech.ts; the box is components/voice/useMicDraft.ts.
  *
- * These words are a draft. The recording still goes to the server when the
- * mic closes, and the server's text takes the draft's place: it knows Hinglish
- * and the foods this user logs. When the server cannot answer (no signal, a
- * limit, a fault), the draft is kept instead of losing what was said.
+ * The phone's words are the answer (phoneHeardAll): nothing is uploaded, so
+ * it is free, quick and works with no signal. The recording goes to the
+ * server only when the phone could not do it: no engine, an engine that
+ * failed, or one that fell silent under someone still talking. If the server
+ * cannot answer either, what the phone did write is kept.
  */
 import { insertTranscript, type TranscribeOutcome } from './voiceInput';
 
@@ -111,6 +112,21 @@ export function liveRestarts(p: { error: string | null; ranMs: number; restarts:
 const NOT_ON_PHONE = new Set(['audio-capture', 'service-not-allowed', 'network']);
 export function liveTriesService(p: { onDevice: boolean; error: string | null; heard: boolean }): boolean {
   return p.onDevice && !p.heard && !!p.error && NOT_ON_PHONE.has(p.error);
+}
+
+/** The talker may go on this long past the last new words before the phone is
+ *  taken to have missed some. Words land a beat behind the voice. */
+export const MISSED_VOICE_MS = 2500;
+
+/** The phone wrote it all down: use its words, send nothing. */
+export function phoneHeardAll(p: {
+  words: string | null;
+  /** The engine was still listening when the mic closed. */
+  running: boolean;
+  /** Voice heard since the last new words (lib/micEnd.ts). */
+  voicedSinceWordsMs: number;
+}): boolean {
+  return !!p.words && p.running && p.voicedSinceWordsMs <= MISSED_VOICE_MS;
 }
 
 /** The server gave no text. The draft to keep, or null for none. Kept also

@@ -199,27 +199,27 @@ function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
   return { ok: false, kind, message: MESSAGES[kind] };
 }
 
-/** `service`: who writes the live words when the phone cannot do it alone. */
-const explainBody = (service?: string) =>
-  'Tap the mic and say it. ' +
-  (service ? `You see the words as you talk: your phone writes those, or sends your voice to ${service} to do it. ` : '') +
-  "I stop listening when you stop, and write it out in the box so you can check it before you send. " +
-  'The clip goes to our speech service to be turned into text, with the food names you log so it spells them right. ' +
-  "For questions to me, our AI tidies the words. We don't keep the clip.";
+const STOPS = "I stop listening when you stop, and you check the words before you send. ";
+const CLIP = 'goes to our speech service to be turned into text, with the food names you log so it spells them right, ' +
+  "and our AI tidies a question to me. We don't keep the clip.";
+/** The phone writes the words; `service` is who helps it when it cannot alone. */
+const explainLive = (service: string) =>
+  `Tap the mic and say it. Your phone writes the words as you talk, or sends your voice to ${service} to do it. ` +
+  STOPS + `If your phone can't do it, the clip ${CLIP}`;
 
 /** The words around the phone's own mic prompt. They must stay true: the
- *  clip goes to the speech service (Google Gemini, or OpenAI) to be written
- *  out, and a Devanagari transcript to Anthropic for Latin letters; for a food
- *  log, the names of foods the user logs go with it as spelling hints; a
- *  chat question's words are tidied by Drona's model (Anthropic) before
- *  they land in the box. The live words come from the phone's speech engine,
- *  which may use its maker's service (liveSpeech.ts). Overload keeps neither the audio nor the words. */
+ *  phone's speech engine writes the words, maybe through its maker's service
+ *  (liveSpeech.ts). When it cannot, the clip goes to the speech service (Google
+ *  Gemini, or OpenAI), and a Devanagari transcript to Anthropic for Latin
+ *  letters; for a food log, the names of foods the user logs go with it as
+ *  spelling hints; a chat question's words are tidied by Drona's model
+ *  (Anthropic). Overload keeps neither the audio nor the words. */
 export const MIC_COPY = {
   explainTitle: 'Talk instead of typing',
-  explainBody: explainBody(),
+  explainBody: `Tap the mic and say it. ${STOPS}The clip ${CLIP}`,
   /** Where the phone can show the words live. */
-  explainBodyLiveIos: explainBody("Apple's speech service"),
-  explainBodyLiveAndroid: explainBody("its speech service, such as Google's,"),
+  explainBodyLiveIos: explainLive("Apple's speech service"),
+  explainBodyLiveAndroid: explainLive("its speech service, such as Google's,"),
   // One button that always goes on to the phone's ask: App Review 5.1.1(iv)
   // (rejected 1.0.6 for "Turn on the mic" + a "Not now" that closed it).
   explainAllow: 'Continue',

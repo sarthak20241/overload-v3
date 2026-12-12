@@ -171,3 +171,15 @@ Deno.test("the first word right at the limit is not thrown away", () => {
   // Or it reads fine, and their voice has not lasted long enough to count yet.
   closes(play([...before, ...talk(3000, -18, -55), ...room(6000, -55)]), MIC_END.noSpeechMs + 2900);
 });
+
+Deno.test("voice since the last new words: counts talking only, and new words clear it", () => {
+  let s = micEndStart();
+  const step = (db: number, newWords = false) => (s = micEndStep(s, { db, stepMs: POLL, newWords, live: true }).state);
+  room(500, -55).forEach((db) => step(db));
+  talk(2000, -18, -55).forEach((db) => step(db));
+  assert(s.voicedSinceWordsMs >= 1200, `${s.voicedSinceWordsMs}`);
+  step(-18, true);
+  assertEquals(s.voicedSinceWordsMs, 0);
+  room(2000, -55).forEach((db) => step(db));
+  assert(s.voicedSinceWordsMs <= 300, `${s.voicedSinceWordsMs}`);
+});

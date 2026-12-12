@@ -3,8 +3,9 @@
  * itself when the user does (lib/micEnd.ts; a tap stops it too). What was said
  * is added to the box for the user to check and send.
  *
- * While they talk, the phone's own speech engine writes a draft (`onLive`,
- * liveSpeech.ts); the server's text takes its place when the clip is done.
+ * While they talk, the phone's own speech engine writes the words on screen
+ * (`onLive`, liveSpeech.ts), and those are the text: nothing is uploaded. Only
+ * when the phone cannot do it does the clip go to the server.
  *
  * Self-contained, so each screen mounts it with its box's draft:
  *   const draft = useMicDraft(text, setText);
@@ -52,7 +53,8 @@ import {
 } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
 import { micEndStart, micEndStep } from '@/lib/micEnd';
-import { draftToKeep, LIVE_COPY } from '@/lib/liveWords';
+import { draftToKeep, LIVE_COPY, phoneHeardAll } from '@/lib/liveWords';
+import { track } from '@/lib/analytics';
 import { liveSpeechReady, liveSpeechSupported, startLiveSpeech, type LiveSession } from '@/components/voice/liveSpeech';
 import { busyNotice } from '@/lib/foodBoxRow';
 import { setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
@@ -105,8 +107,8 @@ interface Props {
   purpose: 'food' | 'chat';
   /** Called with what was heard. Add it to the box; never send it. */
   onText: (text: string) => void;
-  /** The draft as the user talks, then null once it is settled (onText has
-   *  the final words, or nothing came). Never called on a phone that cannot
+  /** The words as the user talks, then null once they are settled (onText has
+   *  them, or nothing came). Never called on a phone that cannot
    *  write words live. */
   onLive?: (words: string | null) => void;
   disabled?: boolean;
@@ -160,6 +162,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
   const liveRef = useRef<LiveSession | null>(null);
   const draftRef = useRef<string | null>(null);
   const newWordsRef = useRef(false);
+  const voicedSinceWordsRef = useRef(0);
   const showDraft = (words: string | null) => {
     if (draftRef.current === words) return;
     draftRef.current = words;
@@ -250,6 +253,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       last = now;
       newWordsRef.current = false;
       end = step.state;
+      voicedSinceWordsRef.current = end.voicedSinceWordsMs;
       if (step.verdict !== 'listening') void finishRef.current(step.verdict === 'done');
     }, VOICE_POLL_MS);
     return () => clearInterval(t);
@@ -280,11 +284,14 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       setMicActive(true);
       haptics.tap();
       newWordsRef.current = false;
+      voicedSinceWordsRef.current = 0;
       // After the recorder, so the clip never waits for it.
       liveRef.current = withWords
         ? startLiveSpeech((words) => {
-          if (phaseRef.current !== 'recording') return;
+          // The last words can land just after the mic closes.
+          if (phaseRef.current !== 'recording' && phaseRef.current !== 'sending') return;
           newWordsRef.current = true;
+          voicedSinceWordsRef.current = 0;
           showDraft(words);
         })
         : null;
@@ -313,8 +320,9 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
     haptics.tick();
     const live = liveRef.current;
     liveRef.current = null;
+    const running = live?.running() ?? false;
     await Promise.all([
-      live?.stop(),
+      heard ? live?.finish() : live?.stop(),
       recorder.stop().catch(() => {
         /* the file below is what counts */
       }),
@@ -327,7 +335,28 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       deleteClip(uri);
       return;
     }
+    // How it went, never what was said: the phones that cannot write the
+    // words themselves show up here.
+    const report = (path: 'phone' | 'server' | 'none', ok: boolean, why?: string) =>
+      track('voice_input', {
+        path,
+        ok,
+        why,
+        purpose,
+        seconds: Math.round(clipMs / 1000),
+        phone_engine: !live ? 'off' : draftRef.current ? 'words' : 'silent',
+        phone_error: live?.error() ?? undefined,
+      });
+    if (phoneHeardAll({ words: draftRef.current, running, voicedSinceWordsMs: voicedSinceWordsRef.current })) {
+      deleteClip(uri);
+      setP('idle');
+      onTextRef.current(draftRef.current!);
+      showDraft(null);
+      report('phone', true);
+      return;
+    }
     if (!uri || clipMs < MIN_CLIP_MS || !heard) {
+      report('none', false, !heard ? 'no_speech' : 'too_short');
       deleteClip(uri);
       showDraft(null);
       setP('idle');
@@ -343,6 +372,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
     // The final words (or a kept draft) and the end of the draft land
     // together, so the box never flashes empty between them.
     const kept = draftToKeep(out, draftRef.current);
+    report('server', out.ok, out.ok ? undefined : out.kind);
     if (out.ok) onTextRef.current(out.text);
     else if (kept) onTextRef.current(kept);
     showDraft(null);

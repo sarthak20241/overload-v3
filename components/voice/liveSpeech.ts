@@ -1,8 +1,8 @@
 /**
  * The phone's own speech engine, beside the recorder: it writes out words
- * while the user talks (lib/liveWords.ts). It only ever adds. The recording
- * is expo-audio's and does not depend on it, so a phone with no engine, no
- * language pack or no permission has the mic it always had.
+ * while the user talks, and those words are the answer (lib/liveWords.ts). The
+ * recording is expo-audio's and does not depend on it, so a phone with no
+ * engine, no language pack or no permission has the server's mic instead.
  *
  * iOS: SFSpeechRecognizer, on the phone itself when its speech files are there
  * (else Apple's service, see liveTriesService). The audio session is asked for
@@ -72,12 +72,20 @@ export async function liveSpeechReady(): Promise<boolean> {
 export interface LiveSession {
   /** Still listening (not failed, not stopped). */
   running(): boolean;
-  /** Stop, and wait until the engine has let go of the microphone. */
+  /** Why it stopped, or the last thing that went wrong. */
+  error(): string | null;
+  /** The mic closed: let the engine write its last words (`onWords` still
+   *  gets them), then wait until it has let go of the microphone. */
+  finish(): Promise<void>;
+  /** Stop at once, dropping any words on their way. */
   stop(): Promise<void>;
 }
 
 /** The engine lets go in a few ms; never hold the user's clip for longer. */
 const STOP_BUDGET_MS = 400;
+/** The last words after the mic closes. Usually there already; a tap right
+ *  after a word is what needs this. */
+const FINISH_BUDGET_MS = 1500;
 
 /** On the phone itself where it can (iOS). Off for the rest of this app run
  *  once the phone's own speech files turned out to be missing. Android's
@@ -87,13 +95,15 @@ let onDevice = Platform.OS === 'ios';
 /** Start writing words out. `onWords` gets the whole draft so far. */
 export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
   const speech = loadSpeech();
-  if (!speech) return { running: () => false, stop: async () => {} };
+  if (!speech) return { running: () => false, error: () => 'no-engine', finish: async () => {}, stop: async () => {} };
 
   const intl = Intl.DateTimeFormat().resolvedOptions();
   let lang = liveLang(intl.locale, intl.timeZone);
   let words: LiveWords = NO_WORDS;
   let shown = '';
   let active = true;
+  let finishing = false;
+  let failed: string | null = null;
   let startedAt = 0;
   let restarts = 0;
   let lastError: string | null = null;
@@ -109,6 +119,7 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
       // stream (EXTRA_AUDIO_SOURCE in ExpoSpeechService.kt) and not open the
       // microphone against the recorder. Do not turn it off.
       continuous: true,
+      addsPunctuation: true,
       maxAlternatives: 1,
       requiresOnDeviceRecognition: onDevice,
       iosTaskHint: 'dictation',
@@ -128,9 +139,10 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
     }),
     speech.addListener('error', (e) => {
       lastError = e.error;
+      failed = e.error;
     }),
     speech.addListener('end', () => {
-      if (!active) {
+      if (!active || finishing) {
         onEnd?.();
         return;
       }
@@ -164,25 +176,37 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
     close();
   }
 
+  /** Ask the engine to end, and wait for it, but not for long. */
+  const ended = (ask: () => void, budgetMs: number) =>
+    new Promise<boolean>((resolve) => {
+      const t = setTimeout(() => resolve(false), budgetMs);
+      onEnd = () => {
+        clearTimeout(t);
+        resolve(true);
+      };
+      try {
+        ask();
+      } catch {
+        clearTimeout(t);
+        resolve(false);
+      }
+    });
+  const stop = async () => {
+    if (!active) return;
+    active = false;
+    await ended(() => speech.abort(), STOP_BUDGET_MS);
+    subs.forEach((s) => s.remove());
+  };
+
   return {
     running: () => active,
-    stop: async () => {
+    error: () => failed,
+    finish: async () => {
       if (!active) return;
-      active = false;
-      await new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, STOP_BUDGET_MS);
-        onEnd = () => {
-          clearTimeout(t);
-          resolve();
-        };
-        try {
-          speech.abort();
-        } catch {
-          clearTimeout(t);
-          resolve();
-        }
-      });
-      subs.forEach((s) => s.remove());
+      finishing = true;
+      if (await ended(() => speech.stop(), FINISH_BUDGET_MS)) close();
+      else await stop();
     },
+    stop,
   };
 }

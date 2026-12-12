@@ -78,12 +78,14 @@ export interface MicEndState {
   recent: boolean[];
   /** Since the live words last changed. Null when none came. */
   sinceWordsMs: number | null;
+  /** Voice since then: the phone may be missing words. */
+  voicedSinceWordsMs: number;
   /** The meter has worked at least once. */
   metered: boolean;
 }
 
 export function micEndStart(): MicEndState {
-  return { heardMs: 0, gapMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, recent: [], sinceWordsMs: null, metered: false };
+  return { heardMs: 0, gapMs: 0, voicedMs: 0, quietMs: 0, floor: null, peak: null, recent: [], sinceWordsMs: null, voicedSinceWordsMs: 0, metered: false };
 }
 
 /**
@@ -134,6 +136,7 @@ export function micEndStep(
     peak,
     recent,
     sinceWordsMs: p.newWords ? 0 : s.sinceWordsMs === null ? null : s.sinceWordsMs + p.stepMs,
+    voicedSinceWordsMs: p.newWords ? 0 : s.voicedSinceWordsMs + (voice ? p.stepMs : 0),
     metered: s.metered || db !== null,
   };
   return { state, verdict: verdictOf(state, p.live) };
