@@ -166,6 +166,7 @@ deno test --allow-all --unstable-sloppy-imports lib/routineTargets.test.ts # "45
 deno test --allow-all --unstable-sloppy-imports lib/exerciseSwaps.test.ts # swap list for one exercise: same exact muscle first, then the group; done-before and well-known lead a tier
 deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: Today preview hand-over, in-workout swap before the first logged set, back to the plan
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
+deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
 deno test --allow-all lib/exerciseFormSearch.test.ts # "More visual help" in the big clip view: YouTube + Google image search for any exercise name, also one with no clip (custom or invented by Drona)
 # Make or add clips (sources outside the repo in ~/.config/overload/exercise-videos): scripts/exercise-clips/render.py header. R2 upload: sh scripts/exercise-clips/upload.sh; Worker: workers/exercise-clips
 deno test --allow-all --unstable-sloppy-imports lib/exerciseOrder.test.ts # live workout pill drag: new order, flags follow, a drop never breaks a superset

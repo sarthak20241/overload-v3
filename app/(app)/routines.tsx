@@ -573,7 +573,7 @@ function ExerciseEditorCard({
           activeOpacity={0.7}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.editorExName, { color: exercise.name ? C.foreground : C.textMuted }]} numberOfLines={1}>
+            <Text style={[styles.editorExName, { color: exercise.name ? C.foreground : C.textMuted }]}>
               {exercise.name || 'Unnamed exercise'}
             </Text>
             <Text style={[styles.editorExSub, { color: C.textMuted }]}>
@@ -615,7 +615,6 @@ function ExerciseEditorCard({
             >
               <Text
                 style={[styles.editorInputText, { color: exercise.name ? C.foreground : C.textMuted, flex: 1 }]}
-                numberOfLines={1}
               >
                 {exercise.name || 'Select exercise...'}
               </Text>

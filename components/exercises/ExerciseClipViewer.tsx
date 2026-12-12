@@ -5,6 +5,11 @@
  * clip in Drona's chat or in a workout opens over what the person was doing
  * and closes back to it.
  *
+ * It is also the one home for everything there is to read about an exercise:
+ * the coach's tip, the person's own note, the how-to steps. The Today preview
+ * and the live workout show none of that text; a tap on the tile or on the name
+ * opens this.
+ *
  * It is a picture that moves, not a player: no scrubber, no sound, no pause.
  * The one control is Slow, because half speed is how a movement is studied.
  *
@@ -27,10 +32,12 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
 import { closeExerciseClip, currentExerciseClip, subscribeExerciseClip } from '@/lib/exerciseClipViewer';
-import { loadClipManifest } from '@/lib/exerciseClips';
+import { exerciseClipName, loadClipManifest } from '@/lib/exerciseClips';
+import { everydaySteps } from '@/lib/exerciseSteps';
 import { formImagesUrl, formVideosUrl } from '@/lib/exerciseFormSearch';
 import { ExerciseClipLoop, clipStageColor } from './ExerciseClip';
 import { MiniAreaChart } from '@/components/ui/MiniAreaChart';
+import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { getGuestWorkoutsDetailed } from '@/lib/guestStore';
@@ -176,9 +183,16 @@ export function ExerciseClipViewer() {
   const { width, height } = useWindowDimensions();
   const [slow, setSlow] = useState(false);
   const clipId = subject?.clipId ?? null;
-  const steps = useSteps(clipId ?? subject?.exerciseId ?? null);
+  // The catalog row's own steps, else ours: the everyday lifts have none there.
+  const rowSteps = useSteps(clipId ?? subject?.exerciseId ?? null);
+  const ownSteps = everydaySteps(subject?.name);
+  const steps = rowSteps.length > 0 ? rowSteps : ownSteps.length > 0 ? ownSteps : everydaySteps(clipId ? exerciseClipName(clipId) : null);
   // One key per open, with or without a clip.
   const openKey = subject ? clipId ?? `name:${subject.name}` : null;
+
+  // The person's own sticky note. Rows no longer print it, so it is read here.
+  const { noteFor } = useExerciseNotes(!!subject);
+  const ownNote = noteFor(subject?.name);
 
   // The R2 manifest (clips added after this build, sharp copies): read once at
   // start-up and again on each open once it is 12 h old. A no-op while
@@ -278,8 +292,29 @@ export function ExerciseClipViewer() {
 
             {subject.cue ? (
               <View style={[s.cue, { backgroundColor: C.primaryMuted }]}>
-                <Text style={[s.cueLabel, { color: C.accentText }]}>DRONA'S CUE</Text>
+                <Text style={[s.cueLabel, { color: C.accentText }]}>COACH'S TIP</Text>
                 <Text style={[s.cueText, { color: C.foreground }]}>{subject.cue}</Text>
+              </View>
+            ) : null}
+
+            {ownNote ? (
+              <View style={[s.cue, { backgroundColor: C.muted }]}>
+                <Text style={[s.cueLabel, { color: C.textDim }]}>YOUR NOTE</Text>
+                <Text style={[s.cueText, { color: C.foreground }]}>{ownNote}</Text>
+              </View>
+            ) : null}
+
+            {steps.length > 0 ? (
+              <View style={s.steps}>
+                <Text style={[s.eyebrow, { color: C.textDim }]}>HOW TO DO IT</Text>
+                {steps.map((step, i) => (
+                  <View key={i} style={s.step}>
+                    <View style={[s.stepDot, { backgroundColor: C.muted }]}>
+                      <Text style={[s.stepNum, { color: C.textSecondary }]}>{i + 1}</Text>
+                    </View>
+                    <Text style={[s.stepText, { color: C.textSecondary }]}>{step}</Text>
+                  </View>
+                ))}
               </View>
             ) : null}
 
@@ -319,21 +354,6 @@ export function ExerciseClipViewer() {
                 </View>
               </View>
             ) : null}
-
-            {steps.length > 0 ? (
-              <View style={s.steps}>
-                <Text style={[s.eyebrow, { color: C.textDim }]}>HOW TO DO IT</Text>
-                {steps.map((step, i) => (
-                  <View key={i} style={s.step}>
-                    <View style={[s.stepDot, { backgroundColor: C.muted }]}>
-                      <Text style={[s.stepNum, { color: C.textSecondary }]}>{i + 1}</Text>
-                    </View>
-                    <Text style={[s.stepText, { color: C.textSecondary }]}>{step}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
           </ScrollView>
         </Animated.View>
       </View>

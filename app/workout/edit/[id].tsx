@@ -709,7 +709,7 @@ export default function EditWorkoutScreen() {
               <View key={ex.uid} style={[styles.exerciseCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
                 <View style={styles.exerciseHeader}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.exerciseName, { color: C.foreground }]} numberOfLines={1}>{ex.name}</Text>
+                    <Text style={[styles.exerciseName, { color: C.foreground }]}>{ex.name}</Text>
                     {!!ex.muscle_group && (
                       <Text style={[styles.exerciseMuscle, { color: C.textMuted }]}>{ex.muscle_group}</Text>
                     )}
