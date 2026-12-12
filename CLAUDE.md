@@ -183,6 +183,7 @@ deno test --allow-all --unstable-sloppy-imports lib/yourFoods.test.ts # manual s
 deno test --allow-all lib/mealCleanup.test.ts   # empty meal rows go in one safe database step
 deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note when the box is short
 deno test --allow-all lib/mealReady.test.ts   # AI food log: open the result or toast when it lands; a waiting meal survives a restart; - / + amounts
+deno test --allow-all lib/sampleCharts.test.ts # Analytics for a new user: faded example charts (components/ui/SampleChart) only after a finished read found nothing, never while loading or after a failed read
 deno test --allow-all lib/calorieBars.test.ts  # Analytics calorie bars: each day against its own goal ±10%
 deno test --allow-all lib/pendingEntries.test.ts # an added suggestion or copy shows at once, swapped for the saved row
 deno test --allow-all lib/pendingParse.test.ts  # food search "Log it with Drona": handed to Nutrition once, with its meal and day; the search box asks for the meal
