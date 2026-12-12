@@ -12,6 +12,7 @@ import {
   formatPace,
   isActivityWorkout,
   splitActivities,
+  averageLabel,
   stepsAverage,
   stepsDays,
 } from "./activityView.ts";
@@ -84,6 +85,8 @@ Deno.test("distance and pace read the way a runner says them", () => {
   assertEquals(formatDistance(42195), "42.2 km");
   assertEquals(formatPace("run", { distanceM: 10005, seconds: 4414 }), "7:21 /km");
   assertEquals(formatPace("ride", { distanceM: 24300, seconds: 3600 }), "24.3 km/h");
+  // A bike computer left running: 1 km in an hour is not a ride speed.
+  assertEquals(formatPace("ride", { distanceM: 1000, seconds: 3600 }), null);
   // A watch left running on a short walk: no pace rather than 81 min/km.
   assertEquals(formatPace("walk", { distanceM: 627, seconds: 3058 }), null);
   assertEquals(formatPace("run", { distanceM: null, seconds: 600 }), null);
@@ -115,6 +118,8 @@ Deno.test("steps: 7 local days oldest first, a 0 kept as no reading, the average
     "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12",
   ]);
   assertEquals(days.map((d) => d.steps), [8000, null, null, null, null, 10400, 1200]);
-  assertEquals(stepsAverage(days), 9200);
+  assertEquals(stepsAverage(days), { steps: 9200, days: 2 });
   assertEquals(stepsAverage(stepsDays([], now)), null);
+  assertEquals(averageLabel(2), "2-day average");
+  assertEquals(averageLabel(1), "yesterday");
 });

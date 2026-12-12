@@ -49,7 +49,7 @@ import { getPendingWorkouts, removePendingWorkout } from '@/lib/syncQueue';
 import { pendingToHistoryRow } from '@/lib/pendingAdapters';
 import { earnedXp, importedFromLabel } from '@/lib/healthCardio';
 import {
-  activityKind, activityStats, activityWeek, formatDistance, formatPace, splitActivities, stepsAverage,
+  activityKind, activityStats, activityWeek, averageLabel, formatDistance, formatPace, splitActivities, stepsAverage,
   type ActivityKind, type StepsDay,
 } from '@/lib/activityView';
 import { loadStepsWeek, onStepsSynced, peekStepsWeek } from '@/lib/stepsWeek';
@@ -933,7 +933,7 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
             <Text style={[styles.actWeekLabel, { color }]}>Steps</Text>
             <View style={{ flex: 1 }} />
             <Text style={[styles.actWeekValue, { color: C.textMuted }]}>
-              {avg != null ? `${shortSteps(avg)} a day on average` : ''}
+              {avg == null ? '' : avg.days === 1 ? `${shortSteps(avg.steps)} yesterday` : `${shortSteps(avg.steps)} a day, ${averageLabel(avg.days)}`}
             </Text>
           </View>
           <View style={styles.actBars}>

@@ -118,15 +118,16 @@ export function formatDistance(m: number): string {
 
 /**
  * Pace per km for walks, runs and hikes ("6:12 /km"), speed for rides
- * ("24.3 km/h"); null when it would mislead (no distance, under 200 m, or a
- * pace slower than 30 min/km, which is a watch left running).
+ * ("24.3 km/h"); null when it would mislead (no distance, under 200 m, a
+ * pace slower than 30 min/km or a ride under 5 km/h, which is a watch left
+ * running).
  */
 export function formatPace(kind: ActivityKind, stats: ActivityStats): string | null {
   const { distanceM, seconds } = stats;
   if (distanceM == null || seconds == null || distanceM < 200) return null;
   if (kind === 'ride') {
     const kmh = (distanceM / 1000) / (seconds / 3600);
-    return Number.isFinite(kmh) ? `${kmh.toFixed(1)} km/h` : null;
+    return Number.isFinite(kmh) && kmh >= 5 ? `${kmh.toFixed(1)} km/h` : null;
   }
   if (kind === 'swim' || kind === 'row') return null;
   const secPerKm = seconds / (distanceM / 1000);
@@ -198,9 +199,17 @@ export function stepsDays(
   return out;
 }
 
-/** The average over the days that have a reading, today left out (it is not over); null with none. */
-export function stepsAverage(days: readonly StepsDay[]): number | null {
+/**
+ * The average over the days that have a reading, today left out (it is not
+ * over), with how many days it rests on; null with none.
+ */
+export function stepsAverage(days: readonly StepsDay[]): { steps: number; days: number } | null {
   const past = days.slice(0, -1).map((d) => d.steps).filter((s): s is number => s != null);
   if (past.length === 0) return null;
-  return Math.round(past.reduce((a, b) => a + b, 0) / past.length);
+  return { steps: Math.round(past.reduce((a, b) => a + b, 0) / past.length), days: past.length };
+}
+
+/** "6-day average" / "1 day" in front of an average, so a single reading never passes for a week's habit. */
+export function averageLabel(days: number): string {
+  return days === 1 ? 'yesterday' : `${days}-day average`;
 }
