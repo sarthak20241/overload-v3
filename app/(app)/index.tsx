@@ -1236,16 +1236,19 @@ function DashboardScreen() {
       if (!tellFocusedRef.current) return;
       const kbTop = e.endCoordinates?.screenY ?? 0;
       if (kbTop <= 0) return;
-      // measureInWindow sees the lift already applied, so add to it.
+      // measureInWindow sees whatever lift is on screen right now (maybe
+      // mid-animation), so add it back to get the box's resting place, then
+      // set the whole lift from that. A second show event (the suggestion
+      // strip changing height) then lands on the same lift, never on top of it.
       tellBoxRef.current?.measureInWindow((_x, y, _w, h) => {
-        const over = y + h + 12 - kbTop;
-        if (over > 0) tellLift.value = withTiming(tellLift.value + over, { duration: 180 });
+        const restingY = y + tellLift.value;
+        tellLift.value = withTiming(Math.max(0, restingY + h + 12 - kbTop), { duration: 180 });
       });
     });
     const hideSub = Keyboard.addListener(hideEvt, () => {
       tellLift.value = withTiming(0, { duration: 180 });
     });
-    return () => { showSub.remove(); hideSub.remove(); };
+    return () => { showSub.remove(); hideSub.remove(); tellLift.value = 0; };
   }, [tellLift]);
   const heroPin = useAnimatedStyle(() => ({
     transform: [{ translateY: Math.max(0, dashY.value) - tellLift.value }],
