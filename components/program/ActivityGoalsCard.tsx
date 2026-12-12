@@ -22,7 +22,7 @@ import { cardioLine, goalProgress, shortSteps, stepsLine, type GoalProgress } fr
 import { loadActivityProgress } from '@/lib/activityProgress';
 import { activityTargetsFrom, type ActivityTargets } from '@/lib/dashboardProgram';
 import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
-import { stepsAverage, type StepsDay } from '@/lib/activityView';
+import { averageLabel, stepsAverage, type StepsDay } from '@/lib/activityView';
 import { loadStepsWeek, onStepsSynced, peekStepsWeek } from '@/lib/stepsWeek';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useSync } from '@/components/SyncProvider';
@@ -64,9 +64,12 @@ function StepsWeekHalf({ week, today, color }: { week: StepsDay[]; today: number
   const { C } = useTheme();
   const avg = stepsAverage(week);
   const top = Math.max(1, ...week.map((d) => d.steps ?? 0));
+  // Says how many days the average rests on: one reading is not a habit.
   const line = avg == null
     ? 'Steps today'
-    : today >= avg ? `Above your ${shortSteps(avg)} daily average` : `Your daily average is ${shortSteps(avg)}`;
+    : today >= avg.steps
+      ? `Above your ${averageLabel(avg.days)} of ${shortSteps(avg.steps)}`
+      : `Your ${averageLabel(avg.days)} is ${shortSteps(avg.steps)}`;
   return (
     <View style={{ flex: 1, gap: 6 }}>
       <View style={styles.head}>
