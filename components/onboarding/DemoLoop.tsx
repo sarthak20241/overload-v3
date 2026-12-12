@@ -18,12 +18,13 @@ import { AccessibilityInfo, Image, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 // 14.2 s, 720 x 1560, 1.5 MB, made in Remotion from simulator recordings
-// and encoded with ffmpeg. The Remotion project is not in this repo; it lives
-// on the owner's Mac (comp WelcomeDemoMediumPhone in
-// ~/Movies/overload-launch/a-quiet-power/film/src/signup.tsx). It starts and ends on the dark stage,
-// so the loop has no visible seam. The bottom ~24% holds nothing the story
-// needs: the welcome screen's buttons sit there. Re-record when the three
-// screens change materially.
+// (2026-12-12, the app's dark theme) and encoded with ffmpeg. The Remotion
+// project is not in this repo; it lives on the owner's Mac (comp Welcome2Dark in
+// ~/Movies/overload-launch/a-quiet-power/film/src/welcome2/film.tsx; Welcome2Volt
+// is the same film in the blue Volt theme). It starts and ends on the dark stage
+// (#0c1018, the top of the dark theme's sky), so the loop has no visible seam.
+// The bottom ~24% holds nothing the story needs: the welcome screen's buttons
+// sit there. Re-record when the three screens change materially.
 const DEMO = require('@/assets/onboarding/welcome-demo.mp4');
 const POSTER = require('@/assets/onboarding/welcome-demo-poster.jpg');
 
@@ -103,5 +104,5 @@ export function DemoLoop() {
 }
 
 const d = StyleSheet.create({
-  stage: { backgroundColor: '#0a0a0a' },
+  stage: { backgroundColor: '#0c1018' },
 });

@@ -1087,7 +1087,7 @@ export default function OnboardingScreen() {
           <LinearGradient
             // Dark well before the link: the food scene's keyboard is near white.
             // It starts below the film's opening words, so it never dims them.
-            colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.85)', 'rgba(0,0,0,0.96)']}
+            colors={WELCOME_SCRIM}
             locations={[0, 0.3, 1]}
             style={s.welcomeScrim}
             pointerEvents="none"
@@ -1817,7 +1817,9 @@ export default function OnboardingScreen() {
 }
 
 /** The welcome film's dark stage, shown before the first frame paints. */
-const WELCOME_STAGE = '#0a0a0a';
+const WELCOME_STAGE = '#0c1018';
+/** The same dark slate, fading in under the buttons. */
+const WELCOME_SCRIM = ['rgba(8,10,16,0)', 'rgba(8,10,16,0.85)', 'rgba(8,10,16,0.96)'] as const;
 /** The secondary link on the film: light in either theme. */
 const WELCOME_LINK = 'rgba(255,255,255,0.72)';
 
