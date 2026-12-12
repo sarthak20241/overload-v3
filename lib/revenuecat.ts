@@ -264,9 +264,13 @@ export async function logOutRevenueCat(): Promise<void> {
   // (lib/notifications may want to peek at RC state in the future).
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { cancelTrialReminder } = require('./notifications');
+    const { cancelTrialReminder, cancelOfferNotice } = require('./notifications');
     if (typeof cancelTrialReminder === 'function') {
       cancelTrialReminder().catch(() => {});
+    }
+    // The day 2 offer belongs to the account that saw the prices.
+    if (typeof cancelOfferNotice === 'function') {
+      cancelOfferNotice().catch(() => {});
     }
   } catch {
     /* notifications module missing (Expo Go); no reminder to cancel */
@@ -327,7 +331,7 @@ export function isPurchasesAvailable(): boolean {
 export async function getCoachOfferings(): Promise<{
   byPlan: Partial<Record<PlanKey, RCPackage>>;
   raw: RevenueCatOffering | null;
-  /** The 30-minute offer's Pro packages (lib/quickOffer.ts), apart from the
+  /** The day 2 offer's Pro packages (lib/quickOffer.ts), apart from the
    *  regular ones. Empty when the offering is not set up. */
   quick: Partial<Record<'monthly' | 'annual', RCPackage>>;
 } | null> {

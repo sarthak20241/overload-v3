@@ -1,19 +1,27 @@
 /**
- * The paywall's 30-minute offer: lower Pro prices (their own store products,
- * kept for as long as the buyer stays subscribed) for 30 minutes from the
- * first time an account sees the paywall. Then the regular prices, for good.
+ * The paywall's day 2 offer: lower Pro prices (their own store products, kept
+ * for as long as the buyer stays subscribed) for someone who saw the prices,
+ * left, and came back on a later day. It lasts 24 hours from that second
+ * visit. Then the regular prices, for good.
  *
- * The start time comes from the server (start_quick_offer, migration
- * 20261130120000_quick_offer.sql), so a second visit, a reinstall or a new
- * phone never starts it again. That is what makes "after 30 minutes the price
- * goes back" true. The offer's products live in the RevenueCat offering
+ * Until 2026-12-13 the offer ran for 30 minutes on the FIRST visit, with a
+ * ticking clock. That rushed people on a page that says "no payment today",
+ * and someone who slept on it came back to a higher price.
+ *
+ * The server decides when it opens and keeps the start time (day2_offer,
+ * migration 20261213100000_day2_offer.sql), so another visit, a reinstall or
+ * a new phone never starts it again. That is what makes "until 6:40 PM
+ * tomorrow" true. The offer's products live in the RevenueCat offering
  * QUICK_OFFERING_ID; with none set up, the paywall shows the regular prices.
+ *
+ * One notification tells the person about it (offerNoticeSeconds here,
+ * lib/offerNotice.ts for the wiring), only if they agreed to it.
  *
  * Pure (no native module), so lib/quickOffer.test.ts runs it.
  */
 import type { PackageLike } from './planKeys.ts';
 
-export const QUICK_OFFER_MS = 30 * 60 * 1000;
+export const QUICK_OFFER_MS = 24 * 60 * 60 * 1000;
 /** The RevenueCat offering that holds the offer's monthly and yearly. */
 export const QUICK_OFFERING_ID = 'quick_offer';
 
@@ -45,10 +53,52 @@ export function quickOfferLeft(startedAt: string | null | undefined, now: number
   return Math.min(QUICK_OFFER_MS, Math.max(0, start + QUICK_OFFER_MS - now));
 }
 
-/** "29:41". Rounded up, so the last second shows 0:01, not 0:00. */
-export function countdown(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+/**
+ * The one quiet line over the prices: "Welcome back price until 6:40 PM
+ * tomorrow". A clock time, not a countdown. `left` comes from the server's
+ * time; `now` is the phone's and only names the moment the way the phone's
+ * own clock will. The minute is cut, not rounded, so the line never promises
+ * a minute the offer does not have.
+ */
+export function offerLine(left: number, now: Date, time: (d: Date) => string = clockTime): string {
+  const end = new Date(now.getTime() + Math.max(0, left));
+  return `Welcome back price until ${time(end)} ${end.toDateString() === now.toDateString() ? 'today' : 'tomorrow'}`;
+}
+
+/** "6:40 PM", or "18:40" where the phone counts to 24. */
+function clockTime(d: Date): string {
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+// ── The notification ───────────────────────────────────────────────────────
+
+/** Drona never writes at night: 9 in the morning until 8 in the evening. */
+const NOTICE_FROM_HOUR = 9;
+const NOTICE_UNTIL_HOUR = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** True whenever it is read: the 24 hours start when the person comes back. */
+export const OFFER_NOTICE = {
+  title: 'Your plan is ready when you are',
+  body: 'I have a lower price for you. It stays for 24 hours after you open the app.',
+} as const;
+
+/**
+ * Seconds from now until the notification, or null when its time has passed:
+ * the same hour the next day, moved into the daytime (an evening first visit
+ * gets 8 PM the next day, one after midnight gets 9 AM the next morning or
+ * later). Never sooner than 20 hours after the first visit, and the server
+ * opens the offer after 18, so it never points at an offer that is not there.
+ *
+ * `sinceFirstSeenMs` is the server's count; `now` is the phone's clock.
+ */
+export function offerNoticeSeconds(sinceFirstSeenMs: number, now: Date): number | null {
+  if (!Number.isFinite(sinceFirstSeenMs) || sinceFirstSeenMs < 0) return null;
+  const at = new Date(now.getTime() - sinceFirstSeenMs + DAY_MS);
+  if (at.getHours() < NOTICE_FROM_HOUR) at.setHours(NOTICE_FROM_HOUR, 0, 0, 0);
+  else if (at.getHours() >= NOTICE_UNTIL_HOUR) at.setHours(NOTICE_UNTIL_HOUR, 0, 0, 0);
+  const seconds = Math.round((at.getTime() - now.getTime()) / 1000);
+  return seconds > 60 ? seconds : null;
 }
 
 const MONTHLY_IDS = new Set(['$rc_monthly', 'monthly', 'quick_monthly']);
