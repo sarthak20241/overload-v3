@@ -305,6 +305,15 @@ Deno.test('native action cards are offered only when the client advertises the n
   }
 });
 
+Deno.test('approval-aware chat leaves the result and the confirmation decision to the app', () => {
+  const base = { mode: 'chat' as const, userContext: null, appActions: true };
+  const manual = buildSystemPrompt(base);
+  const automatic = buildSystemPrompt({ ...base, actionApprovalReceipts: true });
+  assertEquals(manual.system.some((block) => block.text.includes('<action_approval_receipts>')), false);
+  assertEquals(automatic.system.some((block) => block.text.includes('<action_approval_receipts>')), true);
+  assertEquals(automatic.tools, manual.tools);
+});
+
 Deno.test('Goal & Plan cards (change, new goal, delete) are offered only to an app that can open and apply them', () => {
   for (const newer of [false, true]) {
     const { system, tools } = buildSystemPrompt({
