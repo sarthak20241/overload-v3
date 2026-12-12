@@ -101,15 +101,13 @@ export interface PressDeps<P extends { id: string; kind: string; at: number }> {
   dropped(detail: string): boolean;
 }
 
-/** The diary's numbers of `today`, with the taps that are not in it yet (no internet). */
+/** The diary's numbers of `today`, less each Undo that is not in it yet (no internet). */
 export function withWaiting(eaten: WidgetMacros, waiting: { kind: string; payload: string; at: number }[], today: string): WidgetMacros {
   const sum = { ...eaten };
   for (const p of waiting) {
-    if (p.kind === 'voice' || localIso(new Date(p.at * 1000)) !== today) continue;
-    const food = JSON.parse(p.payload) as WidgetMacros; // A WidgetFood, or a FoodUndo.
-    for (const part of ['kcal', 'protein', 'carb', 'fat'] as const) {
-      sum[part] = Math.max(0, Math.round(sum[part] + (p.kind === 'undo' ? -1 : 1) * food[part]));
-    }
+    if (p.kind !== 'undo' || localIso(new Date(p.at * 1000)) !== today) continue;
+    const off = JSON.parse(p.payload) as FoodUndo;
+    for (const part of ['kcal', 'protein', 'carb', 'fat'] as const) sum[part] = Math.max(0, sum[part] - off[part]);
   }
   return sum;
 }

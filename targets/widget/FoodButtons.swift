@@ -2,7 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// Logging food from a widget: say it, take a picture, or tap a usual food.
+// Logging food from a widget: say it, or take a picture.
 
 private let stopRed = Color(hex: 0xff5a52)
 
@@ -57,26 +57,15 @@ struct FoodRow: View {
   var body: some View {
     let p = entry.palette
     let quick = entry.data?.quick
-    let foods = Array(entry.foods.prefix(2))
     HStack(spacing: 8) {
-      if let quick, quick.mic || quick.camera || !foods.isEmpty {
-        if quick.mic {
-          if foods.isEmpty { wideMic(p) } else { MicCircle(entry: entry, size: height) }
+      if quick?.mic == true { wideMic(p) } else { logFood(p) }
+      if quick?.camera == true {
+        Link(destination: Links.camera) {
+          Image(systemName: "camera.fill").font(.system(size: height * 0.37, weight: .semibold)).foregroundStyle(p.text)
+            .frame(width: height, height: height)
+            .background(Circle().fill(p.track))
         }
-        if quick.camera {
-          Link(destination: Links.camera) {
-            Image(systemName: "camera.fill").font(.system(size: height * 0.37, weight: .semibold)).foregroundStyle(p.text)
-              .frame(width: height, height: height)
-              .background(Circle().fill(p.track))
-          }
-          .accessibilityLabel("Take a picture of your meal")
-        }
-        if foods.isEmpty, !quick.mic {
-          logFood(p)
-        }
-        ForEach(foods, id: \.key) { FoodChip(food: $0, p: p, height: height) }
-      } else {
-        logFood(p)
+        .accessibilityLabel("Take a picture of your meal")
       }
     }
   }
@@ -93,7 +82,7 @@ struct FoodRow: View {
     }
   }
 
-  /// With no usual foods yet, the mic takes the row and says what it does.
+  /// The mic takes the row and says what it does.
   private func wideFace(_ p: Palette) -> some View {
     let on = entry.voice == "listening"
     let busy = entry.voice == "thinking"
@@ -104,36 +93,6 @@ struct FoodRow: View {
     .foregroundStyle(on ? .white : busy ? p.text : p.onAccent)
     .frame(maxWidth: .infinity).frame(height: height)
     .background(Capsule().fill(on ? stopRed : busy ? p.track : p.accent))
-  }
-}
-
-/// One usual food. A tap logs it: the widget's number changes, the app stays closed.
-struct FoodChip: View {
-  let food: GlanceData.Food
-  let p: Palette
-  let height: CGFloat
-
-  var body: some View {
-    Button(intent: LogFoodIntent(food: food.json)) {
-      HStack(spacing: 4) {
-        // A short name has room for its calories. A long one takes both lines.
-        ViewThatFits(in: .horizontal) {
-          VStack(alignment: .leading, spacing: 0) {
-            Text(food.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(p.text).lineLimit(1).fixedSize()
-            Text("\(Fmt.whole(food.kcal)) kcal").font(.label(11)).foregroundStyle(p.soft).lineLimit(1).fixedSize()
-          }
-          Text(food.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(p.text)
-            .lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
-        }
-        Spacer(minLength: 0)
-        Image(systemName: "plus").font(.system(size: 11, weight: .bold)).foregroundStyle(p.soft)
-      }
-      .padding(.leading, 13).padding(.trailing, 11)
-      .frame(maxWidth: .infinity).frame(height: height)
-      .background(Capsule().fill(p.track))
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Log \(food.name), \(Fmt.whole(food.kcal)) calories")
   }
 }
 

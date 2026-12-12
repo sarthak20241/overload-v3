@@ -1606,14 +1606,11 @@ export async function logParsedMeal(
    *  day before) re-log earlier lines; those carry `relog` and keep their
    *  original labels. */
   via: 'ai' | 'search' | 'drona_search' | 'pattern' | 'copy_day' = 'ai',
-  /** The row id of a single line, made by the caller. The same id a second
-   *  time writes nothing, so a send that is repeated logs once. */
-  entryId?: string,
 ): Promise<{ ref?: LoggedParseRef; error?: string }> {
   const done: LoggedSectionRef[] = [];
   for (const section of sectionsOf(meal)) {
     const lines = meal.items.filter((it) => (it.meal_type ?? meal.meal_type) === section);
-    const r = await logSection(supabase, section, lines, date, entryId);
+    const r = await logSection(supabase, section, lines, date);
     if (r.error || !r.ref) {
       await undoParsedMeal(supabase, { sections: done });
       return { error: r.error ?? 'Could not add that' };
@@ -1636,7 +1633,6 @@ async function logSection(
   mealType: MealType,
   items: ParsedMealItem[],
   date: Date,
-  entryId?: string,
 ): Promise<{ ref?: LoggedSectionRef; error?: string }> {
   const m = await findOrCreateMeal(supabase, mealType, date);
   if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
@@ -1648,7 +1644,6 @@ async function logSection(
   const base = count ?? 0;
 
   const rows = items.map((it, idx) => ({
-    ...(entryId && items.length === 1 ? { id: entryId } : {}),
     meal_id: mealId,
     food_id: it.food_id,
     food_name: it.food_name,
@@ -1681,11 +1676,6 @@ async function logSection(
     // columns. Nothing records an origin until the migration lands.
     ({ data: inserted, error } = await supabase
       .from('meal_entries').insert(withoutColumns(sourceBeforeOrigin(rows), ORIGIN_COLS)).select('id, position'));
-  }
-  // This row is in the diary already: an earlier send of the same tap.
-  if (error && entryId && error.code === '23505') {
-    if (createdMeal) await deleteMealIfEmpty(supabase, mealId);
-    return { ref: { mealType, mealId, entryIds: [entryId], createdMeal: false } };
   }
   if (error) {
     // If we created an empty meal and the entries failed, don't leave the

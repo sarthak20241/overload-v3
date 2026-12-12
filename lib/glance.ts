@@ -20,14 +20,19 @@ export interface CardAction {
 
 /** A tap on a food button of a widget that the app has not handled yet. */
 export interface FoodPress {
-  /** A fresh uuid for each tap: the diary row (add) or the send (voice) gets it, so a tap logs once. */
+  /** A fresh uuid for each tap: the send of something said gets it, so a tap logs once. */
   id: string;
-  kind: 'add' | 'undo' | 'voice';
-  /** JSON: a WidgetFood, a FoodUndo, or the clip (components/nutrition/FoodGlance.tsx). */
+  kind: 'undo' | 'voice';
+  /** JSON: a FoodUndo (lib/foodGlance.ts) or a WidgetClip. */
   payload: string;
   /** Seconds since 1970. */
   at: number;
 }
+
+/** What was said into the widget's mic. */
+export interface WidgetClip { path: string; voicedMs: number }
+
+export const clipUri = (press: FoodPress) => `file://${(JSON.parse(press.payload) as WidgetClip).path}`;
 
 interface GlanceNative {
   setWidgets(json: string): void;
@@ -39,7 +44,6 @@ interface GlanceNative {
   pendingFood(): FoodPress[];
   ackFood(id: string): void;
   foodSaid(kind: string, text: string, sub: string): void;
-  hasFoodWidget(): Promise<boolean>;
   addListener(event: 'onAction' | 'onFood', cb: () => void): { remove(): void };
 }
 
@@ -80,7 +84,7 @@ export function updateWidgets(part: WidgetData): void {
 }
 
 /** A screen's numbers for today. Not while a food button's tap is on its way to the
- *  diary: the widget already counts that food, and the screen does not yet. */
+ *  diary: an Undo is off the widget's number already, and not yet off the screen's. */
 export function updateWidgetFuel(fuel: WidgetFuel): void {
   const n = load();
   if (n && n.pendingFood().length === 0) updateWidgets({ fuel });
@@ -88,7 +92,7 @@ export function updateWidgetFuel(fuel: WidgetFuel): void {
 
 export function updateWidgetQuick(part: Partial<WidgetQuick>): void {
   const n = load();
-  if (n) updateWidgets({ quick: { mic: false, camera: false, foods: {}, ...held(n).quick, ...part } });
+  if (n) updateWidgets({ quick: { mic: false, camera: false, ...held(n).quick, ...part } });
 }
 
 export const widgetFuel = (): WidgetFuel | null => { const n = load(); return (n && held(n).fuel) ?? null; };
@@ -100,9 +104,12 @@ export function widgetWorkoutDone(workout: Parameters<typeof withWorkoutDone>[1]
   if (training) updateWidgets({ training: withWorkoutDone(training, workout, new Date()) });
 }
 
-/** Sign-out: the next person on this phone must not see the last one's day. */
-export function clearWidgets(): void {
-  foodButtons.pending().forEach((p) => foodButtons.ack(p.id)); // They belong to this account.
+/** Sign-out: the next person on this phone must not see the last one's day, or keep their voice. */
+export function clearWidgets(deleteClip: (uri: string) => void): void {
+  for (const p of foodButtons.pending()) {
+    if (p.kind === 'voice') deleteClip(clipUri(p));
+    foodButtons.ack(p.id);
+  }
   updateWidgets({ fuel: null, training: null, live: null, quick: null, note: null });
 }
 
@@ -123,8 +130,6 @@ export const foodButtons = {
   ack: (id: string) => load()?.ackFood(id),
   /** The answer to what was said: frees the mic, and the live card shows it. */
   said: (note: WidgetNote) => load()?.foodSaid(note.kind, note.text, note.sub),
-  /** A widget with food buttons is on this phone's screen. */
-  inUse: async (): Promise<boolean> => (await load()?.hasFoodWidget().catch(() => false)) ?? false,
   onPress: (cb: () => void): (() => void) => {
     const sub = load()?.addListener('onFood', cb);
     return () => sub?.remove();

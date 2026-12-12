@@ -1,6 +1,6 @@
 // deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/widgetData.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { buildWidgetFoods, buildWidgetFuel, buildWidgetTraining, mealAt, withWorkoutDone } from './widgetData.ts';
+import { buildWidgetFuel, buildWidgetTraining, mealAt, withWorkoutDone } from './widgetData.ts';
 
 const now = new Date(2026, 11, 12, 18, 30);
 const routine = {
@@ -52,26 +52,6 @@ Deno.test('a saved workout makes today done at once; one saved for an earlier da
   assertEquals([earlier.sessions[0].kind, earlier.trained], ['planned', ['2026-12-10']]);
 });
 
-Deno.test('usual foods for the buttons: each meal its own, and not what today already has', () => {
-  const eat = (food_name: string, meal_type: string, daysAgo: number) => ({
-    dayIso: `2026-12-${String(12 - daysAgo).padStart(2, '0')}`, meal_type, food_id: null, food_name, quantity: 1, serving_unit: 'bowl',
-    grams_logged: 200, kcal: 320.4, protein_g: 12, carb_g: 50, fat_g: 6, fiber_g: 5,
-  }) as never;
-  const history = [1, 2, 3, 4, 5, 6, 7].flatMap((d) => [eat('Oats', 'breakfast', d), eat('Dal rice', 'dinner', d)]);
-  const foods = buildWidgetFoods([...history, eat('Oats', 'breakfast', 0)], now);
-  const names = (iso: string, meal: 'breakfast' | 'dinner') => foods[iso][meal].map((f) => f.name);
-  assertEquals([names('2026-12-12', 'breakfast'), names('2026-12-12', 'dinner')], [[], ['Dal rice']]);
-  assertEquals(names('2026-12-13', 'breakfast'), ['Oats']); // Tomorrow it is back, with the app closed.
-  const f = foods['2026-12-12'].dinner[0];
-  const line = JSON.parse(f.line);
-  assertEquals([f.kcal, line.kcal, line.meal_type, line.quantity, 'score' in line], [320, 320.4, 'dinner', 1, false]);
-});
-
-Deno.test('the widget and the app agree on the meal of the hour', () => {
-  const swift = Deno.readTextFileSync(new URL('../targets/widget/GlanceData.swift', import.meta.url));
-  const ranges = [...swift.matchAll(/case (\d+)\.\.<(\d+): return "(\w+)"/g)].map((m) => [+m[1], +m[2], m[3]] as const);
-  assertEquals(ranges.length, 3);
-  for (let h = 0; h < 24; h++) {
-    assertEquals(mealAt(new Date(2026, 11, 12, h)), ranges.find(([a, b]) => h >= a && h < b)?.[2] ?? 'snack', `hour ${h}`);
-  }
+Deno.test('something said into the widget goes to the meal of the hour', () => {
+  assertEquals([3, 4, 10, 11, 15, 16, 21, 22].map((h) => mealAt(new Date(2026, 11, 12, h))), ['snack', 'breakfast', 'breakfast', 'lunch', 'lunch', 'dinner', 'dinner', 'snack']);
 });

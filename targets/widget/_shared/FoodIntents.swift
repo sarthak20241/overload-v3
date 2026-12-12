@@ -4,7 +4,7 @@ import AVFAudio
 import Foundation
 import WidgetKit
 
-// The food buttons on the widgets: say it, one-tap foods, undo. iOS runs perform()
+// The food buttons on the widgets: say it, undo. iOS runs perform()
 // in the app's process, also when the app was closed.
 //
 // A press works like one on the workout card (WorkoutIntents.swift): it changes the
@@ -14,8 +14,13 @@ import WidgetKit
 // MARK: - What the widget shows between the tap and the diary
 
 enum FoodBox {
-  /// Changes the JSON the widgets read (lib/widgetData.ts writes it).
+  private static let lock = NSLock()
+
+  /// Changes the JSON the widgets read (lib/widgetData.ts writes it). One at a time:
+  /// iOS can run two fast taps at once, and the second must see what the first did.
   static func edit(_ change: (inout [String: Any]) -> Void) {
+    lock.lock()
+    defer { lock.unlock() }
     guard let defaults = GlanceStore.defaults else { return }
     var box = read(defaults.string(forKey: GlanceStore.widgetsKey)) ?? [:]
     change(&box)
@@ -37,16 +42,14 @@ enum FoodBox {
 
   static func number(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
 
-  /// Adds a food to today's numbers, or takes it off (`sign` -1).
-  static func count(_ food: [String: Any], sign: Double, in box: inout [String: Any]) {
+  /// Takes a food off today's numbers.
+  static func takeOff(_ food: [String: Any], in box: inout [String: Any]) {
     guard var fuel = box["fuel"] as? [String: Any] else { return }
     let today = isoDay(.now)
     // The saved numbers can be from a day before: a new day starts at zero.
     let old = fuel["day"] as? String == today ? fuel["eaten"] as? [String: Any] ?? [:] : [:]
     var eaten: [String: Any] = [:]
-    for part in ["kcal", "protein", "carb", "fat"] {
-      eaten[part] = max(0, number(old[part]) + sign * number(food[part]))
-    }
+    for part in ["kcal", "protein", "carb", "fat"] { eaten[part] = max(0, number(old[part]) - number(food[part])) }
     fuel["eaten"] = eaten
     fuel["day"] = today
     box["fuel"] = fuel
@@ -113,47 +116,7 @@ enum FoodPress {
   }
 }
 
-// MARK: - One-tap foods
-
-@available(iOS 17.0, *)
-struct LogFoodIntent: LiveActivityIntent {
-  static var title: LocalizedStringResource = "Log a usual food"
-  static var isDiscoverable = false
-
-  /// The food as the app wrote it (WidgetFood in lib/widgetData.ts).
-  @Parameter(title: "Food") var food: String
-
-  init() {}
-  init(food: String) { self.food = food }
-
-  func perform() async throws -> some IntentResult {
-    guard let item = FoodBox.read(food), let key = item["key"] as? String, let name = item["name"] as? String else { return .result() }
-    let id = UUID().uuidString.lowercased()
-    var mine = false
-    FoodBox.edit { box in
-      guard var quick = box["quick"] as? [String: Any], var days = quick["foods"] as? [String: Any] else { return }
-      // It leaves the list on the tap, so a second fast tap finds nothing to log.
-      for (day, value) in days {
-        guard var meals = value as? [String: Any] else { continue }
-        for (meal, list) in meals {
-          guard let list = list as? [[String: Any]] else { continue }
-          let left = list.filter { $0["key"] as? String != key }
-          if left.count < list.count, day <= FoodBox.isoDay(.now) { mine = true; meals[meal] = left }
-        }
-        days[day] = meals
-      }
-      guard mine else { return }
-      quick["foods"] = days
-      box["quick"] = quick
-      FoodBox.count(item, sign: 1, in: &box)
-      let undo = FoodBox.write(["ids": [id], "kcal": FoodBox.number(item["kcal"]), "protein": FoodBox.number(item["protein"]),
-                                "carb": FoodBox.number(item["carb"]), "fat": FoodBox.number(item["fat"])])
-      box["note"] = FoodBox.note("added", name, "+\(Int(FoodBox.number(item["kcal"]).rounded())) kcal", undo: undo)
-    }
-    if mine { await FoodPress.send("add", id: id, payload: food) }
-    return .result()
-  }
-}
+// MARK: - Undo
 
 @available(iOS 17.0, *)
 struct UndoFoodIntent: LiveActivityIntent {
@@ -171,7 +134,7 @@ struct UndoFoodIntent: LiveActivityIntent {
       guard (box["note"] as? [String: Any])?["undo"] as? String == undo, let item = FoodBox.read(undo) else { return }
       mine = true
       box["note"] = nil
-      FoodBox.count(item, sign: -1, in: &box)
+      FoodBox.takeOff(item, in: &box)
     }
     if mine { await FoodPress.send("undo", id: UUID().uuidString.lowercased(), payload: undo) }
     return .result()

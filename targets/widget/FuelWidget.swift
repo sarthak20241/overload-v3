@@ -7,7 +7,7 @@ struct FuelWidget: Widget {
       FuelRoot(entry: entry)
     }
     .configurationDisplayName("Fuel")
-    .description("Calories left today. Say what you ate, or tap a usual food.")
+    .description("Calories left today. Say what you ate to log it.")
     .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     .contentMarginsDisabled()
   }

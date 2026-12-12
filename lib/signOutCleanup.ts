@@ -11,6 +11,7 @@ import { clearCoachConversations } from '@/lib/coachConversations';
 import { dropOfferNotice } from '@/lib/offerNotice';
 import { invalidateCoachAccess } from '@/hooks/useCoachAccess';
 import { clearWidgets } from '@/lib/glance';
+import { deleteClip } from '@/lib/voiceTranscribe';
 import type { useSupabaseClient } from '@/lib/supabase';
 
 export async function signOutAndCleanUp(opts: {
@@ -51,7 +52,7 @@ export async function signOutAndCleanUp(opts: {
   await setGuestMode(false);
   invalidateCustomExercisesCache();
   invalidateCoachAccess();
-  clearWidgets();
+  clearWidgets(deleteClip);
   // The price note belongs to the account that saw the prices. Not awaited:
   // the phone's notification center must never hold up a sign-out.
   void dropOfferNotice();

@@ -1,14 +1,13 @@
 /**
  * Does what the food buttons on the iPhone widgets ask, and tells the widgets
- * what they can offer (the mic, the camera, today's usual foods). Renders nothing.
+ * what they can offer (the mic, the camera). Renders nothing.
  *
  * Lives at the root: iOS can start the closed app, in the background, for one tap.
  * The widget has already changed by itself (targets/widget/_shared/FoodIntents.swift).
  * Here the diary is written, and the true numbers go back.
  *
- * A tap logs once, also when the app is stopped half way: its id is the id of the
- * diary row (a usual food) or of the send (something said), and the second write of
- * the same id does nothing (lib/foodGlance runPresses).
+ * Something said logs once, also when the app is stopped half way: the tap's id is
+ * the id of the send, and the server writes one id once.
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -17,26 +16,23 @@ import { useMicAvailable } from '@/components/voice/MicButton';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { getFlagVariant, track } from '@/lib/analytics';
-import { withBackgroundTime } from '@/lib/backgroundTime';
 import { addPending, markAddedByDrona, removePending } from '@/lib/autoLog';
 import { diaryChanged, parseMeal, readDayTotals, undoEntries, ymd } from '@/lib/dietData';
 import { failedNote, heardNothing, runPresses, voiceAnswer, withWaiting, type FoodUndo } from '@/lib/foodGlance';
-import { fetchHistory, relogLines } from '@/lib/foodPatternsData';
 import { FOOD_PHOTO_FLAG, photoLoggingAllowed } from '@/lib/foodPhoto';
-import { foodButtons, glanceAvailable, updateWidgetQuick, updateWidgets, widgetFuel, type FoodPress } from '@/lib/glance';
+import { clipUri, foodButtons, glanceAvailable, updateWidgetQuick, updateWidgets, widgetFuel, type FoodPress, type WidgetClip } from '@/lib/glance';
 import { readLogDayPhrase } from '@/lib/logDay';
 import { isDropped } from '@/lib/netRetry';
 import { setPendingParse } from '@/lib/pendingParse';
 import { noteFoodLogged } from '@/lib/pushRegistration';
 import { useSupabaseClient } from '@/lib/supabase';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
-import { buildWidgetFoods, mealAt, type WidgetFood, type WidgetNote } from '@/lib/widgetData';
+import { mealAt, type WidgetNote } from '@/lib/widgetData';
 
 /** iOS gives a closed app about 30 seconds. The server goes on without us. */
 const VOICE_BUDGET_MS = 40_000;
 /** Something said long ago is not what they ate now. */
 const CLIP_MAX_AGE_MS = 10 * 60_000;
-const FOODS_FRESH_MS = 30 * 60_000;
 const SIGNED_OUT = 'signed out';
 
 export function FoodGlance() {
@@ -73,20 +69,11 @@ function Bridge() {
     });
   }, [userId]);
 
-  // Read again when they are old, or when food was logged in the app since.
-  const foodsAt = useRef({ at: 0, eaten: '' });
-  const sendFoods = useCallback(async () => {
-    const { supabase: db, userId: who } = auth.current;
-    if (!db || !who || !(await foodButtons.inUse())) return;
-    foodsAt.current = { at: Date.now(), eaten: JSON.stringify(widgetFuel()?.eaten) };
-    const now = new Date();
-    const history = await fetchHistory(db, ymd(now));
-    if (history && auth.current.userId === who) updateWidgetQuick({ foods: buildWidgetFoods(history, now) });
-  }, []);
-
   // ── The taps. ──────────────────────────────────────────────────────────────
   const busy = useRef(false);
+  const again = useRef(false);
   const run = useCallback(async () => {
+    again.current = busy.current;
     if (busy.current || !auth.current.isLoaded) return;
     busy.current = true;
     let wrote = false;
@@ -99,7 +86,7 @@ function Bridge() {
         ack: foodButtons.ack,
         dropped: (detail) => detail === SIGNED_OUT || isDropped(detail),
         handle: async (press) => {
-          if (db && who) return handle(db, press, here);
+          if (db && who && here()) return handle(db, press, here);
           // The phone signs in again by itself after a lapse: a tap waits for that.
           // A real sign-out drops it (lib/glance clearWidgets).
           if (press.kind !== 'voice') throw new Error(SIGNED_OUT);
@@ -113,27 +100,17 @@ function Bridge() {
     } finally {
       busy.current = false;
     }
-    if (wrote) {
-      diaryChanged(); // The screens behind read the day again.
-      await sendFoods().catch(() => {});
-    }
-  }, [sendFoods]);
+    if (wrote) diaryChanged(); // The screens behind read the day again.
+    // A tap, a sign-in or the app coming back while this ran.
+    if (again.current) void run();
+  }, []);
 
   useEffect(() => foodButtons.onPress(() => void run()), [run]);
   useEffect(() => { if (isLoaded) void run(); }, [isLoaded, userId, run]);
   useEffect(() => {
-    if (!userId) return;
-    void sendFoods().catch(() => {});
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'inactive') return;
-      if (s === 'active') void run();
-      const { at, eaten } = foodsAt.current;
-      if (Date.now() - at > FOODS_FRESH_MS || eaten !== JSON.stringify(widgetFuel()?.eaten)) {
-        void withBackgroundTime(sendFoods).catch(() => {});
-      }
-    });
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void run(); });
     return () => sub.remove();
-  }, [userId, run, sendFoods]);
+  }, [run]);
 
   return null;
 }
@@ -156,32 +133,22 @@ async function sendTotals(db: Supa, waiting: FoodPress[], here: () => boolean): 
   });
 }
 
-interface Clip { path: string; voicedMs: number }
-const clipUri = (press: FoodPress) => `file://${(JSON.parse(press.payload) as Clip).path}`;
-
 /** True when the diary changed. */
 async function handle(db: Supa, press: FoodPress, here: () => boolean): Promise<boolean> {
   const at = new Date(press.at * 1000);
   const payload = JSON.parse(press.payload) as unknown;
   switch (press.kind) {
-    case 'add': {
-      const line = JSON.parse((payload as WidgetFood).line) as Parameters<typeof relogLines>[1][number];
-      const { error } = await relogLines(db, [line], line.meal_type, at, 'pattern', press.id);
-      track('widget_food_used', { kind: 'usual', ok: !error, meal_type: line.meal_type });
-      if (error) throw new Error(error);
-      return true;
-    }
     case 'undo': {
       const { error } = await undoEntries(db, (payload as FoodUndo).ids);
       track('widget_food_used', { kind: 'undo', ok: !error });
       if (error) throw new Error(error);
       return true;
     }
-    case 'voice': return hear(db, press, payload as Clip, at, here);
+    case 'voice': return hear(db, press, payload as WidgetClip, at, here);
   }
 }
 
-async function hear(db: Supa, press: FoodPress, clip: Clip, at: Date, here: () => boolean): Promise<boolean> {
+async function hear(db: Supa, press: FoodPress, clip: WidgetClip, at: Date, here: () => boolean): Promise<boolean> {
   const uri = clipUri(press);
   if (Date.now() - at.getTime() > CLIP_MAX_AGE_MS) {
     deleteClip(uri);
@@ -232,5 +199,6 @@ async function hear(db: Supa, press: FoodPress, clip: Clip, at: Date, here: () =
     return !!logged;
   } finally {
     clearTimeout(timer);
+    deleteClip(uri);
   }
 }

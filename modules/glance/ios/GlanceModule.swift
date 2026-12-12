@@ -117,16 +117,6 @@ public class GlanceModule: Module {
       WidgetCenter.shared.reloadAllTimelines()
       NotificationCenter.default.post(name: Self.foodDoneNote, object: nil, userInfo: ["kind": kind, "text": text, "sub": sub])
     }
-
-    /// A widget with food buttons is on a screen of this phone.
-    AsyncFunction("hasFoodWidget") { () async -> Bool in
-      await withCheckedContinuation { done in
-        WidgetCenter.shared.getCurrentConfigurations { result in
-          let kinds = (try? result.get())?.map(\.kind) ?? []
-          done.resume(returning: kinds.contains("fuel") || kinds.contains("today"))
-        }
-      }
-    }
   }
 
   /// Holds background time, lets the button go, and wakes JavaScript.

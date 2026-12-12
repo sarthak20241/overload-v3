@@ -47,38 +47,38 @@ const at = now.getTime() / 1000;
 const clock = () => now.getTime();
 
 Deno.test('taps go in one by one, and the true numbers are read once, before the last leaves', async () => {
-  const { s, deps } = phone([{ id: 'a', kind: 'add', at }, { id: 'b', kind: 'add', at }]);
+  const { s, deps } = phone([{ id: 'a', kind: 'undo', at }, { id: 'b', kind: 'undo', at }]);
   assertEquals(await runPresses(deps, clock), true);
   assertEquals([s.diary, s.list, s.totals], [['a', 'b'], [], 1]);
 });
 
 Deno.test('no internet: a tap waits and goes in later, once; something said is told at once', async () => {
-  const { s, deps } = phone([{ id: 'a', kind: 'add', at }, { id: 'v', kind: 'voice', at }]);
+  const { s, deps } = phone([{ id: 'a', kind: 'undo', at }, { id: 'v', kind: 'voice', at }]);
   s.error = 'TypeError: Network request failed';
   assertEquals(await runPresses(deps, clock), false);
   assertEquals([s.list.map((p) => p.id), s.failed, s.totals], [['a'], ['v'], 1]);
-  assertEquals(s.waited, ['a']); // Its food stays in the number.
+  assertEquals(s.waited, ['a']); // Its food stays off the number.
   s.error = null;
   assertEquals(await runPresses(deps, clock), true);
   assertEquals([s.diary, s.list], [['a'], []]);
 });
 
 Deno.test('a tap the diary refuses, or a day old, is let go with a message', async () => {
-  const { s, deps } = phone([{ id: 'a', kind: 'add', at }]);
+  const { s, deps } = phone([{ id: 'a', kind: 'undo', at }]);
   s.error = 'violates foreign key constraint';
   await runPresses(deps, clock);
   assertEquals([s.failed, s.list], [['a'], []]);
-  const old = phone([{ id: 'o', kind: 'add', at: at - 25 * 3600 }]);
+  const old = phone([{ id: 'o', kind: 'undo', at: at - 25 * 3600 }]);
   old.s.error = 'Network request failed';
   await runPresses(old.deps, clock);
   assertEquals([old.s.failed, old.s.list], [['o'], []]);
 });
 
-Deno.test('the number on the widget: the diary, and the taps that still wait for the internet', () => {
-  const tap = (kind: string, kcal: number, secs = at) => ({ kind, at: secs, payload: JSON.stringify({ kcal, protein: 10, carb: 5, fat: 1 }) });
+Deno.test('the number on the widget: the diary, less an Undo that still waits for the internet', () => {
+  const tap = (kind: string, kcal: number, secs = at) => ({ kind, at: secs, payload: JSON.stringify({ ids: ['e'], kcal, protein: 10, carb: 5, fat: 40 }) });
   const diary = { kcal: 1000, protein: 50, carb: 100, fat: 30 };
   assertEquals(withWaiting(diary, [], '2026-12-12'), diary);
-  assertEquals(withWaiting(diary, [tap('add', 130.4), tap('add', 200), tap('undo', 200)], '2026-12-12'), { kcal: 1130, protein: 60, carb: 105, fat: 31 });
-  // A tap of yesterday is not in today's number, and a clip has no number yet.
-  assertEquals(withWaiting(diary, [tap('add', 130, at - 86_400), { kind: 'voice', at, payload: '{}' }], '2026-12-12'), diary);
+  assertEquals(withWaiting(diary, [tap('undo', 200)], '2026-12-12'), { kcal: 800, protein: 40, carb: 95, fat: 0 });
+  // An Undo of yesterday is not in today's number, and a clip has no number yet.
+  assertEquals(withWaiting(diary, [tap('undo', 130, at - 86_400), { kind: 'voice', at, payload: '{}' }], '2026-12-12'), diary);
 });
