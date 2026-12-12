@@ -1,7 +1,8 @@
 import { renderCounted } from '@/lib/renderCost';
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
-import { sameJson } from '@/lib/sameJson';
+import { sameRows, toHistoryRow } from '@/lib/historyRows';
+import { GRID_WEEKS, mergeWorkoutWindows } from '@/lib/workoutWindows';
 import {
   View,
   Text,
@@ -19,7 +20,7 @@ import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { useViewChoice } from '@/lib/viewChoice';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow, colorWithAlpha } from '@/constants/theme';
+import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
@@ -42,7 +43,8 @@ import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { hydrateCache, readCache, writeCache, evictWorkoutFromCaches } from '@/lib/localCache';
-import { invalidateWorkouts, loadRecentWorkouts } from '@/lib/recentWorkouts';
+import { invalidateWorkouts, loadRecentWorkouts, loadYearWorkouts } from '@/lib/recentWorkouts';
+import { readPastWrites } from '@/lib/screenCache';
 import { getPendingWorkouts, removePendingWorkout } from '@/lib/syncQueue';
 import { pendingToHistoryRow } from '@/lib/pendingAdapters';
 import { earnedXp, importedFromLabel } from '@/lib/healthCardio';
@@ -277,16 +279,9 @@ function MonthCalendar({
             const todayDay = isToday(day);
             const isSelected = selectedDate && isSameDay(selectedDate, new Date(year, month, day));
 
-            // Intensity: a stronger fill for more workouts
-            const intensity = count >= 3 ? 1 : count >= 2 ? 0.8 : count >= 1 ? 0.6 : 0;
-
-            const bgColor = hasWorkout
-              ? colorWithAlpha(C.foreground, intensity)
-              : C.glowBg;
-
-            const textColor = hasWorkout
-              ? C.primaryFg
-              : C.textSecondary;
+            // A stronger green for more workouts, the same green as the grid.
+            const bgColor = hasWorkout ? C.heatDay[Math.min(count, 3) - 1] : C.glowBg;
+            const textColor = hasWorkout ? C.heatFg : C.textSecondary;
 
             return (
               <View key={col} style={styles.calDayCell}>
@@ -302,12 +297,6 @@ function MonthCalendar({
                   style={[
                     styles.calDaySquare,
                     { backgroundColor: bgColor },
-                    hasWorkout && {
-                      shadowColor: C.foreground,
-                      shadowOffset: { width: 0, height: 0 },
-                      shadowOpacity: intensity * 0.3,
-                      shadowRadius: 8,
-                    },
                     isSelected && {
                       borderWidth: 2,
                       borderColor: C.accentText,
@@ -334,7 +323,7 @@ function MonthCalendar({
                     <View
                       style={[
                         styles.multiDot,
-                        { backgroundColor: count >= 3 ? C.foreground : C.textSecondary },
+                        { backgroundColor: C.heatFg },
                       ]}
                     />
                   )}
@@ -352,11 +341,11 @@ function MonthCalendar({
           <Text style={[styles.legendText, { color: C.textDim }]}>Rest</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: colorWithAlpha(C.foreground, 0.6) }]} />
+          <View style={[styles.legendSquare, { backgroundColor: C.heatDay[0] }]} />
           <Text style={[styles.legendText, { color: C.textDim }]}>Trained</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: C.foreground, borderRadius: 999 }]} />
+          <View style={[styles.legendSquare, { backgroundColor: C.heatDay[1], borderRadius: 999 }]} />
           <Text style={[styles.legendText, { color: C.textDim }]}>Multiple sessions</Text>
         </View>
       </View>
@@ -366,9 +355,8 @@ function MonthCalendar({
 
 // ─── Activity grid ────────────────────────────────────────────────────────────
 // The last year as one small square per day, a column per week (the way GitHub
-// draws contributions). A brighter square is a bigger day. It opens on this
+// draws contributions). A stronger green is a bigger day. It opens on this
 // week and scrolls back; a tap on a day filters the list to it.
-const GRID_WEEKS = 53;
 const GRID_CELL = 16;
 const GRID_GAP = 3;
 const GRID_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -447,7 +435,7 @@ function ActivityGrid({
 
   const today = new Date();
   const levelColor = (level: number) =>
-    level === 0 ? C.washFill : colorWithAlpha(C.foreground, [0, 0.35, 0.55, 0.8, 1][level]);
+    level === 0 ? C.washFill : C.heat[level - 1];
 
   return (
     <View style={[styles.calendarCard, { backgroundColor: C.washCard, borderColor: C.borderSubtle }]}>
@@ -887,7 +875,7 @@ function HistoryScreen() {
   const workoutsRef = useRef(workouts);
   workoutsRef.current = workouts;
   const paintWorkouts = (rows: WorkoutRaw[]) => {
-    if (sameJson(rows, workoutsRef.current)) return;
+    if (sameRows(rows, workoutsRef.current)) return;
     // Now, not at the next render: a second paint can come before it.
     workoutsRef.current = rows;
     setWorkouts(rows);
@@ -907,6 +895,9 @@ function HistoryScreen() {
   // The single currently-open swipe row, so opening one closes any other.
   const openRowRef = useRef<SwipeableMethods | null>(null);
   const searchBarY = useRef(0);
+
+  // The last answer of the older-months read that was put in the cache.
+  const yearShaped = useRef<any[] | null>(null);
 
   // `network: false` repaints from the cache with the queue merged on (a local
   // save); `fresh` skips the shared read's freshness window (pull to refresh).
@@ -935,65 +926,48 @@ function HistoryScreen() {
       ]) as WorkoutRaw[];
     };
 
-    await hydrateCache(clerkId, ['profile', 'historyWorkouts']);
+    await hydrateCache(clerkId, ['profile', 'historyWorkouts', 'historyYearWorkouts']);
     const cachedProfile = readCache<{ profile: { gender?: string | null } | null }>('profile', clerkId);
     if (cachedProfile?.profile?.gender) setProfileGender(cachedProfile.profile.gender);
-    const cached = readCache<WorkoutRaw[]>('historyWorkouts', clerkId);
+    // The last 90 days and the older months are two entries; the list is both.
+    const paintCached = () => paintWorkouts(withPending(mergeWorkoutWindows(
+      readCache<WorkoutRaw[]>('historyWorkouts', clerkId) ?? [],
+      readCache<WorkoutRaw[]>('historyYearWorkouts', clerkId) ?? [],
+    )));
     // Always merge pending on top, even with no cache yet (e.g. a fresh login
     // that never loaded History online), so a just-finished offline workout
     // shows immediately instead of waiting for connectivity.
-    paintWorkouts(withPending(cached ?? []));
+    paintCached();
     // Clear the spinner now that we've painted from cache — the network
     // revalidation below runs in the background and must not hold the spinner
     // (offline it can hang, which left the screen spinning forever).
     setLoading(false);
     if (!network) return;
 
+    // The older months, read beside the 90 days and drawn when they land, so
+    // they never hold the list back. While the same answer is still fresh
+    // there is nothing to shape or store again. A delete made while a read runs
+    // reads again (readPastWrites), so the old answer never brings the row back.
+    const older = readPastWrites(`workouts:${clerkId}:year`, () => loadYearWorkouts(supabase, clerkId, { fresh }), (data) => {
+      if (data === yearShaped.current) return;
+      yearShaped.current = data;
+      writeCache('historyYearWorkouts', clerkId, data.map(toHistoryRow));
+      paintCached();
+    }).catch(() => { /* offline: keep what the cache has */ });
+
     try {
       // The 90-day read the dashboard and Analytics share (lib/recentWorkouts).
       // Its notes embed carries its own exercises(name) join: an exercise can be
       // in a workout for its note alone (no completed sets), and then there is
       // no workout_sets row to read the name from.
-      const data = await loadRecentWorkouts(supabase, clerkId, { fresh });
-      // Transform supabase data to include exercises grouping
-      const transformed = data.map((w: any) => {
-        // Per-exercise session notes, keyed by exercise so the grouping below
-        // can hang each one off its exercise. Most match an exercise that has
-        // sets; one written on an exercise with no completed sets has no set
-        // rows at all, and is appended as a sets-less entry after the grouping.
-        const noteByExercise: Record<string, { note: string; name?: string; metric_type?: MetricType; muscle_group?: string }> = {};
-        (w.workout_exercise_notes || []).forEach((n: any) => {
-          if (n?.exercise_id && typeof n.note === 'string') {
-            noteByExercise[n.exercise_id] = { note: n.note, name: n.exercises?.name, metric_type: n.exercises?.metric_type, muscle_group: n.exercises?.muscle_group };
-          }
-        });
-        const exerciseMap: Record<string, ExerciseDetail> = {};
-        (w.workout_sets || []).forEach((s: any) => {
-          const exId = s.exercise_id;
-          if (!exerciseMap[exId]) {
-            exerciseMap[exId] = { name: s.exercises?.name || 'Exercise', muscle_group: s.exercises?.muscle_group, metric_type: s.exercises?.metric_type, note: noteByExercise[exId]?.note ?? null, sets: [] };
-          }
-          exerciseMap[exId].sets.push({ weight_kg: s.weight_kg, reps: s.reps, completed: s.completed, duration_seconds: s.duration_seconds, distance_m: s.distance_m, resistance: s.resistance, set_type: s.set_type, rpe: s.rpe, is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right, superset_group: s.superset_group });
-        });
-        // Notes written on an exercise the user logged no sets for ("shoulders
-        // felt sore so I skipped this"). They have no set rows to group, so
-        // append them as sets-less entries; the row renders name + note only.
-        for (const [exId, n] of Object.entries(noteByExercise)) {
-          if (!exerciseMap[exId]) {
-            exerciseMap[exId] = { name: n.name || 'Exercise', muscle_group: n.muscle_group, metric_type: n.metric_type, note: n.note, sets: [] };
-          }
-        }
-        return {
-          ...w,
-          exercises: Object.values(exerciseMap),
-          workout_sets: (w.workout_sets || []).map((s: any) => ({ id: s.id })),
-        };
+      await readPastWrites(`workouts:${clerkId}`, () => loadRecentWorkouts(supabase, clerkId, { fresh }), (data) => {
+        writeCache('historyWorkouts', clerkId, data.map(toHistoryRow));
+        paintCached();
       });
-      writeCache('historyWorkouts', clerkId, transformed);
-      paintWorkouts(withPending(transformed));
     } catch {
       // Offline / fetch failed — keep the cache-first + pending view; never blank.
     }
+    await older;
   }, [user?.id, isGuestSession]);
 
   // Re-pull on focus so an edit made on the edit screen (guest / pending /
@@ -1095,6 +1069,8 @@ function HistoryScreen() {
       // history/dashboard/analytics doesn't resurrect the deleted workout.
       evictWorkoutFromCaches(user?.id, id);
       invalidateWorkouts(user?.id);
+      // Again: a read that landed before the server delete may have painted it back.
+      setWorkouts((prev) => prev.filter((w) => w.id !== id));
       // After the row is gone, so a failed delete (rolled back above) never
       // counts. Retry re-enters this function but only reaches here once.
       track('history_workout_deleted', { backend: 'synced' });
