@@ -16,6 +16,7 @@ import { metricTypeOf } from '@/lib/exercises';
 import { setLabel } from '@/lib/setDisplay';
 import { groupSetsByExercise, muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
 import { Spacing, Radius, FontSize, FontWeight, IconSize } from '@/constants/theme';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Opened from the TODAY card once the day's session is done: where it landed
 // on the body, what was actually done, and what comes next. Read-only except
@@ -104,7 +105,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
             { backgroundColor: C.elevated, maxHeight: windowHeight * 0.88, paddingBottom: insets.bottom + Spacing.md },
           ]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
           <View style={s.header}>
             <View style={{ flex: 1, minWidth: 0 }}>

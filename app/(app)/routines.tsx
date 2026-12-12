@@ -1,4 +1,7 @@
+import { renderCounted } from '@/lib/renderCost';
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { sameJson } from '@/lib/sameJson';
 import {
   View,
   Text,
@@ -73,6 +76,8 @@ import { invalidateUserProgram } from '@/lib/screenCache';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 
 interface RoutineExerciseRaw {
@@ -223,6 +228,7 @@ function RoutineCard({
   onPlay: () => void;
   onMenu: () => void;
 }) {
+  renderCounted('RoutineCard');
   const { C } = useTheme();
   const { user } = useClerkUser();
   const isGuestSession = useIsGuestSession();
@@ -949,7 +955,7 @@ function RoutineEditorSheet({
     // exercises (performSave deletes + reinserts), so showing the cached rows
     // protects against that data loss. The 'routines' cache nests
     // routine_exercises(*, exercises(*)).
-    await hydrateCache(user?.id);
+    await hydrateCache(user?.id, ['routines']);
     const cachedRows: any[] =
       readCache<any[]>('routines', user?.id)?.find((r) => r.id === routineId)?.routine_exercises ?? [];
     if (cachedRows.length > 0) setExercises(cachedRows.map(mapRow));
@@ -1149,6 +1155,10 @@ function RoutineEditorSheet({
           exiting={SlideOutDown.duration(250)}
           style={[StyleSheet.absoluteFill, styles.editorSafe, { backgroundColor: C.elevated, paddingTop: insets.top }]}
         >
+          {/* A full-screen Portal page: iOS gives it no swipe back, so the
+              left-edge swipe does what the close button does. Off while the
+              exercise picker is open over it. */}
+          <EdgeBackStrip onBack={handleClose} enabled={pickerTargetIdx === null} />
 
           <KeyboardAvoidingView
             style={{ flex: 1 }}
@@ -1363,7 +1373,7 @@ function RoutineMenuModal({
             }]}
           >
             <Pressable>
-              <View style={[styles.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <Text style={[styles.menuTitle, { color: C.foreground }]} numberOfLines={1}>
                 {routineName}
               </Text>
@@ -1539,6 +1549,7 @@ async function findOrCreateExercise(ex: EditorExercise): Promise<string> {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function RoutinesScreen() {
+  useRenderCost('routines');
   // From the hook: right on the first frame. SafeAreaView's own inset comes
   // late, so the tab's first open drew the title under the clock.
   const safeTop = useSafeAreaInsets().top;
@@ -1549,8 +1560,22 @@ export default function RoutinesScreen() {
   const supabase = useSupabaseClient();
   const { pendingCount, syncedTick } = useSync();
   const toast = useToast();
-  const [routines, setRoutines] = useState<RoutineRaw[]>([]);
-  const [loading, setLoading] = useState(true);
+  // The saved list, when it is already in memory (any open after the first
+  // screen has loaded it), is on the first frame: no spinner, no empty page.
+  const [routines, setRoutines] = useState<RoutineRaw[]>(() => {
+    const cached = readCache<RoutineRaw[]>('routines', user?.id);
+    return cached && user?.id ? (mergePendingRoutines(cached, user.id) as RoutineRaw[]) : [];
+  });
+  const [loading, setLoading] = useState(() => !readCache<RoutineRaw[]>('routines', user?.id));
+  // A read that brings back the list already on screen redraws nothing.
+  const routinesRef = useRef(routines);
+  routinesRef.current = routines;
+  const paintRoutines = (rows: RoutineRaw[]) => {
+    if (sameJson(rows, routinesRef.current)) return;
+    // Now, not at the next render: a second paint can come before it.
+    routinesRef.current = rows;
+    setRoutines(rows);
+  };
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<{ id?: string; name: string; description: string } | null>(null);
   const [menuRoutine, setMenuRoutine] = useState<RoutineRaw | null>(null);
@@ -1567,11 +1592,12 @@ export default function RoutinesScreen() {
       return;
     }
     // Cache-first so routines are available to start a workout with no signal.
-    await hydrateCache(clerkId);
+    // 'profile' too: each card reads it for the small body it draws.
+    await hydrateCache(clerkId, ['routines', 'profile']);
     const cached = readCache<RoutineRaw[]>('routines', clerkId);
     // Merge not-yet-synced routine writes on top so an optimistic create/edit
     // shows immediately and survives offline.
-    if (cached) setRoutines(mergePendingRoutines(cached, clerkId) as RoutineRaw[]);
+    if (cached) paintRoutines(mergePendingRoutines(cached, clerkId) as RoutineRaw[]);
     // Clear the spinner after the cache read; the network revalidation below
     // runs in the background and must not hold the spinner (offline it hangs).
     setLoading(false);
@@ -1588,7 +1614,7 @@ export default function RoutinesScreen() {
       // result so the workout screen can start a still-pending routine offline.
       const merged = mergePendingRoutines(rows, clerkId) as RoutineRaw[];
       writeCache('routines', clerkId, merged);
-      setRoutines(merged);
+      paintRoutines(merged);
     } catch {
       // Offline — keep the cached routines instead of blanking the list.
     }

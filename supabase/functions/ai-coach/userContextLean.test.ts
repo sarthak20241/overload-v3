@@ -123,5 +123,54 @@ Deno.test("the tool returns the sections asked for, and says which do not exist"
 });
 
 Deno.test("every section the tool can name is one the lean step can hold", () => {
-  assertEquals([...ON_REQUEST_SECTIONS].sort(), ["body_measurements", "plan_changes", "routines", "weekly_volume"]);
+  assertEquals([...ON_REQUEST_SECTIONS].sort(), ["body_measurements", "memory", "plan_changes", "routines", "weekly_volume"]);
+});
+
+// ── Memory notes ────────────────────────────────────────────────────────────
+
+const note = (category: string, key: string, noted: string, value = `${key} value`) =>
+  ({ category, key, value, noted });
+
+Deno.test("memory: 25 notes or fewer go whole, nothing held", () => {
+  const memory = Array.from({ length: 25 }, (_, i) => note("preference", `p${i}`, "2026-12-01"));
+  const { summary, held } = leanUserContext({ memory });
+  assertEquals((summary as { memory: unknown[] }).memory.length, 25);
+  assertEquals("memory" in held, false);
+  assertEquals((summary as { memory_more?: unknown }).memory_more, undefined);
+});
+
+Deno.test("memory: past 25, safety notes and the newest stay whole, the rest by key only", () => {
+  // 30 preferences, newest first (p0 newest), plus 3 safety notes and 1 equipment, all old.
+  const prefs = Array.from({ length: 30 }, (_, i) => note("preference", `p${i}`, `2026-11-${String(30 - i).padStart(2, "0")}`));
+  const memory = [
+    ...prefs,
+    note("injury", "left knee", "2026-01-01"),
+    note("diet", "vegetarian", "2026-01-01"),
+    note("constraint", "no overhead press", "2026-01-01"),
+    note("equipment", "gym access", "2026-01-01"),
+  ];
+  const { summary, held } = leanUserContext({ memory });
+  const s = summary as { memory: { key: string; value: string }[]; memory_more: string[]; on_request: Record<string, string> };
+  const whole = s.memory.map((m) => m.key);
+  // Every safety + equipment note in full, whatever its age.
+  for (const k of ["left knee", "vegetarian", "no overhead press", "gym access"]) assertEquals(whole.includes(k), true, k);
+  // The newest 12 others in full, the oldest ones by key only.
+  assertEquals(whole.includes("p0"), true);
+  assertEquals(whole.includes("p11"), true);
+  assertEquals(whole.includes("p12"), false);
+  assertEquals(s.memory.length, 16);
+  assertEquals(s.memory_more.length, 18);
+  assertEquals(s.memory_more[0], "preference / p12 (noted 2026-11-18)");
+  assertEquals(typeof s.on_request.memory, "string");
+  assertEquals((held.memory as unknown[]).length, 34);
+});
+
+Deno.test("memory: coach_get_user_details reads notes, all or by key", () => {
+  const memory = Array.from({ length: 30 }, (_, i) => note("preference", `p${i}`, "2026-12-01"));
+  const { held } = leanUserContext({ memory });
+  assertEquals(((readHeldSections(held, { sections: ["memory"] }) as { memory: unknown[] }).memory).length, 30);
+  const some = readHeldSections(held, { sections: ["memory"], note_keys: ["P29", "nope"] }) as
+    { memory: { key: string }[]; unknown_notes?: string };
+  assertEquals(some.memory.map((m) => m.key), ["p29"]);
+  assertEquals(typeof some.unknown_notes, "string");
 });

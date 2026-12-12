@@ -37,6 +37,7 @@ import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { isLifetimeTier, isStorePurchase, PLAN_BENEFITS, tierLabel } from '@/lib/tiers';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { loadProfileRow } from '@/lib/profileReads';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 export default function PlanScreen() {
   const router = useRouter();
@@ -208,6 +209,8 @@ export default function PlanScreen() {
   return (
     <SafeAreaView style={[s.safe, { backgroundColor: C.background }]} edges={['top']}>
       <HeroWash />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={backToProfile} />
       <View style={s.header}>
         <TouchableOpacity
           onPress={backToProfile}

@@ -22,6 +22,7 @@ import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { haptics } from '@/lib/haptics';
 import { formatMetricValue, metricLabel, type PhaseMetricRow } from '@/lib/phaseMetrics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -97,7 +98,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
           }]}
         >
           <Pressable style={{ flexShrink: 1 }}>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
             <View style={s.header}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.title, { color: C.foreground }]}>Log {label.toLowerCase()}</Text>

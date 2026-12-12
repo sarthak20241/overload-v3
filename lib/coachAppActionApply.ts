@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Href } from 'expo-router';
 import {
   applyFinishedWorkout, deleteFinishedWorkout, loadFinishedWorkout, previewFinishedWorkout, type FinishedWorkoutPreview,
 } from './coachFinishedWorkoutApply';
@@ -8,7 +9,7 @@ import { applyDiaryEdit, previewDiaryEdit } from './coachDiaryEdit';
 import type { WorkoutForEdit } from './coachFinishedWorkout';
 import { dailyMetricDb, measurementDb } from './bodyLogSync';
 import { siteOf } from './bodyLog';
-import { COACH_DESTINATIONS, type CoachAppAction } from './coachAppAction';
+import { COACH_DESTINATIONS, planChatRoute, type CoachAppAction } from './coachAppAction';
 import {
   clearDayTarget, dateFromYmd, deleteMealEntry, deleteSavedMeal, listSavedMeals,
   logSavedMeal, saveDayTarget, type SavedMeal,
@@ -17,7 +18,7 @@ import { hydrateExerciseNotes, setExerciseNote } from './exerciseNotes';
 import { readCache, writeCache } from './localCache';
 import { withChangeSource } from './planChangeSource';
 import { invalidateProfile } from './profileReads';
-import { endActiveProgram } from './programData';
+import { endActiveProgram, invalidateProgram } from './programData';
 import { invalidate, invalidateUserProgram } from './screenCache';
 import { logSleepForToday } from './sleepLog';
 
@@ -126,6 +127,13 @@ export async function loadAppActionTarget(
       if (data) return { id: data.id, label: data.title };
       break;
     }
+    case 'delete_program': {
+      const query = db.from('coach_programs').select('id, title, status').eq('user_id', userId);
+      const { data, error } = await (action.id ? query.eq('id', action.id) : query.eq('status', 'active')).limit(1).maybeSingle();
+      if (error) throw error;
+      if (data) return { id: data.id, label: data.status === 'active' ? data.title : `${data.title} (${data.status})` };
+      break;
+    }
     default:
       return null;
   }
@@ -164,6 +172,7 @@ export function coachAppActionRoute(action: CoachAppAction, target: AppActionTar
     case 'start_workout': return '/workout/new';
     case 'start_routine': return `/workout/${requireTarget(target).id}` as const;
     case 'edit_workout': return `/workout/edit/${requireTarget(target).id}` as const;
+    case 'plan_chat': return planChatRoute(action) as Href;
     default: return null;
   }
 }
@@ -287,6 +296,17 @@ export async function applyCoachAppAction(
     case 'end_plan':
       if (await endActiveProgram(chatDb, userId, requireTarget(target).id)) return;
       throw new Error('This plan is no longer active. Ask Drona for a fresh card.');
+    case 'delete_program': {
+      // Owner-only delete (RLS); phases, metrics and metric logs cascade,
+      // routines keep their rows and lose the phase link. Targets stay.
+      const { data, error } = await chatDb.from('coach_programs').delete()
+        .eq('user_id', userId).eq('id', requireTarget(target).id).select('id');
+      if (error) throw error;
+      invalidateProgram(userId);
+      invalidateUserProgram(userId);
+      if (!data?.length) throw new Error('This plan is no longer there. Ask Drona for a fresh card.');
+      return;
+    }
     case 'set_exercise_note': {
       const exercise = requireTarget(target);
       const scoped = db.from('user_exercise_notes');

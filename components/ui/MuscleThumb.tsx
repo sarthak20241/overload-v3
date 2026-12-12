@@ -3,7 +3,8 @@
  * workout or routine row had a coloured dot, so the row shows what it trains.
  * One body only: the side with more of the trained muscles (lib/muscleThumb).
  */
-import { useMemo } from 'react';
+import { renderCounted } from '@/lib/renderCost';
+import { memo, useMemo } from 'react';
 import { View } from 'react-native';
 import Body from 'react-native-body-highlighter';
 import { useTheme } from '@/hooks/useTheme';
@@ -19,7 +20,15 @@ interface Props {
   height?: number;
 }
 
-export function MuscleThumb({ groups, gender, height = 62 }: Props) {
+// Memoised on what it shows. A list screen redraws on every tab switch, and
+// each body is a few dozen SVG paths: on a list of cards that was most of the
+// work of a switch. `groups` is a new array on each render, so compare its
+// contents.
+export const MuscleThumb = memo(MuscleThumbInner, (a, b) =>
+  a.gender === b.gender && a.height === b.height && a.groups.join('|') === b.groups.join('|'));
+
+function MuscleThumbInner({ groups, gender, height = 62 }: Props) {
+  renderCounted('MuscleThumb');
   const { C, mode } = useTheme();
   const lit = C.foreground;
   const rest = mode === 'dark' ? '#3d3d44' : '#d4d3cd';
@@ -32,7 +41,8 @@ export function MuscleThumb({ groups, gender, height = 62 }: Props) {
       data: unique.map((slug) => ({ slug, color: lit })),
       side: thumbSide(slugs),
     };
-  }, [groups, lit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the contents
+  }, [groups.join('|'), lit]);
 
   // The library draws a body at 200 x 400 per unit scale.
   const scale = height / 400;

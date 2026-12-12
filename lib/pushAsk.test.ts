@@ -4,7 +4,7 @@
 // on a second day), and where a tapped push lands.
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { ASK_COPY, askDecision, askThenSave, noteFoodDay, pushRoute, REASK_AFTER_DAYS } from "./pushAsk.ts";
+import { ASK_COPY, askDecision, askThenSave, noteFoodDay, pushRoute, REASK_AFTER_DAYS, showWhileOpen } from "./pushAsk.ts";
 
 const NOW = "2026-11-20T10:00:00Z";
 
@@ -113,4 +113,12 @@ Deno.test("no code asks for notification permission without saving the token", a
 Deno.test("push ask: one Continue button, so it always goes on to the phone's ask (App Review 5.1.1(iv))", () => {
   assertEquals(ASK_COPY.yes, "Continue");
   assertFalse("no" in ASK_COPY, "no way to close the message before the phone asks");
+});
+
+Deno.test("open app: our server pushes show, kept-sheet notices and unknown data stay hidden", () => {
+  assert(showWhileOpen({ type: "drona", screen: "home", campaign: "dec9-drona-schedule" }));
+  assert(showWhileOpen({ type: "drona" }));
+  assert(showWhileOpen({ type: "food_lapse" }));
+  assertFalse(showWhileOpen({ coachSession: 3, route: "/nutrition" }));
+  assertFalse(showWhileOpen({}));
 });

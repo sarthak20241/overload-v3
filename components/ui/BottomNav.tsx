@@ -1,3 +1,5 @@
+import { useRenderCost } from '@/hooks/useRenderCost';
+import { resetRenderCosts } from '@/lib/renderCost';
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
@@ -15,19 +17,24 @@ import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
 import { haptics } from '@/lib/haptics';
+import { showTab } from '@/lib/tabShown';
+import { TAB_NAV_WAIT_MS, TAB_SLIDE_MS } from '@/components/ui/TabScene';
 import { useSpotlightComplete, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
-// One switch length for the tab screens (app/(app)/_layout.tsx) and the
-// marker below, so the two land together.
-export const TAB_SWITCH_MS = 220;
+// How long the marker below takes to slide to the tapped tab: the same time
+// the screen takes to slide in (components/ui/TabScene.tsx).
+const TAB_SWITCH_MS = TAB_SLIDE_MS;
 const MARKER_WIDTH = 20;
 // The bar is five equal slots: Dashboard, Routines, play button, History,
 // Analytics. The marker's slot math needs every slot at `flex: 1` and no
 // horizontal padding on navBar; change either and the marker drifts.
 const SLOT_COUNT = 5;
+const TAB_ROUTES = ['/(app)', '/(app)/routines', '/(app)/history', '/(app)/analytics'];
+// The tab library's name for a route: '/(app)' is 'index'.
+const tabName = (route: string) => route.replace('/(app)', '').replace('/', '') || 'index';
 
 function fmt(seconds: number) {
   const h = Math.floor(seconds / 3600);
@@ -138,6 +145,7 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ onOpenModal }: BottomNavProps) {
+  useRenderCost('nav');
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
@@ -147,10 +155,54 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   const isOnWorkout = pathname.includes('/workout/');
   const showMiniBar = workout.isActive && !isOnWorkout;
 
-  const isActive = (route: string) => {
+  // The tab under the finger lights up on the tap itself. The path only
+  // changes once the new screen is up, which on a busy phone is a beat later,
+  // and a bar that answers late reads as a missed tap. The switch starts on
+  // the next frame, so the icon is drawn first.
+  const onPath = (route: string) => {
     if (route === '/(app)') return pathname === '/' || pathname === '/(app)' || pathname === '/(app)/index';
     return pathname.includes(route.replace('/(app)/', ''));
   };
+  const [tapped, setTapped] = useState<string | null>(null);
+  // Let go once the path gets there, or moves on to a screen that is no tab.
+  // Not on a tab passed on the way: after two quick taps the light would
+  // jump back to the first one.
+  useEffect(() => {
+    setTapped((t) => (t && !onPath(t) && TAB_ROUTES.some(onPath) ? t : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onPath reads pathname
+  }, [pathname]);
+  // A tap that led nowhere (the tab already open) must not hold the light.
+  useEffect(() => {
+    if (!tapped) return;
+    const t = setTimeout(() => setTapped(null), 2000);
+    return () => clearTimeout(t);
+  }, [tapped]);
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (navTimer.current) clearTimeout(navTimer.current); }, []);
+  const goTab = (route: string) => {
+    // Count this switch's renders from here (sent with `tab_switch`).
+    resetRenderCosts();
+    setTapped(route);
+    // The screen too: a built tab slides in now, the library follows.
+    const sliding = showTab(tabName(route));
+    // The library's own switch is heavy (0.2 to 0.7 s of work on a phone) and
+    // the slide stalls while it runs. So it starts when the slide is over. A
+    // tab that is not built has no slide to wait for.
+    // A second tap inside the wait replaces the first: the library never
+    // does the switch to a tab that was only passed.
+    if (navTimer.current) clearTimeout(navTimer.current);
+    navTimer.current = null;
+    if (sliding) {
+      navTimer.current = setTimeout(() => {
+        navTimer.current = null;
+        router.navigate(route as any);
+      }, TAB_NAV_WAIT_MS);
+    } else {
+      requestAnimationFrame(() => router.navigate(route as any));
+    }
+  };
+
+  const isActive = (route: string) => (tapped ? tapped === route : onPath(route));
 
   // The marker on the bar's top edge slides to the tab you are on. Off a tab
   // (Profile, a pushed screen) it fades away; coming back after it is gone,
@@ -165,8 +217,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   const [barWidth, setBarWidth] = useState(0);
   const markerX = useSharedValue(0);
   const markerOpacity = useSharedValue(0);
-  // Same rule as the tab slide in app/(app)/_layout.tsx: with Reduce Motion
-  // on, the marker moves straight to its place.
+  // With Reduce Motion on, the marker moves straight to its place.
   const reduceMotion = useReducedMotion();
   useEffect(() => {
     if (!barWidth) return;
@@ -330,8 +381,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
         ]}
         onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
       >
-        <NavButton icon="home" label="Dashboard" active={isActive('/(app)')} onPress={() => router.navigate('/(app)' as any)} />
-        <NavButton icon="routines" label="Routines" active={isActive('/(app)/routines')} onPress={() => router.navigate('/(app)/routines' as any)} />
+        <NavButton icon="home" label="Dashboard" active={isActive('/(app)')} onPress={() => goTab('/(app)')} />
+        <NavButton icon="routines" label="Routines" active={isActive('/(app)/routines')} onPress={() => goTab('/(app)/routines')} />
 
         {/* Center play button */}
         <View ref={startTarget} collapsable={false} style={styles.centerBtnWrap}>
@@ -362,8 +413,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
           </TouchableOpacity>
         </View>
 
-        <NavButton icon="history" label="History" active={isActive('/(app)/history')} onPress={() => router.navigate('/(app)/history' as any)} />
-        <NavButton icon="analytics" label="Analytics" active={isActive('/(app)/analytics')} onPress={() => router.navigate('/(app)/analytics' as any)} />
+        <NavButton icon="history" label="History" active={isActive('/(app)/history')} onPress={() => goTab('/(app)/history')} />
+        <NavButton icon="analytics" label="Analytics" active={isActive('/(app)/analytics')} onPress={() => goTab('/(app)/analytics')} />
       </View>
     </>
   );

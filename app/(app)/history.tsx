@@ -1,4 +1,7 @@
+import { renderCounted } from '@/lib/renderCost';
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { sameJson } from '@/lib/sameJson';
 import {
   View,
   Text,
@@ -8,7 +11,7 @@ import {
   TextInput,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -551,6 +554,7 @@ function SessionCard({
   onShare: () => void;
   openRowRef: { current: SwipeableMethods | null };
 }) {
+  renderCounted('SessionCard');
   const { C } = useTheme();
   const { prefs } = usePreferences();
   const intensityScale = prefs.intensityScale;
@@ -850,6 +854,7 @@ function SkeletonCards() {
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 export default function HistoryScreen() {
+  useRenderCost('history');
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
   // inset comes one frame late, so a tab's first open drew the title under the clock.
@@ -861,6 +866,17 @@ export default function HistoryScreen() {
   const toast = useToast();
   const { pendingCount, syncedTick } = useSync();
   const [workouts, setWorkouts] = useState<WorkoutRaw[]>([]);
+  // A read that brings back the list already on screen redraws nothing. The
+  // focus read runs on every visit and paints twice (cache, then network);
+  // with the same rows that was two full redraws of the list per tab switch.
+  const workoutsRef = useRef(workouts);
+  workoutsRef.current = workouts;
+  const paintWorkouts = (rows: WorkoutRaw[]) => {
+    if (sameJson(rows, workoutsRef.current)) return;
+    // Now, not at the next render: a second paint can come before it.
+    workoutsRef.current = rows;
+    setWorkouts(rows);
+  };
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -905,14 +921,14 @@ export default function HistoryScreen() {
       ]) as WorkoutRaw[];
     };
 
-    await hydrateCache(clerkId);
+    await hydrateCache(clerkId, ['profile', 'historyWorkouts']);
     const cachedProfile = readCache<{ profile: { gender?: string | null } | null }>('profile', clerkId);
     if (cachedProfile?.profile?.gender) setProfileGender(cachedProfile.profile.gender);
     const cached = readCache<WorkoutRaw[]>('historyWorkouts', clerkId);
     // Always merge pending on top, even with no cache yet (e.g. a fresh login
     // that never loaded History online), so a just-finished offline workout
     // shows immediately instead of waiting for connectivity.
-    setWorkouts(withPending(cached ?? []));
+    paintWorkouts(withPending(cached ?? []));
     // Clear the spinner now that we've painted from cache — the network
     // revalidation below runs in the background and must not hold the spinner
     // (offline it can hang, which left the screen spinning forever).
@@ -960,7 +976,7 @@ export default function HistoryScreen() {
         };
       });
       writeCache('historyWorkouts', clerkId, transformed);
-      setWorkouts(withPending(transformed));
+      paintWorkouts(withPending(transformed));
     } catch {
       // Offline / fetch failed — keep the cache-first + pending view; never blank.
     }
@@ -980,6 +996,15 @@ export default function HistoryScreen() {
       if (clerkLoaded) fetchWorkouts().finally(() => setLoading(false));
     }, [clerkLoaded, fetchWorkouts, syncedTick]),
   );
+  // The tab is built ahead of its first visit (app/(app)/_layout.tsx), when it
+  // has no focus yet. Paint the cache then, so the first visit opens on the
+  // list and not on the orb. No network: the focus read above does that.
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (!clerkLoaded || navigation.isFocused()) return;
+    fetchWorkouts({ network: false }).finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once Clerk has settled
+  }, [clerkLoaded]);
 
   // A local save (the queue grew): merge it on with no read.
   const lastPending = useRef(pendingCount);

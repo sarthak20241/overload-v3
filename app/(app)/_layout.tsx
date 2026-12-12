@@ -1,12 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions, Easing as RNEasing } from 'react-native';
+import { useRenderCost } from '@/hooks/useRenderCost';
+import { useState, useEffect, useRef, startTransition, type ReactElement } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, {
   Easing,
   useSharedValue,
   useAnimatedStyle,
-  useReducedMotion,
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
@@ -18,7 +18,10 @@ import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { getGuestRoutines } from '@/lib/guestStore';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { mergePendingRoutines } from '@/lib/routineQueue';
-import { BottomNav, TAB_SWITCH_MS } from '@/components/ui/BottomNav';
+import { BottomNav } from '@/components/ui/BottomNav';
+import { TabScene, TAB_NAV_WAIT_MS } from '@/components/ui/TabScene';
+import { setTabTimingSink, TAB_ORDER } from '@/lib/tabShown';
+import { renderRound, takeRenderCosts } from '@/lib/renderCost';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
@@ -43,20 +46,77 @@ import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
 import { onOpenStartSheet } from '@/lib/startSheet';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
-
-// Switching between the bottom-nav tabs: the new screen slides a little from
-// the side of the tab you tapped and fades in. The tab library animates with
-// RN's Animated, so this is RN's Easing, not Reanimated's. Only the main tabs
-// get it; the hidden screens (nutrition, food search, ...) keep their instant
-// switch.
-const TAB_SWITCH = {
-  animation: 'shift',
-  transitionSpec: {
-    animation: 'timing',
-    config: { duration: TAB_SWITCH_MS, easing: RNEasing.out(RNEasing.cubic) },
-  },
+// The five main tabs slide like pages, and the slide starts on the tap. Each
+// stays built and laid out while it is off screen, and its wrapper (TabScene)
+// slides it in on the tap itself: see lib/tabShown.ts. A fade run by the tab
+// library started only when the library's own render was done (up to a second
+// after the tap on a busy phone), and it started again on each render of this
+// layout, which hid the old tab at once and left a black frame.
+//
+// A transitionSpec is set only because the library keeps a screen laid out
+// (not `display: none`) when it has one. The scene is see-through: the scene
+// of the tab you leave stays on top until the library catches up, and
+// TabScene paints the fill. The hidden screens (nutrition, food search, ...)
+// keep the library's own instant switch.
+const TAB_SCENE = {
+  sceneStyleInterpolator: () => ({ sceneStyle: {} }),
+  transitionSpec: { animation: 'timing', config: { duration: 0 } },
+  sceneStyle: { backgroundColor: 'transparent' },
 } as const;
+const TAB_SCENE_BUILT = { ...TAB_SCENE, lazy: false } as const;
+const MAIN_TABS = new Set(TAB_ORDER);
+// How long a switch took on this phone: from the tap to the library giving
+// the tab focus, and to the JS thread being free after that.
+setTabTimingSink((timing) => {
+  const at = Date.now();
+  // A built tab slides first and switches after (BottomNav): `work_ms` is the
+  // switch alone, without that wait.
+  const wait = timing.built ? TAB_NAV_WAIT_MS : 0;
+  setTimeout(() => {
+    const settle_ms = timing.focus_ms + (Date.now() - at);
+    // Which screens rendered from the tap to here, and what each cost
+    // (lib/renderCost.ts): "history:1:412 layout:2:31".
+    const renders = takeRenderCosts();
+    const round = renderRound();
+    // The reads a tab starts when it gets focus land later: what they redraw
+    // in the next 1.5 s goes out as `after`.
+    setTimeout(() => track('tab_switch', {
+      ...timing,
+      settle_ms,
+      work_ms: Math.max(0, timing.focus_ms - wait),
+      renders,
+      // A newer tap began its own count: those renders are not this switch's.
+      after: renderRound() === round ? takeRenderCosts() : 'next_tap',
+    }), 1500);
+  }, 0);
+});
+const tabSceneLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
+  (MAIN_TABS.has(route.name) ? <TabScene name={route.name}>{children}</TabScene> : children);
+
+// Routines, History and Analytics are built ahead of their first visit, one at
+// a time, once the dashboard has been on screen for a moment. The first tap on
+// a tab then shows a finished screen instead of building it under the finger.
+// Each build is a transition, so a tap in the middle of one is answered first.
+const WARM_TABS = 3;
+const WARM_FIRST_MS = 1500;
+const WARM_NEXT_MS = 800;
+function TabWarmUp({ onWarm }: { onWarm: (count: number) => void }) {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const step = (count: number) => {
+      timer = setTimeout(() => {
+        startTransition(() => onWarm(count));
+        if (count < WARM_TABS) step(count + 1);
+      }, count === 1 ? WARM_FIRST_MS : WARM_NEXT_MS);
+    };
+    step(1);
+    return () => { if (timer) clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, []);
+  return null;
+}
 
 function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -201,7 +261,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
           ]}
         >
           <Pressable style={{ flex: 1 }}>
-            <View style={[styles.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={styles.modalHeader}>
               <View>
                 <Text style={[styles.modalTitle, { color: C.foreground }]}>Start Workout</Text>
@@ -281,6 +341,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
 }
 
 export default function AppLayout() {
+  useRenderCost('layout');
   const [modalOpen, setModalOpen] = useState(false);
   useEffect(() => onOpenStartSheet(() => { track('start_workout_modal_opened'); setModalOpen(true); }), []);
   const { isSignedIn, isLoaded, user } = useClerkUser();
@@ -540,9 +601,9 @@ export default function AppLayout() {
   // returns below (rules of hooks).
   useForegroundProgramSync();
 
-  // "Reduce Motion" on the phone turns the tab slide off.
-  const reduceMotion = useReducedMotion();
-  const tabOptions = reduceMotion ? undefined : TAB_SWITCH;
+  // How many of Routines, History, Analytics are built ahead (TabWarmUp).
+  const [warmTabs, setWarmTabs] = useState(0);
+  const warmOptions = (nth: number) => (warmTabs >= nth ? TAB_SCENE_BUILT : TAB_SCENE);
 
   // Wait for both auth and guest-flag reads on cold start; otherwise we may
   // briefly redirect a signed-in user (Clerk hasn't restored from SecureStore
@@ -610,22 +671,27 @@ export default function AppLayout() {
 
   return (
     <>
-      {/* Mid-switch both screens are see-through, so the space behind them
-          and each scene's own fill must be the app background. Otherwise the
-          navigation library's light grey default flashes through. */}
+      {/* The main tabs' scenes are see-through (TAB_SCENE), so the space
+          behind them must be the app background. Otherwise the navigation
+          library's light grey default shows through. */}
       <View style={{ flex: 1, backgroundColor: C.background }}>
+        {/* Screens stay in the view tree when they are off screen. Taking a
+            tab out and putting it back cost a full layout and first draw on
+            every switch. */}
         <Tabs
+          detachInactiveScreens={false}
+          screenLayout={tabSceneLayout}
           screenOptions={{
             headerShown: false,
             tabBarStyle: { display: 'none' },
             sceneStyle: { backgroundColor: C.background },
           }}
         >
-          <Tabs.Screen name="index" options={tabOptions} />
-          <Tabs.Screen name="routines" options={tabOptions} />
-          <Tabs.Screen name="history" options={tabOptions} />
-          <Tabs.Screen name="analytics" options={tabOptions} />
-          <Tabs.Screen name="profile" options={tabOptions} />
+          <Tabs.Screen name="index" options={TAB_SCENE} />
+          <Tabs.Screen name="routines" options={warmOptions(1)} />
+          <Tabs.Screen name="history" options={warmOptions(2)} />
+          <Tabs.Screen name="analytics" options={warmOptions(3)} />
+          <Tabs.Screen name="profile" options={TAB_SCENE} />
           {/*
             Exercise Library management screen. Hidden from the bottom nav —
             reached via the Routines header book icon or Profile > My Exercises.
@@ -669,6 +735,7 @@ export default function AppLayout() {
           <Tabs.Screen name="admin/research" options={{ href: null }} />
         </Tabs>
       </View>
+      <TabWarmUp onWarm={setWarmTabs} />
 
       {!hideWorkoutChrome && <BottomNav onOpenModal={() => { track('start_workout_modal_opened'); setModalOpen(true); }} />}
       {!hideWorkoutChrome && (

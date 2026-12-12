@@ -23,6 +23,7 @@ import { Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constant
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { coachBlocksPlainText } from '@/lib/coachBlocks';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 export interface MessageSheetTarget {
   role: 'user' | 'assistant';
@@ -81,7 +82,7 @@ export function SelectTextSheet({
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
         >
           <Pressable style={{ flex: 1 }}>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={s.header}>
               <Text style={[s.eyebrow, { color: C.textMuted }]}>{who.toUpperCase()}</Text>
               <Pressable

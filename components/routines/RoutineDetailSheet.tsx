@@ -24,6 +24,7 @@ import { useClipManifestVersion } from '@/lib/exerciseClips';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Shared routine-detail / session-preview sheet. Used by the Routines screen
 // (tap a routine) and by the dashboard's "today" card (tap the suggestion).
@@ -189,7 +190,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
             paddingBottom: insets.bottom + Spacing.md,
           }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
           {swapSlot ? (
             <ExerciseSwapList

@@ -35,6 +35,7 @@ import {
   DATA_WEEKS_TO_MEASURE, maintenanceView,
   type MaintenanceCounter, type MaintenanceFacts, type MaintenanceView,
 } from '@/lib/maintenance';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 export function MaintenanceRow() {
   const { C } = useTheme();
@@ -168,7 +169,7 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
         >
           <Pressable>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <Text style={[s.eyebrow, { color: C.textDim }]}>YOUR MAINTENANCE</Text>
             <View style={s.bigLine}>
               <Text style={[s.big, { color: C.foreground }]}>{view.kcal}</Text>

@@ -306,7 +306,7 @@ export function useDayNutrition(dayIso: string): DayData {
     (async () => {
       if (isToday) {
         // Hydration may not have finished by first render; re-seed once it has.
-        await hydrateCache(user?.id);
+        await hydrateCache(user?.id, ['dayNutrition']);
         if (cancelled) return;
         const disk = readCache<DayCache>('dayNutrition', user?.id);
         // Key-aware on BOTH sides: _navCache is a module global that survives an
@@ -1897,7 +1897,7 @@ export function useNutritionTargets(): {
     (async () => {
       // The synchronous seed above misses when the cache hasn't hydrated from
       // disk yet (first render after launch), so re-read once it has.
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, ['nutritionTargets']);
       if (cancelled) return;
       const cached = readCache<CachedTargets>('nutritionTargets', clerkId);
       if (cached) {

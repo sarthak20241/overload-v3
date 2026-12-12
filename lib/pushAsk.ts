@@ -65,6 +65,15 @@ export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/conne
   return null;
 }
 
+/**
+ * Whether a notification that arrives while the app is open is shown. Only
+ * our server pushes (the ones pushRoute knows): a kept-sheet notice
+ * (lib/readyNotice.ts) is for when the app is away, so it stays hidden.
+ */
+export function showWhileOpen(data: Record<string, unknown>): boolean {
+  return pushRoute(data) !== null;
+}
+
 export const ASK_COPY = {
   title: 'Mind if I check in?',
   body: "If your food log goes quiet for a few days, I'll send one short nudge. Never at night, never about the numbers.",

@@ -1,3 +1,4 @@
+import { useRenderCost } from '@/hooks/useRenderCost';
 import { DronaChatAnnouncement } from '@/components/dashboard/DronaChatAnnouncement';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { insertTranscript } from '@/lib/voiceInput';
@@ -41,7 +42,7 @@ import { MilestoneUpsellCard } from '@/components/insights/MilestoneUpsellCard';
 import { detectInsights } from '@/lib/insights';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
-import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
+import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
@@ -136,6 +137,7 @@ function keepWaitingMoment(prev: SavedDronaCard | null, next: SavedDronaCard | n
 }
 
 export default function DashboardScreen() {
+  useRenderCost('index');
   const router = useRouter();
   const { C } = useTheme();
   const fuel = useTodayNutrition();
@@ -250,7 +252,7 @@ export default function DashboardScreen() {
     let cancelled = false;
 
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       // Cache-first paint so the dashboard renders last-known data instantly and
       // works with no signal. Merge pending even with no cache yet (fresh login),
       // so a just-finished offline workout shows immediately; but don't flash an
@@ -369,7 +371,7 @@ export default function DashboardScreen() {
     }
     let cancelled = false;
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<any[]>('routines', clerkId);
       if (cached && !cancelled) setRoutines(cached);
       try {
@@ -469,7 +471,7 @@ export default function DashboardScreen() {
     }
     let cancelled = false;
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ program: PickProgram | null }>('activeProgram', clerkId);
       if (cached && !cancelled) setProgram(cached.program);
       const inMemory = peekActiveProgram(clerkId);
@@ -533,7 +535,7 @@ export default function DashboardScreen() {
     let cancelled = false;
     const day = localDayISO();
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ row: SavedSuggestion | null }>('todayPick', clerkId);
       if (!cancelled && cached?.row?.day === day) setSavedPick(cached.row);
       // Today's own workout is cached beside the pick, so offline or on a cold
@@ -1314,8 +1316,9 @@ export default function DashboardScreen() {
         scrollEventThrottle={16}
         onLayout={(e) => { dashViewH.current = e.nativeEvent.layout.height; }}
         showsVerticalScrollIndicator={false}
-        // Room under the last card for the floating log button.
-        contentContainerStyle={{ paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }}
+        // No bottom padding here: the room under the last card lives inside the
+        // sheet (below), so the sheet's colour runs to the end. Padding here
+        // was see-through and showed the hero colour as a band at the bottom.
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <RefreshOrb refreshing={refreshing} />
@@ -1333,18 +1336,35 @@ export default function DashboardScreen() {
               into the box), the send arrow once there are words. With no mic
               on this build or plan, it is always the send arrow. */}
           <View style={[styles.tellBox, { backgroundColor: colorWithAlpha(C.foreground, 0.08) }]}>
-            <DronaMark size={20} state="idle" />
-            <TextInput
-              value={tellText}
-              onChangeText={setTellText}
-              placeholder="Tell Drona what to change today"
-              placeholderTextColor={C.textMuted}
-              style={[styles.tellInput, { color: C.foreground }]}
-              returnKeyType="send"
-              onSubmitEditing={sendTell}
-              maxLength={300}
-              accessibilityLabel="Tell Drona what to change today"
-            />
+            {/* DronaMark pads its canvas so the halo never clips; pull that
+                padding back so the text sits a normal gap from the ring. */}
+            <View style={styles.tellMark}>
+              <DronaMark size={20} state="idle" />
+            </View>
+            {/* Our own one-line hint, not the TextInput's placeholder: on
+                Android a single-line box still wraps its placeholder, which
+                cut "today" in half under the first line. */}
+            <View style={styles.tellField}>
+              {!tellText && (
+                <Text
+                  numberOfLines={1}
+                  accessible={false}
+                  importantForAccessibility="no"
+                  style={[styles.tellInput, styles.tellHint, { color: C.textMuted }]}
+                >
+                  Tell Drona what to change today
+                </Text>
+              )}
+              <TextInput
+                value={tellText}
+                onChangeText={setTellText}
+                style={[styles.tellInput, { color: C.foreground }]}
+                returnKeyType="send"
+                onSubmitEditing={sendTell}
+                maxLength={300}
+                accessibilityLabel="Tell Drona what to change today"
+              />
+            </View>
             {micReady && (micBusy || !tellText.trim()) ? (
               <View style={styles.tellBtn}>
                 <MicButton
@@ -1373,7 +1393,12 @@ export default function DashboardScreen() {
 
         {/* The sheet: everything below today's session sits on the screen
             colour, with round top corners, and rises over the hero. */}
-        <View style={[styles.sheet, { backgroundColor: C.background }]} onLayout={(e) => { sheetY.current = e.nativeEvent.layout.y; }}>
+        {/* paddingBottom: room under the last card for the tab bar and the
+            floating log button, in the sheet's own colour. */}
+        <View
+          style={[styles.sheet, { backgroundColor: C.background, paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }]}
+          onLayout={(e) => { sheetY.current = e.nativeEvent.layout.y; }}
+        >
 
         {/* After "Do it later" on the paywall: the ChatGPT / Claude setup,
             until they open their AI from it or close the card. */}
@@ -1921,7 +1946,12 @@ const styles = StyleSheet.create({
   tileCaption: { fontSize: FontSize.xs },
   tileTrack: { height: 4, borderRadius: 2, marginTop: 10, overflow: 'hidden' },
   tellBox: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, borderRadius: 26, paddingLeft: 16, paddingRight: 6, marginTop: 24 },
-  tellInput: { flex: 1, fontSize: FontSize.base, paddingVertical: 0 },
+  tellMark: { marginHorizontal: -7 },
+  tellField: { flex: 1, justifyContent: 'center' },
+  // No padding on either side: Android's text box adds its own by default,
+  // which pushed the words right of where the hint starts.
+  tellInput: { fontSize: FontSize.base, paddingVertical: 0, paddingHorizontal: 0 },
+  tellHint: { position: 'absolute', left: 0, right: 0 },
   tellBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   statCard: {
     width: '47%',

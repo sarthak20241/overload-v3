@@ -70,12 +70,13 @@ import { parseCoachBlocks } from '@/lib/coachBlocks';
 import { SignalOrb, SIGNAL_ORB_SPHERE, signalOrbColor, type SignalOrbState } from '@/components/coach/SignalOrb';
 import { OrbStage, PulsingStatus, orbWebBox } from '@/components/coach/OrbStage';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
-import { ensureActiveConversationId } from '@/lib/coachConversations';
+import { ensureActiveConversationId, searchConversations } from '@/lib/coachConversations';
 import { createCoachSessionStore, withStableCallbacks } from '@/lib/coachSessions';
 import { haptics } from '@/lib/haptics';
 import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/components/coach/SelectTextSheet';
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
-import { PastChatsList } from '@/components/coach/PastChatsList';
+import { ChatDrawer } from '@/components/coach/PastChatsList';
+import { EdgeBackStrip, EdgeSwipeBack } from '@/components/coach/EdgeSwipeBack';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
 import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
 import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
@@ -737,7 +738,7 @@ function callAICoachStreaming(
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
           // and plays form clips for exercises Drona names (clips_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3'] : []),
+          ui: ['blocks_v1', 'clips_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : []),
             ...(options.actionApprovalReceipts ? ['action_approval_receipts_v1'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
@@ -1535,6 +1536,7 @@ function ChatScreen({
   // Long-press target (copy / select text) and the "Past chats" overlay.
   const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const searchChats = useCallback((q: string) => searchConversations(userId, q), [userId]);
   // Registered only while the overlay is up, so it lands after the sheet's own
   // handler and wins: hardware back closes the list, not the whole chat.
   useEffect(() => {
@@ -2660,7 +2662,10 @@ function ChatScreen({
   // so the input naturally sits above the keyboard. No KeyboardAvoidingView
   // here (it doesn't work reliably inside a transparent Modal).
   return (
-    <View style={{ flex: 1 }}>
+    // No back arrow in the ordinary chat: swipe right from the left edge goes
+    // back (the sheet is not a stack screen, so iOS gives it no swipe of its
+    // own); Android's back goes through the sheet's BackHandler.
+    <EdgeSwipeBack onBack={onBack} enabled={!showHistory}>
       {/* Lift light: a soft glow rising from the bottom while Drona works.
           First child, so it paints under the thread and the input. */}
       <Animated.View
@@ -2674,12 +2679,33 @@ function ChatScreen({
       {/* Header. The orb is Drona's face now, so no mark here; the hairline
           only shows once there is a conversation to separate from. */}
       <View style={[s.screenHeader, { borderColor: stage === 'chat' ? C.borderSubtle : 'transparent' }]}>
-        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Icon name="arrow-left" size={16} color={C.foreground} />
-        </TouchableOpacity>
-        <Text style={[s.screenTitle, { color: C.foreground }]}>
-          {workoutContext ? 'Drona AI · Live session' : 'Drona AI'}
-        </Text>
+        {workoutContext ? (
+          // The workout chat keeps its back arrow and title: it is one
+          // session over a live workout, with no chats list to open.
+          <>
+            <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+              <Icon name="arrow-left" size={16} color={C.foreground} />
+            </TouchableOpacity>
+            <Text style={[s.screenTitle, { color: C.foreground }]}>Drona AI · Live session</Text>
+          </>
+        ) : (
+          // Chats list, top left: the side its drawer slides in from. Always
+          // shown, so the header is never empty (the drawer has its own empty
+          // state and a New button).
+          <TouchableOpacity
+            onPress={() => {
+              Keyboard.dismiss();
+              track('coach_history_opened', { conversations: conversations.length });
+              setShowHistory(true);
+            }}
+            style={[s.headerBtn, { backgroundColor: C.muted }]}
+            accessibilityRole="button"
+            accessibilityLabel="Your chats"
+            hitSlop={8}
+          >
+            <Icon name="panel-left" size={16} color={C.foreground} />
+          </TouchableOpacity>
+        )}
         {/* New chat: reset to a fresh conversation. Only in ordinary chat (the
             workout chat is per-session) and once there's a conversation to
             clear, so it doesn't clutter an empty greeting. */}
@@ -2698,22 +2724,6 @@ function ChatScreen({
                 <Icon name="settings" size={16} color={C.foreground} />
               </TouchableOpacity>
             )}
-            {/* Past chats: only once there is one to show. */}
-            {conversations.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  Keyboard.dismiss();
-                  track('coach_history_opened', { conversations: conversations.length });
-                  setShowHistory(true);
-                }}
-                style={[s.headerBtn, { backgroundColor: C.muted }]}
-                accessibilityRole="button"
-                accessibilityLabel="Past chats"
-                hitSlop={8}
-              >
-                <Icon name="clock" size={16} color={C.foreground} />
-              </TouchableOpacity>
-            )}
             {messages.length > 1 && (
               <TouchableOpacity
                 onPress={() => {
@@ -2727,7 +2737,7 @@ function ChatScreen({
                 accessibilityLabel="Start a new chat"
                 hitSlop={8}
               >
-                <Icon name="plus" size={18} color={C.foreground} />
+                <Icon name="edit" size={16} color={C.foreground} />
               </TouchableOpacity>
             )}
           </View>
@@ -2741,6 +2751,9 @@ function ChatScreen({
         contentContainerStyle={s.chatMessages}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        // Dragging the thread puts the keyboard away, as in other chat apps;
+        // iOS otherwise keeps it up through a scroll.
+        keyboardDismissMode="on-drag"
         onLayout={questionPin.onScrollLayout}
         onContentSizeChange={questionPin.onContentSizeChange}
       >
@@ -3179,66 +3192,44 @@ function ChatScreen({
       </View>
 
 
-      {/* Past chats: an overlay over the whole chat, header included, so the
+      {/* Past chats: a drawer over the whole chat, header included, so the
           thread underneath stays mounted and nothing is re-seeded. */}
-      {showHistory && (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: C.background }]}>
-          <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
-            <TouchableOpacity
-              onPress={() => setShowHistory(false)}
-              style={[s.backBtn, { backgroundColor: C.muted }]}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Back to chat"
-            >
-              <Icon name="arrow-left" size={16} color={C.foreground} />
-            </TouchableOpacity>
-            <Icon name="clock" size={16} color={C.accentText} />
-            <Text style={[s.screenTitle, { color: C.foreground }]}>Past chats</Text>
-            <TouchableOpacity
-              onPress={() => {
-                track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
-                handleStop();
-                clearAppCards();
-                startNewChat();
-                setShowHistory(false);
-              }}
-              style={[s.headerBtn, { backgroundColor: C.muted, marginLeft: 'auto' }]}
-              accessibilityRole="button"
-              accessibilityLabel="Start a new chat"
-              hitSlop={8}
-            >
-              <Icon name="plus" size={18} color={C.foreground} />
-            </TouchableOpacity>
-          </View>
-          <PastChatsList
-            conversations={conversations}
-            activeId={activeId}
-            onOpen={(id) => {
-              track('coach_conversation_opened', { is_active: id === activeId });
-              // A reply still streaming belongs to the thread being left.
-              handleStop();
-              clearAppCards();
-              openConversation(id);
-              questionPin.reset();
-              setShowHistory(false);
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);
-            }}
-            onDelete={(id) => {
-              track('coach_conversation_deleted', { was_active: id === activeId });
-              if (id === activeId) handleStop();
-              deleteConversation(id);
-            }}
-          />
-        </View>
-      )}
+      <ChatDrawer
+        visible={showHistory}
+        conversations={conversations}
+        activeId={activeId}
+        search={searchChats}
+        onClose={() => setShowHistory(false)}
+        onNew={() => {
+          track('coach_new_chat_started', { messages_count: messages.length, from: 'history' });
+          handleStop();
+          clearAppCards();
+          startNewChat();
+          setShowHistory(false);
+        }}
+        onOpen={(id) => {
+          track('coach_conversation_opened', { is_active: id === activeId });
+          // A reply still streaming belongs to the thread being left.
+          handleStop();
+          clearAppCards();
+          openConversation(id);
+          questionPin.reset();
+          setShowHistory(false);
+          setTimeout(() => scrollRef.current?.scrollToEnd({ animated: false }), 50);
+        }}
+        onDelete={(id) => {
+          track('coach_conversation_deleted', { was_active: id === activeId });
+          if (id === activeId) handleStop();
+          deleteConversation(id);
+        }}
+      />
 
       {showChatSettings && (
         <DronaChatSettings mode={approval.mode} ready={approval.ready}
           onChange={approval.setMode} onClose={() => setShowChatSettings(false)} />
       )}
       <SelectTextSheet target={sheetTarget} onClose={() => setSheetTarget(null)} />
-    </View>
+    </EdgeSwipeBack>
   );
 }
 
@@ -5393,6 +5384,9 @@ function RefineChatScreen({
         contentContainerStyle={s.chatMessages}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        // Dragging the thread puts the keyboard away, as in other chat apps;
+        // iOS otherwise keeps it up through a scroll.
+        keyboardDismissMode="on-drag"
         onLayout={questionPin.onScrollLayout}
         onContentSizeChange={questionPin.onContentSizeChange}
       >
@@ -5877,25 +5871,34 @@ export function CoachSheet({
   // sheet: hardware back goes where the visible back arrow goes (goBack: the
   // menu if the sheet opened on it, else close). Re-subscribes when the relevant
   // state changes so the handler never acts on a stale screen.
+  // One "back" for the whole sheet: Android's back button and gesture, and on
+  // iOS the left-edge swipe on every page but the chat (which has its own).
+  const systemBack = () => {
+    // Sign-up's build: the plan screen decides, and never the menu.
+    // While Drona is working (a refine reply streaming), back waits: leaving
+    // the chat would abort the reply and lose that conversation.
+    if (signupBuild && accessAllowed && screen === 'plan') { if (!activity.busy && !planSaving) planBackRef.current?.(); return; }
+    // A plan's exercise swap list is open: back returns to the plan.
+    if (accessAllowed && screen === 'plan' && planBackRef.current) { planBackRef.current(); return; }
+    // Gate or menu owns the modal → close it entirely (nothing to lose).
+    if (!accessAllowed || screen === 'menu') { handleClose(); return; }
+    // Paywall overlay (trialing upgrade) → dismiss back to the menu.
+    if (showPaywall) { setShowPaywall(false); return; }
+    // Chat opened from an active workout has no menu to return to — its
+    // back arrow closes, so match that.
+    if (screen === 'chat' && workoutContext) { handleClose(); return; }
+    // chat / plan / workout / program → what the on-screen Back does.
+    goBack();
+  };
+  // The handlers below read the latest systemBack, never one from a stale render.
+  const systemBackRef = useRef(systemBack);
+  systemBackRef.current = systemBack;
+
   useEffect(() => {
     if (!visible) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (deferHardwareBack) return false;
-      // Sign-up's build: the plan screen decides, and never the menu.
-      // While Drona is working (a refine reply streaming), back waits: leaving
-      // the chat would abort the reply and lose that conversation.
-      if (signupBuild && accessAllowed && screen === 'plan') { if (!activity.busy && !planSaving) planBackRef.current?.(); return true; }
-      // A plan's exercise swap list is open: back returns to the plan.
-      if (accessAllowed && screen === 'plan' && planBackRef.current) { planBackRef.current(); return true; }
-      // Gate or menu owns the modal → close it entirely (nothing to lose).
-      if (!accessAllowed || screen === 'menu') { handleClose(); return true; }
-      // Paywall overlay (trialing upgrade) → dismiss back to the menu.
-      if (showPaywall) { setShowPaywall(false); return true; }
-      // Chat opened from an active workout has no menu to return to — its
-      // back arrow closes, so match that.
-      if (screen === 'chat' && workoutContext) { handleClose(); return true; }
-      // chat / plan / workout / program → what the on-screen Back does.
-      goBack();
+      systemBackRef.current();
       return true;
     });
     return () => sub.remove();
@@ -6366,6 +6369,13 @@ export function CoachSheet({
             },
           ]}
         >
+          {/* iOS gives this full-screen sheet no swipe back. The chat has
+              its own (EdgeSwipeBack); every other page gets the left-edge
+              swipe here, doing what Android's back does. */}
+          <EdgeBackStrip
+            onBack={() => systemBackRef.current()}
+            enabled={visible && !deferHardwareBack && !(accessAllowed && screen === 'chat')}
+          />
           {/*
             Gate first. When the user isn't paid/trialing the gate owns the
             entire modal body — including its own header — and the menu
@@ -6732,6 +6742,9 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    // Holds its height when the chat has no header buttons yet (no back
+    // arrow, no chats, nothing to clear).
+    minHeight: 32 + Spacing.lg * 2 + 1,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
     borderBottomWidth: 1,
@@ -6740,7 +6753,7 @@ const s = StyleSheet.create({
     width: 32, height: 32, borderRadius: 16,
     alignItems: 'center', justifyContent: 'center',
   },
-  // Right-hand header controls (past chats, new chat)
+  // Right-hand header controls (read aloud, new chat)
   headerActions: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     marginLeft: 'auto',

@@ -36,6 +36,7 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { fuelDayText, type FuelDay } from '@/lib/fuelDays';
 import { goalDayFor } from '@/lib/logDay';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Field { key: keyof NutritionTargets; label: string; unit: string; color: (c: any) => string; min: number; max: number }
 const FIELDS: Field[] = [
@@ -414,7 +415,7 @@ export function NutritionGoalSheet({
             maxHeight: (winH - kbHeight) * 0.9,
           }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={close} />
 
           <View style={s.header}>
             <View style={{ flex: 1 }}>

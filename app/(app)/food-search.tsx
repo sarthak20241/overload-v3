@@ -59,6 +59,7 @@ import { getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, PARS
 import { getAutoLog } from '@/lib/autoLog';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 type SearchTab = 'all' | 'meals';
 /** 'quick' is not a pane — it opens the Quick add screen and the row stays on
@@ -451,6 +452,8 @@ export default function FoodSearchScreen() {
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
       <HeroWash />
       {/* Header with meal selector */}
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.navigate('/nutrition')} />
       <View style={s.header}>
         {/* Back returns to the diet day view. The (app) group is a Tabs navigator,
             so router.back() pops to the previously focused tab (the Dashboard);

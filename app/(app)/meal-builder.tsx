@@ -30,6 +30,7 @@ import { defaultServing, resolveBaseAmount, nutrientsForAmount, formatServing, t
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const round = (n: number) => Math.round(n);
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -267,6 +268,8 @@ export default function MealBuilderScreen() {
     return (
       <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
         <HeroWash />
+        {/* iOS has no swipe back on a tab route: this strip gives one. */}
+        <EdgeBackStrip onBack={closePicker} />
         <View style={s.header}>
           <Pressable onPress={closePicker} hitSlop={12} style={s.hBtn}>
             <Icon name="chevron-left" size={24} color={C.foreground} />
@@ -276,7 +279,7 @@ export default function MealBuilderScreen() {
         </View>
         <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
           <Text style={[s.pickName, { color: C.foreground }]}>{picking.name}</Text>
 
           {pickNutr && <FoodCompositionCard n={pickNutr} C={C} />}
@@ -328,6 +331,8 @@ export default function MealBuilderScreen() {
     return (
       <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
         <HeroWash />
+        {/* iOS has no swipe back on a tab route: this strip gives one. */}
+        <EdgeBackStrip onBack={() => { setAdding(false); setQuery(''); }} />
         <View style={s.header}>
           <Pressable onPress={() => { setAdding(false); setQuery(''); }} hitSlop={12} style={s.hBtn}>
             <Icon name="chevron-left" size={24} color={C.foreground} />
@@ -348,6 +353,7 @@ export default function MealBuilderScreen() {
           )}
         </View>
         <FlatList
+          keyboardDismissMode="on-drag"
           data={results}
           keyExtractor={(f, i) => `${f.id ?? f.name}-${i}`}
           keyboardShouldPersistTaps="handled"
@@ -385,6 +391,8 @@ export default function MealBuilderScreen() {
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
       <HeroWash />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.navigate('/food-search')} />
       <View style={s.header}>
         {/* Reached from food-search; navigate() returns there (router.back() would
             pop to the Dashboard in this Tabs navigator). */}
@@ -398,7 +406,7 @@ export default function MealBuilderScreen() {
       </View>
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+      <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {/* Name */}
         <TextInput
           style={[s.nameInput, { color: C.foreground, backgroundColor: C.card, borderColor: C.borderSubtle }]}

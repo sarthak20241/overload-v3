@@ -8,9 +8,9 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { useRouter } from 'expo-router';
-import { addNotificationTapListener, takeLaunchTapData } from '@/lib/notifications';
+import { addNotificationTapListener, showPushesWhileOpen, takeLaunchTapData } from '@/lib/notifications';
 import { syncPushToken } from '@/lib/pushRegistration';
-import { pushRoute } from '@/lib/pushAsk';
+import { pushRoute, showWhileOpen } from '@/lib/pushAsk';
 import { track } from '@/lib/analytics';
 
 export function PushSync({ userId }: { userId: string }) {
@@ -23,6 +23,9 @@ export function PushSync({ userId }: { userId: string }) {
     });
     return () => sub.remove();
   }, [userId]);
+
+  // A server push that lands while the app is open shows as a banner too.
+  useEffect(() => showPushesWhileOpen(showWhileOpen), []);
 
   useEffect(() => {
     const open = (data: Record<string, unknown>) => {

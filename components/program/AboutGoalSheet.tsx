@@ -15,6 +15,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { SectionLabel } from '@/components/program/finish';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -48,7 +49,7 @@ export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
         <Animated.View
           style={[s.sheet, slideStyle, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md, maxHeight: winH * 0.7 }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <View style={s.header}>
             <View style={{ flex: 1 }}>
               <SectionLabel>About this goal</SectionLabel>

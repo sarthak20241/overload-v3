@@ -37,6 +37,7 @@ import { getGuestWorkoutsDetailed } from '@/lib/guestStore';
 import { loadRecentWorkouts } from '@/lib/recentWorkouts';
 import { exerciseProgress, type ExerciseProgress, type WorkoutRow } from '@/lib/exerciseProgress';
 import { formatWeight } from '@/lib/format';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Above the coach sheets and every screen's own sheet (layer 0); below the
 // spotlight guides (90) and the sign-up tour (100).
@@ -229,7 +230,7 @@ export function ExerciseClipViewer() {
           exiting={SlideOutDown.duration(200)}
           style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, maxHeight: height - insets.top - Spacing.xl }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={closeExerciseClip} />
           <ScrollView
             showsVerticalScrollIndicator={false}
             bounces={false}

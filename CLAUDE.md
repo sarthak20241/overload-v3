@@ -59,8 +59,10 @@ EVAL_VIA_CLI=1 npx tsx scripts/lean-context-eval/run.mts
 
 # Day change: a stated limit (little time, a sore muscle, no sleep, no kit, a day
 # away) gets Drona's change card in that reply, from the chat and from the
-# dashboard box; an unrelated message gets none. API credit. REPEAT=3 ONLY=id DOOR=box SHOW=1
-ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/day-change-eval/run.mts
+# dashboard box; an unrelated message gets none. Same CLI rule (API key: API credit). REPEAT=3 ONLY=id DOOR=box SHOW=1
+# fx-* cases: follow-through with the chat's action cards on (a weight that differs
+# from the log, a lasting injury, kit or session length, a wrong set, a goal); unrelated talk gets no card.
+EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts
 
 # Region rules (FOOD_REGION_RULES=on, Precise): EVAL_REGION=india|us|uk sets the
 # time zone for both evals; EVAL_PRECISE=1 runs parse-meal-eval in Precise.
@@ -98,6 +100,8 @@ deno test --allow-all supabase/functions/session-refresh/   # who may get a sign
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
 deno test --allow-all supabase/functions/drona-cards/ # weekly phase metrics check, against a fake database
+deno test --allow-all supabase/functions/_shared/dronaReflect.test.ts # Drona's nightly think: notes + chat + workouts in, at most 8 save/end changes, an injury, diet or constraint note never ended alone
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_memory_life.check.ts # coach_memory kind + last day, replaces_key ends the old note, ended vs forgotten, who is due a think (PGlite; not in CI)
 deno test --allow-all supabase/functions/drona-push/ # server push run: claim before send, one push per food lapse, dead tokens dropped
 # Our own push to chosen accounts (or "all": true). Secret = private.runtime_config
 # drona_push_cron_secret. One copy per person per campaign; dry_run first.
@@ -110,6 +114,9 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_to
 deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
+deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event
+deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen: render time summed per screen, list rows counted; sent with tab_switch as `renders` and `after`
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/localCache.test.ts # saved data at launch: the first screen's entries are read first, a named wait ends on its own entries, one read per key, sign-out reads again
 deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and routine cards: front or back view from the muscles trained
 deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name, never the phone's shrink-to-fit
 deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)

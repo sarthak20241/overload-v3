@@ -17,6 +17,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { RpeSlider } from '@/components/workout/RpeSlider';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -65,7 +66,7 @@ export function RpePickerSheet({ visible, scale, value, onChange, onClose }: Pro
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
             <Pressable>
-              <View style={[s.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <View style={s.header}>
                 <Text style={[s.title, { color: C.foreground }]}>{label}</Text>
                 <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
