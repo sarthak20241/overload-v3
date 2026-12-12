@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- Favicon — at this size, just the letter "o" reads better than the full wordmark -->
-  <rect width="64" height="64" rx="14" ry="14" fill="#0a0a0a"/>
-  <text
-    x="32"
-    y="50"
-    text-anchor="middle"
-    font-family="Inter, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif"
-    font-weight="900"
-    font-size="52"
-    letter-spacing="-2.6"
-    fill="#c8ff00">o</text>
+  <!-- Favicon: at this size, just the letter "o" reads better than the full wordmark.
+       The letters are outlines (Helvetica Neue Bold, tracking -5%), not live text,
+       so they look the same on every machine. PNG: node tools/build-icons.js -->
+  <defs>
+    <linearGradient id="navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1630"/>
+      <stop offset="1" stop-color="#24386e"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" ry="14" fill="url(#navy)"/>
+  <path fill="#ffffff" transform="translate(16.11 45.9)" d="M9.36 -13.41Q9.36 -15.02 9.67 -16.58Q9.98 -18.14 10.73 -19.34Q11.49 -20.54 12.74 -21.29Q13.98 -22.04 15.86 -22.04Q17.73 -22.04 19.00 -21.29Q20.28 -20.54 21.03 -19.34Q21.78 -18.14 22.10 -16.58Q22.41 -15.02 22.41 -13.41Q22.41 -11.80 22.10 -10.27Q21.78 -8.73 21.03 -7.51Q20.28 -6.29 19.00 -5.56Q17.73 -4.83 15.86 -4.83Q13.98 -4.83 12.74 -5.56Q11.49 -6.29 10.73 -7.51Q9.98 -8.73 9.67 -10.27Q9.36 -11.80 9.36 -13.41ZM1.97 -13.41Q1.97 -10.19 2.96 -7.59Q3.95 -4.99 5.77 -3.14Q7.59 -1.30 10.14 -0.31Q12.68 0.67 15.86 0.67Q19.03 0.67 21.60 -0.31Q24.18 -1.30 26.00 -3.14Q27.82 -4.99 28.80 -7.59Q29.79 -10.19 29.79 -13.41Q29.79 -16.64 28.80 -19.26Q27.82 -21.89 26.00 -23.73Q24.18 -25.58 21.60 -26.59Q19.03 -27.61 15.86 -27.61Q12.68 -27.61 10.14 -26.59Q7.59 -25.58 5.77 -23.73Q3.95 -21.89 2.96 -19.26Q1.97 -16.64 1.97 -13.41Z"/>
 </svg>
