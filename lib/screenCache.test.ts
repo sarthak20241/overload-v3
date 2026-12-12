@@ -1,6 +1,6 @@
 // deno test --allow-all lib/screenCache.test.ts
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
-import { clearCache, fetchShared, invalidate, peek, prune, put, resetForTest, setClockForTest } from './screenCache.ts';
+import { clearCache, fetchShared, invalidate, peek, prune, put, readPastWrites, resetForTest, setClockForTest } from './screenCache.ts';
 
 const later = <T,>(v: T) => {
   let resolve!: (x: T) => void;
@@ -189,4 +189,23 @@ Deno.test('after a put, a new caller does not join the older read of that key', 
   const v = fetchShared('readiness:u1:2026-10-23', () => Promise.resolve('read-after-the-write'));
   gate.done();
   assertEquals(await v, 'read-after-the-write');
+});
+
+Deno.test("readPastWrites reads again when its key was written during the read, and only then", async () => {
+  resetForTest();
+  let reads = 0;
+  const load = (during: () => void) => () => fetchShared("workouts:u:year", async () => {
+    reads += 1;
+    const mine = reads;
+    await Promise.resolve();
+    if (mine === 1) during();
+    return mine === 1 ? ["kept", "deleted"] : ["kept"];
+  });
+  assertEquals(await readPastWrites("workouts:u:year", load(() => invalidate("workouts:u"))), ["kept"]);
+  assertEquals(reads, 2);
+
+  resetForTest();
+  reads = 0;
+  assertEquals(await readPastWrites("workouts:u:year", load(() => invalidate("program:u"))), ["kept", "deleted"]);
+  assertEquals(reads, 1);
 });

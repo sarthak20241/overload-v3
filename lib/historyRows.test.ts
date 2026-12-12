@@ -41,10 +41,10 @@ Deno.test('sets group by exercise, and a note with no sets keeps its exercise', 
     ],
   });
   assertEquals(row.exercises, [
-    { name: 'Bench Press', muscle_group: 'Chest', metric_type: 'weight_reps', note: 'Felt good',
+    { exercise_id: 'bench', name: 'Bench Press', muscle_group: 'Chest', metric_type: 'weight_reps', note: 'Felt good',
       // A zero and a false are real values; only an empty field is left out.
       sets: [{ weight_kg: 60, reps: 8, completed: true }, { weight_kg: 0, reps: 7, completed: false }] },
-    { name: 'Cable Fly', muscle_group: 'Chest', metric_type: 'weight_reps', note: 'Skipped', sets: [] },
+    { exercise_id: 'fly', name: 'Cable Fly', muscle_group: 'Chest', metric_type: 'weight_reps', note: 'Skipped', sets: [] },
   ]);
   assertEquals(row.workout_sets, [{ id: 's1' }, { id: 's2' }]);
 });
@@ -52,6 +52,13 @@ Deno.test('sets group by exercise, and a note with no sets keeps its exercise', 
 Deno.test('a set with no weight keeps a null weight, never an absent one', () => {
   const row = toHistoryRow({ workout_sets: [{ id: 's', exercise_id: 'plank', weight_kg: null, duration_seconds: 45, rpe: null }] });
   assertEquals(row.exercises[0].sets, [{ weight_kg: null, reps: null, duration_seconds: 45 }]);
+});
+
+Deno.test('sets come back in the order they were logged, whatever order the server sends', () => {
+  const set = (id: string, exercise_id: string, order: number, reps: number) => ({ id, exercise_id, order, reps, weight_kg: 50, exercises: { name: exercise_id } });
+  const row = toHistoryRow({ workout_sets: [set('c', 'row', 2, 6), set('b', 'bench', 1, 8), set('a', 'bench', 0, 10)] });
+  assertEquals(row.exercises.map((e: any) => [e.exercise_id, e.sets.map((s: any) => s.reps)]), [['bench', [10, 8]], ['row', [6]]]);
+  assertEquals(row.workout_sets.map((s: any) => s.id), ['a', 'b', 'c']);
 });
 
 Deno.test('sameRows: equal data is the same, a changed or missing row is not', () => {

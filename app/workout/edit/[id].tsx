@@ -335,8 +335,8 @@ export default function EditWorkoutScreen() {
           setLoading(false);
         });
       } catch {
-        // Offline fallback: rebuild from the history cache (names only — the
-        // exercise rows resolve by name at flush time).
+        // Offline fallback: rebuild from the history cache. Rows cached by an older
+        // version have no exercise_id; those resolve by name at flush time.
         if (cacheRow) {
           setIfLive(() => {
             setBackend('synced');
@@ -344,7 +344,7 @@ export default function EditWorkoutScreen() {
             setNotes(cacheRow.notes ?? '');
             setExercises((cacheRow.exercises ?? []).map((ex: any) => ({
               uid: mkExUid(),
-              exerciseId: null,
+              exerciseId: ex.exercise_id ?? null,
               name: ex.name,
               muscle_group: ex.muscle_group,
               category: ex.category,

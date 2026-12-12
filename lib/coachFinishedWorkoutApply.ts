@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { enqueueEdit, getPendingEdit, hydrateEditQueue } from './editQueue';
 import { metricTypeOf } from './exercises';
 import { planFinishedWorkoutEdit, type FinishedWorkoutEdit, type WorkoutExercise, type WorkoutForEdit } from './coachFinishedWorkout';
-import { evictWorkoutFromCaches, readCache, writeCache } from './localCache';
+import { evictWorkoutFromCaches, hydrateCache, readCache, writeCache } from './localCache';
 import { invalidateWorkouts } from './recentWorkouts';
 import { invalidateProfile } from './profileReads';
 import { earnedXp } from './healthCardio';
@@ -58,6 +58,8 @@ export async function loadFinishedWorkout(db: SupabaseClient, userId: string, id
     volume: data.total_volume_kg ?? 0, exercises: [...exercises.values()] };
 }
 
+const WORKOUT_CACHES = ['dashboardWorkouts', 'historyWorkouts', 'historyYearWorkouts', 'analyticsWorkouts'] as const;
+
 export interface FinishedWorkoutPreview {
   before: WorkoutForEdit;
   plan: ReturnType<typeof planFinishedWorkoutEdit>;
@@ -96,7 +98,9 @@ export async function applyFinishedWorkout(
     const match = before.notes == null ? update.is('notes', null) : update.eq('notes', before.notes);
     const { data, error } = await match.select('id').maybeSingle();
     if (error || !data) throw new Error('Couldn’t save the workout. Refresh its details first.');
-    for (const entity of ['dashboardWorkouts', 'historyWorkouts', 'historyYearWorkouts', 'analyticsWorkouts'] as const) {
+    // Off the disk first: a copy still loading at launch would land after this with the old name.
+    await hydrateCache(userId, [...WORKOUT_CACHES]);
+    for (const entity of WORKOUT_CACHES) {
       const cached = readCache<{ id: string }[]>(entity, userId);
       if (cached) writeCache(entity, userId, cached.map((row) => row.id === before.id
         ? { ...row, name: plan.name, notes: plan.notes } : row));
@@ -122,6 +126,7 @@ export async function deleteFinishedWorkout(db: SupabaseClient, userId: string, 
   const { data, error } = await db.from('workouts').delete()
     .eq('id', before.id).eq('user_id', userId).select('id').maybeSingle();
   if (error || !data) throw new Error('Couldn’t delete this workout.');
+  await hydrateCache(userId, [...WORKOUT_CACHES]);
   evictWorkoutFromCaches(userId, before.id);
   invalidateWorkouts(userId);
   if (earnedXp(before.source)) {

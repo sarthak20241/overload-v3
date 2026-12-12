@@ -44,6 +44,7 @@ import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { hydrateCache, readCache, writeCache, evictWorkoutFromCaches } from '@/lib/localCache';
 import { invalidateWorkouts, loadRecentWorkouts, loadYearWorkouts } from '@/lib/recentWorkouts';
+import { readPastWrites } from '@/lib/screenCache';
 import { getPendingWorkouts, removePendingWorkout } from '@/lib/syncQueue';
 import { pendingToHistoryRow } from '@/lib/pendingAdapters';
 import { earnedXp, importedFromLabel } from '@/lib/healthCardio';
@@ -945,8 +946,9 @@ function HistoryScreen() {
 
     // The older months, read beside the 90 days and drawn when they land, so
     // they never hold the list back. While the same answer is still fresh
-    // there is nothing to shape or store again.
-    const older = loadYearWorkouts(supabase, clerkId, { fresh }).then((data) => {
+    // there is nothing to shape or store again. A delete made while a read runs
+    // reads again (readPastWrites), so the old answer never brings the row back.
+    const older = readPastWrites(`workouts:${clerkId}:year`, () => loadYearWorkouts(supabase, clerkId, { fresh })).then((data) => {
       if (data === yearShaped.current) return;
       yearShaped.current = data;
       writeCache('historyYearWorkouts', clerkId, data.map(toHistoryRow));
@@ -958,7 +960,7 @@ function HistoryScreen() {
       // Its notes embed carries its own exercises(name) join: an exercise can be
       // in a workout for its note alone (no completed sets), and then there is
       // no workout_sets row to read the name from.
-      const data = await loadRecentWorkouts(supabase, clerkId, { fresh });
+      const data = await readPastWrites(`workouts:${clerkId}`, () => loadRecentWorkouts(supabase, clerkId, { fresh }));
       const transformed: WorkoutRaw[] = data.map(toHistoryRow);
       writeCache('historyWorkouts', clerkId, transformed);
       paintCached();
@@ -1067,6 +1069,8 @@ function HistoryScreen() {
       // history/dashboard/analytics doesn't resurrect the deleted workout.
       evictWorkoutFromCaches(user?.id, id);
       invalidateWorkouts(user?.id);
+      // Again: a read that landed before the server delete may have painted it back.
+      setWorkouts((prev) => prev.filter((w) => w.id !== id));
       // After the row is gone, so a failed delete (rolled back above) never
       // counts. Retry re-enters this function but only reaches here once.
       track('history_workout_deleted', { backend: 'synced' });

@@ -31,10 +31,14 @@ export function toHistoryRow(w: any): any {
   for (const n of w.workout_exercise_notes || []) {
     if (n?.exercise_id && typeof n.note === 'string') noteByExercise[n.exercise_id] = n;
   }
+  // The server gives a workout's sets in no promised order. The offline editor
+  // saves them back in the order shown, so put them as they were logged.
+  const sets = [...(w.workout_sets || [])].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
   const byExercise: Record<string, any> = {};
-  for (const s of w.workout_sets || []) {
+  for (const s of sets) {
     const id = s.exercise_id;
     byExercise[id] ??= {
+      exercise_id: id,
       name: s.exercises?.name || 'Exercise',
       muscle_group: s.exercises?.muscle_group,
       metric_type: s.exercises?.metric_type,
@@ -47,6 +51,7 @@ export function toHistoryRow(w: any): any {
   // sore so I skipped this"). The row renders name + note only.
   for (const [id, n] of Object.entries(noteByExercise)) {
     byExercise[id] ??= {
+      exercise_id: id,
       name: n.exercises?.name || 'Exercise',
       muscle_group: n.exercises?.muscle_group,
       metric_type: n.exercises?.metric_type,
@@ -57,7 +62,7 @@ export function toHistoryRow(w: any): any {
   return {
     ...w,
     exercises: Object.values(byExercise),
-    workout_sets: (w.workout_sets || []).map((s: any) => ({ id: s.id })),
+    workout_sets: sets.map((s: any) => ({ id: s.id })),
   };
 }
 
