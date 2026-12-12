@@ -178,6 +178,7 @@ import { runGeneratePlan, type TextCaller } from "./generatePlan.ts";
 import { sessionCap } from "./sessionTime.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
+import { catalogFor, type CatalogRow, kitOf } from "./planCatalog.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
 import { MEMORY_DAYS, type MemoryEntry, type OriginTrustMode } from "./userFoodMemory.ts";
@@ -2104,25 +2105,25 @@ async function runStreamingToolLoop(
  * which capped variety and left the skeleton too few complementary variants
  * to pick from.
  */
-let catalogCache: { at: number; names: string[] } | null = null;
+let catalogCache: { at: number; rows: CatalogRow[] } | null = null;
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 
-async function loadExerciseCatalog(admin: SupabaseClient): Promise<string[]> {
-  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.names;
+async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]> {
+  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.rows;
   try {
     const { data, error } = await admin
       .from("exercises")
-      .select("name")
+      .select("name, category")
       .is("created_by", null)
       .limit(2000);
     if (error || !data) throw new Error(error?.message ?? "no data");
-    const names = (data as { name: string }[]).map((r) => r.name).filter(Boolean);
-    if (names.length === 0) throw new Error("empty catalog");
-    catalogCache = { at: Date.now(), names };
-    return names;
+    const rows = (data as CatalogRow[]).filter((r) => r.name);
+    if (rows.length === 0) throw new Error("empty catalog");
+    catalogCache = { at: Date.now(), rows };
+    return rows;
   } catch (e) {
     console.log("[ai-coach] catalog load failed, falling back to stale/empty:", String(e).slice(0, 160));
-    return catalogCache?.names ?? [];
+    return catalogCache?.rows ?? [];
   }
 }
 
@@ -2168,8 +2169,10 @@ async function handleFanoutPlan(args: {
   stream: boolean;
   /** sessionTime.ts sessionCap for this build; null = no limit. */
   sessionMinutes: number | null;
+  /** user_context as the prompt has it: the equipment answer is read from it. */
+  userContext: unknown;
 }): Promise<Response> {
-  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes } = args;
+  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, userContext } = args;
 
   // Split the pre-LLM overhead so we stop inferring it. `catalog_ms` isolates
   // the exercise-catalog fetch (a DB round trip, cold on a fresh isolate);
@@ -2178,7 +2181,12 @@ async function handleFanoutPlan(args: {
   // this catalog load). The LLM stages are already in `stages`, so together
   // these attribute every millisecond of latency_ms to a phase.
   const catalogStart = Date.now();
-  const catalog = await loadExerciseCatalog(admin);
+  const catalogRows = await loadExerciseCatalog(admin);
+  const catalog = catalogFor(catalogRows, null);
+  // What the build is shown: shorter when sign-up said no equipment, or some
+  // weights at home (planCatalog.ts).
+  const kit = kitOf(userContext, userMessage);
+  const shown = catalogFor(catalogRows, kit);
   const catalogMs = Date.now() - catalogStart;
   const preLlmMs = Date.now() - startedAtMs;
 
@@ -2200,6 +2208,7 @@ async function handleFanoutPlan(args: {
       calls: result.calls,
       session_minutes: sessionMinutes,
       catalog_ms: catalogMs,
+      catalog_kit: kit ?? "full",
       pre_llm_ms: preLlmMs,
       stages: result.stages,
     };
@@ -2237,6 +2246,7 @@ async function handleFanoutPlan(args: {
         const result = await runGeneratePlan(userMessage, {
           call: makeTextCaller(),
           catalog,
+          shown,
           system,
           model: MODEL,
           sessionMinutes,
@@ -2287,7 +2297,7 @@ async function handleFanoutPlan(args: {
   // Non-streaming: what PR #66's onboarding build moment uses.
   try {
     const result = await runGeneratePlan(userMessage, {
-      call: makeTextCaller(), catalog, system, model: MODEL, sessionMinutes,
+      call: makeTextCaller(), catalog, shown, system, model: MODEL, sessionMinutes,
     });
     finish(result);
     if (!result.plan) {
@@ -4673,7 +4683,7 @@ async function handleAnonOnboardingProgram(args: {
   startedAtMs: number;
   respond: (body: unknown, status: number) => Promise<Response>;
 }): Promise<Response> {
-  const { admin, body, req, trace, respond } = args;
+  const { admin, body, req, trace, startedAtMs, respond } = args;
 
   const deviceId = typeof body.device_id === "string" ? body.device_id.trim().slice(0, 128) : "";
   if (!deviceId) return respond({ error: "device_id required" }, 400);
@@ -4763,6 +4773,22 @@ async function handleAnonOnboardingProgram(args: {
     const usage = apiResult.data.usage ?? {};
     trace.input_tokens = (trace.input_tokens ?? 0) + (usage.input_tokens ?? 0);
     trace.output_tokens = (trace.output_tokens ?? 0) + (usage.output_tokens ?? 0);
+    trace.cache_read_input_tokens = (trace.cache_read_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+    trace.cache_creation_input_tokens = (trace.cache_creation_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+    // In the cost log like every other call. Until 2026-12-12 a goal plan made
+    // before sign-up was in no bill we could read.
+    void logTokenUsage(admin, {
+      pipeline: "coach",
+      provider: "anthropic",
+      model: MODEL,
+      input_tokens: usage.input_tokens ?? 0,
+      output_tokens: usage.output_tokens ?? 0,
+      cache_read_tokens: usage.cache_read_input_tokens ?? 0,
+      cache_creation_tokens: usage.cache_creation_input_tokens ?? 0,
+      latency_ms: Date.now() - startedAtMs,
+      status: "success",
+      metadata: { user_id: trace.user_id, mode: "onboarding_plan", attempt },
+    });
 
     const blocks: Block[] = apiResult.data.content ?? [];
     const stop = apiResult.data.stop_reason;
@@ -4936,10 +4962,10 @@ async function handleAnonProgramEdit(args: {
   return respond({ program: { name: "generate_program", input: toolUse.input }, reply: reply.slice(0, 400) || null }, 200);
 }
 
-// ── Anonymous phase 1 workouts (flag phase1-build-timing = before_signup) ───
-// The app may ask for phase 1's workouts while the visitor reads their
-// program, before there is an account (lib/phasePrebuild.ts), so the week is
-// ready the moment they sign up. Same guards as the program route above:
+// ── Anonymous phase 1 workouts (old app versions only) ──────────────────────
+// Since 2026-12-12 the app builds phase 1 after the paywall and never asks for
+// this. Versions from before that still do (flag phase1-build-timing =
+// before_signup), so it stays until they are gone. Same guards as the program route above:
 // structured input only (the brief is built here), its own rate limit
 // (reserve_anon_phase_slot, 20261128140000), and no writes but the counter.
 // The slot is reserved BEFORE the model runs, so a burst from one device
@@ -5023,11 +5049,14 @@ async function handleAnonPhaseBuild(args: {
   let result: Awaited<ReturnType<typeof runGeneratePlan>>;
   let modelStarted = false;
   try {
-    const catalog = await loadExerciseCatalog(admin);
+    const rows = await loadExerciseCatalog(admin);
+    const catalog = catalogFor(rows, null);
+    const shown = catalogFor(rows, kitOf({ training_preferences: sane.routinePrefs }, message));
     modelStarted = true;
     result = await runGeneratePlan(message, {
       call: makeTextCaller(),
       catalog,
+      shown,
       system: system as unknown[],
       model: MODEL,
       // Passed straight through: the brief is never re-read for a limit.
@@ -5146,7 +5175,7 @@ Deno.serve(async (req) => {
     if (anonBody && anonBody.mode === "onboarding_plan") {
       return handleAnonOnboardingProgram({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
-    // Phase 1's workouts before sign-up (flag phase1-build-timing).
+    // Phase 1's workouts before sign-up: old app versions only.
     if (anonBody && anonBody.mode === "onboarding_phase1") {
       return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
@@ -6076,13 +6105,14 @@ Deno.serve(async (req) => {
       }),
       stream: (body as { stream?: unknown }).stream === true,
       userClient,
+      userContext,
     });
   }
 
   // After the fan-out branch on purpose: fan-out adds its own catalog block,
   // and two would double the input and the cache markers.
   if (CATALOG_MODES.has(mode ?? "")) {
-    system = withExerciseCatalog(system, await loadExerciseCatalog(admin)) as typeof system;
+    system = withExerciseCatalog(system, catalogFor(await loadExerciseCatalog(admin), null)) as typeof system;
   }
 
   // Photos and PDFs on the message being sent (chatAttachments.ts). None:

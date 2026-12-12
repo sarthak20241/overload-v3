@@ -67,7 +67,7 @@ import { REVEAL_CHOICES, revealChoiceFor } from '@/lib/revealChoice';
 import { useGuestMode } from '@/lib/guestMode';
 import { accessHasPlan, connectFirstNext } from '@/lib/paywallPlans';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
-import { getFlagVariant, setUserPropsOnce, track } from '@/lib/analytics';
+import { setUserPropsOnce, track } from '@/lib/analytics';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { useSync } from '@/components/SyncProvider';
 import { useToast } from '@/components/ui/Toast';
@@ -105,9 +105,7 @@ import { paceDurationText } from '@/lib/paceBand';
 import { goalDateRate, paceFacts } from '@/lib/paceFacts';
 import { PLACE_OPTIONS } from '@/lib/trainingPlace';
 import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSION_LENGTH_OPTIONS, customSessionSub, isPresetSessionMinutes } from '@/lib/sessionLength';
-import { buildAnonIntake, requestAnonOnboardingProgram, requestAnonPhasePlan } from '@/lib/onboardingDrona';
-import { beginPrebuildGeneration, DEFAULT_PHASE1_BUILD_TIMING, PHASE1_BUILD_TIMING_FLAG, phase1TimingFromFlag, phaseBlockForPrebuild, startPhasePrebuild } from '@/lib/phasePrebuild';
-import { structuredToPlan } from '@/lib/generatedPlan';
+import { buildAnonIntake, requestAnonOnboardingProgram } from '@/lib/onboardingDrona';
 import { ProgramRoad, REVEAL_SKY, revealSurface } from '@/components/program/ProgramRoad';
 import { useLateUpdateWindow } from '@/components/FirstOpenUpdateGate';
 import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
@@ -125,7 +123,9 @@ import type { GeneratedProgram } from '@/lib/programData';
 import type { CoachGoal, ExperienceLevel } from '@/lib/types';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
 import { joinGoals, selectedGoals, toggleGoal } from '@/lib/fitnessGoals';
-import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
+import { afterSignup } from '@/lib/signupNext';
+import { markPhaseOwed } from '@/lib/phaseOwed';
+import { isPurchasesAvailable } from '@/lib/revenuecat';
 
 const WEIGHT_UNITS = [
   { value: 'kg', label: 'kg' },
@@ -212,7 +212,9 @@ export default function OnboardingScreen() {
   const supabaseClient = useSupabaseClient();
   const basicInfo = useBasicInfo();
   const toast = useToast();
-  const { access: coachAccess } = useCoachAccess();
+  const { access: coachAccess, refreshFresh: refreshCoachAccess } = useCoachAccess();
+  const coachAccessRef = useRef(coachAccess);
+  coachAccessRef.current = coachAccess;
 
   const [step, setStep] = useState<Step>('welcome');
   // The short "Use my own AI" path, chosen on the welcome screen: goal and
@@ -517,12 +519,6 @@ export default function OnboardingScreen() {
     if (step !== 'commit' || generationStarted.current) return;
     generationStarted.current = true;
     const genStartedAt = Date.now();
-    // When phase 1's workouts are built (PostHog flag phase1-build-timing):
-    // read now, while the program builds, so the answer is in when it lands.
-    const timingRead = getFlagVariant(PHASE1_BUILD_TIMING_FLAG, DEFAULT_PHASE1_BUILD_TIMING, 3000);
-    // A new program: an early build from an earlier run of onboarding is stale,
-    // and that run's late start is ignored (its token is older).
-    const prebuildGen = beginPrebuildGeneration();
     // No cancellation on step change: the user moves commit -> build while
     // the request is in flight, and the result must still land. Post-unmount
     // setState is a no-op in React 18, so this is safe.
@@ -543,18 +539,16 @@ export default function OnboardingScreen() {
         // Drona's program replaces the deterministic road when it arrives.
         // Returns the phase count so the generated event can report what
         // actually landed rather than what was asked for.
-        let landed: GeneratedProgram | null = null;
         const applyProgram = (raw: Record<string, unknown> | null): number => {
           if (!raw) return 0;
           const mappedProgram = dronaProgramFromStructured(raw, answers, programExtras);
           if (!mappedProgram) return 0;
-          landed = mappedProgram;
           setDronaProgram(mappedProgram);
           return mappedProgram.phases.length;
         };
 
         // ONE forced-tool call, and it is the program. The week of workouts
-        // is no longer generated here: it is built after sign-up from the Goal
+        // is no longer generated here: it is built after the paywall from the Goal
         // screen, so it lands against a real user id instead of a guest blob.
         let phases = 0;
         // The guest path: structured intake + device id, no account needed.
@@ -587,34 +581,6 @@ export default function OnboardingScreen() {
           // route. A 429 or any error just falls through to the deterministic
           // program below; the reveal never knows.
           phases = applyProgram(await requestGuest());
-          // before_signup: phase 1's workouts start building now, while they
-          // read the program and sign up (lib/phasePrebuild.ts). The Goal
-          // screen takes them after sign-up instead of building again. Not
-          // awaited: the reveal must never wait on the flag read.
-          const phase1 = landed ? phaseBlockForPrebuild((landed as GeneratedProgram).phases[0] ?? {}) : null;
-          if (phase1) void (async () => {
-            const { variant } = await timingRead;
-            if (phase1TimingFromFlag(variant) === 'before_signup') {
-              const deviceId = await getDeviceId();
-              const intake = buildAnonIntake(answers, { weeklyRateKg: planRate, direction, targets: targetsPayload });
-              const startedAt = Date.now();
-              track('phase_prebuild_started', {});
-              startPhasePrebuild(() =>
-                requestAnonPhasePlan({ deviceId, intake, phase: phase1! })
-                  .then((raw) => {
-                    const plan = structuredToPlan(raw);
-                    track('phase_prebuild_done', { ok: true, ms: Date.now() - startedAt, workouts: plan.workouts.length });
-                    return plan.workouts.length > 0 ? plan : null;
-                  })
-                  .catch((e) => {
-                    track('phase_prebuild_done', { ok: false, ms: Date.now() - startedAt, error: String(e).slice(0, 80) });
-                    return null;
-                  }),
-                phase1!.name,
-                prebuildGen,
-              );
-            }
-          })().catch(() => { /* the Goal screen builds after sign-up as before */ });
         }
         // Event names kept as they are so the existing funnel still lines
         // up; what onboarding generates is now the program, so it reports
@@ -837,9 +803,22 @@ export default function OnboardingScreen() {
           seconds_total: Math.round((Date.now() - onboardingStartedAt.current) / 1000),
           outcome: 'saved',
         });
-        // A saved program goes straight on to building phase 1's workouts.
-        if (firstPhaseId && opts.dest !== '/(app)/routines') {
-          router.replace({ pathname: '/goal-plan', params: signupGoalPlanParams(Platform.OS) } as any);
+        // A saved program goes on to the paywall, then to phase 1's workouts
+        // (lib/signupNext.ts). With a plan already, the app layout opens the
+        // build as soon as it lets the person in.
+        if (firstPhaseId && isSignedIn && opts.dest !== '/(app)/routines') {
+          await markPhaseOwed(user?.id);
+          // Asked again, like the app layout does: an old or missing answer
+          // would show a payer the sale. Three seconds at most, then one tick
+          // so the new answer is in the ref.
+          await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
+          await new Promise((r) => setTimeout(r, 0));
+          const next = afterSignup({
+            hasPro: accessHasPlan(coachAccessRef.current, 'pro'),
+            hasConnect: accessHasPlan(coachAccessRef.current, 'connect'),
+            canBuy: isPurchasesAvailable(),
+          });
+          router.replace((next === 'paywall' ? { pathname: '/upgrade', params: { flow: 'onboarding' } } : '/(app)') as any);
           return;
         }
         router.replace(opts.dest);
@@ -858,7 +837,7 @@ export default function OnboardingScreen() {
         setFinishing(false);
       }
     },
-    [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit],
+    [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit, refreshCoachAccess],
   );
 
   // A change to the plan with Drona, from the reveal's text box.
@@ -897,9 +876,6 @@ export default function OnboardingScreen() {
       setDronaProgram(withAnswerTarget(mapped, answers.goalWeightKg));
       editHistory.current = [...editHistory.current, change];
       setPlanVersion((v) => v + 1);
-      // Phase 1's early build (flag phase1-build-timing) was for the old
-      // program: drop it, the Goal screen builds the new one after sign-up.
-      beginPrebuildGeneration();
       haptics.success();
       say(shortReply(reply));
       track('onboarding_plan_edit_done', { ok: true, ms: Date.now() - startedAt, phases: mapped.phases.length });

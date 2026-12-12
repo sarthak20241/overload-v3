@@ -30,10 +30,10 @@ Deno.test("no answer is the coach menu", () => {
   }
 });
 
-Deno.test("the sign-up visit is known by its params, also on web (no paywall) and after the tour param is cleared", () => {
-  assertEquals(isSignupBuildVisit({ then: "upgrade", tour: "1" }), true);
+Deno.test("the sign-up visit is known by its params, also after the tour param is cleared", () => {
+  assertEquals(isSignupBuildVisit({ then: "home", tour: "1" }), true);
   assertEquals(isSignupBuildVisit({ tour: "1" }), true);
-  assertEquals(isSignupBuildVisit({ then: "upgrade" }), true);
+  assertEquals(isSignupBuildVisit({ then: "home" }), true);
   // The dashboard's "Build phase 1" (build=phase&auto=1) keeps the normal sheet.
   assertEquals(isSignupBuildVisit({}), false);
 });
