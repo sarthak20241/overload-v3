@@ -47,12 +47,12 @@ export const MIC_END = {
   quietMs: 2500,
   /** New words on screen this recently keep it open. They land a beat late. */
   wordsHoldMs: 1200,
-  /** A room too loud to judge by level: words came, then none for this long.
+  /** In a room too loud to judge by level (`loudRoomDb`): words came, then none for this long.
    *  Only there. In a quieter one the level knows better: the phone's engine
    *  can fall silent under someone still talking (Hindi, a slow network). */
   wordsOnlyMs: 5000,
   loudRoomDb: -35,
-  /** Nothing said at all by now. */
+  /** Nothing said at all by now (not judged in a loud room). */
   noSpeechMs: 8000,
 } as const;
 
@@ -133,11 +133,13 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
   // No level and no words: nothing to judge by. The tap and the minute cap
   // still end the clip, as they always did.
   if (!s.metered && !words) return 'listening';
+  const loudRoom = s.floor !== null && s.floor >= MIC_END.loudRoomDb;
   const spoke = s.voicedMs >= MIC_END.minVoicedMs || words;
-  if (!spoke) return s.elapsedMs >= MIC_END.noSpeechMs ? 'no_speech' : 'listening';
+  // In a loud room "no voice" may be a soft one under the music: throwing that
+  // clip away is worse than waiting for the tap.
+  if (!spoke) return s.elapsedMs >= MIC_END.noSpeechMs && !loudRoom ? 'no_speech' : 'listening';
   const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
   if (s.metered && s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
-  const loudRoom = s.floor !== null && s.floor >= MIC_END.loudRoomDb;
   if (live && loudRoom && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
   return 'listening';
 }

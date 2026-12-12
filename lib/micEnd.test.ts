@@ -120,7 +120,12 @@ Deno.test("the phone's engine falls silent under someone still talking: not cut 
 
 Deno.test("nothing said: closes, and says so", () => {
   assertEquals(play(room(10000, -55)), { verdict: "no_speech", atMs: MIC_END.noSpeechMs });
-  assertEquals(play(room(10000, -30, 6)).verdict, "no_speech");
+});
+
+Deno.test("a soft voice under a loud room: never called silence, so the clip is not thrown away", () => {
+  const under = talk(12000, -24, -30).map((db, i) => Math.max(db, room(12000, -27, 6)[i]));
+  assertEquals(play(under).verdict, "listening");
+  assertEquals(play(under, { live: true }).verdict, "listening");
 });
 
 Deno.test("a tap of noise is not speech", () => {
