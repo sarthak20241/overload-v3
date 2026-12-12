@@ -89,7 +89,8 @@ export type FirstOpenSteps = {
   /** Updates.reloadAsync */
   reload: () => Promise<void>;
   /** True once the app has opened some other way (the gate's backstop).
-   *  Nothing starts after that, so nothing can reload under the user. */
+   *  Nothing reloads here after that. With onLate the download goes on, and
+   *  onLate decides. */
   isCancelled?: () => boolean;
   /** The newer update finished downloading after the cap, with the app open. */
   onLate?: () => void;
@@ -148,7 +149,7 @@ export function runFirstOpenUpdate(steps: FirstOpenSteps): Promise<FirstOpenOutc
 export type LateOutcome =
   | 'reloading' // reloading into the update, on the untouched welcome screen
   | 'too_late' // the person had already tapped: the update waits for the next open
-  | 'failed'; // the save or the reload threw: the app stays as it is
+  | 'failed'; // the save threw, or the reload did (then it follows 'reloading'): the app stays as it is
 
 export type LateReload = {
   /** The update is downloaded and ready to run. */
