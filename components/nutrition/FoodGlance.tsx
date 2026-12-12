@@ -20,7 +20,7 @@ import { getFlagVariant, track } from '@/lib/analytics';
 import { withBackgroundTime } from '@/lib/backgroundTime';
 import { addPending, markAddedByDrona, removePending } from '@/lib/autoLog';
 import { diaryChanged, parseMeal, readDayTotals, undoEntries, ymd } from '@/lib/dietData';
-import { failedNote, heardNothing, runPresses, voiceAnswer, type FoodUndo } from '@/lib/foodGlance';
+import { failedNote, heardNothing, runPresses, voiceAnswer, withWaiting, type FoodUndo } from '@/lib/foodGlance';
 import { fetchHistory, relogLines } from '@/lib/foodPatternsData';
 import { FOOD_PHOTO_FLAG, photoLoggingAllowed } from '@/lib/foodPhoto';
 import { foodButtons, glanceAvailable, updateWidgetQuick, updateWidgets, widgetFuel, type FoodPress } from '@/lib/glance';
@@ -92,12 +92,14 @@ function Bridge() {
     let wrote = false;
     try {
       const { supabase: db, userId: who } = auth.current;
+      // The person can sign out while a tap is on its way: then nothing of theirs is shown.
+      const here = () => auth.current.userId === who;
       wrote = await runPresses<FoodPress>({
         pending: foodButtons.pending,
         ack: foodButtons.ack,
         dropped: (detail) => detail === SIGNED_OUT || isDropped(detail),
         handle: async (press) => {
-          if (db && who) return handle(db, press);
+          if (db && who) return handle(db, press, here);
           // The phone signs in again by itself after a lapse: a tap waits for that.
           // A real sign-out drops it (lib/glance clearWidgets).
           if (press.kind !== 'voice') throw new Error(SIGNED_OUT);
@@ -105,8 +107,8 @@ function Bridge() {
           say(press, heardNothing('signed_out', Date.now()));
           return false;
         },
-        totals: async () => { if (db && who) await sendTotals(db); },
-        failed: (press) => say(press, failedNote('That did not go in', 'Tap to open your log', Date.now())),
+        totals: async (waiting) => { if (db && who) await sendTotals(db, waiting, here); },
+        failed: (press) => here() && say(press, failedNote('That did not go in', 'Tap to open your log', Date.now())),
       });
     } finally {
       busy.current = false;
@@ -142,14 +144,15 @@ function say(press: FoodPress, note: WidgetNote | null): void {
   if (note && press.kind === 'voice') foodButtons.said(note);
 }
 
-async function sendTotals(db: Supa): Promise<void> {
+async function sendTotals(db: Supa, waiting: FoodPress[], here: () => boolean): Promise<void> {
   const now = new Date();
   const totals = await readDayTotals(db, now);
   const fuel = widgetFuel();
-  if (!totals || !fuel) return;
+  if (!totals || !fuel || !here()) return;
   const r = Math.round;
+  const eaten = { kcal: r(totals.kcal), protein: r(totals.protein_g), carb: r(totals.carb_g), fat: r(totals.fat_g) };
   updateWidgets({
-    fuel: { ...fuel, day: ymd(now), eaten: { kcal: r(totals.kcal), protein: r(totals.protein_g), carb: r(totals.carb_g), fat: r(totals.fat_g) } },
+    fuel: { ...fuel, day: ymd(now), eaten: withWaiting(eaten, waiting, ymd(now)) },
   });
 }
 
@@ -157,7 +160,7 @@ interface Clip { path: string; voicedMs: number }
 const clipUri = (press: FoodPress) => `file://${(JSON.parse(press.payload) as Clip).path}`;
 
 /** True when the diary changed. */
-async function handle(db: Supa, press: FoodPress): Promise<boolean> {
+async function handle(db: Supa, press: FoodPress, here: () => boolean): Promise<boolean> {
   const at = new Date(press.at * 1000);
   const payload = JSON.parse(press.payload) as unknown;
   switch (press.kind) {
@@ -174,11 +177,11 @@ async function handle(db: Supa, press: FoodPress): Promise<boolean> {
       if (error) throw new Error(error);
       return true;
     }
-    case 'voice': return hear(db, press, payload as Clip, at);
+    case 'voice': return hear(db, press, payload as Clip, at, here);
   }
 }
 
-async function hear(db: Supa, press: FoodPress, clip: Clip, at: Date): Promise<boolean> {
+async function hear(db: Supa, press: FoodPress, clip: Clip, at: Date, here: () => boolean): Promise<boolean> {
   const uri = clipUri(press);
   if (Date.now() - at.getTime() > CLIP_MAX_AGE_MS) {
     deleteClip(uri);
@@ -189,10 +192,15 @@ async function hear(db: Supa, press: FoodPress, clip: Clip, at: Date): Promise<b
   const timer = setTimeout(() => stop.abort(), VOICE_BUDGET_MS);
   const done = (result: string, note: WidgetNote) => {
     track('widget_food_used', { kind: 'voice', ok: note.kind === 'added', result, duration_ms: Date.now() - started });
-    say(press, note);
+    if (here()) say(press, note);
+    else foodButtons.said(heardNothing('signed_out', Date.now())); // Only frees the mic.
   };
   try {
     const heard = await transcribeClip(uri, 'food', stop.signal, clip.voicedMs);
+    if (!here()) {
+      done('signed_out', heardNothing('signed_out', Date.now()));
+      return false;
+    }
     if (!heard.ok) {
       done(heard.kind, heardNothing(heard.kind, Date.now()));
       return false;
@@ -210,7 +218,7 @@ async function hear(db: Supa, press: FoodPress, clip: Clip, at: Date): Promise<b
     // Any real answer settles the send; after a lost one, Nutrition looks in the diary.
     if (res.kind !== 'error' && res.kind !== 'sent') await removePending(press.id);
     const { note, keepWords } = voiceAnswer(res, day, new Date());
-    if (keepWords) setPendingParse({ text, meal, day });
+    if (keepWords && here()) setPendingParse({ text, meal, day });
     const logged = res.kind === 'parsed' ? res.logged : null;
     if (logged && res.kind === 'parsed') {
       markAddedByDrona(logged);

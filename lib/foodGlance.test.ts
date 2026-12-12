@@ -1,6 +1,6 @@
 // deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/foodGlance.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { heardNothing, runPresses, voiceAnswer } from './foodGlance.ts';
+import { heardNothing, runPresses, voiceAnswer, withWaiting } from './foodGlance.ts';
 import { isDropped } from './netRetry.ts';
 
 const now = new Date(2026, 11, 12, 13, 0);
@@ -34,11 +34,11 @@ Deno.test('not logged: never "added"; the words wait for the app only when they 
 
 type P = { id: string; kind: string; at: number };
 function phone(presses: P[]) {
-  const s = { list: [...presses], diary: [] as string[], totals: 0, failed: [] as string[], error: null as string | null };
+  const s = { list: [...presses], diary: [] as string[], totals: 0, waited: [] as string[], failed: [] as string[], error: null as string | null };
   const deps = {
     pending: () => s.list, ack: (id: string) => { s.list = s.list.filter((p) => p.id !== id); },
     handle: (p: P) => { if (s.error) return Promise.reject(new Error(s.error)); if (!s.diary.includes(p.id)) s.diary.push(p.id); return Promise.resolve(true); },
-    totals: () => { s.totals++; assertEquals(s.list.length, 1); return Promise.resolve(); },
+    totals: (waiting: P[]) => { s.totals++; s.waited = waiting.map((p) => p.id); assertEquals(s.list.length, waiting.length + 1); return Promise.resolve(); },
     failed: (p: P) => s.failed.push(p.id), dropped: isDropped,
   };
   return { s, deps };
@@ -56,7 +56,8 @@ Deno.test('no internet: a tap waits and goes in later, once; something said is t
   const { s, deps } = phone([{ id: 'a', kind: 'add', at }, { id: 'v', kind: 'voice', at }]);
   s.error = 'TypeError: Network request failed';
   assertEquals(await runPresses(deps, clock), false);
-  assertEquals([s.list.map((p) => p.id), s.failed, s.totals], [['a'], ['v'], 0]);
+  assertEquals([s.list.map((p) => p.id), s.failed, s.totals], [['a'], ['v'], 1]);
+  assertEquals(s.waited, ['a']); // Its food stays in the number.
   s.error = null;
   assertEquals(await runPresses(deps, clock), true);
   assertEquals([s.diary, s.list], [['a'], []]);
@@ -71,4 +72,13 @@ Deno.test('a tap the diary refuses, or a day old, is let go with a message', asy
   old.s.error = 'Network request failed';
   await runPresses(old.deps, clock);
   assertEquals([old.s.failed, old.s.list], [['o'], []]);
+});
+
+Deno.test('the number on the widget: the diary, and the taps that still wait for the internet', () => {
+  const tap = (kind: string, kcal: number, secs = at) => ({ kind, at: secs, payload: JSON.stringify({ kcal, protein: 10, carb: 5, fat: 1 }) });
+  const diary = { kcal: 1000, protein: 50, carb: 100, fat: 30 };
+  assertEquals(withWaiting(diary, [], '2026-12-12'), diary);
+  assertEquals(withWaiting(diary, [tap('add', 130.4), tap('add', 200), tap('undo', 200)], '2026-12-12'), { kcal: 1130, protein: 60, carb: 105, fat: 31 });
+  // A tap of yesterday is not in today's number, and a clip has no number yet.
+  assertEquals(withWaiting(diary, [tap('add', 130, at - 86_400), { kind: 'voice', at, payload: '{}' }], '2026-12-12'), diary);
 });

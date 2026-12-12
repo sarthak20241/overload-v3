@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@/": "../",
+    "react-native": "data:text/javascript,export const Platform = { OS: 'ios' };",
+    "expo-modules-core": "data:text/javascript,export const requireOptionalNativeModule = () => globalThis.glanceNative;"
+  }
+}

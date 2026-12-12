@@ -81,7 +81,9 @@ export function voiceAnswer(res: ParseMealResult, day: Date, now: Date): VoiceAn
     case 'declined': return ask('I have a question', 'Tap to answer it');
     case 'create': return ask('Save this food?', 'Tap to check it');
     case 'cap': return { note: failedNote(res.scope === 'pro' ? 'This needs Pro' : 'Free logs used up', 'Tap to open the app', nowMs), keepWords: false };
-    // The server may still be writing it. Nutrition settles it (lib/autoLog reconcilePending).
+    // The server may still be writing it, so the words are not sent again here: that could log
+    // them twice. They are on the list of sends (lib/autoLog addPending): Nutrition looks in the
+    // diary, and shows the words with a Retry when they never arrived.
     case 'sent':
     case 'error': return { note: failedNote('Not sure it went in', 'Tap to check your log', nowMs), keepWords: false };
   }
@@ -91,12 +93,25 @@ export interface PressDeps<P extends { id: string; kind: string; at: number }> {
   pending(): P[];
   /** Writes the diary; true when it changed. Throws when it could not. */
   handle(press: P): Promise<boolean>;
-  /** The numbers on the widget become the diary's. */
-  totals(): Promise<void>;
+  /** The numbers on the widget become the diary's, plus the taps that still wait. */
+  totals(waiting: P[]): Promise<void>;
   ack(id: string): void;
   failed(press: P): void;
   /** The connection was lost, so nobody knows yet (lib/netRetry isDropped). */
   dropped(detail: string): boolean;
+}
+
+/** The diary's numbers of `today`, with the taps that are not in it yet (no internet). */
+export function withWaiting(eaten: WidgetMacros, waiting: { kind: string; payload: string; at: number }[], today: string): WidgetMacros {
+  const sum = { ...eaten };
+  for (const p of waiting) {
+    if (p.kind === 'voice' || localIso(new Date(p.at * 1000)) !== today) continue;
+    const food = JSON.parse(p.payload) as WidgetMacros; // A WidgetFood, or a FoodUndo.
+    for (const part of ['kcal', 'protein', 'carb', 'fat'] as const) {
+      sum[part] = Math.max(0, Math.round(sum[part] + (p.kind === 'undo' ? -1 : 1) * food[part]));
+    }
+  }
+  return sum;
 }
 
 /** A tap made with no internet waits this long for it. */
@@ -125,7 +140,8 @@ export async function runPresses<P extends { id: string; kind: string; at: numbe
       deps.failed(press);
     }
     // Before the last one leaves the list, so no screen writes older numbers in between.
-    if (deps.pending().length === 1) await deps.totals().catch(() => {});
+    const others = deps.pending().filter((p) => p.id !== press.id);
+    if (others.every((p) => waiting.has(p.id))) await deps.totals(others).catch(() => {});
     deps.ack(press.id);
   }
 }
