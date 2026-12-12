@@ -15,7 +15,9 @@ f=np.frombuffer(raw,np.uint8).reshape(-1,180,160).astype(np.int16)
 a=np.abs(f-f[0]).mean((1,2)); z=np.abs(f-f[-1]).mean((1,2)); n=len(f)
 t0=int(E.get('T0',max([0]+[i for i in range(n//2) if a[i]<a.max()*.06])))
 t1=int(E.get('T1',min([n-1]+[i for i in range(n//2,n) if z[i]<z.max()*.06])))
-k=t1-t0+1; rep=float(E.get('REPSEC','4')); slow=rep*FPS/(2*k)
+k=t1-t0+1
+if k<12: sys.exit(f'{src} {side}: only {k} frames of movement ({t0} to {t1}), set T0 and T1 by hand')
+rep=float(E.get('REPSEC','4')); slow=rep*FPS/(2*k)
 # the half is 0.88 as wide as it is tall: pad it to a square with the plain stage colour of each side.
 # The side colour is the middle value over all frames and over 61 rows, so a hand at the edge is not smeared.
 pad=(H-(half-6))//2; x0=0 if side=='L' else half+6
