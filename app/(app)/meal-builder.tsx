@@ -11,8 +11,9 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, Pressable, FlatList, ScrollView, StyleSheet, Keyboard,
+  View, Text, TextInput, Pressable, FlatList, ScrollView, StyleSheet, Keyboard, Platform,
 } from 'react-native';
+import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
@@ -65,6 +66,9 @@ function parsedToSavedItem(it: ParsedMealItem): SavedMealItem {
 export default function MealBuilderScreen() {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
+  // Android edge-to-edge never shrinks the window for the keyboard: pad the
+  // scroll and lift the focused field above it (see useKeyboardAwareScroll).
+  const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
   const supabase = useSupabaseClient();
 
   // Edit mode: reached by tapping a saved meal (create mode leaves the form
@@ -279,7 +283,16 @@ export default function MealBuilderScreen() {
         </View>
         <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
-        <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
+        <ScrollView
+          ref={scrollRef}
+          {...scrollProps}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            { paddingBottom: insets.bottom + 40 },
+            Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
+          ]}
+        >
           <Text style={[s.pickName, { color: C.foreground }]}>{picking.name}</Text>
 
           {pickNutr && <FoodCompositionCard n={pickNutr} C={C} />}
@@ -303,7 +316,7 @@ export default function MealBuilderScreen() {
           <Text style={[s.sectionLabel, { marginTop: Spacing.lg }]}>Number of servings</Text>
           <View style={s.qtyRow}>
             <Pressable onPress={() => stepPick(-0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="minus" size={18} color={C.textSecondary} /></Pressable>
-            <TextInput value={pickQty} onChangeText={(t) => setPickQty(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]} />
+            <TextInput value={pickQty} onChangeText={(t) => setPickQty(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus onFocus={scrollFocusedIntoView} style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]} />
             <Pressable onPress={() => stepPick(0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="plus" size={18} color={C.textSecondary} /></Pressable>
             <Text style={s.qtyHint}>× {pickLabel}{pickGrams > 0 ? `  ·  ${round(pickGrams)} ${picking.base_unit}` : ''}</Text>
           </View>

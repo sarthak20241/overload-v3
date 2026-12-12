@@ -145,9 +145,12 @@ export default function InviteScreen() {
         </TouchableOpacity>
       </View>
 
+      {/* Padding on Android too: edge-to-edge (SDK 54) no longer shrinks the
+          window for the keyboard, so without it the Redeem button stayed
+          under the keyboard. */}
       <KeyboardAvoidingView
         style={s.body}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
       >
         {success ? (
           // Code applied: say exactly what the person got, then one way on.

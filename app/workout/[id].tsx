@@ -1,4 +1,5 @@
 import { HeroWash } from '@/components/ui/HeroWash';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import { PageSheet } from '@/components/ui/PageSheet';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
@@ -647,7 +648,7 @@ export default function ActiveWorkoutScreen() {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvt, (e) => {
-      setKbHeight(e.endCoordinates?.height ?? 0);
+      setKbHeight(keyboardCover(e));
       // Wait a tick so the padding from setKbHeight is laid out, then bring
       // the focused input above the keyboard.
       const target = kbScrollTargetRef.current;

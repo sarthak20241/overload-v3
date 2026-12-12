@@ -9,7 +9,7 @@
  * so this screen is stateless and deep-linkable. Calm/mature system throughout.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
@@ -27,6 +27,7 @@ import {
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
@@ -41,6 +42,9 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 export default function FoodDetailScreen() {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
+  // Android edge-to-edge never shrinks the window for the keyboard: pad the
+  // scroll and lift the focused field above it (see useKeyboardAwareScroll).
+  const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
   const supabase = useSupabaseClient();
   const params = useLocalSearchParams<{ meal?: string; food?: string; source?: string; assumption?: string; qty?: string; unit?: string }>();
 
@@ -179,7 +183,12 @@ export default function FoodDetailScreen() {
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
+        ref={scrollRef}
+        {...scrollProps}
+        contentContainerStyle={[
+          { paddingBottom: insets.bottom + 110 },
+          Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -228,6 +237,7 @@ export default function FoodDetailScreen() {
             keyboardType="decimal-pad"
             style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]}
             selectTextOnFocus
+            onFocus={scrollFocusedIntoView}
           />
           <Pressable onPress={() => step(0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
             <Icon name="plus" size={18} color={C.textSecondary} />

@@ -15,6 +15,7 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, StyleSheet, Switch, Platform,
 } from 'react-native';
+import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
@@ -64,6 +65,9 @@ const macroOf = (raw: string): number | null => {
 export default function QuickAddScreen() {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
+  // Android edge-to-edge never shrinks the window for the keyboard: pad the
+  // scroll and lift the focused field above it (see useKeyboardAwareScroll).
+  const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
   const supabase = useSupabaseClient();
 
   const [meal, setMeal] = useState<MealType>(getLogMeal());
@@ -162,6 +166,7 @@ export default function QuickAddScreen() {
       <Text style={[s.macroLabel, { color }]}>{label}</Text>
       <View style={[s.macroInputWrap, { borderColor: C.border, backgroundColor: C.inputBg }]}>
         <TextInput
+          onFocus={scrollFocusedIntoView}
           value={value}
           onChangeText={(t) => set(sanitize(t, 6))}
           placeholder="—"
@@ -193,7 +198,12 @@ export default function QuickAddScreen() {
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        ref={scrollRef}
+        {...scrollProps}
+        contentContainerStyle={[
+          { paddingBottom: insets.bottom + 40 },
+          Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
@@ -205,6 +215,7 @@ export default function QuickAddScreen() {
         {/* Title — optional. Blank logs as "Quick add". */}
         <Text style={s.eyebrow}>Title</Text>
         <TextInput
+          onFocus={scrollFocusedIntoView}
           style={[s.nameInput, { color: C.foreground, backgroundColor: C.inputBg, borderColor: C.border }]}
           value={name}
           onChangeText={setName}
@@ -219,6 +230,7 @@ export default function QuickAddScreen() {
         <Text style={s.eyebrow}>Calories</Text>
         <View style={[s.kcalWrap, { borderColor: kcalNum > 0 ? C.primaryBorder : C.border, backgroundColor: C.inputBg }]}>
           <TextInput
+          onFocus={scrollFocusedIntoView}
             ref={kcalRef}
             value={kcal}
             onChangeText={(t) => { setKcal(sanitize(t, 5)); setError(null); }}

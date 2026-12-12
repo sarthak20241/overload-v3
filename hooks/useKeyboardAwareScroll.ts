@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   Keyboard, Platform, ScrollView, TextInput,
   type NativeScrollEvent, type NativeSyntheticEvent,
@@ -114,7 +115,9 @@ export function useKeyboardAwareScroll(
       kbTopRef.current = e.endCoordinates?.screenY ?? 0;
       // Add the bottom room first; scroll once it's laid out (see below).
       pendingScrollRef.current = true;
-      setKbHeight(e.endCoordinates?.height ?? 0);
+      // The keyboard's real reach from the screen bottom (Android leaves the
+      // nav bar out of e.endCoordinates.height; see lib/keyboardCover.ts).
+      setKbHeight(keyboardCover(e));
       // Fallback: if the content size doesn't change (padding already present),
       // onContentSizeChange won't fire, so scroll after a beat instead.
       setTimeout(() => {
