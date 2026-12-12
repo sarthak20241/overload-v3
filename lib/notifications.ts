@@ -21,7 +21,7 @@
 
 import { Platform } from 'react-native';
 import { track } from '@/lib/analytics';
-import { reminderAfterDays } from '@/lib/paywallPlans';
+import { reminderSeconds } from '@/lib/paywallPlans';
 
 const TRIAL_REMINDER_ID = 'overload-trial-day5';
 // Connect has its own billing date, so its own reminder: a Connect trial must
@@ -93,10 +93,8 @@ export async function scheduleTrialReminder(
     // Cancel first: a reminder left from an earlier trial must not fire after
     // a new one, even when the new one gets no reminder.
     await N.cancelScheduledNotificationAsync(reminderId(plan)).catch(() => {});
-    const after = reminderAfterDays(trialDays);
-    if (after === null) return false;
-    const seconds = Math.round((start.getTime() + after * 24 * 60 * 60 * 1000 - Date.now()) / 1000);
-    if (seconds <= 0) return false;
+    const seconds = reminderSeconds(trialDays, start, new Date());
+    if (seconds === null) return false;
     const perms = await N.getPermissionsAsync();
     if (!perms.granted) return false;
     await N.scheduleNotificationAsync({

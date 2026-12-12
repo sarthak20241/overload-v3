@@ -320,7 +320,7 @@ export default function UpgradeScreen() {
     }
     return () => { live = false; };
   }, [supabase, user?.id]);
-  const plan = useMemo(() => planCard(program, weightUnit, new Date()), [program, weightUnit]);
+  const buyerPlan = useMemo(() => planCard(program, weightUnit, new Date()), [program, weightUnit]);
   useEffect(() => {
     track('paywall_viewed', {
       source,
@@ -621,8 +621,11 @@ export default function UpgradeScreen() {
     }
     if (purchasing || verifying || pendingOrder || activationPending) return;
     // Read once from the package bought, not from screen state: a side or
-    // period switch during a slow pending purchase must not change them.
-    const trialDays = plan.endsWith('lifetime') ? 0 : freeTrialDays(pkg);
+    // period switch during a slow pending purchase must not change them. The
+    // same buyer-adjusted product as the screen: a trial Apple will not give
+    // this buyer is not reported as one.
+    const mine = introForBuyer(pkg.product, introStatus[pkg.product.identifier], Platform.OS === 'ios' ? 'ios' : 'android');
+    const trialDays = plan.endsWith('lifetime') ? 0 : freeTrialDays({ ...pkg, product: mine });
     const reminderFor = (bought: RevenueCatPackage, days: number): TrialReminder => ({
       plan: buyingConnect ? 'connect' : 'pro', trialDays: days, start: new Date(), price: bought.product.priceString, period,
     });
@@ -765,7 +768,7 @@ export default function UpgradeScreen() {
       setPurchasing(false);
       setVerifying(false);
     }
-  }, [packages, quickPackages, quickLive, quickReply, hasAccess, plannedKey, buyingConnect, side, period, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
+  }, [packages, introStatus, quickPackages, quickLive, quickReply, hasAccess, plannedKey, buyingConnect, side, period, purchasing, verifying, pendingOrder, activationPending, user?.id, waitForTierFlip, toast, finish, supabase, context, isFunnel, isLocked, source]);
 
   const handleRestore = useCallback(async () => {
     if (restoring) return;
@@ -885,14 +888,18 @@ export default function UpgradeScreen() {
     track('paywall_step_advanced', { from: 'reminder', to: 'paywall', skipped: 'no_trial', context });
     setStep('paywall');
   }, [step, loading, canRemind, context]);
-  // The line about the phone's question shows only when it will ask.
-  const [willAsk, setWillAsk] = useState(false);
+  // Read on the warm-up, so the reminder screen is right on its first frame.
+  // The line about the phone's question shows only when it will ask, and with
+  // notifications already refused the screen promises no reminder.
+  const [pushPermission, setPushPermission] = useState<Awaited<ReturnType<typeof getPushPermission>> | null>(null);
   useEffect(() => {
-    if (step !== 'reminder') return;
+    if (step !== 'warmup' && step !== 'reminder') return;
     let live = true;
-    void getPushPermission().then((p) => { if (live) setWillAsk(p === 'undetermined'); });
+    void getPushPermission().then((p) => { if (live) setPushPermission(p); });
     return () => { live = false; };
   }, [step]);
+  const willAsk = pushPermission === 'undetermined';
+  const canNotify = pushPermission !== 'denied' && pushPermission !== 'missing';
 
   // Success screen, trial with no reminder set (notifications are off): turn
   // it on from there. A phone that will not ask again opens Settings, and
@@ -966,8 +973,8 @@ export default function UpgradeScreen() {
               <DronaHeroOrb style={u.trustOrb} />
               <View style={[u.quoteBubble, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[u.quoteText, { color: C.foreground }]}>
-                  {plan?.fresh
-                    ? `I'm Drona AI, your coach. I made your plan${plan.goal ? ` to ${plan.goal}` : ''}. Now I check on you, and change the plan when life gets busy.`
+                  {buyerPlan?.fresh
+                    ? `I'm Drona AI, your coach. I made your plan${buyerPlan.goal ? ` to ${buyerPlan.goal}` : ''}. Now I check on you, and change the plan when life gets busy.`
                     : "I'm Drona AI, your coach. I make your plan, check on you, and change the plan when life gets busy."}
                 </Text>
               </View>
@@ -1009,7 +1016,7 @@ export default function UpgradeScreen() {
             </Animated.Text>
             {canRemind ? (
               <Animated.View entering={FadeInDown.delay(160).duration(400)} style={u.timeline}>
-                <TrialTimeline steps={trialSteps(selectedTrial, new Date())} />
+                <TrialTimeline steps={trialSteps(selectedTrial, new Date(), canNotify)} />
               </Animated.View>
             ) : (
               <View style={u.spinnerWrap}>
@@ -1092,8 +1099,8 @@ export default function UpgradeScreen() {
           >
             {/* The buyer's own plan first, then what the plan gives them, then
                 a quiet way to the other side (Connect). */}
-            <Text style={[u.pwTitle, roomy && u.pwTitleRoomy, { color: C.foreground }]}>{paywallTitle(side, plan)}</Text>
-            <ExampleCard side={side} plan={plan} roomy={roomy} />
+            <Text style={[u.pwTitle, roomy && u.pwTitleRoomy, { color: C.foreground }]}>{paywallTitle(side, buyerPlan)}</Text>
+            <ExampleCard side={side} plan={buyerPlan} roomy={roomy} />
             <View style={[u.pwGap, roomy && u.pwGapRoomy]} />
             <Features side={side} roomy={roomy} />
             <SideLink side={side} onChange={switchSide} disabled={purchasing || verifying} />

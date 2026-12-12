@@ -16,6 +16,7 @@ import {
   priceLine,
   reminderAfterDays,
   reminderDay,
+  reminderSeconds,
   shortDay,
   trialLine,
   trialReminderCopy,
@@ -241,6 +242,7 @@ Deno.test('a paid store discount shows on iPhone only for a buyer Apple says can
   assertEquals(introForBuyer(trial, undefined, 'ios').introPrice?.price, 0);
   assertEquals(introForBuyer(trial, 2, 'ios').introPrice?.price, 0);
   assertEquals(introForBuyer(trial, 1, 'android').introPrice?.price, 0);
+  assertEquals(introForBuyer(trial, undefined, 'android').introPrice?.price, 0);
 });
 
 const DEC_12 = new Date(2026, 11, 12, 18, 30);
@@ -258,6 +260,10 @@ Deno.test('the reminder screen names today, the reminder day and the last free d
   // The cancel words stay on the reminder day, two days before the end:
   // Apple wants a cancel at least 24 hours before the trial ends.
   assertEquals(steps.filter((x) => /cancel/i.test(x.detail)).map((x) => x.when), ['Dec 17']);
+  // Notifications refused for good: the day stays, no reminder is promised.
+  const quiet = trialSteps(7, DEC_12, false);
+  assertEquals(quiet.map((x) => x.when), ['Today', 'Dec 17', 'Dec 19']);
+  assertEquals(quiet.some((x) => /remind/i.test(x.title + x.detail)), false);
   // Too short for a reminder: none is promised.
   assertEquals(trialSteps(2, DEC_12).map((x) => x.when), ['Today', 'Dec 14']);
   assertEquals(reminderDay(2, DEC_12), null);
@@ -272,6 +278,21 @@ Deno.test('the reminder comes on the day the screen named, and says the price', 
   // Trial length unknown (0): the usual 7 days.
   assertEquals(reminderAfterDays(0), 5);
   assertEquals(trialReminderCopy({ trialDays: 0, start: DEC_12, price: '$9.99', period: 'monthly', store: 'Google Play' }).body.includes('Dec 19'), true);
+});
+
+Deno.test('the reminder is timed from the start of the trial, and never in the past', () => {
+  const day = 24 * 60 * 60;
+  assertEquals(reminderSeconds(7, DEC_12, DEC_12), 5 * day);
+  // Turned on three days after buying: the same moment, less to wait.
+  assertEquals(reminderSeconds(7, DEC_12, new Date(2026, 11, 15, 18, 30)), 2 * day);
+  // That time has passed, or the trial is too short: none.
+  assertEquals(reminderSeconds(7, DEC_12, new Date(2026, 11, 17, 18, 31)), null);
+  assertEquals(reminderSeconds(2, DEC_12, DEC_12), null);
+  // It lands on the day and clock time the screen named, over a clock change
+  // too (early November in the US; run with TZ=America/New_York to see it).
+  const oct30 = new Date(2026, 9, 30, 23, 45);
+  const at = new Date(oct30.getTime() + reminderSeconds(7, oct30, oct30)! * 1000);
+  assertEquals([at.getMonth(), at.getDate(), at.getHours(), at.getMinutes()], [10, 4, 23, 45]);
 });
 
 const program: PaywallProgram = {

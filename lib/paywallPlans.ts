@@ -332,8 +332,18 @@ export function reminderDay(trialDays: number, start: Date): Date | null {
   return n === null ? null : addDays(start, n);
 }
 
+/** Seconds from `now` to the reminder, or null when there is none to send (the
+ *  trial is too short, or that time has passed). Same clock time on the day
+ *  the screens name, also when the clocks change in between. */
+export function reminderSeconds(trialDays: number, start: Date, now: Date): number | null {
+  const day = reminderDay(trialDays, start);
+  if (!day) return null;
+  const seconds = Math.round((day.getTime() - now.getTime()) / 1000);
+  return seconds > 0 ? seconds : null;
+}
+
 export interface TrialStep {
-  icon: 'dumbbell' | 'bell' | 'star';
+  icon: 'dumbbell' | 'bell' | 'calendar' | 'star';
   when: string;
   title: string;
   detail: string;
@@ -343,14 +353,21 @@ export interface TrialStep {
  * The trial as dated steps (the reminder screen). Real dates, because "two
  * days before" asks the reader to count. "Cancel then" names the reminder day
  * on purpose: Apple wants a cancel at least 24 hours before the trial ends,
- * so "cancel before the last day" could still be charged.
+ * so "cancel before the last day" could still be charged. `canNotify` false
+ * (notifications already refused, and the phone will not ask again): the day
+ * stays, the promise to send something goes.
  */
-export function trialSteps(trialDays: number, start: Date): TrialStep[] {
+export function trialSteps(trialDays: number, start: Date, canNotify = true): TrialStep[] {
   const remind = reminderDay(trialDays, start);
   return [
     { icon: 'dumbbell', when: 'Today', title: 'You start your plan', detail: 'Everything is open. You pay nothing.' },
     ...(remind
-      ? [{ icon: 'bell' as const, when: shortDay(remind), title: 'I send you a reminder', detail: 'Not for you? Cancel then and pay nothing.' }]
+      ? [{
+          icon: canNotify ? 'bell' as const : 'calendar' as const,
+          when: shortDay(remind),
+          title: canNotify ? 'I send you a reminder' : 'A good day to decide',
+          detail: 'Not for you? Cancel then and pay nothing.',
+        }]
       : []),
     { icon: 'star', when: shortDay(addDays(start, trialDays)), title: 'Your free days end', detail: 'If you stayed, this is your first payment.' },
   ];
