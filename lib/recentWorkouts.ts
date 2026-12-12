@@ -15,6 +15,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchShared, invalidate } from '@/lib/screenCache';
+import { SET_FIELDS } from '@/lib/historyRows';
 import { olderWindow, yearWindow } from '@/lib/workoutWindows';
 
 const WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
@@ -94,7 +95,7 @@ export function loadYearWorkouts(
     const { sinceIso, beforeIso } = yearWindow();
     let q = supabase
       .from('workouts')
-      .select(`*, ${NOTES_SELECT}, workout_sets(id, exercise_id, weight_kg, reps, "order", completed, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, superset_group, exercises(name, metric_type, muscle_group))`)
+      .select(`*, ${NOTES_SELECT}, workout_sets(id, exercise_id, weight_kg, reps, "order", ${SET_FIELDS.join(', ')}, exercises(name, metric_type, muscle_group))`)
       .gte('started_at', sinceIso)
       .lt('started_at', beforeIso)
       .order('started_at', { ascending: false });

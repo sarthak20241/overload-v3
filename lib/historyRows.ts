@@ -5,7 +5,8 @@
  */
 import { sameJson } from './sameJson.ts';
 
-const SET_FIELDS = [
+/** Set columns a card reads. The year read (lib/recentWorkouts) selects these same ones. */
+export const SET_FIELDS = [
   'completed', 'duration_seconds', 'distance_m', 'resistance', 'set_type', 'rpe',
   'is_unilateral', 'reps_right', 'rpe_right', 'weight_kg_right', 'superset_group',
 ] as const;
