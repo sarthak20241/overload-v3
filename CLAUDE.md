@@ -102,6 +102,8 @@ deno test --allow-all scripts/food-box-eval/grade.test.ts
 # Edge function unit tests (the one real test suite).
 deno test --allow-all supabase/functions/ai-coach/
 deno test --allow-all supabase/functions/revenuecat-webhook/
+deno test --allow-all supabase/functions/ai-coach/userInputs.test.ts # every message a person sends is kept in user_inputs when it arrives, before any limit, paywall or model call (a refused or failed message too)
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/user_inputs.check.ts # user_inputs on PGlite: one row per message, profile answers keep their old text and date, a visitor's words move to their account, gone with the account (not in CI)
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion

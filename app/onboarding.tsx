@@ -112,6 +112,7 @@ import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
 import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget } from '@/lib/planEdit';
 import { haptics } from '@/lib/haptics';
 import { getDeviceId } from '@/lib/deviceId';
+import { claimVisitorInputs } from '@/lib/visitorInputs';
 import { setPendingOnboarding, saveOnboardingProgram } from '@/lib/pendingOnboarding';
 import {
   buildOnboardingProgramMessage,
@@ -779,6 +780,7 @@ export default function OnboardingScreen() {
       };
       try {
         await saveOnboardingProfile(answers, targets, target);
+        if (!target.isGuest) void claimVisitorInputs(supabaseClient, getDeviceId);
         // Keep the device-local basics (unit preference, goal weight) in sync
         // so Profile reflects the intake immediately.
         basicInfo.setWeightUnit(weightUnit);
