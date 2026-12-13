@@ -16,6 +16,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveExerciseRow } from '@/lib/exerciseResolve';
+import { insertSetRows } from '@/lib/setRows';
 import { editXpDelta } from '@/lib/xp';
 
 const KEY = (userId: string) => `pending_edits_v1::${userId}`;
@@ -402,8 +403,7 @@ async function flushPendingEdit(
         : [],
     );
     if (rows.length > 0) {
-      const { error: insErr } = await supabase.from('workout_sets').insert(rows);
-      if (insErr) throw insErr;
+      await insertSetRows(supabase, rows);
     }
 
     // Drop session notes (migration 0080) belonging to exercises this edit

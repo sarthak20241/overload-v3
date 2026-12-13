@@ -3317,6 +3317,7 @@ export default function ActiveWorkoutScreen() {
 
     // Phase A — the set table is driven by the exercise's measurement type.
     const axes = metricTypeDef(metricTypeOf(currentEx.exercise)).axes;
+    const handHint = handWeightHint(currentEx.exercise);
     const axisHeader = (a: MetricAxis): string =>
       a === 'weight' ? units.lift.toUpperCase()
       : a === 'added_weight' ? `+${units.lift.toUpperCase()}`
@@ -3686,8 +3687,8 @@ export default function ActiveWorkoutScreen() {
                 </View>
 
                 {/* Dumbbells: people ask if 5 kg in each hand is 5 or 10. It is 5. */}
-                {!isFinished && axes.includes('weight') && handWeightHint(currentEx.exercise) && (
-                  <Text style={[styles.handHint, { color: C.textMuted }]}>{handWeightHint(currentEx.exercise)}</Text>
+                {!isFinished && axes.includes('weight') && handHint && (
+                  <Text style={[styles.handHint, { color: C.textMuted }]}>{handHint}</Text>
                 )}
 
                 {/* Done sets — settled history, receded. The set marker is the
