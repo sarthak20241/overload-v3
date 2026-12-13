@@ -3,8 +3,8 @@
  *
  * Holding grows a lime circle out of the button until it covers the whole
  * screen (status bar too). The words read "Keep holding!", then "Almost
- * there…". A light haptic ticks at touch-down, then on a steady beat from 1 s.
- * After HOLD_MS the success haptic fires, the words become "Committed 🤝" and
+ * there…". The phone buzzes at touch-down, then thumps on a steady beat from
+ * 1 s. After HOLD_MS it buzzes again, the words become "Committed 🤝" and
  * confetti rains from the top. COMMITTED_MS later the flood fades away and
  * onDone moves the owner on. Letting go early shrinks the flood back into the
  * button.
@@ -133,7 +133,7 @@ export function CommitmentHold({
   const complete = useCallback(() => {
     done.value = true;
     clearTimers();
-    haptics.success();
+    haptics.buzz();
     setPhase('committed');
     onCommitted();
     timers.current.push(setTimeout(finish, COMMITTED_MS));
@@ -145,8 +145,8 @@ export function CommitmentHold({
     setPhase('holding');
     // All set from touch-down, so a late timer never pushes the beat back.
     for (const at of tickTimesMs()) {
-      if (at === 0) haptics.tap();
-      else timers.current.push(setTimeout(haptics.tap, at));
+      if (at === 0) haptics.buzz();
+      else timers.current.push(setTimeout(haptics.thump, at));
     }
     timers.current.push(setTimeout(() => setWords(holdWords(ALMOST_AT_MS)), ALMOST_AT_MS));
     timers.current.push(setTimeout(complete, HOLD_MS));

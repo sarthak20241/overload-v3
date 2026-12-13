@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, Vibration } from 'react-native';
 
 // Centralized haptics for the Pillar D "haptics map". Every call is fire-and-
 // forget and swallows errors so an unsupported platform (web, a sim with no
@@ -12,6 +12,8 @@ import { Platform } from 'react-native';
 //   success   — a new PR, a rest timer finishing, a save completing
 //   warning   — a destructive confirm (discard / delete)
 //   error     — an action failed
+//   buzz      — one full vibration, as strong as the phone gives (a big moment)
+//   thump     — one short hard hit, much stronger than tap (a beat to feel)
 
 const enabled = Platform.OS === 'ios' || Platform.OS === 'android';
 
@@ -50,7 +52,26 @@ const run = (fn: (h: HapticsModule) => Promise<unknown>): void => {
 // stay distinguishable from each other and from the light taps/ticks.
 const isAndroid = Platform.OS === 'android';
 
+/** A thump on iOS: this many heavy hits, so close together that they feel like one. */
+const THUMP_HITS = 3;
+const THUMP_GAP_MS = 40;
+
 export const haptics = {
+  // The phone's own vibration, not a Taptic tap: expo-haptics' heaviest is 70 of
+  // 255 on Android, and on iOS a lone tap can be lost while the engine wakes up.
+  // iOS has one fixed length (about 0.4 s).
+  buzz: () => {
+    if (enabled) Vibration.vibrate(150);
+  },
+  thump: () => {
+    if (isAndroid) {
+      Vibration.vibrate(70);
+      return;
+    }
+    const hit = () => run((h) => h.impactAsync(h.ImpactFeedbackStyle.Heavy));
+    hit();
+    for (let i = 1; i < THUMP_HITS; i++) setTimeout(hit, i * THUMP_GAP_MS);
+  },
   tap: () => run((h) => h.impactAsync(h.ImpactFeedbackStyle.Light)),
   medium: () => run((h) => h.impactAsync(h.ImpactFeedbackStyle.Medium)),
   tick: () => run((h) => h.selectionAsync()),
