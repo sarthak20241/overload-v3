@@ -56,7 +56,7 @@ export const SIDE_LINK: Record<PaywallSide, string> = {
   own_ai: 'Want a coach in the app? See Drona AI',
 };
 
-export type FeatureIcon = 'mic' | 'message-circle' | 'refresh-cw' | 'dumbbell' | 'link' | 'trending-up';
+export type FeatureIcon = 'mic' | 'message-circle' | 'refresh-cw' | 'dumbbell' | 'link' | 'utensils' | 'trending-up';
 
 export interface Feature {
   icon: FeatureIcon;
@@ -77,8 +77,8 @@ export function sideFeatures(side: PaywallSide): Feature[] {
   }
   return [
     { icon: 'link', label: 'Log and ask in ChatGPT, Claude, and more', included: true },
-    { icon: 'dumbbell', label: 'Food and workout tracker', included: true },
-    { icon: 'trending-up', label: 'Charts and history', included: true },
+    { icon: 'utensils', label: 'Type a meal here and AI logs it, 9 a day', included: true },
+    { icon: 'dumbbell', label: 'Workout tracker, food diary and charts', included: true },
     { icon: 'message-circle', label: 'No Drona AI coach in this plan', included: false },
   ];
 }

@@ -1,5 +1,5 @@
 /**
- * The paywall's day 2 offer: lower Pro prices (their own store products, kept
+ * The paywall's day 2 offer: lower Pro and Connect prices (their own store products, kept
  * for as long as the buyer stays subscribed) for someone who saw the prices,
  * left, and came back on a later day. It lasts 24 hours from that second
  * visit. Then the regular prices, for good.
@@ -115,11 +115,23 @@ export function offerNoticeSeconds(sinceFirstSeenMs: number, now: Date): number 
 const MONTHLY_IDS = new Set(['$rc_monthly', 'monthly', 'quick_monthly']);
 const ANNUAL_IDS = new Set(['$rc_annual', 'annual', 'quick_annual']);
 
-/** Which Pro period an offer package is. A Connect product is never sold here. */
-export function quickPeriod(pkg: PackageLike): 'monthly' | 'annual' | null {
-  // Apple "overload_connect_monthly", Play "overload_connect:monthly" or
-  // "overload_connect_annual:annual": the id before ":" starts with it.
-  if (String(pkg.product?.identifier ?? '').split(':')[0].startsWith('overload_connect')) return null;
+/** The plans the offer sells at a lower price. */
+export type QuickPlan = 'monthly' | 'annual' | 'connect_monthly' | 'connect_annual';
+
+/** Connect's own offer products, by store id (Play adds ":base plan"). */
+const CONNECT_QUICK: Record<string, QuickPlan> = {
+  overload_connect_monthly_quick: 'connect_monthly',
+  overload_connect_annual_quick: 'connect_annual',
+};
+
+/**
+ * Which plan an offer package is. Connect is known by its store product id
+ * alone, so it is never sold as Pro, whatever the package is called. A regular
+ * Connect product in the offer is an error in the setup: nothing is sold.
+ */
+export function quickPlan(pkg: PackageLike): QuickPlan | null {
+  const id = String(pkg.product?.identifier ?? '').split(':')[0];
+  if (id.startsWith('overload_connect')) return CONNECT_QUICK[id] ?? null;
   if (pkg.packageType === 'MONTHLY' || MONTHLY_IDS.has(pkg.identifier)) return 'monthly';
   if (pkg.packageType === 'ANNUAL' || ANNUAL_IDS.has(pkg.identifier)) return 'annual';
   return null;
