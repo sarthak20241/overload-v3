@@ -205,6 +205,8 @@ function DashboardScreen() {
   // The sheet opened from the "today" card once the day's session is done.
   // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // The next phase's "ready" popup is up or waiting its turn (NextPhaseCard).
+  const [phasePopup, setPhasePopup] = useState(false);
   const [doneSheetOpen, setDoneSheetOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   // Bumped by a pull to refresh: re-reads the workouts, which otherwise only
@@ -1615,11 +1617,12 @@ function DashboardScreen() {
               program={activeProgram}
               isPro={coachAccess.state === 'paid' || coachAccess.state === 'trialing'}
               accessKnown={coachAccess.state !== 'unknown'}
+              onPopupWaiting={setPhasePopup}
               getToken={getToken}
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!feedbackOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -2025,8 +2028,8 @@ function DashboardScreen() {
       <FeedbackAsk
         ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen
-          && !doneSheetOpen && !detailRoutine && !workoutActive}
-        popup={popupShowing || splitPromptShowing || splitAskOpen}
+          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+        popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
         onVisibleChange={setFeedbackOpen}
       />
       )}</WhenFocused>

@@ -27,6 +27,8 @@ export function FeedbackAsk({ ready, popup, onVisibleChange }: {
   const [open, setOpen] = useState(false);
   const hadPopup = useRef(false);
   if (popup) hadPopup.current = true;
+  // Also kept here: a phone whose storage fails to save must not ask again at once.
+  const askedRef = useRef<Record<string, number>>({});
 
   useEffect(() => { onVisibleChange(open); }, [open, onVisibleChange]);
 
@@ -34,10 +36,11 @@ export function FeedbackAsk({ ready, popup, onVisibleChange }: {
     if (!ready || !userId || open) return;
     let gone = false;
     const timer = setTimeout(async () => {
-      const lastAt = await readFeedbackAt(userId);
+      const lastAt = askedRef.current[userId] ?? await readFeedbackAt(userId);
       if (gone || hadPopup.current || tourShowing()) return;
       if (!shouldAskFeedback({ createdAt: createdRef.current, lastAt, now: new Date() })) return;
       // Counted when it opens, so closing it or the app does not bring it back.
+      askedRef.current[userId] = Date.now();
       void writeFeedbackAt(userId);
       track('feedback_ask_shown');
       setOpen(true);

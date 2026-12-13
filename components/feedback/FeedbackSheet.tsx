@@ -3,8 +3,8 @@
  * bug_reports (read on the admin site, /feedback). Opened from Profile, and by
  * FeedbackAsk on some days.
  */
-import { useEffect, useState } from 'react';
-import { BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, findNodeHandle } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -54,6 +54,18 @@ export function FeedbackSheet({ visible, source, onClose }: {
   // Transform-driven slide: entering/exiting would pin the frame and swallow
   // the keyboard lift below (hooks/useSheetSlide).
   const { mounted, slideStyle } = useSheetSlide(visible, 300, 200);
+
+  // A screen reader stays on the screen behind unless it is moved to the title
+  // (as components/coach/DronaCardPopup does).
+  const titleRef = useRef<Text>(null);
+  useEffect(() => {
+    if (!visible) return;
+    const t = setTimeout(() => {
+      const node = titleRef.current ? findNodeHandle(titleRef.current) : null;
+      if (node) AccessibilityInfo.setAccessibilityFocus(node);
+    }, 320); // after the slide, so the focus lands on a settled view
+    return () => clearTimeout(t);
+  }, [visible]);
 
   // A new opening starts at the form again.
   useEffect(() => { if (visible) setSent(false); }, [visible]);
@@ -115,7 +127,12 @@ export function FeedbackSheet({ visible, source, onClose }: {
   return (
     <Portal>
       {mounted && (
-        <View style={styles.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
+        <View
+          style={styles.backdrop}
+          pointerEvents={visible ? 'auto' : 'none'}
+          accessibilityViewIsModal={visible}
+          importantForAccessibility="yes"
+        >
           {visible && (
             <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}>
               <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
@@ -141,7 +158,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
             <>
             <View style={styles.header}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.title, { color: C.foreground }]}>
+                <Text ref={titleRef} style={[styles.title, { color: C.foreground }]}>
                   {source === 'prompt' ? 'How is Overload for you?' : 'Feedback'}
                 </Text>
                 <Text style={[styles.subtitle, { color: C.textMuted }]}>
@@ -160,6 +177,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
                   <TouchableOpacity
                     key={k.v}
                     onPress={() => setKind(k.v)}
+                    disabled={sending}
                     accessibilityRole="button"
                     accessibilityState={{ selected: active }}
                     style={[styles.kind, { backgroundColor: active ? C.primary : 'transparent', borderColor: active ? C.primary : C.borderLight }]}
@@ -171,6 +189,8 @@ export function FeedbackSheet({ visible, source, onClose }: {
             </View>
 
             <SheetTextInput
+              // What is being sent stays as it is, so nothing typed meanwhile is lost.
+              editable={!sending}
               value={words}
               onChangeText={setWords}
               placeholder={KINDS.find((k) => k.v === kind)!.hint}
