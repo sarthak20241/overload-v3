@@ -309,10 +309,10 @@ internal object LiveCard {
     return listOf(weight, s.text("measure")).filter { it.isNotEmpty() }.joinToString(" · ")
   }
 
-  /** "80×8": the chip shows up to 7 letters whole. */
+  /** "80×8" or "8 reps": the chip shows up to 7 letters whole. */
   private fun shortLoad(s: JSONObject): String {
     val number = s.text("weight").removeSuffix(" kg").removeSuffix(" lbs")
-    if (s.optInt("reps") > 0) return "$number×${s.optInt("reps")}"
+    if (s.optInt("reps") > 0) return if (number.isEmpty()) "${s.optInt("reps")} reps" else "$number×${s.optInt("reps")}"
     return s.text("measure").ifEmpty { s.text("weight") }
   }
 
