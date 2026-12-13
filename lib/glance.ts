@@ -33,7 +33,12 @@ export interface FoodPress {
 /** What was said into the widget's mic. */
 export interface WidgetClip { path: string; voicedMs: number }
 
-export const clipUri = (press: FoodPress) => `file://${(JSON.parse(press.payload) as WidgetClip).path}`;
+/** The file is sent and then deleted, so it must be one the widget's mic made (FoodIntents.swift). Throws when it is not. */
+export function clipUri(press: FoodPress): string {
+  const { path } = JSON.parse(press.payload) as WidgetClip;
+  if (!/\/tmp\/food-[\w-]+\.m4a$/.test(path)) throw new Error('not a widget clip');
+  return `file://${path}`;
+}
 
 interface GlanceNative {
   mergeWidgets(parts: string): void;
