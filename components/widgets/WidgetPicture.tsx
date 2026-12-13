@@ -97,7 +97,8 @@ function Training({ data, k, big = false }: Part & { big?: boolean }) {
       </View>
       <View style={{ marginRight: (big ? 4 : 6) * k }}>
         <BodyPicture
-          width={(big ? 154 : 142) * k} height={height * k} figure={data.figure} glow={glow} zoom={1.5}
+          // 1 point short of the foot: at the very edge the phone rounds, and two slivers of leg showed under the card.
+          width={(big ? 154 : 142) * k} height={height * k - 1} figure={data.figure} glow={glow} zoom={1.5}
           body={own.body} lit={own.lit} sky={(at) => skyAt(sky, big ? (at * height) / REAL.tall : at)}
         />
       </View>
