@@ -32,7 +32,7 @@ import {
 } from '@/lib/dietData';
 import { haptics } from '@/lib/haptics';
 import type { MealType } from '@/lib/foods';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
@@ -197,6 +197,7 @@ export default function QuickAddScreen() {
       </View>
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
+      <BackSwipeScroll onBack={() => router.navigate('/food-search')}>
       <ScrollView
         ref={scrollRef}
         {...scrollProps}
@@ -312,6 +313,7 @@ export default function QuickAddScreen() {
           </Text>
         </Pressable>
       </ScrollView>
+      </BackSwipeScroll>
       </PageSheet>
     </View>
   );

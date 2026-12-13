@@ -78,6 +78,10 @@ function Backdrop() {
   return <View style={[StyleSheet.absoluteFill, { backgroundColor }]} pointerEvents="none" />;
 }
 
+// Swipe back from anywhere on the screen on iOS, not only the left edge (see
+// the note on the screens that use it below).
+const FULL_SWIPE = { fullScreenGestureEnabled: true } as const;
+
 function AppInner() {
   const { C } = useTheme();
   const backdrop = useBackdrop();
@@ -114,12 +118,24 @@ function AppInner() {
                   <Stack.Screen name="(auth)" options={{ headerShown: false }} />
                   <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
                   <Stack.Screen name="upgrade" options={{ headerShown: false, animation: 'fade' }} />
-                  <Stack.Screen name="invite" options={{ headerShown: false, animation: 'fade' }} />
-                  <Stack.Screen name="refer" options={{ headerShown: false, animation: 'fade' }} />
-                  <Stack.Screen name="connect-ai" options={{ headerShown: false, animation: 'fade' }} />
+                  {/* FULL_SWIPE: since iOS 26 an iPhone goes back on a right
+                      swipe from anywhere on the screen, but react-native-screens
+                      turns that off and keeps only the left-edge swipe unless a
+                      screen asks for its own full-screen swipe. These pages ask.
+                      Not the live workout (its exercise pager is a sideways
+                      drag), onboarding or the paywall. */}
+                  <Stack.Screen name="invite" options={{ headerShown: false, animation: 'fade', ...FULL_SWIPE }} />
+                  <Stack.Screen name="refer" options={{ headerShown: false, animation: 'fade', ...FULL_SWIPE }} />
+                  <Stack.Screen name="connect-ai" options={{ headerShown: false, animation: 'fade', ...FULL_SWIPE }} />
+                  <Stack.Screen name="goal-plan" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="goal-plan-phase" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="goal-plan-pillar" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="health" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="food-photo" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="form-check" options={{ headerShown: false, ...FULL_SWIPE }} />
                   <Stack.Screen name="sso-callback" options={{ headerShown: false }} />
                   <Stack.Screen name="workout/[id]" options={{ headerShown: false, presentation: 'card', animation: 'slide_from_right' }} />
-                  <Stack.Screen name="workout/edit/[id]" options={{ headerShown: false, presentation: 'card', animation: 'slide_from_right' }} />
+                  <Stack.Screen name="workout/edit/[id]" options={{ headerShown: false, presentation: 'card', animation: 'slide_from_right', ...FULL_SWIPE }} />
                 </Stack>
                 {/* Every coach sheet draws here, so one closed (or left) while
                     Drona works keeps going and says when it is ready. */}

@@ -16,7 +16,7 @@
  * binary that got this code as an update).
  */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, type ViewStyle } from 'react-native';
+import { AppState, Pressable, type ViewStyle } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Icon } from '@/components/ui/Icon';
@@ -127,6 +127,15 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
+  // Leaving the app silences the reply: nothing of the app plays in the background.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      const last = messagesRef.current[messagesRef.current.length - 1];
+      if (st === 'background' && last?.role === 'assistant') skipReadAloudFor(last.id);
+    });
+    return () => sub.remove();
+  }, []);
+
   useEffect(() => {
     const last = messages[messages.length - 1];
     if (!last) return;
@@ -136,7 +145,7 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
       lastId: last.id,
       lastRole: last.role,
       failed: !!failed,
-      micActive,
+      micActive: micActive || AppState.currentState === 'background',
       stopped: stoppedIds.has(last.id),
     });
     if (step === 'reset' || step === 'restart') speakerRef.current?.reset();

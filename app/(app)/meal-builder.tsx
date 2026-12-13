@@ -36,7 +36,7 @@ import { usePickedPortion } from '@/hooks/usePickedPortion';
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const round = (n: number) => Math.round(n);
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -295,6 +295,7 @@ export default function MealBuilderScreen() {
         </View>
         <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
+        <BackSwipeScroll onBack={closePicker}>
         <ScrollView
           ref={scrollRef}
           {...scrollProps}
@@ -343,6 +344,7 @@ export default function MealBuilderScreen() {
             </>
           )}
         </ScrollView>
+        </BackSwipeScroll>
 
         <View style={[s.footer, { paddingBottom: insets.bottom + 12, borderTopColor: C.borderSubtle }]}>
           <Pressable onPress={confirmPick} disabled={pickQtyNum <= 0} style={[s.footerBtn, { opacity: pickQtyNum <= 0 ? 0.5 : 1 }]}>
@@ -380,6 +382,7 @@ export default function MealBuilderScreen() {
             <Pressable onPress={() => setQuery('')} hitSlop={8}><Icon name="x" size={16} color={C.textMuted} /></Pressable>
           )}
         </View>
+        <BackSwipeScroll onBack={() => { setAdding(false); setQuery(''); }}>
         <FlatList
           keyboardDismissMode="on-drag"
           data={results}
@@ -410,6 +413,7 @@ export default function MealBuilderScreen() {
                 : <Text style={s.hint}>Search the catalog to add a food.</Text>
           }
         />
+        </BackSwipeScroll>
         </PageSheet>
       </View>
     );
@@ -434,6 +438,7 @@ export default function MealBuilderScreen() {
       </View>
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
+      <BackSwipeScroll onBack={() => router.navigate('/food-search')}>
       <ScrollView keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
         {/* Name */}
         <TextInput
@@ -484,6 +489,7 @@ export default function MealBuilderScreen() {
           </Pressable>
         )}
       </ScrollView>
+      </BackSwipeScroll>
       </PageSheet>
     </View>
   );
