@@ -1,5 +1,5 @@
 // The notification switches, limits and the workout reminder read
-// (20261214100000, 20261214120000) against a real Postgres (PGlite). Not in CI: it downloads
+// (20261214100000, 20261214120000, 20261214130000) against a real Postgres (PGlite). Not in CI: it downloads
 // PGlite. Run before applying the migration:
 //
 //   deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts
@@ -12,7 +12,7 @@ const BEFORE = await Promise.all([
   "20261120120000_push_tokens", "20261121130000_push_manual_send", "20261121140000_push_targets_unknown_zone",
 ].map(file));
 const SQL = await file("20261214100000_push_prefs");
-const WEEK = await file("20261214120000_push_week_left");
+const WEEK = (await Promise.all(["20261214120000_push_week_left", "20261214130000_push_week_sessions_only"].map(file))).join("\n");
 
 // 18:10 in Kolkata, Friday 2026-12-18.
 const NOW = "2026-12-18T12:40:00Z";
@@ -243,6 +243,12 @@ Deno.test("week: the running phase's goal, else the profile's; sessions since Mo
     ('u1', '2026-12-16T12:00:00Z', '2026-12-16T13:00:00Z'), ('u1', '2026-12-17T12:00:00Z', null)`);
   const [c] = await due("2026-12-18T11:40:00Z");
   assertEquals([c.week_goal, c.week_done], [3, 2]);
+  // A walk or a run the watch sent is not a session; one logged through ChatGPT or Claude is.
+  await q(`insert into workouts (user_id, started_at, finished_at, source) values
+    ('u1', '2026-12-15T12:00:00Z', '2026-12-15T13:00:00Z', 'health_connect'), ('u1', '2026-12-16T02:00:00Z', '2026-12-16T03:00:00Z', 'healthkit')`);
+  assertEquals((await due("2026-12-18T11:40:00Z"))[0].week_done, 2);
+  await q(`insert into workouts (user_id, started_at, finished_at, source) values ('u1', '2026-12-15T15:00:00Z', '2026-12-15T16:00:00Z', 'mcp')`);
+  assertEquals((await due("2026-12-18T11:40:00Z"))[0].week_done, 3);
 });
 
 Deno.test("reminder: a day that is only next in their rotation comes through, marked as not scheduled", async () => {
