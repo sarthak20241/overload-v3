@@ -17,6 +17,22 @@ Deno.test('each country starts from its own habits', () => {
   for (const c of ['DE', 'AU', '', null, 'constructor']) assertEquals(unitsForCountry(c), METRIC);
 });
 
+Deno.test('countries that mix metric with feet or pounds start from their own mix', () => {
+  // Every zone name a phone may send, old spellings too, with the region stuck on US.
+  const from = (timeZone: string) => unitsForCountry(homeCountry({ timeZone, region: 'US' }));
+  for (const z of ['Karachi', 'Dhaka', 'Dacca', 'Kathmandu', 'Katmandu', 'Colombo', 'Manila']) {
+    assertEquals(from(`Asia/${z}`), { ...METRIC, length: 'ft' }, z);
+  }
+  for (const z of ['Guatemala', 'Tegucigalpa', 'El_Salvador', 'Managua', 'Panama', 'Santo_Domingo']) {
+    assertEquals(from(`America/${z}`), { ...METRIC, lift: 'lbs', body: 'lbs' }, z);
+  }
+  for (const z of ['Nassau', 'Belize', 'Cayman']) {
+    assertEquals(from(`America/${z}`), { lift: 'lbs', body: 'lbs', length: 'ft', distance: 'mi', food: 'g' }, z);
+  }
+  // Neighbours with no habit of their own stay metric.
+  for (const z of ['Costa_Rica', 'Mexico_City', 'Bogota']) assertEquals(from(`America/${z}`), METRIC, z);
+});
+
 Deno.test('the time zone decides the country, not the phone language', () => {
   // An Android phone in India set to "English (United States)".
   assertEquals(homeCountry({ timeZone: 'Asia/Kolkata', region: 'US' }), 'IN');
