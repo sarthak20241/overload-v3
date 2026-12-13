@@ -187,11 +187,12 @@ async function sendAll(
     const d = decideWorkout({ ...c, now: iso });
     if (d !== "send" && d !== "first") { skip(report.workout, d); continue; }
     const words = workoutWords(c, d === "first", c.today);
-    reminded.add(c.user_id);
+    const before = report.workout.sent;
     await deliver(report.workout, {
       userId: c.user_id, tokens: c.tokens, kind: "workout", key: c.today, ...words,
       data: { type: "workout", screen: "today", key: c.today, first: d === "first" },
     });
+    if (report.workout.sent > before) reminded.add(c.user_id);
   }
 
   const people = await db.candidates(iso);

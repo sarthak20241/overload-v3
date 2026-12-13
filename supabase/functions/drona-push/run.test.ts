@@ -280,3 +280,12 @@ Deno.test("workout: a failed read does not stop the food nudge; a dry run sends 
   assertEquals((await runPush(d.db, api, NOW, { dryRun: true })).workout.skipped.dry_run, 1);
   assertEquals(d.sends.size, 0);
 });
+
+Deno.test("workout: a reminder that did not go out leaves the food nudge free", async () => {
+  const f = fakeDb([person({ user_id: "w1" })], [], [reminder()]);
+  f.sends.set("w1|2026-11-21", { title: "", body: "", tickets: [], status: "held" }); // they began to train
+  const { api, sent } = fakeApi();
+  const r = await runPush(f.db, api, NOW);
+  assertEquals([r.workout.skipped.already_sent, r.sent], [1, 1]);
+  assertEquals(sent[0].data?.type, "food_lapse");
+});
