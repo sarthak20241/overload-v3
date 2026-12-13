@@ -18,7 +18,7 @@ export const COMMITTED_MS = 2000;
 
 /** After the tick at touch-down the phone is quiet until here. */
 export const BEAT_FROM_MS = 1000;
-/** Then one tick every this long. HOLD_MS is on the beat too: the success haptic. */
+/** Then one tick every this long. HOLD_MS is on the beat too: the last buzz. */
 export const BEAT_MS = 300;
 
 export function holdWords(elapsedMs: number): 'Keep holding!' | 'Almost there…' {

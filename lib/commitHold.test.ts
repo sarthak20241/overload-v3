@@ -23,7 +23,7 @@ Deno.test('the hold lasts 2.5 s, and the flood has filled the phone by then', ()
   assert(floodMs(62, floodRadius({ x: 220, y: 610 }, { width: 440, height: 956 })) < HOLD_MS);
 });
 
-Deno.test('one tick at touch-down, quiet until 1 s, then a steady beat into the success haptic', () => {
+Deno.test('one tick at touch-down, quiet until 1 s, then a steady beat into the last buzz', () => {
   assertEquals(tickTimesMs(), [0, 1000, 1300, 1600, 1900, 2200]);
   // "Committed" lands on the next beat, not on top of the last tick.
   assertEquals(HOLD_MS - tickTimesMs().at(-1)!, BEAT_MS);

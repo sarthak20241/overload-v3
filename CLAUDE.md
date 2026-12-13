@@ -310,7 +310,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_p
 # Send a guide to one person (next app open; how-to and copy rules: top of supabase/migrations/20261130140000_guide_requests.sql):
 #   insert into guide_requests (user_id, tour_id, note) values ('user_...', 'intro', 'why');
 #   insert into guide_requests (user_id, custom) values ('user_...', '{"screen":"home","steps":[{"target":"today_card","title":"...","body":"..."}]}');
-deno test --allow-all lib/commitHold.test.ts    # onboarding commit hold: 2.5 s hold, one haptic tick at touch-down then a steady beat from 1 s (every 0.3 s), the lime flood grows at one steady speed
+deno test --allow-all lib/commitHold.test.ts    # onboarding commit hold: 2.5 s hold, a buzz at touch-down then a steady beat of thumps from 1 s (every 0.3 s), the lime flood grows at one steady speed
 deno test --allow-all lib/revealChoice.test.ts  # onboarding plan reveal: "I'll build my own routines" keeps Drona's plan, lands on Routines
 deno test --allow-all lib/hardPaywall.test.ts   # hard paywall: accounts from HARD_PAYWALL_FROM on must pay; older ones keep free; a sign-up still saving waits (no paywall flash before phase 1)
 deno test --allow-all lib/signupNext.test.ts     # after sign-up: the paywall, then phase 1's build (compulsory, a note on the phone until it is saved); never a build before the paywall, both doors
