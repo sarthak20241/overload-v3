@@ -54,11 +54,13 @@ export async function askThenSave(ask: () => Promise<boolean>, save: () => Promi
  * these. 'drona' is our own message (drona-push mode "send"): it names a
  * screen, and an unknown one lands on home. 'connect' is the ChatGPT/Claude
  * setup, for a Connect buyer who never finished it. 'widget_guide' is the phone's
- * own reminder: PushSync opens the guide over home.
+ * own reminder: PushSync opens the guide over home. 'workout' is the workout
+ * reminder: the dashboard opens today's session (its `today` param).
  */
-export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/connect-ai' | '/' | null {
+export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/connect-ai' | '/' | '/(app)?today=push' | null {
   if (data.type === 'widget_guide') return '/';
   if (data.type === 'food_lapse') return '/nutrition';
+  if (data.type === 'workout') return '/(app)?today=push';
   if (data.type === 'drona') {
     if (data.screen === 'nutrition') return '/nutrition';
     if (data.screen === 'connect') return '/connect-ai';
@@ -78,6 +80,6 @@ export function showWhileOpen(data: Record<string, unknown>): boolean {
 
 export const ASK_COPY = {
   title: 'Mind if I check in?',
-  body: "If your food log goes quiet for a few days, I'll send one short nudge. Never at night, never about the numbers.",
+  body: "A reminder on training days, a nudge if your food log goes quiet, and some news. Never at night. You can change it in Profile.",
   yes: 'Continue',
 } as const;
