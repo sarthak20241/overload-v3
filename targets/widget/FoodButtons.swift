@@ -112,7 +112,8 @@ struct FoodSays {
       text = note.text
       sub = note.sub
       undo = note.undo
-      url = note.kind == "ask" ? Links.said : note.kind == "failed" ? (entry.micReady ? Links.food : Links.mic) : nil
+      // "mic": it could not start here, so the app opens with its own mic on.
+      url = note.kind == "mic" ? Links.mic : note.kind == "ask" ? Links.said : note.kind == "failed" ? (entry.micReady ? Links.food : Links.mic) : nil
     }
   }
 }

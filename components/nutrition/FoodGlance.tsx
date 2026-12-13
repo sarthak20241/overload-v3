@@ -20,7 +20,7 @@ import { addPending, markAddedByDrona, removePending } from '@/lib/autoLog';
 import { diaryChanged, parseMeal, readDayTotals, undoEntries, ymd } from '@/lib/dietData';
 import { failedNote, heardNothing, runPresses, voiceAnswer, withWaiting, type FoodUndo } from '@/lib/foodGlance';
 import { FOOD_PHOTO_FLAG, photoLoggingAllowed } from '@/lib/foodPhoto';
-import { clipUri, foodButtons, glanceAvailable, updateWidgetQuick, updateWidgets, widgetFuel, type FoodPress, type WidgetClip } from '@/lib/glance';
+import { clipUri, foodButtons, glanceAvailable, updateWidgetQuick, updateWidgets, widgetFuel, type FoodPress, type MicFault, type WidgetClip } from '@/lib/glance';
 import { readLogDayPhrase } from '@/lib/logDay';
 import { isDropped } from '@/lib/netRetry';
 import { setPendingParse } from '@/lib/pendingParse';
@@ -86,6 +86,12 @@ function Bridge() {
         ack: foodButtons.ack,
         dropped: (detail) => detail === SIGNED_OUT || isDropped(detail),
         handle: async (press) => {
+          // Only for our numbers. The widget has already told the person.
+          if (press.kind === 'fault') {
+            const why = JSON.parse(press.payload) as MicFault;
+            track('widget_food_used', { kind: 'voice', ok: false, result: 'mic_not_started', step: why.step, code: why.code, domain: why.domain, other_audio: why.otherAudio });
+            return false;
+          }
           if (db && who && here()) return handle(db, press, here);
           // The phone signs in again by itself after a lapse: an Undo waits for that.
           // A real sign-out drops it (lib/glance clearWidgets).

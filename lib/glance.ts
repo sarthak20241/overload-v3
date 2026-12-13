@@ -23,8 +23,8 @@ export interface CardAction {
 export interface FoodPress {
   /** A fresh uuid for each tap: the send of something said gets it, so a tap logs once. */
   id: string;
-  kind: 'undo' | 'voice';
-  /** JSON: a FoodUndo (lib/foodGlance.ts) or a WidgetClip. */
+  kind: 'undo' | 'voice' | 'fault';
+  /** JSON: a FoodUndo (lib/foodGlance.ts), a WidgetClip or a MicFault. */
   payload: string;
   /** Seconds since 1970. */
   at: number;
@@ -32,6 +32,9 @@ export interface FoodPress {
 
 /** What was said into the widget's mic. */
 export interface WidgetClip { path: string; voicedMs: number }
+
+/** Why the widget's mic did not start: the step that failed and the error iOS gave. */
+export interface MicFault { step: string; code: number; domain: string; otherAudio: boolean }
 
 /** The file is sent and then deleted, so it must be one the widget's mic made (FoodIntents.swift). Throws when it is not. */
 export function clipUri(press: FoodPress): string {

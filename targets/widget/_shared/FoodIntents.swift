@@ -74,11 +74,16 @@ enum FoodPress {
   /// then holds background time). A closed app must first start: up to 12 seconds.
   static func send(_ kind: String, id: String, payload: String) async {
     let taken = Waiter(id: id)
+    leave(kind, id: id, payload: payload)
+    await taken.finish(within: 12)
+  }
+
+  /// Saves the press and does not wait: a closed app reads it when it next runs.
+  static func leave(_ kind: String, id: String = UUID().uuidString.lowercased(), payload: String) {
     GlanceStore.defaults?.set([
       "id": id, "kind": kind, "payload": payload, "at": Date().timeIntervalSince1970,
     ] as [String: Any], forKey: GlanceStore.foodKey + id)
     NotificationCenter.default.post(name: GlanceStore.foodNote, object: nil)
-    await taken.finish(within: 12)
   }
 
   private final class Waiter: @unchecked Sendable {
@@ -194,6 +199,11 @@ final class FoodVoice {
   private var voiced = 0.0
   private var turn = 0
   private var starting = false
+  /// The mic shares the sound with other apps (their music gets quiet). It must: from the
+  /// background, iOS refuses a mic that stops other sound (.record, or no .mixWithOthers)
+  /// with error 560557684. The simulator allows both, so only a real iPhone shows this.
+  /// A2DP keeps their music in their headphones.
+  private static let sharing: AVAudioSession.CategoryOptions = [.mixWithOthers, .duckOthers, .allowBluetoothA2DP]
   /// The app's own sound settings, put back when the mic is done.
   private var before: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
 
@@ -224,12 +234,16 @@ final class FoodVoice {
     voiced = 0
     for old in Activity<FoodVoiceAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
     dropOldClips()
+    var step = "card"
     do {
       card = try Activity.request(attributes: FoodVoiceAttributes(), content: content("listening", "Listening", "Say what you ate"))
       let session = AVAudioSession.sharedInstance()
-      if session.category != .record { before = (session.category, session.mode, session.categoryOptions) }
-      try session.setCategory(.record, mode: .default)
+      if !ours(session) { before = (session.category, session.mode, session.categoryOptions) }
+      step = "category"
+      try session.setCategory(.playAndRecord, mode: .default, options: Self.sharing)
+      step = "session"
       try session.setActive(true)
+      step = "recorder"
       let file = FileManager.default.temporaryDirectory.appendingPathComponent("food-\(UUID().uuidString).m4a")
       // The same clip as the app's own mic (lib/voiceInput.ts VOICE_RECORDING).
       let recorder = try AVAudioRecorder(url: file, settings: [
@@ -240,9 +254,13 @@ final class FoodVoice {
       self.recorder = recorder
     } catch {
       NSLog("[food voice] the mic did not start: %@", String(describing: error))
+      FoodPress.leave("fault", payload: FoodBox.write([
+        "step": step, "code": (error as NSError).code, "domain": (error as NSError).domain,
+        "otherAudio": AVAudioSession.sharedInstance().isOtherAudioPlaying,
+      ]) ?? "{}")
       release()
       await end()
-      return say("failed", "The mic did not start", "Tap to open Overload")
+      return say("mic", "The mic did not start", "Tap to say it in the app")
     }
     phase("listening")
     listen(turn)
@@ -322,11 +340,16 @@ final class FoodVoice {
   private func release() {
     let session = AVAudioSession.sharedInstance()
     // Not our mic any more: the open app plays or records something of its own.
-    guard session.category == .record else { return }
+    guard ours(session) else { return }
     try? session.setActive(false, options: .notifyOthersOnDeactivation)
-    // Left on .record, the app's next sound would be silent.
+    // Left like this, the app's next sound would come out of the ear speaker.
     if let (category, mode, options) = before { try? session.setCategory(category, mode: mode, options: options) }
     before = nil
+  }
+
+  /// Still set the way start() set it. The app's own sound (expo-audio) never asks for A2DP.
+  private func ours(_ session: AVAudioSession) -> Bool {
+    session.category == .playAndRecord && session.categoryOptions.contains(.allowBluetoothA2DP)
   }
 
   private func content(_ phase: String, _ text: String, _ sub: String) -> ActivityContent<FoodVoiceAttributes.ContentState> {
