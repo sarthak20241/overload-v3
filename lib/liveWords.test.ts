@@ -13,6 +13,7 @@ import {
   boxWithDraft,
   draftIsFull,
   draftToKeep,
+  finishedClean,
   phoneHeardAll,
   liveLang,
   liveRestart,
@@ -119,6 +120,16 @@ Deno.test("the phone's words are used as they are when it heard it all", () => {
   assertFalse(phoneHeardAll({ words: "two eggs", running: true, finished: true, voicedSinceWordsMs: 6000 }));
   // It never got to write its last words.
   assertFalse(phoneHeardAll({ words: "two eggs", running: true, finished: false, voicedSinceWordsMs: 0 }));
+});
+
+Deno.test("how the engine ended: only a clean end means its words are all in", () => {
+  assert(finishedClean({ error: null, pending: false }));
+  assert(finishedClean({ error: null, pending: true })); // ended without a fault
+  // "No speech" after the last finished phrase is just the quiet at the end;
+  // with a phrase still open, that phrase was never settled.
+  assert(finishedClean({ error: "no-speech", pending: false }));
+  assertFalse(finishedClean({ error: "no-speech", pending: true }));
+  assertFalse(finishedClean({ error: "network", pending: false }));
 });
 
 Deno.test("the server could not answer: the draft is kept", () => {

@@ -21,6 +21,7 @@ import {
   LIVE_FALLBACK_LANG,
   liveLang,
   liveRestart,
+  finishedClean,
   liveRestarts,
   liveStep,
   liveText,
@@ -208,8 +209,7 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
       lastError = null;
       if (await ended(() => speech.stop(), FINISH_BUDGET_MS)) {
         close();
-        // "No speech": nothing was said after the last finished phrase.
-        return lastError === null || lastError === 'no-speech';
+        return finishedClean({ error: lastError, pending: words.now !== '' });
       }
       failed = 'finish-timeout';
       await stop();

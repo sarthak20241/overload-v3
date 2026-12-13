@@ -126,6 +126,12 @@ export function liveTriesService(p: { onDevice: boolean; error: string | null; h
  *  taken to have missed some. Words land a beat behind the voice. */
 export const MISSED_VOICE_MS = 2500;
 
+/** The engine ended in time after the mic closed. `pending`: its last phrase
+ *  was still open then. */
+export function finishedClean(p: { error: string | null; pending: boolean }): boolean {
+  return p.error === null || (p.error === 'no-speech' && !p.pending);
+}
+
 /** The phone wrote it all down: use its words, send nothing. */
 export function phoneHeardAll(p: {
   words: string | null;

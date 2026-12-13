@@ -78,6 +78,16 @@ Deno.test("a pause to think keeps it open", () => {
   closes(r, 6100);
 });
 
+Deno.test("they start again right at the end of the pause: not cut off", () => {
+  const before = [...Array(3).fill(-55), ...Array(10).fill(-18), ...Array(24).fill(-55)];
+  assertEquals(play([...before, -18, -18]).verdict, "listening");
+  closes(play([...before, ...talk(2000, -18, -55), ...room(6000, -55)]), 3700 + 2000);
+  // One knock there is not them, and does not hold it open.
+  const knock = play([...before, -18, ...room(6000, -55)]);
+  assertEquals(knock.verdict, "done");
+  assert(knock.atMs <= 3700 + 600, `${knock.atMs}`);
+});
+
 Deno.test("a soft voice in a quiet room is a voice", () => {
   closes(play([...room(500, -62), ...talk(4000, -36, -62), ...room(6000, -62)]), 4500);
 });

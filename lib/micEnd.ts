@@ -45,6 +45,9 @@ export const MIC_END = {
   /** This long with no voice closes it. Long enough to think of the next
    *  food: once the words are in the box, the mic's place is the send arrow. */
   quietMs: 2500,
+  /** Past that, this much more when the last readings are loud: they may have
+   *  just started again. Bounded, so a beat in the room cannot hold it. */
+  resumeMs: 400,
   /** New words on screen this recently keep it open. They land a beat late. */
   wordsHoldMs: 1200,
   /** In a room too loud to judge by level (`loudRoomDb`): words came, then none for this long.
@@ -167,7 +170,10 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
     return s.heardMs >= MIC_END.noSpeechMs && !loudRoom && !starting ? 'no_speech' : 'listening';
   }
   const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
-  if (s.quietMs >= MIC_END.quietMs && wordsStill) return 'done';
+  // Loud again this very moment: wait the 0.2 s it takes to tell them from a
+  // knock. (A missing reading keeps the last answer.)
+  const starting = s.recent.slice(-2).includes(true);
+  if (s.quietMs >= MIC_END.quietMs && wordsStill && !(starting && s.quietMs < MIC_END.quietMs + MIC_END.resumeMs)) return 'done';
   if (live && loudRoom && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
   return 'listening';
 }
