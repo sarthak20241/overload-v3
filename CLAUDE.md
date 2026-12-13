@@ -248,6 +248,8 @@ deno test --allow-all scripts/voice-eval/score.test.ts # engine comparison scori
 deno run -A scripts/voice-eval/run.ts           # SPEND=1 GEMINI_API_KEY=... OPENAI_API_KEY=...  ENGINES=gemini,openai,fake  ONLY=id  STT_LANGUAGES=en-IN  TRANSLITERATE=1 (Haiku on Devanagari, bills ANTHROPIC_API_KEY)  GAP_MS=9000 (free-tier keys 429)
 # Voice on a simulator with no key and no deploy: the real handler with a fake engine on :8790.
 deno run -A scripts/voice-eval/dev-server.ts    # then Metro with EXPO_PUBLIC_VOICE_DEV=1 EXPO_PUBLIC_VOICE_URL=http://localhost:8790
+deno test --allow-all lib/feedbackAsk.test.ts # feedback sheet opens by itself on account day 3, then every 30 days at most; Profile > Send Feedback any day; rows on admin /feedback
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/feedback.check.ts # bug_reports takes problem/idea + source, old apps still write, each one kept in user_inputs (PGlite; not in CI)
 deno test --allow-all lib/reviewPrompt.test.ts # store rating ask: a PR kept in the saved workout, 3+ workouts over 3+ days, every 90 days at most
 deno test --no-check --unstable-sloppy-imports lib/loggedEntryEdit.test.ts  # editing a logged food; empty meal cleanup on a move
 deno test --allow-all lib/questionPin.test.ts  # Drona chat: a reply types in under its question at the top
