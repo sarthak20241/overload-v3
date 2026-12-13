@@ -18,7 +18,7 @@ import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { getFlagVariant, track } from '@/lib/analytics';
 import { addPending, markAddedByDrona, removePending } from '@/lib/autoLog';
 import { diaryChanged, parseMeal, readDayTotals, undoEntries, ymd } from '@/lib/dietData';
-import { failedNote, heardNothing, runPresses, voiceAnswer, withWaiting, type FoodUndo } from '@/lib/foodGlance';
+import { failedNote, heardNothing, runPresses, voiceAnswer, withAdded, withWaiting, type FoodUndo } from '@/lib/foodGlance';
 import { FOOD_PHOTO_FLAG, photoLoggingAllowed } from '@/lib/foodPhoto';
 import { clipUri, foodButtons, glanceAvailable, updateWidgetQuick, updateWidgets, widgetFuel, type FoodPress, type MicFault, type WidgetClip } from '@/lib/glance';
 import { readLogDayPhrase } from '@/lib/logDay';
@@ -125,7 +125,8 @@ function Bridge() {
 
 /** The message in the widget; after the mic, also on the live card. */
 function say(press: FoodPress, note: WidgetNote | null): void {
-  updateWidgets({ note });
+  const fuel = note && withAdded(widgetFuel(), note, ymd(new Date()));
+  updateWidgets(fuel ? { note, fuel } : { note });
   if (note && press.kind === 'voice') foodButtons.said(note);
 }
 

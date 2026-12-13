@@ -8,7 +8,7 @@
  * not log (a question, a number that looks off) opens in the app with the words.
  */
 import type { AutoLogSkipped, ParseMealResult } from '@/lib/dietData';
-import { localIso, type WidgetMacros, type WidgetNote } from '@/lib/widgetData';
+import { localIso, type WidgetFuel, type WidgetMacros, type WidgetNote } from '@/lib/widgetData';
 
 /** The rows to take off, and what they counted for in today's numbers. */
 export interface FoodUndo extends WidgetMacros { ids: string[] }
@@ -111,6 +111,19 @@ export function withWaiting(eaten: WidgetMacros, waiting: { kind: string; payloa
     for (const part of ['kcal', 'protein', 'carb', 'fat'] as const) sum[part] = Math.max(0, sum[part] - (off?.[part] ?? 0));
   }
   return sum;
+}
+
+/** The widget's numbers with the food of this note in them. Sent with the note itself: iOS is sure to
+ *  redraw the widget only once, right then. The diary's own numbers follow (PressDeps totals). */
+export function withAdded(fuel: WidgetFuel | null, note: WidgetNote, today: string): WidgetFuel | null {
+  if (!fuel || note.kind !== 'added' || !note.undo) return null;
+  const food = JSON.parse(note.undo) as FoodUndo;
+  // Numbers of a day before: a new day starts at zero.
+  const old = fuel.day === today ? fuel.eaten : { kcal: 0, protein: 0, carb: 0, fat: 0 };
+  return {
+    ...fuel, day: today,
+    eaten: { kcal: old.kcal + food.kcal, protein: old.protein + food.protein, carb: old.carb + food.carb, fat: old.fat + food.fat },
+  };
 }
 
 /** A tap made with no internet waits this long for it. */

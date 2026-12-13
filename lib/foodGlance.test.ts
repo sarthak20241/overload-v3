@@ -1,6 +1,6 @@
 // deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/foodGlance.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { heardNothing, runPresses, voiceAnswer, withWaiting } from './foodGlance.ts';
+import { heardNothing, runPresses, voiceAnswer, withAdded, withWaiting } from './foodGlance.ts';
 import { isDropped } from './netRetry.ts';
 
 const now = new Date(2026, 11, 12, 13, 0);
@@ -97,4 +97,15 @@ Deno.test('a tap that will not leave the list is done once, not for ever', async
 Deno.test('a tap that can not be read does not stop the numbers', () => {
   const diary = { kcal: 1000, protein: 50, carb: 100, fat: 30 };
   for (const payload of ['', 'null', '{"ids":[]}']) assertEquals(withWaiting(diary, [{ kind: 'undo', at, payload }], '2026-12-12'), diary);
+});
+
+Deno.test('the widget gets the new kcal with the "added" message, not after it', () => {
+  const goals = {};
+  const fuel = (day: string) => ({ day, goals, eaten: { kcal: 1000, protein: 50, carb: 100, fat: 30 } });
+  const { note } = voiceAnswer(parsed([item('rabri', 300)], { logged }), now, now);
+  assertEquals(withAdded(fuel('2026-12-12'), note, '2026-12-12'), { day: '2026-12-12', goals, eaten: { kcal: 1300, protein: 60, carb: 120, fat: 35 } });
+  assertEquals(withAdded(fuel('2026-12-11'), note, '2026-12-12')?.eaten.kcal, 300);
+  const tomorrow = voiceAnswer(parsed([item('rabri', 300)], { logged }), new Date(2026, 11, 13), now).note;
+  assertEquals(withAdded(fuel('2026-12-12'), tomorrow, '2026-12-12')?.eaten.kcal, 1000);
+  assertEquals(withAdded(fuel('2026-12-12'), heardNothing('offline', 0), '2026-12-12'), null);
 });

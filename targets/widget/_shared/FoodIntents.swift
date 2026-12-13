@@ -166,29 +166,32 @@ struct TalkFoodIntent: AudioRecordingIntent, LiveActivityIntent {
   static var title: LocalizedStringResource = "Say what you ate"
   static var isDiscoverable = false
 
-  init() {}
+  /// The button said "Stop" (or "One moment") when it was tapped. iOS can draw the widget
+  /// late, so such a tap may come when the mic is off again: it must never start it.
+  @Parameter(title: "Stop") var stop: Bool
 
+  init() { stop = false }
+  init(stop: Bool) { self.stop = stop }
+
+  /// Returns when the food is in (or it failed), not when the mic starts. iOS redraws a
+  /// widget for sure only when a button's perform() returns. A redraw the app asks for
+  /// later, from the background, comes when iOS likes: the widget then stayed on
+  /// "Listening" with the food long in the diary.
   func perform() async throws -> some IntentResult {
-    await FoodVoice.shared.toggle()
+    await FoodVoice.shared.tap(stop: stop)
+    await FoodVoice.shared.settled(within: 25)
     return .result()
   }
 }
 
 /// Listens from the widget's mic: one tap starts, and it stops by itself when the
-/// person stops talking (or on a second tap). The rules are those of lib/talkMode.ts
-/// VAD, with a little more quiet: people stop to think about what they ate.
+/// person stops talking (MicEnd.swift) or on a second tap.
 @available(iOS 18.0, *)
 @MainActor
 final class FoodVoice {
   static let shared = FoodVoice()
 
-  private let loud: Float = -40
-  /// In a noisy room, sound this far below their voice is the room.
-  private let room: Float = 22
   private let step = 0.1
-  private let minVoiced = 0.3
-  private let endQuiet = 2.0
-  private let noSpeech = 8.0
   private let longest = 60.0
   /// After this the widget stops waiting for the app.
   private let thinkingLimit = 50.0
@@ -196,9 +199,12 @@ final class FoodVoice {
   private var recorder: AVAudioRecorder?
   private var card: Activity<FoodVoiceAttributes>?
   private var startedAt = 0.0
-  private var voiced = 0.0
+  private var ear = MicEnd()
   private var turn = 0
   private var starting = false
+  /// The last clip was settled at this time. A second tap meant for "Stop" can land just after.
+  private var settledAt = 0.0
+  private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
   /// The mic shares the sound with other apps (their music gets quiet). It must: from the
   /// background, iOS refuses a mic that stops other sound (.record, or no .mixWithOthers)
   /// with error 560557684. The simulator allows both, so only a real iPhone shows this.
@@ -215,13 +221,26 @@ final class FoodVoice {
     }
   }
 
-  func toggle() async {
+  func tap(stop wantsStop: Bool) async {
     if recorder != nil { return await stop() }
-    // The last clip is still with the app.
-    if starting || GlanceStore.voicePhase == "thinking" { return }
+    // Not while the last clip is still with the app, and not on a late "Stop".
+    if wantsStop || starting || GlanceStore.voicePhase == "thinking" { return }
+    if Date().timeIntervalSince1970 - settledAt < 1.5 { return }
     starting = true
     await start()
     starting = false
+  }
+
+  /// Waits until the widget's last message of this clip is written. Not for ever: iOS ends
+  /// a button that runs long. The widget then shows where it stands, and goes on as before.
+  func settled(within seconds: Double) async {
+    guard recorder != nil || starting || GlanceStore.voicePhase != nil else { return }
+    let id = UUID()
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(seconds))
+      waiting.removeValue(forKey: id)?.resume()
+    }
+    await withCheckedContinuation { waiting[id] = $0 }
   }
 
   private func start() async {
@@ -231,7 +250,7 @@ final class FoodVoice {
     }
     turn += 1
     startedAt = Date().timeIntervalSince1970
-    voiced = 0
+    ear = MicEnd()
     for old in Activity<FoodVoiceAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
     dropOldClips()
     var step = "card"
@@ -239,19 +258,21 @@ final class FoodVoice {
       card = try Activity.request(attributes: FoodVoiceAttributes(), content: content("listening", "Listening", "Say what you ate"))
       let session = AVAudioSession.sharedInstance()
       if !ours(session) { before = (session.category, session.mode, session.categoryOptions) }
-      step = "category"
-      try session.setCategory(.playAndRecord, mode: .default, options: Self.sharing)
-      step = "session"
-      try session.setActive(true)
-      step = "recorder"
-      let file = FileManager.default.temporaryDirectory.appendingPathComponent("food-\(UUID().uuidString).m4a")
-      // The same clip as the app's own mic (lib/voiceInput.ts VOICE_RECORDING).
-      let recorder = try AVAudioRecorder(url: file, settings: [
-        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000,
-      ])
-      recorder.isMeteringEnabled = true
-      guard recorder.record() else { throw CocoaError(.featureUnsupported) }
-      self.recorder = recorder
+      // iOS can refuse a mic that was on a moment ago, so it gets two more tries.
+      for attempt in 1...3 {
+        do {
+          step = "category"
+          try session.setCategory(.playAndRecord, mode: .default, options: Self.sharing)
+          step = "session"
+          try session.setActive(true)
+          step = "recorder"
+          recorder = try record()
+          break
+        } catch {
+          if attempt == 3 { throw error }
+          try? await Task.sleep(for: .milliseconds(300))
+        }
+      }
     } catch {
       NSLog("[food voice] the mic did not start: %@", String(describing: error))
       FoodPress.leave("fault", payload: FoodBox.write([
@@ -266,6 +287,20 @@ final class FoodVoice {
     listen(turn)
   }
 
+  private func record() throws -> AVAudioRecorder {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("food-\(UUID().uuidString).m4a")
+    // The same clip as the app's own mic (lib/voiceInput.ts VOICE_RECORDING).
+    let recorder = try AVAudioRecorder(url: file, settings: [
+      AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000,
+    ])
+    recorder.isMeteringEnabled = true
+    guard recorder.record() else {
+      try? FileManager.default.removeItem(at: file)
+      throw CocoaError(.featureUnsupported)
+    }
+    return recorder
+  }
+
   /// The app deletes each clip it gets. One is left only when iOS ended the app while it listened.
   private func dropOldClips() {
     let files = FileManager.default
@@ -278,22 +313,19 @@ final class FoodVoice {
 
   private func listen(_ mine: Int) {
     Task { @MainActor in
-      var quiet = 0.0, total = 0.0
-      var peak: Float = -160
+      let began = Date()
+      var last = began
       while mine == turn, let recorder {
         try? await Task.sleep(for: .seconds(step))
         guard mine == turn, self.recorder === recorder else { return }
         // A call or another app took the mic.
         guard recorder.isRecording else { return await stop() }
         recorder.updateMeters()
-        let level = recorder.averagePower(forChannel: 0)
-        peak = max(peak, level)
-        let on = level >= max(loud, peak - room)
-        total += step
-        voiced += on ? step : 0
-        quiet = on ? 0 : quiet + step
-        let spoke = voiced >= minVoiced
-        if (spoke && quiet >= endQuiet) || (!spoke && total >= noSpeech) || total >= longest { return await stop() }
+        // The real time since the last reading: a busy phone sleeps longer than asked.
+        let now = Date()
+        let verdict = ear.step(db: Double(recorder.averagePower(forChannel: 0)), ms: now.timeIntervalSince(last) * 1000)
+        last = now
+        if verdict != .listening || now.timeIntervalSince(began) >= longest { return await stop() }
       }
     }
   }
@@ -302,7 +334,7 @@ final class FoodVoice {
     guard let recorder else { return }
     self.recorder = nil
     recorder.stop()
-    guard voiced >= minVoiced else {
+    guard ear.spoke else {
       try? FileManager.default.removeItem(at: recorder.url)
       release()
       await end()
@@ -317,7 +349,7 @@ final class FoodVoice {
       say("failed", "This takes long", "Tap to check your food log")
       await end()
     }
-    let clip = FoodBox.write(["path": recorder.url.path, "voicedMs": Int(voiced * 1000)]) ?? ""
+    let clip = FoodBox.write(["path": recorder.url.path, "voicedMs": Int(ear.voicedMs)]) ?? ""
     await FoodPress.send("voice", id: UUID().uuidString.lowercased(), payload: clip)
     // Not before the app has the clip: the audio keeps a closed app awake while it starts.
     if self.recorder == nil { release() }
@@ -325,6 +357,7 @@ final class FoodVoice {
 
   /// The app's answer. It has already written the widget's own message.
   private func finish(_ kind: String, _ text: String, _ sub: String) async {
+    if recorder == nil { done() }
     guard recorder == nil, let card else { return }
     await card.update(content(kind, text, sub))
     try? await Task.sleep(for: .seconds(4))
@@ -367,5 +400,13 @@ final class FoodVoice {
   private func say(_ kind: String, _ text: String, _ sub: String) {
     GlanceStore.defaults?.removeObject(forKey: GlanceStore.voiceKey)
     FoodBox.edit { $0["note"] = FoodBox.note(kind, text, sub, seconds: 20) }
+    done()
+  }
+
+  private func done() {
+    settledAt = Date().timeIntervalSince1970
+    let all = waiting.values
+    waiting = [:]
+    for one in all { one.resume() }
   }
 }

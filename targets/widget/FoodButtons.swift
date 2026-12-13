@@ -14,25 +14,48 @@ struct MicCircle: View {
 
   var body: some View {
     if #available(iOS 18.0, *), entry.micReady {
-      Button(intent: TalkFoodIntent()) { face }
-        .buttonStyle(.plain)
-        .accessibilityLabel(entry.voice == "listening" ? "Stop" : entry.voice == "thinking" ? "One moment" : "Say what you ate")
+      MicToggle(entry: entry) { MicFace(entry: entry, voice: $0, size: size) }
     } else {
-      Link(destination: Links.mic) { face }.accessibilityLabel("Say what you ate")
+      Link(destination: Links.mic) { MicFace(entry: entry, voice: nil, size: size) }.accessibilityLabel("Say what you ate")
     }
   }
+}
 
-  private var face: some View { MicFace(entry: entry, size: size) }
+/// The mic as a switch, not a button: iOS flips a switch the moment it is tapped, with no
+/// redraw. So the widget says "Listening" at once, and the sure redraw is kept for the end,
+/// when the food is in (TalkFoodIntent.perform).
+@available(iOS 18.0, *)
+struct MicToggle<Face: View>: View {
+  let entry: GlanceEntry
+  /// Draws it for "listening", "thinking" or nil (ready).
+  @ViewBuilder let face: (String?) -> Face
+
+  var body: some View {
+    Toggle(isOn: entry.voice != nil, intent: TalkFoodIntent(stop: entry.voice != nil)) { EmptyView() }
+      .toggleStyle(Style(drawn: entry.voice, face: face))
+  }
+
+  struct Style: ToggleStyle {
+    /// What the widget was drawn with. The switch can have been tapped since.
+    let drawn: String?
+    let face: (String?) -> Face
+
+    func makeBody(configuration: Configuration) -> some View {
+      let voice = drawn == nil ? (configuration.isOn ? "listening" : nil) : configuration.isOn ? drawn : "thinking"
+      face(voice).accessibilityLabel(voice == "listening" ? "Stop" : voice == "thinking" ? "One moment" : "Say what you ate")
+    }
+  }
 }
 
 struct MicFace: View {
   let entry: GlanceEntry
+  let voice: String?
   var size: CGFloat = 44
 
   var body: some View {
     let p = entry.palette
     ZStack {
-      switch entry.voice {
+      switch voice {
       case "listening":
         Circle().fill(stopRed.opacity(0.22))
         Circle().strokeBorder(stopRed, lineWidth: 2)
@@ -76,19 +99,21 @@ struct FoodRow: View {
 
   @ViewBuilder private func wideMic(_ p: Palette) -> some View {
     if #available(iOS 18.0, *), entry.micReady {
-      Button(intent: TalkFoodIntent()) { wideFace(p) }.buttonStyle(.plain)
+      MicToggle(entry: entry) { wideFace(p, $0) }
     } else {
-      Link(destination: Links.mic) { wideFace(p) }
+      Link(destination: Links.mic) { wideFace(p, nil) }
     }
   }
 
   /// The mic takes the row and says what it does.
-  private func wideFace(_ p: Palette) -> some View {
-    let on = entry.voice == "listening"
-    let busy = entry.voice == "thinking"
+  private func wideFace(_ p: Palette, _ voice: String?) -> some View {
+    let on = voice == "listening"
+    let busy = voice == "thinking"
+    // Just tapped: no message above says it listens yet, so the button does.
+    let title = on ? (entry.voice == nil ? "Listening" : "Stop") : busy ? "One moment" : "Say what you ate"
     return HStack(spacing: 8) {
       Image(systemName: on ? "stop.fill" : busy ? "ellipsis" : "mic.fill").font(.system(size: 16, weight: .semibold))
-      Text(on ? "Stop" : busy ? "One moment" : "Say what you ate").font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+      Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
     }
     .foregroundStyle(on ? .white : busy ? p.text : p.onAccent)
     .frame(maxWidth: .infinity).frame(height: height)
