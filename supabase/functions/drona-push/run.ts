@@ -11,8 +11,11 @@
 //      is dead, it stays (status failed): nothing to retry to. A failed
 //      send does not start the 7-day cooldown (get_food_lapse_candidates).
 //   4. send, record tickets, delete tokens reported dead on the spot.
+// The workout reminder goes first (it has a time), with the same steps and the
+// rules of _shared/workoutPush.ts. Its claim is one per local day.
 
 import { decideFoodLapse, lapseWords, pushTarget } from "../_shared/lapsePush.ts";
+import { decideWorkout, type Session, weekLeft, type WorkoutFacts, workoutWords } from "../_shared/workoutPush.ts";
 import { deadTokens, type PushMessage, type PushResult } from "../_shared/expoPush.ts";
 
 export type Candidate = {
@@ -27,11 +30,15 @@ export type Candidate = {
 
 export type Ticket = { token: string; ticket: string | null; error: string | null };
 
-/** push_sends.kind: the automatic food nudge, or our own message (manual.ts). */
-export type PushKind = "food_lapse" | "manual";
+/** One row of get_workout_push_candidates. */
+export type WorkoutCandidate = Omit<WorkoutFacts, "now"> & Session & { user_id: string; tokens: string[] };
+
+/** push_sends.kind: the food nudge, the workout reminder, or our own message (manual.ts). */
+export type PushKind = "food_lapse" | "workout" | "manual";
 
 export interface PushDb {
   candidates(now: string): Promise<Candidate[]>;
+  workoutCandidates(now: string): Promise<WorkoutCandidate[]>;
   /** Insert the push_sends row. false when this lapse already has one. */
   claim(userId: string, lapseKey: string, title: string, body: string, kind?: PushKind): Promise<boolean>;
   record(userId: string, lapseKey: string, tickets: Ticket[], status: "sent" | "failed", kind?: PushKind): Promise<void>;
@@ -54,6 +61,7 @@ export type RunReport = {
   candidates: number;
   sent: number;
   skipped: Record<string, number>;
+  workout: { candidates: number; sent: number; skipped: Record<string, number> };
   deadTokens: number;
   receiptsRead: number;
   staleClaims: number;
@@ -75,12 +83,13 @@ export const RUN_BUDGET_MS = 40_000;
 type RunOpts = { dryRun?: boolean; clock?: () => number; budgetMs?: number };
 
 export async function runPush(db: PushDb, api: PushApi, now: Date, opts: RunOpts = {}): Promise<RunReport> {
-  const report: RunReport = { candidates: 0, sent: 0, skipped: {}, deadTokens: 0, receiptsRead: 0, staleClaims: 0 };
+  const report: RunReport = { candidates: 0, sent: 0, skipped: {}, workout: { candidates: 0, sent: 0, skipped: {} }, deadTokens: 0, receiptsRead: 0, staleClaims: 0 };
   const clock = opts.clock ?? Date.now;
   const started = clock(); // the budget covers the whole run, receipts too
   // A run that died between claim and record left 'claimed' rows. Every
   // finished send records within seconds, so a claim older than 15 min is
-  // dead: let it go, so its lapse is sent now and holds no cooldown.
+  // dead: let it go, so its lapse is sent now and holds no cooldown. Food only: a
+  // workout reminder is never worth a second copy.
   if (!opts.dryRun) report.staleClaims = await db.releaseStaleClaims(new Date(now.getTime() - 15 * MIN).toISOString());
   const dead = new Set<string>();
 
@@ -116,6 +125,9 @@ export async function runPush(db: PushDb, api: PushApi, now: Date, opts: RunOpts
   return report;
 }
 
+type Tally = { sent: number; skipped: Record<string, number> };
+type Outgoing = { userId: string; tokens: string[]; kind: PushKind; key: string; title: string; body: string; data: Record<string, unknown> };
+
 async function sendAll(
   db: PushDb,
   api: PushApi,
@@ -127,43 +139,21 @@ async function sendAll(
 ): Promise<void> {
   const clock = opts.clock ?? Date.now;
   const budget = opts.budgetMs ?? RUN_BUDGET_MS;
-  const people = await db.candidates(now.toISOString());
-  report.candidates = people.length;
-  for (const c of people) {
-    const d = decideFoodLapse({ today: c.today, hour: c.hour, days: c.days, lastPushAt: c.last_push_at, now: now.toISOString() });
-    if (!d.send || !d.lapseKey) {
-      report.skipped[d.reason] = (report.skipped[d.reason] ?? 0) + 1;
-      continue;
-    }
-    const tokens = c.tokens.filter((t) => !dead.has(t));
-    if (tokens.length === 0) {
-      report.skipped.no_token = (report.skipped.no_token ?? 0) + 1;
-      continue;
-    }
-    if (!opts.dryRun && clock() - started > budget) {
-      report.skipped.out_of_time = (report.skipped.out_of_time ?? 0) + 1;
-      continue;
-    }
-    if (opts.dryRun) {
-      report.skipped.dry_run = (report.skipped.dry_run ?? 0) + 1;
-      continue;
-    }
-    const words = lapseWords(c.user_id, d.lapseKey);
-    if (!(await db.claim(c.user_id, d.lapseKey, words.title, words.body))) {
-      report.skipped.already_sent = (report.skipped.already_sent ?? 0) + 1;
-      continue;
-    }
+  const iso = now.toISOString();
+  const skip = (tally: Tally, why: string) => { tally.skipped[why] = (tally.skipped[why] ?? 0) + 1; };
+
+  async function deliver(tally: Tally, p: Outgoing): Promise<void> {
+    const tokens = p.tokens.filter((t) => !dead.has(t));
+    if (tokens.length === 0) return skip(tally, "no_token");
+    if (opts.dryRun) return skip(tally, "dry_run");
+    if (clock() - started > budget) return skip(tally, "out_of_time");
+    if (!(await db.claim(p.userId, p.key, p.title, p.body, p.kind))) return skip(tally, "already_sent");
     // One person's Expo error must not stop everyone after them. The claim
     // stays (status failed): a row left 'claimed' means the run died mid-send.
     let results: PushResult[];
     try {
       results = await api.send(tokens.map((to) => ({
-        to,
-        title: words.title,
-        body: words.body,
-        data: pushTarget(),
-        sound: "default",
-        channelId: "default",
+        to, title: p.title, body: p.body, data: p.data, sound: "default", channelId: "default",
       })));
     } catch (e) {
       results = tokens.map((token) => ({ token, error: `send_threw: ${(e as Error).message}`.slice(0, 200) }));
@@ -171,17 +161,50 @@ async function sendAll(
     for (const t of deadTokens(results)) dead.add(t);
     // No phone got it, and at least one failed for a reason that passes (the
     // request failed, threw, or hit Expo's rate limit): let the claim go and
-    // retry next hour. Lasting errors (bad credentials, too big) stay failed,
-    // or they would retry every hour forever. Dead phones are already in `dead`.
-    const transient = results.every((r) => !r.ticketId) && results.some((r) => passes(r.error));
-    if (transient) {
-      await db.release(c.user_id, d.lapseKey);
-      report.skipped.send_failed = (report.skipped.send_failed ?? 0) + 1;
-      continue;
+    // retry on the next run. Lasting errors (bad credentials, too big) stay
+    // failed, or they would retry forever. Dead phones are already in `dead`.
+    if (results.every((r) => !r.ticketId) && results.some((r) => passes(r.error))) {
+      await db.release(p.userId, p.key, p.kind);
+      return skip(tally, "send_failed");
     }
     const tickets: Ticket[] = results.map((r) => ({ token: r.token, ticket: r.ticketId ?? null, error: r.error ?? null }));
     const ok = tickets.some((t) => t.ticket);
-    await db.record(c.user_id, d.lapseKey, tickets, ok ? "sent" : "failed");
-    if (ok) report.sent++;
+    await db.record(p.userId, p.key, tickets, ok ? "sent" : "failed", p.kind);
+    if (ok) tally.sent++;
+  }
+
+  // The workout reminder. Its read failing must not stop the food nudge.
+  let reminders: WorkoutCandidate[] = [];
+  try {
+    reminders = await db.workoutCandidates(iso);
+  } catch (e) {
+    console.error(`drona-push workout candidates: ${(e as Error).message}`);
+    skip(report.workout, "read_failed");
+  }
+  report.workout.candidates = reminders.length;
+  const reminded = new Set<string>();
+  for (const c of reminders) {
+    const d = decideWorkout({ ...c, now: iso });
+    if (d !== "send" && d !== "first") { skip(report.workout, d); continue; }
+    const words = workoutWords(c, d === "first", c.today, weekLeft(c) ? { goal: c.week_goal!, done: c.week_done! } : null);
+    const before = report.workout.sent;
+    await deliver(report.workout, {
+      userId: c.user_id, tokens: c.tokens, kind: "workout", key: c.today, ...words,
+      data: { type: "workout", screen: "today", key: c.today, first: d === "first" },
+    });
+    if (report.workout.sent > before) reminded.add(c.user_id);
+  }
+
+  const people = await db.candidates(iso);
+  report.candidates = people.length;
+  for (const c of people) {
+    const d = decideFoodLapse({ today: c.today, hour: c.hour, days: c.days, lastPushAt: c.last_push_at, now: iso });
+    if (!d.send || !d.lapseKey) { skip(report, d.reason); continue; }
+    // Never two at once.
+    if (reminded.has(c.user_id)) { skip(report, "daily_limit"); continue; }
+    await deliver(report, {
+      userId: c.user_id, tokens: c.tokens, kind: "food_lapse", key: d.lapseKey, ...lapseWords(c.user_id, d.lapseKey),
+      data: { ...pushTarget(), key: d.lapseKey },
+    });
   }
 }

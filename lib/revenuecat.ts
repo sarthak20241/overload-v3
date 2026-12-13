@@ -29,7 +29,7 @@ import { isPaymentPending } from './purchaseErrors';
 // Plan slugs and the package -> plan rules live in lib/planKeys.ts (pure,
 // so they are unit-tested without the native module).
 import { packageToPlanKey, type PlanKey } from './planKeys';
-import { QUICK_OFFERING_ID, quickPeriod } from './quickOffer';
+import { QUICK_OFFERING_ID, quickPlan, type QuickPlan } from './quickOffer';
 
 type RCPackage = {
   identifier: string;
@@ -327,9 +327,9 @@ export function isPurchasesAvailable(): boolean {
 export async function getCoachOfferings(): Promise<{
   byPlan: Partial<Record<PlanKey, RCPackage>>;
   raw: RevenueCatOffering | null;
-  /** The day 2 offer's Pro packages (lib/quickOffer.ts), apart from the
+  /** The day 2 offer's packages (lib/quickOffer.ts), apart from the
    *  regular ones. Empty when the offering is not set up. */
-  quick: Partial<Record<'monthly' | 'annual', RCPackage>>;
+  quick: Partial<Record<QuickPlan, RCPackage>>;
 } | null> {
   const P = loadPurchases();
   if (!P) return null;
@@ -342,10 +342,10 @@ export async function getCoachOfferings(): Promise<{
     const rawCurrent: RevenueCatOffering | null = offerings?.current ?? null;
     const current = rawCurrent?.identifier === QUICK_OFFERING_ID ? null : rawCurrent;
     const byPlan: Partial<Record<PlanKey, RCPackage>> = {};
-    const quick: Partial<Record<'monthly' | 'annual', RCPackage>> = {};
+    const quick: Partial<Record<QuickPlan, RCPackage>> = {};
     for (const pkg of allOfferings[QUICK_OFFERING_ID]?.availablePackages ?? []) {
-      const period = quickPeriod(pkg);
-      if (period && !quick[period]) quick[period] = pkg;
+      const plan = quickPlan(pkg);
+      if (plan && !quick[plan]) quick[plan] = pkg;
     }
 
     // First, pull every plan we can find from the current offering. This is

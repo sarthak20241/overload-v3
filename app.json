@@ -35,11 +35,11 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "Overload listens only while you tap the mic, to write out what you say for your food log or your question to Drona. Your iPhone writes the words, or Apple's speech service does. If neither can, the recording is sent to our speech service to be turned into text, and a question's words are tidied by our AI. Overload does not keep the recording.",
+        "NSMicrophoneUsageDescription": "Turns your voice into food logs and questions for Drona, using Apple or our AI. We don't keep the recording.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSSupportsLiveActivities": true,
         "UIBackgroundModes": ["audio"],
-        "NSCameraUsageDescription": "Overload uses your camera to check your lifting form and to photograph meals you log. Form check video is analysed on your phone and never uploaded. Meal photos are sent to Drona to read the food."
+        "NSCameraUsageDescription": "Checks your lifting form and photographs meals you log. Form video stays on your phone. Meal photos are sent to our AI."
       }
     },
     "android": {
@@ -94,8 +94,8 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Overload reads your steps, sleep, heart rate, bodyweight and workouts so Drona can gauge how recovered you are, count your cardio and coach you accordingly.",
-          "NSHealthUpdateUsageDescription": "Overload only reads from Apple Health to gauge your recovery. It never writes or changes your health data.",
+          "NSHealthShareUsageDescription": "Drona uses your steps, sleep, heart rate, bodyweight and workouts to judge your recovery and count your cardio.",
+          "NSHealthUpdateUsageDescription": "Overload only reads from Apple Health. It never writes or changes your health data.",
           "background": false
         }
       ],
@@ -114,14 +114,14 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Overload listens only while you tap the mic, to write out what you say for your food log or your question to Drona. Your iPhone writes the words, or Apple's speech service does. If neither can, the recording is sent to our speech service to be turned into text, and a question's words are tidied by our AI. Overload does not keep the recording.",
+          "microphonePermission": "Turns your voice into food logs and questions for Drona, using Apple or our AI. We don't keep the recording.",
           "recordAudioAndroid": true
         }
       ],
       [
         "expo-speech-recognition",
         {
-          "speechRecognitionPermission": "Overload uses speech recognition to show your words on screen while you talk into the mic, for your food log or your question to Drona. Your iPhone does this itself when it can; if not, Apple's speech service does.",
+          "speechRecognitionPermission": "Shows your words on screen while you talk to log food or ask Drona. Apple may turn your voice into text.",
           "androidSpeechServicePackages": [
             "com.google.android.googlequicksearchbox",
             "com.google.android.tts",

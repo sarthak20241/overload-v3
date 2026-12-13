@@ -3,6 +3,7 @@
 import { metricTypeDef } from './exercises';
 import type { PendingEditExercise, PendingEditSet } from './editQueue';
 import { setVolumeKg } from './sets';
+import { weightsHeld } from '../supabase/functions/_shared/handWeights';
 
 export const WORKOUT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SET_TYPES = ['normal', 'warmup', 'dropset', 'failure', 'negative', 'left', 'right'] as const;
@@ -18,7 +19,7 @@ const SET_KEYS = {
   rpe_right: [0, 10],
 } as const;
 type Field = keyof typeof SET_KEYS;
-type SetPatch = Partial<Omit<PendingEditSet, 'order'>>;
+type SetPatch = Partial<Omit<PendingEditSet, 'order' | 'weights_held'>>;
 type SetOp =
   | { op: 'update_set'; setId: string; patch: SetPatch }
   | { op: 'remove_set'; setId: string }
@@ -142,12 +143,21 @@ function patchSet(set: WorkoutSet, patch: SetPatch, exercise: WorkoutExercise): 
     diff.reps_right = null;
     diff.rpe_right = null;
   }
+  // Each side counts itself. Back to both hands at once: ask the exercise.
+  if (diff.is_unilateral) diff.weights_held = 1;
+  else if (set.is_unilateral) diff.weights_held = weightsHeld(exercise.def);
   if (!(supported.reps && (diff.reps > 0 || (diff.reps_right ?? 0) > 0)) &&
       !(supported.duration_seconds && (diff.duration_seconds ?? 0) > 0) &&
       !(supported.distance_m && (diff.distance_m ?? 0) > 0)) {
     throw new Error(`Give a valid completed set for ${exercise.def.name}, or explicitly remove that set.`);
   }
   return diff;
+}
+
+/** Like the sets already there, so an older workout is not half doubled. */
+function heldFor(exercise: WorkoutExercise): number {
+  const like = exercise.sets.find((s) => !s.is_unilateral);
+  return like ? like.weights_held ?? 1 : weightsHeld(exercise.def);
 }
 
 export function planFinishedWorkoutEdit(
@@ -176,7 +186,7 @@ export function planFinishedWorkoutEdit(
         exercise = { resolvedExerciseId: operation.exerciseId, def, sets: [] };
         exercises.push(exercise);
       }
-      exercise.sets.push(patchSet({ id: `new-${i}`, order: 0, weight_kg: 0, reps: 0 }, operation.patch, exercise));
+      exercise.sets.push(patchSet({ id: `new-${i}`, order: 0, weight_kg: 0, reps: 0, weights_held: heldFor(exercise) }, operation.patch, exercise));
       describe.push(`Add ${exercise.def.name}: ${Object.entries(operation.patch).map(([k, v]) => describeField(k as keyof SetPatch, v)).join(', ')}`);
       continue;
     }

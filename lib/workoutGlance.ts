@@ -5,6 +5,7 @@
 // (components/workout/WorkoutGlance.tsx -> modules/glance -> the widget in
 // targets/widget). Two cards are made each time: the one for now, and the one
 // for right after "log", so a tap on a locked phone shows its result at once.
+import { weightsHeld } from '../supabase/functions/_shared/handWeights.ts';
 import { metricTypeDef, metricTypeOf } from '@/lib/exercises';
 import { formatDuration } from '@/lib/format';
 import { nextSetInputs } from '@/lib/routineTargets';
@@ -242,6 +243,7 @@ export function logDueSet(
     reps_right: null,
     rpe_right: null,
     weight_kg_right: null,
+    weights_held: weightsHeld(ex.exercise),
   };
   const slot = ex.sets.findIndex((x) => !x.completed);
   const sets = slot === -1 ? [...ex.sets, set] : ex.sets.map((x, i) => (i === slot ? set : x));

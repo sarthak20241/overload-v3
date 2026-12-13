@@ -30,6 +30,7 @@ import { RevenueCatBridge } from '@/components/RevenueCatBridge';
 import { SyncProvider } from '@/components/SyncProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AnalyticsBridge } from '@/components/AnalyticsBridge';
+import { PushTaps } from '@/components/push/PushTaps';
 import { WorkoutGlance } from '@/components/workout/WorkoutGlance';
 import { FoodGlance } from '@/components/nutrition/FoodGlance';
 import { posthog } from '@/lib/analytics';
@@ -92,6 +93,8 @@ function AppInner() {
                 <WorkoutGlance />
                 {/* The food buttons on the phone's widgets. */}
                 <FoodGlance />
+                {/* Counts taps on our notifications, behind the paywall too. */}
+                <PushTaps />
                 <StatusBar style={C.statusBar} />
                 <Stack screenOptions={{ headerShown: false }}>
                   {/* Draws nothing while it decides where to go. */}

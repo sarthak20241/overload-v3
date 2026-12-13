@@ -1,16 +1,18 @@
-// drona-push: Drona's server push. Today one kind: the "food logging went
-// quiet" nudge (_shared/lapsePush.ts holds the rules, run.ts the run).
+// drona-push: Drona's server push. Two automatic kinds: the workout reminder at
+// the time a person picked (_shared/workoutPush.ts) and the "food logging went
+// quiet" nudge (_shared/lapsePush.ts). run.ts is the run. What each person
+// wants, and the limits: push_prefs and push_blocks (20261214100000).
 //
-//   cron  pg_cron posts {"mode":"cron"} hourly with x-cron-secret, checked
+//   cron  pg_cron posts {"mode":"cron"} every 15 minutes with x-cron-secret, checked
 //         against the database (drona_push_cron_ok, 20261120120100).
-//   dry   same secret, {"mode":"dry"}: the food nudge's dry run. Decides and
+//   dry   same secret, {"mode":"dry"}: a dry run of both. Decides and
 //         reports, and changes nothing (no claim, no send, no receipt read, no
 //         token deleted).
 //
 //   send  same secret: our own message (manual.ts). Body:
 //         {"mode":"send","campaign":"nov-checkin","title":"...","body":"...",
 //          "user_ids":["user_..."] | "all":true, "screen":"home"|"nutrition"|"connect",
-//          "respect_quiet_hours":true, "dry_run":false}
+//          "respect_quiet_hours":true, "include_locked":false, "ignore_limits":false, "dry_run":false}
 //         One copy per person per campaign: run it again later (same campaign)
 //         to reach the people quiet hours skipped.
 //
@@ -21,7 +23,7 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { readReceipts, sendExpoPush } from "../_shared/expoPush.ts";
 import { SEND_FROM_HOUR, SEND_UNTIL_HOUR } from "../_shared/lapsePush.ts";
 import { retried } from "../_shared/retried.ts";
-import { type Candidate, type PushApi, type PushDb, runPush, type Ticket } from "./run.ts";
+import { type Candidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
 import { type ManualDb, parseSendRequest, runManualSend, type Target } from "./manual.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -37,6 +39,11 @@ function realDb(db: SupabaseClient): PushDb {
       const { data, error } = await retried(() => db.rpc("get_food_lapse_candidates", { p_now: now, p_from_hour: SEND_FROM_HOUR, p_until_hour: SEND_UNTIL_HOUR }));
       if (error) throw new Error(`candidates: ${error.message}`);
       return (data ?? []) as Candidate[];
+    },
+    async workoutCandidates(now) {
+      const { data, error } = await retried(() => db.rpc("get_workout_push_candidates", { p_now: now }));
+      if (error) throw new Error(error.message);
+      return (data ?? []) as WorkoutCandidate[];
     },
     async claim(userId, lapseKey, title, body, kind = "food_lapse") {
       // Not retried: an insert is not idempotent. A retry after a lost reply

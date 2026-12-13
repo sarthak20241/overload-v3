@@ -77,7 +77,7 @@ export interface CoachAccess {
   connect?: boolean;
   connectPlan?: 'monthly' | 'annual' | 'lifetime';
   /** Connect without Pro on an account made under the hard paywall: no
-   *  in-app AI at all. The server refuses it too; this only picks the UI. */
+   *  Drona (it still logs food with AI, on the free meter). The server refuses it too; this only picks the UI. */
   aiBlocked?: boolean;
 }
 

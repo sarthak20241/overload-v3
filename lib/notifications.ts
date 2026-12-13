@@ -301,6 +301,27 @@ export function addNotificationTapListener(onTap: (data: Record<string, unknown>
   }
 }
 
+/**
+ * Every notification tap with the notification's own id, the one that started
+ * the app too. It takes nothing away from the other listeners (takeLaunchTapData).
+ */
+export function watchNotificationTaps(onTap: (id: string, data: Record<string, unknown>) => void): () => void {
+  const N = loadNotifications();
+  if (!N) return () => {};
+  type Response = { notification?: { date?: number; request?: { identifier?: string; content?: { data?: unknown } } } } | null;
+  const read = (r: Response) => {
+    const data = r?.notification?.request?.content?.data;
+    if (data && typeof data === 'object') onTap(`${r?.notification?.request?.identifier}:${r?.notification?.date}`, data as Record<string, unknown>);
+  };
+  try {
+    const sub = N.addNotificationResponseReceivedListener(read);
+    void N.getLastNotificationResponseAsync?.().then(read).catch(() => {});
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
+
 /** Push permission as lib/pushAsk.ts reads it. 'denied' also covers "asked, and the OS will not ask again". */
 export async function getPushPermission(): Promise<'granted' | 'undetermined' | 'denied' | 'missing'> {
   const N = loadNotifications();

@@ -64,6 +64,9 @@ export const APP_GUIDE = {
       "failure",
       "unilateral",
       "one side",
+      "each hand",
+      "both hands",
+      "dumbbell weight",
       "rpe",
       "rir",
       "superset",
@@ -93,6 +96,7 @@ export const APP_GUIDE = {
       `Workout logging (screen: the centre button on the tab bar, then a routine or "Blank Workout").
 - Each exercise shows its sets as rows: weight, reps, done. The previous session's numbers sit beside each set ("PREVIOUS SESSION"), and a new best is flagged "New PR".
 - Set type: tap the set number to open "Set type": Warm up (W), Drop set (D), To failure (F), Negative (N). Warm-ups are excluded from volume, 1RM and PRs.
+- Dumbbells and kettlebells: log the weight of ONE (5 kg in each hand = 5 kg). A line above the sets says so, and volume counts both when the lift uses one in each hand.
 - One side at a time: in the same sheet, toggle "One side at a time" for unilateral work; the row splits into left and right, with a "Swap which side you log first" option.
 - RPE or RIR: Profile > Workout Settings > "Track intensity" adds an effort column to every set; "Scale" picks RPE or RIR.
 - Supersets: built in the routine editor ("Make a superset with the exercise above") or in-session; rest comes after each round.

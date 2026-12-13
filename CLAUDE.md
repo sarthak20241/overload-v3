@@ -140,6 +140,10 @@ deno test --allow-all supabase/functions/drona-push/ # server push run: claim be
 # curl -X POST https://<ref>.supabase.co/functions/v1/drona-push -H "x-cron-secret: $SECRET" -H 'Content-Type: application/json' \
 #   -d '{"mode":"send","campaign":"nov-checkin","title":"Drona here","body":"...","user_ids":["user_..."],"screen":"nutrition","dry_run":true}'
 deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition
+deno test --allow-all lib/pushPrefs.test.ts # notification switches: the workout reminder is on until switched off, when the dashboard asks for permission, the time it suggests, which server row a tapped push came from
+deno test --allow-all supabase/functions/_shared/workoutPush.test.ts # workout reminder (drona-push): never after training or on a day they do not train, 2 for a first session, a 30 day pause after 3 unused; on a weekend with one session left in their week it says so
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts # push_prefs + push_blocks on PGlite: switches, access, one a day and four a week, who is due (not in CI)
+# Who can have the workout reminder: private.runtime_config push_workout_people = 'all' or account ids with commas. No row = nobody.
 deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
@@ -201,6 +205,9 @@ deno test --allow-all --unstable-sloppy-imports lib/planExercise.test.ts # Drona
 deno test --allow-all --unstable-sloppy-imports lib/routineTargets.test.ts # "45s" / "5km" -> routine time + distance targets
 deno test --allow-all --unstable-sloppy-imports lib/exerciseSwaps.test.ts # swap list for one exercise: same exact muscle first, then the group; done-before and well-known lead a tier
 deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: Today preview hand-over, in-workout swap before the first logged set, back to the plan
+deno test --allow-all supabase/functions/_shared/handWeights.test.ts lib/sets.test.ts # dumbbells: people log the weight of ONE; which lifts hold two, and volume counts both (workout_sets.weights_held, 1 on every older set)
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/weights_held.check.ts # weights_held on PGlite: old sets keep their volume, a pair counts twice in every SQL total (not in CI)
+deno test --allow-all --no-check --unstable-sloppy-imports lib/setRows.test.ts # saving sets on a database that has no weights_held column yet
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
 deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)
@@ -524,4 +531,5 @@ SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fe
 
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
+- An on/off switch is `<Toggle value onChange label />` (`components/ui/Toggle.tsx`), not React Native's `Switch`: iOS 26 keeps that one's knob white, so in the dark theme "on" is one white pill.
 - `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.

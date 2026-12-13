@@ -67,7 +67,7 @@ Use read tools to get exact record IDs. If several records match, ask which one.
 </app_actions>`;
 
 const SET_VALUES = {
-  weight_kg: { type: 'number' }, reps: { type: 'integer' }, duration_seconds: { type: 'integer' },
+  weight_kg: { type: 'number', description: 'Dumbbells and kettlebells: the weight of ONE, so 5 kg in each hand is 5.' }, reps: { type: 'integer' }, duration_seconds: { type: 'integer' },
   distance_m: { type: 'number' }, resistance: { type: 'number' }, rpe: { type: 'number' },
   weight_kg_right: { type: 'number' }, reps_right: { type: 'integer' }, rpe_right: { type: 'number' },
   is_unilateral: { type: 'boolean' },
