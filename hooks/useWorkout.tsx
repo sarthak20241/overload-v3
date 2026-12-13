@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useRef, useEffect, useCallb
 import { AppState } from 'react-native';
 import type { ActiveWorkoutExercise } from '@/lib/types';
 import { track, consumeWorkoutSource } from '@/lib/analytics';
+import { holdWorkoutPush } from '@/lib/pushPrefsApi';
 import {
   persistActiveWorkout,
   clearActiveWorkout,
@@ -192,6 +193,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
       // routine card, start modal, program). 'unknown' when nothing did.
       source: consumeWorkoutSource(),
     });
+    if (!meta?.isGuestSession) holdWorkoutPush();
   }, []);
 
   // Rebuild the WorkoutContext from a persisted snapshot. Restoring the timer

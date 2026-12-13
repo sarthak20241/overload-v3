@@ -43,7 +43,7 @@ Deno.test("request: screen defaults to home; quiet hours default on", () => {
 });
 
 const target = (over: Partial<Target> = {}): Target => ({
-  user_id: "u1", hour: 11, tokens: ["ExponentPushToken[a]"], ...over,
+  user_id: "u1", hour: 11, blocks: [], tokens: ["ExponentPushToken[a]"], ...over,
 });
 
 function fakes(targets: Target[]) {
@@ -68,14 +68,14 @@ function fakes(targets: Target[]) {
   return { db, api, sent, claimed };
 }
 
-const REQ = { campaign: "nov-checkin", title: "Drona here", body: "Quick hello.", screen: "nutrition" as const, respectQuietHours: true, dryRun: false };
+const REQ = { campaign: "nov-checkin", title: "Drona here", body: "Quick hello.", screen: "nutrition" as const, respectQuietHours: true, includeLocked: false, ignoreLimits: false, dryRun: false };
 
 Deno.test("send: each user gets it once per campaign, on every phone, tap opens the screen", async () => {
   const f = fakes([target({ tokens: ["ExponentPushToken[a]", "ExponentPushToken[b]"] }), target({ user_id: "u2" })]);
   const r = await runManualSend(f.db, f.api, REQ);
   assertEquals(r.sent, 2);
   assertEquals(f.sent.length, 3);
-  assertEquals(f.sent[0].data, { type: "drona", screen: "nutrition", campaign: "nov-checkin" });
+  assertEquals(f.sent[0].data, { type: "drona", screen: "nutrition", campaign: "nov-checkin", key: "nov-checkin" });
   const again = await runManualSend(f.db, f.api, REQ);
   assertEquals(again.sent, 0);
   assertEquals(again.skipped.already_sent, 2);
@@ -134,4 +134,28 @@ Deno.test("no saved time zone: unknown hour, so quiet hours skip them (sent only
   const f = fakes([target({ hour: null })]);
   assertEquals((await runManualSend(f.db, f.api, REQ)).skipped.quiet_hours, 1);
   assertEquals((await runManualSend(f.db, f.api, { ...REQ, respectQuietHours: false })).sent, 1);
+});
+
+Deno.test("send: not to people who switched it off, are locked out, or had enough this week", async () => {
+  const people = [
+    target({ user_id: "off", blocks: ["switched_off"] }),
+    target({ user_id: "locked", blocks: ["no_access"] }),
+    target({ user_id: "today", blocks: ["daily_limit"] }),
+    target({ user_id: "week", blocks: ["weekly_limit"] }),
+    target({ user_id: "fine" }),
+  ];
+  const r = await runManualSend(fakes(people).db, fakes(people).api, REQ);
+  assertEquals(r.sent, 1);
+  assertEquals(r.skipped, { switched_off: 1, no_access: 1, daily_limit: 1, weekly_limit: 1 });
+  // Both overrides on: still never to someone who switched our messages off.
+  const f = fakes(people);
+  const all = await runManualSend(f.db, f.api, { ...REQ, includeLocked: true, ignoreLimits: true });
+  assertEquals(all.sent, 4);
+  assertEquals(all.skipped, { switched_off: 1 });
+});
+
+Deno.test("request: the overrides are off unless asked for", () => {
+  const r = parseSendRequest({ campaign: "camp", title: "t", body: "b", all: true });
+  assert("req" in r);
+  assertEquals([r.req.includeLocked, r.req.ignoreLimits], [false, false]);
 });
