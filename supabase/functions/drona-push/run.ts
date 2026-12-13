@@ -12,10 +12,12 @@
 //      send does not start the 7-day cooldown (get_food_lapse_candidates).
 //   4. send, record tickets, delete tokens reported dead on the spot.
 // The workout reminder goes first (it has a time), with the same steps and the
-// rules of _shared/workoutPush.ts. Its claim is one per local day.
+// rules of _shared/workoutPush.ts. Its claim is one per local day. The evening
+// food message (_shared/foodDayPush.ts) goes last, also one per local day.
 
 import { decideFoodLapse, lapseWords, pushTarget } from "../_shared/lapsePush.ts";
 import { decideWorkout, type Session, weekLeft, type WorkoutFacts, workoutWords } from "../_shared/workoutPush.ts";
+import { decideFoodDay, foodDayTarget, foodDayWords } from "../_shared/foodDayPush.ts";
 import { deadTokens, type PushMessage, type PushResult } from "../_shared/expoPush.ts";
 
 export type Candidate = {
@@ -33,12 +35,16 @@ export type Ticket = { token: string; ticket: string | null; error: string | nul
 /** One row of get_workout_push_candidates. */
 export type WorkoutCandidate = Omit<WorkoutFacts, "now"> & Session & { user_id: string; tokens: string[] };
 
-/** push_sends.kind: the food nudge, the workout reminder, or our own message (manual.ts). */
-export type PushKind = "food_lapse" | "workout" | "manual";
+/** One row of get_food_day_candidates: no food on today; `last` is their last food day. */
+export type FoodDayCandidate = { user_id: string; today: string; last: string; tokens: string[] };
+
+/** push_sends.kind: the food nudge, the evening food message, the workout reminder, or our own message (manual.ts). */
+export type PushKind = "food_lapse" | "food_day" | "workout" | "manual";
 
 export interface PushDb {
   candidates(now: string): Promise<Candidate[]>;
   workoutCandidates(now: string): Promise<WorkoutCandidate[]>;
+  foodDayCandidates(now: string): Promise<FoodDayCandidate[]>;
   /** Insert the push_sends row. false when this lapse already has one. */
   claim(userId: string, lapseKey: string, title: string, body: string, kind?: PushKind): Promise<boolean>;
   record(userId: string, lapseKey: string, tickets: Ticket[], status: "sent" | "failed", kind?: PushKind): Promise<void>;
@@ -62,6 +68,7 @@ export type RunReport = {
   sent: number;
   skipped: Record<string, number>;
   workout: { candidates: number; sent: number; skipped: Record<string, number> };
+  foodDay: { candidates: number; sent: number; skipped: Record<string, number> };
   deadTokens: number;
   receiptsRead: number;
   staleClaims: number;
@@ -83,7 +90,7 @@ export const RUN_BUDGET_MS = 40_000;
 type RunOpts = { dryRun?: boolean; clock?: () => number; budgetMs?: number };
 
 export async function runPush(db: PushDb, api: PushApi, now: Date, opts: RunOpts = {}): Promise<RunReport> {
-  const report: RunReport = { candidates: 0, sent: 0, skipped: {}, workout: { candidates: 0, sent: 0, skipped: {} }, deadTokens: 0, receiptsRead: 0, staleClaims: 0 };
+  const report: RunReport = { candidates: 0, sent: 0, skipped: {}, workout: { candidates: 0, sent: 0, skipped: {} }, foodDay: { candidates: 0, sent: 0, skipped: {} }, deadTokens: 0, receiptsRead: 0, staleClaims: 0 };
   const clock = opts.clock ?? Date.now;
   const started = clock(); // the budget covers the whole run, receipts too
   // A run that died between claim and record left 'claimed' rows. Every
@@ -205,6 +212,25 @@ async function sendAll(
     await deliver(report, {
       userId: c.user_id, tokens: c.tokens, kind: "food_lapse", key: d.lapseKey, ...lapseWords(c.user_id, d.lapseKey),
       data: { ...pushTarget(), key: d.lapseKey },
+    });
+  }
+
+  let evening: FoodDayCandidate[] = [];
+  try {
+    evening = await db.foodDayCandidates(iso);
+  } catch (e) {
+    console.error(`drona-push food day candidates: ${(e as Error).message}`);
+    skip(report.foodDay, "read_failed");
+  }
+  report.foodDay.candidates = evening.length;
+  for (const c of evening) {
+    const d = decideFoodDay(c);
+    if (d !== "send") { skip(report.foodDay, d); continue; }
+    // Their workout reminder went out a moment ago: the next run, in 15 minutes.
+    if (reminded.has(c.user_id)) { skip(report.foodDay, "just_reminded"); continue; }
+    await deliver(report.foodDay, {
+      userId: c.user_id, tokens: c.tokens, kind: "food_day", key: c.today, ...foodDayWords(c.today),
+      data: { ...foodDayTarget(), key: c.today },
     });
   }
 }

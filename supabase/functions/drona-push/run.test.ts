@@ -3,7 +3,7 @@
 // One drona-push run against an in-memory database and a fake Expo.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { type Candidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
+import { type Candidate, type FoodDayCandidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
 import type { PushMessage } from "../_shared/expoPush.ts";
 
 const NOW = new Date("2026-11-21T05:30:00Z"); // 11:00 in Kolkata
@@ -20,13 +20,14 @@ const person = (over: Partial<Candidate> = {}): Candidate => ({
   days: daily(30, 3), last_push_at: null, tokens: ["ExponentPushToken[a]"], ...over,
 });
 
-function fakeDb(people: Candidate[], pending: { id: number; tickets: Ticket[] }[] = [], reminders: WorkoutCandidate[] = []) {
+function fakeDb(people: Candidate[], pending: { id: number; tickets: Ticket[] }[] = [], reminders: WorkoutCandidate[] = [], evening: FoodDayCandidate[] = []) {
   const sends = new Map<string, { title: string; body: string; tickets: Ticket[]; status: string }>();
   const deleted: string[] = [];
   const marked: number[] = [];
   const db: PushDb = {
     candidates: async () => people,
     workoutCandidates: async () => reminders,
+    foodDayCandidates: async () => evening,
     claim: async (u, k, title, body) => {
       if (sends.has(`${u}|${k}`)) return false;
       sends.set(`${u}|${k}`, { title, body, tickets: [], status: "claimed" });
@@ -302,4 +303,26 @@ Deno.test("workout: one session left in the week says so, with the reminder's ow
   const b = fakeApi();
   await runPush(old.db, b.api, NOW);
   assertEquals(b.sent[0].title, "Today: Pull A");
+});
+
+Deno.test("evening: one message when today has no food, and the tap opens Nutrition", async () => {
+  const c = { user_id: "e1", today: "2026-11-21", last: "2026-11-20", tokens: ["ExponentPushToken[e]"] };
+  const f = fakeDb([], [], [], [c, { ...c, user_id: "e2", last: "2026-11-10" }]);
+  const { api, sent } = fakeApi();
+  const r = await runPush(f.db, api, NOW);
+  assertEquals([r.foodDay.candidates, r.foodDay.sent, r.foodDay.skipped], [2, 1, { quiet_too_long: 1 }]);
+  assertEquals(sent[0].data, { type: "food_lapse", kind: "food_day", screen: "nutrition", key: "2026-11-21" });
+  assertEquals((await runPush(f.db, api, NOW)).foodDay.skipped.already_sent, 1);
+  assertEquals(sent.length, 1);
+});
+
+Deno.test("evening: not in the same run as the workout reminder, and a failed read stops nothing", async () => {
+  const f = fakeDb([], [], [reminder()], [{ user_id: "w1", today: "2026-11-21", last: "2026-11-20", tokens: ["ExponentPushToken[w]"] }]);
+  const { api, sent } = fakeApi();
+  const r = await runPush(f.db, api, NOW);
+  assertEquals([r.workout.sent, r.foodDay.sent, r.foodDay.skipped, sent.length], [1, 0, { just_reminded: 1 }, 1]);
+  const g = fakeDb([person()]);
+  g.db.foodDayCandidates = async () => { throw new Error("no such function"); };
+  const r2 = await runPush(g.db, api, NOW);
+  assertEquals([r2.sent, r2.foodDay.skipped], [1, { read_failed: 1 }]);
 });

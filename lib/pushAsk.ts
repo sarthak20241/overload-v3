@@ -80,6 +80,6 @@ export function showWhileOpen(data: Record<string, unknown>): boolean {
 
 export const ASK_COPY = {
   title: 'Mind if I check in?',
-  body: "A reminder on training days, a nudge if your food log goes quiet, and some news. Never at night. You can change it in Profile.",
+  body: "A reminder on training days, a nudge when no food is logged, and some news. Never at night. You can change it in Profile.",
   yes: 'Continue',
 } as const;
