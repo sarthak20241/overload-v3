@@ -12,9 +12,15 @@
  * included (../_shared/ownPattern.ts). Drona sees that day and the rotation here, so "what should I do
  * today" gets the same answer as the card, not "you have no routines".
  *
- * Pure. The reads happen in index.ts (step 4e) through the user's own client.
+ * For the people Drona plans a week for (drona-today), week_plan holds the coming
+ * days of it, so the chat and the TODAY card tell the same story.
+ *
+ * Pure. The reads happen in index.ts (step 4e) through the user's own client; the
+ * week in weekPlanRead.ts.
  */
 import type { HistorySplit } from "../_shared/historySplit.ts";
+import { addDaysISO } from "../_shared/plannedDays.ts";
+import { weekdayOf } from "./loggedMeals.ts";
 
 /** daily_suggestions as index.ts reads it, routine name embedded. */
 export interface TodayRow {
@@ -77,6 +83,8 @@ export function scheduleForContext(
   history?: HistorySplit | null,
   /** They have saved routines, so a card without one does not mean "no routines". */
   hasRoutines = false,
+  /** Drona's own week (weekForContext), for the people who get one. */
+  week?: Record<string, unknown> | null,
 ): Record<string, unknown> | null {
   const plannedDays = (planned ?? [])
     .filter((p) => p.day >= today)
@@ -98,18 +106,20 @@ export function scheduleForContext(
   }
   if (!card && todayPlan) card = { ...sessionOf(todayPlan), set_by: "plan" };
   if (!card && history) card = { ...historyCard(history), set_by: "rotation" };
-  if (!card && plannedDays.length === 0) return null;
+  if (!card && plannedDays.length === 0 && !week) return null;
   return {
     ...(card ? { today_card: card } : {}),
     ...(plannedDays.length > 0 ? { planned_days: plannedDays } : {}),
+    ...(week ? { week_plan: week } : {}),
     note: "today_card is what the TODAY card on the home screen offers today. A session the user " +
       "finished today shows there as done instead. planned_days are days set by hand with " +
-      "change_schedule or plan_day_workout; every other day follows the rotation. A session with " +
+      "change_schedule or plan_day_workout; every other day follows " + (week ? "week_plan" : "the rotation") + ". A session with " +
       "exercises is that day's own workout; changed_copy_of names the saved routine it was made " +
       "from, which itself is unchanged." +
       ((planned ?? []).some((p) => p.source === "drona")
         ? " by_your_daily_plan: you set that day yourself this morning from their week plan, the user did not; why is what you told them."
         : "") +
+      (week ? WEEK_NOTE : "") +
       (card?.from_history
         ? " from_history: no saved routine is the day that comes next in what the user trains, so today_card is " +
           "that day built from their logged sessions (imported ones included); rotation lists the days they keep " +
@@ -119,6 +129,68 @@ export function scheduleForContext(
             : " They have no saved routines: the TODAY card offers to save those days as routines; when they ask " +
               "you to, offer create_routine for each day with that day's exercises.")
         : ""),
+  };
+}
+
+const WEEK_NOTE =
+  " week_plan is the week you planned for them: answer what is on a coming day, or what the rest of the week looks " +
+  "like, from its days and sessions. It ends on until, and you write the next week on next_week_made_on, so say " +
+  "that when they ask about a later day. Every morning you read it again and change a day only when something is " +
+  "new, so a coming day is the plan, not a promise. set_by_user is a day they set themselves. The app shows only " +
+  "today, not the week.";
+
+/** Beside the sessions, where the model reads them: a rule in the note alone was passed over (week-move, drona-chat-eval). */
+const TO_MOVE =
+  "These sessions are not saved routines, so change_schedule cannot use their names. To train one on another day, " +
+  "show one plan_day_workout card for the new day with that session's name and all its exercises, and nothing for " +
+  "the old day. Tell them you fit the old day and the ones after it yourself, in the morning after they train.";
+
+/** The week plan as saved by drona-today: the parts the chat needs (todayNews.ts SavedWeek, SavedDay). */
+export interface ChatWeek {
+  ends_on: string;
+  focus: string;
+  sessions: { id: string; name: string; why: string; exercises: { name: string; sets: number; reps_min: number; reps_max: number; seconds: number | null; load: string }[] }[];
+  days: { day: string; session: string | null }[];
+}
+
+/**
+ * user_context.schedule.week_plan: the coming days of Drona's own week. Today is
+ * left out, today_card says what today is. Null when there is no week for today.
+ */
+export function weekForContext(
+  today: string,
+  week: ChatWeek | null | undefined,
+  /** The days as the last morning left them, when one changed the week. */
+  latest: ChatWeek["days"] | null | undefined,
+  planned: PlannedRow[] | null | undefined,
+): Record<string, unknown> | null {
+  if (!week || today > week.ends_on) return null;
+  const now = new Map([...week.days, ...(latest ?? [])].map((d) => [d.day, d.session]));
+  const byUser = new Map((planned ?? []).filter((p) => p.source !== "drona").map((p) => [p.day, p]));
+  const next = addDaysISO(week.ends_on, 1);
+  const used = new Set<string>();
+  const days = [...now].filter(([day]) => day > today && day <= week.ends_on).sort(([a], [b]) => a.localeCompare(b)).map(([day, id]) => {
+    const own = byUser.get(day);
+    if (own) return { day, weekday: weekdayOf(day), ...(own.kind === "rest" ? { rest: true } : { session: sessionOf(own).session }), set_by_user: true };
+    const s = week.sessions.find((x) => x.id === id);
+    if (!s) return { day, weekday: weekdayOf(day), rest: true };
+    used.add(s.id);
+    return { day, weekday: weekdayOf(day), session: s.name };
+  });
+  return {
+    until: `${week.ends_on} (${weekdayOf(week.ends_on)})`,
+    next_week_made_on: `${next} (${weekdayOf(next)})`,
+    focus: week.focus,
+    days,
+    ...(used.size > 0 ? { to_move: TO_MOVE } : {}),
+    sessions: week.sessions.filter((s) => used.has(s.id)).map((s) => ({
+      name: s.name,
+      why: s.why,
+      exercises: s.exercises.map((e) => {
+        const reps = e.seconds ? `${e.seconds}s` : e.reps_min === e.reps_max ? `${e.reps_min}` : `${e.reps_min}-${e.reps_max}`;
+        return `${e.name} ${e.sets}x${reps}${e.load === "lighter" ? ", lighter than last time" : ""}`;
+      }),
+    })),
   };
 }
 

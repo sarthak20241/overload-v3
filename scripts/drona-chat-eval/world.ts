@@ -16,6 +16,7 @@
  */
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
 import { readFoodDays } from "../../supabase/functions/ai-coach/foodDays.ts";
+import { scheduleForContext, weekForContext } from "../../supabase/functions/ai-coach/schedule.ts";
 import { lookupAppGuide } from "../../supabase/functions/ai-coach/appGuide.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 
@@ -176,6 +177,20 @@ const CONTEXT = {
     note: "today_card is what the TODAY card on the home screen offers today. A session the user finished today shows there as done instead. planned_days are days set by hand with change_schedule or plan_day_workout; every other day follows the rotation.",
   },
 };
+const planned = (name: string, sets: number, reps_min: number, reps_max: number) => ({ name, sets, reps_min, reps_max, seconds: null, load: "normal" });
+/** The same person, with a week Drona planned: tomorrow rest, then two sessions that are no saved routine. */
+const WEEK_CONTEXT = {
+  ...CONTEXT,
+  schedule: scheduleForContext(TODAY, { day: TODAY, kind: "planned", resumes_on: null, routines: { name: "Legs" } }, [], null, true, weekForContext(TODAY, {
+    ends_on: dayBack(-3), focus: "Back is behind, so it gets the most work.",
+    sessions: [
+      { id: "S1", name: "Back Builder", why: "Back is behind.", exercises: [planned("Chest-Supported Row", 4, 6, 8), planned("Lat Pulldown", 3, 8, 12)] },
+      { id: "S2", name: "Upper Pump", why: "Light upper work to end the week.", exercises: [planned("Cable Lateral Raise", 3, 12, 15), planned("Rope Pushdown", 3, 10, 15)] },
+    ],
+    days: [{ day: TOMORROW, session: null }, { day: dayBack(-2), session: "S1" }, { day: dayBack(-3), session: "S2" }],
+  }, null, [])),
+};
+export const WEEK_USER_CONTEXT = leanUserContext(WEEK_CONTEXT).summary as unknown;
 export const { summary: USER_CONTEXT, held: HELD } = leanUserContext(CONTEXT) as { summary: unknown; held: HeldSections };
 
 // ── The database ────────────────────────────────────────────────────────────

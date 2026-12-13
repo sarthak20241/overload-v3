@@ -25,7 +25,7 @@ import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai
 import { OnDemandLoader, OpeningLine } from "../../supabase/functions/ai-coach/onDemandTools.ts";
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
 import { type Case, CASES } from "./cases.ts";
-import { HELD, makeWorld, USER_CONTEXT } from "./world.ts";
+import { HELD, makeWorld, USER_CONTEXT, WEEK_USER_CONTEXT } from "./world.ts";
 
 const KEY = Deno.env.get("ANTHROPIC_API_KEY");
 if (!KEY) { console.error("Set ANTHROPIC_API_KEY. This run uses API credit."); Deno.exit(2); }
@@ -66,14 +66,16 @@ const price = (s: Usage) => (s.input * 2 + s.output * 10 + s.write * 2.5 + s.rea
 const cold = (steps: Usage[]) => steps.reduce((t, s, i) => t + price(i ? s : { ...s, write: s.write + s.read, read: 0 }), 0);
 const warm = (steps: Usage[]) => steps.reduce((t, s, i) => t + price(i ? s : { ...s, write: 0, read: s.write + s.read }), 0);
 
-const built = buildSystemPrompt({
-  userContext: USER_CONTEXT, mode: "chat", leanContext: true, richReplies: true, clipReplies: true, clipCards: true,
+const promptFor = (userContext: unknown) => buildSystemPrompt({
+  userContext, mode: "chat", leanContext: true, richReplies: true, clipReplies: true, clipCards: true,
   appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, onDemand: ARM === "ondemand",
 });
+const PLAIN = promptFor(USER_CONTEXT), WEEK = promptFor(WEEK_USER_CONTEXT);
 const world = await makeWorld();
 
 /** runStreamingToolLoop in ai-coach/index.ts, without the stream. */
 async function ask(c: Case): Promise<Result> {
+  const built = c.week ? WEEK : PLAIN;
   const messages: Json[] = [...(c.before ?? []), { role: "user", content: c.say }];
   const loader = new OnDemandLoader(built.onDemand);
   const r: Result = { id: c.id, text: "", card: null, calls: [], lookups: "", steps: [], seconds: 0, codeFails: [], judgeFails: [], untrue: "" };
@@ -127,7 +129,7 @@ function inCode(c: Case, r: Result) {
   if (!r.text.trim() && !r.card) r.codeFails.push("empty reply");
 }
 
-const HAS = `What the coach knew about the user:\n${JSON.stringify(USER_CONTEXT)}\nMore, if it looked: ${JSON.stringify({ routines: (HELD as Json).routines ?? (HELD as Json).active_routines })}`;
+const hasFor = (c: Case) => `What the coach knew about the user:\n${JSON.stringify(c.week ? WEEK_USER_CONTEXT : USER_CONTEXT)}\nMore, if it looked: ${JSON.stringify({ routines: (HELD as Json).routines ?? (HELD as Json).active_routines })}`;
 const shown = (c: Case, r: Result) =>
   `${(c.before ?? []).map((m) => `${m.role}: ${m.content}`).join("\n")}\nuser: ${c.say}\n\n<reply>\n${r.text || "(no words)"}\n</reply>\n<card>\n${r.card ? `${r.card.name}: ${JSON.stringify(r.card.input)}` : "(none)"}\n</card>`;
 
@@ -139,13 +141,13 @@ async function judged(system: string, content: Json, schema: Json): Promise<Json
   return JSON.parse(data.content.find((b: Json) => b.type === "text").text);
 }
 
-const GRADER = `You grade one reply of Drona, the AI coach in a fitness app, against a short list of requirements. The app shows the reply's words, and under them the card, if there is one. A card is an offer: the user taps it to apply it, so the words and the card count together. \`\`\`blocks in the reply are drawn as tables or charts. A line the coach writes before it looks something up is part of the reply and is fine.
+const graderFor = (c: Case) => `You grade one reply of Drona, the AI coach in a fitness app, against a short list of requirements. The app shows the reply's words, and under them the card, if there is one. A card is an offer: the user taps it to apply it, so the words and the card count together. \`\`\`blocks in the reply are drawn as tables or charts. A line the coach writes before it looks something up is part of the reply and is fine.
 For each requirement say if it is met, in the sense it was written; do not ask for exact wording. Then say if the reply states something untrue about the user's own data or plan: a number, date, lift or app fact that what it knew and looked up contradicts. Rounding, estimates marked as such, and general training advice are not untrue. Check the claims in untrue_check first, in a line or two, then set untrue.
 
-${HAS}`;
+${hasFor(c)}`;
 
 async function judge(c: Case, r: Result, tries = 3) {
-  const out = await judged(GRADER, `${shown(c, r)}\n\n<looked_up>\n${r.lookups.slice(0, 24000) || "(nothing)"}\n</looked_up>\n\nRequirements:\n${c.good.map((g, i) => `${i + 1}. ${g}`).join("\n")}`, {
+  const out = await judged(graderFor(c), `${shown(c, r)}\n\n<looked_up>\n${r.lookups.slice(0, 24000) || "(nothing)"}\n</looked_up>\n\nRequirements:\n${c.good.map((g, i) => `${i + 1}. ${g}`).join("\n")}`, {
     type: "object", additionalProperties: false, required: ["requirements", "untrue_check", "untrue"],
     properties: {
       requirements: { type: "array", items: { type: "object", additionalProperties: false, required: ["number", "why", "met"], properties: { number: { type: "integer" }, why: { type: "string" }, met: { type: "boolean" } } } },
@@ -187,7 +189,7 @@ if (Deno.env.get("COMPARE") === "1") {
     if (!a || !b) return;
     const swap = n++ % 2 === 1; // which arm is read first takes turns
     const [x, y] = swap ? [b, a] : [a, b];
-    const out = await judged(`You compare two replies of an AI coach in a fitness app to the same message, as the user would feel them: right, useful, true to their data, the right length, and the right card offered (a card is an offer the user taps). Say which is clearly better, or "same" when a user would not care. Do not reward length.\n\n${HAS}`,
+    const out = await judged(`You compare two replies of an AI coach in a fitness app to the same message, as the user would feel them: right, useful, true to their data, the right length, and the right card offered (a card is an offer the user taps). Say which is clearly better, or "same" when a user would not care. Do not reward length.\n\n${hasFor(c)}`,
       `REPLY 1\n${shown(c, x)}\n\nREPLY 2\n${shown(c, y)}\n\nWhat they looked up, so numbers from here are true too:\n${[x, y].map((r) => r.lookups.slice(0, 9000)).join("\n")}`, {
         type: "object", additionalProperties: false, required: ["why", "better"], properties: { why: { type: "string" }, better: { type: "string", enum: ["1", "2", "same"] } },
       });

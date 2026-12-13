@@ -122,6 +122,7 @@ deno test --allow-all supabase/functions/_shared/todayWords.test.ts supabase/fun
 # think.mts: what Drona would have offered on real past mornings of one person. Reads only. API credit, about 40 cents
 # for a week with news. SAY="06:50 only 20 minutes" SAY_ON=<day> adds a made-up message. OUT must be outside the repo.
 deno test --allow-all supabase/functions/drona-today/ # when it runs (03:00 to 10:00 their time, one step a run) and what reaches the TODAY card; a day they set themselves is never touched
+# The chat reads that week too (user_context.schedule.week_plan: ai-coach/weekPlanRead.ts, schedule.ts), for mode show only. Eval: ONLY=week-day,week-all,week-after,week-move in drona-chat-eval.
 # Who gets it: drona_today_people (mode hidden | show). Off: DRONA_TODAY=off, or select cron.unschedule('drona-today').
 # By hand, one step for one person on the list: POST {"mode":"run","user_id":"user_..."} with x-cron-secret (private.runtime_config drona_today_cron_secret).
 ANTHROPIC_API_KEY=sk-ant-... USER_ID=user_... FROM=2026-12-11 DAYS=3 OUT=/folder npx tsx scripts/today-engine/think.mts
