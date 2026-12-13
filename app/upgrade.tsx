@@ -114,10 +114,11 @@ import {
   storeOffer,
   SIDE_PERIODS,
   type PaywallPeriod,
+  CONNECT_FOOD_LOGS,
   type PaywallSide,
   type StorePrice,
 } from '@/lib/paywallPlans';
-import { offerLine, parseTime, quickOfferLeft, serverNow } from '@/lib/quickOffer';
+import { offerLine, parseTime, quickOfferLeft, serverNow, type QuickPlan } from '@/lib/quickOffer';
 import { dropOfferNotice, OFFER_CONSENT, offerNoticeChoice, offerNoticeTurn, planOfferNotice, REMINDER_CONSENT, setOfferNoticeChoice, type OfferNoticeChoice } from '@/lib/offerNotice';
 import { connectFirstAfterPurchase } from '@/lib/aiConnect';
 import { setConnectNudge } from '@/lib/connectNudge';
@@ -255,9 +256,9 @@ export default function UpgradeScreen() {
   // ── Offerings + founding status (loaded once, shown on the paywall) ──────
   const [loading, setLoading] = useState(true);
   const [packages, setPackages] = useState<Partial<Record<PlanKey, RevenueCatPackage>>>({});
-  // The day 2 offer (lib/quickOffer.ts): its own Pro packages, the server's
+  // The day 2 offer (lib/quickOffer.ts): its own packages, the server's
   // times for this account, and a clock reading to see when it ends.
-  const [quickPackages, setQuickPackages] = useState<Partial<Record<'monthly' | 'annual', RevenueCatPackage>>>({});
+  const [quickPackages, setQuickPackages] = useState<Partial<Record<QuickPlan, RevenueCatPackage>>>({});
   // Apple's intro-price eligibility per product id (iPhone only; see
   // lib/paywallPlans.ts introForBuyer). Empty = unknown = regular price.
   const [introStatus, setIntroStatus] = useState<Record<string, number>>({});
@@ -282,15 +283,19 @@ export default function UpgradeScreen() {
   // handlePurchase stops, never falling back to another plan.
   const plannedKey = planFor(side, period);
   const buyingConnect = plannedKey ? isConnectPlan(plannedKey) : false;
-  // The offer is for Pro (the Drona side), for an account that has not paid,
-  // while its 24 hours last. Then the regular packages, for good.
+  // The offer is for an account that has not paid, while its 24 hours last, on
+  // each side that has offer packages. Then the regular packages, for good.
   const quickLeftAt = (mono: number) =>
     hasAccess || !quickReply ? 0 : quickOfferLeft(quickReply.endsAt, serverNow(quickReply.serverNow, quickReply.mono, mono));
   const quickLeft = quickLeftAt(monoNow);
-  const quickLive = side === 'drona' && quickLeft > 0;
+  const sideHasQuick = SIDE_PERIODS[side].some((p) => {
+    const key = planFor(side, p);
+    return !!key && !!quickPackages[key as QuickPlan];
+  });
+  const quickLive = sideHasQuick && quickLeft > 0;
   const packageFor = (key: PlanKey | null): RevenueCatPackage | undefined => {
     if (!key) return undefined;
-    if (quickLive && (key === 'monthly' || key === 'annual') && quickPackages[key]) return quickPackages[key];
+    if (quickLive && quickPackages[key as QuickPlan]) return quickPackages[key as QuickPlan];
     return packages[key];
   };
   // Price and trial per period of the side on screen, straight from the store
@@ -550,7 +555,6 @@ export default function UpgradeScreen() {
   // screen: the first visit is only written down (regular prices, no offer on
   // screen), a visit on a later day opens it. Only when the offer is set up in
   // the store, so an empty offering never uses up anyone's 24 hours.
-  const hasQuick = !!(quickPackages.monthly || quickPackages.annual);
   const accessKnown = coachAccess.state !== 'unknown' && coachAccess.state !== 'unauthenticated';
   // The server is asked again each time the app comes back to the front: the
   // monotonic clock may pause while the phone sleeps, so this re-anchors the
@@ -563,16 +567,16 @@ export default function UpgradeScreen() {
   // A call in flight. State, not a ref, so its end re-runs the effect and a
   // wake that came during the call is not lost.
   const [quickBusy, setQuickBusy] = useState(false);
-  const quickAnchoredWake = useRef(-1); // the wake the current reply belongs to
+  const quickAnchored = useRef(''); // the wake and side the current reply belongs to
   const quickShownTracked = useRef(false);
   const noticeSetTracked = useRef(false);
   useEffect(() => {
-    // Only on the Drona side, where the offer is shown: opening "Your own AI"
+    // Only on a side that has offer prices to show: opening the other one
     // first never uses up the 24 hours.
-    if (quickBusy || step !== 'paywall' || side !== 'drona' || !hasQuick || !user?.id || !accessKnown || hasAccess) return;
-    if (quickAnchoredWake.current === quickWake) return; // already anchored since the last wake
+    if (quickBusy || step !== 'paywall' || !sideHasQuick || !user?.id || !accessKnown || hasAccess) return;
+    const ask = `${quickWake}:${side}`;
+    if (quickAnchored.current === ask) return; // already anchored since the last wake
     setQuickBusy(true);
-    const wake = quickWake;
     void (async () => {
       const noticeTurn = offerNoticeTurn();
       const { data, error } = await supabase.rpc('day2_offer');
@@ -583,7 +587,7 @@ export default function UpgradeScreen() {
       // This wake is answered either way. No clock means regular prices until
       // the next wake asks again (safe: the server keeps the first times),
       // never a loop of calls.
-      quickAnchoredWake.current = wake;
+      quickAnchored.current = ask;
       setQuickBusy(false);
       if (error || !firstSeenAt || !serverAt) {
         console.warn('[upgrade] offer clock unavailable:', error?.message ?? 'bad reply');
@@ -594,7 +598,9 @@ export default function UpgradeScreen() {
       setMonoNow(mono);
       if (!endsAt) {
         // Not open yet: set the one notification about it, for the people who
-        // agreed to it. Set again on each visit, at the same time.
+        // agreed to it. Set again on each visit, at the same time. It is about
+        // the main plan only, so the "Your own AI" side sets none.
+        if (side !== 'drona') return;
         const set = await planOfferNotice(user.id, parseTime(serverAt) - parseTime(firstSeenAt), noticeTurn);
         if (set && !noticeSetTracked.current) {
           noticeSetTracked.current = true;
@@ -616,7 +622,7 @@ export default function UpgradeScreen() {
         });
       }
     })();
-  }, [step, side, hasQuick, user?.id, accessKnown, hasAccess, quickWake, quickBusy, supabase, context, source]);
+  }, [step, side, sideHasQuick, user?.id, accessKnown, hasAccess, quickWake, quickBusy, supabase, context, source]);
   // One look at its end (and once a minute before it), so the prices go back
   // by themselves on an open screen. quick_offer_ended fires from the look
   // that finds 0, so it means "ended on screen", never "screen closed".
@@ -1415,7 +1421,7 @@ export default function UpgradeScreen() {
               style={[u.unlockCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
             >
               {(outcome && isConnectPlan(outcome.plan)
-                ? ['Food and workout tracker', 'Log in ChatGPT, Claude, and more', 'Charts and history']
+                ? ['Log in ChatGPT, Claude, and more', `AI food log in the app, ${CONNECT_FOOD_LOGS} a day`, 'Workout tracker, charts and history']
                 : ['Unlimited coach chat', 'Unlimited AI food logs', 'A plan made for you, updated every week']
               ).map((line, i) => (
                 <View

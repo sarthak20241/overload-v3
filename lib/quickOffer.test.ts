@@ -1,6 +1,6 @@
 // deno test --allow-all lib/quickOffer.test.ts
 import { assertEquals } from 'jsr:@std/assert';
-import { OFFER_NOTICE, offerLine, offerNoticeSeconds, parseTime, QUICK_OFFER_MS, quickOfferLeft, quickPeriod, serverNow } from './quickOffer.ts';
+import { OFFER_NOTICE, offerLine, offerNoticeSeconds, parseTime, QUICK_OFFER_MS, quickOfferLeft, quickPlan, serverNow } from './quickOffer.ts';
 
 const HOUR = 3600_000;
 
@@ -92,18 +92,21 @@ Deno.test('the notification says how long the price really stays, and is plain',
   assertEquals(/[\u2014!%]/.test(OFFER_NOTICE.title + OFFER_NOTICE.body), false);
 });
 
-Deno.test('offer packages map to Pro monthly or yearly; a Connect product never does', () => {
-  assertEquals(quickPeriod({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_monthly_quick' } }), 'monthly');
-  assertEquals(quickPeriod({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_annual_quick' } }), 'annual');
-  assertEquals(quickPeriod({ identifier: 'quick_annual', packageType: 'CUSTOM', product: { identifier: 'x' } }), 'annual');
-  assertEquals(quickPeriod({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_connect_annual' } }), null);
-  assertEquals(quickPeriod({ identifier: '$rc_lifetime', packageType: 'LIFETIME', product: { identifier: 'y' } }), null);
+Deno.test('offer packages map to their plan; a Connect product is never Pro', () => {
+  assertEquals(quickPlan({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_monthly_quick' } }), 'monthly');
+  assertEquals(quickPlan({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_annual_quick' } }), 'annual');
+  assertEquals(quickPlan({ identifier: 'quick_annual', packageType: 'CUSTOM', product: { identifier: 'x' } }), 'annual');
+  assertEquals(quickPlan({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_connect_annual' } }), null);
+  assertEquals(quickPlan({ identifier: '$rc_lifetime', packageType: 'LIFETIME', product: { identifier: 'y' } }), null);
   // Play's Connect ids ("overload_connect:monthly") are never Pro either.
-  assertEquals(quickPeriod({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_connect:monthly' } }), null);
-  assertEquals(quickPeriod({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_connect_annual:annual' } }), null);
-  assertEquals(quickPeriod({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_monthly_quick:monthly' } }), 'monthly');
+  assertEquals(quickPlan({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_connect:monthly' } }), null);
+  assertEquals(quickPlan({ identifier: '$rc_annual', packageType: 'ANNUAL', product: { identifier: 'overload_connect_annual:annual' } }), null);
+  assertEquals(quickPlan({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_monthly_quick:monthly' } }), 'monthly');
   // Only exact package ids or the store types count, not any id with the word in it.
-  assertEquals(quickPeriod({ identifier: 'not_monthly_really', packageType: 'CUSTOM', product: { identifier: 'z' } }), null);
+  // Connect's own offer products, also under a standard package name.
+  assertEquals(quickPlan({ identifier: '$rc_monthly', packageType: 'MONTHLY', product: { identifier: 'overload_connect_monthly_quick' } }), 'connect_monthly');
+  assertEquals(quickPlan({ identifier: 'connect_annual', packageType: 'CUSTOM', product: { identifier: 'overload_connect_annual_quick:annual' } }), 'connect_annual');
+  assertEquals(quickPlan({ identifier: 'not_monthly_really', packageType: 'CUSTOM', product: { identifier: 'z' } }), null);
 });
 
 Deno.test('Postgres times with microseconds parse the same on every engine', () => {

@@ -3531,13 +3531,10 @@ async function handleParseMealRequest(args: {
       return respond({ error: "drona_access_required", state }, 402);
     }
     parseFreeTier = state === "free";
-    // Connect has no in-app AI food log (its AI is the user's own, through
-    // the connector). Refused BEFORE a parse slot is reserved.
-    if (aiBlocked(accessData)) {
-      trace.status = "unauthorized";
-      trace.error_message = "parse_connect_no_ai";
-      return respond(connectRefusal("parse"), 402);
-    }
+    // Connect logs food with AI since 2026-12-13: its state is 'free', so it
+    // gets the free meter (AI_LIMITS.freeFood a day) and Quick only. Precise is
+    // refused below, like for any account that is not Pro. `ai_blocked` still
+    // means no Drona: chat, plans, voice and the form check refuse it.
   } catch (e) {
     trace.status = "internal_error";
     trace.error_message = `parse_access_status_threw: ${String(e).slice(0, 200)}`;
