@@ -124,6 +124,7 @@ deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/unitPrefs.test.ts # units by country (kg/lbs, cm/ft, km/mi, g/oz), typed numbers back to kg with no drift, food amounts in oz, our own kg sentences read in lbs
 deno test --allow-all --no-check --unstable-sloppy-imports lib/programUnits.test.ts # Goal & Plan screens: a plan stored in kg reads in the person's unit, numbers and sentences together
 deno test --allow-all supabase/functions/ai-coach/userUnits.test.ts # the units Drona is told (user_context.units): nothing for a metric person, only the units that differ for the rest
+deno test --allow-all lib/fitNumber.test.ts # a typed weight in the set row ("132.3") shrinks to fit between - and +, also with big text
 deno test --allow-all lib/otaProps.test.ts # every PostHog event names the running OTA (ota_update_id, channel, runtime, created at, embedded); dev builds send only ota_enabled=false
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default

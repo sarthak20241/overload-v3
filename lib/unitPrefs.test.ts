@@ -1,7 +1,7 @@
 // deno test --allow-all lib/unitPrefs.test.ts
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
-  METRIC, cmFromFeet, distanceNum, distanceTextIn, feetInches, foodAmountIn, gramsText, heightText, homeCountry,
+  METRIC, cmFromFeet, distanceNum, distanceTextIn, feetInches, barePortionIn, foodAmountIn, gramsText, heightText, homeCountry,
   liftInput, liftTextIn, loadableKg, parseDistance, parseLift, readUnits, servingChoices,
   servingLabelIn, stepLift, textInUnits, typedNumber,
   unitsBefore, unitsForCountry, weightText, type Units,
@@ -147,8 +147,24 @@ Deno.test('servings to pick from: ounces are offered, and words are kept', () =>
   assertEquals(servingChoices(s, 'g', 'g', '1 roti'), s);
   assertEquals(servingChoices(s, 'g', 'oz', '1 roti').at(-1), { label: 'oz', grams: 28.3495 });
   assertEquals(servingChoices(s, 'ml', 'oz', '1 roti').at(-1), { label: 'fl oz', grams: 29.5735 });
-  // Picked in ounces, then switched to grams: the picked chip must not vanish.
-  assertEquals(servingChoices(s, 'g', 'g', 'oz').length, 3);
+  // Picked in ounces, then switched to grams: the count is in grams now, with its chip.
+  assertEquals(servingChoices(s, 'g', 'g', 'oz').at(-1), { label: 'g', grams: 1 });
+  // A line logged as 150 x "g" must not offer a "0.04 oz" chip.
+  const g = [{ label: 'g', grams: 1 }];
+  assertEquals(servingChoices(g, 'g', 'oz', 'oz'), [{ label: 'oz', grams: 28.3495 }]);
+  assertEquals(servingChoices(g, 'g', 'g', 'g'), g);
+  // A drink logged in ml on a food weighed in grams is counted in fl oz.
+  assertEquals(servingChoices(g, 'g', 'oz', 'fl oz').map((c) => c.label), ['fl oz']);
+});
+
+Deno.test('a count of a bare unit follows the food unit; a sized serving keeps its count', () => {
+  assertEquals(barePortionIn(150, 'g', 'oz'), { quantity: 5.3, label: 'oz' });
+  assertEquals(barePortionIn(150, 'g', 'g'), { quantity: 150, label: 'g' });
+  assertEquals(barePortionIn(6, 'oz', 'g'), { quantity: 170, label: 'g' });
+  assertEquals(barePortionIn(250, 'ml', 'oz'), { quantity: 8.5, label: 'fl oz' });
+  assertEquals(barePortionIn(1.5, '100 g', 'oz'), { quantity: 1.5, label: '100 g' });
+  assertEquals(barePortionIn(2, 'roti', 'oz'), { quantity: 2, label: 'roti' });
+  assertEquals(barePortionIn(0, 'g', 'oz'), { quantity: 0, label: 'oz' });
 });
 
 Deno.test('sentences written in kg read in lbs', () => {

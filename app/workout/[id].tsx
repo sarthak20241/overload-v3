@@ -75,6 +75,7 @@ import {
   distanceNum, distanceTextIn, liftInput, liftTextIn, loadableKg, parseDistance, parseLift, stepLift, typedNumber, weightIn, weightNum, weightText,
   type DistanceUnit, type WeightUnit,
 } from '@/lib/unitPrefs';
+import { fitNumber } from '@/lib/fitNumber';
 import { metricTypeOf, metricTypeDef, usesReps } from '@/lib/exercises';
 import {
   nextSetInputs,
@@ -109,6 +110,11 @@ import { SheetHandle } from '@/components/ui/SheetHandle';
 // Letters past which the exercise name drops one text size, so a long name is
 // still about two lines. It wraps in full at either size.
 const LONG_EXERCISE_NAME = 34;
+
+// The - and + beside an open value in the active set row, and the room both take.
+const MINI_STEP_W = 28;
+const MINI_STEP_GAP = 4;
+const MINI_STEPS_W = 2 * (MINI_STEP_W + MINI_STEP_GAP);
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -323,7 +329,9 @@ export default function ActiveWorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: winW, height: winH } = useWindowDimensions();
+  const { width: winW, height: winH, fontScale } = useWindowDimensions();
+  // One value column of the active set row, measured: all of them are the same width.
+  const [valueColW, setValueColW] = useState(0);
   const workout = useWorkout();
   const { user, isLoaded: clerkLoaded } = useClerkUser();
   // Guests (no Clerk session) hit Supabase as the anon role, where RLS rejects
@@ -3409,7 +3417,14 @@ export default function ActiveWorkoutScreen() {
           };
 
       return (
-        <View key={a} style={cellStyle}>
+        <View
+          key={a}
+          style={cellStyle}
+          onLayout={interactive ? (e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            setValueColW((p) => (p === w ? p : w));
+          } : undefined}
+        >
           {open && (
             <TouchableOpacity onPress={() => { haptics.tick(); cfg.dec(); }} style={[styles.miniStep, { backgroundColor: C.muted }]} hitSlop={6}>
               <Text style={[styles.miniStepText, { color: C.mutedFg }]}>−</Text>
@@ -3422,7 +3437,8 @@ export default function ActiveWorkoutScreen() {
             accessibilityLabel={`${axisHeader(a)} value`}
             placeholder={a === 'duration' ? '0:00' : '0'}
             placeholderTextColor={C.textMuted}
-            style={inputStyle}
+            // "132.3" does not fit between - and + at full size (lib/fitNumber.ts).
+            style={[inputStyle, { fontSize: fitNumber(cfg.value, valueColW - (open ? MINI_STEPS_W : 0), FontSize.xl, fontScale) }]}
             selectTextOnFocus
             onFocus={() => { setEditField(field); kbScrollTargetRef.current = 'logger'; }}
             onBlur={() => { setEditField((p) => (p === field ? null : p)); kbScrollTargetRef.current = null; }}
@@ -4965,10 +4981,10 @@ const styles = StyleSheet.create({
   setRowDone: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth },
   doneVal: { fontSize: FontSize.base, fontVariant: ['tabular-nums'], textAlign: 'center' },
   setRowActive: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 6, borderRadius: Radius.lg, marginTop: 14 },
-  activeCellRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
+  activeCellRow: { flexDirection: 'row', alignItems: 'center', gap: MINI_STEP_GAP, minWidth: 0 },
   activeInputPlain: { flex: 1, alignSelf: 'stretch', height: 44, textAlign: 'center', fontSize: FontSize.xl, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
   activeInput: { flex: 1, height: 44, minWidth: 36, textAlign: 'center', fontSize: FontSize.xl, fontWeight: FontWeight.black, borderRadius: Radius.sm, fontVariant: ['tabular-nums'] },
-  miniStep: { width: 28, height: 30, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
+  miniStep: { width: MINI_STEP_W, height: 30, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
   miniStepText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   // Inline duration stopwatch cell.
   swCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 0 },

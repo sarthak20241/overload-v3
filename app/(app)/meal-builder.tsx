@@ -31,6 +31,8 @@ import {
 } from '@/lib/dietData';
 import { defaultServing, resolveBaseAmount, nutrientsForAmount, formatServing, type FoodServing, type ResolvedNutrients, type MealType } from '@/lib/foods';
 import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
+import { VOLUME_UNITS } from '@/lib/units';
+import { usePickedPortion } from '@/hooks/usePickedPortion';
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -164,8 +166,12 @@ export default function MealBuilderScreen() {
   const closePicker = () => { setPicking(null); setEditIndex(-1); };
 
   const pickQtyNum = Math.max(parseFloat(pickQty) || 0, 0);
+  const picked = usePickedPortion({
+    food: picking && `${picking.id ?? ''}|${picking.name}|${editIndex}`, unit: foodUnit,
+    label: pickLabel, qty: pickQty, setLabel: setPickLabel, setQty: setPickQty,
+  });
   const pickGrams = picking
-    ? (resolveBaseAmount({ ...picking, servings: pickServings }, pickLabel, pickQtyNum) ?? 100 * pickQtyNum)
+    ? (resolveBaseAmount({ ...picking, servings: pickServings }, picked.label, picked.quantity) ?? 100 * picked.quantity)
     : 0;
   const pickNutr = picking ? nutrientsForAmount(picking, pickGrams) : null;
 
@@ -175,8 +181,8 @@ export default function MealBuilderScreen() {
     const item: ParsedMealItem = {
       food_id: picking.id ?? null,
       food_name: picking.name,
-      quantity: pickQtyNum,
-      serving_label: pickLabel,
+      quantity: picked.quantity,
+      serving_label: picked.label,
       grams: pickGrams,
       kcal: pickNutr.kcal, protein_g: pickNutr.protein_g, carb_g: pickNutr.carb_g, fat_g: pickNutr.fat_g,
       fiber_g: pickNutr.fiber_g ?? null,
@@ -204,6 +210,8 @@ export default function MealBuilderScreen() {
       kcal: it.kcal * per100, protein_g: it.protein_g * per100, carb_g: it.carb_g * per100, fat_g: it.fat_g * per100,
       fiber_g: (it.fiber_g ?? 0) * per100,
       servings: [{ label: it.serving_label, grams: perServingGrams, is_default: true }],
+      // 250 ml of milk weighs 258 g: keep that when the count is read in fl oz.
+      ...(VOLUME_UNITS[it.serving_label] ? { density_g_per_ml: perServingGrams / VOLUME_UNITS[it.serving_label] } : {}),
     };
     openPicker(food, i, it.serving_label, it.quantity);
   };

@@ -27,6 +27,7 @@ import {
   type FoodServing, type MealType,
 } from '@/lib/foods';
 import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
+import { usePickedPortion } from '@/hooks/usePickedPortion';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
@@ -103,12 +104,16 @@ export default function FoodDetailScreen() {
   }, [food, supabase, params.qty, params.unit]);
 
   const qtyNum = Math.max(parseFloat(qty) || 0, 0);
+  const portion = usePickedPortion({
+    food: food && `${food.id ?? ''}|${food.name}`, unit: foodUnit,
+    label: servingLabel, qty, setLabel: setServingLabel, setQty,
+  });
 
   const nutr = useMemo(() => {
     if (!food) return null;
-    const grams = resolveBaseAmount({ ...food, servings }, servingLabel, qtyNum || 0) ?? 100 * (qtyNum || 0);
+    const grams = resolveBaseAmount({ ...food, servings }, portion.label, portion.quantity) ?? 100 * portion.quantity;
     return { grams, n: nutrientsForAmount(food, grams) };
-  }, [food, servings, servingLabel, qtyNum]);
+  }, [food, servings, portion.label, portion.quantity]);
 
   if (!food) {
     return (
@@ -140,8 +145,8 @@ export default function FoodDetailScreen() {
         // meal_entries snapshot (migration 0076). assumption is carried on the
         // item only for shape parity with the parser; it isn't stored.
         const item: ParsedMealItem = {
-          food_id: food!.id ?? null, food_name: food!.name, quantity: qtyNum,
-          serving_label: servingLabel, grams: nutr!.grams,
+          food_id: food!.id ?? null, food_name: food!.name, quantity: portion.quantity,
+          serving_label: portion.label, grams: nutr!.grams,
           kcal: n.kcal, protein_g: n.protein_g, carb_g: n.carb_g, fat_g: n.fat_g, fiber_g: n.fiber_g ?? null,
           source: aiSource, assumption: params.assumption || null,
           confidence: aiSource === 'estimate' ? 'low' : aiSource === 'web' ? 'medium' : 'high',
@@ -152,8 +157,8 @@ export default function FoodDetailScreen() {
         ({ error } = await logFood(supabase, {
           mealType: meal,
           food: { ...food!, servings },
-          servingLabel,
-          quantity: qtyNum,
+          servingLabel: portion.label,
+          quantity: portion.quantity,
         }));
       }
       if (error) { haptics.warning(); return; }

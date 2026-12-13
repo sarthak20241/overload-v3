@@ -13,6 +13,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import Constants from 'expo-constants';
@@ -202,12 +203,18 @@ function GenderPills({
 }
 
 // ─── Inline number input used in info rows ───────────────────────────────────
+const NUMBER_BOX_MAX_SCALE = 1.3;
+
 function InlineNumberInput({
   value, onChangeText, placeholder, width = 70, onFocus, label,
 }: { value: string; onChangeText: (v: string) => void; placeholder?: string; width?: number; onFocus?: () => void; label?: string }) {
   const { C } = useTheme();
+  // The box grows with the phone's text size, or "159.8" reads "159." in it.
+  const { fontScale } = useWindowDimensions();
+  const grow = Math.min(Math.max(fontScale, 1), NUMBER_BOX_MAX_SCALE);
   return (
     <TextInput
+      maxFontSizeMultiplier={NUMBER_BOX_MAX_SCALE}
       value={value}
       onChangeText={onChangeText}
       // Re-lift the field when focus moves here while the keyboard is already
@@ -220,7 +227,7 @@ function InlineNumberInput({
       style={[
         styles.numberInput,
         {
-          width,
+          width: width * grow,
           backgroundColor: C.glowBg,
           borderColor: C.borderSubtle,
           color: C.foreground,

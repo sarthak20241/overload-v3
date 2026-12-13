@@ -649,8 +649,9 @@ function ExerciseEditorCard({
                 <UnitSwitch
                   kind="distance" surface="routine_editor" plain
                   label={distanceLabel(exercise).text}
-                  style={{ justifyContent: 'flex-start' }}
-                  textStyle={[styles.editorLabel, { color: distanceLabel(exercise).bad ? C.dangerText : C.textMuted }]}
+                  // The gap below the label belongs to the row, so the arrows stay level with the word.
+                  style={{ justifyContent: 'flex-start', marginBottom: styles.editorLabel.marginBottom }}
+                  textStyle={[styles.editorLabel, { marginBottom: 0, color: distanceLabel(exercise).bad ? C.dangerText : C.textMuted }]}
                 />
                 <SheetTextInput
                   value={exercise.targetDistance}
@@ -2216,6 +2217,8 @@ const styles = StyleSheet.create({
   },
   editorRow3: {
     flexDirection: 'row',
+    // The unit label grows less than the plain ones with big text: the boxes stay in line.
+    alignItems: 'flex-end',
     gap: 8,
   },
   editorNumInput: {

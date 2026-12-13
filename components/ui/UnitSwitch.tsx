@@ -6,7 +6,7 @@
  *
  * `plain` is for a column header: the label keeps the header's own style.
  */
-import { StyleSheet, Text, TouchableOpacity, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { FontSize, FontWeight, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -36,12 +36,14 @@ export function UnitSwitch({ kind, surface, plain = false, label, style, textSty
   const now = units[kind];
   const other = (UNIT_OPTIONS[kind] as readonly string[]).find((u) => u !== now)!;
   return (
-    <TouchableOpacity
+    // Not TouchableOpacity: the tap redraws the whole app in the middle of its
+    // fade back, and the switch then stays faded as if it were off.
+    <Pressable
       onPress={() => { haptics.selection(); setUnit(kind, other as Units[typeof kind], surface); }}
       hitSlop={12}
       accessibilityRole="button"
       accessibilityLabel={`Unit: ${SPOKEN[now]}. Change to ${SPOKEN[other]}`}
-      style={[s.row, !plain && [s.pill, { backgroundColor: C.muted }], style]}
+      style={({ pressed }) => [s.row, !plain && [s.pill, { backgroundColor: C.muted }], style, pressed && s.pressed]}
     >
       <Text
         style={[!plain && [s.text, { color: C.foreground }], textStyle]}
@@ -51,7 +53,7 @@ export function UnitSwitch({ kind, surface, plain = false, label, style, textSty
         {label ?? now}
       </Text>
       <Icon name="repeat" size={10} color={C.textMuted} />
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -59,4 +61,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
   pill: { borderRadius: Radius.full, paddingHorizontal: 8, paddingVertical: 3 },
   text: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
+  pressed: { opacity: 0.4 },
 });

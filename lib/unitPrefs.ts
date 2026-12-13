@@ -265,17 +265,35 @@ export function servingLabelIn(label: string, unit: FoodUnit): string {
   return a.label === label ? label : `${a.quantity} ${a.label}`;
 }
 
+const isBareWeight = (label: string): boolean => {
+  const m = label.trim().match(FOOD_LABEL);
+  return !!m && !m[1];
+};
+
+/**
+ * A count of a bare unit, in the person's unit: 150 x "g" -> 5.3 x "oz". A
+ * serving with its own size ("100 g", "1 roti") keeps its count.
+ */
+export function barePortionIn(quantity: number, label: string, unit: FoodUnit): { quantity: number; label: string } {
+  if (!isBareWeight(label)) return { quantity, label };
+  return quantity > 0 ? foodAmountIn(quantity, label, unit) : { quantity, label: foodAmountIn(1, label, unit).label };
+}
+
 /**
  * The servings to pick from. A person who thinks in ounces also gets a bare
  * "oz" ("fl oz" for a drink), so "6 oz" is 6 of one thing, not 1.7 x "3.5 oz".
+ * A bare "g" would read "0.04 oz" there, so it is left out.
  */
 export function servingChoices<T extends { label: string; grams: number }>(
   servings: T[], base: 'g' | 'ml', unit: FoodUnit, picked: string,
 ): { label: string; grams: number }[] {
-  const label = base === 'ml' ? 'fl oz' : 'oz';
-  if (unit !== 'oz' && picked.toLowerCase() !== label) return servings;
-  if (servings.some((s) => s.label.toLowerCase() === label)) return servings;
-  return [...servings, { label, grams: base === 'ml' ? VOLUME_UNITS[label] : MASS_UNITS[label] }];
+  const now = picked.trim().toLowerCase();
+  const list = unit === 'oz' ? servings.filter((s) => barePortionIn(1, s.label, 'oz').label === s.label) : servings;
+  // The unit the line is counted in always has its chip.
+  const label = isBareWeight(now) ? barePortionIn(1, now, unit).label
+    : unit === 'oz' ? (base === 'ml' ? 'fl oz' : 'oz') : null;
+  if (!label || list.some((s) => s.label.toLowerCase() === label)) return list;
+  return [...list, { label, grams: VOLUME_UNITS[label] ?? MASS_UNITS[label] }];
 }
 
 /** "40 g" / "1.4 oz". */
