@@ -145,14 +145,19 @@ async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean, save
     }
     // A dumbbell in each hand counts twice in the volume (_shared/handWeights).
     // An edit never doubles an older workout: its sets say how they count.
-    // Set by set, in order; a set with no saved one beside it counts as the first does.
-    const before = saved.filter((s) => s.exercise_id === id).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
-    const like = before.find((s) => !s.is_unilateral);
+    // Each set finds its saved one by weight and reps (so a removed or moved set
+    // shifts nobody), then by order; a new set counts as the first saved one does.
+    const before = saved.filter((s) => s.exercise_id === id && !s.is_unilateral).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
+    const like = before[0];
     const row = sets.length && !like ? await ctx.data.exerciseById(ctx.userId, id) : null;
     const held = like ? like.weights_held : row ? weightsHeld(row as { name: string; category?: string }) : 1;
-    sets.forEach((s, j) => {
-      const own = before[j] && !before[j].is_unilateral ? before[j].weights_held : held;
-      if (own === 2 && !s.one_side_at_a_time) s.weights_held = 2;
+    const both = sets.filter((s) => !s.one_side_at_a_time);
+    const own = both.map((s) => {
+      const k = before.findIndex((b) => Number(b.weight_kg) === s.weight_kg && Number(b.reps) === s.reps);
+      return k < 0 ? null : before.splice(k, 1)[0];
+    });
+    both.forEach((s, j) => {
+      if (((own[j] ?? before.shift())?.weights_held ?? held) === 2) s.weights_held = 2;
     });
     out.push({ exercise_id: id, sets });
   }

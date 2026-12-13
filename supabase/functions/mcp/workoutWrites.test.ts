@@ -123,12 +123,22 @@ Deno.test("update_workout: sets saved with different counts each keep their own"
   const calls: any[] = [];
   const ctx = ctxWith({ updateWorkout: (...a: any[]) => { calls.push(a); return Promise.resolve({ before: {} }); } }, {
     workout: () => Promise.resolve({ id: W, name: "Arms", started_at: "2026-11-09T12:30:00Z", workout_sets: [
-      { exercise_id: BENCH, order: 1, weights_held: 2 }, { exercise_id: BENCH, order: 0, weights_held: 1 },
+      { exercise_id: BENCH, order: 1, weight_kg: 10, reps: 10, weights_held: 2 }, { exercise_id: BENCH, order: 0, weight_kg: 5, reps: 10, weights_held: 1 },
     ] }),
   });
-  const s = { weight_kg: 5, reps: 12 };
-  await tool("update_workout").run({ workout_id: W, replace_exercises: [{ exercise_id: BENCH, sets: [s, s, s] }] }, ctx);
-  assertEquals(calls[0][3][0].sets.map((x: any) => x.weights_held ?? 1), [1, 2, 1]);
+  const [a, b] = [{ weight_kg: 5, reps: 10 }, { weight_kg: 10, reps: 10 }];
+  const more = (s: any) => ({ ...s, reps: 12 });
+  for (const [sets, want] of [
+    [[a, b], [1, 2]],
+    [[b], [2]], // the first one removed
+    [[b, a], [2, 1]], // moved
+    [[more(a), more(b)], [1, 2]], // reps changed, same order
+    [[more(a), b, b], [1, 2, 1]], // one changed, one added
+  ] as const) {
+    calls.length = 0;
+    await tool("update_workout").run({ workout_id: W, replace_exercises: [{ exercise_id: BENCH, sets }] }, ctx);
+    assertEquals(calls[0][3][0].sets.map((x: any) => x.weights_held ?? 1), [...want]);
+  }
 });
 
 Deno.test("update_workout: another user's workout (not found) is refused before any write", async () => {
