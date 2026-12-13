@@ -47,7 +47,7 @@ export const MIC_END = {
   quietMs: 2500,
   /** Past that, this much more when the last readings are loud: they may have
    *  just started again. Bounded, so a beat in the room cannot hold it. */
-  resumeMs: 400,
+  resumeMs: 250,
   /** New words on screen this recently keep it open. They land a beat late. */
   wordsHoldMs: 1200,
   /** In a room too loud to judge by level (`loudRoomDb`): words came, then none for this long.
@@ -171,8 +171,8 @@ function verdictOf(s: MicEndState, live: boolean): MicEndVerdict {
   }
   const wordsStill = !words || s.sinceWordsMs! >= MIC_END.wordsHoldMs;
   // Loud again this very moment: wait the 0.2 s it takes to tell them from a
-  // knock. (A missing reading keeps the last answer.)
-  const starting = s.recent.slice(-2).includes(true);
+  // knock.
+  const starting = s.gapMs === 0 && s.recent.slice(-2).includes(true);
   if (s.quietMs >= MIC_END.quietMs && wordsStill && !(starting && s.quietMs < MIC_END.quietMs + MIC_END.resumeMs)) return 'done';
   if (live && loudRoom && words && s.sinceWordsMs! >= MIC_END.wordsOnlyMs) return 'done';
   return 'listening';

@@ -38,7 +38,8 @@ function play(levels: (number | undefined)[], o: { wordsAt?: number[]; live?: bo
 function closes(r: { verdict: MicEndVerdict; atMs: number }, talkEndsMs: number) {
   assertEquals(r.verdict, "done");
   assert(r.atMs > talkEndsMs + MIC_END.quietMs - 600, `closed too early, at ${r.atMs}`);
-  assert(r.atMs <= talkEndsMs + MIC_END.quietMs + 300, `closed too late, at ${r.atMs}`);
+  // A beat landing at the very end may be them starting again: resumeMs more.
+  assert(r.atMs <= talkEndsMs + MIC_END.quietMs + 200 + MIC_END.resumeMs, `closed too late, at ${r.atMs}`);
 }
 
 Deno.test("quiet room: closes after the pause", () => {
