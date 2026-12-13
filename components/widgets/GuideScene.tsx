@@ -4,7 +4,7 @@
  * Only opacity and transforms move: anything else lays out the screens behind.
  */
 import { useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, LinearGradient as SvgGradient, Path, Rect, Stop } from 'react-native-svg';
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
@@ -21,9 +21,9 @@ const WALL: Record<ThemeName, readonly [string, string, string]> = {
 };
 
 /** When each step of a way is the one to do, on the clock. */
-export const STEP_AT: Record<GuideWay, number[]> = { icon: [0, 0.4], add: [0, 0.3, 0.66] };
+export const STEP_AT: Record<GuideWay, number[]> = { icon: [0, 0.4], add: Platform.OS === 'android' ? [0, 0.28, 0.5] : [0, 0.3, 0.66] };
 /** A still moment that says enough, for people who turned motion off. */
-export const STILL_AT: Record<GuideWay, number> = { icon: 0.56, add: 0.56 };
+export const STILL_AT: Record<GuideWay, number> = { icon: 0.56, add: Platform.OS === 'android' ? 0.64 : 0.56 };
 
 const at = (t: number, from: number, to: number) => {
   'worklet';
@@ -84,7 +84,7 @@ export function HowToScene({ way, kind, clock, data }: { way: GuideWay; kind: Wi
       <View style={[StyleSheet.absoluteFill, { backgroundColor: mode === 'light' ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.18)' }]} />
       {scale > 0 ? (
         <View style={[STAGE, { transform: [{ scale }] }]}>
-          {way === 'icon' ? <IconWay clock={clock} data={data} /> : <AddWay kind={kind} clock={clock} data={data} />}
+          {way === 'icon' ? <IconWay clock={clock} data={data} /> : Platform.OS === 'android' ? <AndroidWay kind={kind} clock={clock} data={data} /> : <AddWay kind={kind} clock={clock} data={data} />}
         </View>
       ) : null}
     </View>
@@ -196,6 +196,63 @@ function AddWay({ kind, clock, data }: { kind: WidgetKind; clock: SharedValue<nu
   );
 }
 
+/** Android: hold an empty spot, Widgets, and drag ours out of the list. */
+function AndroidWay({ kind, clock, data }: { kind: WidgetKind; clock: SharedValue<number>; data: PictureData }) {
+  const { C, mode } = useTheme();
+  const ink = mode === 'light' ? '#1c1c20' : '#ffffff';
+  const paper = mode === 'light' ? 'rgba(255,255,255,0.97)' : 'rgba(36,37,44,0.97)';
+  const width = kind === 'today' ? 190 : 290;
+  const top = kind === 'today' ? 14 : 24;
+  const small = kind === 'today' ? 84 : 150;
+  const apps = useAnimatedStyle(() => ({ opacity: at(clock.value, 0, 0.03) * (1 - at(clock.value, 0.97, 1)) }));
+  const menu = useAnimatedStyle(() => ({
+    opacity: at(clock.value, 0.2, 0.23) * (1 - at(clock.value, 0.46, 0.49)),
+    transform: [{ scale: interpolate(clock.value, [0.2, 0.25], [0.5, 1], 'clamp') }],
+  }));
+  const pick = useAnimatedStyle(() => ({ opacity: at(clock.value, 0.4, 0.43) }));
+  const list = useAnimatedStyle(() => ({
+    opacity: at(clock.value, 0.48, 0.5) * (1 - at(clock.value, 0.74, 0.78)),
+    transform: [{ translateY: interpolate(clock.value, [0.48, 0.56, 0.74, 0.8], [190, 0, 0, 190], 'clamp') }],
+  }));
+  const finger = useAnimatedStyle(() => {
+    const t = clock.value;
+    const x = [0.04, 0.09, 0.26, 0.37, 0.48, 0.62, 0.7, 0.8];
+    return {
+      opacity: at(t, 0.04, 0.09) * (1 - at(t, 0.82, 0.86)),
+      transform: [
+        { translateX: interpolate(t, x, [170, 134, 134, 150, 150, 134, 134, 134], 'clamp') },
+        { translateY: interpolate(t, x, [130, 92, 92, 124, 124, 196, 196, 70], 'clamp') },
+        { scale: interpolate(t, [0.09, 0.12, 0.22, 0.26, 0.39, 0.41, 0.45, 0.62, 0.65, 0.8, 0.82], [1, 0.8, 0.8, 1, 1, 0.8, 1, 1, 0.8, 0.8, 1], 'clamp') },
+      ],
+    };
+  });
+  return (
+    <>
+      <Animated.View style={[styles.apps, { top: 206 }, apps]}>
+        <View style={styles.app} />
+        <View style={styles.app} />
+        <Image source={require('@/assets/icon.png')} style={styles.app} />
+        <View style={styles.app} />
+      </Animated.View>
+      <Animated.View style={[styles.androidMenu, { backgroundColor: paper }, menu]}>
+        <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>Wallpaper</Text>
+        <View>
+          <Animated.View style={[StyleSheet.absoluteFill, styles.picked, { backgroundColor: C.accent }, pick]} />
+          <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>Widgets</Text>
+          <Animated.Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, StyleSheet.absoluteFill, { color: C.accentFg }, pick]}>Widgets</Animated.Text>
+        </View>
+        <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>Settings</Text>
+      </Animated.View>
+      <Animated.View style={[styles.sheet, { backgroundColor: paper }, list]}>
+        <Text allowFontScaling={false} style={[styles.menuText, { color: ink, fontWeight: '700', marginBottom: 12 }]}>Overload</Text>
+        <View style={{ alignSelf: 'center', borderRadius: pictureRadius(small) }}><WidgetPicture kind={kind} width={small} data={data} /></View>
+      </Animated.View>
+      <Landed kind={kind} clock={clock} data={data} from={0.76} top={top} width={width} />
+      <Animated.View style={[styles.finger, mode === 'light' && styles.fingerOnLight, finger]} />
+    </>
+  );
+}
+
 /** The widget arrives. */
 function Landed({ kind, clock, data, from, top, width }: {
   kind: WidgetKind; clock: SharedValue<number>; data: PictureData; from: number; top: number; width: number;
@@ -253,6 +310,9 @@ const styles = StyleSheet.create({
   app: { width: 58, height: 58, borderRadius: 15, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.34)' },
   edit: { position: 'absolute', left: 22, top: 20, height: 38, borderRadius: 19, paddingHorizontal: 14, justifyContent: 'center' },
   addList: { position: 'absolute', left: 22, top: 66, width: 184, borderRadius: 24, borderCurve: 'continuous', padding: 16, transformOrigin: 'top left', boxShadow: '0 16px 36px rgba(0,0,0,0.32)' },
+  androidMenu: { position: 'absolute', left: 92, top: 70, width: 176, borderRadius: 24, padding: 8, boxShadow: '0 16px 36px rgba(0,0,0,0.32)' },
+  androidRow: { paddingVertical: 11, paddingHorizontal: 12 },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: -40, height: 226, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 20 },
   landed: { position: 'absolute', borderCurve: 'continuous', boxShadow: '0 20px 40px rgba(0,0,0,0.35)' },
   fingerOnLight: { backgroundColor: 'rgba(22,32,64,0.26)' },
   finger: { position: 'absolute', left: 0, top: 0, width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 2.5, borderColor: '#ffffff', boxShadow: '0 4px 16px rgba(0,0,0,0.35)' },

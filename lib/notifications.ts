@@ -167,7 +167,7 @@ export async function cancelOfferNotice(): Promise<void> {
 
 const WIDGET_REMINDER_ID = 'overload-widget-guide';
 
-/** The one reminder the widget guide promises (lib/widgetGuideHost.ts). iPhone only. Never asks for permission. */
+/** The one reminder the widget guide promises (lib/widgetGuideHost.ts). Never asks for permission. */
 export async function scheduleWidgetReminder(copy: { title: string; body: string }, seconds: number): Promise<boolean> {
   const N = loadNotifications();
   if (!N) return false;
@@ -192,7 +192,7 @@ const REST_OVER_ID = 'overload-rest-over';
 let restOver: Promise<void> = Promise.resolve();
 
 /**
- * The notification at the end of a rest (components/workout/WorkoutGlance.tsx); null takes it
+ * iPhone: the notification at the end of a rest (lib/workoutAlone noteRestOver); null takes it
  * away. iOS gives it with the app asleep, and hides it while the app is open. One after the
  * other, so a change never puts an old one back. Never asks for permission.
  */

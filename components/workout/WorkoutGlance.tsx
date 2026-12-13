@@ -1,11 +1,12 @@
 /**
- * Keeps the live workout card (Lock Screen + Dynamic Island) in step with the
- * workout, and does what its buttons ask. Renders nothing.
+ * Keeps the live workout card (Lock Screen + Dynamic Island; on Android a notification)
+ * in step with the workout, and does what its buttons ask. Renders nothing.
  *
  * Lives at the root, not in the workout screen: the card must go on when the
  * screen is minimized, and after iOS starts the closed app for a button press.
  * With the screen open, the screen does the action itself (its own logger and
- * rest clock); else the same step runs here, on the workout alone.
+ * rest clock); else the same step runs here, on the workout alone (lib/workoutAlone).
+ * Android starts a closed app with no screens at all: then only lib/workoutAlone runs.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -14,21 +15,14 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useTheme } from '@/hooks/useTheme';
 import { useWorkout } from '@/hooks/useWorkout';
-import { getActiveWorkoutSnapshot, onActiveWorkoutCleared, type ActiveWorkoutCapture } from '@/lib/activeWorkoutPersistence';
+import { getActiveWorkoutSnapshot, onActiveWorkoutCleared } from '@/lib/activeWorkoutPersistence';
 import { track } from '@/lib/analytics';
-import { metricTypeOf } from '@/lib/exercises';
-import { card, glanceAvailable, updateWidgets, type CardAction } from '@/lib/glance';
-import { addNotificationTapListener, setRestOver } from '@/lib/notifications';
-import { liftTextIn } from '@/lib/unitPrefs';
+import { card, glanceAvailable, updateWidgets } from '@/lib/glance';
+import { hostGlance } from '@/lib/glanceHosts';
+import { addNotificationTapListener } from '@/lib/notifications';
+import { cardContent, LIVE_URL, noteRestOver, runAlone, typedFor } from '@/lib/workoutAlone';
 import { workoutCardStore } from '@/lib/workoutCardStore';
-import { draftsInUnits, knownWeights, type InputUnits } from '@/lib/workoutUnits';
-import {
-  buildAfterLog, buildCardState, dueSetKey, logDueSet, restAddedSeconds, restOverNote, seedInputs, startNextExercise,
-  type CardInput, type CardState, type GlanceSession,
-} from '@/lib/workoutGlance';
-
-/** A tap on the card, or on the widget while a workout runs (lib/widgetLinks). */
-const LIVE_URL = 'overload:///(app)?today=live';
+import { buildCardState, restOverNote, type CardInput, type CardState, type GlanceSession } from '@/lib/workoutGlance';
 
 export function WorkoutGlance() {
   return glanceAvailable() ? <Bridge /> : null;
@@ -53,11 +47,9 @@ function Bridge() {
   const input = useCallback((): CardInput => {
     const s = session();
     const { startMs, pausedElapsed } = live.current.workout.timerAnchor();
-    const saved = workoutCardStore.logger();
-    const logger = saved?.setKey === dueSetKey(s) ? saved : null;
     return {
       session: s, theme: live.current.theme, units: live.current.units, startMs, pausedElapsed,
-      inputs: logger?.inputs ?? null, screenOnly: logger?.screenOnly, warmup: logger?.warmup,
+      ...typedFor(s),
       rest: workoutCardStore.rest(), nowMs: Date.now(),
     };
   }, []);
@@ -74,7 +66,7 @@ function Bridge() {
     const key = JSON.stringify(note);
     if (noted.current === key) return Promise.resolve();
     noted.current = key;
-    return setRestOver(note);
+    return noteRestOver(state, live.current.buzz);
   };
 
   // The last card iOS took. The same content again is not sent.
@@ -82,14 +74,8 @@ function Bridge() {
   const sync = useCallback(async () => {
     const w = live.current.workout;
     if (!w.isActive || waits()) return;
-    const now = input();
-    const after = buildAfterLog(now);
-    const state = buildCardState(now);
+    const { state, json, afterJson } = cardContent(input(), w.timerAnchor().sessionId, w.routineName);
     const rests = noteRest(state);
-    const json = JSON.stringify({
-      sessionId: w.timerAnchor().sessionId, workoutName: w.routineName, url: LIVE_URL, state,
-    });
-    const afterJson = after ? JSON.stringify(after) : null;
     if (sent.current !== json + afterJson && await card.sync(json, afterJson)) sent.current = json + afterJson;
     await rests;
   }, [input]);
@@ -118,13 +104,12 @@ function Bridge() {
   }, []);
 
   // ── The card's buttons. ────────────────────────────────────────────────────
-  const busy = useRef(false);
-  const runActions = useCallback(async () => {
+  const running = useRef<Promise<void> | null>(null);
+  const runActions = useCallback((): Promise<void> => {
     // No workout yet: the app just started for this press, and the saved one is
     // on its way (ResumeWorkoutPrompt). The action waits for it.
-    if (busy.current || !live.current.workout.isActive) return;
-    busy.current = true;
-    try {
+    if (!live.current.workout.isActive) return Promise.resolve();
+    running.current ??= (async () => {
       for (;;) {
         const action = card.pending().find((a) => !seen.current.has(a.id));
         if (!action) break;
@@ -151,11 +136,11 @@ function Bridge() {
         await sync().catch(() => {});
         card.ack(action.id);
       }
-    } finally {
-      busy.current = false;
-    }
+    })().finally(() => { running.current = null; });
+    return running.current;
   }, [input, sync]);
   useEffect(() => card.onAction(() => void runActions()), [runActions]);
+  useEffect(() => hostGlance('workout', runActions), [runActions]);
   useEffect(() => { if (isActive) void runActions(); }, [isActive, runActions]);
 
   // A tap on "Rest is over" goes back to the workout, when its screen is not open already.
@@ -175,69 +160,4 @@ function Bridge() {
   }, [sync, runActions]);
 
   return null;
-}
-
-/** What the workout screen reads back when it opens. Numbers typed on other exercises stay. */
-function captureOf(
-  units: InputUnits,
-  exercises: GlanceSession['exercises'],
-  typed: { weight: string; reps: string; exId: string } | null,
-): ActiveWorkoutCapture {
-  const saved = getActiveWorkoutSnapshot()?.capture;
-  // One unit is written for every text here, so older drafts move into it first.
-  const was = saved?.inputUnits ?? { lift: 'kg' as const, distance: 'km' as const };
-  return {
-    pendingFirst: null, sideEntering: 'left', firstSide: 'left', activeUnilateral: false, stopwatchSeconds: 0,
-    inputDrafts: saved?.inputDrafts && draftsInUnits(saved.inputDrafts, was, units, exercises),
-    inputUnits: units,
-    ...(typed && { inputWeight: typed.weight, inputReps: typed.reps, editedForExId: typed.exId }),
-  };
-}
-
-/** The action with the workout screen closed. */
-function runAlone(action: CardAction, now: CardInput, w: ReturnType<typeof useWorkout>) {
-  const { session } = now;
-  const ex = session.exercises[session.currentIdx];
-  const rest = workoutCardStore.rest();
-  const apply = (next: GlanceSession) => {
-    w.updateExercises(next.exercises);
-    w.setExerciseStarted(next.started);
-    w.setExerciseFinished(next.finished);
-    w.setCurrentIdx(next.currentIdx);
-    // The typed numbers were for the set that is now logged.
-    w.setCaptureState(captureOf(now.units, next.exercises, null));
-    workoutCardStore.setLogger(null);
-  };
-  switch (action.kind) {
-    case 'log': {
-      const numbers = now.inputs ?? seedInputs(ex, now.units.lift);
-      const { session: next, set, restSeconds } = logDueSet(session, { ...numbers, reps: String(action.value) }, { warmup: now.warmup });
-      apply(next);
-      workoutCardStore.setRest((restSeconds ?? 0) > 0 ? { startMs: action.at * 1000, seconds: restSeconds!, group: ex.supersetGroup ?? null } : null);
-      track('set_logged', {
-        set_type: set.set_type, weight_kg: set.weight_kg, reps: set.reps, is_unilateral: false,
-        metric_type: metricTypeOf(ex.exercise), muscle_group: ex.exercise.muscle_group ?? null,
-        in_superset: ex.supersetGroup != null, exercise_index: session.currentIdx, from_card: true,
-      });
-      break;
-    }
-    case 'reps': {
-      const numbers = { ...(now.inputs ?? seedInputs(ex, now.units.lift)), reps: String(action.value) };
-      workoutCardStore.setLogger({ setKey: action.setKey, inputs: numbers, screenOnly: false, warmup: !!now.warmup });
-      // The workout screen opens with this number too, also after a restart.
-      const weight = liftTextIn(numbers.weight, numbers.unit, now.units.lift, knownWeights(ex));
-      w.setCaptureState(captureOf(now.units, session.exercises, { weight, reps: numbers.reps, exId: ex.exercise.id }));
-      break;
-    }
-    case 'restAdd':
-      if (rest) workoutCardStore.setRest({ ...rest, seconds: restAddedSeconds(rest, action.value, action.at * 1000) });
-      break;
-    case 'next': {
-      const next = startNextExercise(session);
-      if (!next) break;
-      apply(next);
-      workoutCardStore.setRest(null);
-      break;
-    }
-  }
 }

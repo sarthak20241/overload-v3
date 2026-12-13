@@ -1,7 +1,7 @@
 /**
  * The guide that shows how to put Overload on the Home Screen: when it opens by
- * itself, and what it says. iPhone only (an iPhone app cannot add its own widget:
- * the person does it, so we show how).
+ * itself, and what it says. No app can add its own widget: the person does it, so we
+ * show how. On Android most Home Screens let us ask, and one tap there does it.
  *
  * It opens once, after a food log on the person's second logging day, also for
  * someone who has one of our widgets (it then starts with one they do not have).
@@ -86,15 +86,20 @@ export function widgetCame(before: string[] | null, now: string[] | null): Widge
  * 'add': the long way. The icon stays, and it is the only way on iOS 17.
  */
 export type GuideWay = 'icon' | 'add';
-export const iosMajor = (version: string | number) => parseInt(String(version), 10) || 0;
-export const firstWay = (ios: number, kind: WidgetKind): GuideWay => (ios >= 18 && kind === 'fuel' ? 'icon' : 'add');
+export interface Phone { os: 'ios' | 'android'; version: number }
+export const phoneOf = (os: string, version: string | number): Phone =>
+  ({ os: os === 'android' ? 'android' : 'ios', version: parseInt(String(version), 10) || 0 });
+export const firstWay = (phone: Phone, kind: WidgetKind): GuideWay =>
+  (phone.os === 'ios' && phone.version >= 18 && kind === 'fuel' ? 'icon' : 'add');
+/** The widget's mic works with the app closed. Before iOS 18 it opens the app. */
+const micAlone = (phone: Phone) => phone.os === 'android' || phone.version >= 18;
 
-/** The name on the tab; `NAME` is the one in iOS's own list of widgets. */
+/** The name on the tab; `NAME` is the one in the phone's own list of widgets. */
 export const TAB: Record<WidgetKind, string> = { fuel: 'Food', training: 'Workout', today: 'Your day' };
 const NAME = { training: 'Today’s workout', today: 'Your day' } as const;
 
 /** With the mic the food widget logs by itself; without it, it shows the day and opens the app. */
-export function pitch(kind: WidgetKind, a: { mic: boolean; ios: number }): { title: string; body: string } {
+export function pitch(kind: WidgetKind, a: { mic: boolean; phone: Phone }): { title: string; body: string } {
   if (kind === 'training') {
     return { title: 'See today’s workout', body: 'Your session and the muscles it trains, right on your Home Screen. One tap opens it.' };
   }
@@ -106,18 +111,23 @@ export function pitch(kind: WidgetKind, a: { mic: boolean; ios: number }): { tit
   }
   return {
     title: 'Next time, just say it',
-    // Before iOS 18 the widget's mic opens the app.
-    body: `Put me on your Home Screen. Tap the mic, say what you ate, and I write it down.${a.ios >= 18 ? ' No need to open the app.' : ''}`,
+    body: `Put me on your Home Screen. Tap the mic, say what you ate, and I write it down.${micAlone(a.phone) ? ' No need to open the app.' : ''}`,
   };
 }
 
-export function howTo(way: GuideWay, ios: number, kind: WidgetKind): { title: string; steps: string[] } {
+export function howTo(way: GuideWay, phone: Phone, kind: WidgetKind): { title: string; steps: string[] } {
   if (way === 'icon') return { title: 'Turn my icon into the widget', steps: ['Hold the Overload icon', 'Tap the wide shape'] };
+  if (phone.os === 'android') {
+    return {
+      title: 'Add me next to your apps',
+      steps: ['Hold an empty Home Screen spot', 'Tap Widgets', kind === 'fuel' ? 'Find Overload, drag out the wide one' : `Find Overload, drag out ${NAME[kind]}`],
+    };
+  }
   return {
     title: 'Add me next to your apps',
     steps: [
       'Hold an empty Home Screen spot',
-      ios >= 18 ? 'Tap Edit, then Add Widget' : 'Tap the plus at the top',
+      phone.version >= 18 ? 'Tap Edit, then Add Widget' : 'Tap the plus at the top',
       kind === 'fuel' ? 'Search Overload and add the wide one' : `Search Overload, swipe to ${NAME[kind]}`,
     ],
   };

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <dimen name="glance_radius">22dp</dimen>
+  <string name="glance_fuel">Food</string>
+  <string name="glance_fuel_about">Calories left today. Say what you ate to log it.</string>
+  <string name="glance_training">Today\'s workout</string>
+  <string name="glance_training_about">Your session for today, and the muscles it trains.</string>
+  <string name="glance_today">Your day</string>
+  <string name="glance_today_about">Today\'s workout and today\'s food, together.</string>
+</resources>

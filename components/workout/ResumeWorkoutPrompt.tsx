@@ -9,7 +9,7 @@ import { track } from '@/lib/analytics';
 import { card } from '@/lib/glance';
 import { openedFromLiveCard } from '@/lib/widgetLinks';
 import { workoutCardStore } from '@/lib/workoutCardStore';
-import { dueSetKey } from '@/lib/workoutGlance';
+import { loggerFrom } from '@/lib/workoutAlone';
 import {
   getActiveWorkoutSnapshot,
   clearActiveWorkout,
@@ -48,15 +48,8 @@ export function ResumeWorkoutPrompt() {
     // They came from the workout's own card on the Lock Screen: a button there
     // started the app, or a tap opened it. That is a yes, so no question.
     if (card.pending().some((a) => a.sessionId === snapshotSessionId(saved)) || openedFromLiveCard()) {
-      const cap = saved.capture;
-      if (cap?.inputWeight != null && cap.inputReps != null) {
-        workoutCardStore.setLogger({
-          setKey: dueSetKey({ exercises: saved.exercises, started: saved.exerciseStarted, finished: saved.exerciseFinished, currentIdx: saved.currentIdx }),
-          inputs: { weight: cap.inputWeight, reps: cap.inputReps, unit: cap.inputUnits?.lift ?? 'kg' },
-          screenOnly: cap.activeUnilateral,
-          warmup: false,
-        });
-      }
+      const typed = loggerFrom(saved);
+      if (typed) workoutCardStore.setLogger(typed);
       workout.hydrateFromSnapshot(saved);
       return;
     }

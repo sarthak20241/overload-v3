@@ -8,6 +8,12 @@ type ThemeMode = 'dark' | 'light';
 
 const THEME_KEY = 'overload_theme';
 
+/** The saved theme, for code with no screen (lib/workoutAlone). */
+export async function readTheme(): Promise<ThemeName> {
+  const saved = await AsyncStorage.getItem(THEME_KEY).catch(() => null);
+  return isThemeName(saved) ? saved : 'dark';
+}
+
 type Palette = typeof Colors.dark | typeof Colors.light | typeof VoltPalette;
 
 interface ThemeContextType {

@@ -2,11 +2,12 @@
  * The full-screen guide that puts Overload on the Home Screen (lib/widgetGuide has
  * the when and the words). Three screens: our three widgets with the person's own
  * numbers, the small steps in a moving picture, and a cheer when they come back with
- * the widget in place. All of it in the theme they picked. Mounted once in
+ * the widget in place. On Android the first screen's button asks the Home Screen to add
+ * it, and the steps are there for a Home Screen that cannot. All of it in the theme they picked. Mounted once in
  * app/(app)/_layout.tsx; draws nothing until it is opened.
  */
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, BackHandler, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
@@ -20,12 +21,12 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
-import { glanceAvailable, homeWidgets, widgetFuel, widgetQuick, widgetTraining } from '@/lib/glance';
+import { canPinWidget, glanceAvailable, homeWidgets, pinWidget, widgetFuel, widgetQuick, widgetTraining } from '@/lib/glance';
 import { haptics } from '@/lib/haptics';
 import { hologramGlow } from '@/lib/bodyHologram';
 import { localIso } from '@/lib/widgetData';
 import {
-  added, firstKind, firstWay, guideFits, homeKinds, howTo, iosMajor, pitch, TAB, WIDGET_KINDS, widgetCame, type GuideWay, type WidgetKind,
+  added, firstKind, firstWay, guideFits, homeKinds, howTo, phoneOf, pitch, TAB, WIDGET_KINDS, widgetCame, type GuideWay, type WidgetKind,
 } from '@/lib/widgetGuide';
 import { checkReminder, dropReminder, remindLater, setWidgetGuideOpener, type GuideSource } from '@/lib/widgetGuideHost';
 import { HowToScene, PhoneTop, STEP_AT, STILL_AT } from './GuideScene';
@@ -33,10 +34,12 @@ import { pictureHeight, pictureRadius, WidgetPicture, type PictureData } from '.
 
 /** Over a screen's guide (90), under the sign-up film (100). */
 const GUIDE_LAYER = 95;
-/** iOS can take a moment to list a widget that was just added. */
+/** The phone can take a moment to list a widget that was just added. */
 const LOOK_AGAIN_MS = [0, 900, 2500];
 const LOOP_MS: Record<GuideWay, number> = { icon: 6200, add: 8600 };
-const ios = iosMajor(Platform.Version);
+const phone = phoneOf(Platform.OS, Platform.Version);
+/** A Home Screen that asks does so at once. One that cannot shows nothing. */
+const PIN_SILENT_MS = 2000;
 
 /** For someone with no session planned yet. */
 const EXAMPLE = {
@@ -98,12 +101,12 @@ function Guide({ source, data, has, onClose }: Open & { onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [page, setPage] = useState<Page>('pitch');
   const [kind, setKind] = useState<WidgetKind>(() => firstKind(has));
-  const [way, setWay] = useState<GuideWay>(() => firstWay(ios, kind));
-  const note = (step: string, widget = kind) => track('widget_guide', { step, source, way, ios, widget });
-  const pick = (next: WidgetKind) => { haptics.selection(); setKind(next); setWay(firstWay(ios, next)); };
+  const [way, setWay] = useState<GuideWay>(() => firstWay(phone, kind));
+  const note = (step: string, widget = kind) => track('widget_guide', { step, source, way, os: phone.os, os_version: phone.version, widget });
+  const pick = (next: WidgetKind) => { haptics.selection(); setKind(next); setWay(firstWay(phone, next)); };
   useEffect(() => { note('shown'); }, []);
 
-  // What was there before. Null until iOS answers: then nothing counts as new.
+  // What was there before. Null until the phone answers: then nothing counts as new.
   const before = useRef<string[] | null>(null);
   useEffect(() => { void homeWidgets().then((w) => { before.current = w; }); }, []);
 
@@ -124,7 +127,7 @@ function Guide({ source, data, has, onClose }: Open & { onClose: () => void }) {
   const looker = useRef(look);
   looker.current = look;
   useEffect(() => {
-    if (page !== 'how') return;
+    if (page === 'added') return;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') for (const ms of LOOK_AGAIN_MS) timers.push(setTimeout(() => void looker.current(), ms));
@@ -132,7 +135,23 @@ function Guide({ source, data, has, onClose }: Open & { onClose: () => void }) {
     return () => { sub.remove(); timers.forEach(clearTimeout); };
   }, [page]);
 
+  // Android: ask the Home Screen to add it. 'tried': it did not come, so the steps are there too.
+  const [pin, setPin] = useState<'no' | 'yes' | 'tried'>('no');
+  useEffect(() => { void canPinWidget().then((can) => { if (can) setPin('yes'); }); }, []);
+  const add = async () => {
+    note('pin');
+    const asked = await pinWidget(kind);
+    setTimeout(() => { if (!over.current) setPin('tried'); }, asked ? PIN_SILENT_MS : 0);
+  };
+
   const close = (step: string) => { note(step); onClose(); };
+  const back = useRef(() => {});
+  back.current = () => (page === 'how' ? setPage('pitch') : page === 'added' ? onClose() : close('not_now'));
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { back.current(); return true; });
+    return () => sub.remove();
+  }, []);
+  const how = () => { note('how'); setPage('how'); };
   const pad = { paddingTop: insets.top + Spacing.lg, paddingBottom: Math.max(insets.bottom, Spacing.lg) };
 
   return (
@@ -147,8 +166,9 @@ function Guide({ source, data, has, onClose }: Open & { onClose: () => void }) {
           <>
             <Tabs kind={kind} has={has} onPick={pick} />
             <Hero kind={kind} data={data} />
-            <Words {...pitch(kind, { mic: data.mic, ios })} />
-            <Main label="Show me how" onPress={() => { note('how'); setPage('how'); }} />
+            <Words {...pitch(kind, { mic: data.mic, phone })} />
+            {pin !== 'no' ? <Main label="Add to my Home Screen" onPress={() => void add()} /> : null}
+            {pin === 'no' ? <Main label="Show me how" onPress={how} /> : pin === 'tried' ? <Quiet label="Show me the steps" onPress={how} /> : null}
             {source === 'food_log'
               ? <Quiet label="Remind me later" onPress={() => { void remindLater(); close('later'); }} />
               : <Quiet label="Not now" onPress={() => close('not_now')} />}
@@ -157,7 +177,7 @@ function Guide({ source, data, has, onClose }: Open & { onClose: () => void }) {
           <How
             way={way} kind={kind} data={data}
             onDone={() => void look().then((there) => { if (!there) close('done'); })}
-            other={firstWay(ios, kind) === 'icon' ? (way === 'icon' ? 'I want to keep the icon too' : 'Show me the short way') : null}
+            other={firstWay(phone, kind) === 'icon' ? (way === 'icon' ? 'I want to keep the icon too' : 'Show me the short way') : null}
             onOther={() => { note('other_way'); setWay(way === 'icon' ? 'add' : 'icon'); }}
           />
         ) : (
@@ -258,7 +278,7 @@ function How({ way, kind, data, onDone, other, onOther }: {
     clock.value = 0;
     clock.value = still ? STILL_AT[way] : withRepeat(withTiming(1, { duration: LOOP_MS[way], easing: Easing.linear }), -1);
   }, [clock, still, way]);
-  const { title, steps } = howTo(way, ios, kind);
+  const { title, steps } = howTo(way, phone, kind);
   return (
     <>
       <View style={styles.sceneBox}><HowToScene key={way} way={way} kind={kind} clock={clock} data={data} /></View>

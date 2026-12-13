@@ -1,7 +1,7 @@
 /**
  * The app's door to its phone widgets and the live workout card
- * (modules/glance, targets/widget). iOS only, and only in a binary built with
- * them: everywhere else each call does nothing.
+ * (modules/glance, targets/widget), in a binary built with them: everywhere else
+ * each call does nothing.
  */
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
@@ -33,7 +33,7 @@ export interface FoodPress {
 /** What was said into the widget's mic. */
 export interface WidgetClip { path: string; voicedMs: number }
 
-/** The file is sent and then deleted, so it must be one the widget's mic made (FoodIntents.swift). Throws when it is not. */
+/** The file is sent and then deleted, so it must be one the widget's mic made (FoodIntents.swift, FoodVoiceService.kt). Throws when it is not. */
 export function clipUri(press: FoodPress): string {
   const { path } = JSON.parse(press.payload) as WidgetClip;
   // A whole path, with no step up: the temp folder's own food file and no other.
@@ -52,13 +52,17 @@ interface GlanceNative {
   pendingFood(): FoodPress[];
   ackFood(id: string): void;
   foodSaid(kind: string, text: string, sub: string): void;
+  /** Android only, all three. */
+  setRestNote?(json: string | null): Promise<void>;
+  canPin?(): Promise<boolean>;
+  pin?(kind: string): Promise<boolean>;
   addListener(event: 'onAction' | 'onFood', cb: () => void): { remove(): void };
 }
 
 let native: GlanceNative | null | undefined;
 function load(): GlanceNative | null {
   if (native === undefined) {
-    native = Platform.OS === 'ios' ? requireOptionalNativeModule<GlanceNative>('Glance') : null;
+    native = Platform.OS === 'ios' || Platform.OS === 'android' ? requireOptionalNativeModule<GlanceNative>('Glance') : null;
   }
   return native;
 }
@@ -107,6 +111,12 @@ export const widgetTraining = (): WidgetTraining | null => { const n = load(); r
 /** Our widgets on this phone, each as "fuel systemMedium". Null: not known. */
 export const homeWidgets = async (): Promise<string[] | null> => (await load()?.homeWidgets().catch(() => null)) ?? null;
 
+/** Android: this Home Screen lets an app ask to put a widget on it. */
+export const canPinWidget = async (): Promise<boolean> => (await load()?.canPin?.().catch(() => false)) ?? false;
+
+/** The Home Screen asks the person; true when it could. Whether they said yes shows in homeWidgets(). */
+export const pinWidget = async (kind: string): Promise<boolean> => (await load()?.pin?.(kind).catch(() => false)) ?? false;
+
 /** What the food widgets show now. */
 export const widgetQuick = (): WidgetQuick | null => { const n = load(); return (n && held(n).quick) ?? null; };
 
@@ -134,6 +144,10 @@ export function clearWidgets(deleteClip: (uri: string) => void): void {
 export const card = {
   sync: async (json: string, afterLog: string | null) => (await load()?.syncCard(json, afterLog).catch(() => false)) ?? true,
   end: async () => { await load()?.endCard().catch(() => {}); },
+  /** Android: the words for the end of the rest; null takes them away. */
+  restNote: async (note: { atMs: number; title: string; body: string } | null) => {
+    await load()?.setRestNote?.(note && JSON.stringify(note)).catch(() => {});
+  },
   pending: (): CardAction[] => load()?.pendingActions() ?? [],
   ack: (id: string) => load()?.ack(id),
   onAction: (cb: () => void): (() => void) => {

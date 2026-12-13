@@ -1,0 +1,68 @@
+package com.overload.glance
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.facebook.react.ReactApplication
+import com.facebook.react.ReactInstanceEventListener
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
+import com.facebook.react.jstasks.HeadlessJsTaskEventListener
+
+/**
+ * Wakes the app's JavaScript for a press on a widget or on the card, also when the app is
+ * closed, and keeps its timers going while the app is not on screen. The task is
+ * lib/glanceTask.ts (registered in index.js): it does what waits in Store.
+ */
+internal object JsRunner {
+  const val TASK = "OverloadGlance"
+  private const val LIMIT_MS = 55_000L
+  private val main = Handler(Looper.getMainLooper())
+
+  /** `done` runs once: when the task is over, or could not start. */
+  fun run(context: Context, done: () -> Unit = {}) {
+    var over = false
+    val finish = { if (!over) { over = true; done() } }
+    main.post {
+      try {
+        val host = (context.applicationContext as ReactApplication).reactHost ?: return@post finish()
+        val ready = host.currentReactContext
+        if (ready != null) return@post start(ready, finish)
+        host.addReactInstanceEventListener(object : ReactInstanceEventListener {
+          override fun onReactContextInitialized(context: ReactContext) {
+            host.removeReactInstanceEventListener(this)
+            main.post { start(context, finish) }
+          }
+        })
+        host.start()
+      } catch (e: Exception) {
+        // The press is saved: the app does it when it opens.
+        Log.w("Glance", "the app's code did not start", e)
+        finish()
+      }
+    }
+  }
+
+  private fun start(react: ReactContext, finish: () -> Unit) {
+    try {
+      val tasks = HeadlessJsTaskContext.getInstance(react)
+      var mine = -1
+      val listener = object : HeadlessJsTaskEventListener {
+        override fun onHeadlessJsTaskStart(taskId: Int) {}
+        override fun onHeadlessJsTaskFinish(taskId: Int) {
+          if (taskId != mine) return
+          main.post { tasks.removeTaskEventListener(this) }
+          finish()
+        }
+      }
+      tasks.addTaskEventListener(listener)
+      mine = tasks.startTask(HeadlessJsTaskConfig(TASK, Arguments.createMap(), LIMIT_MS, true))
+    } catch (e: Exception) {
+      Log.w("Glance", "the task did not start", e)
+      finish()
+    }
+  }
+}
