@@ -4,7 +4,8 @@
  * Steps show for anyone whose phone sends them (Apple Health / Health Connect,
  * mirrored into daily_metrics by lib/healthSync): against the phase's step
  * goal when it has one (taps through to Goal & Plan, where the goals live),
- * else as today's count beside the last 7 days (taps through to Health).
+ * else as a bar to the person's own recent average (taps through to Health).
+ * The week's chart lives in History's Activity view, not here.
  * Cardio shows only against a phase's cardio goal, and opens the cardio sheet
  * to start a session or log one already done.
  *
@@ -22,7 +23,7 @@ import { cardioLine, goalProgress, shortSteps, stepsLine, type GoalProgress } fr
 import { loadActivityProgress } from '@/lib/activityProgress';
 import { activityTargetsFrom, type ActivityTargets } from '@/lib/dashboardProgram';
 import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
-import { averageLabel, stepsAverage, type StepsDay } from '@/lib/activityView';
+import { noGoalStepsBar, type StepsDay } from '@/lib/activityView';
 import { loadStepsWeek, onStepsSynced, peekStepsWeek } from '@/lib/stepsWeek';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useSync } from '@/components/SyncProvider';
@@ -55,45 +56,6 @@ function GoalHalf({
       <Text style={[styles.line, { color: progress.met ? color : C.textMuted }]} numberOfLines={1}>
         {line}
       </Text>
-    </View>
-  );
-}
-
-/** Steps with no goal: today's count, and the week as 7 small bars (today last, full colour). */
-function StepsWeekHalf({ week, today, color }: { week: StepsDay[]; today: number; color: string }) {
-  const { C } = useTheme();
-  const avg = stepsAverage(week);
-  const top = Math.max(1, ...week.map((d) => d.steps ?? 0));
-  // Says how many days the average rests on: one reading is not a habit.
-  const line = avg == null
-    ? 'Steps today'
-    : today >= avg.steps
-      ? `Above your ${averageLabel(avg.days)} of ${shortSteps(avg.steps)}`
-      : `Your ${averageLabel(avg.days)} is ${shortSteps(avg.steps)}`;
-  return (
-    <View style={{ flex: 1, gap: 6 }}>
-      <View style={styles.head}>
-        <Icon name="footprints" size={12} color={color} />
-        <Text style={[styles.label, { color }]}>Steps</Text>
-        <View style={{ flex: 1 }} />
-        <Text style={[styles.value, { color: C.foreground }]}>{today.toLocaleString('en-US')}</Text>
-      </View>
-      <View style={styles.bars}>
-        {week.map((d, i) => (
-          <View
-            key={d.date}
-            style={[
-              styles.bar,
-              {
-                backgroundColor: d.steps == null ? C.muted : color,
-                opacity: d.steps == null || i === week.length - 1 ? 1 : 0.35,
-                height: d.steps == null ? 3 : Math.max(3, Math.round((d.steps / top) * 18)),
-              },
-            ]}
-          />
-        ))}
-      </View>
-      <Text style={[styles.line, { color: C.textMuted }]} numberOfLines={1}>{line}</Text>
     </View>
   );
 }
@@ -165,6 +127,10 @@ export function ActivityGoalsCard() {
   const todaySteps = week?.[week.length - 1]?.steps ?? null;
   const stepsGoal = todaySteps != null ? goalProgress(todaySteps, targets?.stepsTarget) : null;
   const showSteps = todaySteps != null;
+  // With a goal, the goal's bar; without one, a bar to the person's own average (lib/activityView).
+  const stepsHalf = !showSteps ? null : stepsGoal
+    ? { progress: stepsGoal, value: `${shortSteps(stepsGoal.done)} / ${shortSteps(stepsGoal.target)}`, line: stepsLine(stepsGoal) }
+    : (() => { const b = noGoalStepsBar(week!, todaySteps!); return { progress: b, value: b.value, line: b.line }; })();
   if (!showSteps && !cardio) return null;
   const stepsColor = Colors.stat.steps;
   const cardioColor = Colors.stat.streak;
@@ -184,17 +150,15 @@ export function ActivityGoalsCard() {
               ? `Steps today, ${todaySteps} of ${stepsGoal.target}`
               : `Steps today, ${todaySteps}. Open Health`}
           >
-            {stepsGoal ? (
+            {stepsHalf && (
               <GoalHalf
                 icon="footprints"
                 label="Steps"
-                value={`${shortSteps(stepsGoal.done)} / ${shortSteps(stepsGoal.target)}`}
-                line={stepsLine(stepsGoal)}
-                progress={stepsGoal}
+                value={stepsHalf.value}
+                line={stepsHalf.line}
+                progress={stepsHalf.progress}
                 color={stepsColor}
               />
-            ) : (
-              <StepsWeekHalf week={week!} today={todaySteps!} color={stepsColor} />
             )}
           </PressableScale>
         )}
@@ -245,6 +209,4 @@ const styles = StyleSheet.create({
   fill: { height: '100%', borderRadius: 3 },
   line: { fontSize: FontSize.xs },
   divider: { width: 1, alignSelf: 'stretch' },
-  bars: { height: 18, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
-  bar: { flex: 1, borderRadius: 2 },
 });
