@@ -5,7 +5,7 @@
  * allowed notifications, so its "No thanks" never stands before the phone's ask.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, BackHandler, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { AppState, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
@@ -14,6 +14,7 @@ import { Portal } from '@/components/ui/Portal';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
 import { useToast } from '@/components/ui/Toast';
+import { Toggle } from '@/components/ui/Toggle';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -114,7 +115,8 @@ function Sheet({ ask, onClose }: { ask: PushPrefs | null; onClose: () => void })
             </Text>
             <Text style={[s.sub, { color: C.textMuted }]}>
               {ask
-                ? (usual ? 'This is about an hour before you usually train. Nothing on rest days, and nothing once you have trained.'
+                // Only while the time on screen is still the one we worked out.
+                ? (usual && at === usual ? 'This is about an hour before you usually train. Nothing on rest days, and nothing once you have trained.'
                   : 'I tell you what is up today. Nothing on rest days, and nothing once you have trained.')
                 : 'Pick what I may send you.'}
             </Text>
@@ -164,14 +166,7 @@ function Row({ title, sub, value, onChange }: { title: string; sub: string; valu
         <Text style={[s.rowTitle, { color: C.foreground }]}>{title}</Text>
         <Text style={[s.rowSub, { color: C.textMuted }]}>{sub}</Text>
       </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        accessibilityLabel={title}
-        trackColor={{ true: C.primary, false: C.border }}
-        thumbColor={Platform.OS === 'android' ? (value ? C.primaryFg : '#f4f4f5') : undefined}
-        ios_backgroundColor={C.border}
-      />
+      <Toggle value={value} onChange={onChange} label={title} />
     </View>
   );
 }
@@ -215,8 +210,8 @@ function TimePick({ at, onPick }: { at: string; onPick: (at: string) => void }) 
 
 const s = StyleSheet.create({
   flex: { flex: 1 },
-  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, paddingHorizontal: Spacing.xl, maxHeight: '88%' },
-  bar: { width: 40, height: 4, borderRadius: 2 },
+  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, paddingTop: Spacing.md, paddingHorizontal: Spacing.xl, maxHeight: '88%' },
+  bar: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: Spacing.md },
   title: { fontSize: FontSize.xl, fontWeight: FontWeight.bold, marginTop: Spacing.xs },
   sub: { fontSize: FontSize.sm, lineHeight: 20, marginTop: 4, marginBottom: Spacing.md },
   note: { fontSize: FontSize.base, paddingVertical: Spacing.xl },

@@ -528,4 +528,5 @@ SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fe
 
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
+- An on/off switch is `<Toggle value onChange label />` (`components/ui/Toggle.tsx`), not React Native's `Switch`: iOS 26 keeps that one's knob white, so in the dark theme "on" is one white pill.
 - `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.
