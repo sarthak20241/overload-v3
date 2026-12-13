@@ -127,6 +127,9 @@ export type AnalyticsEvent =
   // The same update landing after that wait, on the welcome screen: outcome
   // reloading / too_late (already tapped) / failed.
   | 'first_open_update_late'
+  // The mic closed: who wrote the words (path: phone / server / none), and why
+  // the phone's own engine did not. Never the words (MicButton).
+  | 'voice_input'
   | 'account_deleted'
   | 'guest_mode_entered'
   | 'guest_converted'
