@@ -1,13 +1,13 @@
 /**
  * Timing rules for sign-up's commit hold (components/onboarding/CommitmentHold).
  * Pure, so the test can pin them: how long the hold takes, when the words
- * change, how fast the haptic ticks come, and how big the lime flood grows.
+ * change, when the haptic ticks come, and how big the lime flood grows.
  */
 
 /** The whole hold, from the finger landing to "Committed". */
-export const HOLD_MS = 3200;
+export const HOLD_MS = 2500;
 /** "Keep holding!" turns to "Almost there…" here. */
-export const ALMOST_AT_MS = 1800;
+export const ALMOST_AT_MS = 1400;
 /**
  * The lime circle's edge moves at this steady speed (points a second), with
  * no ease: measured on the reference, where it fills a phone in about 1.5 s.
@@ -16,17 +16,20 @@ export const FLOOD_PT_PER_S = 400;
 /** "Committed" and the confetti stay this long before the flood fades. */
 export const COMMITTED_MS = 2000;
 
-const FIRST_GAP_MS = 150;
-const LAST_GAP_MS = 60;
+/** After the tick at touch-down the phone is quiet until here. */
+export const BEAT_FROM_MS = 1000;
+/** Then one tick every this long. HOLD_MS is on the beat too: the success haptic. */
+export const BEAT_MS = 300;
 
 export function holdWords(elapsedMs: number): 'Keep holding!' | 'Almost there…' {
   return elapsedMs < ALMOST_AT_MS ? 'Keep holding!' : 'Almost there…';
 }
 
-/** Gap before the next haptic tick: slow at first, faster near the end. */
-export function tickGapMs(elapsedMs: number): number {
-  const t = Math.min(Math.max(elapsedMs / HOLD_MS, 0), 1);
-  return Math.round(FIRST_GAP_MS + (LAST_GAP_MS - FIRST_GAP_MS) * t);
+/** When each haptic tick fires: one at touch-down, then a steady beat from 1 s. */
+export function tickTimesMs(): number[] {
+  const times = [0];
+  for (let t = BEAT_FROM_MS; t < HOLD_MS; t += BEAT_MS) times.push(t);
+  return times;
 }
 
 /** Radius that covers the whole screen from the button's centre, plus a margin. */

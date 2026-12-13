@@ -3,10 +3,11 @@
  *
  * Holding grows a lime circle out of the button until it covers the whole
  * screen (status bar too). The words read "Keep holding!", then "Almost
- * there…", while a light haptic ticks faster and faster. After HOLD_MS the
- * success haptic fires, the words become "Committed 🤝" and confetti rains
- * from the top. COMMITTED_MS later the flood fades away and onDone moves the
- * owner on. Letting go early shrinks the flood back into the button.
+ * there…". A light haptic ticks at touch-down, then on a steady beat from 1 s.
+ * After HOLD_MS the success haptic fires, the words become "Committed 🤝" and
+ * confetti rains from the top. COMMITTED_MS later the flood fades away and
+ * onDone moves the owner on. Letting go early shrinks the flood back into the
+ * button.
  *
  * Timing numbers live in lib/commitHold.ts (tested). The flood is drawn in
  * the root Portal with no touches, so the finger stays on the button below.
@@ -37,7 +38,7 @@ import {
   floodMs,
   floodRadius,
   holdWords,
-  tickGapMs,
+  tickTimesMs,
 } from '@/lib/commitHold';
 import { Portal } from '@/components/ui/Portal';
 import { RINGS, type PrintStroke } from './commitPrintArt';
@@ -79,8 +80,6 @@ export function CommitmentHold({
   const layerRef = useRef<View>(null);
   const confettiRef = useRef<ConfettiMethods>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const tickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const startedAt = useRef(0);
 
   // The flood's radius in points; 0 = hidden. The layer is built when the
   // step opens, so the first frame of a hold already draws.
@@ -95,8 +94,6 @@ export function CommitmentHold({
   const clearTimers = useCallback(() => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
-    if (tickTimer.current) clearTimeout(tickTimer.current);
-    tickTimer.current = null;
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
@@ -126,13 +123,6 @@ export function CommitmentHold({
     };
   }, [measure]);
 
-  const tick = useCallback(() => {
-    haptics.tap();
-    const elapsed = Date.now() - startedAt.current;
-    if (elapsed >= HOLD_MS) return;
-    tickTimer.current = setTimeout(tick, tickGapMs(elapsed));
-  }, []);
-
   const finish = useCallback(() => {
     fade.value = withTiming(0, { duration: 450 }, (ok) => {
       'worklet';
@@ -151,16 +141,19 @@ export function CommitmentHold({
 
   const start = useCallback(() => {
     measure();
-    startedAt.current = Date.now();
     setWords(holdWords(0));
     setPhase('holding');
-    tick();
+    // All set from touch-down, so a late timer never pushes the beat back.
+    for (const at of tickTimesMs()) {
+      if (at === 0) haptics.tap();
+      else timers.current.push(setTimeout(haptics.tap, at));
+    }
     timers.current.push(setTimeout(() => setWords(holdWords(ALMOST_AT_MS)), ALMOST_AT_MS));
     timers.current.push(setTimeout(complete, HOLD_MS));
     // Flakes start above the screen; fire them early so the first ones land
     // in view with "Committed".
     timers.current.push(setTimeout(() => confettiRef.current?.restart(), HOLD_MS - CONFETTI_LEAD_MS));
-  }, [complete, measure, tick]);
+  }, [complete, measure]);
 
   const release = useCallback(() => {
     clearTimers();
