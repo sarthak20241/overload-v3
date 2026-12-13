@@ -107,6 +107,25 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/user_in
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
+# Today engine (.planning/today-engine.md, not wired in yet): week order + a fresh day from the phase plan.
+# Both scripts only read. simulate = made-up people on every real plan; replay = real past days (SHOW=8, WHO=all).
+npx tsx scripts/today-engine/simulate.mts
+npx tsx scripts/today-engine/replay.mts
+# days.mts: on real past mornings, how often is there news, and of which kind. Counts only, read only (WHO=all adds admins).
+npx tsx scripts/today-engine/days.mts
+# The brief the Today agent reads (.planning/today-agent.md): one person on one page. Private data, never commit it.
+# AT=<iso time> = as it stood then; ALL=1 = everyone who trained, sizes and gaps only.
+USER_ID=user_... npx tsx scripts/today-engine/brief.mts
+# The week plan and the daily check (.planning/today-daily-plan.md), run by the drona-today function: todayWords (which days a message is
+# about, Drona's own conclusions apart), todayNews (is something new this morning?), todayAgent (week, day, second AI; scripted model).
+deno test --allow-all supabase/functions/_shared/todayWords.test.ts supabase/functions/_shared/todayNews.test.ts supabase/functions/_shared/todayAgent.test.ts
+# think.mts: what Drona would have offered on real past mornings of one person. Reads only. API credit, about 40 cents
+# for a week with news. SAY="06:50 only 20 minutes" SAY_ON=<day> adds a made-up message. OUT must be outside the repo.
+deno test --allow-all supabase/functions/drona-today/ # when it runs (03:00 to 10:00 their time, one step a run) and what reaches the TODAY card; a day they set themselves is never touched
+# Who gets it: drona_today_people (mode hidden | show). Off: DRONA_TODAY=off, or select cron.unschedule('drona-today').
+# By hand, one step for one person on the list: POST {"mode":"run","user_id":"user_..."} with x-cron-secret (private.runtime_config drona_today_cron_secret).
+ANTHROPIC_API_KEY=sk-ant-... USER_ID=user_... FROM=2026-12-11 DAYS=3 OUT=/folder npx tsx scripts/today-engine/think.mts
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/drona_day_plans.check.ts # week plans + day decisions on PGlite: one a day, server only, gone with the account (not in CI)
 deno test --allow-all supabase/functions/_shared/ownPattern.test.ts # TODAY with no goal plan: the day that comes next in what they really train (by weekday, order or gap, each scored on their own sessions), a saved routine as itself or the day built from their last sessions, never stuck, "Other" read from target_muscle
 # TODAY replay: old pick against new pick on past mornings. Data stays outside the repo; the read-only SQL is in its README.
 DATA=/path/data.json OLD=/path/old/todayPick.ts deno run -A scripts/today-replay/run.ts   # PERSON=9 SHOW=1  FROM=2026-11-12
