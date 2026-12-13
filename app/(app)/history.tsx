@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 // The Mac's commit read these from hooks/useFocusEffect.ts, which was not
@@ -1030,6 +1031,29 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
   );
 }
 
+/**
+ * Has this person's phone sent steps in the last 7 days? Read once (shared
+ * with the dashboard through lib/stepsWeek) and again after a health sync
+ * that brought new readings.
+ */
+function useHasSteps(clerkId: string | null): boolean {
+  const supabase = useSupabaseClient();
+  const has = (w: StepsDay[] | null | undefined) => !!w && w.some((d) => d.steps != null);
+  const [value, setValue] = useState(() => (clerkId ? has(peekStepsWeek(clerkId)) : false));
+  useEffect(() => {
+    if (!clerkId) { setValue(false); return; }
+    let live = true;
+    const read = (fresh?: boolean) => loadStepsWeek(supabase, clerkId, { fresh }).then((w) => {
+      // A failed read keeps what is on screen.
+      if (live && w) setValue(has(w));
+    });
+    read();
+    const off = onStepsSynced(() => read(true));
+    return () => { live = false; off(); };
+  }, [supabase, clerkId]);
+  return value;
+}
+
 // ─── Month Group Header ───────────────────────────────────────────────────────
 function MonthGroupHeader({ label, count }: { label: string; count: number }) {
   const { C } = useTheme();
@@ -1327,8 +1351,11 @@ function HistoryScreen() {
   // Memoized so per-keystroke filtering doesn't reprocess the full list +
   // O(n) lookups inside the group reducer on every render.
   const split = useMemo(() => splitActivities(workouts), [workouts]);
-  const hasActivities = split.activities.length > 0;
-  // Someone with only walks and runs so far opens on them, not on an empty list.
+  // The switch shows once there is a walk, run or ride, or when the phone
+  // sends steps: the Activity view holds the week's steps too.
+  const hasSteps = useHasSteps(isGuestSession ? null : user?.id ?? null);
+  const hasActivities = split.activities.length > 0 || hasSteps;
+  // Someone with only walks and runs (or steps) so far opens on them, not on an empty list.
   const [kindTouched, setKindTouched] = useState(false);
   const kind = !hasActivities
     ? 'workouts'
@@ -1558,7 +1585,9 @@ function HistoryScreen() {
               {isActivity ? 'No walks, runs or rides yet' : 'No workouts logged yet'}
             </Text>
             <Text style={[styles.emptySub, { color: C.textDim }]}>
-              Get your first session in and it'll show up here.
+              {isActivity
+                ? `Walks, runs and rides your phone or watch saves in ${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'} show up here.`
+                : "Get your first session in and it'll show up here."}
             </Text>
           </View>
         ) : filtered.length === 0 ? (
