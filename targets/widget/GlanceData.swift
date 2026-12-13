@@ -20,7 +20,7 @@ struct GlanceData: Codable {
 
   /// A short message after a tap. It leaves at `until`.
   struct Note: Codable {
-    /// "added", "ask", "failed"
+    /// "added", "ask", "failed", "mic"
     var kind: String
     var text: String
     var sub: String

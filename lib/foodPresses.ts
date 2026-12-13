@@ -13,8 +13,8 @@ import { track } from '@/lib/analytics';
 import { addPending, markAddedByDrona, removePending } from '@/lib/autoLog';
 import { tokenCache } from '@/lib/clerkToken';
 import { diaryChanged, parseMeal, readDayTotals, undoEntries, ymd } from '@/lib/dietData';
-import { failedNote, heardNothing, runPresses, voiceAnswer, withWaiting, type FoodUndo } from '@/lib/foodGlance';
-import { clipUri, foodButtons, updateWidgets, widgetFuel, type FoodPress, type WidgetClip } from '@/lib/glance';
+import { failedNote, heardNothing, runPresses, voiceAnswer, withAdded, withWaiting, type FoodUndo } from '@/lib/foodGlance';
+import { clipUri, foodButtons, updateWidgets, widgetFuel, type FoodPress, type MicFault, type WidgetClip } from '@/lib/glance';
 import { readLogDayPhrase } from '@/lib/logDay';
 import { isDropped } from '@/lib/netRetry';
 import { setPendingParse } from '@/lib/pendingParse';
@@ -39,6 +39,14 @@ export async function doFoodPresses({ db, offline, here }: Who): Promise<void> {
     ack: foodButtons.ack,
     dropped: (detail) => detail === SIGNED_OUT || isDropped(detail),
     handle: async (press) => {
+      // Only for our numbers. The widget has already told the person.
+      if (press.kind === 'fault') {
+        let why: Partial<MicFault> = {};
+        // Not readable: still counted, and never a message on the widget.
+        try { why = JSON.parse(press.payload); } catch { /* as above */ }
+        track('widget_food_used', { kind: 'voice', ok: false, result: 'mic_not_started', step: why.step, code: why.code, domain: why.domain, other_audio: why.otherAudio });
+        return false;
+      }
       if (db && here()) return handle(db, press, here);
       // The phone signs in again by itself after a lapse: an Undo waits for that.
       // A real sign-out drops it (lib/glance clearWidgets).
@@ -88,7 +96,8 @@ export function runFoodAlone(): Promise<void> {
 
 /** The message in the widget; after the mic, also on the live card. */
 function say(press: FoodPress, note: WidgetNote | null): void {
-  updateWidgets({ note });
+  const fuel = note && withAdded(widgetFuel(), note, ymd(new Date()));
+  updateWidgets(fuel ? { note, fuel } : { note });
   if (note && press.kind === 'voice') foodButtons.said(note);
 }
 

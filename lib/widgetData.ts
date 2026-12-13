@@ -48,8 +48,8 @@ export interface WidgetQuick {
 
 /** A short message in the widget after a tap. */
 export interface WidgetNote {
-  /** 'ask': not logged, the app has the words and opens with them. */
-  kind: 'added' | 'ask' | 'failed';
+  /** 'ask': not logged, the app has the words and opens with them. 'mic': the widget's mic did not start, a tap opens the app's. */
+  kind: 'added' | 'ask' | 'failed' | 'mic';
   text: string;
   sub: string;
   /** What an Undo hands back (lib/foodGlance FoodUndo, as text). */

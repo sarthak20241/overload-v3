@@ -76,7 +76,7 @@ private struct VoiceLine: View {
       }
       Spacer(minLength: 0)
       if state.phase == "listening", #available(iOS 18.0, *) {
-        Button(intent: TalkFoodIntent()) {
+        Button(intent: TalkFoodIntent(stop: true)) {
           Text("Done").font(.system(size: 16, weight: .bold)).foregroundStyle(p.onAccent)
             .padding(.horizontal, 20).frame(height: 44)
             .background(Capsule().fill(p.accent))
