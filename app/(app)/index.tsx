@@ -1285,14 +1285,18 @@ function DashboardScreen() {
       (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime()
     );
     const lastVolByKey: Record<string, number> = {};
+    // Two dumbbells count twice from the day sets began to say so (lib/sets).
+    // A workout from before that is not a fair comparison: show no change.
+    const lastPairByKey: Record<string, boolean> = {};
     const result: Record<string, number> = {};
     for (const w of sortedAsc) {
       const key = w.routine_id || w.name || w.id;
       const vol = w.total_volume_kg || 0;
-      if (vol > 0 && lastVolByKey[key] !== undefined && lastVolByKey[key] > 0) {
+      const pair = (w.sets ?? []).some((s) => s.weights_held === 2);
+      if (vol > 0 && lastVolByKey[key] > 0 && lastPairByKey[key] === pair) {
         result[w.id] = vol - lastVolByKey[key];
       }
-      if (vol > 0) lastVolByKey[key] = vol;
+      if (vol > 0) { lastVolByKey[key] = vol; lastPairByKey[key] = pair; }
     }
     return result;
   }, [workouts]);

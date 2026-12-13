@@ -36,6 +36,8 @@ export interface PendingSet {
   reps_right?: number | null;
   rpe_right?: number | null;
   weight_kg_right?: number | null;
+  /** 2 = a dumbbell in each hand; weight_kg is ONE of them. Absent = 1 (lib/sets). */
+  weights_held?: number | null;
 }
 
 export interface PendingExercise {
@@ -340,7 +342,7 @@ export async function flushPendingWorkout(
               is_unilateral: s.is_unilateral ?? false,
               reps_right: s.reps_right ?? null,
               rpe_right: s.rpe_right ?? null,
-              weight_kg_right: s.weight_kg_right ?? null,
+              weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
               superset_group: ex.supersetGroup ?? null,
             }))
           : [],

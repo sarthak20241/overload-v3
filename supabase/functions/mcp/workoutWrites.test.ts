@@ -17,6 +17,7 @@ function ctxWith(writes: Record<string, unknown> = {}, data: Record<string, unkn
     data: {
       workout: () => Promise.resolve({ id: W, name: "Push", started_at: "2026-11-09T12:30:00Z", workout_sets: [] }),
       searchExercises: () => Promise.resolve([]),
+      exerciseById: () => Promise.resolve(null),
       ...data,
     } as any,
     writes: {
@@ -55,6 +56,16 @@ Deno.test("log_workout: today ends now; another day starts 18:00 local; a given 
   assertEquals(calls[1][1].startedAt, "2026-11-08T12:30:00.000Z"); // 18:00 IST
   assertEquals(calls[2][1].startedAt, "2026-11-10T01:45:00.000Z"); // 07:15 IST
   assertEquals(calls[0][2], [{ exercise_id: BENCH, sets: [{ weight_kg: 80, reps: 6, rpe: 8, set_type: "normal" }] }]);
+});
+
+Deno.test("log_workout: a dumbbell in each hand is marked as two, a one-side set is not", async () => {
+  const calls: any[] = [];
+  const ctx = ctxWith({ logWorkout: (...a: any[]) => { calls.push(a); return Promise.resolve({ id: W }); } },
+    { exerciseById: () => Promise.resolve({ id: BENCH, name: "Hammer Curls", category: "Dumbbell" }) });
+  await tool("log_workout").run({ name: "Arms", exercises: [{ exercise_id: BENCH, sets: [
+    { weight_kg: 5, reps: 10 }, { weight_kg: 5, reps: 10, reps_right: 10, one_side_at_a_time: true },
+  ] }] }, ctx);
+  assertEquals(calls[0][2][0].sets.map((s: any) => s.weights_held), [2, undefined]);
 });
 
 Deno.test("log_workout: future, a set with nothing done, a repeated exercise: refused, nothing written", async () => {

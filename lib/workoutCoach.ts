@@ -35,6 +35,8 @@ export interface WorkoutCoachSet {
   repsRight: number | null;
   rpeRight: number | null;
   weightKgRight: number | null;
+  /** 2 = a dumbbell in each hand; weightKg is ONE of them. */
+  weightsHeld?: number;
 }
 
 export interface WorkoutCoachExercise {
@@ -179,6 +181,7 @@ export function buildWorkoutCoachContext(params: {
         repsRight: s.reps_right ?? null,
         rpeRight: s.rpe_right ?? null,
         weightKgRight: s.weight_kg_right ?? null,
+        weightsHeld: s.weights_held ?? 1,
       }));
     return {
       name: ex.exercise.name,
@@ -289,7 +292,7 @@ export function workoutCoachOpener(ctx: WorkoutCoachContext): string {
       "- I haven't saved this session yet, so it can still be changed. The numbers above are how you address exercises in edit_active_workout; use that tool to change anything, and don't tell me something changed unless you called it.",
       '- You may use your tools for deeper history if it genuinely helps.',
       "- Don't just restate my numbers back to me, interpret them.",
-      '- Reading the recap: each set shows its value then (set type, RPE) in parens. Warmups are excluded from set counts and volume. RPE is 1 to 10 (RIR = 10 minus RPE). Times are m:ss, distance is km. A unilateral (L+R) set logs both sides as ONE set; reps read left/right and its volume counts both sides. Exercises tagged [Superset X] are trained back to back as one group with no rest between them, resting only after each round.',
+      '- Reading the recap: each set shows its value then (set type, RPE) in parens. Warmups are excluded from set counts and volume. RPE is 1 to 10 (RIR = 10 minus RPE). Times are m:ss, distance is km. A unilateral (L+R) set logs both sides as ONE set; reps read left/right and its volume counts both sides. A dumbbell or kettlebell weight is the weight of ONE; volume counts both when there is one in each hand. Exercises tagged [Superset X] are trained back to back as one group with no rest between them, resting only after each round.',
     ].join('\n');
   }
   return [
@@ -304,7 +307,7 @@ export function workoutCoachOpener(ctx: WorkoutCoachContext): string {
     '- The numbers above are how you address exercises in edit_active_workout. Use that tool to actually change my session; saying it changed does not change it.',
     '- You may use your tools to check my training history if it genuinely helps, but don\'t stall.',
     "- Don't repeat this summary back to me.",
-    '- Reading the recap: each set shows its value then (set type, RPE) in parens. Warmups are excluded from set counts and volume. RPE is 1 to 10 (RIR = 10 minus RPE). Times are m:ss, distance is km. A unilateral (L+R) set logs both sides as ONE set; reps read left/right and its volume counts both sides. Exercises tagged [Superset X] are trained back to back as one group with no rest between them, resting only after each round.',
+    '- Reading the recap: each set shows its value then (set type, RPE) in parens. Warmups are excluded from set counts and volume. RPE is 1 to 10 (RIR = 10 minus RPE). Times are m:ss, distance is km. A unilateral (L+R) set logs both sides as ONE set; reps read left/right and its volume counts both sides. A dumbbell or kettlebell weight is the weight of ONE; volume counts both when there is one in each hand. Exercises tagged [Superset X] are trained back to back as one group with no rest between them, resting only after each round.',
   ].join('\n');
 }
 
@@ -321,7 +324,7 @@ export function workoutCoachStarter(ctx: WorkoutCoachContext): string {
     const totalSets = ctx.exercises.reduce((n, e) => n + workingSets(e.loggedSets).length, 0);
     const volume = ctx.exercises.reduce(
       (sum, e) => sum + workingSets(e.loggedSets).reduce(
-        (s, set) => s + set.weightKg * set.reps
+        (s, set) => s + set.weightKg * set.reps * (set.isUnilateral ? 1 : set.weightsHeld ?? 1)
           + (set.isUnilateral ? (set.weightKgRight ?? set.weightKg) * (set.repsRight ?? 0) : 0),
         0),
       0,

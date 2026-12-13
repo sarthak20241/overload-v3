@@ -6,6 +6,7 @@
 // like an imported one; changing the sets of a workout logged in the app moves
 // XP the way the app's edit screen does.
 
+import { weightsHeld } from "../_shared/handWeights.ts";
 import { addDays, dayOf, dayStart, isDay, localTime, todayIn } from "./days.ts";
 import type { Tool, ToolResult } from "./protocol.ts";
 import { answer, type Ctx, DATE_PROP, r1, refuse, TOOLS, UUID } from "./tools.ts";
@@ -36,7 +37,7 @@ export async function guarded(fn: () => Promise<ToolResult>): Promise<ToolResult
 const SET_SCHEMA = {
   type: "object",
   properties: {
-    weight_kg: { type: "number", minimum: 0, maximum: 1000, description: "kg on the bar / machine (added weight for weighted bodyweight)." },
+    weight_kg: { type: "number", minimum: 0, maximum: 1000, description: "kg on the bar / machine (added weight for weighted bodyweight). Dumbbells and kettlebells: the weight of ONE, so 5 kg in each hand is 5. Volume counts both." },
     reps: { type: "number", minimum: 0, maximum: 1000 },
     duration_seconds: { type: "integer", minimum: 0, maximum: 21600 },
     distance_m: { type: "number", minimum: 0, maximum: 200000 },
@@ -140,6 +141,11 @@ async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean): Pro
       const c = cleanSet((s ?? {}) as Row, `${label} set ${j + 1}`);
       if (typeof c === "string") return refuse(c);
       sets.push(c);
+    }
+    // A dumbbell in each hand counts twice in the volume (_shared/handWeights).
+    const row = sets.length ? await ctx.data.exerciseById(ctx.userId, id) : null;
+    if (row && weightsHeld(row as { name: string; category?: string }) === 2) {
+      for (const s of sets) if (!s.one_side_at_a_time) s.weights_held = 2;
     }
     out.push({ exercise_id: id, sets });
   }

@@ -22,6 +22,7 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { distanceNum, distanceTextIn, liftInput, liftTextIn, parseDistance, parseLift, typedNumber, type Units } from '@/lib/unitPrefs';
 import { setVolumeKg } from '@/lib/sets';
+import { weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import { hydrateCache, readCache } from '@/lib/localCache';
 import { getGuestWorkouts, updateGuestWorkout, type GuestWorkout } from '@/lib/guestStore';
 import { getPendingWorkouts, updatePendingWorkout, hydrateSyncQueue, type PendingExercise } from '@/lib/syncQueue';
@@ -46,6 +47,8 @@ interface EditSet { uid: string; weight: string; reps: string; duration: string;
   // inputs so a left-only edit can't silently desync the sides. Edited as strings,
   // like weight/reps; rpe_right round-trips silently. weight = the left side.
   is_unilateral: boolean; reps_right: string; rpe_right: number | null; weight_kg_right: string;
+  // Kept as saved, so an edit never doubles an older workout (lib/sets).
+  weights_held: number;
   textUnits: Pick<Units, 'lift' | 'distance'>;
   // What was saved. A box nobody changed saves as exactly this, not as a number
   // that went to lbs and back.
@@ -87,6 +90,7 @@ const mkSet = (
   repsRight?: number | null,
   rpeRight?: number | null,
   weightRight?: number | null,
+  held?: number | null,
 ): EditSet => ({
   uid: `set-${_setSeq++}`,
   weight: typeof weight === 'number' ? liftInput(weight, 'kg') : weight,
@@ -100,6 +104,7 @@ const mkSet = (
   reps_right: repsRight != null ? String(repsRight) : '',
   rpe_right: rpeRight ?? null,
   weight_kg_right: weightRight != null ? liftInput(weightRight, 'kg') : '',
+  weights_held: held ?? 1,
   textUnits: { lift: 'kg', distance: 'km' },
   saved: { weights: [typeof weight === 'number' ? weight : null, weightRight], distance: distanceM },
 });
@@ -228,7 +233,7 @@ export default function EditWorkoutScreen() {
         };
         map.set(exId, ex);
       }
-      ex.sets.push(mkSet(s.weight_kg ?? 0, s.reps ?? 0, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right));
+      ex.sets.push(mkSet(s.weight_kg ?? 0, s.reps ?? 0, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held));
     }
     // Exercises that are in this workout for their note alone. No workout_sets
     // rows to have enumerated them above, so they're appended here; they show
@@ -275,7 +280,7 @@ export default function EditWorkoutScreen() {
             metric_type: ex.metric_type,
             supersetGroup: typeof ex.superset_group === 'number' ? ex.superset_group : null,
             note: ex.note ?? null,
-            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
           })));
           setMeta({ startedAt: w.started_at, durationSeconds: w.duration_seconds });
           setLoading(false);
@@ -305,7 +310,7 @@ export default function EditWorkoutScreen() {
             metric_type: metricTypeOf(ex.def),
             supersetGroup: ex.supersetGroup ?? null,
             note: ex.note ?? null,
-            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
           })));
           setMeta({ startedAt: pending.startedAtIso, durationSeconds: pending.durationSeconds });
           setLoading(false);
@@ -334,7 +339,7 @@ export default function EditWorkoutScreen() {
             category: ex.def.category,
             metric_type: metricTypeOf(ex.def),
             supersetGroup: ex.supersetGroup ?? null,
-            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
           })));
           setBase({ setCount: existingEdit.baseSetCount, volume: existingEdit.baseVolumeKg, source: existingEdit.source ?? null });
           setMeta(cacheMeta);
@@ -346,7 +351,7 @@ export default function EditWorkoutScreen() {
       try {
         // The notes embed carries its own exercises() join because a note-only
         // exercise has no workout_sets row to read the name/type from.
-        const rest = 'name, notes, total_volume_kg, started_at, duration_seconds, workout_exercise_notes(exercise_id, note, exercises(id, name, muscle_group, category, metric_type)), workout_sets(id, exercise_id, weight_kg, reps, "order", duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, superset_group, exercises(id, name, muscle_group, category, metric_type))';
+        const rest = 'name, notes, total_volume_kg, started_at, duration_seconds, workout_exercise_notes(exercise_id, note, exercises(id, name, muscle_group, category, metric_type)), workout_sets(id, exercise_id, weight_kg, reps, "order", duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, weights_held, superset_group, exercises(id, name, muscle_group, category, metric_type))';
         let { data, error } = await supabase.from('workouts').select(`id, source, ${rest}`).eq('id', id).single();
         // A database before migration 20261101120000 has no workouts.source.
         if (error && missingColumn(error, ['source'])) {
@@ -382,7 +387,7 @@ export default function EditWorkoutScreen() {
               // The history cache already folds note-only exercises into
               // exercises[], so this path gets them for free.
               note: ex.note ?? null,
-              sets: (ex.sets ?? []).map((s: any) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+              sets: (ex.sets ?? []).map((s: any) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
             })));
             setBase({ setCount: cacheRow.workout_sets?.length ?? 0, volume: Number(cacheRow.total_volume_kg ?? 0), source: cacheRow.source ?? null });
             setMeta(cacheMeta);
@@ -422,6 +427,8 @@ export default function EditWorkoutScreen() {
       const last = ex.sets[ex.sets.length - 1];
       return { ...ex, sets: [...ex.sets, {
         ...mkSet(last?.weight ?? '0', last?.reps ?? '10'),
+        // A one-side set is always 1, so the new two-hand set asks the exercise.
+        weights_held: last && !last.is_unilateral ? last.weights_held : weightsHeld(ex),
         // Copied from the set above, so in its units and with its saved weight.
         ...(last && { textUnits: last.textUnits, saved: { weights: last.saved.weights } }),
       }] };
@@ -451,7 +458,7 @@ export default function EditWorkoutScreen() {
         category: def.category,
         metric_type: metricTypeOf(def),
         supersetGroup: null,
-        sets: Array.from({ length: count }, () => mkSet('0', reps)),
+        sets: Array.from({ length: count }, () => ({ ...mkSet('0', reps), weights_held: weightsHeld(def) })),
       },
     ]);
     setShowAddExercise(false);
@@ -496,6 +503,7 @@ export default function EditWorkoutScreen() {
             weight_kg_right: s.is_unilateral
               ? (s.weight_kg_right.trim() === '' ? null : parseLift(s.weight_kg_right, s.textUnits.lift, s.saved.weights))
               : null,
+            weights_held: s.is_unilateral ? 1 : s.weights_held,
           }))
           // Count the right side of a unilateral set too: a set whose left reps is blank
           // but whose right side has reps is real work (its right volume counts), so it
@@ -556,7 +564,7 @@ export default function EditWorkoutScreen() {
               weight_kg: s.weight_kg, reps: s.reps,
               duration_seconds: s.duration_seconds, distance_m: s.distance_m, resistance: s.resistance,
               set_type: s.set_type, rpe: s.rpe,
-              is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right,
+              is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right, weights_held: s.weights_held,
             })),
           })),
         };
@@ -593,7 +601,7 @@ export default function EditWorkoutScreen() {
           weight_kg: s.weight_kg, reps: s.reps, order: idx,
           duration_seconds: s.duration_seconds, distance_m: s.distance_m, resistance: s.resistance,
           set_type: s.set_type, rpe: s.rpe,
-          is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right,
+          is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right, weights_held: s.weights_held,
         })),
       }));
 

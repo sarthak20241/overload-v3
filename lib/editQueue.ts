@@ -38,6 +38,8 @@ export interface PendingEditSet {
   reps_right?: number | null;
   rpe_right?: number | null;
   weight_kg_right?: number | null;
+  /** 2 = a dumbbell in each hand; weight_kg is ONE of them. Absent = 1 (lib/sets). */
+  weights_held?: number | null;
 }
 
 export interface PendingEditExercise {
@@ -255,7 +257,7 @@ export function applyEditsToHistoryRows(userId: string | null | undefined, rows:
           duration_seconds: s.duration_seconds ?? null, distance_m: s.distance_m ?? null,
           resistance: s.resistance ?? null, set_type: s.set_type ?? 'normal', rpe: s.rpe ?? null,
           is_unilateral: s.is_unilateral ?? false, reps_right: s.reps_right ?? null, rpe_right: s.rpe_right ?? null,
-          weight_kg_right: s.weight_kg_right ?? null, superset_group: ex.supersetGroup ?? null,
+          weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1, superset_group: ex.supersetGroup ?? null,
         })),
       })),
       _pendingSync: true,
@@ -300,7 +302,7 @@ export function applyEditsToDashboardRows(userId: string | null | undefined, row
         is_unilateral: s.is_unilateral ?? false,
         reps_right: s.reps_right ?? null,
         rpe_right: s.rpe_right ?? null,
-        weight_kg_right: s.weight_kg_right ?? null,
+        weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
         superset_group: ex.supersetGroup ?? null,
       }));
     });
@@ -394,7 +396,7 @@ async function flushPendingEdit(
             is_unilateral: s.is_unilateral ?? false,
             reps_right: s.reps_right ?? null,
             rpe_right: s.rpe_right ?? null,
-            weight_kg_right: s.weight_kg_right ?? null,
+            weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
             superset_group: ex.supersetGroup ?? null,
           }))
         : [],

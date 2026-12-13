@@ -8,7 +8,7 @@ import { sameJson } from './sameJson.ts';
 /** Set columns a card reads. The year read (lib/recentWorkouts) selects these same ones. */
 export const SET_FIELDS = [
   'completed', 'duration_seconds', 'distance_m', 'resistance', 'set_type', 'rpe',
-  'is_unilateral', 'reps_right', 'rpe_right', 'weight_kg_right', 'superset_group',
+  'is_unilateral', 'reps_right', 'rpe_right', 'weight_kg_right', 'superset_group', 'weights_held',
 ] as const;
 
 /**
@@ -19,6 +19,7 @@ export const SET_FIELDS = [
 function historySet(s: any): any {
   const out: any = { weight_kg: s.weight_kg ?? null, reps: s.reps ?? null };
   for (const f of SET_FIELDS) if (s[f] != null) out[f] = s[f];
+  if (out.weights_held === 1) delete out.weights_held; // absent means one
   return out;
 }
 

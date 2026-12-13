@@ -92,6 +92,7 @@ import {
   type RoutineTargets,
 } from '@/lib/routineTargets';
 import { setVolumeKg } from '@/lib/sets';
+import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
 import { ShareSheet } from '@/components/share/ShareSheet';
@@ -1547,6 +1548,7 @@ export default function ActiveWorkoutScreen() {
       reps_right: activeUnilateral ? rightReps : null,
       rpe_right: activeUnilateral ? rightRpe : null,
       weight_kg_right: activeUnilateral ? rightW : null,
+      weights_held: activeUnilateral ? 1 : weightsHeld(currentEx.exercise),
     };
 
     // Find first incomplete set or add new
@@ -3039,7 +3041,7 @@ export default function ActiveWorkoutScreen() {
                 resistance: s.resistance ?? null,
                 set_type: s.set_type ?? 'normal', rpe: s.rpe ?? null,
                 is_unilateral: s.is_unilateral ?? false, reps_right: s.reps_right ?? null, rpe_right: s.rpe_right ?? null,
-                weight_kg_right: s.weight_kg_right ?? null,
+                weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
               })),
             })),
         });
@@ -3097,7 +3099,7 @@ export default function ActiveWorkoutScreen() {
               is_unilateral: s.is_unilateral ?? false,
               reps_right: s.reps_right ?? null,
               rpe_right: s.rpe_right ?? null,
-              weight_kg_right: s.weight_kg_right ?? null,
+              weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
             })),
         }));
 
@@ -3682,6 +3684,11 @@ export default function ActiveWorkoutScreen() {
                   })}
                   <View style={styles.colCheck} />
                 </View>
+
+                {/* Dumbbells: people ask if 5 kg in each hand is 5 or 10. It is 5. */}
+                {!isFinished && axes.includes('weight') && handWeightHint(currentEx.exercise) && (
+                  <Text style={[styles.handHint, { color: C.textMuted }]}>{handWeightHint(currentEx.exercise)}</Text>
+                )}
 
                 {/* Done sets — settled history, receded. The set marker is the
                     type badge (tap to retype); warmups etc. read as W/D/F. */}
@@ -5015,6 +5022,7 @@ const styles = StyleSheet.create({
   resetTimerBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, marginTop: 10 },
   resetTimerText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   sideHint: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, paddingVertical: 4, marginBottom: 2 },
+  handHint: { fontSize: FontSize.xs, textAlign: 'center', paddingVertical: 4 },
   sideHintText: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.3 },
   lastTime: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 12 },
   bottomStatItem: { alignItems: 'center' },

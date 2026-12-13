@@ -10,18 +10,21 @@ export interface VolumeSet {
   reps_right?: number | null;
   /** Per-side weight (migration 0059). null/undefined => same as weight_kg. */
   weight_kg_right?: number | null;
+  /** 2 = a dumbbell in each hand (weight_kg is ONE of them). Absent, as on every older set = 1. */
+  weights_held?: number | null;
 }
 
 /**
  * Volume (kg) contributed by ONE set. Warmups contribute 0 (mirrors the server
  * recompute + all PR/volume math). A unilateral set adds the RIGHT side with its
- * own weight: weight_kg×reps + (weight_kg_right ?? weight_kg)×reps_right. Keep
+ * own weight: weight_kg×reps + (weight_kg_right ?? weight_kg)×reps_right. Two
+ * dumbbells count twice (weights_held), but never on a one-side set. Keep
  * this the single source of truth — the live memo, confirmFinish, the edit
  * recompute, analytics and the coach review total all call it, matching
  * recompute_user_volume_stat in SQL.
  */
 export function setVolumeKg(s: VolumeSet): number {
   if (s.set_type === 'warmup') return 0;
-  const right = s.is_unilateral ? (s.weight_kg_right ?? s.weight_kg) * (s.reps_right ?? 0) : 0;
-  return s.weight_kg * s.reps + right;
+  if (s.is_unilateral) return s.weight_kg * s.reps + (s.weight_kg_right ?? s.weight_kg) * (s.reps_right ?? 0);
+  return s.weight_kg * s.reps * (s.weights_held ?? 1);
 }

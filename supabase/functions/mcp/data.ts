@@ -242,7 +242,7 @@ export function makeData(db: Db) {
         "user_id", u).gte("metric_date", from).lte("metric_date", to).order("metric_date")),
 
     exerciseById: (u: string, id: string) =>
-      one(catalog(db, "id, name, muscle_group, metric_type", u).eq("id", id).maybeSingle()),
+      one(catalog(db, "id, name, muscle_group, category, metric_type", u).eq("id", id).maybeSingle()),
 
     searchExercises: (u: string, q: string, limit = 10) => {
       const text = likeText(q);

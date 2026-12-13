@@ -17,6 +17,7 @@
  * reaches it. The entry shape mirrors lib/syncQueue's PendingWorkout; the
  * caller's assignment to that type keeps them in step (like lib/cardioLog).
  */
+import { weightsHeld } from '../supabase/functions/_shared/handWeights.ts';
 import { distanceNum, weightText, type Units } from './unitPrefs.ts';
 
 /** How far back a session can be added. */
@@ -187,7 +188,7 @@ export function parseCoachWorkoutLog(
   };
 }
 
-/** Working volume, the app's way: weight x reps over sets that are not warm-ups. */
+/** Working volume, the app's way: weight x reps over sets that are not warm-ups, a pair of dumbbells twice. */
 export function volumeOf(log: CoachWorkoutLog): number {
   return workingVolume(log.exercises);
 }
@@ -195,7 +196,7 @@ export function volumeOf(log: CoachWorkoutLog): number {
 function workingVolume(exercises: ReadonlyArray<OutsideExercise>): number {
   let v = 0;
   for (const e of exercises) {
-    for (const s of e.sets) if (s.setType !== 'warmup') v += s.weightKg * s.reps;
+    for (const s of e.sets) if (s.setType !== 'warmup') v += s.weightKg * s.reps * weightsHeld(e);
   }
   return Math.round(v * 10) / 10;
 }
@@ -276,6 +277,7 @@ export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEnt
           reps_right: null,
           rpe_right: null,
           weight_kg_right: null,
+          weights_held: weightsHeld(e),
         })),
       };
     }),
