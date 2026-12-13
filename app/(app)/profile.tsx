@@ -1,11 +1,8 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import {
-  
-  
   Image,
   Platform,
-  
   ScrollView,
   StyleSheet,
   Text,
@@ -22,7 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, {
   FadeInDown, useSharedValue, useAnimatedStyle, withTiming,
-  FadeIn, 
+  FadeIn,
 } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
