@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
+import { setVolumeKg } from '@/lib/sets';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
 import { useTabLive } from '@/components/ui/TabScene';
 import { useIsFocused } from '@react-navigation/native';
@@ -1292,7 +1293,7 @@ function DashboardScreen() {
     for (const w of sortedAsc) {
       const key = w.routine_id || w.name || w.id;
       const vol = w.total_volume_kg || 0;
-      const pair = (w.sets ?? []).some((s) => s.weights_held === 2);
+      const pair = (w.sets ?? []).some((s) => s.weights_held === 2 && setVolumeKg(s) > 0);
       if (vol > 0 && lastVolByKey[key] > 0 && lastPairByKey[key] === pair) {
         result[w.id] = vol - lastVolByKey[key];
       }

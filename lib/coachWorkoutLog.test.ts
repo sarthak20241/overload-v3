@@ -137,3 +137,12 @@ Deno.test("XP stays sane: weight and reps capped per set, a session past the vol
   assertEquals(typeof many.problem, "string");
   assertEquals(parseCoachWorkoutLog(bevelPush, TODAY)!.problem, null);
 });
+
+Deno.test("no category from Drona: the catalog row says it is a dumbbell lift, for the sets and the total", () => {
+  const log = parseCoachWorkoutLog({ ...bevelPush, exercises: [{ name: "hammer curls", sets: [{ weight_kg: 5, reps: 10 }] }] }, TODAY)!;
+  const entry = buildOutsideWorkoutEntry(log, {
+    clientId: "c-2", ownerId: "user_1", now: new Date(2026, 11, 9, 9, 30), routineId: null,
+    catalogDef: () => ({ name: "Hammer Curls", muscle_group: "Biceps", category: "Dumbbell", metric_type: "weight_reps" }),
+  });
+  assertEquals([entry.totalVolumeKg, entry.exercises[0].sets[0].weights_held], [100, 2]);
+});

@@ -245,6 +245,11 @@ export interface OutsideEntryInput {
 /** One finished workout, in lib/syncQueue's PendingWorkout shape. */
 export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEntryInput) {
   let order = 0;
+  // Drona can leave the category out. The catalog row says if it is a dumbbell.
+  const counted = log.exercises.map((e) => {
+    const known = input.catalogDef?.(e.name) ?? null;
+    return known ? { ...e, name: known.name, category: known.category } : e;
+  });
   return {
     schema: 1 as const,
     clientId: input.clientId,
@@ -253,9 +258,9 @@ export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEnt
     notes: outsideNote(log),
     startedAtIso: startedAtFor(log, input.now).toISOString(),
     durationSeconds: log.durationMinutes * 60,
-    totalVolumeKg: volumeOf(log),
+    totalVolumeKg: workingVolume(counted),
     linkedRoutineId: input.routineId,
-    exercises: log.exercises.map((e) => {
+    exercises: log.exercises.map((e, i) => {
       const known = input.catalogDef?.(e.name) ?? null;
       return {
         def: known
@@ -277,7 +282,7 @@ export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEnt
           reps_right: null,
           rpe_right: null,
           weight_kg_right: null,
-          weights_held: weightsHeld(e),
+          weights_held: weightsHeld(counted[i]),
         })),
       };
     }),

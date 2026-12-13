@@ -107,6 +107,18 @@ Deno.test("update_workout: a new start time keeps the day unless given; an empty
   assert((await tool("update_workout").run({ workout_id: W }, ctx)).isError, "nothing to change");
 });
 
+Deno.test("update_workout: an edited dumbbell set keeps the count it was saved with; a new exercise asks the lift", async () => {
+  for (const [saved, want] of [[[{ exercise_id: BENCH, weights_held: 1 }], undefined], [[{ exercise_id: BENCH, weights_held: 2 }], 2], [[], 2]] as const) {
+    const calls: any[] = [];
+    const ctx = ctxWith({ updateWorkout: (...a: any[]) => { calls.push(a); return Promise.resolve({ before: {} }); } }, {
+      workout: () => Promise.resolve({ id: W, name: "Arms", started_at: "2026-11-09T12:30:00Z", workout_sets: saved }),
+      exerciseById: () => Promise.resolve({ id: BENCH, name: "Hammer Curls", category: "Dumbbell" }),
+    });
+    await tool("update_workout").run({ workout_id: W, replace_exercises: [{ exercise_id: BENCH, sets: [{ weight_kg: 5, reps: 12 }] }] }, ctx);
+    assertEquals(calls[0][3][0].sets[0].weights_held, want);
+  }
+});
+
 Deno.test("update_workout: another user's workout (not found) is refused before any write", async () => {
   let wrote = 0;
   const ctx = ctxWith({ updateWorkout: () => { wrote++; return Promise.resolve({}); } }, { workout: () => Promise.resolve(null) });

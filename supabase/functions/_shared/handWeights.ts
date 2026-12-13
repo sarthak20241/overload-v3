@@ -31,7 +31,7 @@ export function weightsHeld(ex: HandExercise): 1 | 2 {
   const kind = handWeight(ex);
   if (!kind) return 1;
   // "Two-arm overhead extension" is two hands on one dumbbell.
-  if (TWO.test(ex.name)) return /overhead.*extension/i.test(ex.name) ? 1 : 2;
+  if (TWO.test(ex.name)) return /\b(two|2)[- ]arm\b.*overhead.*extension/i.test(ex.name) ? 1 : 2;
   if (ONE.test(ex.name)) return 1;
   if (kind === 'kettlebell') return /alternating|see-?saw/i.test(ex.name) ? 2 : 1;
   if (/(lying|decline).*triceps? extension|triceps? extension.*pronated|palms facing in/i.test(ex.name)) return 2;

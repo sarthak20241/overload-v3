@@ -123,8 +123,9 @@ export async function resolveExercise(ctx: Ctx, e: Row, i: number): Promise<{ id
 }
 
 /** Exercises with ids, names resolved, sets checked. `allowEmpty`: an empty
- *  set list means "remove this exercise" (update only). */
-async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean): Promise<Row[] | ToolResult> {
+ *  set list means "remove this exercise" (update only). `saved`: the sets the
+ *  workout has now, so an edit counts dumbbells the way they were saved. */
+async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean, saved: Row[] = []): Promise<Row[] | ToolResult> {
   if (!Array.isArray(list) || list.length < 1 || list.length > 30) return refuse("exercises must hold 1 to 30 exercises.");
   const out: Row[] = [];
   for (const [i, raw] of list.entries()) {
@@ -143,8 +144,11 @@ async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean): Pro
       sets.push(c);
     }
     // A dumbbell in each hand counts twice in the volume (_shared/handWeights).
-    const row = sets.length ? await ctx.data.exerciseById(ctx.userId, id) : null;
-    if (row && weightsHeld(row as { name: string; category?: string }) === 2) {
+    // An edit never doubles an older workout: its sets say how they count.
+    const like = saved.find((s) => s.exercise_id === id && !s.is_unilateral);
+    const row = sets.length && !like ? await ctx.data.exerciseById(ctx.userId, id) : null;
+    const held = like ? like.weights_held : row ? weightsHeld(row as { name: string; category?: string }) : 1;
+    if (held === 2) {
       for (const s of sets) if (!s.one_side_at_a_time) s.weights_held = 2;
     }
     out.push({ exercise_id: id, sets });
@@ -297,7 +301,7 @@ const updateWorkout: Tool = {
       }
       let replace: Row[] | null = null;
       if (a.replace_exercises != null) {
-        const r = await cleanExercises(ctx, a.replace_exercises, true);
+        const r = await cleanExercises(ctx, a.replace_exercises, true, cur.workout_sets ?? []);
         if (!Array.isArray(r)) return r;
         replace = r;
       }

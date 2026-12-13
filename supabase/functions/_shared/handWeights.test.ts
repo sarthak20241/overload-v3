@@ -8,7 +8,8 @@ Deno.test("a dumbbell in each hand counts as two", () => {
     "Dumbbell Lunges", "Dumbbell Shrug", "Incline Dumbbell Flyes - With A Twist", "Bent Over Two-Dumbbell Row",
     "Double Kettlebell Push Press", "Front Squats With Two Kettlebells", "Lying Dumbbell Tricep Extension",
     "Standing Dumbbell Upright Row", "Dumbbell Tricep Extension -Pronated Grip",
-    "Incline Dumbbell Bench With Palms Facing In", "Preacher Hammer Dumbbell Curl", "Two-Arm Dumbbell Preacher Curl"]) assertEquals(held(n), 2, n);
+    "Incline Dumbbell Bench With Palms Facing In", "Preacher Hammer Dumbbell Curl", "Two-Arm Dumbbell Preacher Curl",
+    "Two Dumbbell Overhead Extension"]) assertEquals(held(n), 2, n);
   assertEquals(held("Dumbbell Shoulder Press", "Other"), 2);
 });
 
