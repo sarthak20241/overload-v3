@@ -16,6 +16,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveExerciseRow } from '@/lib/exerciseResolve';
+import { countedOnce, insertSetRows } from '@/lib/setRows';
 import { editXpDelta } from '@/lib/xp';
 
 const KEY = (userId: string) => `pending_edits_v1::${userId}`;
@@ -38,6 +39,8 @@ export interface PendingEditSet {
   reps_right?: number | null;
   rpe_right?: number | null;
   weight_kg_right?: number | null;
+  /** 2 = a dumbbell in each hand; weight_kg is ONE of them. Absent = 1 (lib/sets). */
+  weights_held?: number | null;
 }
 
 export interface PendingEditExercise {
@@ -255,7 +258,7 @@ export function applyEditsToHistoryRows(userId: string | null | undefined, rows:
           duration_seconds: s.duration_seconds ?? null, distance_m: s.distance_m ?? null,
           resistance: s.resistance ?? null, set_type: s.set_type ?? 'normal', rpe: s.rpe ?? null,
           is_unilateral: s.is_unilateral ?? false, reps_right: s.reps_right ?? null, rpe_right: s.rpe_right ?? null,
-          weight_kg_right: s.weight_kg_right ?? null, superset_group: ex.supersetGroup ?? null,
+          weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1, superset_group: ex.supersetGroup ?? null,
         })),
       })),
       _pendingSync: true,
@@ -300,7 +303,7 @@ export function applyEditsToDashboardRows(userId: string | null | undefined, row
         is_unilateral: s.is_unilateral ?? false,
         reps_right: s.reps_right ?? null,
         rpe_right: s.rpe_right ?? null,
-        weight_kg_right: s.weight_kg_right ?? null,
+        weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
         superset_group: ex.supersetGroup ?? null,
       }));
     });
@@ -394,14 +397,16 @@ async function flushPendingEdit(
             is_unilateral: s.is_unilateral ?? false,
             reps_right: s.reps_right ?? null,
             rpe_right: s.rpe_right ?? null,
-            weight_kg_right: s.weight_kg_right ?? null,
+            weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
             superset_group: ex.supersetGroup ?? null,
           }))
         : [],
     );
     if (rows.length > 0) {
-      const { error: insErr } = await supabase.from('workout_sets').insert(rows);
-      if (insErr) throw insErr;
+      await insertSetRows(supabase, rows, async (kg) => {
+        patchEntry(userId, entry.workoutId, countedOnce(entry, kg));
+        await persist(userId);
+      });
     }
 
     // Drop session notes (migration 0080) belonging to exercises this edit

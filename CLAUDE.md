@@ -205,6 +205,9 @@ deno test --allow-all --unstable-sloppy-imports lib/planExercise.test.ts # Drona
 deno test --allow-all --unstable-sloppy-imports lib/routineTargets.test.ts # "45s" / "5km" -> routine time + distance targets
 deno test --allow-all --unstable-sloppy-imports lib/exerciseSwaps.test.ts # swap list for one exercise: same exact muscle first, then the group; done-before and well-known lead a tier
 deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: Today preview hand-over, in-workout swap before the first logged set, back to the plan
+deno test --allow-all supabase/functions/_shared/handWeights.test.ts lib/sets.test.ts # dumbbells: people log the weight of ONE; which lifts hold two, and volume counts both (workout_sets.weights_held, 1 on every older set)
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/weights_held.check.ts # weights_held on PGlite: old sets keep their volume, a pair counts twice in every SQL total (not in CI)
+deno test --allow-all --no-check --unstable-sloppy-imports lib/setRows.test.ts # saving sets on a database that has no weights_held column yet
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
 deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)

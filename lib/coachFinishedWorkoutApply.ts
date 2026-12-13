@@ -9,7 +9,7 @@ import { earnedXp } from './healthCardio';
 import { getXpForWorkout } from './xp';
 
 const EXERCISE_FIELDS = 'id, name, muscle_group, category, metric_type';
-const SET_FIELDS = 'id, exercise_id, weight_kg, reps, order, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, superset_group';
+const SET_FIELDS = 'id, exercise_id, weight_kg, reps, order, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, weights_held, superset_group';
 
 export async function loadFinishedWorkout(db: SupabaseClient, userId: string, id: string): Promise<WorkoutForEdit> {
   await hydrateEditQueue(userId);

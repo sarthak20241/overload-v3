@@ -60,7 +60,7 @@ interface GuestWorkoutExercise {
   /** Only completed sets are ever stored. `completed` is written since the
    * migration-0080 note work; entries saved before it omit the field, so
    * readers must treat absent as completed rather than as false. */
-  sets: { completed?: boolean; weight_kg: number; reps: number; duration_seconds?: number | null; distance_m?: number | null; resistance?: number | null; set_type?: string; rpe?: number | null; is_unilateral?: boolean; reps_right?: number | null; rpe_right?: number | null; weight_kg_right?: number | null }[];
+  sets: { completed?: boolean; weight_kg: number; reps: number; duration_seconds?: number | null; distance_m?: number | null; resistance?: number | null; set_type?: string; rpe?: number | null; is_unilateral?: boolean; reps_right?: number | null; rpe_right?: number | null; weight_kg_right?: number | null; weights_held?: number | null }[];
 }
 
 export interface GuestWorkout {
@@ -235,7 +235,7 @@ export function getGuestWorkoutsDetailed() {
         is_unilateral: s.is_unilateral ?? false,
         reps_right: s.reps_right ?? null,
         rpe_right: s.rpe_right ?? null,
-        weight_kg_right: s.weight_kg_right ?? null,
+        weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
         superset_group: ex.superset_group ?? null,
       }));
     });

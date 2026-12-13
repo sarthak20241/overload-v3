@@ -66,3 +66,17 @@ Deno.test('finished workout rejects unsupported axes, stale IDs, and ambiguous r
   assertEquals(parseFinishedWorkoutEdit({ id: workoutId, operations: [{ op: 'update_set', set_id: set1, values: { reps: -5 } }] }), null);
   assertEquals(parseFinishedWorkoutEdit({ id: workoutId, operations: [{ op: 'remove_set', set_id: 'fake' }] }), null);
 });
+
+Deno.test('two dumbbells count twice on a new set, but an older workout keeps its count', () => {
+  const def = { name: 'Dumbbell Curl', muscle_group: 'Biceps', category: 'Dumbbell', metric_type: 'weight_reps' as const };
+  const add = parseFinishedWorkoutEdit({ id: workoutId, operations: [
+    { op: 'add_set', exercise_id: curl, values: { weight_kg: 5, reps: 10 } },
+  ] })!;
+  // New to the workout: 300 bench + 5 x 10 x 2.
+  const fresh = planFinishedWorkoutEdit(snapshot(), add, new Map([[curl, def]]));
+  assertEquals(fresh.totalVolumeKg, 400);
+  // Its sets were saved before pairs counted: the added one counts like them.
+  const old = snapshot();
+  old.exercises.push({ resolvedExerciseId: curl, def, sets: [{ id: set1.replace(/3$/, '9'), weight_kg: 5, reps: 10, order: 2, weights_held: 1 }] });
+  assertEquals(planFinishedWorkoutEdit(old, add, new Map()).totalVolumeKg, 400);
+});
