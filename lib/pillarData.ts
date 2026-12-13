@@ -8,6 +8,7 @@
  * without it.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { SESSIONS_ONLY } from '@/lib/activityView';
 import { todayLocalISO } from '@/lib/programData';
 import { bandForScore, directive, type ReadinessBand } from '@/lib/readiness';
 import { liveFrom, type LiveReadings } from '@/lib/phaseMetricHeadline';
@@ -46,7 +47,7 @@ export interface WeekSessions {
   count: number;
 }
 
-/** This local week's finished sessions, Monday first. */
+/** This local week's finished sessions, Monday first. No walks or runs a watch sent. */
 export async function loadWeekSessions(supabase: SupabaseClient, clerkId: string): Promise<WeekSessions> {
   const empty: WeekSessions = { doneByDay: Array.from({ length: 7 }, () => null), count: 0 };
   const monday = mondayOfLocal(todayLocalISO());
@@ -57,6 +58,7 @@ export async function loadWeekSessions(supabase: SupabaseClient, clerkId: string
     .select('name, started_at, finished_at')
     .eq('user_id', clerkId)
     .not('finished_at', 'is', null)
+    .or(SESSIONS_ONLY)
     .gte('started_at', sinceISO)
     .order('started_at', { ascending: true });
   if (error) throw error;
