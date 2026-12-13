@@ -1,4 +1,4 @@
-// The feedback migration (20261213180000) on PGlite. Not in CI:
+// The feedback migrations (20261213180000, 20261213190000) on PGlite. Not in CI:
 //   deno test --allow-all --node-modules-dir=none supabase/migrations/checks/feedback.check.ts
 //
 // The table below is the LIVE one on 2026-12-13, not the one migration 0030
@@ -7,7 +7,8 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
 
-const SQL = await Deno.readTextFile(new URL("../20261213180000_feedback.sql", import.meta.url));
+const read = (f: string) => Deno.readTextFile(new URL(`../${f}`, import.meta.url));
+const SQL = await read("20261213180000_feedback.sql") + await read("20261213190000_feedback_limits.sql");
 
 Deno.test("signed-in people can send, nobody else can read, the words are kept once", async () => {
   const pg = new PGlite();
@@ -44,6 +45,8 @@ Deno.test("signed-in people can send, nobody else can read, the words are kept o
   await assertRejects(() => pg.exec(`insert into bug_reports (user_id, title, category) values ('u2', 'x', 'other')`));
   await assertRejects(() => pg.exec(`insert into bug_reports (user_id, title, category) values ('u1', 'x', 'nope')`));
   await assertRejects(() => pg.exec(`delete from bug_reports`));
+  await assertRejects(() => pg.query(`insert into bug_reports (user_id, title, category) values ('u1', $1, 'other')`, ['x'.repeat(201)]));
+  await assertRejects(() => pg.query(`insert into bug_reports (user_id, title, description, category) values ('u1', 'x', $1, 'other')`, ['x'.repeat(2001)]));
   assertEquals(await count(), 2);
 
   await as("authenticated", "u2");
