@@ -7,10 +7,12 @@ import {
 } from 'react-native';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
+import { WorkoutReminderAsk } from '@/components/push/WorkoutReminderAsk';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
+import { countsPair } from '@/lib/sets';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
 import { useTabLive } from '@/components/ui/TabScene';
 import { useIsFocused } from '@react-navigation/native';
@@ -209,6 +211,8 @@ function DashboardScreen() {
   // The sheet opened from the "today" card once the day's session is done.
   // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // The offer of the workout reminder (components/push/WorkoutReminderAsk).
+  const [reminderAskOpen, setReminderAskOpen] = useState(false);
   // The next phase's "ready" popup is up or waiting its turn (NextPhaseCard).
   const [phasePopup, setPhasePopup] = useState(false);
   const [doneSheetOpen, setDoneSheetOpen] = useState(false);
@@ -1160,7 +1164,8 @@ function DashboardScreen() {
   useFocusEffect(useCallback(() => {
     if (!widgetTap || !widgetTapReady) return;
     router.setParams({ today: undefined });
-    track('widget_opened', { target: widgetTap, workout_active: workoutActive });
+    // 'push' is a tapped workout reminder, which PushTaps counted.
+    if (widgetTap !== 'push') track('widget_opened', { target: widgetTap, workout_active: workoutActive });
     // A workout that runs is always what they came for.
     if (workoutActive) router.push(`/workout/${activeRoutineId ?? 'new'}` as any);
     else if (widgetTap === 'start' && todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
@@ -1285,14 +1290,18 @@ function DashboardScreen() {
       (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime()
     );
     const lastVolByKey: Record<string, number> = {};
+    // Two dumbbells count twice from the day sets began to say so (lib/sets).
+    // A workout from before that is not a fair comparison: show no change.
+    const lastPairByKey: Record<string, boolean> = {};
     const result: Record<string, number> = {};
     for (const w of sortedAsc) {
       const key = w.routine_id || w.name || w.id;
       const vol = w.total_volume_kg || 0;
-      if (vol > 0 && lastVolByKey[key] !== undefined && lastVolByKey[key] > 0) {
+      const pair = (w.sets ?? []).some(countsPair);
+      if (vol > 0 && lastVolByKey[key] > 0 && lastPairByKey[key] === pair) {
         result[w.id] = vol - lastVolByKey[key];
       }
-      if (vol > 0) lastVolByKey[key] = vol;
+      if (vol > 0) { lastVolByKey[key] = vol; lastPairByKey[key] = pair; }
     }
     return result;
   }, [workouts]);
@@ -1383,7 +1392,7 @@ function DashboardScreen() {
     coachOpen: aiCoachOpen,
     doneSheetOpen,
     workoutMinimized: workoutActive,
-  }) && !feedbackOpen;
+  }) && !feedbackOpen && !reminderAskOpen;
   useSpotlightTour('intro', introReady);
   // On later visits, one at a time (lib/spotlight): the tab bar's Start
   // button (its target is in BottomNav), then the Fuel and Readiness tiles.
@@ -1688,7 +1697,7 @@ function DashboardScreen() {
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={!feedbackOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -2077,13 +2086,23 @@ function DashboardScreen() {
         allowSwap
       />
 
+      <WhenFocused>{(screenFocused) => (
+      <WorkoutReminderAsk
+        ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
+          && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen && !feedbackOpen
+          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+        popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
+        onVisibleChange={setReminderAskOpen}
+      />
+      )}</WhenFocused>
+
       {/* "How is Overload for you?", on the days lib/feedbackAsk.ts picks. */}
       <WhenFocused>{(screenFocused) => (
       <FeedbackAsk
         ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen
           && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
-        popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
+        popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup || reminderAskOpen}
         onVisibleChange={setFeedbackOpen}
       />
       )}</WhenFocused>
@@ -2091,7 +2110,7 @@ function DashboardScreen() {
       {/* "Your program is ready, now let's build week one" */}
       <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused && !feedbackOpen}
+        ready={splitState != null && screenFocused && !feedbackOpen && !reminderAskOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
         // Connect has no Drona in the app, so he offers no build there.
@@ -2108,7 +2127,7 @@ function DashboardScreen() {
       {/* Drona's card for the week, as a popup (every kind; owner's call
           2026-09-18). Never over BuildSplitPrompt, never mid-workout, and not
           once the user has said Later. */}
-      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && !feedbackOpen && popupCard ? (
+      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && !feedbackOpen && !reminderAskOpen && popupCard ? (
           <DronaCardPopup
             card={popupCard}
             onAct={handleCardAct}

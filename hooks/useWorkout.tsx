@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useRef, useEffect, useCallb
 import { AppState } from 'react-native';
 import type { ActiveWorkoutExercise } from '@/lib/types';
 import { track, consumeWorkoutSource } from '@/lib/analytics';
+import { holdWorkoutPush } from '@/lib/pushPrefsApi';
+import { workoutCardStore } from '@/lib/workoutCardStore';
 import {
   persistActiveWorkout,
   clearActiveWorkout,
@@ -168,6 +170,8 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     startTimeRef.current = now;
     pausedElapsedRef.current = 0;
     sessionIdRef.current = `w-${now}`;
+    // An older session that was never resumed leaves no typed numbers or rest to this one.
+    workoutCardStore.clear();
     // Fresh session: don't inherit a prior session's half-set or its typed-but-unlogged
     // numbers. The screen clears its own copies in load(); this is the persisted side.
     captureRef.current = null;
@@ -192,6 +196,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
       // routine card, start modal, program). 'unknown' when nothing did.
       source: consumeWorkoutSource(),
     });
+    if (!meta?.isGuestSession) holdWorkoutPush();
   }, []);
 
   // Rebuild the WorkoutContext from a persisted snapshot. Restoring the timer

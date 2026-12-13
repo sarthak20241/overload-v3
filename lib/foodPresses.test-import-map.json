@@ -1,0 +1,17 @@
+{
+  "imports": {
+    "@/": "../",
+    "react-native": "data:text/javascript,export const Platform = { OS: 'android' };",
+    "expo-modules-core": "data:text/javascript,export const requireOptionalNativeModule = () => globalThis.glanceNative;",
+    "@clerk/clerk-expo": "./test-shims/foodPresses.ts",
+    "@/hooks/useClerkUser": "./test-shims/foodPresses.ts",
+    "@/lib/analytics": "./test-shims/foodPresses.ts",
+    "@/lib/autoLog": "./test-shims/foodPresses.ts",
+    "@/lib/clerkToken": "./test-shims/foodPresses.ts",
+    "@/lib/dietData": "./test-shims/foodPresses.ts",
+    "@/lib/pendingParse": "./test-shims/foodPresses.ts",
+    "@/lib/pushRegistration": "./test-shims/foodPresses.ts",
+    "@/lib/supabase": "./test-shims/foodPresses.ts",
+    "@/lib/voiceTranscribe": "./test-shims/foodPresses.ts"
+  }
+}

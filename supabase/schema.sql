@@ -221,6 +221,8 @@ create table if not exists workout_sets (
   rpe_right numeric check (rpe_right is null or (rpe_right >= 1.0 and rpe_right <= 10.0)),
   -- Per-side weight (migration 0059). null => same as weight_kg (legacy shared dumbbell).
   weight_kg_right numeric,
+  -- 2 = a dumbbell in each hand; weight_kg is the weight of one (20261213200000).
+  weights_held smallint not null default 1 check (weights_held in (1, 2)),
   -- Supersets (migration 0060). Grouping ordinal carried from the active exercise so the
   -- grouping persists into history; members of one superset share a value, NULL = solo.
   superset_group integer
@@ -693,7 +695,7 @@ begin
   -- side's own load. coalesce(weight_kg_right, weight_kg) keeps legacy shared-weight rows.
   -- count(*) stays 1 per set.
   select
-    coalesce(sum(s.weight_kg * s.reps
+    coalesce(sum(s.weight_kg * s.reps * case when s.is_unilateral then 1 else s.weights_held end
       + case when s.is_unilateral then coalesce(s.weight_kg_right, s.weight_kg) * coalesce(s.reps_right, 0) else 0 end), 0)::numeric(12, 2),
     count(*)::integer
   into v_volume, v_count

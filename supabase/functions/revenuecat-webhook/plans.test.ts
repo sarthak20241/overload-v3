@@ -134,6 +134,11 @@ Deno.test("the 30-minute offer's products are Pro with no env entry (Apple and P
   assertEquals(productIdToPlan(none, "overload_monthly_quick:monthly"), { kind: "pro", tier: "monthly" });
   assertEquals(productIdToPlan(none, "overload_annual_quick"), { kind: "pro", tier: "annual" });
   assertEquals(productIdToPlan(none, "overload_annual_quick:annual"), { kind: "pro", tier: "annual" });
+  // Connect's offer is Connect, never Pro: it must not hand out Drona.
+  for (const [id, plan] of [["overload_connect_monthly_quick", "monthly"], ["overload_connect_monthly_quick:monthly", "monthly"],
+    ["overload_connect_annual_quick", "annual"], ["overload_connect_annual_quick:annual", "annual"]] as const) {
+    assertEquals(productIdToPlan(none, id), { kind: "connect", plan });
+  }
   // Nothing else is built in: the regular ids still come from the env.
   assertEquals(productIdToPlan(none, "overload_monthly"), null);
   // An env entry for the same id wins.

@@ -97,6 +97,8 @@ export interface WorkoutSet {
   reps_right?: number | null;
   rpe_right?: number | null;
   weight_kg_right?: number | null;
+  /** 2 = a dumbbell in each hand; weight_kg is ONE of them. Absent = 1 (lib/sets). */
+  weights_held?: number | null;
   // Supersets (migration 0060). Carried per set (stamped from the parent exercise at
   // write time) so history can group members. NULL = not part of a superset.
   superset_group?: number | null;
@@ -171,6 +173,8 @@ export interface ActiveSet {
   reps_right?: number | null;
   rpe_right?: number | null;
   weight_kg_right?: number | null;
+  /** 2 = a dumbbell in each hand; weight_kg is ONE of them. Absent = 1 (lib/sets). */
+  weights_held?: number | null;
 }
 
 export interface DashboardStats {

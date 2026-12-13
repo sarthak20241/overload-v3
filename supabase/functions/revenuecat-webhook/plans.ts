@@ -39,8 +39,8 @@ export const PRODUCT_ENV: ReadonlyArray<readonly [string, Plan]> = [
 ];
 
 /**
- * The paywall's 30-minute offer products (app lib/quickOffer.ts): Pro at a
- * lower price, set up 2026-11-30. Built in so a buyer gets Pro without an
+ * The paywall's day 2 offer products (app lib/quickOffer.ts): Pro and Connect
+ * at a lower price. Built in so a buyer gets the plan without an
  * env change; an env entry for the same id wins. Play ids are
  * "subscription:base plan".
  */
@@ -49,6 +49,10 @@ export const BUILT_IN_PRODUCTS: ReadonlyArray<readonly [string, Plan]> = [
   ["overload_monthly_quick:monthly", { kind: "pro", tier: "monthly" }],
   ["overload_annual_quick", { kind: "pro", tier: "annual" }],
   ["overload_annual_quick:annual", { kind: "pro", tier: "annual" }],
+  ["overload_connect_monthly_quick", { kind: "connect", plan: "monthly" }],
+  ["overload_connect_monthly_quick:monthly", { kind: "connect", plan: "monthly" }],
+  ["overload_connect_annual_quick", { kind: "connect", plan: "annual" }],
+  ["overload_connect_annual_quick:annual", { kind: "connect", plan: "annual" }],
 ];
 
 export function buildProductMap(env: (name: string) => string | undefined): Map<string, Plan> {

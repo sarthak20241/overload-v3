@@ -167,7 +167,7 @@ export async function cancelOfferNotice(): Promise<void> {
 
 const WIDGET_REMINDER_ID = 'overload-widget-guide';
 
-/** The one reminder the widget guide promises (lib/widgetGuideHost.ts). iPhone only. Never asks for permission. */
+/** The one reminder the widget guide promises (lib/widgetGuideHost.ts). Never asks for permission. */
 export async function scheduleWidgetReminder(copy: { title: string; body: string }, seconds: number): Promise<boolean> {
   const N = loadNotifications();
   if (!N) return false;
@@ -192,7 +192,7 @@ const REST_OVER_ID = 'overload-rest-over';
 let restOver: Promise<void> = Promise.resolve();
 
 /**
- * The notification at the end of a rest (components/workout/WorkoutGlance.tsx); null takes it
+ * iPhone: the notification at the end of a rest (lib/workoutAlone noteRestOver); null takes it
  * away. iOS gives it with the app asleep, and hides it while the app is open. One after the
  * other, so a change never puts an old one back. Never asks for permission.
  */
@@ -295,6 +295,27 @@ export function addNotificationTapListener(onTap: (data: Record<string, unknown>
         if (data && typeof data === 'object') onTap(data as Record<string, unknown>);
       },
     );
+    return () => sub.remove();
+  } catch {
+    return () => {};
+  }
+}
+
+/**
+ * Every notification tap with the notification's own id, the one that started
+ * the app too. It takes nothing away from the other listeners (takeLaunchTapData).
+ */
+export function watchNotificationTaps(onTap: (id: string, data: Record<string, unknown>) => void): () => void {
+  const N = loadNotifications();
+  if (!N) return () => {};
+  type Response = { notification?: { date?: number; request?: { identifier?: string; content?: { data?: unknown } } } } | null;
+  const read = (r: Response) => {
+    const data = r?.notification?.request?.content?.data;
+    if (data && typeof data === 'object') onTap(`${r?.notification?.request?.identifier}:${r?.notification?.date}`, data as Record<string, unknown>);
+  };
+  try {
+    const sub = N.addNotificationResponseReceivedListener(read);
+    void N.getLastNotificationResponseAsync?.().then(read).catch(() => {});
     return () => sub.remove();
   } catch {
     return () => {};

@@ -1,6 +1,5 @@
 {
-  "platforms": ["apple"],
-  "apple": {
-    "modules": ["GlanceModule"]
-  }
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["GlanceModule"] },
+  "android": { "modules": ["com.overload.glance.GlanceModule"] }
 }

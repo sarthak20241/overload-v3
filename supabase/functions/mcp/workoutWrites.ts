@@ -6,6 +6,7 @@
 // like an imported one; changing the sets of a workout logged in the app moves
 // XP the way the app's edit screen does.
 
+import { weightsHeld } from "../_shared/handWeights.ts";
 import { addDays, dayOf, dayStart, isDay, localTime, todayIn } from "./days.ts";
 import type { Tool, ToolResult } from "./protocol.ts";
 import { answer, type Ctx, DATE_PROP, r1, refuse, TOOLS, UUID } from "./tools.ts";
@@ -36,7 +37,7 @@ export async function guarded(fn: () => Promise<ToolResult>): Promise<ToolResult
 const SET_SCHEMA = {
   type: "object",
   properties: {
-    weight_kg: { type: "number", minimum: 0, maximum: 1000, description: "kg on the bar / machine (added weight for weighted bodyweight)." },
+    weight_kg: { type: "number", minimum: 0, maximum: 1000, description: "kg on the bar / machine (added weight for weighted bodyweight). Dumbbells and kettlebells: the weight of ONE, so 5 kg in each hand is 5. Volume counts both." },
     reps: { type: "number", minimum: 0, maximum: 1000 },
     duration_seconds: { type: "integer", minimum: 0, maximum: 21600 },
     distance_m: { type: "number", minimum: 0, maximum: 200000 },
@@ -122,8 +123,9 @@ export async function resolveExercise(ctx: Ctx, e: Row, i: number): Promise<{ id
 }
 
 /** Exercises with ids, names resolved, sets checked. `allowEmpty`: an empty
- *  set list means "remove this exercise" (update only). */
-async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean): Promise<Row[] | ToolResult> {
+ *  set list means "remove this exercise" (update only). `saved`: the sets the
+ *  workout has now, so an edit counts dumbbells the way they were saved. */
+async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean, saved: Row[] = []): Promise<Row[] | ToolResult> {
   if (!Array.isArray(list) || list.length < 1 || list.length > 30) return refuse("exercises must hold 1 to 30 exercises.");
   const out: Row[] = [];
   for (const [i, raw] of list.entries()) {
@@ -141,6 +143,22 @@ async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean): Pro
       if (typeof c === "string") return refuse(c);
       sets.push(c);
     }
+    // A dumbbell in each hand counts twice in the volume (_shared/handWeights).
+    // An edit never doubles an older workout: its sets say how they count.
+    // Each set finds its saved one by weight and reps (so a removed or moved set
+    // shifts nobody), then by order; a new set counts as the first saved one does.
+    const before = saved.filter((s) => s.exercise_id === id && !s.is_unilateral).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
+    const like = before[0];
+    const row = sets.length && !like ? await ctx.data.exerciseById(ctx.userId, id) : null;
+    const held = like ? like.weights_held : row ? weightsHeld(row as { name: string; category?: string }) : 1;
+    const both = sets.filter((s) => !s.one_side_at_a_time);
+    const own = both.map((s) => {
+      const k = before.findIndex((b) => Number(b.weight_kg) === s.weight_kg && Number(b.reps) === s.reps);
+      return k < 0 ? null : before.splice(k, 1)[0];
+    });
+    both.forEach((s, j) => {
+      if (((own[j] ?? before.shift())?.weights_held ?? held) === 2) s.weights_held = 2;
+    });
     out.push({ exercise_id: id, sets });
   }
   return out;
@@ -291,7 +309,7 @@ const updateWorkout: Tool = {
       }
       let replace: Row[] | null = null;
       if (a.replace_exercises != null) {
-        const r = await cleanExercises(ctx, a.replace_exercises, true);
+        const r = await cleanExercises(ctx, a.replace_exercises, true, cur.workout_sets ?? []);
         if (!Array.isArray(r)) return r;
         replace = r;
       }

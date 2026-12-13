@@ -24,7 +24,9 @@ import {
   storeOffer,
   SIDE_PERIODS,
   sideFeatures,
+  CONNECT_FOOD_LOGS,
 } from './paywallPlans.ts';
+import { AI_LIMITS } from '../supabase/functions/_shared/aiLimits.ts';
 
 Deno.test('Drona sells only Pro plans, and no lifetime', () => {
   assertEquals(SIDE_PERIODS.drona, ['annual', 'monthly']);
@@ -49,11 +51,14 @@ Deno.test('a trial is promised only when the store gives one', () => {
   assertEquals(priceLine('lifetime', '$49.99', 0), '$49.99 one time. Yours forever.');
 });
 
-Deno.test('four features per side; Drona has all, Connect says it has no coach', () => {
+Deno.test('four features per side; Drona has all, Connect names its AI food log limit and says it has no coach', () => {
   assertEquals(sideFeatures('drona').length, 4);
   assertEquals(sideFeatures('drona').every((f) => f.included), true);
   const own = sideFeatures('own_ai');
   assertEquals(own.map((f) => f.included), [true, true, true, false]);
+  // The 9 is the server's: AI_LIMITS.freeFood, the meter Connect logs on.
+  assertEquals(CONNECT_FOOD_LOGS, AI_LIMITS.freeFood);
+  assertEquals(own[1].label, `Type a meal here and AI logs it, ${AI_LIMITS.freeFood} a day`);
   assertEquals(own[3].label, 'No Drona AI coach in this plan');
 });
 

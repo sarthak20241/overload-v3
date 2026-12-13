@@ -49,7 +49,7 @@ Deno.test("a screenshot's sets become a card: empty sets and exercises dropped, 
   assertEquals(log.durationGiven, false);
   assertEquals(log.durationMinutes, 13);
   // Warm-ups move no volume.
-  assertEquals(volumeOf(log), 360);
+  assertEquals(volumeOf(log), 720); // a dumbbell in each hand counts twice
 });
 
 Deno.test("refused on the card: a day not yet here, or older than 30 days; nothing at all is no card", () => {
@@ -98,7 +98,8 @@ Deno.test("the queue entry: linked to its routine (the rotation counts it), cata
   assertEquals(entry.linkedRoutineId, "r-push");
   assertEquals(entry.notes, "Added with Drona from Bevel.");
   assertEquals(entry.durationSeconds, 3000);
-  assertEquals(entry.totalVolumeKg, 360);
+  assertEquals(entry.totalVolumeKg, 720);
+  assertEquals(entry.exercises.map((e) => e.sets[0].weights_held), [2, 1]);
   assertEquals(entry.phase, "queued");
   assertEquals(entry.exercises.map((e) => e.def.name), ["Dumbbell Bench Press", "Push-Up"]);
   assertEquals(entry.exercises.flatMap((e) => e.sets.map((s) => s.order)), [0, 1, 2, 3, 4]);
@@ -135,4 +136,13 @@ Deno.test("XP stays sane: weight and reps capped per set, a session past the vol
   assertEquals(volumeOf(many), 80_000);
   assertEquals(typeof many.problem, "string");
   assertEquals(parseCoachWorkoutLog(bevelPush, TODAY)!.problem, null);
+});
+
+Deno.test("no category from Drona: the catalog row says it is a dumbbell lift, for the sets and the total", () => {
+  const log = parseCoachWorkoutLog({ ...bevelPush, exercises: [{ name: "hammer curls", sets: [{ weight_kg: 5, reps: 10 }] }] }, TODAY)!;
+  const entry = buildOutsideWorkoutEntry(log, {
+    clientId: "c-2", ownerId: "user_1", now: new Date(2026, 11, 9, 9, 30), routineId: null,
+    catalogDef: () => ({ name: "Hammer Curls", muscle_group: "Biceps", category: "Dumbbell", metric_type: "weight_reps" }),
+  });
+  assertEquals([entry.totalVolumeKg, entry.exercises[0].sets[0].weights_held], [100, 2]);
 });

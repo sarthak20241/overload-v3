@@ -393,6 +393,10 @@ export type AnalyticsEvent =
   | 'push_ask_shown'
   | 'push_ask_answered'
   | 'push_opened'
+  // The notification switches and the offer of the workout reminder (components/push).
+  | 'push_prefs_changed'
+  | 'workout_reminder_ask_shown'
+  | 'workout_reminder_ask_answered'
   | 'offline_banner_shown'
   // ── Money ────────────────────────────────────────────────────────────────
   | 'limit_reached'

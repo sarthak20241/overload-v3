@@ -98,10 +98,17 @@ Deno.test("voice: the microphone is declared on both platforms, with an honest i
   assert(!(expo.android?.blockedPermissions ?? []).includes("android.permission.RECORD_AUDIO"), "RECORD_AUDIO is still blocked");
 });
 
-Deno.test("voice: no background service came with the mic on Android", () => {
+// Android: one service of ours may record with the app closed, the widget's mic
+// (modules/glance FoodVoiceService.kt). It shows a notification and stops by itself.
+Deno.test("voice: on Android only the widget's mic has a background service, and it always ends", async () => {
   const blocked: string[] = expo.android?.blockedPermissions ?? [];
-  assert(blocked.includes("android.permission.FOREGROUND_SERVICE"));
+  assert(!blocked.includes("android.permission.FOREGROUND_SERVICE"), "the widget's mic needs it");
   assert(blocked.includes("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"));
+  const dir = new URL("modules/glance/android/src/main/", root);
+  const manifest = await Deno.readTextFile(new URL("AndroidManifest.xml", dir));
+  assert(/FoodVoiceService" android:exported="false" android:foregroundServiceType="microphone/.test(manifest));
+  const kotlin = await Deno.readTextFile(new URL("java/com/overload/glance/FoodVoiceService.kt", dir));
+  assert(/total >= LONGEST\) return stop\(\)/.test(kotlin) && /LONGEST = 60\.0/.test(kotlin), "the mic has an end");
 });
 
 // iOS gives the "audio" background mode for the whole app. One thing may use it:

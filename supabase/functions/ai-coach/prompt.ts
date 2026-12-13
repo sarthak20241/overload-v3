@@ -125,7 +125,7 @@ Goals other than the user's primary
 const DATA_LEAD = `You have read-only access to the user's training data via tools (below). Schema reference for the SQL escape valve:`;
 const DATA_OWNER = `Every tool here returns the CURRENT USER's data and nothing else. You have no data on any other person. When the user asks you to judge someone else's program (a friend's split, an influencer's routine, a program they saw online), judge it on its structure alone, and never label numbers you pulled from these tools as that other person's. If knowing their numbers would change the answer, say you can't see anyone's training but the user's.`;
 const DATA_TABLES = `- workouts(id uuid, user_id text, routine_id uuid, name text, started_at timestamptz, finished_at timestamptz, duration_seconds int, total_volume_kg numeric, notes text)
-- workout_sets(id uuid, workout_id uuid, exercise_id uuid, weight_kg numeric, reps numeric, completed boolean, "order" int, duration_seconds int, distance_m numeric, resistance numeric, set_type text, rpe numeric, is_unilateral boolean, reps_right numeric, rpe_right numeric, weight_kg_right numeric, superset_group int)
+- workout_sets(id uuid, workout_id uuid, exercise_id uuid, weight_kg numeric, reps numeric, completed boolean, "order" int, duration_seconds int, distance_m numeric, resistance numeric, set_type text, rpe numeric, is_unilateral boolean, reps_right numeric, rpe_right numeric, weight_kg_right numeric, superset_group int, weights_held int)
 - exercises(id uuid, name text, muscle_group text, category text, metric_type text)
 - routines(id uuid, user_id text, name text, description text, color text, created_at timestamptz, program_phase_id uuid)
 - routine_exercises(routine_id uuid, exercise_id uuid, sets int, reps_min int, reps_max int, rest_seconds int, "order" int, note text, superset_group int)
@@ -143,6 +143,7 @@ const DATA_TABLES = `- workouts(id uuid, user_id text, routine_id uuid, name tex
 const DATA_FIELDS = `Reading the newer fields:
 - workout_sets.set_type is one of normal, warmup, dropset, failure, negative (legacy left, right may appear on old rows). WARMUP sets are excluded from working volume, estimated 1RM, and PRs (user_lift_stats and user_volume_stats already exclude them; in raw SQL add "and set_type is distinct from 'warmup'" to match).
 - workout_sets.is_unilateral = true means ONE set trained one side at a time (L+R). It still counts as one set. reps/rpe are the LEFT side and reps_right/rpe_right the RIGHT; weight_kg is the LEFT weight and weight_kg_right the RIGHT (null => same as left). Working volume counts both sides with their own weight: weight_kg*reps + coalesce(weight_kg_right,weight_kg)*coalesce(reps_right,0). is_unilateral is orthogonal to set_type (a set can be e.g. failure AND unilateral).
+- workout_sets.weight_kg for dumbbells and kettlebells is the weight of ONE: 5 kg in each hand is logged as 5, not 10. When they ask what to log, say that. weights_held = 2 means one in each hand, and volume then counts both (weight_kg*reps*weights_held, except on an L+R set). Sets saved before the app did this have weights_held = 1 even for pairs, so a jump in volume between 1 and 2 is only a change in counting. Never call it progress. Estimated 1RM and top sets are per dumbbell.
 - workout_sets.rpe is effort on a 1 to 10 scale. RIR (reps in reserve) = 10 minus rpe. Null means not logged.
 - superset_group (on workout_sets and routine_exercises) groups exercises trained back to back as one superset (rest only after each round). Exercises/sets sharing a non-null value are one group; NULL = a normal standalone exercise. It does not change set counts or volume, only logging order + rest.
 - exercises.metric_type is how the exercise is measured: weight_reps (weight x reps), bodyweight_reps, weighted_bodyweight, assisted_bodyweight, duration (uses duration_seconds), duration_weight, distance_duration (distance_m + duration_seconds), weight_distance, resistance_duration (resistance level + duration_seconds). For non weight_reps types, weight_kg/reps can be 0 and the real work is in duration_seconds/distance_m/resistance.
@@ -1305,7 +1306,7 @@ export const PLAN_DAY_WORKOUT_TOOL: AnthropicTool = {
             sets: { type: 'integer', description: 'Working sets, 1 to 10.' },
             reps: { type: 'string', description: 'Reps as plain numbers: "8" or "8-12". Omit for a timed or distance exercise.' },
             rest_seconds: { type: 'integer', description: 'Rest between sets, 15 to 600.' },
-            weight_kg: { type: 'number', description: 'A weight to start each set at, when you are prescribing one. Omit to start from their last session.' },
+            weight_kg: { type: 'number', description: 'A weight to start each set at, when you are prescribing one. Dumbbells and kettlebells: the weight of ONE, so 5 kg in each hand is 5. Omit to start from their last session.' },
             duration_seconds: { type: 'integer', description: 'Target time per set for a timed exercise (a plank, a carry).' },
             distance_m: { type: 'number', description: 'Target distance in meters for a distance exercise.' },
             note: { type: 'string', description: 'Optional one-line cue for this exercise today. No em dashes.' },
@@ -1321,7 +1322,7 @@ export const PLAN_DAY_WORKOUT_TOOL: AnthropicTool = {
 const OUTSIDE_SET_SCHEMA = {
   type: 'object' as const,
   properties: {
-    weight_kg: { type: 'number', description: 'Kilograms. Convert pounds (lb x 0.4536). 0 or omit for bodyweight.' },
+    weight_kg: { type: 'number', description: 'Kilograms. Convert pounds (lb x 0.4536). 0 or omit for bodyweight. Dumbbells and kettlebells: the weight of ONE, so 5 kg in each hand is 5.' },
     reps: { type: 'integer', description: 'Reps done.' },
     duration_seconds: { type: 'integer', description: 'For timed work (a plank, a run).' },
     distance_m: { type: 'number', description: 'Meters, for distance work.' },

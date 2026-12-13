@@ -49,3 +49,40 @@ Deno.test('the app and the widget buttons lock the same object before they chang
     assertEquals([s.includes(write), body.includes('objc_sync_enter(WidgetCenter.shared)'), body.includes('objc_sync_exit(WidgetCenter.shared)')], [true, true, true], p);
   }
 });
+
+const kotlin = (name: string) => read(`modules/glance/android/src/main/java/com/overload/glance/${name}.kt`);
+
+Deno.test('Android: the same colours in each theme', () => {
+  const swift = read('targets/widget/Theme.swift').replaceAll('.white', 'Color(hex: 0xffffff)').replaceAll('.black', 'Color(hex: 0x000000)').replaceAll('Color(hex:', 'hex(');
+  const ours = (s: string, start: string) => [...s.slice(s.indexOf(start)).split(/\n {2,4}\)\n/)[0].matchAll(/0x[0-9a-f]{6}/g)].map((m) => m[0]);
+  for (const theme of ['dark', 'light', 'volt']) {
+    const here = ours(kotlin('Palette'), `val ${theme} = Palette(`);
+    assertEquals(here.length, 15, theme);
+    assertEquals(here, ours(swift, `let ${theme} = Palette(`), theme);
+  }
+});
+
+Deno.test('Android: a tap opens the same screens, and the list of widgets has the same names', () => {
+  const links = (s: string) => [...s.matchAll(/"(overload:\/\/\/[^"]+)"/g)].map((m) => m[1]).sort();
+  assertEquals(links(kotlin('LiveCard')), links(read('targets/widget/Parts.swift')));
+  const xml = read('modules/glance/android/src/main/res/values/glance.xml').replaceAll("\\'", "'");
+  for (const [file, name] of [['FuelWidget', 'fuel'], ['TrainingWidget', 'training'], ['TodayWidget', 'today']]) {
+    const swift = read(`targets/widget/${file}.swift`);
+    for (const [call, key] of [['configurationDisplayName', name], ['description', `${name}_about`]]) {
+      assertEquals(xml.match(new RegExp(`"glance_${key}">(.+)<`))?.[1], swift.match(new RegExp(`\\.${call}\\("(.+)"\\)`))?.[1], key);
+    }
+  }
+});
+
+Deno.test('Android: the card reads only what the app sends, and the module answers every call of the app', () => {
+  const ts = read('lib/workoutGlance.ts');
+  const sent = ts.slice(ts.indexOf('export interface CardState'), ts.indexOf('export interface AfterLog'));
+  const card = kotlin('LiveCard');
+  for (const [, field] of card.matchAll(/\b(?:s|state)\.(?:text|number|optInt|optDouble|optBoolean)\("(\w+)"/g)) {
+    assertEquals(new RegExp(`^ {2}${field}:`, 'm').test(sent), true, field);
+  }
+  const app = read('lib/glance.ts');
+  const calls = [...app.slice(app.indexOf('interface GlanceNative'), app.indexOf('let native')).matchAll(/^ {2}(\w+)\??\(/gm)].map((m) => m[1]).filter((c) => c !== 'addListener');
+  const module = kotlin('GlanceModule');
+  for (const call of calls) assertEquals(module.includes(`unction("${call}")`), true, call);
+});

@@ -17,6 +17,7 @@
  * reaches it. The entry shape mirrors lib/syncQueue's PendingWorkout; the
  * caller's assignment to that type keeps them in step (like lib/cardioLog).
  */
+import { weightsHeld } from '../supabase/functions/_shared/handWeights.ts';
 import { distanceNum, weightText, type Units } from './unitPrefs.ts';
 
 /** How far back a session can be added. */
@@ -187,7 +188,7 @@ export function parseCoachWorkoutLog(
   };
 }
 
-/** Working volume, the app's way: weight x reps over sets that are not warm-ups. */
+/** Working volume, the app's way: weight x reps over sets that are not warm-ups, a pair of dumbbells twice. */
 export function volumeOf(log: CoachWorkoutLog): number {
   return workingVolume(log.exercises);
 }
@@ -195,7 +196,7 @@ export function volumeOf(log: CoachWorkoutLog): number {
 function workingVolume(exercises: ReadonlyArray<OutsideExercise>): number {
   let v = 0;
   for (const e of exercises) {
-    for (const s of e.sets) if (s.setType !== 'warmup') v += s.weightKg * s.reps;
+    for (const s of e.sets) if (s.setType !== 'warmup') v += s.weightKg * s.reps * weightsHeld(e);
   }
   return Math.round(v * 10) / 10;
 }
@@ -244,6 +245,11 @@ export interface OutsideEntryInput {
 /** One finished workout, in lib/syncQueue's PendingWorkout shape. */
 export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEntryInput) {
   let order = 0;
+  // Drona can leave the category out. The catalog row says if it is a dumbbell.
+  const counted = log.exercises.map((e) => {
+    const known = input.catalogDef?.(e.name) ?? null;
+    return known ? { ...e, name: known.name, category: known.category } : e;
+  });
   return {
     schema: 1 as const,
     clientId: input.clientId,
@@ -252,9 +258,9 @@ export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEnt
     notes: outsideNote(log),
     startedAtIso: startedAtFor(log, input.now).toISOString(),
     durationSeconds: log.durationMinutes * 60,
-    totalVolumeKg: volumeOf(log),
+    totalVolumeKg: workingVolume(counted),
     linkedRoutineId: input.routineId,
-    exercises: log.exercises.map((e) => {
+    exercises: log.exercises.map((e, i) => {
       const known = input.catalogDef?.(e.name) ?? null;
       return {
         def: known
@@ -276,6 +282,7 @@ export function buildOutsideWorkoutEntry(log: CoachWorkoutLog, input: OutsideEnt
           reps_right: null,
           rpe_right: null,
           weight_kg_right: null,
+          weights_held: weightsHeld(counted[i]),
         })),
       };
     }),

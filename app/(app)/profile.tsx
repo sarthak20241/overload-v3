@@ -38,6 +38,7 @@ import type { CoachGoal, ExperienceLevel } from '@/lib/types';
 import { selectedGoals, toggleGoal } from '@/lib/fitnessGoals';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { FeedbackSheet } from '@/components/feedback/FeedbackSheet';
+import { NotificationsSheet } from '@/components/push/NotificationsSheet';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
 import {
@@ -359,6 +360,8 @@ function ProfileScreen() {
 
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const closeFeedback = useCallback(() => setFeedbackOpen(false), []);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const closeNotifications = useCallback(() => setNotificationsOpen(false), []);
   const [showWorkoutSettings, setShowWorkoutSettings] = useState(false);
   const insets = useSafeAreaInsets();
   // Keep the focused field above the keyboard in the main scroll. Disabled
@@ -1453,7 +1456,21 @@ function ProfileScreen() {
                 ))}
               </View>
 
-              {/* iPhone only: how to put the widget on the Home Screen. */}
+              {/* What Drona may send, and when. */}
+              {user ? (
+                <TouchableOpacity
+                  onPress={() => setNotificationsOpen(true)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}
+                >
+                  <RowIcon name="bell" color={Colors.rowIcon.height} />
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Notifications</Text>
+                  <Icon name="chevron-right" size={14} color={C.textDim} />
+                </TouchableOpacity>
+              ) : null}
+
+              {/* How to put the widget on the Home Screen. */}
               {user && glanceAvailable() ? (
                 <TouchableOpacity
                   onPress={() => openWidgetGuide('profile')}
@@ -1658,6 +1675,7 @@ function ProfileScreen() {
       />
 
       <FeedbackSheet visible={feedbackOpen} source="profile" onClose={closeFeedback} />
+      <NotificationsSheet visible={notificationsOpen} onClose={closeNotifications} />
 
       <ThemedAlert
         visible={showSignOutAlert}
