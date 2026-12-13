@@ -4,6 +4,19 @@ import { appGateStep, DRAIN_JOIN_MS, drainMarksAccount, drainOnce, HARD_PAYWALL_
 const NEW = new Date(HARD_PAYWALL_FROM + 60_000);
 const OLD = new Date(HARD_PAYWALL_FROM - 60_000);
 
+// The server keeps its own copy of the date: for the in-app AI and for pushes.
+Deno.test('the SQL copies of the cutoff say the same day', () => {
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  const files = [...Deno.readDirSync(dir)].map((f) => f.name).filter((n) => n.endsWith('.sql')).sort();
+  const cutoff = new Date(HARD_PAYWALL_FROM).toISOString().replace('.000Z', 'Z');
+  for (const fn of ['get_coach_access_status', 'push_has_access']) {
+    // The last migration that creates it is the live one.
+    const bodies = files.map((n) => Deno.readTextFileSync(new URL(n, dir)))
+      .flatMap((sql) => sql.split(/create or replace function /i).filter((p) => p.startsWith(`public.${fn}(`)));
+    assertEquals(bodies.at(-1)?.includes(`'${cutoff}'`), true, fn);
+  }
+});
+
 Deno.test('a new free account must pay', () => {
   assertEquals(mustPay({ createdAt: NEW, accessState: 'free', purchasesAvailable: true }), true);
 });

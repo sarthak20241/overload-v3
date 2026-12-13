@@ -20,8 +20,10 @@
 //     and user_id = '<id>' and status = 'claimed';
 // Receipts: the hourly cron reads receipts for every kind (unreadReceipts does
 // not filter), so dead phones from a manual send are dropped there too.
-// "all" means everyone with a push token: fine for a check-in; decide on an
-// opt-out before any promotional use.
+// Who does not get it (push_blocks, 20261214100000): people who switched our
+// messages off; people behind the paywall, unless include_locked is true (then
+// the words must make sense to someone who cannot use the app); and people who
+// had a push today or four this week, unless ignore_limits is true.
 
 import { deadTokens, type PushResult } from "../_shared/expoPush.ts";
 import { passes, type PushApi, type PushDb, RUN_BUDGET_MS, type Ticket } from "./run.ts";
@@ -43,11 +45,13 @@ export type SendRequest = {
   /** null = everyone with a phone. */
   userIds?: string[] | null;
   respectQuietHours: boolean;
+  includeLocked: boolean;
+  ignoreLimits: boolean;
   dryRun: boolean;
 };
 
-/** hour: the person's local hour, or null when their time zone is unknown. */
-export type Target = { user_id: string; hour: number | null; tokens: string[] };
+/** blocks: why push_blocks would not send. hour: the person's local hour, or null when their time zone is unknown. */
+export type Target = { user_id: string; hour: number | null; blocks: string[]; tokens: string[] };
 
 export type ManualDb = Pick<PushDb, "claim" | "record" | "release" | "deleteTokens"> & {
   targets(userIds: string[] | null): Promise<Target[]>;
@@ -91,6 +95,8 @@ export function parseSendRequest(raw: Record<string, unknown>): { req: SendReque
       campaign, title, body, screen,
       userIds: all ? null : [...new Set(ids)],
       respectQuietHours: raw.respect_quiet_hours !== false,
+      includeLocked: raw.include_locked === true,
+      ignoreLimits: raw.ignore_limits === true,
       dryRun: raw.dry_run === true,
     },
   };
@@ -121,6 +127,9 @@ export async function runManualSend(
         skip("quiet_hours");
         continue;
       }
+      const block = (t.blocks ?? []).find((b) =>
+        !(b === "no_access" && req.includeLocked) && !(b.endsWith("_limit") && req.ignoreLimits));
+      if (block) { skip(block); continue; }
       if (reached) {
         if (reached.has(t.user_id)) { skip("already_sent"); continue; }
         report.wouldSend++;
@@ -149,7 +158,7 @@ export async function runManualSend(
           to,
           title: req.title,
           body: req.body,
-          data: { type: "drona", screen: req.screen, campaign: req.campaign },
+          data: { type: "drona", screen: req.screen, campaign: req.campaign, key: req.campaign },
           sound: "default",
           channelId: "default",
         })));

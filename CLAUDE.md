@@ -140,6 +140,10 @@ deno test --allow-all supabase/functions/drona-push/ # server push run: claim be
 # curl -X POST https://<ref>.supabase.co/functions/v1/drona-push -H "x-cron-secret: $SECRET" -H 'Content-Type: application/json' \
 #   -d '{"mode":"send","campaign":"nov-checkin","title":"Drona here","body":"...","user_ids":["user_..."],"screen":"nutrition","dry_run":true}'
 deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition
+deno test --allow-all lib/pushPrefs.test.ts # notification switches: the workout reminder is on until switched off, when the dashboard asks for permission, the time it suggests, which server row a tapped push came from
+deno test --allow-all supabase/functions/_shared/workoutPush.test.ts # workout reminder (drona-push): never after training or on a day they do not train, 2 for a first session, a 30 day pause after 3 unused
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts # push_prefs + push_blocks on PGlite: switches, access, one a day and four a week, who is due (not in CI)
+# Who can have the workout reminder: private.runtime_config push_workout_people = 'all' or account ids with commas. No row = nobody.
 deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
@@ -524,4 +528,5 @@ SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fe
 
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
+- An on/off switch is `<Toggle value onChange label />` (`components/ui/Toggle.tsx`), not React Native's `Switch`: iOS 26 keeps that one's knob white, so in the dark theme "on" is one white pill.
 - `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.
