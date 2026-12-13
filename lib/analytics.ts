@@ -170,6 +170,8 @@ export type AnalyticsEvent =
   | 'workout_share_opened'
   | 'review_prompt_requested'
   | 'rate_app_opened'
+  | 'feedback_ask_shown'
+  | 'feedback_sent'
   | 'workout_edited'
   | 'workout_edit_failed'
   | 'workout_preference_changed'

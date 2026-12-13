@@ -3,7 +3,7 @@ import { assertEquals } from 'jsr:@std/assert@1';
 import { FakeTime } from 'jsr:@std/testing@1/time';
 import AsyncStorage from './test-shims/asyncStorage.ts';
 import { phone } from './test-shims/notifications.ts';
-import { checkReminder, dropReminder, type GuideSource, offerWidgetGuide, remindLater, setWidgetGuideOpener } from './widgetGuideHost.ts';
+import { checkReminder, dropReminder, type GuideSource, offerWidgetGuide, remindLater, setWidgetGuideOpener, widgetGuideShown } from './widgetGuideHost.ts';
 
 const DAY = 86_400_000;
 const days = ['2026-12-12', '2026-12-13'];
@@ -24,6 +24,16 @@ async function onPhone(run: (p: { log: (foodDays?: string[]) => Promise<void>; l
     });
   } finally { off(); time.restore(); }
 }
+
+// First in the file: the mark lasts as long as the app runs.
+Deno.test('the guide counts as this visit\'s question once it opened, not when it was turned down', () => onPhone(async (p) => {
+  p.busy(true);
+  await p.log();
+  assertEquals(widgetGuideShown(), false);
+  p.busy(false);
+  await p.log();
+  assertEquals(widgetGuideShown(), true);
+}));
 
 Deno.test('opens once on day two; a busy moment does not use it up', () => onPhone(async (p) => {
   await p.log(days.slice(1));

@@ -1,12 +1,8 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
-import { keyboardCover } from '@/hooks/keyboardCover';
 import { useState, useEffect, useRef, useCallback, memo } from 'react';
 import {
-  BackHandler,
-  Keyboard,
   Image,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,7 +12,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import Constants from 'expo-constants';
 import { PostHogMaskView } from 'posthog-react-native';
 import { deleteOverloadAccount } from '@/lib/deleteOverloadAccount';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -24,7 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, {
   FadeInDown, useSharedValue, useAnimatedStyle, withTiming,
-  FadeIn, FadeOut,
+  FadeIn,
 } from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -42,9 +37,7 @@ import { getLevelInfo, getTierForLevel, isMaxLevel, tierDisplayColor } from '@/l
 import type { CoachGoal, ExperienceLevel } from '@/lib/types';
 import { selectedGoals, toggleGoal } from '@/lib/fitnessGoals';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
-import { Portal } from '@/components/ui/Portal';
-import { SheetTextInput } from '@/components/ui/SheetTextInput';
-import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { FeedbackSheet } from '@/components/feedback/FeedbackSheet';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
 import {
@@ -364,50 +357,14 @@ function ProfileScreen() {
   const [showInfoAlert, setShowInfoAlert] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
-  // Bug report modal
-  const [bugModalOpen, setBugModalOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const closeFeedback = useCallback(() => setFeedbackOpen(false), []);
   const [showWorkoutSettings, setShowWorkoutSettings] = useState(false);
-  const [bugTitle, setBugTitle] = useState('');
-  const [bugDescription, setBugDescription] = useState('');
-  const [bugCategory, setBugCategory] = useState<'ui' | 'data' | 'crash' | 'performance' | 'other'>('ui');
-  const [bugSubmitting, setBugSubmitting] = useState(false);
-
-  // Keyboard avoidance for the bug-report sheet. It renders via <Portal> (the
-  // app's own window), which isn't auto-resized for the keyboard, so we track
-  // keyboard height ourselves and apply marginBottom to the sheet (the proven
-  // pattern from analytics.tsx).
   const insets = useSafeAreaInsets();
   // Keep the focused field above the keyboard in the main scroll. Disabled
-  // while the bug sheet is open — it renders in a <Portal> and tracks the
-  // keyboard itself, so this would just scroll the hidden background.
+  // while the feedback sheet is open: it tracks the keyboard itself.
   const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } =
-    useKeyboardAwareScroll(!bugModalOpen);
-  // Transform-driven slide — Reanimated's entering/exiting would pin the sheet's
-  // frame and swallow the keyboard lift below. See useSheetSlide.
-  const { mounted: bugSheetMounted, slideStyle: bugSlideStyle } = useSheetSlide(bugModalOpen, 300, 200);
-
-  const [bugKbHeight, setBugKbHeight] = useState(0);
-  useEffect(() => {
-    if (!bugModalOpen) { setBugKbHeight(0); return; }
-    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => {
-      setBugKbHeight(keyboardCover(e));
-    });
-    const hideSub = Keyboard.addListener(hideEvt, () => setBugKbHeight(0));
-    return () => { showSub.remove(); hideSub.remove(); };
-  }, [bugModalOpen]);
-
-  // <Portal> has no onRequestClose (unlike RN <Modal>), so wire the Android
-  // hardware back button to dismiss the sheet while it's open.
-  useEffect(() => {
-    if (!bugModalOpen) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setBugModalOpen(false);
-      return true;
-    });
-    return () => sub.remove();
-  }, [bugModalOpen]);
+    useKeyboardAwareScroll(!feedbackOpen);
 
   const userName = user?.firstName || user?.fullName || 'Athlete';
   const isGuest = !user;
@@ -801,39 +758,6 @@ function ProfileScreen() {
     } catch (err: any) {
       setDeletingAccount(false);
       setShowErrorAlert(err.errors?.[0]?.longMessage || err.message || 'Failed to delete account');
-    }
-  };
-
-  const submitBugReport = async () => {
-    if (!bugTitle.trim()) return;
-    setBugSubmitting(true);
-    try {
-      if (isSupabaseConfigured) {
-        const { error } = await supabase.from('bug_reports').insert({
-          user_id: user?.id ?? null,
-          title: bugTitle.trim(),
-          description: bugDescription.trim() || null,
-          category: bugCategory,
-          app_version: Constants.expoConfig?.version ?? null,
-          platform: Platform.OS,
-          os_version: String(Platform.Version),
-        });
-        if (error) {
-          setShowErrorAlert(`Couldn't send report: ${error.message}`);
-          return;
-        }
-      }
-      setBugTitle('');
-      setBugDescription('');
-      setBugCategory('ui');
-      setBugModalOpen(false);
-      setShowInfoAlert('Bug report submitted. Thanks!');
-    } catch (e) {
-      // A rejected/throwing insert (network drop, etc.) skips the { error }
-      // path above — surface it instead of silently swallowing the failure.
-      setShowErrorAlert(`Couldn't send report: ${e instanceof Error ? e.message : 'please try again.'}`);
-    } finally {
-      setBugSubmitting(false);
     }
   };
 
@@ -1560,14 +1484,14 @@ function ProfileScreen() {
                 <Icon name="chevron-right" size={14} color={C.textDim} />
               </TouchableOpacity>
 
-              {/* Report a Bug */}
+              {/* Feedback: a problem or an idea, any day. */}
               <TouchableOpacity
-                onPress={() => setBugModalOpen(true)}
+                onPress={() => setFeedbackOpen(true)}
                 activeOpacity={0.7}
                 style={styles.infoRow}
               >
-                <RowIcon name="alert-triangle" color={Colors.rowIcon.bug} />
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Report a Bug</Text>
+                <RowIcon name="message-square" color={Colors.rowIcon.bug} />
+                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Send Feedback</Text>
                 <Icon name="chevron-right" size={14} color={C.textDim} />
               </TouchableOpacity>
             </View>
@@ -1733,137 +1657,7 @@ function ProfileScreen() {
         onClose={() => setShowWorkoutSettings(false)}
       />
 
-      {/* ─── Bug Report Bottom Sheet ───
-          Rendered via the root <Portal>, not RN <Modal> — on Android
-          edge-to-edge a <Modal> is a separate Dialog window inset by the
-          system nav bar, so a bottom sheet floats above it with a gap. */}
-      <Portal>
-        {bugSheetMounted && (
-        <View style={styles.modalBackdrop} pointerEvents={bugModalOpen ? 'auto' : 'none'}>
-          {/* Backdrop tracks `bugModalOpen`, so the dim clears the moment the
-              sheet is dismissed instead of lingering through the slide-out. */}
-          {bugModalOpen && (
-            <Animated.View
-              entering={FadeIn.duration(200)}
-              exiting={FadeOut.duration(150)}
-              style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
-            >
-              <Pressable style={StyleSheet.absoluteFill} onPress={() => setBugModalOpen(false)} />
-            </Animated.View>
-          )}
-          <Animated.View
-            style={[styles.bugSheet, bugSlideStyle, {
-              backgroundColor: C.elevated,
-              borderTopColor: C.borderSubtle,
-              // Lift above the keyboard on both platforms — the portal window
-              // isn't auto-resized. See bugKbHeight tracking above for context.
-              marginBottom: bugKbHeight,
-              // Flush with the screen bottom now, so pad past the home
-              // indicator / gesture bar.
-              paddingBottom: insets.bottom + 24,
-            }]}
-          >
-              <View style={styles.bugHandle}>
-                <View style={[styles.bugHandleBar, { backgroundColor: C.handle }]} />
-              </View>
-
-              <View style={styles.bugHeader}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
-                  <View style={[styles.bugIconWrap, { backgroundColor: withAlpha(Colors.rowIcon.bug, '15') }]}>
-                    <Icon name="alert-triangle" size={16} color={Colors.rowIcon.bug} />
-                  </View>
-                  <View>
-                    <Text style={[styles.bugTitle, { color: C.foreground }]}>Report a Bug</Text>
-                    <Text style={[styles.bugSubtitle, { color: C.textMuted }]}>We'll look into it ASAP</Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  onPress={() => setBugModalOpen(false)}
-                  style={[styles.bugCloseBtn, { backgroundColor: C.glowBg }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                >
-                  <Icon name="x" size={16} color={C.mutedFg} />
-                </TouchableOpacity>
-              </View>
-
-              {/* Category */}
-              <Text style={[styles.bugSectionLabel, { color: C.textMuted }]}>CATEGORY</Text>
-              <View style={styles.bugCategories}>
-                {([
-                  { v: 'ui', l: 'UI' },
-                  { v: 'data', l: 'Data' },
-                  { v: 'crash', l: 'Crash' },
-                  { v: 'performance', l: 'Perf' },
-                  { v: 'other', l: 'Other' },
-                ] as const).map((cat) => {
-                  const active = bugCategory === cat.v;
-                  return (
-                    <TouchableOpacity
-                      key={cat.v}
-                      onPress={() => setBugCategory(cat.v)}
-                      style={[styles.bugCategoryBtn, {
-                        backgroundColor: active ? C.primary : 'transparent',
-                        borderColor: active ? C.primary : C.borderLight,
-                      }]}
-                    >
-                      <Text style={[styles.bugCategoryText, {
-                        color: active ? C.primaryFg : C.textSecondary,
-                      }]}>{cat.l}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <SheetTextInput
-                value={bugTitle}
-                onChangeText={setBugTitle}
-                placeholder="Brief summary..."
-                placeholderTextColor={C.textDim}
-                maxLength={100}
-                style={[styles.bugInput, {
-                  backgroundColor: C.glowBg,
-                  borderColor: C.borderSubtle,
-                  color: C.foreground,
-                }]}
-              />
-
-              <SheetTextInput
-                value={bugDescription}
-                onChangeText={setBugDescription}
-                placeholder="What happened?"
-                placeholderTextColor={C.textDim}
-                maxLength={1000}
-                multiline
-                numberOfLines={3}
-                style={[styles.bugInput, styles.bugTextarea, {
-                  backgroundColor: C.glowBg,
-                  borderColor: C.borderSubtle,
-                  color: C.foreground,
-                }]}
-              />
-
-              <TouchableOpacity
-                onPress={submitBugReport}
-                disabled={!bugTitle.trim() || bugSubmitting}
-                style={[styles.bugSubmit, {
-                  backgroundColor: C.accent,
-                  opacity: !bugTitle.trim() || bugSubmitting ? 0.4 : 1,
-                }]}
-              >
-                {bugSubmitting ? (
-                  <OrbLoader color={C.primaryFg} />
-                ) : (
-                  <>
-                    <Icon name="send" size={14} color={C.primaryFg} />
-                    <Text style={[styles.bugSubmitText, { color: C.primaryFg }]}>Submit</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-          </Animated.View>
-        </View>
-        )}
-      </Portal>
+      <FeedbackSheet visible={feedbackOpen} source="profile" onClose={closeFeedback} />
 
       <ThemedAlert
         visible={showSignOutAlert}
@@ -2092,37 +1886,6 @@ const styles = StyleSheet.create({
   // Version
   versionText: { fontSize: 9 },
 
-  // Bug Modal
-  modalBackdrop: { flex: 1, justifyContent: 'flex-end' },
-  bugSheet: {
-    borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    borderTopWidth: 1, paddingHorizontal: Spacing.xl, paddingBottom: 32,
-  },
-  bugHandle: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
-  bugHandleBar: { width: 40, height: 4, borderRadius: 2 },
-  bugHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 4 },
-  bugIconWrap: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  bugTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
-  bugSubtitle: { fontSize: 11, marginTop: 1 },
-  bugCloseBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  bugSectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginBottom: 8 },
-  bugCategories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-  bugCategoryBtn: {
-    paddingHorizontal: 12, paddingVertical: 6,
-    borderRadius: Radius.full, borderWidth: 1,
-  },
-  bugCategoryText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
-  bugInput: {
-    borderWidth: 1, borderRadius: 12,
-    paddingHorizontal: 14, paddingVertical: 12,
-    fontSize: FontSize.base, marginBottom: 12,
-  },
-  bugTextarea: { minHeight: 80, textAlignVertical: 'top' },
-  bugSubmit: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    paddingVertical: 14, borderRadius: 12,
-  },
-  bugSubmitText: { color: Colors.primaryFg, fontSize: FontSize.base, fontWeight: FontWeight.bold },
 });
 
 // Memoised: the router redraws every tab screen on each switch (its route

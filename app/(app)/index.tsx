@@ -6,6 +6,7 @@ import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform,
 } from 'react-native';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
@@ -206,6 +207,10 @@ function DashboardScreen() {
   // The session-preview sheet opened from the "today" card (planned suggestion).
   const [detailRoutine, setDetailRoutine] = useState<RoutineRaw | null>(null);
   // The sheet opened from the "today" card once the day's session is done.
+  // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // The next phase's "ready" popup is up or waiting its turn (NextPhaseCard).
+  const [phasePopup, setPhasePopup] = useState(false);
   const [doneSheetOpen, setDoneSheetOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   // Bumped by a pull to refresh: re-reads the workouts, which otherwise only
@@ -1377,7 +1382,7 @@ function DashboardScreen() {
     coachOpen: aiCoachOpen,
     doneSheetOpen,
     workoutMinimized: workoutActive,
-  });
+  }) && !feedbackOpen;
   useSpotlightTour('intro', introReady);
   // On later visits, one at a time (lib/spotlight): the tab bar's Start
   // button (its target is in BottomNav), then the Fuel and Readiness tiles.
@@ -1677,11 +1682,12 @@ function DashboardScreen() {
               program={activeProgram}
               isPro={coachAccess.state === 'paid' || coachAccess.state === 'trialing'}
               accessKnown={coachAccess.state !== 'unknown'}
+              onPopupWaiting={setPhasePopup}
               getToken={getToken}
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!feedbackOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -2070,10 +2076,21 @@ function DashboardScreen() {
         allowSwap
       />
 
+      {/* "How is Overload for you?", on the days lib/feedbackAsk.ts picks. */}
+      <WhenFocused>{(screenFocused) => (
+      <FeedbackAsk
+        ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
+          && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen
+          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+        popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
+        onVisibleChange={setFeedbackOpen}
+      />
+      )}</WhenFocused>
+
       {/* "Your program is ready, now let's build week one" */}
       <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused}
+        ready={splitState != null && screenFocused && !feedbackOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
         // Connect has no Drona in the app, so he offers no build there.
@@ -2090,7 +2107,7 @@ function DashboardScreen() {
       {/* Drona's card for the week, as a popup (every kind; owner's call
           2026-09-18). Never over BuildSplitPrompt, never mid-workout, and not
           once the user has said Later. */}
-      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && popupCard ? (
+      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && !feedbackOpen && popupCard ? (
           <DronaCardPopup
             card={popupCard}
             onAct={handleCardAct}

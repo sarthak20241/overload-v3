@@ -22,7 +22,14 @@ async function read(): Promise<GuideState> {
 }
 const save = (state: GuideState) => AsyncStorage.setItem(KEY, JSON.stringify(state));
 
-export const openWidgetGuide = (source: GuideSource): boolean => opener?.(source) ?? false;
+let opened = false;
+export function openWidgetGuide(source: GuideSource): boolean {
+  const ok = opener?.(source) ?? false;
+  if (ok) opened = true;
+  return ok;
+}
+/** The guide was this visit's popup: the feedback question waits for another (components/feedback/FeedbackAsk). */
+export const widgetGuideShown = () => opened;
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** Food was logged. Opens the guide when it is due and the logging has stopped. */
