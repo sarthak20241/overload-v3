@@ -201,7 +201,8 @@ import {
   sanitizeAnonProgram,
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
-import { scheduleForContext } from "./schedule.ts";
+import { scheduleForContext, weekForContext } from "./schedule.ts";
+import { readWeekPlan } from "./weekPlanRead.ts";
 import type { HistorySplit } from "../_shared/historySplit.ts";
 import { pickOwnDay } from "../_shared/ownPattern.ts";
 import {
@@ -5662,9 +5663,10 @@ Deno.serve(async (req) => {
     const ctx = userContext as Record<string, unknown> | null;
     const todayDate = (ctx?.today as { date?: string } | undefined)?.date;
     if (ctx && todayDate) {
-      const [cardRes, plannedRes] = await Promise.all([
+      const [cardRes, plannedRes, weekPlan] = await Promise.all([
         userClient.from("daily_suggestions").select("day, kind, resumes_on, routines(name)").eq("day", todayDate).maybeSingle(),
         userClient.from("planned_days").select("day, kind, workout, source, routines(name)").gte("day", todayDate).order("day").limit(28),
+        readWeekPlan(admin, userId, todayDate),
       ]);
       if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
       if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);
@@ -5712,6 +5714,7 @@ Deno.serve(async (req) => {
         plannedRes.error ? null : plannedRes.data,
         history,
         hasRoutines,
+        weekPlan ? weekForContext(todayDate, weekPlan.week, weekPlan.days, plannedRes.error ? null : plannedRes.data) : null,
       );
       if (schedule) ctx.schedule = schedule;
     }
