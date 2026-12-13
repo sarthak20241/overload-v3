@@ -1,9 +1,10 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   ALMOST_AT_MS,
+  BEAT_MS,
   HOLD_MS,
   holdWords,
-  tickGapMs,
+  tickTimesMs,
   floodRadius,
   floodMs,
 } from './commitHold.ts';
@@ -15,19 +16,17 @@ Deno.test('the words change from "Keep holding!" to "Almost there…" partway th
   assertEquals(holdWords(HOLD_MS), 'Almost there…');
 });
 
-Deno.test('the hold lasts about 3 s, like the reference', () => {
-  assert(HOLD_MS >= 2800 && HOLD_MS <= 3400);
+Deno.test('the hold lasts 2.5 s, and the flood has filled the phone by then', () => {
+  assertEquals(HOLD_MS, 2500);
   assert(ALMOST_AT_MS > HOLD_MS / 3 && ALMOST_AT_MS < HOLD_MS);
+  // A big phone, where the flood has the farthest to go.
+  assert(floodMs(62, floodRadius({ x: 220, y: 610 }, { width: 440, height: 956 })) < HOLD_MS);
 });
 
-Deno.test('the haptic ticks come faster as the hold goes on', () => {
-  const start = tickGapMs(0);
-  const end = tickGapMs(HOLD_MS);
-  assert(start > end, `start ${start} should be slower than end ${end}`);
-  assert(end >= 50, 'never so fast that the phone merges the ticks');
-  assert(start <= 160, 'the first ticks come soon after the finger lands');
-  // Past the end it stays at the fastest gap, never goes negative.
-  assertEquals(tickGapMs(HOLD_MS * 3), end);
+Deno.test('one tick at touch-down, quiet until 1 s, then a steady beat into the success haptic', () => {
+  assertEquals(tickTimesMs(), [0, 1000, 1300, 1600, 1900, 2200]);
+  // "Committed" lands on the next beat, not on top of the last tick.
+  assertEquals(HOLD_MS - tickTimesMs().at(-1)!, BEAT_MS);
 });
 
 Deno.test('the flood circle reaches the farthest corner from the button', () => {
