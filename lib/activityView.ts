@@ -217,3 +217,35 @@ export function stepsAverage(days: readonly StepsDay[]): { steps: number; days: 
 export function averageLabel(days: number): string {
   return `${days}-day average`;
 }
+
+/** Steps a day the no-goal bar runs to with no earlier reading. */
+export const DEFAULT_STEPS_MARK = 10000;
+/** The bar never runs to less than this, so a few hundred steps of history do not fill it at once. */
+export const MIN_STEPS_MARK = 2000;
+
+const shortCount = (n: number): string => {
+  const v = Math.max(0, Math.round(n));
+  if (v < 1000) return String(v);
+  const k = Math.round(v / 100) / 10;
+  return `${Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)}k`;
+};
+
+/**
+ * The dashboard's steps bar when the plan has no step goal: today against the
+ * person's own recent average (never under 2k), or 10k with no history.
+ */
+export function noGoalStepsBar(week: readonly StepsDay[], today: number): {
+  done: number; target: number; left: number; met: boolean; fraction: number; value: string; line: string;
+} {
+  const avg = stepsAverage(week);
+  const target = avg ? Math.max(MIN_STEPS_MARK, avg.steps) : DEFAULT_STEPS_MARK;
+  const done = Math.max(0, Math.round(today));
+  const left = Math.max(0, target - done);
+  const met = done >= target;
+  const byAverage = avg != null && avg.steps >= MIN_STEPS_MARK;
+  const name = byAverage ? `your ${averageLabel(avg!.days)}` : shortCount(target);
+  const line = met
+    ? (byAverage ? `Above ${name}` : `Past ${name} today`)
+    : `${shortCount(left)} to ${name}`;
+  return { done, target, left, met, fraction: Math.min(1, done / target), value: `${shortCount(done)} / ${shortCount(target)}`, line };
+}

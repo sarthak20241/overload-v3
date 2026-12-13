@@ -13,6 +13,7 @@ import {
   isActivityWorkout,
   splitActivities,
   averageLabel,
+  noGoalStepsBar,
   stepsAverage,
   stepsDays,
 } from "./activityView.ts";
@@ -124,4 +125,23 @@ Deno.test("steps: 7 local days oldest first, a 0 kept as no reading, the average
   assertEquals(averageLabel(1), "1-day average");
   // A lone reading 5 days back is a 1-day average, never "yesterday".
   assertEquals(stepsAverage(stepsDays([{ metric_date: "2026-12-07", value: 7000 }], now)), { steps: 7000, days: 1 });
+});
+
+Deno.test("dashboard steps bar with no goal: to the person's own average, 10k with no history, never under 2k", () => {
+  const now = new Date(2026, 11, 12, 9, 0);
+  const week = stepsDays([
+    { metric_date: "2026-12-10", value: 10000 },
+    { metric_date: "2026-12-11", value: 12000 },
+    { metric_date: "2026-12-12", value: 3900 },
+  ], now);
+  const b = noGoalStepsBar(week, 3900);
+  assertEquals([b.target, b.met, b.value, b.line], [11000, false, "3.9k / 11k", "7.1k to your 2-day average"]);
+  assertEquals(noGoalStepsBar(week, 12000).line, "Above your 2-day average");
+  // No earlier reading: 10k.
+  const none = noGoalStepsBar(stepsDays([{ metric_date: "2026-12-12", value: 500 }], now), 500);
+  assertEquals([none.target, none.line], [10000, "9.5k to 10k"]);
+  // A tiny history does not fill the bar at once.
+  const tiny = noGoalStepsBar(stepsDays([{ metric_date: "2026-12-11", value: 300 }], now), 400);
+  assertEquals([tiny.target, tiny.met, tiny.line], [2000, false, "1.6k to 2k"]);
+  assertEquals(noGoalStepsBar(stepsDays([{ metric_date: "2026-12-11", value: 300 }], now), 2500).line, "Past 2k today");
 });
