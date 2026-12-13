@@ -101,6 +101,7 @@ struct LiveCard {
 // MARK: - Parts
 
 struct CardClock: View {
+  @Environment(\.isLuminanceReduced) private var dim
   let card: LiveCard
   var size: CGFloat = 15
 
@@ -115,6 +116,7 @@ struct CardClock: View {
           .monospacedDigit()
           .multilineTextAlignment(.trailing)
           .frame(maxWidth: 66, alignment: .trailing)
+          .opacity(dim ? 0 : 1) // "2:--" on a dim screen
       }
     }
     .font(.system(size: size, weight: .semibold))
@@ -124,18 +126,26 @@ struct CardClock: View {
 }
 
 /// Counts down by itself and stays on 0:00. It does not count up after that: "0:35" over
-/// the rest reads the same as 35 seconds left.
+/// the rest reads the same as 35 seconds left. On a dim (always-on) screen iOS writes a
+/// running clock as "1:--", so there it says when the rest ends.
 struct RestClock: View {
+  @Environment(\.isLuminanceReduced) private var dim
   let rest: ClosedRange<Date>
   let size: CGFloat
   let color: Color
 
   var body: some View {
-    Text(timerInterval: rest, countsDown: true)
-      .font(.display(size)).monospacedDigit().foregroundStyle(color)
-      .lineLimit(1).multilineTextAlignment(.leading)
-      .frame(width: size * 3, alignment: .leading)
-      .accessibilityLabel("Rest clock")
+    if dim {
+      Text("until \(rest.upperBound, style: .time)")
+        .font(.display(size * 0.7)).foregroundStyle(color)
+        .lineLimit(1).minimumScaleFactor(0.7)
+    } else {
+      Text(timerInterval: rest, countsDown: true)
+        .font(.display(size)).monospacedDigit().foregroundStyle(color)
+        .lineLimit(1).multilineTextAlignment(.leading)
+        .frame(width: size * 3, alignment: .leading)
+        .accessibilityLabel("Rest clock")
+    }
   }
 }
 
@@ -180,6 +190,7 @@ struct CardRing: View {
 }
 
 struct IslandTrailing: View {
+  @Environment(\.isLuminanceReduced) private var dim
   let card: LiveCard
 
   var body: some View {
@@ -189,6 +200,7 @@ struct IslandTrailing: View {
           .monospacedDigit()
           .multilineTextAlignment(.trailing)
           .frame(width: 42, alignment: .trailing)
+          .opacity(dim ? 0 : 1) // "1:--" on a dim screen: the ring stays
           .foregroundStyle(card.p.lit)
       } else {
         switch card.phase {
