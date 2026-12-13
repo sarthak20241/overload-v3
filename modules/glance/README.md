@@ -23,7 +23,8 @@ The app's words and numbers come from TypeScript (`lib/widgetData.ts`, `lib/work
 - The words of "Rest is over" come from the app (`card.restNote`), because only the module can ring with the app closed.
 - A widget cannot show a text box or a camera, so the camera button opens the app. A tap on a widget may start a microphone service with the app closed (it is on Android's list of exemptions). Without the mic permission the button opens `/nutrition?focus=mic`.
 - The card needs the notification permission (Android 13+). The app asks for it in its own places, never here.
+- A tap with the app closed must open its own screen, once: `plugins/withFreshLinks.js` puts that into `MainActivity.kt` at `expo prebuild`.
 - Pictures for the widget list: `res/drawable-nodpi/glance_preview_*.webp`. Make them again after a design change.
 - Play Console, App content, must declare the microphone service type, with a video, before a build with it goes out.
 
-Tests: `lib/workoutAlone.test.ts`, `lib/foodPresses.test.ts`, `lib/glanceAttributes.test.ts` (Android and iPhone stay the same), `lib/widgetGuide.test.ts`, `lib/appPermissions.test.ts`. The command is the first line of each file.
+Tests: `lib/workoutAlone.test.ts`, `lib/foodPresses.test.ts`, `lib/glanceAttributes.test.ts` (Android and iPhone stay the same), `lib/widgetGuide.test.ts`, `lib/freshLinks.test.ts`, `lib/appPermissions.test.ts`. The command is the first line of each file.

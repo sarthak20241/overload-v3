@@ -53,6 +53,8 @@ Deno.test('"you did it": a widget that was not on the Home Screen before', () =>
   // iOS still lists a small one that is gone: the count stays the same, the size is new.
   assertEquals(widgetCame(['fuel systemSmall', 'training systemMedium'], ['fuel systemMedium', 'training systemMedium']), 'fuel');
   assertEquals(widgetCame(['fuel systemMedium'], ['fuel systemMedium']), null);
+  // Android names a second one of the same.
+  assertEquals(widgetCame(['fuel systemMedium'], ['fuel systemMedium', 'fuel systemMedium 2']), 'fuel');
   assertEquals(widgetCame([], ['fuel accessoryCircular']), null, 'a Lock Screen one');
   assertEquals(widgetCame(null, ['fuel systemMedium']), null, 'not known what was there');
 });
