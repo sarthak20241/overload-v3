@@ -147,6 +147,8 @@ async function handle(db: Supa, press: FoodPress, here: () => boolean): Promise<
       return true;
     }
     case 'voice': return hear(db, press, payload as WidgetClip, at, here);
+    // A button this app does not know (a newer widget): nothing is written.
+    default: return false;
   }
 }
 
