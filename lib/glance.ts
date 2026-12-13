@@ -36,7 +36,8 @@ export interface WidgetClip { path: string; voicedMs: number }
 /** The file is sent and then deleted, so it must be one the widget's mic made (FoodIntents.swift). Throws when it is not. */
 export function clipUri(press: FoodPress): string {
   const { path } = JSON.parse(press.payload) as WidgetClip;
-  if (!/\/tmp\/food-[\w-]+\.m4a$/.test(path)) throw new Error('not a widget clip');
+  // A whole path, with no step up: the temp folder's own food file and no other.
+  if (!/^\/(?:.*\/)?tmp\/food-[\w-]+\.m4a$/.test(path) || path.split('/').includes('..')) throw new Error('not a widget clip');
   return `file://${path}`;
 }
 
