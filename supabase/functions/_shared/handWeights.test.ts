@@ -31,7 +31,7 @@ Deno.test("a bar, a machine or the body is never doubled and has no hint", () =>
 
 Deno.test("a misspelled dumbbell in a person's own lift still counts", () => {
   const own = (name: string) => [weightsHeld({ name, category: "Other" }), handWeightHint({ name, category: "Other" }) !== null];
-  for (const name of ["Dumbell press", "Incline dumbble press", "Dumble curl", "Dumb-bell curl"]) assertEquals(own(name), [2, true], name);
+  for (const name of ["Dumbell press", "Incline dumbble press", "Dumble curl", "Dumb-bell curl", "Dumbel curl", "dumbbel press"]) assertEquals(own(name), [2, true], name);
   // Right spelling or not, the one-dumbbell lifts stay one.
   for (const name of ["Dumbell preacher curl", "One dumbell row", "lower forearm dumbell"]) assertEquals(own(name), [1, true], name);
 });

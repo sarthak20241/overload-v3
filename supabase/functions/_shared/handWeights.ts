@@ -14,7 +14,7 @@ const KETTLEBELL = /kettle ?bell|\bkbs?\b/i;
 const DUMBBELL = /dumb-?bell|\bdbs?\b/i;
 
 /** "Dumbell", "dumbble", "dumb-bell": people's own lifts are spelled many ways. */
-const spelled = (name: string) => name.replace(/dumb-?b?(ell|le)/gi, 'dumbbell');
+const spelled = (name: string) => name.replace(/dumb-?b?(ell?|le)/gi, 'dumbbell');
 
 /** The weight held in the hand, or null for a bar, a machine or the body. */
 export function handWeight(ex: HandExercise): 'dumbbell' | 'kettlebell' | null {
