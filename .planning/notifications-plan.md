@@ -1,6 +1,7 @@
 # Notifications plan
 
-Written 2026-12-13. Status: proposal, nothing built.
+Written 2026-12-13. Status: step 0 and step 1 are built, not live.
+One change from the plan: the reminder is opt-in at a time the person picks, so there is no 1 in 5 held back.
 This repo is public, so this file has no numbers about our own people.
 
 ## The rule
