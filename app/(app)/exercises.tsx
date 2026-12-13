@@ -49,7 +49,7 @@ import { useToast } from '@/components/ui/Toast';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
 /** Most library tiles that play their loop at the same time. */
@@ -581,6 +581,7 @@ export default function ExerciseLibraryScreen() {
       {loading ? (
         <OrbLoader size="large" state="searching" style={{ marginTop: 40 }} />
       ) : (
+        <BackSwipeScroll onBack={() => router.back()} enabled={!editTarget}>
         <FlatList
           keyboardDismissMode="on-drag"
           data={listItems}
@@ -621,6 +622,7 @@ export default function ExerciseLibraryScreen() {
           contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 120 }}
           keyboardShouldPersistTaps="handled"
         />
+        </BackSwipeScroll>
       )}
       </PageSheet>
 

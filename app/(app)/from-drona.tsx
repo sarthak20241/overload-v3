@@ -39,7 +39,7 @@ import { openInboxItem, readyInbox } from '@/lib/readyInbox';
 import {
   movesFor, readCardHistory, setCardStatus, type SavedDronaCard,
 } from '@/lib/dronaCard';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 export default function FromDronaScreen() {
   const { C } = useTheme();
@@ -174,6 +174,7 @@ export default function FromDronaScreen() {
         </View>
       </View>
 
+      <BackSwipeScroll onBack={back}>
       <ScrollView
         contentContainerStyle={s.scroll}
         showsVerticalScrollIndicator={false}
@@ -261,6 +262,7 @@ export default function FromDronaScreen() {
         )}
         </>)}
       </ScrollView>
+      </BackSwipeScroll>
     </SafeAreaView>
   );
 }

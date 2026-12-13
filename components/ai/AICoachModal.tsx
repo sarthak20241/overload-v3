@@ -79,7 +79,7 @@ import { haptics } from '@/lib/haptics';
 import { SelectTextSheet, coachPlainText, type MessageSheetTarget } from '@/components/coach/SelectTextSheet';
 import { MessageCopyButton } from '@/components/coach/MessageCopyButton';
 import { ChatDrawer } from '@/components/coach/PastChatsList';
-import { EdgeBackStrip, EdgeSwipeBack } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip, EdgeSwipeBack } from '@/components/coach/EdgeSwipeBack';
 import { coachErrorMessage, coachInvokeErrorMessage, cooldownMessageFromBody } from '@/lib/coachErrors';
 import { awayTooLong, backgroundWatch, failureReason, isDropped, mayRetryDrop, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, STREAM_ENDED_EARLY, whenActive, type FailureReason } from '@/lib/netRetry';
 import { FRESH_TOKEN_BUDGET_MS, freshTokenAfterExpiry, tokenWithin, tokenWithinTimed } from '@/lib/authRetry';
@@ -2754,7 +2754,9 @@ function ChatScreen({
         )}
       </View>
 
-      {/* Messages */}
+      {/* Messages. Wrapped so a right swipe that starts on the thread goes
+          back too (EdgeSwipeBack): an iOS scroll view claims every drag. */}
+      <BackSwipeScroll>
       <ScrollView
         ref={scrollRef}
         style={{ flex: 1 }}
@@ -2983,6 +2985,7 @@ function ChatScreen({
         {/* Room for the lifted orb, so it never sits on the last message. */}
         <Animated.View style={liftSpaceStyle} />
       </ScrollView>
+      </BackSwipeScroll>
 
       {/* Quick-question chips (workout mode only). Shown until the user's
           first turn — a single tap beats typing mid-set. Hidden once the
@@ -6859,7 +6862,10 @@ const s = StyleSheet.create({
     top: (HERO_ORB - HERO_WEB) / 2,
   },
   heroText: {
-    height: 64,
+    // A floor, not a fixed height: the greeting wraps to two lines on a
+    // narrower iPhone or with larger text, and a fixed 64 let the prompt cards
+    // below cover its second line.
+    minHeight: 64,
     alignSelf: 'stretch',
     marginTop: Spacing.sm,
   },
