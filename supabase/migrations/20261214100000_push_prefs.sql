@@ -135,7 +135,8 @@ as $$
 $$;
 
 -- Change some of the switches; a null keeps that one as it is. Returns false
--- when nothing was saved (no account, or a reminder with no time).
+-- when nothing was saved (no account, a reminder with no time, or a reminder
+-- that is not open to them).
 create or replace function public.set_push_prefs(
   p_workout boolean default null, p_workout_at text default null,
   p_food boolean default null, p_news boolean default null, p_tz text default null)
@@ -154,6 +155,8 @@ begin
     v_at := p_workout_at::time;
     if v_at not between time '05:00' and time '21:30' then return false; end if;
   end if;
+  -- Only for people who can have it. "Off" always saves.
+  if p_workout is true and not push_workout_open(v_uid) then return false; end if;
   -- Switched on again with no time: the one they had.
   if p_workout is true and v_at is null then
     select workout_at into v_at from push_prefs where user_id = v_uid;
@@ -193,7 +196,8 @@ end;
 $$;
 
 -- They began to train: today's reminder must not come in the middle of it. It
--- takes the day's one row, so the server's claim for the day fails.
+-- takes the day's one row, so the server's claim for the day fails. Nothing was
+-- sent, so push_blocks does not count it: a food check-in may still come later.
 create or replace function public.hold_workout_push()
 returns void
 language sql security definer set search_path = public, pg_temp

@@ -92,10 +92,17 @@ Deno.test("who: the list decides; no row means nobody", async () => {
     const { one } = await db(people);
     assertEquals([await one(`select push_workout_open('u1') v`), await one(`select push_workout_open('u2') v`)], [u1, u2], people);
   }
-  const { as, set, due } = await db("someone-else");
+  const { as, set, due, q } = await db("someone-else");
   await as("u1");
-  await set(true, "18:00");
+  assertEquals(await set(true, "18:00"), false);
+  assertEquals(await set(null, null, false), true); // the other switches are for everyone
+  // On while they were on the list, then taken off it: nothing more is sent, and "off" still saves.
+  await q(`update private.runtime_config set value = 'u1'`);
+  assertEquals(await set(true, "18:00"), true);
+  assertEquals((await due()).length, 1);
+  await q(`update private.runtime_config set value = 'someone-else'`);
   assertEquals(await due(), []);
+  assertEquals(await set(false, null), true);
 });
 
 Deno.test("access: early accounts, live Pro, Connect or a trial; not a lapsed one", async () => {
@@ -153,6 +160,16 @@ Deno.test("reminder: due from its time for 90 minutes, with today's session and 
   // Behind the paywall: nothing.
   await q(`update user_profiles set created_at = '2026-12-01' where clerk_user_id = 'u1'`);
   assertEquals(await due(), []);
+});
+
+Deno.test("reminder: a day that is only next in their rotation comes through, marked as not scheduled", async () => {
+  const { as, set, due, q } = await db();
+  await as("u1");
+  await set(true, "18:00");
+  // What _shared/dailySuggestion.ts writes for a pick with no weekday behind it.
+  await q(`update daily_suggestions set kind = 'planned', scheduled = false`);
+  const [c] = await due();
+  assertEquals([c.session, c.scheduled], ["Pull A", false]);
 });
 
 Deno.test("reminder: a planned rest wins, so does a day's own workout; a rest pick sends nothing", async () => {
