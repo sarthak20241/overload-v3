@@ -28,6 +28,7 @@ import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { PushSync } from '@/components/push/PushSync';
 import { UnitsSync } from '@/components/UnitsSync';
 import { ConnectOnLaunch } from '@/components/push/ConnectOnLaunch';
+import { WidgetGuideHost } from '@/components/widgets/WidgetGuide';
 import { ServerGuides } from '@/components/spotlight/ServerGuides';
 import { Portal } from '@/components/ui/Portal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -794,6 +795,7 @@ export default function AppLayout() {
       {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
       {isSignedIn && user?.id ? <UnitsSync key={user.id} userId={user.id} /> : null}
       {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
+      {isSignedIn && user?.id ? <WidgetGuideHost /> : null}
       {/* Keyed on the account: a switch starts a fresh load, and an old
           account's late answer never lands. */}
       {isSignedIn && user?.id ? <ServerGuides key={user.id} /> : null}

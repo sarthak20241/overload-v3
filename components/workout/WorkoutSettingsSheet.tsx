@@ -16,6 +16,7 @@ import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme
 import { useTheme } from '@/hooks/useTheme';
 import { usePreferences } from '@/hooks/usePreferences';
 import { Portal } from '@/components/ui/Portal';
+import { glanceAvailable } from '@/lib/glance';
 import { haptics } from '@/lib/haptics';
 import { MUSIC_APPS } from '@/lib/musicLinks';
 import { SheetHandle } from '@/components/ui/SheetHandle';
@@ -105,7 +106,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
                 icon={<Icon name="bell" size={15} color={C.foreground} />}
                 tint={C.muted}
                 title="Rest ending heads-up"
-                subtitle="Your music dips and the phone buzzes just before the next set."
+                subtitle={`Your music dips and the phone buzzes just before the next set.${glanceAvailable() ? ' With the phone locked, you get a notification.' : ''}`}
                 value={prefs.restEndCue}
                 onValueChange={(v) => setPreference('restEndCue', v)}
               />

@@ -320,6 +320,15 @@ deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect pr
 deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/referral_codes.check.ts # referral + campaign codes on PGlite: both get a month, no cap, no own code, old-app rules kept (not in CI)
+deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/workoutGlance.test.ts # live workout card (Lock Screen + Dynamic Island): what it says for a set, a rest, the next exercise; what its buttons do to the workout; the card after "log" is made ahead
+deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/widgetData.test.ts # phone widgets: food against each day's goal for a week ahead, today's session and the one after it, trained days
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/foodGlance.test.ts # the widgets' food buttons: what the widget says after its mic, an Undo with no internet waits
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/glance.test-import-map.json lib/glance.test.ts # what the widgets hold: a screen sends only its own part, an Undo that waits stays off the number, sign-out leaves nothing of the last person
+deno test --allow-all lib/widgetGuide.test.ts # the guide that puts our widgets on the Home Screen: once, after a food log on the second food day, also for someone who has one of ours (it starts with one they do not have); its words for iOS 17, iOS 18+ and no mic
+deno test --allow-all --no-check --import-map=lib/widgetGuideHost.test-import-map.json lib/widgetGuideHost.test.ts # its "Remind me later": one notification four days on, or with none allowed one more guide after a food log; dropped when they add a widget or sign out
+deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/glanceAttributes.test.ts # the card's struct is the same in the widget, the native module and TypeScript; one App Group name
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/widgetLinks.test-import-map.json lib/widgetLinks.test.ts # a tap on the live card leaves an open workout screen where it is; the saved rest clock: back after a restart, gone with its workout
+# Body pictures of the widgets (Blender + a Python with pillow + numpy): sh scripts/body-hologram/render-widget.sh
 deno test --allow-all lib/paceBand.test.ts      # pace slider bands: which speed picture lights up, where a tap on one puts the slider, each band on the slider under its own picture
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs
 deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
@@ -485,6 +494,22 @@ Every stored number is metric (kg, cm, m, g). What a person reads and types foll
 ### XP/Leveling
 
 `lib/xp.ts` implements a 50-level progression system (extended from 11 so every `TITLE_TIERS` title, up to Legend at level 50, is reachable). Levels 1-11 are frozen: the thresholds apply to a stored `user_profiles.xp`, so editing an early one re-levels every existing account. XP formula: `(sets × 2) + (volume / 100)`. Covered by `lib/xp.test.ts` (`deno test lib/xp.test.ts`).
+
+### iPhone widgets and the live workout card
+
+SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fed by the native module `modules/glance`. A change to either needs a store build, not an OTA; a change to what they say (`lib/widgetData.ts`, `lib/workoutGlance.ts`) goes by OTA.
+
+- The app writes one JSON into the App Group store (`lib/glance.ts` `updateWidgets`). The dashboard sends today's session and food, the Nutrition screen sends food. Colours are a copy of the app themes in `targets/widget/Theme.swift`: change both.
+- `components/workout/WorkoutGlance.tsx` (mounted at the root) keeps the live card in step with the workout. A card button runs in the app's process (`targets/widget/_shared/WorkoutIntents.swift`): it changes the card at once, saves the action, and waits for JavaScript to do it. With the workout screen open, the screen's own handlers do it (`handleCardAction`); else `runAlone` does.
+- The food widgets log food with the app closed: a mic and Undo. `targets/widget/_shared/FoodIntents.swift` changes the widget at once and saves the tap; `components/nutrition/FoodGlance.tsx` (at the root) writes the diary and sends the true numbers back. The tap's id is the id of the send, so it logs once.
+- The widget's mic is an `AudioRecordingIntent` (iOS 18+). It needs the `audio` background mode in `app.json` and a Live Activity while it records (`targets/widget/FoodVoiceActivity.swift`). Before the person allowed the mic, or on iOS 17, the button opens `/nutrition?focus=mic`. A widget cannot show a camera or a text box, so the camera button opens `/nutrition?focus=camera`.
+- A button names the set it is for (`setKey`), so a late or double tap never logs twice.
+- iOS can redraw the card a minute after a rest ends. So a rest shows the next set's own buttons the whole time (`LiveCard.step`): nothing on the card may wait for 0:00. The ✓ ignores a second tap for 3 seconds, because the next set's ✓ stands in the same place.
+- On a dim (always-on) screen iOS writes a running clock as "1:--". So the card reads `isLuminanceReduced` and says "until 11:32" there.
+- The end of a rest is also a notification (`restOverNote`, `setRestOver` in `lib/notifications.ts`), for a locked phone. Only with permission already given, off with "Rest ending heads-up" in the workout settings, and never shown while the app is open.
+- `components/widgets/WidgetGuide.tsx` (mounted in `app/(app)/_layout.tsx`) shows people our three widgets and how to add one, in the theme they picked. It comes on the second food day, after the answer to Drona's notification question (`lib/pushRegistration.ts`). `lib/widgetGuide.ts` says when and what; the row "Home Screen widget" in Profile opens it again. On iOS 18+ the person holds the app's icon and picks a shape: iOS then uses the **first** widget in `OverloadWidgets.swift`, so `FuelWidget` must stay first.
+- `WidgetPicture.tsx` is a copy of the wide food, wide workout and large widgets in React Native: change it with `targets/widget` and `Theme.swift`. Its body comes from `assets/widget-guide` (`scripts/body-hologram/guide-parts.py`).
+- `WorkoutActivityAttributes` lives in two Swift files that must stay the same (`lib/glanceAttributes.test.ts`).
 
 ### Path Aliases
 

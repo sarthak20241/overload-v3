@@ -113,6 +113,8 @@ export interface ActiveWorkoutSnapshot {
   isPaused: boolean;
   /** `pausedElapsedRef.current` — frozen elapsed seconds while paused. */
   pausedElapsedSeconds: number;
+  /** Names the session for its Lock Screen card. Optional: older snapshots lack it. */
+  sessionId?: string;
   /** Transient per-set capture state from the workout screen (see above). */
   capture?: ActiveWorkoutCapture | null;
   /** When this snapshot was written (epoch ms), for debugging/staleness. */
@@ -134,14 +136,27 @@ async function persist() {
 }
 
 /** Save (overwrite) the current active-workout snapshot. */
-export function persistActiveWorkout(snap: ActiveWorkoutSnapshot) {
+export function persistActiveWorkout(snap: ActiveWorkoutSnapshot): Promise<void> {
   _snapshot = snap;
-  void persist();
+  return persist();
+}
+
+/** The session's id; an older snapshot takes it from its start. */
+export function snapshotSessionId(snap: ActiveWorkoutSnapshot): string {
+  return snap.sessionId || `w-${snap.startTimeEpochMs}`;
+}
+
+const _onCleared = new Set<() => void>();
+/** Hear when a session ends, however it ended: saved, discarded, or thrown away at launch. */
+export function onActiveWorkoutCleared(cb: () => void): () => void {
+  _onCleared.add(cb);
+  return () => { _onCleared.delete(cb); };
 }
 
 /** Drop the snapshot — call when a workout is finished or cancelled. */
 export function clearActiveWorkout() {
   _snapshot = null;
+  _onCleared.forEach((cb) => cb());
   void persist();
 }
 

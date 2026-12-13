@@ -8,6 +8,7 @@ import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSpotlightShowing } from '@/components/spotlight/SpotlightProvider';
 import { shouldAskFeedback } from '@/lib/feedbackAsk';
 import { readFeedbackAt, writeFeedbackAt } from '@/lib/feedbackStore';
+import { widgetGuideShown } from '@/lib/widgetGuideHost';
 import { track } from '@/lib/analytics';
 import { FeedbackSheet } from './FeedbackSheet';
 
@@ -37,7 +38,7 @@ export function FeedbackAsk({ ready, popup, onVisibleChange }: {
     let gone = false;
     const timer = setTimeout(async () => {
       const lastAt = askedRef.current[userId] ?? await readFeedbackAt(userId);
-      if (gone || hadPopup.current || tourShowing()) return;
+      if (gone || hadPopup.current || tourShowing() || widgetGuideShown()) return;
       if (!shouldAskFeedback({ createdAt: createdRef.current, lastAt, now: new Date() })) return;
       // Counted when it opens, so closing it or the app does not bring it back.
       askedRef.current[userId] = Date.now();

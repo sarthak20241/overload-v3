@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@/": "../",
+    "expo-linking": "data:text/javascript,export const getLinkingURL = () => globalThis.openedBy ?? null;",
+    "@react-native-async-storage/async-storage": "./test-shims/asyncStorage.ts"
+  }
+}

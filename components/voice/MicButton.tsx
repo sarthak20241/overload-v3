@@ -126,6 +126,9 @@ interface Props {
   /** No account yet (the plan reveal's Drona box). The mic shows on any
    *  build that has it, and the clip goes on the visitor limits. */
   visitor?: boolean;
+  /** A new number starts the mic, as a tap would (the widget's mic button, when
+   *  the widget itself cannot listen). 0 or absent: nothing. */
+  startKey?: number;
 }
 
 /** This build, account and plan have the mic: MicButton would render. For a
@@ -147,7 +150,7 @@ export function MicButton(props: Props) {
 
 type Phase = 'idle' | 'starting' | 'recording' | 'sending';
 
-function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor, style, fill, onBusyChange, visitor = false, audio }: Props & { audio: ExpoAudio }) {
+function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor, style, fill, onBusyChange, visitor = false, startKey = 0, audio }: Props & { audio: ExpoAudio }) {
   const { C } = useTheme();
   const toast = useToast();
   const recorder = audio.useAudioRecorder(VOICE_RECORDING as unknown as Parameters<ExpoAudio['useAudioRecorder']>[0]);
@@ -443,6 +446,12 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       },
     ]);
   }, [audio, start, finish]);
+
+  const onPressRef = useRef(onPress);
+  onPressRef.current = onPress;
+  useEffect(() => {
+    if (startKey > 0 && phaseRef.current === 'idle' && !disabledRef.current) void onPressRef.current();
+  }, [startKey]);
 
   const recording = phase === 'recording';
   // Filled (the food box's round button): the fill shows until it records.

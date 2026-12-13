@@ -1,0 +1,8 @@
+{
+  "imports": {
+    "@/lib/glance": "data:text/javascript,export const homeWidgets = async () => globalThis.onHomeScreen;",
+    "@/lib/notifications": "./test-shims/notifications.ts",
+    "@/lib/widgetGuide": "./widgetGuide.ts",
+    "@react-native-async-storage/async-storage": "./test-shims/asyncStorage.ts"
+  }
+}

@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
+import { useWidgetFuel } from '@/hooks/useWidgetFuel';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { useUnits } from '@/hooks/useBasicInfo';
@@ -464,6 +465,9 @@ export default function NutritionScreen() {
     }, 350);
     return () => clearTimeout(t);
   }, [focus, isSignedIn]));
+  // The widget's mic and camera buttons, where the widget cannot do it alone.
+  const [micStart, setMicStart] = useState(0);
+  const [micBusy, setMicBusy] = useState(false);
   const [flow, setFlow] = useState<ParseFlow>({ status: 'idle' });
   const [saveCard, setSaveCard] = useState<SaveCard | null>(null);
   // The send (its parse token) whose answer was a save card, read once by the
@@ -921,8 +925,8 @@ export default function NutritionScreen() {
   // sheet's state, so none is left out.
   const sheetUp = resultOpen || resultDayOpen || calendarOpen || !!editEntry || fuelOpen || goalOpen
     || waitOpen || speedSheetOpen || savedListOpen || copyMeal !== null;
-  // Not when a card sent the user here to type (focus=ai): the keyboard is coming up.
-  const hintReady = !!isSignedIn && focus !== 'ai' && flow.status === 'idle' && !sheetUp;
+  // Not when a card or a widget sent the user here to type or talk (focus).
+  const hintReady = !!isSignedIn && !focus && !micBusy && flow.status === 'idle' && !sheetUp;
   // The food guide (lib/spotlight): the box with an example ("Try it" fills
   // it), then send. Later, alone: the Quick / Precise chip.
   useSpotlightTour('food_log', hintReady, {
@@ -1176,6 +1180,9 @@ export default function NutritionScreen() {
       prev[totalsDayIso] === totals.kcal ? prev : { ...prev, [totalsDayIso]: totals.kcal }
     ));
   }, [totalsDayIso, totals.kcal]);
+
+  // A log here shows on the phone's widgets at once, not at the next dashboard visit.
+  useWidgetFuel(totalsDayIso, totals, targetsOn, !!isSignedIn);
 
   // Step the diary a day back/forward; never past the last day a log can
   // land on (a few weeks ahead, for planning).
@@ -2342,7 +2349,8 @@ export default function NutritionScreen() {
     const p = takePendingParse();
     if (!p) return;
     void runParse(p.text, undefined, { mealHint: p.meal, day: p.day });
-  }, [supabase, isSignedIn, parseInFlight, runParse]));
+  // `focus`: the widget's message opens this screen with the words it could not log.
+  }, [supabase, isSignedIn, parseInFlight, runParse, focus]));
 
   // The food box's camera button (lib/foodPhoto photoButtonShows). The flag
   // is read once; until it loads the button stays hidden.
@@ -2384,7 +2392,6 @@ export default function NutritionScreen() {
   });
   // The row's one round button: mic or send (lib/foodBoxRow).
   const micAvailable = useMicAvailable();
-  const [micBusy, setMicBusy] = useState(false);
   // The words as they talk. Two controls share the row, so four lines hold less.
   const draft = useMicDraft(text, setText, { tail: 110 });
   const rowSlot = roundSlot({ hasText: text.trim().length > 0, micAvailable, micBusy });
@@ -2393,6 +2400,22 @@ export default function NutritionScreen() {
     Keyboard.dismiss();
     router.push({ pathname: '/food-photo', params: { meal: mealForNow(), day: ymd(viewDate) } });
   }, [viewDate]);
+  // From a widget: focus=mic starts the mic, focus=camera opens the meal camera,
+  // focus=said only brings this screen up (the words are waiting, see above).
+  // Where the mic or the camera is not there, the text box opens instead.
+  useFocusEffect(useCallback(() => {
+    if (focus !== 'mic' && focus !== 'camera' && focus !== 'said') return;
+    if (focus !== 'said' && !isSignedIn) return;
+    if (focus === 'camera' && photoFlag === null) return; // Still being read.
+    const t = setTimeout(() => {
+      if (focus === 'camera' && showPhoto) openPhoto();
+      else if (focus === 'mic' && rowSlot === 'mic') setMicStart((n) => n + 1);
+      else if (focus !== 'said') inputRef.current?.focus();
+      router.setParams({ focus: undefined });
+      // A cold start still reads the plan, and the mic comes with the plan.
+    }, focus === 'mic' && rowSlot !== 'mic' ? 3000 : 350);
+    return () => clearTimeout(t);
+  }, [focus, isSignedIn, photoFlag, showPhoto, openPhoto, rowSlot]));
 
   /** A send the server never took, re-sent under the SAME id and day. */
   const onRetryLost = useCallback((p: PendingAutoLog) => {
@@ -3088,6 +3111,7 @@ export default function NutritionScreen() {
                 disabled={parseInFlight}
                 fill={C.accentText}
                 onBusyChange={setMicBusy}
+                startKey={micStart}
                 onLive={draft.onLive}
                 onText={draft.onText}
               />

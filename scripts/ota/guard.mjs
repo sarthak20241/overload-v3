@@ -37,7 +37,7 @@ import { pathToFileURL } from 'node:url';
 
 /** Paths whose change needs a new store build, not an OTA. */
 export const NATIVE_PATHS = [
-  /^ios\//, /^android\//, /^plugins\//, /^modules\//, /^patches\//,
+  /^ios\//, /^android\//, /^plugins\//, /^modules\//, /^targets\//, /^patches\//,
   /^app\.json$/, /^app\.config\.(js|ts)$/, /^eas\.json$/, /^google-services\.json$/, /^GoogleService-Info\.plist$/,
 ];
 /** The workflow's eas build:list --limit; a list this long may be cut off. */

@@ -16,6 +16,7 @@ import { getExpoPushToken, getPushPermission, requestNotificationPermission } fr
 import { ASK_COPY, askDecision, askThenSave, noteFoodDay } from '@/lib/pushAsk';
 import { localDayISO } from '@/lib/bodyLog';
 import { track } from '@/lib/analytics';
+import { offerWidgetGuide } from '@/lib/widgetGuideHost';
 
 const TOKEN_KEY = 'push.token.v1'; // { token, savedAt }
 const DAYS_KEY = 'push.foodDays.v1';
@@ -96,6 +97,9 @@ export async function clearPushToken(): Promise<void> {
   }
 }
 
+/** The question is on its way or on screen: a second log must not put the guide over it. */
+let asking = false;
+
 /**
  * A food log landed. Fire and forget from every place that tracks
  * meal_logged. On the second logging day (and never before), Drona asks.
@@ -114,24 +118,27 @@ export function noteFoodLogged(): void {
       if (decision === 'sync') {
         await syncPushToken();
       } else if (decision === 'ask') {
+        asking = true;
         await AsyncStorage.setItem(ASKED_KEY, new Date().toISOString());
         // Let the saved meal settle on screen first.
-        setTimeout(askNow, 1200);
+        setTimeout(() => askNow(() => { asking = false; offerWidgetGuide(days); }), 1200);
       }
+      // One thing at a time: on the day of the ask, the widget guide comes after the answer.
+      if (!asking) offerWidgetGuide(days);
     } catch {
       /* never in the way of a food log */
     }
   })();
 }
 
-function askNow(): void {
+function askNow(then: () => void): void {
   track('push_ask_shown');
   Alert.alert(ASK_COPY.title, ASK_COPY.body, [
     {
       text: ASK_COPY.yes,
       onPress: () => {
         track('push_ask_answered', { answer: 'yes' });
-        void requestPushPermission();
+        void requestPushPermission().finally(then);
       },
     },
   ]);

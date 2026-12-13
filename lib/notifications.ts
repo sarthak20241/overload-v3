@@ -165,6 +165,54 @@ export async function cancelOfferNotice(): Promise<void> {
   await N.cancelScheduledNotificationAsync(OFFER_NOTICE_ID).catch(() => {});
 }
 
+const WIDGET_REMINDER_ID = 'overload-widget-guide';
+
+/** The one reminder the widget guide promises (lib/widgetGuideHost.ts). iPhone only. Never asks for permission. */
+export async function scheduleWidgetReminder(copy: { title: string; body: string }, seconds: number): Promise<boolean> {
+  const N = loadNotifications();
+  if (!N) return false;
+  try {
+    if (!(await N.getPermissionsAsync()).granted) return false;
+    await N.scheduleNotificationAsync({
+      identifier: WIDGET_REMINDER_ID,
+      content: { ...copy, data: { type: 'widget_guide' } },
+      trigger: { type: N.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function cancelWidgetReminder(): Promise<void> {
+  await loadNotifications()?.cancelScheduledNotificationAsync(WIDGET_REMINDER_ID).catch(() => {});
+}
+
+const REST_OVER_ID = 'overload-rest-over';
+let restOver: Promise<void> = Promise.resolve();
+
+/**
+ * The notification at the end of a rest (components/workout/WorkoutGlance.tsx); null takes it
+ * away. iOS gives it with the app asleep, and hides it while the app is open. One after the
+ * other, so a change never puts an old one back. Never asks for permission.
+ */
+export function setRestOver(note: { atMs: number; title: string; body: string } | null): Promise<void> {
+  restOver = restOver.then(async () => {
+    const N = loadNotifications();
+    if (!N) return;
+    await N.cancelScheduledNotificationAsync(REST_OVER_ID).catch(() => {});
+    await N.dismissNotificationAsync(REST_OVER_ID).catch(() => {});
+    const seconds = note ? Math.round((note.atMs - Date.now()) / 1000) : 0;
+    if (!note || seconds < 1 || !(await N.getPermissionsAsync()).granted) return;
+    await N.scheduleNotificationAsync({
+      identifier: REST_OVER_ID,
+      content: { title: note.title, body: note.body, sound: 'default', data: { type: 'rest_over' } },
+      trigger: { type: N.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds },
+    });
+  }).catch(() => {});
+  return restOver;
+}
+
 /**
  * Show a notification now: Drona finished something while the app was in the
  * background (lib/readyNotice.ts). `data` rides along to the tap listener.

@@ -98,13 +98,38 @@ Deno.test("voice: the microphone is declared on both platforms, with an honest i
   assert(!(expo.android?.blockedPermissions ?? []).includes("android.permission.RECORD_AUDIO"), "RECORD_AUDIO is still blocked");
 });
 
-Deno.test("voice: no background audio and no media playback service came with the mic", () => {
+Deno.test("voice: no background service came with the mic on Android", () => {
   const blocked: string[] = expo.android?.blockedPermissions ?? [];
   assert(blocked.includes("android.permission.FOREGROUND_SERVICE"));
   assert(blocked.includes("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"));
-  const modes: string[] = expo.ios?.infoPlist?.UIBackgroundModes ?? [];
-  assert(!modes.includes("audio"), "recording never runs in the background");
 });
+
+// iOS gives the "audio" background mode for the whole app. One thing may use it:
+// the mic on the iPhone widget, which a person taps with the app closed
+// (targets/widget/_shared/FoodIntents.swift). It shows a live card while it listens
+// and stops by itself. The mic inside the app stops when the app leaves the screen.
+Deno.test("voice: only the widget's mic may record in the background, and it always ends", async () => {
+  const modes: string[] = expo.ios?.infoPlist?.UIBackgroundModes ?? [];
+  assertEquals(modes, ["audio"]);
+  const audio = (expo.plugins ?? []).find((p: unknown) => Array.isArray(p) && p[0] === "expo-audio") as [string, Record<string, unknown>];
+  assert(!audio[1].enableBackgroundRecording, "the in-app mic must not record in the background");
+  for (const dir of ["app", "components", "hooks", "lib"]) {
+    for await (const path of sources(new URL(`${dir}/`, root))) {
+      assert(!/(allowsBackgroundRecording|shouldPlayInBackground)\s*:\s*true/.test(await Deno.readTextFile(path)), `${path} keeps audio on in the background`);
+    }
+  }
+  const swift = await Deno.readTextFile(new URL("targets/widget/_shared/FoodIntents.swift", root));
+  assert(/struct TalkFoodIntent: AudioRecordingIntent/.test(swift));
+  assert(/total >= longest \{ return await stop\(\) \}/.test(swift), "the widget's mic has an end");
+  assert(/longest = 60\.0/.test(swift));
+});
+
+async function* sources(dir: URL): AsyncGenerator<URL> {
+  for await (const e of Deno.readDir(dir)) {
+    if (e.isDirectory) yield* sources(new URL(`${e.name}/`, dir));
+    else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) yield new URL(e.name, dir);
+  }
+}
 
 // Live words (lib/liveWords.ts): iOS ends the app when speech recognition is
 // asked for with no string, and the string must not promise "on your phone

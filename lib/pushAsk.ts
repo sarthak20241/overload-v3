@@ -53,9 +53,11 @@ export async function askThenSave(ask: () => Promise<boolean>, save: () => Promi
  * The screen a tapped server push opens, or null when the push is not one of
  * these. 'drona' is our own message (drona-push mode "send"): it names a
  * screen, and an unknown one lands on home. 'connect' is the ChatGPT/Claude
- * setup, for a Connect buyer who never finished it.
+ * setup, for a Connect buyer who never finished it. 'widget_guide' is the phone's
+ * own reminder: PushSync opens the guide over home.
  */
 export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/connect-ai' | '/' | null {
+  if (data.type === 'widget_guide') return '/';
   if (data.type === 'food_lapse') return '/nutrition';
   if (data.type === 'drona') {
     if (data.screen === 'nutrition') return '/nutrition';
@@ -67,7 +69,7 @@ export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/conne
 
 /**
  * Whether a notification that arrives while the app is open is shown. Only
- * our server pushes (the ones pushRoute knows): a kept-sheet notice
+ * our server pushes and the widget reminder (the ones pushRoute knows): a kept-sheet notice
  * (lib/readyNotice.ts) is for when the app is away, so it stays hidden.
  */
 export function showWhileOpen(data: Record<string, unknown>): boolean {

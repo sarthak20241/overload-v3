@@ -5,7 +5,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode
 import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -75,6 +75,10 @@ import { useTodayNutrition, useNutritionTargets } from '@/lib/dietData';
 import { fuelOn } from '@/lib/fuelDays';
 import { RoutineDetailSheet, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
 import { setSessionSwaps } from '@/lib/sessionSwaps';
+import { useWidgetFuel } from '@/hooks/useWidgetFuel';
+import { updateWidgets } from '@/lib/glance';
+import { buildWidgetTraining } from '@/lib/widgetData';
+import { getActiveWorkoutSnapshot } from '@/lib/activeWorkoutPersistence';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { getPendingWorkouts } from '@/lib/syncQueue';
@@ -558,7 +562,7 @@ function DashboardScreen() {
   // the card waits. Later or a tap outside marks the card deferred, which is
   // what keeps it from coming straight back on the next focus.
   const [splitPromptShowing, setSplitPromptShowing] = useState(false);
-  const { isActive: workoutActive } = useWorkout();
+  const { isActive: workoutActive, routineId: activeRoutineId } = useWorkout();
   const requestedWeeks = useRef(new Set<string>());
   // The check-in is asked for on its own guard: the weekly card can exist while
   // this week's check-in was never written.
@@ -1040,6 +1044,33 @@ function DashboardScreen() {
     return readCache<{ profile: { gender?: string | null } | null }>('profile', user.id)?.profile?.gender ?? null;
   }, [doneSheetOpen, isGuestSession, user?.id]);
 
+  // ── The phone's widgets: the same session and food as this screen ─────────
+  useWidgetFuel(fuel.totalsDayIso, fuel.totals, fuelTargetsOn, !isGuestSession);
+  const trainingKnown = isGuestSession ? !loading : settled.workouts && settled.routines && settled.program;
+  useEffect(() => {
+    if (!trainingKnown || todaySuggestion.kind === 'preparing') return;
+    const now = new Date();
+    const nextUp = () => {
+      const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program, now });
+      if (pick.kind === 'rest') return { kind: 'rest' as const, next: pick.next, when: whenFrom(pick.resumesOn, tomorrow) };
+      if (pick.kind === 'history') return { kind: 'planned' as const, routine: historyRoutine(pick.split) };
+      return pick.kind === 'planned' ? { kind: 'planned' as const, routine: pick.routine } : null;
+    };
+    const t = todaySuggestion;
+    updateWidgets({
+      training: buildWidgetTraining({
+        now,
+        today: t.kind === 'planned' ? { kind: 'planned', routine: t.routine }
+          : t.kind === 'complete' ? { kind: 'complete', workout: t.completedWorkout as any }
+          : t.kind === 'rest' && today.view.kind === 'rest' ? { kind: 'rest', next: today.view.next, when: whenFrom(today.view.resumesOn, now) }
+          : { kind: 'new' },
+        tomorrow: t.kind === 'complete' || t.kind === 'rest' ? nextUp() : null,
+        workouts: workouts as any,
+        gender: bodyGender,
+      }),
+    });
+  }, [trainingKnown, todaySuggestion, today.view, routines, workouts, program, bodyGender, historyRoutine]);
+
   const closeDoneSheet = useCallback(() => setDoneSheetOpen(false), []);
 
   const handleUpNextPress = () => {
@@ -1103,6 +1134,40 @@ function DashboardScreen() {
       setDetailRoutine(todaySuggestion.routine as RoutineRaw);
     }
   };
+
+  // Starts a session from today's card: from its preview sheet, or straight from
+  // the widget's Start button.
+  const startSession = (r: RoutineRaw, swaps: Parameters<typeof setSessionSwaps>[1], source: 'today_card' | 'widget') => {
+    markWorkoutSource(source);
+    // Today's own workout from Drona: handed over once, so the screen
+    // builds the session from it, not from the saved routine.
+    if ((r as Partial<DayWorkoutRoutine>).day_workout) {
+      setDayWorkoutStart(r as unknown as DayWorkoutRoutine);
+      track('today_day_workout_shown', { started: true, one_off: r.id === 'new' });
+    }
+    // Swaps are for this session only: handed to the workout screen
+    // one time, the routine itself unchanged (lib/sessionSwaps).
+    setSessionSwaps(r.id, swaps);
+    router.push(`/workout/${r.id}` as any);
+  };
+
+  // A tap on a widget or on the live workout card (lib/widgetLinks). It waits
+  // until today's session is known, and is then used up: this screen stays
+  // mounted, and the next tap must work too.
+  const { today: widgetTap } = useLocalSearchParams<{ today?: string }>();
+  const widgetTapReady = workoutActive
+    || (widgetTap === 'live' ? !getActiveWorkoutSnapshot() : trainingKnown && todaySuggestion.kind !== 'preparing');
+  useFocusEffect(useCallback(() => {
+    if (!widgetTap || !widgetTapReady) return;
+    router.setParams({ today: undefined });
+    track('widget_opened', { target: widgetTap, workout_active: workoutActive });
+    // A workout that runs is always what they came for.
+    if (workoutActive) router.push(`/workout/${activeRoutineId ?? 'new'}` as any);
+    else if (widgetTap === 'start' && todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
+      startSession(todaySuggestion.routine as RoutineRaw, {}, 'widget');
+    } else if (widgetTap !== 'live') handleTodayPress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [widgetTap, widgetTapReady]));
 
   // Open Coach Drona on the previewed routine. Drona opens on it; the coach
   // already has the user's training as server-side context.
@@ -2006,19 +2071,7 @@ function DashboardScreen() {
         onStartWorkout={(swaps) => {
           const r = detailRoutine;
           setDetailRoutine(null);
-          if (r) {
-            markWorkoutSource('today_card');
-            // Today's own workout from Drona: handed over once, so the screen
-            // builds the session from it, not from the saved routine.
-            if ((r as Partial<DayWorkoutRoutine>).day_workout) {
-              setDayWorkoutStart(r as unknown as DayWorkoutRoutine);
-              track('today_day_workout_shown', { started: true, one_off: r.id === 'new' });
-            }
-            // Swaps are for this session only: handed to the workout screen
-            // one time, the routine itself unchanged (lib/sessionSwaps).
-            setSessionSwaps(r.id, swaps);
-            router.push(`/workout/${r.id}` as any);
-          }
+          if (r) startSession(r, swaps, 'today_card');
         }}
         onAskCoach={detailRoutine ? () => askCoachAboutRoutine(detailRoutine) : undefined}
         allowSwap
