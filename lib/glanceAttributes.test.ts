@@ -41,3 +41,11 @@ Deno.test('every widget button runs in the app, where the lock is', () => {
   assertEquals(intents.length >= 6, true);
   for (const [, name, kinds] of intents) assertEquals(/\bLiveActivityIntent\b/.test(kinds), true, name);
 });
+
+Deno.test('the app and the widget buttons lock the same object before they change the widgets', () => {
+  for (const [p, write] of [['targets/widget/_shared/FoodIntents.swift', 'static func edit('], ['modules/glance/ios/GlanceModule.swift', 'Function("mergeWidgets")']]) {
+    const s = read(p);
+    const body = s.slice(s.indexOf(write), s.indexOf('reloadAllTimelines()', s.indexOf(write)));
+    assertEquals([s.includes(write), body.includes('objc_sync_enter(WidgetCenter.shared)'), body.includes('objc_sync_exit(WidgetCenter.shared)')], [true, true, true], p);
+  }
+});

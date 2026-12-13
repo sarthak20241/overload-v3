@@ -194,6 +194,8 @@ final class FoodVoice {
   private var voiced = 0.0
   private var turn = 0
   private var starting = false
+  /// The app's own sound settings, put back when the mic is done.
+  private var before: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
 
   private init() {
     NotificationCenter.default.addObserver(forName: GlanceStore.foodDoneNote, object: nil, queue: .main) { note in
@@ -224,6 +226,7 @@ final class FoodVoice {
     do {
       card = try Activity.request(attributes: FoodVoiceAttributes(), content: content("listening", "Listening", "Say what you ate"))
       let session = AVAudioSession.sharedInstance()
+      if session.category != .record { before = (session.category, session.mode, session.categoryOptions) }
       try session.setCategory(.record, mode: .default)
       try session.setActive(true)
       let file = FileManager.default.temporaryDirectory.appendingPathComponent("food-\(UUID().uuidString).m4a")
@@ -306,7 +309,13 @@ final class FoodVoice {
   }
 
   private func release() {
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    let session = AVAudioSession.sharedInstance()
+    // Not our mic any more: the open app plays or records something of its own.
+    guard session.category == .record else { return }
+    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    // Left on .record, the app's next sound would be silent.
+    if let (category, mode, options) = before { try? session.setCategory(category, mode: mode, options: options) }
+    before = nil
   }
 
   private func content(_ phase: String, _ text: String, _ sub: String) -> ActivityContent<FoodVoiceAttributes.ContentState> {
