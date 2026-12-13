@@ -1,7 +1,7 @@
 # Notifications plan
 
 Written 2026-12-13. Status: step 0 and step 1 are built, not live.
-One change from the plan: the reminder is opt-in at a time the person picks, so there is no 1 in 5 held back.
+Changed by the owner on 2026-12-13: every kind is on by default for everyone with access, and Profile > Notifications switches each one off. With no picked time the reminder comes an hour before the usual start, else at 17:00. So there is no owner-only test and no 1 in 5 held back.
 This repo is public, so this file has no numbers about our own people.
 
 ## The rule

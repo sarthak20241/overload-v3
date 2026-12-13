@@ -3,14 +3,16 @@
 -- reminder.
 --
 --   push_prefs    one row per person, written through set_push_prefs only.
---                 workout: null = not asked yet, true/false = their answer.
---                 workout_at: the time of the reminder on their own clock.
+--                 workout: on unless false (null = they never chose).
+--                 workout_at: the time of the reminder on their own clock;
+--                 null = push_workout_at works one out.
 --                 food / news: on until switched off (the permission ask
 --                 already names the food check-in).
 --   push_blocks   why a push may NOT go to someone now. Every send asks it:
 --                 switched_off, no_access (behind the hard paywall), daily_limit
 --                 (one a day), weekly_limit (four in 7 days). The two limits are
---                 not for the workout reminder: they set that one themselves.
+--                 not for a workout reminder the person switched on or timed
+--                 themselves; one that is on by default keeps to them.
 --   push_sends    gets kind 'workout' (lapse_key = the local day), opened_at (a
 --                 tap), and status 'held' (they began to train: no reminder today).
 --
@@ -72,41 +74,86 @@ as $$
   );
 $$;
 
+-- The zone when Postgres knows it, else null. Not a read of pg_timezone_names:
+-- that view opens every zone file, about a second each time on the live server.
+create or replace function public.push_zone(p_tz text)
+returns text
+language plpgsql stable set search_path = public, pg_temp
+as $$
+begin
+  if p_tz is null or p_tz !~ '^(UTC|GMT|[A-Za-z_]+/[A-Za-z0-9_+/-]+)$' then return null; end if;
+  perform now() at time zone p_tz;
+  return p_tz;
+exception when others then return null;
+end;
+$$;
+
 create or replace function public.push_blocks(p_user text, p_kind text, p_now timestamptz default now())
 returns text[]
 language sql stable security definer set search_path = public, pg_temp
 as $$
   with zone as (
-    select coalesce((select z.name from user_profiles up join pg_timezone_names z on z.name = up.timezone
-                      where up.clerk_user_id = p_user), 'UTC') as tz
+    select coalesce((select push_zone(up.timezone) from user_profiles up where up.clerk_user_id = p_user), 'UTC') as tz
   ), prefs as (
     select (select pp.workout from push_prefs pp where pp.user_id = p_user) as workout,
            coalesce((select pp.food from push_prefs pp where pp.user_id = p_user), true) as food,
            coalesce((select pp.news from push_prefs pp where pp.user_id = p_user), true) as news
   )
   select array_remove(array[
-    case when case p_kind when 'workout' then prefs.workout is not true
+    case when case p_kind when 'workout' then prefs.workout is false
                           when 'food_lapse' then not prefs.food
                           else not prefs.news end then 'switched_off' end,
     case when not push_has_access(p_user, p_now) then 'no_access' end,
-    case when p_kind <> 'workout' and exists (
+    case when not (p_kind = 'workout' and prefs.workout is true) and exists (
            select 1 from push_sends s
             where s.user_id = p_user and s.status in ('claimed', 'sent')
               and (s.sent_at at time zone zone.tz)::date = (p_now at time zone zone.tz)::date
          ) then 'daily_limit' end,
-    case when p_kind <> 'workout' and (
+    case when not (p_kind = 'workout' and prefs.workout is true) and (
            select count(*) from push_sends s
-            where s.user_id = p_user and s.kind <> 'workout' and s.status in ('claimed', 'sent')
+            where s.user_id = p_user and not (s.kind = 'workout' and prefs.workout is true) and s.status in ('claimed', 'sent')
               and s.sent_at > p_now - interval '7 days'
          ) >= 4 then 'weekly_limit' end
   ], null)
   from zone, prefs;
 $$;
 
+-- When their last sessions began (minutes of their own day), logged live only.
+create or replace function public.push_session_starts(p_user text, p_tz text)
+returns int[]
+language sql stable security definer set search_path = public, pg_temp
+as $$
+  select coalesce(array_agg(x.m order by x.m), '{}') from (
+    select (extract(hour from (w.started_at at time zone p_tz)) * 60
+          + extract(minute from (w.started_at at time zone p_tz)))::int as m
+      from workouts w
+     where p_tz is not null and w.user_id = p_user and w.source is null
+       and abs(extract(epoch from (w.created_at - w.finished_at))) < 1800
+     order by w.started_at desc limit 10
+  ) x;
+$$;
+
+-- The reminder's time: the one they picked; else an hour before they usually
+-- start (the rule of usualReminder in lib/pushPrefs.ts, held between 07:00 and
+-- 20:30 because they did not pick it); else 17:00.
+create or replace function public.push_workout_at(p_user text, p_tz text)
+returns time
+language sql stable security definer set search_path = public, pg_temp
+as $$
+  with s as (select push_session_starts(p_user, p_tz) as a),
+  m as (select a, cardinality(a) as n, a[cardinality(a) / 2 + 1] as middle from s)
+  select coalesce(
+    (select workout_at from push_prefs where user_id = p_user),
+    (select time '00:00' + make_interval(mins => least(1230, greatest(420, (middle - 60) / 30 * 30)))
+       from m
+      where n >= 6 and (select count(*) from unnest(a) v where abs(v - middle) <= 120) >= n * 0.6),
+    time '17:00');
+$$;
+
 -- ── What the app calls ──────────────────────────────────────────────────────
 
--- The person's switches. `starts`: when their last sessions began (minutes of
--- their own day), logged live only, for the time the app suggests.
+-- The person's switches. `workout` null = on, they never chose. `workout_at` is
+-- always the time in use. `starts` is for the time the app suggests.
 create or replace function public.get_push_prefs()
 returns jsonb
 language sql stable security definer set search_path = public, pg_temp
@@ -114,29 +161,21 @@ as $$
   select jsonb_build_object(
     'workout_available', push_workout_open(up.clerk_user_id),
     'workout', pp.workout,
-    'workout_at', to_char(pp.workout_at, 'HH24:MI'),
+    'workout_at', to_char(push_workout_at(up.clerk_user_id, z.name), 'HH24:MI'),
     'food', coalesce(pp.food, true),
     'news', coalesce(pp.news, true),
     'has_routine', exists (select 1 from routines r where r.user_id = up.clerk_user_id),
-    'starts', coalesce((
-      select jsonb_agg(x.m) from (
-        select (extract(hour from (w.started_at at time zone z.name)) * 60
-              + extract(minute from (w.started_at at time zone z.name)))::int as m
-          from workouts w
-         where w.user_id = up.clerk_user_id and w.source is null
-           and abs(extract(epoch from (w.created_at - w.finished_at))) < 1800
-         order by w.started_at desc limit 10
-      ) x), '[]'::jsonb)
+    'starts', to_jsonb(push_session_starts(up.clerk_user_id, z.name))
   )
   from user_profiles up
   left join push_prefs pp on pp.user_id = up.clerk_user_id
-  left join pg_timezone_names z on z.name = up.timezone
+  cross join lateral (select push_zone(up.timezone) as name) z
   where up.clerk_user_id = auth.jwt() ->> 'sub';
 $$;
 
 -- Change some of the switches; a null keeps that one as it is. Returns false
--- when nothing was saved (no account, a reminder with no time, or a reminder
--- that is not open to them).
+-- when nothing was saved (no account, a bad time, or a reminder that is not
+-- open to them).
 create or replace function public.set_push_prefs(
   p_workout boolean default null, p_workout_at text default null,
   p_food boolean default null, p_news boolean default null, p_tz text default null)
@@ -157,10 +196,9 @@ begin
   end if;
   -- Only for people who can have it. "Off" always saves.
   if p_workout is true and not push_workout_open(v_uid) then return false; end if;
-  -- Switched on again with no time: the one they had.
+  -- Switched on with no time: the one in use.
   if p_workout is true and v_at is null then
-    select workout_at into v_at from push_prefs where user_id = v_uid;
-    if v_at is null then return false; end if;
+    select push_workout_at(v_uid, (select push_zone(timezone) from user_profiles where clerk_user_id = v_uid)) into v_at;
   end if;
 
   insert into push_prefs as pp (user_id, workout, workout_at, workout_set_at, food, news)
@@ -174,7 +212,7 @@ begin
     updated_at = now();
 
   -- A reminder at 18:00 needs the zone (as save_push_token: fills an empty one only).
-  if p_tz is not null and exists (select 1 from pg_timezone_names where name = p_tz) then
+  if push_zone(p_tz) is not null then
     update user_profiles set timezone = p_tz where clerk_user_id = v_uid and timezone is null;
   end if;
   return true;
@@ -203,11 +241,13 @@ returns void
 language sql security definer set search_path = public, pg_temp
 as $$
   insert into push_sends (user_id, kind, lapse_key, title, body, status)
-  select pp.user_id, 'workout', to_char(now() at time zone z.name, 'YYYY-MM-DD'), '', '', 'held'
-    from push_prefs pp
-    join user_profiles up on up.clerk_user_id = pp.user_id
-    join pg_timezone_names z on z.name = up.timezone
-   where pp.user_id = auth.jwt() ->> 'sub' and pp.workout
+  select up.clerk_user_id, 'workout', to_char(now() at time zone z.name, 'YYYY-MM-DD'), '', '', 'held'
+    from user_profiles up
+    left join push_prefs pp on pp.user_id = up.clerk_user_id
+    cross join lateral (select push_zone(up.timezone) as name) z
+   where up.clerk_user_id = auth.jwt() ->> 'sub' and pp.workout is not false and z.name is not null
+     and push_workout_open(up.clerk_user_id)
+     and exists (select 1 from push_tokens t where t.user_id = up.clerk_user_id)
   on conflict (user_id, kind, lapse_key) do nothing;
 $$;
 
@@ -220,18 +260,23 @@ create or replace function public.get_workout_push_candidates(p_now timestamptz 
 returns jsonb
 language sql stable security definer set search_path = public, pg_temp
 as $$
-  with people as (
-    select pp.user_id as uid, z.name as tz, (p_now at time zone z.name)::date as today,
-           pp.workout_set_at as set_at, coalesce(up.unit_prefs ->> 'lift', 'kg') as unit
-      from push_prefs pp
-      join user_profiles up on up.clerk_user_id = pp.user_id
-      join pg_timezone_names z on z.name = up.timezone
-     where pp.workout
-       and (p_now at time zone z.name) >= (p_now at time zone z.name)::date + pp.workout_at
-       and (p_now at time zone z.name) < (p_now at time zone z.name)::date + pp.workout_at + interval '90 minutes'
-       and exists (select 1 from push_tokens t where t.user_id = pp.user_id)
-       and push_workout_open(pp.user_id)
-       and push_blocks(pp.user_id, 'workout', p_now) = '{}'
+  -- In steps, so the dearer reads run only for the few whose time has come.
+  with phones as materialized (
+    select up.clerk_user_id as uid, z.name as tz, (p_now at time zone z.name)::date as today,
+           coalesce(pp.workout_set_at, '-infinity'::timestamptz) as set_at,
+           coalesce(up.unit_prefs ->> 'lift', 'kg') as unit
+      from user_profiles up
+      left join push_prefs pp on pp.user_id = up.clerk_user_id
+      cross join lateral (select push_zone(up.timezone) as name) z
+     where pp.workout is not false
+       and exists (select 1 from push_tokens t where t.user_id = up.clerk_user_id)
+       and push_workout_open(up.clerk_user_id)
+  ), timed as materialized (
+    select p.*, p.today + push_workout_at(p.uid, p.tz) as due, p_now at time zone p.tz as clock from phones p
+  ), ready as materialized (
+    select * from timed where clock >= due and clock < due + interval '90 minutes'
+  ), people as materialized (
+    select * from ready where push_blocks(uid, 'workout', p_now) = '{}'
   ), day as (
     -- A planned day (by hand or by Drona) wins over the rotation's pick.
     select p.*, pd.kind as pkind, pd.workout as own,
@@ -291,7 +336,7 @@ as $$
            (p_now at time zone z.name)::date as today,
            extract(hour from (p_now at time zone z.name))::int as hour
       from user_profiles up
-      join pg_timezone_names z on z.name = up.timezone
+      cross join lateral (select push_zone(up.timezone) as name) z
      where exists (select 1 from push_tokens t where t.user_id = up.clerk_user_id)
        and extract(hour from (p_now at time zone z.name))::int >= p_from_hour
        and extract(hour from (p_now at time zone z.name))::int < p_until_hour
@@ -342,11 +387,14 @@ as $$
        group by pt.user_id
     ) t
     left join user_profiles up on up.clerk_user_id = t.user_id
-    left join pg_timezone_names z on z.name = up.timezone;
+    cross join lateral (select push_zone(up.timezone) as name) z;
 $$;
 
 revoke all on function public.push_has_access(text, timestamptz) from public, anon, authenticated;
 revoke all on function public.push_workout_open(text) from public, anon, authenticated;
+revoke all on function public.push_zone(text) from public, anon, authenticated;
+revoke all on function public.push_session_starts(text, text) from public, anon, authenticated;
+revoke all on function public.push_workout_at(text, text) from public, anon, authenticated;
 revoke all on function public.push_blocks(text, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.get_workout_push_candidates(timestamptz) from public, anon, authenticated;
 revoke all on function public.get_food_lapse_candidates(timestamptz, int, int) from public, anon, authenticated;
@@ -357,6 +405,9 @@ revoke all on function public.note_push_opened(text, text) from public, anon;
 revoke all on function public.hold_workout_push() from public, anon;
 grant execute on function public.push_has_access(text, timestamptz) to service_role;
 grant execute on function public.push_workout_open(text) to service_role;
+grant execute on function public.push_zone(text) to service_role;
+grant execute on function public.push_session_starts(text, text) to service_role;
+grant execute on function public.push_workout_at(text, text) to service_role;
 grant execute on function public.push_blocks(text, text, timestamptz) to service_role;
 grant execute on function public.get_workout_push_candidates(timestamptz) to service_role;
 grant execute on function public.get_food_lapse_candidates(timestamptz, int, int) to service_role;

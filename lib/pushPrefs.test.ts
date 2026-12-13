@@ -1,6 +1,6 @@
 // deno test --allow-all lib/pushPrefs.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { type PushPrefs, readPrefs, reminderAsk, REMINDER_ASK_COPY, stepTime, tappedPush, TIME_CHIPS, timeLabel, usualReminder } from "./pushPrefs.ts";
+import { DEFAULT_AT, type PushPrefs, readPrefs, reminderAsk, REMINDER_ASK_COPY, reminderOn, stepTime, tappedPush, TIME_CHIPS, timeLabel, usualReminder } from "./pushPrefs.ts";
 
 Deno.test("read: what the server sends; food and news are on unless switched off", () => {
   assertEquals(readPrefs({ workout_available: true, workout: null, workout_at: null, food: true, news: false, has_routine: true, starts: [1080] }), {
@@ -29,23 +29,31 @@ Deno.test("usual time: an hour before, only when they have one", () => {
 const prefs = (over: Partial<PushPrefs> = {}): PushPrefs =>
   ({ workoutAvailable: true, workout: null, workoutAt: null, food: true, news: true, hasRoutine: true, starts: [], ...over });
 const ask = (over: Partial<Parameters<typeof reminderAsk>[0]> = {}) =>
-  reminderAsk({ prefs: prefs(), perm: "granted", askedAt: null, now: 100 * 86_400_000, ...over });
+  reminderAsk({ prefs: prefs({ starts: [1080] }), perm: "undetermined", askedAt: null, now: 100 * 86_400_000, ...over });
 
-Deno.test("ask: once, only where it is open, with a session to remind of", () => {
-  assertEquals(ask(), "sheet");
-  assertEquals(ask({ prefs: null }), null);
-  assertEquals(ask({ prefs: prefs({ workoutAvailable: false }) }), null);
-  assertEquals(ask({ prefs: prefs({ workout: false }) }), null);
-  assertEquals(ask({ prefs: prefs({ hasRoutine: false }) }), null);
-  assertEquals(ask({ askedAt: 80 * 86_400_000 }), null);
-  assertEquals(ask({ askedAt: 60 * 86_400_000 }), "sheet");
+Deno.test("the app and the server fall back to the same time", async () => {
+  const sql = await Deno.readTextFile(new URL("../supabase/migrations/20261214100000_push_prefs.sql", import.meta.url));
+  assert(sql.includes(`time '${DEFAULT_AT}');`));
 });
 
-Deno.test("ask: the phone's own ask waits for a first workout, and a no is never asked again", () => {
-  assertEquals(ask({ perm: "undetermined" }), null);
-  assertEquals(ask({ perm: "undetermined", prefs: prefs({ starts: [1080] }) }), "permission");
-  assertEquals(ask({ perm: "denied", prefs: prefs({ starts: [1080] }) }), null);
-  assertEquals(ask({ perm: "missing" }), null);
+Deno.test("the reminder is on until it is switched off", () => {
+  assertEquals([null, true, false].map((workout) => reminderOn(prefs({ workout }))), [true, true, false]);
+});
+
+Deno.test("ask: only where it is open, with a session to remind of, and not again for 30 days", () => {
+  const t = { starts: [1080] };
+  assertEquals(ask(), true);
+  assertEquals(ask({ prefs: null }), false);
+  assertEquals(ask({ prefs: prefs({ ...t, workoutAvailable: false }) }), false);
+  assertEquals(ask({ prefs: prefs({ ...t, workout: false }) }), false);
+  assertEquals(ask({ prefs: prefs({ ...t, hasRoutine: false }) }), false);
+  assertEquals(ask({ askedAt: 80 * 86_400_000 }), false);
+  assertEquals(ask({ askedAt: 60 * 86_400_000 }), true);
+});
+
+Deno.test("ask: waits for a first workout; nothing to ask once the phone has an answer", () => {
+  assertEquals(ask({ prefs: prefs() }), false);
+  for (const perm of ["granted", "denied", "missing"] as const) assertEquals(ask({ perm }), false, perm);
 });
 
 Deno.test("copy: one Continue button, no dashes, short", () => {

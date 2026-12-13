@@ -1,6 +1,7 @@
 /**
- * Offers the workout reminder once, on the dashboard, when nothing else owns
- * the screen (lib/pushPrefs reminderAsk says when). It comes before the
+ * The workout reminder is on by default. This asks for the phone's permission
+ * and then the time, on the dashboard, when the phone was never asked and
+ * nothing else owns the screen (lib/pushPrefs reminderAsk). It comes before the
  * feedback question, which then waits for another visit.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -43,14 +44,13 @@ export function WorkoutReminderAsk({ ready, popup, onVisibleChange }: {
       looked.current = userId;
       const key = `push.reminderAsked.v1:${userId}`;
       const [read, perm, asked] = await Promise.all([getPushPrefs(), getPushPermission(), AsyncStorage.getItem(key).catch(() => null)]);
-      const what = reminderAsk({ prefs: read, perm, askedAt: asked ? Number(asked) : null, now: Date.now() });
+      const due = reminderAsk({ prefs: read, perm, askedAt: asked ? Number(asked) : null, now: Date.now() });
       // They went on to something else while we read.
-      if (!what || !readyRef.current || hadPopup.current) return;
+      if (!due || !readyRef.current || hadPopup.current) return;
       void AsyncStorage.setItem(key, String(Date.now())).catch(() => {});
-      track('workout_reminder_ask_shown', { first: what });
+      track('workout_reminder_ask_shown', { first: 'permission' });
       setPrefs(read);
       onVisibleChange(true);
-      if (what === 'sheet') { setOpen(true); return; }
       Alert.alert(REMINDER_ASK_COPY.title, REMINDER_ASK_COPY.body, [{
         text: REMINDER_ASK_COPY.yes,
         onPress: () => void requestPushPermission(userId).then((yes) => { if (yes) setOpen(true); else onVisibleChange(false); }),

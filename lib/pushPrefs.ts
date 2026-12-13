@@ -8,9 +8,9 @@
 export type PushPrefs = {
   /** The reminder is open to this account (server list push_workout_people). */
   workoutAvailable: boolean;
-  /** null: not asked yet. */
+  /** null: they never chose, and then it is on. */
   workout: boolean | null;
-  /** "18:00" on their own clock, or null. */
+  /** "18:00" on their own clock: the time in use. Null only from a failed read. */
   workoutAt: string | null;
   food: boolean;
   news: boolean;
@@ -73,23 +73,25 @@ export function timeLabel(at: string, locale?: string): string {
 
 export const ASK_AGAIN_DAYS = 30;
 
+/** The reminder is on unless they switched it off. */
+export const reminderOn = (p: PushPrefs): boolean => p.workout !== false;
+
 /**
- * What the dashboard does about the reminder on this visit.
- *  sheet       notifications are allowed: ask for the time.
- *  permission  the phone was never asked: Drona's note, then the phone's ask.
- *              Only for someone who has trained, so they know what it is for.
+ * Whether the dashboard asks on this visit. The reminder is on by default, so
+ * someone who allowed notifications is not asked anything. Someone the phone
+ * never asked gets Drona's note, the phone's ask, then the time. Only after a
+ * first workout, so they know what it is for.
  */
 export function reminderAsk(a: {
   prefs: PushPrefs | null;
   perm: 'granted' | 'undetermined' | 'denied' | 'missing';
   askedAt: number | null;
   now: number;
-}): 'sheet' | 'permission' | null {
+}): boolean {
   const p = a.prefs;
-  if (!p || !p.workoutAvailable || p.workout !== null || !p.hasRoutine) return null;
-  if (a.askedAt !== null && a.now - a.askedAt < ASK_AGAIN_DAYS * 86_400_000) return null;
-  if (a.perm === 'granted') return 'sheet';
-  return a.perm === 'undetermined' && p.starts.length > 0 ? 'permission' : null;
+  if (!p || !p.workoutAvailable || !reminderOn(p) || !p.hasRoutine) return false;
+  if (a.askedAt !== null && a.now - a.askedAt < ASK_AGAIN_DAYS * 86_400_000) return false;
+  return a.perm === 'undetermined' && p.starts.length > 0;
 }
 
 /** One Continue button that always goes on to the phone's ask (App Review 5.1.1(iv)). */

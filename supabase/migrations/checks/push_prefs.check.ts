@@ -66,14 +66,14 @@ async function db(people = "all") {
   };
 }
 
-Deno.test("switches: own row only, a null keeps the rest, a reminder needs a good time", async () => {
+Deno.test("switches: own row only, a null keeps the rest, a bad time is refused", async () => {
   const { as, one, set, q } = await db();
   await as(null);
   assertEquals(await set(true, "18:00"), false);
   await as("nobody");
   assertEquals(await set(true, "18:00"), false);
   await as("u1");
-  for (const at of [null, "03:00", "22:00", "25:00", "6pm"]) assertEquals(await set(true, at), false, String(at));
+  for (const at of ["03:00", "22:00", "25:00", "6pm"]) assertEquals(await set(true, at), false, String(at));
   assertEquals(await set(true, "18:00"), true);
   assertEquals(await set(null, null, false), true);
   const p = await one(`select get_push_prefs() v`);
@@ -84,7 +84,10 @@ Deno.test("switches: own row only, a null keeps the rest, a reminder needs a goo
   assertEquals((await q(`select count(*)::int n from push_prefs`))[0].n, 1);
   await as("u2");
   const other = await one(`select get_push_prefs() v`);
-  assertEquals([other.workout, other.food, other.has_routine], [null, true, false]);
+  assertEquals([other.workout, other.workout_at, other.food, other.has_routine], [null, "17:00", true, false]);
+  // Switched on with no time: the one in use is kept.
+  assertEquals(await set(true, null), true);
+  assertEquals((await one(`select get_push_prefs() v`)).workout_at, "17:00");
 });
 
 Deno.test("who: the list decides; no row means nobody", async () => {
@@ -139,6 +142,58 @@ Deno.test("limits: one a day on their own clock, four a week; the workout remind
   assertEquals((await blocks("workout"))[0], "switched_off");
   assertEquals((await blocks("food_lapse"))[0], "switched_off");
   assertEquals((await blocks("manual"))[0], "switched_off");
+});
+
+Deno.test("on by default: no row, 17:00 or an hour before the usual start; off means off", async () => {
+  const { as, set, due, one, q } = await db();
+  const at = () => one(`select to_char(push_workout_at('u1', 'Asia/Kolkata'), 'HH24:MI') v`);
+  assertEquals(await at(), "17:00");
+  assertEquals((await due("2026-12-18T11:40:00Z")).map((c: any) => [c.user_id, c.recent]), [["u1", []]]); // 17:10
+  assertEquals(await due("2026-12-18T11:20:00Z"), []); // 16:50
+  await as("u1");
+  // Only the food switch touched: the reminder stays on.
+  await set(null, null, false);
+  assertEquals((await due("2026-12-18T11:40:00Z")).length, 1);
+  await set(false, null);
+  assertEquals(await due("2026-12-18T11:40:00Z"), []);
+  await q(`delete from push_prefs`);
+  const live = async (utc: string) => {
+    await q(`delete from workouts`);
+    for (let d = 1; d <= 6; d++) await q(`insert into workouts (user_id, started_at, finished_at, created_at) values ('u1', $1::timestamptz, $1::timestamptz, $1::timestamptz)`, [`2026-12-0${d}T${utc}Z`]);
+  };
+  await live("13:00:00"); // 18:30
+  assertEquals(await at(), "17:30");
+  await live("00:10:00"); // 05:40: nobody picked 04:30, so not before 07:00
+  assertEquals(await at(), "07:00");
+  await live("16:45:00"); // 22:15
+  assertEquals(await at(), "20:30");
+  await set(true, "18:00");
+  assertEquals(await at(), "18:00");
+});
+
+Deno.test("zone: a known one only, and an unknown one stops nothing", async () => {
+  const { as, due, one, q, blocks } = await db();
+  for (const z of ["Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+5", "UTC"]) assertEquals(await one(`select push_zone($1) v`, [z]), z);
+  for (const z of [null, "", "Not/AZone", "5", "x'; drop"]) assertEquals(await one(`select push_zone($1) v`, [z]), null, String(z));
+  await q(`update user_profiles set timezone = 'Not/AZone' where clerk_user_id = 'u1'`);
+  assertEquals([await due(), await blocks("manual")], [[], []]);
+  await as("u1");
+  await q(`select hold_workout_push()`);
+  assertEquals((await one(`select get_push_prefs() v`)).workout_at, "17:00");
+  assert(!SQL.includes("pg_timezone_names z"), "the slow view is back");
+});
+
+Deno.test("limits: a reminder nobody chose keeps to one a day and four a week, and counts", async () => {
+  const { as, set, blocks, sent } = await db();
+  for (const d of [14, 15, 16]) await sent("workout", `2026-12-${d}`, `2026-12-${d}T11:30:00Z`);
+  assertEquals(await blocks("workout"), []);
+  await sent("food_lapse", "f1", "2026-12-18T04:00:00Z");
+  assertEquals(await blocks("workout"), ["daily_limit", "weekly_limit"]);
+  assertEquals(await blocks("manual"), ["daily_limit", "weekly_limit"]);
+  await as("u1");
+  await set(true, "18:00");
+  assertEquals(await blocks("workout"), []);
+  assertEquals(await blocks("manual"), ["daily_limit"]);
 });
 
 Deno.test("reminder: due from its time for 90 minutes, with today's session and the last top set", async () => {
@@ -205,7 +260,8 @@ Deno.test("reminder: a tap or a workout within a day counts as used; a new time 
 Deno.test("hold: a started workout takes today's one reminder row", async () => {
   const { as, set, q } = await db();
   await as("u1");
-  await q(`select hold_workout_push()`); // reminder not on: nothing
+  await set(false, null);
+  await q(`select hold_workout_push()`); // reminder off: nothing
   assertEquals((await q(`select count(*)::int n from push_sends`))[0].n, 0);
   await set(true, "18:00");
   await q(`select hold_workout_push()`);
@@ -238,7 +294,7 @@ Deno.test("targets carry the blocks; account delete takes the switches; the app 
   assertEquals((await q(`select count(*)::int n from push_prefs`))[0].n, 0);
   for (const role of ["anon", "authenticated"]) {
     assertEquals(await one(`select has_table_privilege('${role}', 'push_prefs', 'select') v`), false);
-    for (const f of ["push_has_access(text,timestamptz)", "push_workout_open(text)", "push_blocks(text,text,timestamptz)",
+    for (const f of ["push_has_access(text,timestamptz)", "push_workout_open(text)", "push_zone(text)", "push_session_starts(text,text)", "push_workout_at(text,text)", "push_blocks(text,text,timestamptz)",
       "get_workout_push_candidates(timestamptz)", "get_food_lapse_candidates(timestamptz,int,int)", "get_push_targets(text[],timestamptz)"]) {
       assertEquals(await one(`select has_function_privilege('${role}', '${f}', 'execute') v`), false, `${role} ${f}`);
     }

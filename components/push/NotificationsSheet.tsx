@@ -1,6 +1,6 @@
 /**
  * The notification switches. Two ways in: the row in Profile (every switch),
- * and `ask`, which the dashboard opens once to offer the workout reminder
+ * and `ask`, which the dashboard opens once to ask when to send the reminder
  * (components/push/WorkoutReminderAsk). `ask` comes only after the phone
  * allowed notifications, so its "No thanks" never stands before the phone's ask.
  */
@@ -20,7 +20,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { haptics } from '@/lib/haptics';
 import { getPushPermission } from '@/lib/notifications';
-import { DEFAULT_AT, stepTime, TIME_CHIPS, timeLabel, usualReminder, type PushPrefs } from '@/lib/pushPrefs';
+import { DEFAULT_AT, reminderOn, stepTime, TIME_CHIPS, timeLabel, usualReminder, type PushPrefs } from '@/lib/pushPrefs';
 import { getPushPrefs, savePushPrefs } from '@/lib/pushPrefsApi';
 import { requestPushPermission } from '@/lib/pushRegistration';
 
@@ -51,7 +51,7 @@ function Sheet({ ask, onClose }: { ask: PushPrefs | null; onClose: () => void })
   const [saving, setSaving] = useState(false);
   const usual = prefs ? usualReminder(prefs.starts) : null;
   const [picked, setPicked] = useState<string | null>(null);
-  const at = picked ?? prefs?.workoutAt ?? usual ?? DEFAULT_AT;
+  const at = picked ?? (ask && ask.workout === null ? usual : null) ?? prefs?.workoutAt ?? DEFAULT_AT;
 
   const look = useCallback(() => { void getPushPermission().then((p) => setBlocked(p === 'denied')); }, []);
   useEffect(() => {
@@ -90,7 +90,7 @@ function Sheet({ ask, onClose }: { ask: PushPrefs | null; onClose: () => void })
   };
   /** Profile saves a new time when the sheet closes, not on each tap of + and -. */
   const close = () => {
-    if (!ask && prefs?.workout && picked && picked !== prefs.workoutAt) void save({ workoutAt: picked });
+    if (!ask && prefs && reminderOn(prefs) && picked && picked !== prefs.workoutAt) void save({ workout: true, workoutAt: picked });
     onClose();
   };
   const answer = async (on: boolean) => {
@@ -143,8 +143,8 @@ function Sheet({ ask, onClose }: { ask: PushPrefs | null; onClose: () => void })
                   ) : null}
                   {prefs.workoutAvailable ? (
                     <>
-                      <Row title="Workout reminder" sub="On training days, at your time" value={prefs.workout === true} onChange={(v) => void flip('workout', v)} />
-                      {prefs.workout ? <TimePick at={at} onPick={setPicked} /> : null}
+                      <Row title="Workout reminder" sub="On training days, at your time" value={reminderOn(prefs)} onChange={(v) => void flip('workout', v)} />
+                      {reminderOn(prefs) ? <TimePick at={at} onPick={setPicked} /> : null}
                     </>
                   ) : null}
                   <Row title="Food check-in" sub="One nudge when your food log goes quiet" value={prefs.food} onChange={(v) => void flip('food', v)} />
