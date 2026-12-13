@@ -49,6 +49,12 @@ const STOP_MIN = 72;
 
 // The phone's own serif, for the reveal look's phase name.
 const SERIF = Platform.select({ ios: 'ui-serif', android: 'serif', default: undefined });
+// Some Android phones measure a short label a hair narrower than they draw it
+// and drop its last letter ("Recove", "Protei"). The simple break strategy
+// measures the way it draws, and a 2pt right pad absorbs what is left. Both do
+// nothing on iPhone. Every short label on this screen takes FIT.
+const FIT = { textBreakStrategy: 'simple' as const };
+const FIT_PAD = Platform.OS === 'android' ? { paddingRight: 2 } : null;
 
 /**
  * A part of the plan Drona just changed: lit for a moment, then plain again.
@@ -299,7 +305,7 @@ export function ProgramRoad({
         <View style={[st.vIcon, { backgroundColor: sky.chip }]}>
           <Ionicons name={icon} size={14} color={C.foreground} />
         </View>
-        <Text style={[st.vCardLabel, { color: C.textSecondary }]}>{text}</Text>
+        <Text {...FIT} style={[st.vCardLabel, FIT_PAD, { color: C.textSecondary }]}>{text}</Text>
       </View>
     );
     // The whole plan in four icons, before any detail.
@@ -372,8 +378,8 @@ export function ProgramRoad({
               <View style={[st.vSumIcon, { backgroundColor: sky.chip }]}>
                 <Ionicons name={m.icon} size={18} color={C.foreground} />
               </View>
-              <Text style={[st.vSumValue, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>{m.value}</Text>
-              <Text style={[st.vSumLabel, { color: C.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{m.label}</Text>
+              <Text {...FIT} style={[st.vSumValue, FIT_PAD, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>{m.value}</Text>
+              <Text {...FIT} style={[st.vSumLabel, FIT_PAD, { color: C.textMuted }]} numberOfLines={1} adjustsFontSizeToFit>{m.label}</Text>
             </View>
           ))}
         </View>
@@ -381,9 +387,9 @@ export function ProgramRoad({
         <View style={st.vPathWrap} onLayout={topOf('path')}>
           <Moved at={lit('path')} radius={Radius.xl} color={C.foreground} outset={8} />
           <View style={st.vHead}>
-            <Text style={[st.vCardLabel, { color: C.textSecondary }]}>Your projection</Text>
+            <Text {...FIT} style={[st.vCardLabel, FIT_PAD, { color: C.textSecondary }]}>Your projection</Text>
             {roadRows.length > 1 && (
-              <Text style={[st.vCardLabel, { color: C.textMuted }]}>Tap a phase</Text>
+              <Text {...FIT} style={[st.vCardLabel, FIT_PAD, { color: C.textMuted }]}>Tap a phase</Text>
             )}
           </View>
           <View style={st.vChart} onLayout={(e) => setPathW(e.nativeEvent.layout.width)}>
@@ -412,10 +418,10 @@ export function ProgramRoad({
                 </Canvas>
                 {trajectory && (
                   <>
-                    <Text style={[st.vChartLabel, { color: C.textSecondary, left: 0, top: chart.sy - 30 }]}>
+                    <Text {...FIT} style={[st.vChartLabel, FIT_PAD, { color: C.textSecondary, left: 0, top: chart.sy - 30 }]}>
                       {trajectory.startLabel}
                     </Text>
-                    <Text style={[st.vChartLabel, st.vChartEnd, { color: C.foreground, right: 0, top: chart.ey - 30 }]}>
+                    <Text {...FIT} style={[st.vChartLabel, st.vChartEnd, FIT_PAD, { color: C.foreground, right: 0, top: chart.ey - 30 }]}>
                       {trajectory.endLabel}
                     </Text>
                   </>
@@ -434,10 +440,10 @@ export function ProgramRoad({
                     accessibilityState={{ selected: on }}
                     accessibilityLabel={`Phase ${r.num}, ${r.name}, ${r.weeksLong.toLowerCase()}`}
                   >
-                    <Text numberOfLines={1} style={[st.vStopName, { color: on ? C.foreground : C.textSecondary }]}>
+                    <Text {...FIT} numberOfLines={1} style={[st.vStopName, FIT_PAD, { color: on ? C.foreground : C.textSecondary }]}>
                       {r.name}
                     </Text>
-                    <Text numberOfLines={1} style={[st.vStopWeeks, { color: C.textMuted }]}>
+                    <Text {...FIT} numberOfLines={1} style={[st.vStopWeeks, FIT_PAD, { color: C.textMuted }]}>
                       {r.len} {r.len === 1 ? 'week' : 'weeks'}
                     </Text>
                   </Pressable>
@@ -449,7 +455,7 @@ export function ProgramRoad({
 
         {row && (
           <Animated.View key={row.key} entering={FadeIn.duration(180)} onLayout={(e) => { tops.current.block = e.nativeEvent.layout.y; }}>
-            <Text style={[st.vEyebrow, { color: C.textMuted }]}>
+            <Text {...FIT} style={[st.vEyebrow, FIT_PAD, { color: C.textMuted }]}>
               {roadRows.length > 1 ? `PHASE ${row.num} OF ${roadRows.length} · ` : ''}{row.weeksLong}
             </Text>
             <Text style={[st.vName, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
@@ -467,7 +473,7 @@ export function ProgramRoad({
                 <Moved at={lit('week')} radius={Radius.xl} color={C.foreground} />
                 <View style={st.vHead}>
                   {head('calendar', 'Your week')}
-                  {weekLine ? <Text style={[st.vHeadValue, { color: C.foreground }]}>{weekLine}</Text> : null}
+                  {weekLine ? <Text {...FIT} style={[st.vHeadValue, FIT_PAD, { color: C.foreground }]}>{weekLine}</Text> : null}
                 </View>
                 <View style={st.vWeek}>
                   {row.week.map((label, i) => {
@@ -475,13 +481,15 @@ export function ProgramRoad({
                     return (
                       <View key={i} style={st.vDay} accessible accessibilityLabel={`Day ${i + 1}, ${label}`}>
                         <View style={[st.vDayRing, off ? { backgroundColor: sky.track } : { backgroundColor: C.foreground }]}>
-                          <Text style={[st.vDayNum, { color: off ? C.textMuted : C.background }]}>{i + 1}</Text>
+                          <Text {...FIT} style={[st.vDayNum, { color: off ? C.textMuted : C.background }]}>{i + 1}</Text>
                         </View>
-                        {/* What the day trains: "more upper body" is a change to these words. */}
+                        {/* What the day trains: "more upper body" is a change to these words.
+                            Up to two lines at full size ("Full / Body"), never shrunk:
+                            Android ignores minimumFontScale, so the words shrank
+                            until they could not be read. */}
                         <Text
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.75}
+                          {...FIT}
+                          numberOfLines={2}
                           maxFontSizeMultiplier={1.1}
                           style={[st.vDayLabel, { color: off ? C.textMuted : C.textSecondary }]}
                         >
@@ -500,7 +508,7 @@ export function ProgramRoad({
                 <View style={st.vHead}>
                   {head('flame', 'Eat')}
                   {row.kcal != null && (
-                    <Text style={[st.vHeadValue, { color: C.foreground }]}>
+                    <Text {...FIT} style={[st.vHeadValue, FIT_PAD, { color: C.foreground }]}>
                       {row.kcal.toLocaleString()}<Text style={{ color: C.textMuted, fontWeight: FontWeight.regular }}> kcal a day</Text>
                     </Text>
                   )}
@@ -515,9 +523,9 @@ export function ProgramRoad({
                     <View key={m.label} style={st.vMacro} accessible accessibilityLabel={`${m.label} ${m.grams} grams`}>
                       <View style={st.vMacroTop}>
                         <View style={[st.vDot, { backgroundColor: m.color }]} />
-                        <Text style={[st.vMacroLabel, { color: C.textSecondary }]}>{m.label}</Text>
+                        <Text {...FIT} style={[st.vMacroLabel, FIT_PAD, { color: C.textSecondary }]}>{m.label}</Text>
                       </View>
-                      <Text style={[st.vMacroValue, { color: C.foreground }]}>
+                      <Text {...FIT} style={[st.vMacroValue, FIT_PAD, { color: C.foreground }]}>
                         {m.grams}<Text style={[st.vMacroUnit, { color: C.textMuted }]}> g</Text>
                       </Text>
                     </View>
@@ -697,7 +705,10 @@ const st = StyleSheet.create({
   vHeadValue: { fontSize: 14, lineHeight: 18, fontWeight: FontWeight.medium, flexShrink: 1 },
   vWeek: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
   vDay: { flex: 1, alignItems: 'center' },
-  vDayLabel: { fontSize: 11, lineHeight: 15, marginTop: 5, textAlign: 'center' },
+  // Wider than its column (about 40pt on a small phone), so a word like
+  // "Intervals" fits whole. The text is centred, so only a long word reaches
+  // past its column, and the days beside it are mostly short or Rest.
+  vDayLabel: { width: 52, fontSize: 11, lineHeight: 14, marginTop: 5, textAlign: 'center' },
   vDayRing: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   vDayNum: { fontSize: 14, fontWeight: FontWeight.medium, fontVariant: ['tabular-nums'] },
   vStack: { flexDirection: 'row', gap: 3, height: 6, marginTop: 12 },
