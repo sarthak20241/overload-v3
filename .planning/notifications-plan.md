@@ -58,7 +58,7 @@ Never: on a rest day, after they trained, or during a workout. Weights follow th
 
 | Push | When |
 |---|---|
-| Week nearly done: "One more session and your week is complete." | Only when one session is left and 2 days or fewer remain |
+| Week nearly done (built): "3 of 4 done. Pull A today finishes your week." The workout reminder says it, so it has the same switch, time and limits. | Saturday or Sunday, one session left, not a rest day. Also on a day they do not usually train, once a weekend |
 | Weekly report ready | Once a week, only if they trained or logged food |
 | Come back after missed workouts | Once after two missed sessions, once 7 days later, then stop |
 | Drona changed your day | Only when the day really changed, and why (`drona-today`) |

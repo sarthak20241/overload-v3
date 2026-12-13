@@ -289,3 +289,17 @@ Deno.test("workout: a reminder that did not go out leaves the food nudge free", 
   assertEquals([r.workout.skipped.already_sent, r.sent], [1, 1]);
   assertEquals(sent[0].data?.type, "food_lapse");
 });
+
+Deno.test("workout: one session left in the week says so, with the reminder's own key and tap", async () => {
+  // 2026-11-21 is a Saturday.
+  const f = fakeDb([], [], [reminder({ week_goal: 4, week_done: 3 })]);
+  const { api, sent } = fakeApi();
+  assertEquals((await runPush(f.db, api, NOW)).workout.sent, 1);
+  assertEquals(sent[0].title, "One session left this week");
+  assertEquals(sent[0].data, { type: "workout", screen: "today", key: "2026-11-21", first: false });
+  // A database that does not send the week yet: today's words, as before.
+  const old = fakeDb([], [], [reminder()]);
+  const b = fakeApi();
+  await runPush(old.db, b.api, NOW);
+  assertEquals(b.sent[0].title, "Today: Pull A");
+});

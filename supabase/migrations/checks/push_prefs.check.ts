@@ -1,5 +1,5 @@
 // The notification switches, limits and the workout reminder read
-// (20261214100000) against a real Postgres (PGlite). Not in CI: it downloads
+// (20261214100000, 20261214120000) against a real Postgres (PGlite). Not in CI: it downloads
 // PGlite. Run before applying the migration:
 //
 //   deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts
@@ -12,6 +12,7 @@ const BEFORE = await Promise.all([
   "20261120120000_push_tokens", "20261121130000_push_manual_send", "20261121140000_push_targets_unknown_zone",
 ].map(file));
 const SQL = await file("20261214100000_push_prefs");
+const WEEK = await file("20261214120000_push_week_left");
 
 // 18:10 in Kolkata, Friday 2026-12-18.
 const NOW = "2026-12-18T12:40:00Z";
@@ -28,7 +29,10 @@ async function db(people = "all") {
     create table private.runtime_config (key text primary key, value text not null);
     create table public.user_profiles (
       clerk_user_id text primary key, timezone text, created_at timestamptz not null default '2026-10-01', tier text default 'free',
-      tier_expires_at timestamptz, connect_plan text, connect_expires_at timestamptz, unit_prefs jsonb);
+      tier_expires_at timestamptz, connect_plan text, connect_expires_at timestamptz, unit_prefs jsonb, weekly_target_sessions int);
+    create table coach_programs (id uuid primary key, user_id text, status text, start_date date, created_at timestamptz default now());
+    create table coach_program_phases (id uuid primary key, program_id uuid, seq int, duration_weeks int, start_offset_weeks int, training_block jsonb);
+    create table coach_program_phase_metrics (phase_id uuid, seq int, kind text, target_value numeric);
     create table coach_trials (clerk_user_id text, expires_at timestamptz, ended_at timestamptz);
     create table meals (id uuid primary key default gen_random_uuid(), user_id text not null, logged_at timestamptz not null);
     create table meal_entries (id uuid primary key default gen_random_uuid(), meal_id uuid not null references meals(id) on delete cascade);
@@ -49,6 +53,8 @@ async function db(people = "all") {
   for (const s of BEFORE) await pg.exec(s);
   await pg.exec(SQL);
   await pg.exec(SQL); // re-runnable
+  await pg.exec(WEEK);
+  await pg.exec(WEEK);
   const q = async <T = Record<string, any>>(s: string, p: unknown[] = []) => (await pg.query<T>(s, p)).rows;
   const as = (uid: string | null) =>
     pg.exec(`select set_config('request.jwt.claims', '${uid ? JSON.stringify({ sub: uid }) : ""}', false)`);
@@ -217,6 +223,28 @@ Deno.test("reminder: due from its time for 90 minutes, with today's session and 
   assertEquals(await due(), []);
 });
 
+Deno.test("week: the running phase's goal, else the profile's; sessions since Monday on their own clock", async () => {
+  const { due, one, q } = await db();
+  const goal = (day = "2026-12-18") => one(`select push_week_goal('u1', $1) v`, [day]);
+  assertEquals(await goal(), null);
+  await q(`update user_profiles set weekly_target_sessions = 3 where clerk_user_id = 'u1'`);
+  assertEquals(await goal(), 3);
+  // Two phases of two weeks from 2026-12-10: the second starts on the 24th.
+  await q(`insert into coach_programs (id, user_id, status, start_date) values ('${R1}', 'u1', 'active', '2026-12-10')`);
+  await q(`insert into coach_program_phases values ('${R1}', '${R1}', 0, 2, 0, '{"days_per_week": 4}'), ('${E1}', '${R1}', 1, 2, 2, '{"days_per_week": "x"}')`);
+  assertEquals([await goal("2026-12-09"), await goal("2026-12-10"), await goal("2026-12-23"), await goal("2026-12-24"), await goal("2027-01-07")], [3, 4, 4, null, 3]);
+  await q(`insert into coach_program_phase_metrics values ('${R1}', 1, 'sessions_per_week', 5), ('${R1}', 0, 'steps', 8000)`);
+  assertEquals(await goal(), 5);
+  await q(`update coach_programs set status = 'ended'`);
+  assertEquals(await goal(), 3);
+  // Monday the 14th began at 18:30 UTC on the 13th. One before it, one just after, one not finished.
+  await q(`insert into workouts (user_id, started_at, finished_at) values
+    ('u1', '2026-12-13T18:00:00Z', '2026-12-13T19:00:00Z'), ('u1', '2026-12-13T18:40:00Z', '2026-12-13T19:30:00Z'),
+    ('u1', '2026-12-16T12:00:00Z', '2026-12-16T13:00:00Z'), ('u1', '2026-12-17T12:00:00Z', null)`);
+  const [c] = await due("2026-12-18T11:40:00Z");
+  assertEquals([c.week_goal, c.week_done], [3, 2]);
+});
+
 Deno.test("reminder: a day that is only next in their rotation comes through, marked as not scheduled", async () => {
   const { as, set, due, q } = await db();
   await as("u1");
@@ -294,7 +322,7 @@ Deno.test("targets carry the blocks; account delete takes the switches; the app 
   assertEquals((await q(`select count(*)::int n from push_prefs`))[0].n, 0);
   for (const role of ["anon", "authenticated"]) {
     assertEquals(await one(`select has_table_privilege('${role}', 'push_prefs', 'select') v`), false);
-    for (const f of ["push_has_access(text,timestamptz)", "push_workout_open(text)", "push_zone(text)", "push_session_starts(text,text)", "push_workout_at(text,text)", "push_blocks(text,text,timestamptz)",
+    for (const f of ["push_has_access(text,timestamptz)", "push_workout_open(text)", "push_zone(text)", "push_session_starts(text,text)", "push_workout_at(text,text)", "push_week_goal(text,date)", "push_blocks(text,text,timestamptz)",
       "get_workout_push_candidates(timestamptz)", "get_food_lapse_candidates(timestamptz,int,int)", "get_push_targets(text[],timestamptz)"]) {
       assertEquals(await one(`select has_function_privilege('${role}', '${f}', 'execute') v`), false, `${role} ${f}`);
     }
