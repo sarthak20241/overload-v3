@@ -1698,6 +1698,7 @@ export default function ActiveWorkoutScreen() {
     setRestGroupTarget(rest.seconds);
     setRestGroupId(rest.group);
     setIsResting(true);
+    if (restTimerRef.current) clearInterval(restTimerRef.current);
     restTimerRef.current = setInterval(tick, 1000);
   }, []);
   const firstRestPublish = useRef(true);
