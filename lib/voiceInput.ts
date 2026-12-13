@@ -201,27 +201,19 @@ function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
   return { ok: false, kind, message: MESSAGES[kind] };
 }
 
-const STOPS = "I stop listening when you stop, and you check the words before you send. ";
-const CLIP = 'goes to our speech service to be turned into text, with the food names you log so it spells them right, ' +
-  "and our AI tidies a question to me. We don't keep the clip.";
-/** The phone writes the words; `service` is who helps it when it cannot alone. */
-const explainLive = (service: string) =>
-  `Tap the mic and say it. Your phone writes the words as you talk, or sends your voice to ${service} to do it. ` +
-  STOPS + `If your phone can't do it, the clip ${CLIP}`;
-
-/** The words around the phone's own mic prompt. They must stay true: the
- *  phone's speech engine writes the words, maybe through its maker's service
- *  (liveSpeech.ts). When it cannot, the clip goes to the speech service (Google
- *  Gemini, or OpenAI), and a Devanagari transcript to Anthropic for Latin
- *  letters; for a food log, the names of foods the user logs go with it as
- *  spelling hints; a chat question's words are tidied by Drona's model
- *  (Anthropic). Overload keeps neither the audio nor the words. */
+/** The words around the phone's own mic prompt. Three short lines at most
+ *  (owner rule): who turns the voice into text, and that we don't keep it. The
+ *  full story is at tryoverload.app/privacy.html. They must stay true: the
+ *  phone's speech engine writes the words, maybe through its maker's service (liveSpeech.ts).
+ *  When it cannot, the clip goes to our AI speech service (Google Gemini, or
+ *  OpenAI) with the names of foods the user logs as spelling hints, and Drona's
+ *  model (Anthropic) tidies a chat question. Overload does not keep the audio. */
 export const MIC_COPY = {
   explainTitle: 'Talk instead of typing',
-  explainBody: `Tap the mic and say it. ${STOPS}The clip ${CLIP}`,
+  explainBody: "Our AI turns your voice into text. We don't keep the recording.",
   /** Where the phone can show the words live. */
-  explainBodyLiveIos: explainLive("Apple's speech service"),
-  explainBodyLiveAndroid: explainLive("its speech service, such as Google's,"),
+  explainBodyLiveIos: "Apple or our AI turns your voice into text. We don't keep the recording.",
+  explainBodyLiveAndroid: "Your phone's speech service or our AI turns your voice into text. We don't keep the recording.",
   // One button that always goes on to the phone's ask: App Review 5.1.1(iv)
   // (rejected 1.0.6 for "Turn on the mic" + a "Not now" that closed it).
   explainAllow: 'Continue',
