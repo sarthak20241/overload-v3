@@ -289,19 +289,19 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
 
   // Out of the app nothing listens and nothing talks (see MicButton: iOS no longer
   // freezes us there). The reply is in the chat. Back in the app, listen again.
+  const left = useRef(false);
   useEffect(() => {
-    let left = false;
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background' && alive.current) {
-        left = true;
+        left.current = true;
         turnRef.current++;
         awaitingReply.current = false;
         uploadRef.current?.abort();
         stopVoice();
         const uri = recorder.uri; // What was half said is dropped.
         void stopRecorder().then(() => deleteClip(uri));
-      } else if (st === 'active' && left && alive.current) {
-        left = false;
+      } else if (st === 'active' && left.current && alive.current) {
+        left.current = false;
         void listenRef.current();
       }
     });
