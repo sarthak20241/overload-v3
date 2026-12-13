@@ -25,6 +25,17 @@ export interface TraceText {
   response_text?: string | null;
 }
 
+/**
+ * The person's own words inside a turn the app wrote, or null. A chat opened
+ * from the dashboard's "change today" box carries what they typed as one fact
+ * of the hidden turn (lib/coachTopic.ts todayEditTopic). The rest of that turn
+ * is app text and never counts as theirs.
+ */
+export function boxWords(turn: unknown): string | null {
+  if (typeof turn !== "string") return null;
+  return /^- They wrote this in the box: "(.+)"$/m.exec(turn)?.[1].trim() || null;
+}
+
 /** The person's message: whole text and preview, set together. */
 export function setTraceUserMessage(trace: TraceText, text: string | null | undefined): void {
   trace.last_user_message_preview = preview(text);

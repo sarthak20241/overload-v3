@@ -24,8 +24,10 @@ import {
   type OnboardingAnswers,
 } from '@/lib/onboarding';
 import { saveProgram, type GeneratedProgram } from '@/lib/programData';
+import { getDeviceId } from '@/lib/deviceId';
 import { invalidateProfile } from '@/lib/profileReads';
 import { revealChoiceFor } from '@/lib/revealChoice';
+import { claimVisitorInputs } from '@/lib/visitorInputs';
 
 const PENDING_KEY = 'pending_onboarding_v1';
 
@@ -108,6 +110,7 @@ export async function drainPendingOnboarding(target: {
 
   const identity = onboardingIdentity(target.isGuest ? null : target.clerkId);
   await saveOnboardingProfile(pending.answers, pending.targets, target);
+  if (!target.isGuest) void claimVisitorInputs(target.client, getDeviceId);
   if (pending.weightUnit) await saveBasicInfo({ weightUnit: pending.weightUnit });
   if (pending.goalWeightKg && pending.goalWeightKg > 0) {
     await saveBasicInfo({ goalWeight: pending.goalWeightKg });
