@@ -109,7 +109,8 @@ export class OnDemandLoader {
  * Is the line before this tool call about our own plumbing? A load always is.
  * So is reading the details of someone whose week Drona plans: "the context says
  * to read daily_plan" came before many such answers, and no less once it was
- * told not to say so (week-how, drona-chat-eval).
+ * told not to say so (week-how, drona-chat-eval). Which section it opens is not
+ * known yet when the call starts, so the line before routines or volume goes too.
  */
 export const hidesOpening = (isLoad: boolean, tool: string, hasDailyPlan: boolean): boolean =>
   isLoad || (hasDailyPlan && tool === "coach_get_user_details");

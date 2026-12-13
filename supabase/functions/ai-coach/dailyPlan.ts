@@ -16,7 +16,7 @@ export interface WeekRow { plan: Any; trace: Any }
 export interface MorningRow { day: string; week_id: number; plan: Any; trace: Any }
 
 /** Kept true to drona-today/run.ts (hours, one decision a day) and _shared/todayNews.ts (what counts as new). */
-const HOW_IT_WORKS =
+export const HOW_IT_WORKS =
   "You plan this person's training in two steps. Once a plan week, early in the morning of its first day, you read " +
   "their goal, the program phase, their last 4 weeks of training, their recovery and what they told you, and write " +
   "every session of the week. Then each morning, between 3:00 and 10:00 their time, the app checks what is new since " +
@@ -37,8 +37,8 @@ const DECIDED: Record<string, string> = {
   ask_first: "They may be hurt, so you offered no workout until they say how it feels.",
 };
 
-/** "[S2]" and "M12" are labels of the planning page; they mean nothing to the person. */
-const plain = (t: unknown) => String(t ?? "").replace(/\s*\[[A-Z]\d+\]/g, "").trim();
+/** "[S2]" and "[M3, M4]" are labels of the planning page; they mean nothing to the person. */
+const plain = (t: unknown) => String(t ?? "").replace(/\s*\[[A-Z]\d+(?:,\s*[A-Z]\d+)*\]/g, "").trim();
 const has = <T>(key: string, list: T[]) => (list.length > 0 ? { [key]: list } : {});
 
 const told = (words: unknown) => (Array.isArray(words) ? words as Any[] : []).map((w) => ({

@@ -4,7 +4,8 @@
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { scheduleForContext, weekForContext } from "./schedule.ts";
-import { dailyPlanStory } from "./dailyPlan.ts";
+import { dailyPlanStory, HOW_IT_WORKS } from "./dailyPlan.ts";
+import { FROM_HOUR, UNTIL_HOUR } from "../drona-today/run.ts";
 import { readWeekPlan } from "./weekPlanRead.ts";
 
 const TODAY = "2026-12-09";
@@ -199,8 +200,18 @@ Deno.test("a morning of last week never moves this week's days", async () => {
   assertEquals([got!.days, (got!.story as any).mornings.length], [null, 1]);
 });
 
+Deno.test("an odd saved row costs the reasons, not the week", async () => {
+  const bad = { ...ROWS.drona_week_plans, plan: { ...ROWS.drona_week_plans.plan, if_then: "not a list" } };
+  const got = await readWeekPlan(fakeDb({ ...ROWS, drona_week_plans: bad }), "u1", TODAY);
+  assertEquals([got?.week.focus, got?.story], ["Squat up.", null]);
+});
+
+Deno.test("the hours Drona names are the hours it works", () => {
+  assert(HOW_IT_WORKS.includes(`between ${FROM_HOUR}:00 and ${UNTIL_HOUR}:00 their time`));
+});
+
 Deno.test("the story: why each morning decided what it did, without the planning page's labels or our faults", () => {
-  const word = { means: "Only 20 minutes on Monday.", used: "Legs cut to 20 minutes. [S1]", lasts: "one_day", until: "2026-12-08", refs: ["M3"] };
+  const word = { means: "Only 20 minutes on Monday.", used: "Legs cut to 20 minutes. [S1, M3]", lasts: "one_day", until: "2026-12-08", refs: ["M3"] };
   const s = dailyPlanStory(
     { plan: { ...WEEK, made_on: "2026-12-06", if_then: [], question: null, readings: [{ says: "Skips arms.", because: "Two weeks.", sure: "maybe", until: "2026-12-20" }] }, trace: { words: [{ ...word, until: null, lasts: "until_they_say" }] } },
     [

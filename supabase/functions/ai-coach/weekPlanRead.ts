@@ -9,7 +9,7 @@
  * read costs the week, never the reply.
  */
 import { addDaysISO } from "../_shared/plannedDays.ts";
-import { dailyPlanStory, type MorningRow } from "./dailyPlan.ts";
+import { dailyPlanStory, type MorningRow, type WeekRow } from "./dailyPlan.ts";
 import type { ChatWeek } from "./schedule.ts";
 
 /** How far back "why did you change Tuesday?" can be answered. */
@@ -18,7 +18,17 @@ const DAYS_BACK = 10;
 // deno-lint-ignore no-explicit-any
 type Db = { from: (table: string) => any };
 
-export async function readWeekPlan(db: Db, userId: string, today: string): Promise<{ week: ChatWeek; days: ChatWeek["days"] | null; story: Record<string, unknown> } | null> {
+/** An odd saved row costs the reasons, never the week itself. */
+function storyOf(week: WeekRow, mornings: MorningRow[]): Record<string, unknown> | null {
+  try {
+    return dailyPlanStory(week, mornings);
+  } catch (e) {
+    console.log("[ai-coach] daily-plan story:", String((e as Error)?.message ?? e).slice(0, 200));
+    return null;
+  }
+}
+
+export async function readWeekPlan(db: Db, userId: string, today: string): Promise<{ week: ChatWeek; days: ChatWeek["days"] | null; story: Record<string, unknown> | null } | null> {
   try {
     const one = async (what: string, q: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
       const { data, error } = await q;
@@ -41,7 +51,7 @@ export async function readWeekPlan(db: Db, userId: string, today: string): Promi
       week: week.plan,
       // Session ids belong to one week: only a morning of this week may move its days.
       days: mornings.find((m) => m.week_id === week.id)?.plan?.days ?? null,
-      story: dailyPlanStory(week, mornings),
+      story: storyOf(week, mornings),
     };
   } catch (e) {
     console.log("[ai-coach] week-plan read:", String((e as Error)?.message ?? e).slice(0, 200));
