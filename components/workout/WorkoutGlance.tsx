@@ -140,7 +140,14 @@ function Bridge() {
     return running.current;
   }, [input, sync]);
   useEffect(() => card.onAction(() => void runActions()), [runActions]);
-  useEffect(() => hostGlance('workout', runActions), [runActions]);
+  // Android waits for this one: the saved workout needs a moment to come back first.
+  useEffect(() => hostGlance('workout', async () => {
+    const until = Date.now() + 10_000;
+    while (!live.current.workout.isActive && getActiveWorkoutSnapshot() && card.pending().length && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    await runActions();
+  }), [runActions]);
   useEffect(() => { if (isActive) void runActions(); }, [isActive, runActions]);
 
   // A tap on "Rest is over" goes back to the workout, when its screen is not open already.

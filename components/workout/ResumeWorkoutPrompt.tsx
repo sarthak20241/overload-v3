@@ -34,6 +34,24 @@ export function ResumeWorkoutPrompt() {
   const { user } = useClerkUser();
   const [snap, setSnap] = useState<ActiveWorkoutSnapshot | null>(null);
   const evaluated = useRef(false);
+  const live = useRef({ workout, ownerId: user?.id ?? null });
+  live.current = { workout, ownerId: user?.id ?? null };
+
+  const takeUp = (saved: ActiveWorkoutSnapshot) => {
+    const typed = loggerFrom(saved);
+    if (typed) workoutCardStore.setLogger(typed);
+    live.current.workout.hydrateFromSnapshot(saved);
+    setSnap(null);
+  };
+  const pressedFor = (saved: ActiveWorkoutSnapshot) => card.pending().some((a) => a.sessionId === snapshotSessionId(saved));
+
+  // The question is open, or was closed with no answer, and they press a button on the
+  // workout's card: that is a yes. WorkoutGlance then does the press.
+  useEffect(() => card.onAction(() => {
+    const saved = getActiveWorkoutSnapshot();
+    if (!saved || live.current.workout.isActive || saved.ownerId !== live.current.ownerId) return;
+    if (pressedFor(saved)) takeUp(saved);
+  }), []);
 
   useEffect(() => {
     if (evaluated.current) return;
@@ -47,10 +65,8 @@ export function ResumeWorkoutPrompt() {
     }
     // They came from the workout's own card on the Lock Screen: a button there
     // started the app, or a tap opened it. That is a yes, so no question.
-    if (card.pending().some((a) => a.sessionId === snapshotSessionId(saved)) || openedFromLiveCard()) {
-      const typed = loggerFrom(saved);
-      if (typed) workoutCardStore.setLogger(typed);
-      workout.hydrateFromSnapshot(saved);
+    if (pressedFor(saved) || openedFromLiveCard()) {
+      takeUp(saved);
       return;
     }
     track('workout_resume_prompted', {

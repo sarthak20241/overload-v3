@@ -102,7 +102,7 @@ function Guide({ source, data, has, onClose }: Open & { onClose: () => void }) {
   const [page, setPage] = useState<Page>('pitch');
   const [kind, setKind] = useState<WidgetKind>(() => firstKind(has));
   const [way, setWay] = useState<GuideWay>(() => firstWay(phone, kind));
-  const note = (step: string, widget = kind) => track('widget_guide', { step, source, way, os: phone.os, os_version: phone.version, widget });
+  const note = (step: string, widget = kind) => track('widget_guide', { step, source, way, os: phone.os, os_version: phone.version, ...(phone.os === 'ios' && { ios: phone.version }), widget });
   const pick = (next: WidgetKind) => { haptics.selection(); setKind(next); setWay(firstWay(phone, next)); };
   useEffect(() => { note('shown'); }, []);
 

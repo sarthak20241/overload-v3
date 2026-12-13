@@ -29,20 +29,24 @@ internal object JsRunner {
     var over = false
     val finish = { if (!over) { over = true; done() } }
     main.post {
+      var stopWaiting = {}
       try {
         val host = (context.applicationContext as ReactApplication).reactHost ?: return@post finish()
         val ready = host.currentReactContext
         if (ready != null) return@post start(ready, finish)
-        host.addReactInstanceEventListener(object : ReactInstanceEventListener {
+        val listener = object : ReactInstanceEventListener {
           override fun onReactContextInitialized(context: ReactContext) {
             host.removeReactInstanceEventListener(this)
             main.post { start(context, finish) }
           }
-        })
+        }
+        host.addReactInstanceEventListener(listener)
+        stopWaiting = { host.removeReactInstanceEventListener(listener) }
         host.start()
       } catch (e: Exception) {
         // The press is saved: the app does it when it opens.
         Log.w("Glance", "the app's code did not start", e)
+        stopWaiting()
         finish()
       }
     }

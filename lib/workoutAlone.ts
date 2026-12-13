@@ -152,8 +152,11 @@ export function runCardAlone(): Promise<void> {
       readTheme(), readPreferences(), loadUnits(), hydrateActiveWorkout(), workoutCardStore.hydrate(),
     ]);
     const first = getActiveWorkoutSnapshot();
-    // A card with no workout behind it.
-    if (!first) return card.end();
+    // A card with no workout behind it: its presses say nothing any more.
+    if (!first) {
+      for (const a of card.pending()) card.ack(a.id);
+      return card.end();
+    }
     const typed = loggerFrom(first);
     if (typed) workoutCardStore.setLogger(typed);
 

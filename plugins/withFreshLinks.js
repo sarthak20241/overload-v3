@@ -33,6 +33,7 @@ ${END}
 function freshLinks(source) {
   if (source.includes(START)) return source;
   if (!ON_CREATE.test(source)) throw new Error('withFreshLinks: no onCreate in MainActivity.kt');
+  if (source.includes('fun onNewIntent(')) throw new Error('withFreshLinks: MainActivity.kt has its own onNewIntent now');
   return source
     .replace(ON_CREATE, (line) => line + FORGET)
     .replace(/  override fun onCreate\(/, (line) => KEEP + line);

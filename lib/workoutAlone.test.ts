@@ -126,7 +126,7 @@ Deno.test('a card with no workout behind it goes away', async () => {
   press('log', 8);
   await clearActiveWorkout();
   await runCardAlone();
-  assertEquals(phone.ended, 1);
+  assertEquals([phone.ended, phone.presses.length], [1, 0]);
 });
 
 Deno.test('with the screens alive they do the press, not this', async () => {

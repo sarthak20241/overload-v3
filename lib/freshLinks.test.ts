@@ -30,4 +30,5 @@ Deno.test('a new link is kept on the window, before React Native gets it', () =>
 Deno.test('a second prebuild changes nothing, and a MainActivity we do not know stops the build', () => {
   assertEquals(freshLinks(freshLinks(MAIN)), freshLinks(MAIN));
   assertThrows(() => freshLinks('class MainActivity'), Error, 'no onCreate');
+  assertThrows(() => freshLinks(MAIN.replace('setTheme', 'fun onNewIntent(intent: Intent) {}\n    setTheme')), Error, 'its own onNewIntent');
 });
