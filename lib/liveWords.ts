@@ -19,9 +19,12 @@ export interface LiveWords {
   done: string;
   /** The phrase it is still changing. */
   now: string;
+  /** The engine once stopped inside a phrase: what was said around then may
+   *  be missing. */
+  cut: boolean;
 }
 
-export const NO_WORDS: LiveWords = { before: '', done: '', now: '' };
+export const NO_WORDS: LiveWords = { before: '', done: '', now: '', cut: false };
 
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const join = (a: string, b: string) => (a && b ? `${a} ${b}` : a || b);
@@ -61,7 +64,7 @@ export function liveStep(s: LiveWords, r: { text: string; isFinal: boolean; clos
 
 /** The engine stopped and is being started again: keep all it wrote. */
 export function liveRestart(s: LiveWords): LiveWords {
-  return { before: liveText(s), done: '', now: '' };
+  return { before: liveText(s), done: '', now: '', cut: s.cut || s.now !== '' };
 }
 
 export function liveText(s: LiveWords): string {
@@ -127,8 +130,9 @@ export function liveTriesService(p: { onDevice: boolean; error: string | null; h
 export const MISSED_VOICE_MS = 2500;
 
 /** The engine ended in time after the mic closed. `pending`: its last phrase
- *  was still open then. */
-export function finishedClean(p: { error: string | null; pending: boolean }): boolean {
+ *  was still open then. `cut`: LiveWords.cut. */
+export function finishedClean(p: { error: string | null; pending: boolean; cut?: boolean }): boolean {
+  if (p.cut) return false;
   return p.error === null || (p.error === 'no-speech' && !p.pending);
 }
 

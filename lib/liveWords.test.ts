@@ -130,6 +130,16 @@ Deno.test("how the engine ended: only a clean end means its words are all in", (
   assert(finishedClean({ error: "no-speech", pending: false }));
   assertFalse(finishedClean({ error: "no-speech", pending: true }));
   assertFalse(finishedClean({ error: "network", pending: false }));
+  assertFalse(finishedClean({ error: null, pending: false, cut: true }));
+});
+
+Deno.test("an engine that stopped inside a phrase may have missed words, whatever came after", () => {
+  let s = liveRestart(liveStep(NO_WORDS, { text: "I had two eggs", isFinal: false }));
+  assert(s.cut);
+  s = liveStep(s, { text: "with coffee", isFinal: true });
+  assert(liveRestart(s).cut, "still so after a clean restart");
+  // Stopped after a finished phrase: nothing was cut.
+  assertFalse(liveRestart(liveStep(NO_WORDS, { text: "I had two eggs", isFinal: true })).cut);
 });
 
 Deno.test("the server could not answer: the draft is kept", () => {

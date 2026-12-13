@@ -209,7 +209,7 @@ export function startLiveSpeech(onWords: (text: string) => void): LiveSession {
       lastError = null;
       if (await ended(() => speech.stop(), FINISH_BUDGET_MS)) {
         close();
-        return finishedClean({ error: lastError, pending: words.now !== '' });
+        return finishedClean({ error: lastError, pending: words.now !== '', cut: words.cut });
       }
       failed = 'finish-timeout';
       await stop();
