@@ -3,17 +3,20 @@
  *
  * The reveal has a Drona text box with a moving glow (components/beam), under
  * the program. The person types one change ("no running", "shorter phases"),
- * Drona sends the whole program back with that change and one or two lines on
- * what changed, and the reveal shows the new program in place.
+ * and the program comes back with it in about 3 seconds: Drona writes only the
+ * changed fields (supabase/functions/ai-coach/planPatch.ts). The reveal then
+ * goes to the part that moved and marks it (planChange below).
  *
  * It works before there is an account, so it goes through the anonymous
  * ai-coach route (mode onboarding_edit) with its own per-device limit
  * (supabase/migrations/20261205120000_anon_edit_usage.sql). The app sends the
  * intake and the program it shows; the server bounds and fences every word.
  *
- * Days a week and phase 1's calories come from earlier answers and are pinned
- * again when the program lands (dronaProgramFromStructured), so Drona is told
- * to leave them and to point the person back to those questions.
+ * Days a week and phase 1's fuel come from earlier answers and are pinned again
+ * when the program lands (dronaProgramFromStructured). So a change to the days,
+ * or to protein and fat, comes back beside the program and the app moves the
+ * ANSWER too (PLAN_EDIT_CAN says it can). The calories follow the chosen pace:
+ * for those Drona points the person back to the questions.
  */
 // Loose types on purpose: this file imports nothing, so its test runs on its
 // own. The callers pass lib/onboardingDrona's AnonIntake and lib/programData's
@@ -115,6 +118,90 @@ export interface PlanEditResult {
   program: Record<string, unknown>;
   /** Drona's words on what changed. */
   reply: string;
+  /** The new training days a week, when they changed. */
+  daysPerWeek: number | null;
+  /** Phase 1's new protein and fat, when they changed. */
+  macros: EditedMacros | null;
+}
+
+export interface EditedMacros { protein: number; fat: number }
+
+/** Answers this app can move with a change. The server offers only these. */
+export const PLAN_EDIT_CAN = ['days', 'macros'] as const;
+
+const whole = (v: unknown, lo: number, hi: number): number | null =>
+  typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi ? v : null;
+
+/**
+ * The day's targets with the protein and fat the person asked Drona for. The
+ * calories stay the pace's; carbs take what is left. Macros that do not fit
+ * inside the calories are left out.
+ */
+export function withEditedMacros<T extends { kcal: number; protein: number; carb: number; fat: number }>(
+  targets: T | null,
+  macros: EditedMacros | null,
+): T | null {
+  if (!targets || !macros) return targets;
+  const carb = Math.round((targets.kcal - macros.protein * 4 - macros.fat * 9) / 4);
+  return carb < 0 ? targets : { ...targets, protein: macros.protein, fat: macros.fat, carb };
+}
+
+/** A part of the plan on the reveal (components/program/ProgramRoad). */
+export type PlanPart = 'path' | 'training' | 'week' | 'eat' | 'more';
+
+export interface PlanChange {
+  /** The phase to show, as its place in the NEW program. */
+  phase: number;
+  /** What to mark, top to bottom. */
+  parts: PlanPart[];
+}
+
+interface ShownPhase {
+  name?: string;
+  duration_weeks?: number;
+  diet?: unknown;
+  diet_directive?: string;
+  training_directive?: string;
+  readiness_directive?: string;
+  training_block?: { split_type?: string; week_pattern?: unknown; days_per_week?: number };
+  fuel_days?: unknown;
+  activity?: unknown;
+}
+
+const differ = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+
+function partsOf(a: ShownPhase, b: ShownPhase): PlanPart[] {
+  const out: PlanPart[] = [];
+  if (differ(a.training_directive, b.training_directive)) out.push('training');
+  if (differ(
+    [a.training_block?.split_type, a.training_block?.week_pattern, a.training_block?.days_per_week],
+    [b.training_block?.split_type, b.training_block?.week_pattern, b.training_block?.days_per_week],
+  )) out.push('week');
+  if (differ(a.diet, b.diet) || differ(a.diet_directive, b.diet_directive)) out.push('eat');
+  if (differ([a.fuel_days, a.activity, a.readiness_directive], [b.fuel_days, b.activity, b.readiness_directive])) out.push('more');
+  return out;
+}
+
+/**
+ * What a change moved, so the reveal can go there: the phase on screen when it
+ * changed, else the first one that did. Null when nothing the reveal shows is
+ * different (Drona said no), so the screen stays where it is.
+ */
+export function planChange(
+  before: { phases: ShownPhase[] },
+  after: { phases: ShownPhase[] },
+  showing: number,
+): PlanChange | null {
+  const path = differ(before.phases.map((p) => [p.name, p.duration_weeks]), after.phases.map((p) => [p.name, p.duration_weeks]));
+  // With phases added or cut, places no longer match: the road is the news.
+  const sameCount = before.phases.length === after.phases.length;
+  const perPhase = after.phases.map((p, i) => (sameCount ? partsOf(before.phases[i], p) : []));
+  const moved = (i: number) =>
+    perPhase[i].length > 0 || (sameCount && differ([before.phases[i].name, before.phases[i].duration_weeks], [after.phases[i].name, after.phases[i].duration_weeks]));
+  const at = Math.min(Math.max(0, showing), after.phases.length - 1);
+  const phase = moved(at) ? at : after.phases.findIndex((_, i) => moved(i));
+  if (phase < 0) return path ? { phase: 0, parts: ['path'] } : null;
+  return { phase, parts: [...(path ? ['path' as const] : []), ...perPhase[phase]] };
 }
 
 const REQUEST_TIMEOUT_MS = 75_000;
@@ -156,6 +243,7 @@ export async function requestPlanEdit(args: {
         intake: args.intake,
         program: args.program,
         change,
+        can: PLAN_EDIT_CAN,
         history: (args.history ?? []).slice(-PLAN_EDIT_FREE_PER_FLOW),
       }),
       signal: controller.signal,
@@ -173,11 +261,20 @@ export async function requestPlanEdit(args: {
   const json = (await response.json().catch(() => null)) as {
     program?: { name?: string; input?: Record<string, unknown> } | null;
     reply?: string | null;
+    days_per_week?: unknown;
+    macros?: { protein?: unknown; fat?: unknown } | null;
   } | null;
   const program = json?.program?.name === 'generate_program' ? json.program.input : null;
   if (!program) throw new PlanEditError('failed', 'No program in response');
   const reply = typeof json?.reply === 'string' && json.reply.trim() ? json.reply.trim() : PLAN_EDIT_DONE_FALLBACK;
-  return { program, reply };
+  const protein = whole(json?.macros?.protein, 20, 400);
+  const fat = whole(json?.macros?.fat, 10, 400);
+  return {
+    program,
+    reply,
+    daysPerWeek: whole(json?.days_per_week, 1, 7),
+    macros: protein != null && fat != null ? { protein, fat } : null,
+  };
 }
 
 /**
