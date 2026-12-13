@@ -12,6 +12,7 @@ import { addNotificationTapListener, showPushesWhileOpen, takeLaunchTapData } fr
 import { syncPushToken } from '@/lib/pushRegistration';
 import { pushRoute, showWhileOpen } from '@/lib/pushAsk';
 import { track } from '@/lib/analytics';
+import { openWidgetGuide } from '@/lib/widgetGuideHost';
 
 export function PushSync({ userId }: { userId: string }) {
   const router = useRouter();
@@ -33,6 +34,11 @@ export function PushSync({ userId }: { userId: string }) {
       if (!route) return; // a kept-sheet notice: CoachSheetHost routes those
       track('push_opened', { type: String(data.type ?? '') });
       router.push(route);
+      // Home must be in front first; a slow start gets more tries.
+      const showGuide = (tries: number) => setTimeout(() => {
+        if (!openWidgetGuide('reminder') && tries > 1) showGuide(tries - 1);
+      }, 700);
+      if (data.type === 'widget_guide') showGuide(5);
     };
     // A launch tap waits a beat: the tab navigator may still be mounting.
     let launch: ReturnType<typeof setTimeout> | undefined;

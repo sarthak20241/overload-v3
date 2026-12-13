@@ -96,6 +96,8 @@ export function updateWidgetQuick(part: Partial<WidgetQuick>): void {
 
 export const widgetFuel = (): WidgetFuel | null => { const n = load(); return (n && held(n).fuel) ?? null; };
 
+export const widgetTraining = (): WidgetTraining | null => { const n = load(); return (n && held(n).training) ?? null; };
+
 /** Our widgets on this phone, each as "fuel systemMedium". Null: not known. */
 export const homeWidgets = async (): Promise<string[] | null> => (await load()?.homeWidgets().catch(() => null)) ?? null;
 

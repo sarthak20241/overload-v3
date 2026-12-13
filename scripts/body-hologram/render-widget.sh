@@ -29,4 +29,5 @@ for body in m:GEO-body_male_realistic f:GEO-body_female_realistic; do
   done
 done
 "$PYTHON" scripts/body-hologram/widget-assets.py "$TMP" "$OUT"
+"$PYTHON" scripts/body-hologram/guide-parts.py
 du -sh "$OUT"

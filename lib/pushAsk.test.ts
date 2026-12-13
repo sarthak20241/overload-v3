@@ -55,6 +55,9 @@ Deno.test("tap: a food lapse push opens Nutrition; anything else is not ours", (
   assertEquals(pushRoute({ type: "drona", screen: "connect" }), "/connect-ai");
   assertEquals(pushRoute({ type: "drona", screen: "somewhere-else" }), "/");
   assertEquals(pushRoute({ type: "drona" }), "/");
+  // The reminder the widget guide set: the guide opens over home, and it shows with the app open too.
+  assertEquals(pushRoute({ type: "widget_guide" }), "/");
+  assert(showWhileOpen({ type: "widget_guide" }));
   assertEquals(pushRoute({}), null);
 });
 

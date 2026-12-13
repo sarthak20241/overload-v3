@@ -10,8 +10,8 @@ import Svg, { Defs, LinearGradient as SvgGradient, Path, Rect, Stop } from 'reac
 import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
 import type { ThemeName } from '@/lib/themeNames';
-import type { GuideWay } from '@/lib/widgetGuide';
-import { pictureRadius, WidgetPicture, type PictureData } from './WidgetPicture';
+import type { GuideWay, WidgetKind } from '@/lib/widgetGuide';
+import { pictureHeight, pictureRadius, WidgetPicture, type PictureData } from './WidgetPicture';
 
 /** A wallpaper for each theme, so the widget stands out on it. */
 const WALL: Record<ThemeName, readonly [string, string, string]> = {
@@ -68,7 +68,7 @@ export function PhoneTop({ width }: { width: number }) {
 // Fits a 375 px phone as it is: iOS blurs the text of a scaled picture.
 const STAGE = { width: 322, height: 284 };
 
-export function HowToScene({ way, clock, data }: { way: GuideWay; clock: SharedValue<number>; data: PictureData }) {
+export function HowToScene({ way, kind, clock, data }: { way: GuideWay; kind: WidgetKind; clock: SharedValue<number>; data: PictureData }) {
   const { theme, C, mode } = useTheme();
   const [box, setBox] = useState({ width: 0, height: 0 });
   // A small phone with big text leaves less room: the whole picture gets smaller.
@@ -84,7 +84,7 @@ export function HowToScene({ way, clock, data }: { way: GuideWay; clock: SharedV
       <View style={[StyleSheet.absoluteFill, { backgroundColor: mode === 'light' ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.18)' }]} />
       {scale > 0 ? (
         <View style={[STAGE, { transform: [{ scale }] }]}>
-          {way === 'icon' ? <IconWay clock={clock} data={data} /> : <AddWay clock={clock} data={data} />}
+          {way === 'icon' ? <IconWay clock={clock} data={data} /> : <AddWay kind={kind} clock={clock} data={data} />}
         </View>
       ) : null}
     </View>
@@ -136,21 +136,24 @@ function IconWay({ clock, data }: { clock: SharedValue<number>; data: PictureDat
         <View style={[styles.line, { backgroundColor: ink }]} />
         <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>Edit Home Screen</Text>
       </Animated.View>
-      <Landed clock={clock} data={data} from={0.68} />
+      <Landed kind="fuel" clock={clock} data={data} from={0.68} top={74} width={290} />
       <Animated.View style={[styles.finger, mode === 'light' && styles.fingerOnLight, finger]} />
     </>
   );
 }
 
-function AddWay({ clock, data }: { clock: SharedValue<number>; data: PictureData }) {
+function AddWay({ kind, clock, data }: { kind: WidgetKind; clock: SharedValue<number>; data: PictureData }) {
   const { C, mode } = useTheme();
   const ink = mode === 'light' ? '#1c1c20' : '#ffffff';
   const paper = mode === 'light' ? 'rgba(255,255,255,0.96)' : 'rgba(36,37,44,0.96)';
   // The widget takes the first row's place; the icon stays, one row under it.
+  const width = kind === 'today' ? 190 : 290;
+  const top = kind === 'today' ? 14 : 42;
+  const down = Math.max(40, top + pictureHeight(kind, width) + 14 - 158);
   const first = useAnimatedStyle(() => ({ opacity: at(clock.value, 0, 0.03) * (1 - at(clock.value, 0.64, 0.7)) }));
   const second = useAnimatedStyle(() => ({
     opacity: at(clock.value, 0, 0.03) * (1 - at(clock.value, 0.97, 1)),
-    transform: [{ translateY: interpolate(clock.value, [0.64, 0.74], [0, 40], 'clamp') }],
+    transform: [{ translateY: interpolate(clock.value, [0.64, 0.74], [0, down], 'clamp') }],
   }));
   const edit = useAnimatedStyle(() => ({ opacity: at(clock.value, 0.24, 0.28) * (1 - at(clock.value, 0.64, 0.7)) }));
   const list = useAnimatedStyle(() => ({
@@ -187,19 +190,25 @@ function AddWay({ clock, data }: { clock: SharedValue<number>; data: PictureData
         <View style={[styles.line, { backgroundColor: ink, marginVertical: 12 }]} />
         <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>Customize</Text>
       </Animated.View>
-      <Landed clock={clock} data={data} from={0.7} top={42} />
+      <Landed kind={kind} clock={clock} data={data} from={0.7} top={top} width={width} />
       <Animated.View style={[styles.finger, mode === 'light' && styles.fingerOnLight, finger]} />
     </>
   );
 }
 
 /** The widget arrives. */
-function Landed({ clock, data, from, top = 74 }: { clock: SharedValue<number>; data: PictureData; from: number; top?: number }) {
+function Landed({ kind, clock, data, from, top, width }: {
+  kind: WidgetKind; clock: SharedValue<number>; data: PictureData; from: number; top: number; width: number;
+}) {
   const style = useAnimatedStyle(() => ({
     opacity: at(clock.value, from, from + 0.05) * (1 - at(clock.value, 0.97, 1)),
     transform: [{ scale: interpolate(clock.value, [from, from + 0.06, from + 0.09], [0.4, 1.03, 1], 'clamp') }],
   }));
-  return <Animated.View style={[styles.landed, { top }, style]}><WidgetPicture width={290} data={data} /></Animated.View>;
+  return (
+    <Animated.View style={[styles.landed, { top, left: (STAGE.width - width) / 2, borderRadius: pictureRadius(width) }, style]}>
+      <WidgetPicture kind={kind} width={width} data={data} />
+    </Animated.View>
+  );
 }
 
 /** The little shapes iOS shows over a held icon. */
@@ -244,7 +253,7 @@ const styles = StyleSheet.create({
   app: { width: 58, height: 58, borderRadius: 15, borderCurve: 'continuous', backgroundColor: 'rgba(255,255,255,0.34)' },
   edit: { position: 'absolute', left: 22, top: 20, height: 38, borderRadius: 19, paddingHorizontal: 14, justifyContent: 'center' },
   addList: { position: 'absolute', left: 22, top: 66, width: 184, borderRadius: 24, borderCurve: 'continuous', padding: 16, transformOrigin: 'top left', boxShadow: '0 16px 36px rgba(0,0,0,0.32)' },
-  landed: { position: 'absolute', left: 16, borderRadius: pictureRadius(290), borderCurve: 'continuous', boxShadow: '0 20px 40px rgba(0,0,0,0.35)' },
+  landed: { position: 'absolute', borderCurve: 'continuous', boxShadow: '0 20px 40px rgba(0,0,0,0.35)' },
   fingerOnLight: { backgroundColor: 'rgba(22,32,64,0.26)' },
   finger: { position: 'absolute', left: 0, top: 0, width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(255,255,255,0.55)', borderWidth: 2.5, borderColor: '#ffffff', boxShadow: '0 4px 16px rgba(0,0,0,0.35)' },
 });
