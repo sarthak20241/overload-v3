@@ -23,9 +23,9 @@ async function db(before = "") {
     create function public.current_clerk_user_id() returns text language sql stable as
       $$ select nullif(current_setting('test.uid', true), '') $$;
     create table public.user_profiles (clerk_user_id text primary key, injury_notes text, training_preferences text,
-      session_minutes int, diet_preference text, goals text[], experience_level text, xp int);
+      session_minutes int, diet_preference text, goals text[], experience_level text, xp int, created_at timestamptz default now());
     create table public.coach_traces (id uuid primary key, user_id text, request_at timestamptz not null default now(),
-      mode text, status text, user_message text, last_user_message_preview text);
+      mode text, status text, retrieval_status text, user_message text, last_user_message_preview text);
     create table public.drona_word_facts (user_id text, kind text, source_id text, day date, context text, text text);
     insert into user_profiles (clerk_user_id) values ('u1'), ('u2');
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
@@ -64,16 +64,17 @@ Deno.test("a broken copy never stops the message or the profile save", async () 
   assertEquals((await q(`select injury_notes v from user_profiles where clerk_user_id = 'u1'`))[0].v, "boom");
 });
 
-Deno.test("a profile answer keeps its old text; quick edits fold; other columns are not logged", async () => {
-  const { q, rows } = await db();
+Deno.test("a profile answer keeps its old text, also one older than this table; other columns are not logged", async () => {
+  const { q, rows } = await db(`insert into user_profiles (clerk_user_id, injury_notes, created_at) values ('old', 'bad back', '2026-05-01');`);
+  await q(`update user_profiles set injury_notes = 'back is fine now' where clerk_user_id = 'old'`);
+  await q(`update user_profiles set injury_notes = 'back again' where clerk_user_id = 'old'`);
+  assertEquals((await q(`select words, said_at::date::text d from user_inputs order by id`)).map((r) => [r.words, r.d === "2026-05-01"]), [["bad back", true], ["back is fine now", false], ["back again", false]]);
+  await q(`delete from user_inputs`);
   await q(`update user_profiles set injury_notes = 'knee' where clerk_user_id = 'u1'`);
-  await q(`update user_inputs set said_at = now() - interval '3 days'`);
-  await q(`update user_profiles set injury_notes = 'kne and' where clerk_user_id = 'u1'`);
   await q(`update user_profiles set injury_notes = 'knee and back', xp = 5 where clerk_user_id = 'u1'`);
   await q(`update user_profiles set xp = 6 where clerk_user_id = 'u1'`);
   await q(`update user_profiles set session_minutes = 45 where clerk_user_id = 'u1'`);
   await q(`insert into user_profiles (clerk_user_id, training_preferences) values ('u3', 'home only')`);
-  await q(`update user_inputs set said_at = now() - interval '1 day'`);
   await q(`update user_profiles set injury_notes = '' where clerk_user_id = 'u1'`);
   assertEquals(await rows(), [
     { user_id: "u1", place: "profile.injury_notes", words: "knee" },

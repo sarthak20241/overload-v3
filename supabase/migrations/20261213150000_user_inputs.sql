@@ -12,7 +12,7 @@
 --   preferences), and the date it was written.
 --
 -- user_inputs keeps them: one row per thing they said, with its time and place.
--- Append only, except two profile edits within 2 minutes, which are one edit.
+-- Append only.
 -- It lives as long as the account and goes with it. A visitor's row
 -- (user_id 'anon:...') moves to the account at sign-up, or is deleted after 90 days.
 --
@@ -49,6 +49,7 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
+  -- The food box writes its trace with no mode; every chat names one.
   if new.user_id is not null and nullif(btrim(new.user_message), '') is not null then
     insert into user_inputs (user_id, said_at, place, words, trace_id)
     values (new.user_id, coalesce(new.request_at, now()), left(coalesce(nullif(new.mode, ''), 'food'), 60),
@@ -78,25 +79,25 @@ security definer
 set search_path = public, pg_temp
 as $$
 declare
-  f      text;
-  v_new  text;
-  v_old  text;
-  v_last bigint;
+  f     text;
+  v_new text;
+  v_old text;
 begin
   foreach f in array array['injury_notes', 'training_preferences', 'session_minutes', 'diet_preference',
                            'goals', 'experience_level'] loop
     v_new := nullif(btrim(to_jsonb(new) ->> f), '');
     v_old := case when tg_op = 'UPDATE' then nullif(btrim(to_jsonb(old) ->> f), '') end;
     continue when v_new is not distinct from v_old;
-    v_new := left(coalesce(v_new, '(cleared)'), 20000);
-    select i.id into v_last from user_inputs i
-     where i.user_id = new.clerk_user_id and i.place = 'profile.' || f and i.said_at > now() - interval '2 minutes'
-     order by i.id desc limit 1;
-    if v_last is not null then
-      update user_inputs set words = v_new, said_at = now() where id = v_last;
-    else
-      insert into user_inputs (user_id, place, words) values (new.clerk_user_id, 'profile.' || f, v_new);
+    -- An answer older than this table has no row yet: keep it before it is gone,
+    -- dated to the start of the account (the day it was written is not known).
+    if v_old is not null and not exists (
+      select 1 from user_inputs i where i.user_id = new.clerk_user_id and i.place = 'profile.' || f
+    ) then
+      insert into user_inputs (user_id, said_at, place, words)
+      values (new.clerk_user_id, coalesce(old.created_at, now()), 'profile.' || f, left(v_old, 20000));
     end if;
+    insert into user_inputs (user_id, place, words)
+    values (new.clerk_user_id, 'profile.' || f, left(coalesce(v_new, '(cleared)'), 20000));
   end loop;
   return null;
 exception when others then
@@ -174,9 +175,10 @@ end
 $$;
 
 -- ── What we still have today ─────────────────────────────────────────────────
--- Full text where the trace has it, else its first 200 letters.
+-- Full text where the trace has it, else its first 200 letters. No mode is the
+-- food box, except a few chats from before 2026-09-18: those looked up research.
 insert into public.user_inputs (user_id, said_at, place, words, trace_id)
-select t.user_id, t.request_at, left(coalesce(nullif(t.mode, ''), 'food'), 60),
+select t.user_id, t.request_at, left(coalesce(nullif(t.mode, ''), case when t.retrieval_status is null then 'food' else 'chat' end), 60),
        left(btrim(coalesce(nullif(btrim(t.user_message), ''), t.last_user_message_preview)), 20000), t.id
   from public.coach_traces t
  where t.user_id is not null

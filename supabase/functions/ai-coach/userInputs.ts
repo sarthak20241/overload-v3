@@ -18,7 +18,11 @@ export interface UserInput {
   words: string;
 }
 
-const MAX_PLACE = 40;
+/** The chats that exist. The app names its chat itself, so any other name is "chat". */
+const PLACES = new Set([
+  "chat", "discuss_plan", "discuss_program", "discuss_workout", "refine_plan", "refine_program", "refine_workout",
+  "generate_plan", "generate_program", "generate_workout", "live_workout", "food", "onboarding_edit",
+]);
 
 /** What the person said in this request, or null when they said nothing
  *  (a chat the app opened from a card). */
@@ -28,7 +32,7 @@ export function inputOf(body: unknown): UserInput | null {
   const mode = typeof b.mode === "string" && b.mode ? b.mode : typeof b.force_tool === "string" && b.force_tool ? b.force_tool : "chat";
   const made = (place: string, words: string, files = 0): UserInput | null => {
     const said = `${files > 0 ? `[${files} file${files === 1 ? "" : "s"}] ` : ""}${words.trim()}`.trim();
-    return said ? { place: place.slice(0, MAX_PLACE), words: said.slice(0, FULL_TEXT_MAX_CHARS) } : null;
+    return said ? { place: place === "change_today" || PLACES.has(place) ? place : "chat", words: said.slice(0, FULL_TEXT_MAX_CHARS) } : null;
   };
   const count = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 

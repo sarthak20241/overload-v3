@@ -62,3 +62,10 @@ Deno.test("the handler keeps the words before the food branch, the access gate a
   }
   assertEquals(src.indexOf('place: "onboarding_edit", words: change') < src.indexOf('admin.rpc("reserve_anon_edit_slot"'), true);
 });
+
+Deno.test("a chat name we do not know counts as chat", () => {
+  const messages = [{ role: "user", content: "hi" }];
+  assertEquals(inputOf({ mode: "x; drop", messages }), { place: "chat", words: "hi" });
+  assertEquals(inputOf({ mode: "change_today", messages })?.words, "hi");
+  assertEquals(inputOf({ mode: "refine_plan", messages })?.place, "refine_plan");
+});
