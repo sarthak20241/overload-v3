@@ -106,13 +106,6 @@ export class OnDemandLoader {
 }
 
 /**
- * Sonnet writes a line before load_tools whatever the prompt says ("I'll load
- * the schedule tools"), and the stream would show it. So the first line of each
- * model call waits until it is too long to be one (about half a second of
- * text), or the next block says what it was: dropped before a load, said
- * before anything else.
- */
-/**
  * Is the line before this tool call about our own plumbing? A load always is.
  * So is reading the details of someone whose week Drona plans: "the context says
  * to read daily_plan" came before many such answers, and no less once it was
@@ -121,6 +114,13 @@ export class OnDemandLoader {
 export const hidesOpening = (isLoad: boolean, tool: string, hasDailyPlan: boolean): boolean =>
   isLoad || (hasDailyPlan && tool === "coach_get_user_details");
 
+/**
+ * Sonnet writes a line before load_tools whatever the prompt says ("I'll load
+ * the schedule tools"), and the stream would show it. So the first line of each
+ * model call waits until it is too long to be one (about half a second of
+ * text), or the next block says what it was: dropped before a load, said
+ * before anything else.
+ */
 const HOLD_MAX = 200;
 export class OpeningLine {
   private held: string | null;
