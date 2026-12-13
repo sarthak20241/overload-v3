@@ -49,8 +49,9 @@ internal object Widgets {
   private fun ids(context: Context, w: GlanceWidget): IntArray =
     AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, w.javaClass)) ?: IntArray(0)
 
-  /** One name for each widget, as on iOS: a second one of the same kind counts too. */
-  fun onHomeScreen(context: Context): List<String> = all.flatMap { w -> ids(context, w).map { "${w.kind} ${w.family}" } }
+  /** "fuel systemMedium"; a second one of the same gets a number, so a new widget is always a new name (widgetCame). */
+  fun onHomeScreen(context: Context): List<String> =
+    all.flatMap { w -> List(ids(context, w).size) { i -> "${w.kind} ${w.family}" + if (i > 0) " ${i + 1}" else "" } }
 
   fun redraw(context: Context, done: () -> Unit = {}) {
     val app = context.applicationContext
