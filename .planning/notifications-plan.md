@@ -62,7 +62,7 @@ Never: on a rest day, after they trained, or during a workout. Weights follow th
 | Weekly report ready | Once a week, only if they trained or logged food |
 | Come back after missed workouts | Once after two missed sessions, once 7 days later, then stop |
 | Drona changed your day | Only when the day really changed, and why (`drona-today`) |
-| Meal not logged | Off until the person turns it on |
+| No food today (built): "Nothing logged today yet" | 20:00 on their own clock, on the first three evenings after their last food day, then quiet until they log again. On by default, with the food switch. It may come on the same day as a workout reminder |
 
 Use a weekly goal, not a daily streak. Rest days are part of training, and a daily streak punishes them.
 

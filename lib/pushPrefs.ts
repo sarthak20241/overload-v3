@@ -103,7 +103,7 @@ export const REMINDER_ASK_COPY = {
 
 /** The push_sends row a tapped push came from, or null for one the phone set itself. */
 export function tappedPush(data: Record<string, unknown>): { kind: string; key: string } | null {
-  const kind = data.type === 'drona' ? 'manual' : data.type === 'food_lapse' || data.type === 'workout' ? data.type : null;
+  const kind = data.type === 'drona' ? 'manual' : data.kind === 'food_day' ? 'food_day' : data.type === 'food_lapse' || data.type === 'workout' ? data.type : null;
   const key = data.key ?? data.campaign;
   return kind && typeof key === 'string' && key ? { kind, key } : null;
 }

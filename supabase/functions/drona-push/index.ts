@@ -1,11 +1,12 @@
-// drona-push: Drona's server push. Two automatic kinds: the workout reminder at
-// the time a person picked (_shared/workoutPush.ts) and the "food logging went
-// quiet" nudge (_shared/lapsePush.ts). run.ts is the run. What each person
+// drona-push: Drona's server push. Three automatic kinds: the workout reminder at
+// the time a person picked (_shared/workoutPush.ts), the "food logging went
+// quiet" nudge (_shared/lapsePush.ts) and "nothing logged today" in the evening
+// (_shared/foodDayPush.ts). run.ts is the run. What each person
 // wants, and the limits: push_prefs and push_blocks (20261214100000).
 //
 //   cron  pg_cron posts {"mode":"cron"} every 15 minutes with x-cron-secret, checked
 //         against the database (drona_push_cron_ok, 20261120120100).
-//   dry   same secret, {"mode":"dry"}: a dry run of both. Decides and
+//   dry   same secret, {"mode":"dry"}: a dry run of all. Decides and
 //         reports, and changes nothing (no claim, no send, no receipt read, no
 //         token deleted).
 //
@@ -21,9 +22,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { readReceipts, sendExpoPush } from "../_shared/expoPush.ts";
+import { EVENING_FROM_HOUR, EVENING_UNTIL_HOUR } from "../_shared/foodDayPush.ts";
 import { SEND_FROM_HOUR, SEND_UNTIL_HOUR } from "../_shared/lapsePush.ts";
 import { retried } from "../_shared/retried.ts";
-import { type Candidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
+import { type Candidate, type FoodDayCandidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
 import { type ManualDb, parseSendRequest, runManualSend, type Target } from "./manual.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -44,6 +46,11 @@ function realDb(db: SupabaseClient): PushDb {
       const { data, error } = await retried(() => db.rpc("get_workout_push_candidates", { p_now: now }));
       if (error) throw new Error(error.message);
       return (data ?? []) as WorkoutCandidate[];
+    },
+    async foodDayCandidates(now) {
+      const { data, error } = await retried(() => db.rpc("get_food_day_candidates", { p_now: now, p_from_hour: EVENING_FROM_HOUR, p_until_hour: EVENING_UNTIL_HOUR }));
+      if (error) throw new Error(error.message);
+      return (data ?? []) as FoodDayCandidate[];
     },
     async claim(userId, lapseKey, title, body, kind = "food_lapse") {
       // Not retried: an insert is not idempotent. A retry after a lost reply

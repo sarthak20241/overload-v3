@@ -147,7 +147,7 @@ function Sheet({ ask, onClose }: { ask: PushPrefs | null; onClose: () => void })
                       {reminderOn(prefs) ? <TimePick at={at} onPick={setPicked} /> : null}
                     </>
                   ) : null}
-                  <Row title="Food check-in" sub="One nudge when your food log goes quiet" value={prefs.food} onChange={(v) => void flip('food', v)} />
+                  <Row title="Food check-in" sub="In the evening when nothing is logged, and when your log goes quiet" value={prefs.food} onChange={(v) => void flip('food', v)} />
                   <Row title="News from Drona" sub="New things in the app, now and then" value={prefs.news} onChange={(v) => void flip('news', v)} />
                 </>
               )}
