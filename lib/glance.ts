@@ -11,7 +11,7 @@ import { withWorkoutDone, type WidgetFuel, type WidgetLive, type WidgetNote, typ
 /** A press on a button of the card that the app has not handled yet. */
 export interface CardAction {
   id: string;
-  kind: 'log' | 'reps' | 'restAdd' | 'restSkip' | 'next';
+  kind: 'log' | 'reps' | 'restAdd' | 'next';
   sessionId: string;
   setKey: string;
   value: number;

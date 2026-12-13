@@ -53,7 +53,7 @@ import type { ActiveWorkoutExercise, ActiveSet, SetType } from '@/lib/types';
 import { groupWithPartners, dissolveGroupAt, nextSupersetStep, normalizeSupersetGroups } from '@/lib/supersets';
 import { widgetWorkoutDone, type CardAction } from '@/lib/glance';
 import { workoutCardStore } from '@/lib/workoutCardStore';
-import { dueSetKey, startNextExercise } from '@/lib/workoutGlance';
+import { dueSetKey, restAddedSeconds, startNextExercise } from '@/lib/workoutGlance';
 import { SetTypeBadge, countsAsWorkingSet } from '@/components/workout/SetTypeBadge';
 import { SetTypeSheet } from '@/components/workout/SetTypeSheet';
 import { SupersetSheet } from '@/components/workout/SupersetSheet';
@@ -1722,14 +1722,12 @@ export default function ActiveWorkoutScreen() {
         break;
       case 'restAdd': {
         if (!isResting) break;
-        const target = (restOverrideTarget ?? restGroupTarget ?? (currentEx?.restSeconds ?? 0)) + a.value;
+        const seconds = restOverrideTarget ?? restGroupTarget ?? (currentEx?.restSeconds ?? 0);
+        const target = restAddedSeconds({ startMs: lastSetTimeRef.current ?? a.at * 1000, seconds }, a.value, a.at * 1000);
         if (restOverrideTarget != null) setRestOverrideTarget(target);
         else setRestGroupTarget(target); // pinned for this rest only
         break;
       }
-      case 'restSkip':
-        handleSkipRest();
-        break;
       case 'next': {
         const next = startNextExercise({ exercises, started: exerciseStarted, finished: exerciseFinished, currentIdx });
         if (!next) break;

@@ -1,6 +1,6 @@
 // deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/workoutGlance.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { buildAfterLog, buildCardState, dueSetKey, logDueSet, seedInputs, startNextExercise, type CardInput, type GlanceSession } from './workoutGlance.ts';
+import { buildAfterLog, buildCardState, dueSetKey, logDueSet, restAddedSeconds, restOverNote, seedInputs, startNextExercise, type CardInput, type GlanceSession } from './workoutGlance.ts';
 
 const T0 = 1_700_000_000_000;
 let n = 0;
@@ -133,4 +133,37 @@ Deno.test('the unit changed after the number was typed: the same weight, in the 
 Deno.test('a distance reads in miles', () => {
   const s = session(ex('Row', { metric: 'distance_duration', previousSets: [], targetDistanceM: 5000 }));
   assertEquals(buildCardState(input(s, { units: LBS })).measure, '3.11 mi');
+});
+
+// ── The rest: the next set can be logged from the card the whole time, so nothing waits for 0:00. ──
+Deno.test('during a rest the next set can be logged, and it starts the rest after it', () => {
+  const s = logDueSet(session(ex('Bench Press')), { weight: '80', reps: '8', unit: 'kg' }).session;
+  const resting = input(s, { rest: { startMs: T0 + 50_000, seconds: 90 } });
+  const c = buildCardState(resting);
+  assertEquals([c.phase, c.setLabel, c.weight, c.canLog], ['rest', 'Set 2 of 3', '82.5 kg', true]);
+  const after = buildAfterLog(resting)!;
+  assertEquals([after.forKey, after.restSeconds, after.state.phase, after.state.setLabel], [c.setKey, 90, 'rest', 'Set 3 of 3']);
+});
+
+Deno.test('the buzz at the end of a rest names the set that is due', () => {
+  const rest = { startMs: T0 + 50_000, seconds: 90 };
+  const s = logDueSet(session(ex('Bench Press'), ex('Cable Fly')), { weight: '80', reps: '8', unit: 'kg' }).session;
+  assertEquals(restOverNote(buildCardState(input(s, { rest }))), { atMs: T0 + 140_000, title: 'Rest is over', body: 'Bench Press, set 2 of 3: 82.5 kg × 7' });
+  assertEquals(restOverNote(buildCardState(input(logAll(s, 2), { rest })))?.body, 'Next up: Cable Fly');
+  const warm = buildCardState(input(s, { rest, warmup: true }));
+  assertEquals(restOverNote(warm)?.body, 'Bench Press, warm-up, set 2 of 3: 82.5 kg × 7');
+});
+
+Deno.test('no buzz with no rest, in a pause, or after the last set', () => {
+  const rest = { startMs: T0 + 50_000, seconds: 90 };
+  const s = session(ex('Bench Press'));
+  assertEquals(restOverNote(buildCardState(input(s))), null);
+  assertEquals(restOverNote(buildCardState(input(s, { rest, pausedElapsed: 60 }))), null);
+  assertEquals(restOverNote(buildCardState(input(logAll(s, 3), { rest }))), null);
+});
+
+Deno.test('+15 s: a rest that runs gets longer, one that sits on 0:00 starts again at 15', () => {
+  const rest = { startMs: T0, seconds: 90 };
+  assertEquals(restAddedSeconds(rest, 15, T0 + 30_000), 105);
+  assertEquals(restAddedSeconds(rest, 15, T0 + 130_000), 145); // 40 s late: the rest ends 15 s from the tap
 });

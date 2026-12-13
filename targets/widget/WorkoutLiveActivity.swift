@@ -18,12 +18,21 @@ struct WorkoutLiveActivity: Widget {
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading, priority: 1) {
           // Beside the camera there is room for a few letters only: the name goes below.
-          Text(card.isRest ? "Rest" : card.phase == "next" ? "Up next" : CardWords.under(card))
-            .font(.label(15)).foregroundStyle(card.p.soft).lineLimit(1).minimumScaleFactor(0.8)
-            .padding(.leading, 6).padding(.top, 4)
+          Group {
+            if let rest = card.rest {
+              RestClock(rest: rest, size: 24, color: card.p.lit)
+            } else {
+              Text(card.phase == "next" ? "Up next" : CardWords.under(card))
+                .font(.label(15)).foregroundStyle(card.p.soft).lineLimit(1).minimumScaleFactor(0.8)
+            }
+          }
+          .padding(.leading, 6).padding(.top, 4)
         }
         DynamicIslandExpandedRegion(.trailing) {
-          CardClock(card: card, size: 15).padding(.trailing, 6).padding(.top, 4)
+          Group {
+            if card.isRest { MoreRest(card: card) } else { CardClock(card: card, size: 15) }
+          }
+          .padding(.trailing, 6).padding(.top, 4)
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 10) {
@@ -64,6 +73,9 @@ struct LiveCard {
   }
 
   var isRest: Bool { phase == "rest" }
+  /// What the buttons do. A rest shows the next set's own buttons the whole time: iOS can
+  /// redraw the card a minute late, and then nothing the person needs waits for 0:00.
+  var step: String { isRest ? state.afterRest : phase }
   var part: Double { state.setsPlanned > 0 ? Double(state.setsDone) / Double(state.setsPlanned) : 0 }
   var rest: ClosedRange<Date>? {
     guard isRest, let a = state.restStart, let b = state.restEnd, b > a else { return nil }
@@ -108,6 +120,35 @@ struct CardClock: View {
     .font(.system(size: size, weight: .semibold))
     .foregroundStyle(card.p.soft)
     .lineLimit(1)
+  }
+}
+
+/// Counts down by itself and stays on 0:00. It does not count up after that: "0:35" over
+/// the rest reads the same as 35 seconds left.
+struct RestClock: View {
+  let rest: ClosedRange<Date>
+  let size: CGFloat
+  let color: Color
+
+  var body: some View {
+    Text(timerInterval: rest, countsDown: true)
+      .font(.display(size)).monospacedDigit().foregroundStyle(color)
+      .lineLimit(1).multilineTextAlignment(.leading)
+      .frame(width: size * 3, alignment: .leading)
+      .accessibilityLabel("Rest clock")
+  }
+}
+
+struct MoreRest: View {
+  let card: LiveCard
+
+  var body: some View {
+    Button(intent: MoreRestIntent(sessionId: card.session, add: 15)) {
+      Text("+15 s").font(.system(size: 14, weight: .semibold)).foregroundStyle(card.p.text)
+        .padding(.horizontal, 13).frame(height: 30)
+        .background(Capsule().fill(card.p.track))
+    }
+    .buttonStyle(.plain).accessibilityLabel("15 more seconds of rest")
   }
 }
 
@@ -168,7 +209,7 @@ struct IslandName: View {
 
   var body: some View {
     if card.isRest {
-      Text("Then \(card.state.exercise)\(card.load.isEmpty ? "" : " · \(card.load)")")
+      Text(CardWords.then(card))
         .font(.label(15)).foregroundStyle(card.p.text).lineLimit(1).minimumScaleFactor(0.8)
     } else {
       Text(card.state.exercise)
@@ -178,6 +219,15 @@ struct IslandName: View {
 }
 
 enum CardWords {
+  /// Under the rest clock: what comes after it.
+  static func then(_ card: LiveCard) -> String {
+    switch card.state.afterRest {
+    case "done": return card.state.exercise
+    case "next": return "Then \(card.state.exercise)"
+    default: return "Then \(card.state.exercise) · \(card.state.setLabel)"
+    }
+  }
+
   static func under(_ card: LiveCard) -> String {
     switch card.phase {
     case "done": return "Every set is logged"
@@ -233,31 +283,7 @@ struct CardControls: View {
   var body: some View {
     let s = card.state
     let p = card.p
-    switch card.phase {
-    case "rest":
-      HStack(spacing: 10) {
-        if let rest = card.rest {
-          Text(timerInterval: rest, countsDown: true)
-            .font(.display(height * 0.8)).monospacedDigit()
-            .foregroundStyle(p.text)
-            .lineLimit(1)
-            .contentTransition(.numericText(countsDown: true))
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        Button(intent: RestIntent(sessionId: card.session, add: 15)) {
-          Text("+15 s").font(.system(size: 16, weight: .semibold)).foregroundStyle(p.text)
-            .padding(.horizontal, 16).frame(height: height - 4)
-            .background(Capsule().fill(p.track))
-        }
-        .buttonStyle(.plain).accessibilityLabel("15 more seconds")
-        // "Go", not "Skip": iOS can leave this card up for a minute after 0:00.
-        Button(intent: RestIntent(sessionId: card.session, add: 0)) {
-          Text("Go").font(.system(size: 16, weight: .bold)).foregroundStyle(p.onAccent)
-            .padding(.horizontal, 20).frame(height: height - 4)
-            .background(Capsule().fill(p.accent))
-        }
-        .buttonStyle(.plain).accessibilityLabel("Skip the rest")
-      }
+    switch card.step {
     case "lift" where s.canLog:
       HStack(spacing: 0) {
         if !s.weight.isEmpty {
@@ -299,11 +325,11 @@ struct CardControls: View {
     default:
       // Paused, all done, or a set the card cannot log (time, distance): the tap opens the workout.
       HStack(spacing: 12) {
-        Text(card.phase == "done" ? "Nice work" : card.load)
+        Text(card.step == "done" ? "Nice work" : card.load)
           .font(.display(height * 0.5)).foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.6)
         Spacer(minLength: 8)
         HStack(spacing: 7) {
-          Text(card.phase == "done" ? "Finish" : card.phase == "paused" ? "Go on" : "Open").font(.system(size: 16, weight: .bold))
+          Text(card.step == "done" ? "Finish" : card.step == "paused" ? "Go on" : "Open").font(.system(size: 16, weight: .bold))
           Image(systemName: "arrow.right").font(.system(size: 14, weight: .heavy))
         }
         .foregroundStyle(p.onAccent).padding(.horizontal, 20).frame(height: height)
@@ -321,14 +347,24 @@ struct LockScreenCard: View {
   var body: some View {
     let p = card.p
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
-        Text(card.isRest ? "Rest" : card.state.exercise)
-          .font(.display(21)).foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.75)
-        Spacer(minLength: 0)
-        CardClock(card: card)
+      if let rest = card.rest {
+        HStack(spacing: 10) {
+          Text("Rest").font(.display(21)).foregroundStyle(p.soft)
+          RestClock(rest: rest, size: 30, color: p.text)
+          Spacer(minLength: 0)
+          MoreRest(card: card)
+        }
+        .frame(height: 32)
+      } else {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          Text(card.state.exercise)
+            .font(.display(21)).foregroundStyle(p.text).lineLimit(1).minimumScaleFactor(0.75)
+          Spacer(minLength: 0)
+          CardClock(card: card)
+        }
       }
       HStack(spacing: 10) {
-        Text(card.isRest ? "Then \(card.state.exercise) · \(card.load)" : CardWords.under(card))
+        Text(card.isRest ? CardWords.then(card) : CardWords.under(card))
           .font(.label(14)).foregroundStyle(p.soft).lineLimit(1)
         Spacer(minLength: 0)
         if !card.isRest { SetDashes(card: card) }

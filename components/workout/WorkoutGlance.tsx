@@ -9,19 +9,22 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useUnits } from '@/hooks/useBasicInfo';
+import { usePreferences } from '@/hooks/usePreferences';
 import { useTheme } from '@/hooks/useTheme';
 import { useWorkout } from '@/hooks/useWorkout';
 import { getActiveWorkoutSnapshot, onActiveWorkoutCleared, type ActiveWorkoutCapture } from '@/lib/activeWorkoutPersistence';
 import { track } from '@/lib/analytics';
 import { metricTypeOf } from '@/lib/exercises';
 import { card, glanceAvailable, updateWidgets, type CardAction } from '@/lib/glance';
+import { addNotificationTapListener, setRestOver } from '@/lib/notifications';
 import { liftTextIn } from '@/lib/unitPrefs';
 import { workoutCardStore } from '@/lib/workoutCardStore';
 import { draftsInUnits, knownWeights, type InputUnits } from '@/lib/workoutUnits';
 import {
-  buildAfterLog, buildCardState, dueSetKey, logDueSet, seedInputs, startNextExercise,
-  type CardInput, type GlanceSession,
+  buildAfterLog, buildCardState, dueSetKey, logDueSet, restAddedSeconds, restOverNote, seedInputs, startNextExercise,
+  type CardInput, type CardState, type GlanceSession,
 } from '@/lib/workoutGlance';
 
 /** A tap on the card, or on the widget while a workout runs (lib/widgetLinks). */
@@ -35,8 +38,10 @@ function Bridge() {
   const workout = useWorkout();
   const { theme } = useTheme();
   const units = useUnits();
-  const live = useRef({ workout, theme, units });
-  live.current = { workout, theme, units };
+  const { prefs } = usePreferences();
+  const buzz = prefs.restEndCue;
+  const live = useRef({ workout, theme, units, buzz });
+  live.current = { workout, theme, units, buzz };
   const [loggerTick, setLoggerTick] = useState(0);
   useEffect(() => workoutCardStore.subscribe(() => setLoggerTick((t) => t + 1)), []);
 
@@ -62,6 +67,16 @@ function Bridge() {
   const seen = useRef(new Set<string>());
   const waits = () => card.pending().some((a) => !seen.current.has(a.id));
 
+  // "Rest is over", for a phone that is locked or in another app.
+  const noted = useRef('');
+  const noteRest = (state: CardState | null): Promise<void> => {
+    const note = state && live.current.buzz ? restOverNote(state) : null;
+    const key = JSON.stringify(note);
+    if (noted.current === key) return Promise.resolve();
+    noted.current = key;
+    return setRestOver(note);
+  };
+
   // The last card iOS took. The same content again is not sent.
   const sent = useRef('');
   const sync = useCallback(async () => {
@@ -69,12 +84,14 @@ function Bridge() {
     if (!w.isActive || waits()) return;
     const now = input();
     const after = buildAfterLog(now);
+    const state = buildCardState(now);
+    const rests = noteRest(state);
     const json = JSON.stringify({
-      sessionId: w.timerAnchor().sessionId, workoutName: w.routineName, url: LIVE_URL, state: buildCardState(now),
+      sessionId: w.timerAnchor().sessionId, workoutName: w.routineName, url: LIVE_URL, state,
     });
     const afterJson = after ? JSON.stringify(after) : null;
-    if (sent.current === json + afterJson) return;
-    if (await card.sync(json, afterJson)) sent.current = json + afterJson;
+    if (sent.current !== json + afterJson && await card.sync(json, afterJson)) sent.current = json + afterJson;
+    await rests;
   }, [input]);
 
   // ── The workout changed: send the new card, after the typing stops. ─────────
@@ -83,7 +100,7 @@ function Bridge() {
     if (!isActive) return;
     const t = setTimeout(() => void sync(), 200);
     return () => clearTimeout(t);
-  }, [isActive, isPaused, exercises, exerciseStarted, exerciseFinished, currentIdx, theme, units, loggerTick, sync]);
+  }, [isActive, isPaused, exercises, exerciseStarted, exerciseFinished, currentIdx, theme, units, buzz, loggerTick, sync]);
 
   useEffect(() => { updateWidgets({ theme }); }, [theme]);
   useEffect(() => {
@@ -94,7 +111,7 @@ function Bridge() {
 
   // ── The workout is over (finished, or thrown away): so is its card. ─────────
   useEffect(() => {
-    const end = () => { sent.current = ''; workoutCardStore.clear(); void card.end(); };
+    const end = () => { sent.current = ''; void noteRest(null); workoutCardStore.clear(); void card.end(); };
     // A card with no workout behind it, from a run that iOS ended.
     if (!getActiveWorkoutSnapshot()) end();
     return onActiveWorkoutCleared(end);
@@ -140,6 +157,14 @@ function Bridge() {
   }, [input, sync]);
   useEffect(() => card.onAction(() => void runActions()), [runActions]);
   useEffect(() => { if (isActive) void runActions(); }, [isActive, runActions]);
+
+  // A tap on "Rest is over" goes back to the workout, when its screen is not open already.
+  const router = useRouter();
+  useEffect(() => addNotificationTapListener((data) => {
+    const w = live.current.workout;
+    if (data.type !== 'rest_over' || !w.isActive || workoutCardStore.handler()) return;
+    router.push(`/workout/${w.routineId ?? 'new'}` as never);
+  }), [router]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', () => {
@@ -205,10 +230,7 @@ function runAlone(action: CardAction, now: CardInput, w: ReturnType<typeof useWo
       break;
     }
     case 'restAdd':
-      if (rest) workoutCardStore.setRest({ ...rest, seconds: rest.seconds + action.value });
-      break;
-    case 'restSkip':
-      workoutCardStore.setRest(null);
+      if (rest) workoutCardStore.setRest({ ...rest, seconds: restAddedSeconds(rest, action.value, action.at * 1000) });
       break;
     case 'next': {
       const next = startNextExercise(session);

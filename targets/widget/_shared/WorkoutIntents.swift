@@ -20,12 +20,16 @@ actor GlanceLine {
   /// The card after the last press. The card itself can still show the one before.
   private var newest: State?
   private var waiting = 0
+  private var loggedAt = Date.distantPast
 
   /// `change` edits the card and gives the value for the app; nil: this press says nothing now.
   func press(_ kind: String, sessionId: String, setKey: String = "", change: (inout State) -> Int?) async {
     guard let card = Activity<WorkoutActivityAttributes>.activities.first(where: { $0.attributes.sessionId == sessionId }) else { return }
     var state = newest ?? card.content.state
+    // The next set's check mark stands where this one was: a double tap must not log that too.
+    if kind == "log", Date().timeIntervalSince(loggedAt) < 3 { return }
     guard let value = change(&state) else { return }
+    if kind == "log" { loggedAt = Date() }
 
     // Saved before the card changes: the app then sees that a press waits, and does
     // not draw an older number over it. One key for each press: one shared list would
@@ -159,12 +163,11 @@ struct AdjustRepsIntent: LiveActivityIntent {
 }
 
 @available(iOS 17.0, *)
-struct RestIntent: LiveActivityIntent {
-  static var title: LocalizedStringResource = "Change rest"
+struct MoreRestIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource = "Rest longer"
   static var isDiscoverable = false
 
   @Parameter(title: "Workout") var sessionId: String
-  /// Seconds to add. 0 ends the rest.
   @Parameter(title: "Seconds") var add: Int
 
   init() {}
@@ -174,15 +177,9 @@ struct RestIntent: LiveActivityIntent {
   }
 
   func perform() async throws -> some IntentResult {
-    await GlanceLine.shared.press(add > 0 ? "restAdd" : "restSkip", sessionId: sessionId) { state in
+    await GlanceLine.shared.press("restAdd", sessionId: sessionId) { state in
       guard state.phase == "rest" else { return nil }
-      if add > 0 {
-        state.restEnd = max(state.restEnd ?? 0, Date().timeIntervalSince1970) + Double(add)
-      } else {
-        state.phase = state.afterRest
-        state.restStart = nil
-        state.restEnd = nil
-      }
+      state.restEnd = max(state.restEnd ?? 0, Date().timeIntervalSince1970) + Double(add)
       return add
     }
     return .result()

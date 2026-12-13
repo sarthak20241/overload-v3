@@ -199,6 +199,25 @@ export function buildCardState(input: CardInput): CardState {
   return { ...text, phase: due };
 }
 
+/** The length of a rest after "+15 s" on the card, the same sum as MoreRestIntent: late, it counts from the tap. */
+export function restAddedSeconds(rest: { startMs: number; seconds: number }, add: number, atMs: number): number {
+  return Math.max(rest.seconds, Math.round((atMs - rest.startMs) / 1000)) + add;
+}
+
+export interface RestOverNote { atMs: number; title: string; body: string }
+
+/** The notification at the end of a rest, for a phone in a pocket (lib/notifications setRestOver). Null: none is due. */
+export function restOverNote(card: CardState): RestOverNote | null {
+  if (card.phase !== 'rest' || card.restEnd == null || card.afterRest === 'done') return null;
+  const load = card.reps > 0 ? [card.weight, card.weight ? String(card.reps) : `${card.reps} reps`].filter(Boolean).join(' × ') : card.measure;
+  const label = card.setLabel && card.setLabel[0].toLowerCase() + card.setLabel.slice(1);
+  return {
+    atMs: card.restEnd * 1000,
+    title: 'Rest is over',
+    body: card.afterRest === 'next' ? `Next up: ${card.exercise}` : `${card.exercise}, ${label}${load ? `: ${load}` : ''}`,
+  };
+}
+
 /**
  * Logs the due set, the way the workout screen does for a plain set: into the
  * first open slot, then on to the next superset member, or a rest. `rest` null
