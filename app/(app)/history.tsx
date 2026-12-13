@@ -893,13 +893,20 @@ function ActivityMeta({ workout }: { workout: WorkoutRaw }) {
 }
 
 /**
- * Above the Activity list: this week's activities in one line, and the last
- * 7 days of steps when the phone sends them (lib/stepsWeek).
+ * Under the year grid in the Activity view: this week's activities as three
+ * numbers, and the last 7 days of steps when the phone sends them
+ * (lib/stepsWeek). The steps are bars on a track in the grid's green, today
+ * the brightest, with the average as a dashed line. A tap on a day puts its
+ * count in the header; it opens on today.
  */
+const STEP_BAR_H = 76;
+
 function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; clerkId: string | null }) {
   const { C } = useTheme();
   const supabase = useSupabaseClient();
   const [week, setWeek] = useState<StepsDay[] | null>(() => (clerkId ? peekStepsWeek(clerkId) ?? null : null));
+  // The day whose count the header shows; null = today (or the latest day with a count).
+  const [picked, setPicked] = useState<string | null>(null);
   useEffect(() => {
     if (!clerkId) return;
     let live = true;
@@ -910,56 +917,105 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
   }, [supabase, clerkId]);
   const sum = activityWeek(activities);
   const hasSteps = !!week && week.some((d) => d.steps != null);
-  const top = hasSteps ? Math.max(1, ...week!.map((d) => d.steps ?? 0)) : 1;
   const avg = hasSteps ? stepsAverage(week!) : null;
-  const weekLine = sum.count === 0
-    ? 'Nothing yet this week'
-    : [
-        `${sum.count} ${sum.count === 1 ? 'activity' : 'activities'}`,
-        sum.seconds > 0 ? formatDuration(sum.seconds) : null,
-        sum.distanceM > 0 ? formatDistance(sum.distanceM) : null,
-      ].filter(Boolean).join(' · ');
-  const color = Colors.stat.steps;
+  const top = hasSteps ? Math.max(1, avg?.steps ?? 0, ...week!.map((d) => d.steps ?? 0)) : 1;
+  // Opens on today, or on the latest day with a count when today has none yet
+  // (just after midnight, before the phone's first sync).
+  const latest = hasSteps ? [...week!].reverse().find((d) => d.steps != null) ?? week![week!.length - 1] : null;
+  const todayDay = hasSteps ? week![week!.length - 1] : null;
+  const shownDay = hasSteps
+    ? week!.find((d) => d.date === picked) ?? (todayDay!.steps != null ? todayDay : latest)
+    : null;
+  const shownIsToday = !!shownDay && shownDay.date === week![week!.length - 1].date;
+  const shownName = shownDay
+    ? shownIsToday ? 'Today' : DAY_NAMES[new Date(`${shownDay.date}T12:00:00`).getDay()]
+    : '';
+  const stats: { label: string; value: string }[] = [
+    { label: sum.count === 1 ? 'Activity' : 'Activities', value: String(sum.count) },
+    { label: 'Time', value: sum.seconds > 0 ? formatDuration(sum.seconds) : '0m' },
+    { label: 'Distance', value: sum.distanceM > 0 ? formatDistance(sum.distanceM) : '0 km' },
+  ];
   return (
-    <View style={[styles.actWeek, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-      <View style={styles.actWeekRow}>
-        <Text style={[styles.actWeekLabel, { color: C.textMuted }]}>This week</Text>
-        <Text style={[styles.actWeekValue, { color: C.foreground }]} numberOfLines={1}>{weekLine}</Text>
+    <View style={[styles.calendarCard, styles.actWeek, { backgroundColor: C.washCard }]}>
+      <View style={styles.gridHeader}>
+        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>This week</Text>
       </View>
-      {hasSteps && (
-        <View style={[styles.actSteps, { borderTopColor: C.borderSubtle }]}>
-          <View style={styles.actWeekRow}>
-            <Icon name="footprints" size={12} color={color} />
-            <Text style={[styles.actWeekLabel, { color }]}>Steps</Text>
-            <View style={{ flex: 1 }} />
-            <Text style={[styles.actWeekValue, { color: C.textMuted }]}>
-              {avg == null ? '' : `${shortSteps(avg.steps)} a day, ${averageLabel(avg.days)}`}
+      <View style={styles.actStats}>
+        {stats.map((st) => (
+          <View key={st.label} style={[styles.actStat, { backgroundColor: C.washFill }]}>
+            <Text style={[styles.actStatValue, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {st.value}
+            </Text>
+            <Text style={[styles.actStatLabel, { color: C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {st.label}
             </Text>
           </View>
-          <View style={styles.actBars}>
+        ))}
+      </View>
+
+      {hasSteps && (
+        <View style={styles.actSteps}>
+          <View style={styles.actStepsHead}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.actStatLabel, { color: C.textMuted }]}>
+                Steps · {shownName}
+              </Text>
+              <Text style={[styles.actStepsBig, { color: C.foreground }]} maxFontSizeMultiplier={1.3}>
+                {shownDay?.steps != null ? shownDay.steps.toLocaleString('en-US') : '–'}
+              </Text>
+            </View>
+            {avg != null && (
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[styles.actStatLabel, { color: C.textMuted }]}>{averageLabel(avg.days)}</Text>
+                <Text style={[styles.actStepsAvg, { color: C.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                  {shortSteps(avg.steps)}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.actChart}>
+            {avg != null && (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.actAvgLine,
+                  { borderColor: C.textDim, bottom: 18 + Math.round((avg.steps / top) * STEP_BAR_H) },
+                ]}
+              />
+            )}
             {week!.map((d, i) => {
               const day = new Date(`${d.date}T12:00:00`);
-              const today = i === week!.length - 1;
+              const isToday = i === week!.length - 1;
+              const isShown = d.date === shownDay?.date;
+              const h = d.steps == null ? 0 : Math.max(6, Math.round((d.steps / top) * STEP_BAR_H));
               return (
-                <View key={d.date} style={styles.actBarCol}>
-                  <Text style={[styles.actBarNum, { color: today ? C.foreground : C.textMuted }]} numberOfLines={1}>
-                    {d.steps != null ? shortSteps(d.steps) : '–'}
-                  </Text>
-                  <View style={styles.actBarTrack}>
-                    <View
-                      style={{
-                        width: '100%',
-                        borderRadius: 3,
-                        backgroundColor: d.steps == null ? C.muted : color,
-                        opacity: d.steps == null || today ? 1 : 0.4,
-                        height: d.steps == null ? 3 : Math.max(3, Math.round((d.steps / top) * 40)),
-                      }}
-                    />
+                <TouchableOpacity
+                  key={d.date}
+                  style={styles.actBarCol}
+                  activeOpacity={0.7}
+                  onPress={() => setPicked(d.date)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${isToday ? 'Today' : DAY_NAMES[day.getDay()]}: ${d.steps != null ? `${d.steps} steps` : 'no steps'}`}
+                >
+                  <View style={[styles.actBarTrack, { backgroundColor: C.washFill }]}>
+                    {h > 0 && (
+                      <View
+                        style={{
+                          height: h,
+                          borderRadius: 7,
+                          backgroundColor: isShown ? C.heat[3] : C.heat[1],
+                        }}
+                      />
+                    )}
                   </View>
-                  <Text style={[styles.actBarDay, { color: today ? C.foreground : C.textMuted }]}>
-                    {today ? 'Today' : WEEK_LABELS[day.getDay()]}
+                  <Text
+                    style={[styles.actBarDay, { color: isShown ? C.foreground : C.textDim, fontWeight: isShown ? FontWeight.semibold : FontWeight.regular }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    {WEEK_LABELS[day.getDay()]}
                   </Text>
-                </View>
+                </TouchableOpacity>
               );
             })}
           </View>
@@ -1390,7 +1446,6 @@ function HistoryScreen() {
             ))}
           </View>
         )}
-        {!loading && isActivity ? <ActivityWeekCard activities={split.activities} clerkId={user?.id ?? null} /> : null}
         {!loading && (
           <View style={styles.calWrap}>
             {/* The person picks how to see their training days; the pick is kept. */}
@@ -1434,6 +1489,8 @@ function HistoryScreen() {
           </View>
         )}
 
+        {/* The week and the steps sit under the grid: the grid is the screen's main picture. */}
+        {!loading && isActivity ? <ActivityWeekCard activities={split.activities} clerkId={user?.id ?? null} /> : null}
         <PageSheet style={{ marginTop: Spacing.lg, paddingBottom: 0 }}>
         {/* Active date filter indicator */}
         {selectedDate && (
@@ -1658,16 +1715,20 @@ const styles = StyleSheet.create({
   kindPickPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 999 },
   kindPickText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   activityIcon: { width: 44, height: 52, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  actWeek: { marginHorizontal: Spacing.xl, marginBottom: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.md, gap: Spacing.sm },
-  actWeekRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  actWeekLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
-  actWeekValue: { flexShrink: 1, fontSize: FontSize.sm, fontWeight: FontWeight.medium, marginLeft: 'auto' },
-  actSteps: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm, gap: Spacing.sm },
-  actBars: { flexDirection: 'row', gap: 6 },
-  actBarCol: { flex: 1, alignItems: 'center', gap: 4 },
-  actBarNum: { fontSize: 10, fontWeight: FontWeight.medium },
-  actBarTrack: { height: 40, width: '70%', justifyContent: 'flex-end' },
-  actBarDay: { fontSize: 10 },
+  actWeek: { marginHorizontal: Spacing.xl, marginBottom: Spacing.md, gap: Spacing.md },
+  actStats: { flexDirection: 'row', gap: Spacing.sm },
+  actStat: { flex: 1, borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.sm, alignItems: 'center', gap: 2 },
+  actStatValue: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
+  actStatLabel: { fontSize: FontSize.xs },
+  actSteps: { gap: Spacing.md },
+  actStepsHead: { flexDirection: 'row', alignItems: 'flex-end' },
+  actStepsBig: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, marginTop: 2 },
+  actStepsAvg: { fontSize: FontSize.md, fontWeight: FontWeight.semibold, marginTop: 2 },
+  actChart: { flexDirection: 'row', justifyContent: 'space-between' },
+  actAvgLine: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1, borderStyle: 'dashed' },
+  actBarCol: { flex: 1, alignItems: 'center', gap: 6 },
+  actBarTrack: { width: 14, height: STEP_BAR_H, borderRadius: 7, justifyContent: 'flex-end', overflow: 'hidden' },
+  actBarDay: { fontSize: FontSize.xs, height: 12, lineHeight: 12 },
   calendarCard: {
     borderRadius: Radius.xl,
     borderWidth: 0,
