@@ -30,7 +30,7 @@ import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
 import { usePickedPortion } from '@/hooks/usePickedPortion';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
@@ -191,6 +191,7 @@ export default function FoodDetailScreen() {
       </View>
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
+      <BackSwipeScroll onBack={() => router.navigate('/food-search')}>
       <ScrollView
         ref={scrollRef}
         {...scrollProps}
@@ -279,6 +280,7 @@ export default function FoodDetailScreen() {
         <Text style={[s.eyebrow, { marginTop: Spacing.xl }]}>Nutrition facts</Text>
         <NutritionFactsPanel n={n} C={C} />
       </ScrollView>
+      </BackSwipeScroll>
 
       {/* Commit */}
       <View style={[s.footer, { paddingBottom: insets.bottom + 12, backgroundColor: C.background, borderTopColor: C.borderSubtle }]}>

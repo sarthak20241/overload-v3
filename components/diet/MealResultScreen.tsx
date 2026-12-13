@@ -54,7 +54,7 @@ import { optionAt, swapLabel } from '@/lib/variantSwap';
 import { addLabel } from '@/lib/mealReady';
 import type { ParseSpeed } from '@/lib/parseSpeed';
 import { uncertain, provenance } from './ParsedMealCard';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
   { value: 'breakfast', label: 'Breakfast' },
@@ -388,6 +388,7 @@ export function MealResultScreen(props: Props) {
           )}
         </View>
 
+        <BackSwipeScroll onBack={onClose}>
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
@@ -548,6 +549,7 @@ export function MealResultScreen(props: Props) {
             {!multi && picker === 'all' && mealChips(mealType, onMealTypeChange)}
           </View>
         </ScrollView>
+        </BackSwipeScroll>
 
         {/* 6. The footer: tell Drona, then the one decision */}
         <View style={[s.footer, { paddingBottom: kbHeight > 0 ? Spacing.sm : insets.bottom + Spacing.sm, marginBottom: kbHeight }]}>

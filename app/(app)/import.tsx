@@ -10,7 +10,7 @@ import { HevyImportFlow } from '@/components/workout/HevyImportFlow';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 export default function ImportScreen() {
   const router = useRouter();
@@ -57,12 +57,14 @@ export default function ImportScreen() {
       {/* iOS has no swipe back on a tab route: this strip gives one. */}
       <EdgeBackStrip onBack={() => router.back()} />
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
+        <BackSwipeScroll onBack={() => router.back()}>
         <ScrollView
           contentContainerStyle={{ padding: Spacing.xl, paddingBottom: insets.bottom + 40 }}
           keyboardShouldPersistTaps="handled"
         >
           <HevyImportFlow userId={user.id} onHistory={() => router.replace('/(app)/history')} />
         </ScrollView>
+        </BackSwipeScroll>
       </PageSheet>
     </SafeAreaView>
   );

@@ -111,7 +111,7 @@ import { useFoodHistory, useDayMealLines, relogLines, lineAsItem } from '@/lib/f
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { useMicDraft } from '@/components/voice/useMicDraft';
 import { roundSlot } from '@/lib/foodBoxRow';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 /** The AI-logging flow state driving the bar + the ParsedMealCard above it.
  *  'review' holds a parsed-but-UNLOGGED meal: nothing is written until the user
@@ -2584,6 +2584,7 @@ export default function NutritionScreen() {
       <HeroWash height={460} />
       {/* iOS has no swipe back on a tab route: this strip gives one. */}
       <EdgeBackStrip onBack={() => router.back()} />
+      <BackSwipeScroll onBack={() => router.back()}>
       <ScrollView
         keyboardDismissMode="on-drag"
         // The blurred day behind the open card is out of the screen-reader
@@ -2987,6 +2988,7 @@ export default function NutritionScreen() {
         })}
         </View>
       </ScrollView>
+      </BackSwipeScroll>
 
       {/* Bottom logging bar. Signed-in: type free text, Drona parses it and logs
           in place (ParsedMealCard is the receipt + Undo, pinned above). Guest:
