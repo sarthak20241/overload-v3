@@ -23,7 +23,7 @@ import { cardioLine, goalProgress, shortSteps, stepsLine, type GoalProgress } fr
 import { loadActivityProgress } from '@/lib/activityProgress';
 import { activityTargetsFrom, type ActivityTargets } from '@/lib/dashboardProgram';
 import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
-import { averageLabel, stepsAverage, type StepsDay } from '@/lib/activityView';
+import { noGoalStepsBar, type StepsDay } from '@/lib/activityView';
 import { loadStepsWeek, onStepsSynced, peekStepsWeek } from '@/lib/stepsWeek';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { useSync } from '@/components/SyncProvider';
@@ -58,21 +58,6 @@ function GoalHalf({
       </Text>
     </View>
   );
-}
-
-/** With no step goal, today's bar runs to the person's own recent average, or to 10k with no history. */
-const DEFAULT_STEPS_MARK = 10000;
-
-function noGoalSteps(week: StepsDay[], today: number): { progress: GoalProgress; value: string; line: string } {
-  const avg = stepsAverage(week);
-  const mark = avg?.steps ?? DEFAULT_STEPS_MARK;
-  const progress = goalProgress(today, mark)!;
-  const line = avg == null
-    ? (progress.met ? 'Past 10k today' : `${shortSteps(progress.left)} to 10k`)
-    : progress.met
-      ? `Above your ${averageLabel(avg.days)}`
-      : `${shortSteps(progress.left)} to your ${averageLabel(avg.days)}`;
-  return { progress, value: `${shortSteps(today)} / ${shortSteps(mark)}`, line };
 }
 
 export function ActivityGoalsCard() {
@@ -142,6 +127,10 @@ export function ActivityGoalsCard() {
   const todaySteps = week?.[week.length - 1]?.steps ?? null;
   const stepsGoal = todaySteps != null ? goalProgress(todaySteps, targets?.stepsTarget) : null;
   const showSteps = todaySteps != null;
+  // With a goal, the goal's bar; without one, a bar to the person's own average (lib/activityView).
+  const stepsHalf = !showSteps ? null : stepsGoal
+    ? { progress: stepsGoal, value: `${shortSteps(stepsGoal.done)} / ${shortSteps(stepsGoal.target)}`, line: stepsLine(stepsGoal) }
+    : (() => { const b = noGoalStepsBar(week!, todaySteps!); return { progress: b, value: b.value, line: b.line }; })();
   if (!showSteps && !cardio) return null;
   const stepsColor = Colors.stat.steps;
   const cardioColor = Colors.stat.streak;
@@ -161,21 +150,16 @@ export function ActivityGoalsCard() {
               ? `Steps today, ${todaySteps} of ${stepsGoal.target}`
               : `Steps today, ${todaySteps}. Open Health`}
           >
-            {(() => {
-              const half = stepsGoal
-                ? { progress: stepsGoal, value: `${shortSteps(stepsGoal.done)} / ${shortSteps(stepsGoal.target)}`, line: stepsLine(stepsGoal) }
-                : noGoalSteps(week!, todaySteps!);
-              return (
-                <GoalHalf
-                  icon="footprints"
-                  label="Steps"
-                  value={half.value}
-                  line={half.line}
-                  progress={half.progress}
-                  color={stepsColor}
-                />
-              );
-            })()}
+            {stepsHalf && (
+              <GoalHalf
+                icon="footprints"
+                label="Steps"
+                value={stepsHalf.value}
+                line={stepsHalf.line}
+                progress={stepsHalf.progress}
+                color={stepsColor}
+              />
+            )}
           </PressableScale>
         )}
         {showSteps && cardio && <View style={[styles.divider, { backgroundColor: C.borderSubtle }]} />}
