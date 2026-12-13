@@ -340,6 +340,9 @@ deno test --allow-all lib/widgetGuide.test.ts # the guide that puts our widgets 
 deno test --allow-all --no-check --import-map=lib/widgetGuideHost.test-import-map.json lib/widgetGuideHost.test.ts # its "Remind me later": one notification four days on, or with none allowed one more guide after a food log; dropped when they add a widget or sign out
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/glanceAttributes.test.ts # the card's struct is the same in the widget, the native module and TypeScript; one App Group name
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/widgetLinks.test-import-map.json lib/widgetLinks.test.ts # a tap on the live card leaves an open workout screen where it is; the saved rest clock: back after a restart, gone with its workout
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/workoutAlone.test-import-map.json lib/workoutAlone.test.ts # Android: a button on the live card with the app closed goes into the saved workout, once; a card with no workout goes away
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/foodPresses.test-import-map.json lib/foodPresses.test.ts # the widgets' mic and Undo, with the app open or closed
+deno test --allow-all lib/freshLinks.test.ts # Android: plugins/withFreshLinks.js, a widget tap with the app closed opens its own screen, once
 # Body pictures of the widgets (Blender + a Python with pillow + numpy): sh scripts/body-hologram/render-widget.sh
 deno test --allow-all lib/paceBand.test.ts      # pace slider bands: which speed picture lights up, where a tap on one puts the slider, each band on the slider under its own picture
 deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: whole + one decimal, the top of the scale, kg <-> lbs
@@ -523,6 +526,14 @@ SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fe
 - `components/widgets/WidgetGuide.tsx` (mounted in `app/(app)/_layout.tsx`) shows people our three widgets and how to add one, in the theme they picked. It comes on the second food day, after the answer to Drona's notification question (`lib/pushRegistration.ts`). `lib/widgetGuide.ts` says when and what; the row "Home Screen widget" in Profile opens it again. On iOS 18+ the person holds the app's icon and picks a shape: iOS then uses the **first** widget in `OverloadWidgets.swift`, so `FuelWidget` must stay first.
 - `WidgetPicture.tsx` is a copy of the wide food, wide workout and large widgets in React Native: change it with `targets/widget` and `Theme.swift`. Its body comes from `assets/widget-guide` (`scripts/body-hologram/guide-parts.py`).
 - `WorkoutActivityAttributes` lives in two Swift files that must stay the same (`lib/glanceAttributes.test.ts`).
+
+### Android widgets and the live workout card
+
+The same five widgets and the same card, in Kotlin: `modules/glance/android`. Read `modules/glance/README.md` before a change. It is native code, so it needs a store build.
+
+- What they say comes from the same TypeScript as on the iPhone. Their look is a copy: a design change in `targets/widget` also goes into `WidgetArt.kt` and `Palette.kt`, and the other way round.
+- With the app closed, a button runs `lib/glanceTask.ts` with no screen (`index.js` registers it). With the app alive, `WorkoutGlance` and `FoodGlance` do the press.
+- Play Console must declare the microphone foreground service (the widget's mic).
 
 ### Path Aliases
 

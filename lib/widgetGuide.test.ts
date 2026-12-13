@@ -2,7 +2,7 @@
 import { assert, assertEquals, assertFalse } from 'jsr:@std/assert@1';
 import { noteFoodDay } from './pushAsk.ts';
 import {
-  added, firstKind, firstWay, guideDue, guideFits, homeKinds, howTo, iosMajor, pitch, remindAt, REMINDER, WIDGET_KINDS, widgetCame,
+  added, firstKind, firstWay, guideDue, guideFits, homeKinds, howTo, phoneOf, pitch, remindAt, REMINDER, WIDGET_KINDS, widgetCame,
 } from './widgetGuide.ts';
 
 const days = ['2026-12-12', '2026-12-13'];
@@ -53,41 +53,54 @@ Deno.test('"you did it": a widget that was not on the Home Screen before', () =>
   // iOS still lists a small one that is gone: the count stays the same, the size is new.
   assertEquals(widgetCame(['fuel systemSmall', 'training systemMedium'], ['fuel systemMedium', 'training systemMedium']), 'fuel');
   assertEquals(widgetCame(['fuel systemMedium'], ['fuel systemMedium']), null);
+  // Android names a second one of the same.
+  assertEquals(widgetCame(['fuel systemMedium'], ['fuel systemMedium', 'fuel systemMedium 2']), 'fuel');
   assertEquals(widgetCame([], ['fuel accessoryCircular']), null, 'a Lock Screen one');
   assertEquals(widgetCame(null, ['fuel systemMedium']), null, 'not known what was there');
 });
 
 Deno.test('holding the icon is an iOS 18 thing, and makes the food widget only', () => {
-  assertEquals(firstWay(iosMajor('26.4'), 'fuel'), 'icon');
-  assertEquals(firstWay(iosMajor('18.0.1'), 'fuel'), 'icon');
-  assertEquals(firstWay(iosMajor('17.6'), 'fuel'), 'add');
-  assertEquals(firstWay(iosMajor('26.4'), 'training'), 'add');
-  assert(howTo('add', 18, 'fuel').steps[1].includes('Edit'));
-  assertFalse(howTo('add', 17, 'fuel').steps[1].includes('Edit'), 'iOS 17 has a plus there');
+  assertEquals(firstWay(phoneOf('ios', '26.4'), 'fuel'), 'icon');
+  assertEquals(firstWay(phoneOf('ios', '18.0.1'), 'fuel'), 'icon');
+  assertEquals(firstWay(phoneOf('ios', '17.6'), 'fuel'), 'add');
+  assertEquals(firstWay(phoneOf('ios', '26.4'), 'training'), 'add');
+  assert(howTo('add', phoneOf('ios', 18), 'fuel').steps[1].includes('Edit'));
+  assertFalse(howTo('add', phoneOf('ios', 17), 'fuel').steps[1].includes('Edit'), 'iOS 17 has a plus there');
 });
 
 Deno.test('the steps use the names that iOS shows in its list of widgets', async () => {
   const swift = async (f: string) => (await Deno.readTextFile(new URL(`../targets/widget/${f}.swift`, import.meta.url))).match(/configurationDisplayName\("(.+)"\)/)![1];
   const plain = (s: string) => s.replaceAll('’', "'");
-  assert(plain(howTo('add', 26, 'training').steps[2]).endsWith(await swift('TrainingWidget')));
-  assert(howTo('add', 26, 'today').steps[2].endsWith(await swift('TodayWidget')));
+  assert(plain(howTo('add', phoneOf('ios', 26), 'training').steps[2]).endsWith(await swift('TrainingWidget')));
+  assert(howTo('add', phoneOf('ios', 26), 'today').steps[2].endsWith(await swift('TodayWidget')));
+});
+
+Deno.test('Android: its own steps, with the names from its list of widgets', async () => {
+  const android = phoneOf('android', 36);
+  const names = await Deno.readTextFile(new URL('../modules/glance/android/src/main/res/values/glance.xml', import.meta.url));
+  const name = (key: string) => names.match(new RegExp(`name="${key}">(.+)</string>`))![1].replaceAll("\\'", '’');
+  for (const k of WIDGET_KINDS) assertEquals(firstWay(android, k), 'add', 'no widget out of the app icon there');
+  assert(howTo('add', android, 'training').steps[2].endsWith(name('glance_training')));
+  assert(howTo('add', android, 'today').steps[2].endsWith(name('glance_today')));
+  assert(pitch('fuel', { mic: true, phone: android }).body.includes('No need to open the app'));
+  for (const k of WIDGET_KINDS) for (const s of howTo('add', android, k).steps) assert(s.length <= 44 && !/Edit|Add Widget/.test(s), s);
 });
 
 Deno.test('the words promise only what this phone can do', () => {
-  assert(pitch('fuel', { mic: true, ios: 26 }).body.includes('No need to open the app'));
-  assertFalse(pitch('fuel', { mic: true, ios: 17 }).body.includes('No need'));
+  assert(pitch('fuel', { mic: true, phone: phoneOf('ios', 26) }).body.includes('No need to open the app'));
+  assertFalse(pitch('fuel', { mic: true, phone: phoneOf('ios', 17) }).body.includes('No need'));
   for (const k of WIDGET_KINDS) {
-    for (const s of [pitch(k, { mic: false, ios: 26 }), added(k, false)]) assertFalse(/mic|say/.test(s.title + s.body));
+    for (const s of [pitch(k, { mic: false, phone: phoneOf('ios', 26) }), added(k, false)]) assertFalse(/mic|say/.test(s.title + s.body));
   }
 });
 
 Deno.test('coach voice: no em dash, no straight apostrophe, short', () => {
-  const all = WIDGET_KINDS.flatMap((k) => [true, false].flatMap((mic) => [pitch(k, { mic, ios: mic ? 26 : 17 }), added(k, mic)]));
+  const all = WIDGET_KINDS.flatMap((k) => [true, false].flatMap((mic) => [pitch(k, { mic, phone: phoneOf('ios', mic ? 26 : 17) }), added(k, mic)]));
   for (const { title, body } of [...all, REMINDER]) {
     assert(title.length <= 28 && body.length <= 130, title);
     assertFalse(/[—']/.test(title + body));
   }
   for (const k of WIDGET_KINDS) {
-    for (const s of [...howTo('icon', 26, k).steps, ...howTo('add', 26, k).steps, ...howTo('add', 17, k).steps]) assert(s.length <= 44, s);
+    for (const s of [...howTo('icon', phoneOf('ios', 26), k).steps, ...howTo('add', phoneOf('ios', 26), k).steps, ...howTo('add', phoneOf('ios', 17), k).steps]) assert(s.length <= 44, s);
   }
 });

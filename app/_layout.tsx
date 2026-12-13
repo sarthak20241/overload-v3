@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { ClerkProvider } from '@clerk/clerk-expo';
-import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -20,6 +19,7 @@ import { SPLASH_NAVY } from '@/constants/theme';
 import { ThemeProvider, useTheme } from '@/hooks/useTheme';
 import { BasicInfoProvider } from '@/hooks/useBasicInfo';
 import { PreferencesProvider } from '@/hooks/usePreferences';
+import { tokenCache } from '@/lib/clerkToken';
 import { hydrateGuestStore } from '@/lib/guestStore';
 import { hydrateActiveWorkout } from '@/lib/activeWorkoutPersistence';
 import { workoutCardStore } from '@/lib/workoutCardStore';
@@ -43,21 +43,6 @@ import { PostHogProvider } from 'posthog-react-native';
 // Required for OAuth flows to complete when the auth session returns.
 // Must run at app boot, before any auth screen mounts.
 WebBrowser.maybeCompleteAuthSession();
-
-const tokenCache = {
-  async getToken(key: string) {
-    try {
-      return await SecureStore.getItemAsync(key);
-    } catch {
-      return null;
-    }
-  },
-  async saveToken(key: string, value: string) {
-    try {
-      await SecureStore.setItemAsync(key, value);
-    } catch {}
-  },
-};
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '';
 
@@ -104,9 +89,9 @@ function AppInner() {
             <PortalProvider>
               <SpotlightProvider>
                 <AnalyticsBridge />
-                {/* The live workout card on the Lock Screen and in the Dynamic Island. */}
+                {/* The live workout card on the lock screen. */}
                 <WorkoutGlance />
-                {/* The food buttons on the iPhone widgets. */}
+                {/* The food buttons on the phone's widgets. */}
                 <FoodGlance />
                 {/* Counts taps on our notifications, behind the paywall too. */}
                 <PushTaps />

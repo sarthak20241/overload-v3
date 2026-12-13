@@ -89,6 +89,70 @@ export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKe
  *  wrapper below for what the old 4s budget cost. */
 const TOKEN_BUDGET_MS = 10000;
 
+/** A client that sends this person's token with every request. With no screen (lib/foodPresses) it is made by hand. */
+export function userClient(getToken: ClerkTokenGetter): SupabaseClient {
+  // One skip-cache token fetch for every request that 401s on the same
+  // stale token at once (lib/authRetry.ts). Bounded like any token read.
+  const sharedFreshToken = sharedInFlight(() =>
+    tokenWithin(() => getToken({ skipCache: true }), FRESH_TOKEN_BUDGET_MS),
+  );
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    global: {
+      fetch: async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        // Bound getToken so an expired token + no network can't hang the
+        // request forever — Clerk otherwise blocks on a token refresh it
+        // can't complete offline. On timeout we treat it as no token and FAIL
+        // the request (see below) rather than hanging the UI.
+        //
+        // The bound was 4s, which is not a slow network, it is a COLD one.
+        // Clerk's session token is short-lived, so the first request after
+        // the app has sat idle pays a full refresh round trip to clerk.com
+        // before anything of ours is contacted. On mobile that runs past 4s
+        // often enough to matter: two meal parses died here at 4026ms and
+        // 3482ms without ever reaching the edge function (the function logs
+        // show no invocation at all), and the retry 6s later died the same
+        // way. The token was fine again a minute on, once the refresh had
+        // landed and cached. TOKEN_BUDGET_MS buys that refresh room to
+        // finish while still bounding the wait, and it stays well under the
+        // time a parse itself takes, so it costs a healthy request nothing.
+        const { token, timedOut } = await tokenWithinTimed(() => getToken(), TOKEN_BUDGET_MS);
+        // No token (offline + expired token, or getToken timed out): FAIL the
+        // request rather than send it unauthenticated. An anon request passes
+        // RLS as "no rows" and returns empty data with NO error — which screens
+        // would then write over their caches, wiping the user's data view (and
+        // resetting XP / workout counts to 0). Throwing makes supabase-js
+        // surface an error so callers keep their cached data instead.
+        //
+        // The two cases say so separately, because this message is the ONLY
+        // account of the failure that reaches the user: supabase-js buries it
+        // in FunctionsFetchError.context and coachErrorMessage buckets it by
+        // wording. Both strings must keep a word the offline bucket matches
+        // ("timed out", "offline") or the user is told our server broke.
+        if (!token) {
+          throw new Error(timedOut
+            ? `Auth token timed out after ${TOKEN_BUDGET_MS}ms (slow connection?)`
+            : 'No auth token available (offline?)');
+        }
+        // An expired token from Clerk's cache gets one retry with a fresh
+        // one (lib/authRetry.ts), so a stale cache never reads as a dead
+        // session. The retry re-sends init.body as is: fine for the string
+        // bodies supabase-js sends, but a one-shot stream body could not be
+        // sent twice.
+        return sendWithFreshTokenRetry(
+          (t) => {
+            const headers = new Headers(init.headers);
+            headers.set('Authorization', `Bearer ${t}`);
+            return fetch(input as any, { ...init, headers });
+          },
+          token,
+          sharedFreshToken,
+        );
+      },
+    },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 // Hook that returns a Supabase client which forwards the current Clerk session
 // JWT on every request. Use this everywhere user data is touched.
 //
@@ -116,66 +180,5 @@ export function useSupabaseClient(): SupabaseClient {
   const getTokenRef = useRef(getToken);
   getTokenRef.current = getToken;
 
-  return useMemo(() => {
-    // One skip-cache token fetch for every request that 401s on the same
-    // stale token at once (lib/authRetry.ts). Bounded like any token read.
-    const sharedFreshToken = sharedInFlight(() =>
-      tokenWithin(() => getTokenRef.current({ skipCache: true }), FRESH_TOKEN_BUDGET_MS),
-    );
-    return createClient(supabaseUrl, supabaseAnonKey, {
-      global: {
-        fetch: async (input: RequestInfo | URL, init: RequestInit = {}) => {
-          // Bound getToken so an expired token + no network can't hang the
-          // request forever — Clerk otherwise blocks on a token refresh it
-          // can't complete offline. On timeout we treat it as no token and FAIL
-          // the request (see below) rather than hanging the UI.
-          //
-          // The bound was 4s, which is not a slow network, it is a COLD one.
-          // Clerk's session token is short-lived, so the first request after
-          // the app has sat idle pays a full refresh round trip to clerk.com
-          // before anything of ours is contacted. On mobile that runs past 4s
-          // often enough to matter: two meal parses died here at 4026ms and
-          // 3482ms without ever reaching the edge function (the function logs
-          // show no invocation at all), and the retry 6s later died the same
-          // way. The token was fine again a minute on, once the refresh had
-          // landed and cached. TOKEN_BUDGET_MS buys that refresh room to
-          // finish while still bounding the wait, and it stays well under the
-          // time a parse itself takes, so it costs a healthy request nothing.
-          const { token, timedOut } = await tokenWithinTimed(() => getTokenRef.current(), TOKEN_BUDGET_MS);
-          // No token (offline + expired token, or getToken timed out): FAIL the
-          // request rather than send it unauthenticated. An anon request passes
-          // RLS as "no rows" and returns empty data with NO error — which screens
-          // would then write over their caches, wiping the user's data view (and
-          // resetting XP / workout counts to 0). Throwing makes supabase-js
-          // surface an error so callers keep their cached data instead.
-          //
-          // The two cases say so separately, because this message is the ONLY
-          // account of the failure that reaches the user: supabase-js buries it
-          // in FunctionsFetchError.context and coachErrorMessage buckets it by
-          // wording. Both strings must keep a word the offline bucket matches
-          // ("timed out", "offline") or the user is told our server broke.
-          if (!token) {
-            throw new Error(timedOut
-              ? `Auth token timed out after ${TOKEN_BUDGET_MS}ms (slow connection?)`
-              : 'No auth token available (offline?)');
-          }
-          // An expired token from Clerk's cache gets one retry with a fresh
-          // one (lib/authRetry.ts), so a stale cache never reads as a dead
-          // session. The retry re-sends init.body as is: fine for the string
-          // bodies supabase-js sends, but a one-shot stream body could not be
-          // sent twice.
-          return sendWithFreshTokenRetry(
-            (t) => {
-              const headers = new Headers(init.headers);
-              headers.set('Authorization', `Bearer ${t}`);
-              return fetch(input as any, { ...init, headers });
-            },
-            token,
-            sharedFreshToken,
-          );
-        },
-      },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-  }, []);
+  return useMemo(() => userClient((opts) => getTokenRef.current(opts)), []);
 }

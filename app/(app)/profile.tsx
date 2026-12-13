@@ -1470,7 +1470,7 @@ function ProfileScreen() {
                 </TouchableOpacity>
               ) : null}
 
-              {/* iPhone only: how to put the widget on the Home Screen. */}
+              {/* How to put the widget on the Home Screen. */}
               {user && glanceAvailable() ? (
                 <TouchableOpacity
                   onPress={() => openWidgetGuide('profile')}
