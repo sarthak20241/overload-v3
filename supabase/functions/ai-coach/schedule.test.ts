@@ -4,6 +4,8 @@
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { scheduleForContext, weekForContext } from "./schedule.ts";
+import { dailyPlanStory, HOW_IT_WORKS } from "./dailyPlan.ts";
+import { FROM_HOUR, UNTIL_HOUR } from "../drona-today/run.ts";
 import { readWeekPlan } from "./weekPlanRead.ts";
 
 const TODAY = "2026-12-09";
@@ -163,30 +165,68 @@ function fakeDb(rows: Record<string, unknown>, asked: string[] = []) {
   return {
     asked,
     from(table: string) {
+      const answer = () => Promise.resolve(rows[table] instanceof Error ? { data: null, error: rows[table] } : { data: rows[table] ?? null, error: null });
       // deno-lint-ignore no-explicit-any
-      const q: any = {};
-      for (const m of ["select", "order", "limit", "lte"]) q[m] = () => q;
+      const q: any = { maybeSingle: answer, then: (ok: any, no: any) => answer().then(ok, no) };
+      for (const m of ["select", "order", "limit", "lte", "gte"]) q[m] = () => q;
       q.eq = (col: string, v: unknown) => { if (col === "user_id") asked.push(`${table}:${v}`); return q; };
-      q.maybeSingle = () => Promise.resolve(rows[table] instanceof Error ? { data: null, error: rows[table] } : { data: rows[table] ?? null, error: null });
       return q;
     },
   };
 }
+const morning = (day: string, week_id: number, plan = {}, trace = {}) => ({ day, week_id, plan: { by: "plan", card: "", days: [], readings: [], question: null, ...plan }, trace });
+const ROWS = {
+  drona_today_people: { mode: "show" },
+  drona_week_plans: { id: 2, program: "2026-12-06|Strong", plan: { ...WEEK, made_on: "2026-12-08", readings: [], if_then: ["If Pull is missed, drop arms."], question: null }, trace: { words: [] } },
+  coach_programs: { title: "Strong", start_date: "2026-12-06" },
+  drona_day_plans: [morning("2026-12-09", 2, { days: [{ day: "2026-12-10", session: "S2" }] }), morning("2026-12-07", 1, { days: [{ day: "2026-12-10", session: "S9" }] })],
+};
 
 Deno.test("reading the week: shown people only, their own rows, this program, and a fault costs only the week", async () => {
-  const rows = {
-    drona_today_people: { mode: "show" },
-    drona_week_plans: { id: 1, program: "2026-12-06|Strong", plan: WEEK },
-    coach_programs: { title: "Strong", start_date: "2026-12-06" },
-    drona_day_plans: { plan: { days: [{ day: "2026-12-10", session: "S2" }] } },
-  };
-  const db = fakeDb(rows);
-  assertEquals(await readWeekPlan(db, "u1", TODAY), { week: WEEK, days: [{ day: "2026-12-10", session: "S2" }] });
+  const db = fakeDb(ROWS);
+  const got = (await readWeekPlan(db, "u1", TODAY))!;
+  assertEquals([got.week.focus, got.days], ["Squat up.", [{ day: "2026-12-10", session: "S2" }]]);
   assertEquals(db.asked.sort(), ["coach_programs:u1", "drona_day_plans:u1", "drona_today_people:u1", "drona_week_plans:u1"]);
   for (const more of [{ drona_today_people: { mode: "hidden" } }, { drona_today_people: null }, { coach_programs: { title: "New", start_date: "2026-12-09" } }, { drona_week_plans: new Error("down") }]) {
-    assertEquals(await readWeekPlan(fakeDb({ ...rows, ...more }), "u1", TODAY), null);
+    assertEquals(await readWeekPlan(fakeDb({ ...ROWS, ...more }), "u1", TODAY), null);
   }
   const other = fakeDb({ drona_today_people: null });
   await readWeekPlan(other, "u2", TODAY);
   assertEquals(other.asked, ["drona_today_people:u2"], "one read for someone without a plan");
+});
+
+Deno.test("a morning of last week never moves this week's days", async () => {
+  const got = await readWeekPlan(fakeDb({ ...ROWS, drona_day_plans: [ROWS.drona_day_plans[1]] }), "u1", TODAY);
+  assertEquals([got!.days, (got!.story as any).mornings.length], [null, 1]);
+});
+
+Deno.test("an odd saved row costs the reasons, not the week", async () => {
+  const bad = { ...ROWS.drona_week_plans, plan: { ...ROWS.drona_week_plans.plan, if_then: "not a list" } };
+  const got = await readWeekPlan(fakeDb({ ...ROWS, drona_week_plans: bad }), "u1", TODAY);
+  assertEquals([got?.week.focus, got?.story], ["Squat up.", null]);
+});
+
+Deno.test("the hours Drona names are the hours it works", () => {
+  assert(HOW_IT_WORKS.includes(`between ${FROM_HOUR}:00 and ${UNTIL_HOUR}:00 their time`));
+});
+
+Deno.test("the story: why each morning decided what it did, without the planning page's labels or our faults", () => {
+  const word = { means: "Only 20 minutes on Monday.", used: "Legs cut to 20 minutes. [S1, M3]", lasts: "one_day", until: "2026-12-08", refs: ["M3"] };
+  const s = dailyPlanStory(
+    { plan: { ...WEEK, made_on: "2026-12-06", if_then: [], question: null, readings: [{ says: "Skips arms.", because: "Two weeks.", sure: "maybe", until: "2026-12-20" }] }, trace: { words: [{ ...word, until: null, lasts: "until_they_say" }] } },
+    [
+      morning("2026-12-09", 1, { by: "safe", card: "Same day, no squats.", workout: { name: "Legs" } }, { what_happened: "No usable answer: S1 has 30 sets.", news: [] }),
+      morning("2026-12-08", 1, { by: "drona", card: "Short Legs.", workout: { name: "Legs" }, question: { ask: "Is Tuesday free?", options: [] }, remake_week: true }, { what_happened: "Pull was missed for work.", words: [word], news: [{ kind: "words", text: "not answered yet: M3" }, { kind: "missed", text: '"Pull" [S2] was not done.' }] }),
+      morning("2026-12-07", 1, { session: null, card: "Rest." }),
+      morning("2026-12-06", 1, { by: "hand", card: "Push, as you set it." }),
+    ],
+  ) as any;
+  assertEquals(s.this_week.your_conclusions, [{ you_think: "Skips arms.", because: "Two weeks.", how_sure: "maybe", until: "2026-12-20" }]);
+  assertEquals(s.this_week.what_they_told_you[0].counts_until, "they say it changed");
+  const [safe, changed, rest, hand] = s.mornings;
+  assertEquals(changed.what_was_new, ["They told you something.", '"Pull" was not done.']);
+  assertEquals(changed.what_they_told_you, [{ they_meant: "Only 20 minutes on Monday.", what_you_did: "Legs cut to 20 minutes.", counts_until: "2026-12-08" }]);
+  assertEquals([changed.session, changed.why, changed.you_wanted_to_ask, "week" in changed], ["Legs", "Short Legs.", "Is Tuesday free?", true]);
+  assertEquals([rest.session, hand.session, "how_you_read_the_last_days" in safe], ["rest", undefined, false]);
+  assert(!/\[S\d|M3|30 sets/.test(JSON.stringify(s)));
 });

@@ -6,7 +6,7 @@
 
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { buildSystemPrompt, STRUCTURED_TOOLS, TERMINAL_TOOLS } from "./prompt.ts";
-import { LOAD_TOOLS, onDemandFor, OnDemandLoader, OpeningLine } from "./onDemandTools.ts";
+import { hidesOpening, LOAD_TOOLS, onDemandFor, OnDemandLoader, OpeningLine } from "./onDemandTools.ts";
 
 const APP = {
   userContext: { a: 1 }, mode: "chat" as const, leanContext: true, richReplies: true, clipReplies: true,
@@ -140,6 +140,13 @@ Deno.test("the line before a load is not shown; every other line is", () => {
   assertEquals(seen(true, "Let me check your bench.", "read").all, "Let me check your bench.");
   assertEquals(seen(true, "88 g to go.", "end").all, "88 g to go.");
   assertEquals(seen(false, "Let me check.", "load").all, "Let me check.");
+});
+
+Deno.test("the line before a look at the details is hidden only for someone whose week Drona plans", () => {
+  assertEquals(hidesOpening(true, LOAD_TOOLS, false), true);
+  assertEquals(hidesOpening(false, "coach_get_user_details", true), true);
+  assertEquals(hidesOpening(false, "coach_get_user_details", false), false);
+  assertEquals(hidesOpening(false, "coach_get_recent_workouts", true), false);
 });
 
 Deno.test("the trace can say how much was dropped, and only when something was", () => {

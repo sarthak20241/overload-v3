@@ -17,6 +17,7 @@
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
 import { readFoodDays } from "../../supabase/functions/ai-coach/foodDays.ts";
 import { scheduleForContext, weekForContext } from "../../supabase/functions/ai-coach/schedule.ts";
+import { dailyPlanStory } from "../../supabase/functions/ai-coach/dailyPlan.ts";
 import { lookupAppGuide } from "../../supabase/functions/ai-coach/appGuide.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 
@@ -178,10 +179,12 @@ const CONTEXT = {
   },
 };
 const planned = (name: string, sets: number, reps_min: number, reps_max: number) => ({ name, sets, reps_min, reps_max, seconds: null, load: "normal" });
+const LEGS_TODAY = { day: TODAY, kind: "session", source: "drona", routines: { name: "Legs" }, workout: { name: "Legs", why: "Legs, as planned.",
+  exercises: ROUTINES.find((r) => r.name === "Legs")!.slots.map(([name, sets, reps_min, reps_max, rest_seconds]) => ({ name, sets, reps_min, reps_max, rest_seconds })) } };
 /** The same person, with a week Drona planned: tomorrow rest, then two sessions that are no saved routine. */
 const WEEK_CONTEXT = {
   ...CONTEXT,
-  schedule: scheduleForContext(TODAY, { day: TODAY, kind: "planned", resumes_on: null, routines: { name: "Legs" } }, [], null, true, weekForContext(TODAY, {
+  schedule: scheduleForContext(TODAY, { day: TODAY, kind: "planned", resumes_on: null, routines: { name: "Legs" } }, [LEGS_TODAY], null, true, weekForContext(TODAY, {
     ends_on: dayBack(-3), focus: "Back is behind, so it gets the most work.",
     sessions: [
       { id: "S1", name: "Back Builder", why: "Back is behind.", exercises: [planned("Chest-Supported Row", 4, 6, 8), planned("Lat Pulldown", 3, 8, 12)] },
@@ -190,7 +193,19 @@ const WEEK_CONTEXT = {
     days: [{ day: TOMORROW, session: null }, { day: dayBack(-2), session: "S1" }, { day: dayBack(-3), session: "S2" }],
   }, null, [])),
 };
-export const WEEK_USER_CONTEXT = leanUserContext(WEEK_CONTEXT).summary as unknown;
+const DAILY_PLAN = dailyPlanStory(
+  { plan: { made_on: dayBack(3), ends_on: dayBack(-3), focus: "Back is behind, so it gets the most work.",
+    readings: [{ says: "Takes to machine rows more than free-weight rows.", because: "Chest-Supported Row is in every back session, and no barbell row was logged in 4 weeks.", sure: "maybe", until: dayBack(-10) }],
+    if_then: ["If Back Builder is missed, it goes to the next free day and Upper Pump is dropped."], question: null },
+    trace: { words: [{ means: "Wants more back work this block.", used: "Back Builder has the most sets of the week.", lasts: "until_they_say", until: null }] } },
+  [
+    { day: TODAY, week_id: 1, plan: { by: "plan", card: "Legs, as planned.", workout: { name: "Legs" }, readings: [], question: null }, trace: { news: [] } },
+    { day: dayBack(1), week_id: 1, plan: { by: "drona", card: "Pull moved to today, because your neck was stiff for Push.", workout: { name: "Pull" }, readings: [], question: { ask: "Is your neck fine again?", options: [] } },
+      trace: { news: [{ kind: "words", text: "" }], what_happened: "They wrote that their neck was stiff after a long drive.",
+        words: [{ means: "Stiff neck after a long drive, so no overhead pressing.", used: "Push changed places with Pull.", lasts: "until_they_say", until: null }] } },
+  ],
+);
+export const { summary: WEEK_USER_CONTEXT, held: WEEK_HELD } = leanUserContext(WEEK_CONTEXT, DAILY_PLAN) as { summary: unknown; held: HeldSections };
 export const { summary: USER_CONTEXT, held: HELD } = leanUserContext(CONTEXT) as { summary: unknown; held: HeldSections };
 
 // ── The database ────────────────────────────────────────────────────────────

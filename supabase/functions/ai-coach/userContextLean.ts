@@ -10,7 +10,7 @@
 //
 // Runtime-agnostic, like memory.ts: no Deno globals.
 
-export const ON_REQUEST_SECTIONS = ["routines", "weekly_volume", "plan_changes", "body_measurements", "memory"] as const;
+export const ON_REQUEST_SECTIONS = ["routines", "weekly_volume", "plan_changes", "body_measurements", "memory", "daily_plan"] as const;
 export type OnRequestSection = typeof ON_REQUEST_SECTIONS[number];
 export type HeldSections = Partial<Record<OnRequestSection, unknown>>;
 
@@ -43,7 +43,11 @@ function exerciseCount(r: unknown): number {
  * Split a full user_context into the summary chat sends and the sections it
  * holds back. The input is left untouched; other modes keep using it whole.
  */
-export function leanUserContext(full: unknown): { summary: unknown; held: HeldSections } {
+export function leanUserContext(
+  full: unknown,
+  /** Read beside the context, never part of it: the story of their week and mornings (dailyPlan.ts). */
+  dailyPlan: Record<string, unknown> | null = null,
+): { summary: unknown; held: HeldSections } {
   if (!full || typeof full !== "object" || Array.isArray(full)) return { summary: full ?? null, held: {} };
   const summary: Ctx = { ...(full as Ctx) };
   const held: HeldSections = {};
@@ -110,6 +114,14 @@ export function leanUserContext(full: unknown): { summary: unknown; held: HeldSe
     on.memory = `${memory.length} saved notes. memory has ${whole.length} in full (every injury, diet, ` +
       `constraint and equipment note, and the newest others); memory_more names the other ${more.length} ` +
       "by category and key. note_keys reads chosen ones in full.";
+  }
+
+  if (dailyPlan) {
+    held.daily_plan = dailyPlan;
+    on.daily_plan = "How you plan their days, why this week and each recent day is what it is, what you took from " +
+      "their words, and what you have concluded about them. Read it before you answer how you decide their training, " +
+      "why a day is what it is or changed, or what you have noticed about how they train: week_plan does not say, " +
+      "and your general knowledge of planning is not how it works here.";
   }
 
   if (Object.keys(on).length > 0) summary.on_request = on;

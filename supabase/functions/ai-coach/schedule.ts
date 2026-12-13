@@ -142,7 +142,7 @@ const WEEK_NOTE =
 /** Beside the sessions, where the model reads them: a rule in the note alone was passed over (week-move, drona-chat-eval). */
 const TO_MOVE =
   "These sessions are not saved routines, so change_schedule cannot use their names. To train one on another day, " +
-  "show one plan_day_workout card for the new day with that session's name and all its exercises, and nothing for " +
+  "show one plan_day_workout card for the new day with that session's name and its exercises as listed, no others added, and nothing for " +
   "the old day. Tell them you fit the old day and the ones after it yourself, in the morning after they train.";
 
 /** The week plan as saved by drona-today: the parts the chat needs (todayNews.ts SavedWeek, SavedDay). */
