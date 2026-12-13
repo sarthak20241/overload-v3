@@ -11,6 +11,7 @@ import {
   formatDistance,
   formatPace,
   isActivityWorkout,
+  SESSIONS_ONLY,
   splitActivities,
   averageLabel,
   noGoalStepsBar,
@@ -153,4 +154,12 @@ Deno.test("dashboard steps bar with no goal: to the person's own average, 10k wi
   const tiny = noGoalStepsBar(stepsDays([{ metric_date: "2026-12-11", value: 300 }], now), 400);
   assertEquals([tiny.target, tiny.met, tiny.line], [2000, false, "1.6k to 2k"]);
   assertEquals(noGoalStepsBar(stepsDays([{ metric_date: "2026-12-11", value: 300 }], now), 2500).line, "Past 2k today");
+});
+
+Deno.test("the weekly goal's read leaves out what a watch sent, and both reads use it", () => {
+  assertEquals(SESSIONS_ONLY, "source.is.null,source.not.in.(healthkit,health_connect)");
+  for (const f of ["pillarData", "phaseMetricSeries"]) {
+    const code = Deno.readTextFileSync(new URL(`./${f}.ts`, import.meta.url));
+    assertEquals(code.includes(".or(SESSIONS_ONLY)"), true, f);
+  }
 });

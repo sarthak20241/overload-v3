@@ -15,6 +15,12 @@ import { METERS_PER_MILE, type DistanceUnit } from './unitPrefs.ts';
 
 /** workouts.source values for a session brought in from a health hub. */
 const HUB_SOURCES = new Set(['healthkit', 'health_connect']);
+/**
+ * The same split as a filter for a read of `workouts` that counts sessions
+ * against the weekly goal: pass it to `.or()`. A walk the watch sent is not one
+ * of the sessions the plan asks for (get_workout_push_candidates counts so too).
+ */
+export const SESSIONS_ONLY = `source.is.null,source.not.in.(${[...HUB_SOURCES].join(',')})`;
 const CARDIO = 'cardio';
 
 /** Muscle groups a workout row names, from any of the shapes the screens hold. */
