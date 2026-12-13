@@ -349,7 +349,8 @@ export async function flushPendingWorkout(
           : [],
       );
       if (rows.length > 0) {
-        await insertSetRows(supabase, rows);
+        const uncounted = await insertSetRows(supabase, rows);
+        if (uncounted > 0) patchEntry(userId, entry.clientId, { totalVolumeKg: entry.totalVolumeKg - uncounted });
       }
     }
     phase = 'sets_inserted';

@@ -403,7 +403,8 @@ async function flushPendingEdit(
         : [],
     );
     if (rows.length > 0) {
-      await insertSetRows(supabase, rows);
+      const uncounted = await insertSetRows(supabase, rows);
+      if (uncounted > 0) patchEntry(userId, entry.workoutId, { totalVolumeKg: entry.totalVolumeKg - uncounted });
     }
 
     // Drop session notes (migration 0080) belonging to exercises this edit

@@ -13,8 +13,15 @@ const row = { weight_kg: 5, reps: 10, weights_held: 2 };
 
 Deno.test('a database without weights_held still gets the sets', async () => {
   const { calls, client } = db([{ code: 'PGRST204', message: "Could not find the 'weights_held' column of 'workout_sets' in the schema cache" }]);
-  await insertSetRows(client, [row]);
+  // 100 kg was counted, 50 kg is stored: the total gives 50 back.
+  assertEquals(await insertSetRows(client, [row]), 50);
   assertEquals(calls, [[row], [{ weight_kg: 5, reps: 10 }]]);
+});
+
+Deno.test('a database with the column keeps the whole total', async () => {
+  const { calls, client } = db([]);
+  assertEquals(await insertSetRows(client, [row]), 0);
+  assertEquals(calls, [[row]]);
 });
 
 Deno.test('any other error is thrown after one try', async () => {
