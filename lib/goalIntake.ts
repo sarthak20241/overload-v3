@@ -9,6 +9,7 @@
  */
 import { GOAL_LABELS, type CoachGoal } from './fitnessGoals';
 import { paceBand, paceDurationText } from './paceBand';
+import type { Units } from './unitPrefs';
 
 export type IntakeGoal = CoachGoal | 'other';
 export type IntakeTimeline = '8w' | '12w' | '16w' | 'none';
@@ -236,17 +237,17 @@ function paceText(a: GoalIntakeAnswers, today: Date): string | null {
 }
 
 /** The text the target field asks for, per goal. */
-export function targetPrompt(goal: IntakeGoal | null): { question: string; placeholder: string } {
+export function targetPrompt(goal: IntakeGoal | null, units: Pick<Units, 'lift' | 'body' | 'distance'>): { question: string; placeholder: string } {
   switch (goal) {
     case 'fat_loss':
     case 'hypertrophy':
       return { question: 'What weight are you aiming for?', placeholder: '' };
     case 'strength':
-      return { question: 'Which lift, and what number?', placeholder: 'e.g. 100 kg bench, 140 kg squat' };
+      return { question: 'Which lift, and what number?', placeholder: units.lift === 'lbs' ? 'e.g. 225 lbs bench, 315 lbs squat' : 'e.g. 100 kg bench, 140 kg squat' };
     case 'endurance':
-      return { question: 'Is there a race or a time to beat?', placeholder: 'e.g. 5 km under 25 min' };
+      return { question: 'Is there a race or a time to beat?', placeholder: units.distance === 'mi' ? 'e.g. 3 miles under 25 min' : 'e.g. 5 km under 25 min' };
     default:
-      return { question: 'Is there a number to hit?', placeholder: 'e.g. 10 pull-ups, or 72 kg' };
+      return { question: 'Is there a number to hit?', placeholder: units.body === 'lbs' ? 'e.g. 10 pull-ups, or 160 lbs' : 'e.g. 10 pull-ups, or 72 kg' };
   }
 }
 

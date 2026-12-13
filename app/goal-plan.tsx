@@ -17,7 +17,7 @@
  * weight against the target when there is one, and the rows carry the plan
  * text only. Nothing here needs the metrics tables to exist.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
 import { readPlanChatParams } from '@/lib/coachAppAction';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, useWindowDimensions } from 'react-native';
@@ -31,6 +31,9 @@ import { readCardHistory } from '@/lib/dronaCard';
 import { waitingCount } from '@/lib/dronaInbox';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { metricValueIn, programInUnits } from '@/lib/programUnits';
+import { weightIn } from '@/lib/unitPrefs';
 import { haptics } from '@/lib/haptics';
 import {
   loadActiveProgram,
@@ -134,7 +137,10 @@ export default function GoalPlanScreen() {
 
   // Paint at once from the screen cache when another screen (or the last
   // visit) already read the program; the focus load refreshes it behind.
-  const [program, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  // `stored` is the plan as saved (kg, km); the screen shows `program`, in the person's units.
+  const [stored, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  const units = useUnits();
+  const program = useMemo(() => programInUnits(stored, units), [stored, units]);
   const [loading, setLoading] = useState(() => peekActiveProgram(clerkId) === undefined);
   const [refreshing, setRefreshing] = useState(false);
   const loadSeq = useRef(0);
@@ -451,7 +457,8 @@ export default function GoalPlanScreen() {
   // ── The hero: the number the program is judged on ─────────────────────────
   const renderHero = () => {
     if (!program) return null;
-    const goalTarget = hero?.kind === 'bodyweight' ? program.target_weight_kg : null;
+    const targetWeight = program.target_weight_kg != null ? Math.round(weightIn(program.target_weight_kg, units.body) * 10) / 10 : null;
+    const goalTarget = hero?.kind === 'bodyweight' ? targetWeight : null;
     if (!hero) {
       // A program from before phase metrics: today's weight against the target.
       if (weightKg == null && program.target_weight_kg == null) return null;
@@ -461,15 +468,15 @@ export default function GoalPlanScreen() {
             <View style={{ flex: 1 }}>
               <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>Current weight</SectionLabel>
               <View style={styles.heroNumWrap}>
-                <Text style={[styles.heroNum, { color: C.foreground }]}>{weightKg == null ? '–' : formatMetricValue('bodyweight', weightKg)}</Text>
-                <Text style={[styles.heroUnit, { color: pal.muted }]}>kg</Text>
+                <Text style={[styles.heroNum, { color: C.foreground }]}>{weightKg == null ? '–' : formatMetricValue('bodyweight', weightIn(weightKg, units.body))}</Text>
+                <Text style={[styles.heroUnit, { color: pal.muted }]}>{units.body}</Text>
               </View>
               {weightKg == null && <Text style={[T.meta, { color: C.mutedFg, marginTop: S.xs }]}>Weigh in and your number shows here.</Text>}
             </View>
-            {program.target_weight_kg != null && (
+            {targetWeight != null && (
               <View style={styles.goalCol}>
                 <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>Goal</SectionLabel>
-                <Text style={[styles.goalValue, { color: C.foreground }]}>{goalText('bodyweight', program.target_weight_kg)} kg</Text>
+                <Text style={[styles.goalValue, { color: C.foreground }]}>{goalText('bodyweight', targetWeight)} {units.body}</Text>
               </View>
             )}
           </View>
@@ -523,7 +530,7 @@ export default function GoalPlanScreen() {
           {chart && chartKindOf(hero.kind) === 'line' && (chart.points.length > 0 || hero.current_value != null) && (
             <MetricLineChart
               width={chartWidth}
-              points={chart.points.length > 0 ? chart.points : [{ x: Math.max(0, daysIn / 7), y: hero.current_value! }]}
+              points={chart.points.length > 0 ? chart.points.map((p) => ({ x: p.x, y: metricValueIn(hero.kind, p.y, units) })) : [{ x: Math.max(0, daysIn / 7), y: hero.current_value! }]}
               weeks={totalWeeks}
               endTarget={goalTarget ?? hero.target_value}
               height={GOAL_CHART_HEIGHT}

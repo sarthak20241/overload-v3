@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { Portal } from '@/components/ui/Portal';
 import { formatServing } from '@/lib/foods';
 import { copyableFromDay, type HistoryEntry } from '@/lib/foodPatterns';
@@ -35,6 +36,7 @@ interface Props {
 
 export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onClose, onCopy }: Props) {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
   // The list is frozen when the sheet opens (or switches meal). Ticks are row
   // indexes, so a reload of the day behind an open sheet must not swap the
@@ -101,7 +103,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
                       style={[s.row, { borderColor: C.borderSubtle }]}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: on }}
-                      accessibilityLabel={`${l.food_name}, ${formatServing(l.quantity, l.serving_unit)}, ${Math.round(l.kcal)} calories${already ? ', already in this meal' : ''}`}
+                      accessibilityLabel={`${l.food_name}, ${formatServing(l.quantity, l.serving_unit, foodUnit)}, ${Math.round(l.kcal)} calories${already ? ', already in this meal' : ''}`}
                     >
                       <View style={[s.check, on
                         ? { backgroundColor: C.primary, borderColor: C.primary }
@@ -111,7 +113,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[s.name, { color: on ? C.foreground : C.textMuted }]} numberOfLines={1}>
-                          {l.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(l.quantity, l.serving_unit)}</Text>
+                          {l.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(l.quantity, l.serving_unit, foodUnit)}</Text>
                         </Text>
                         <Text style={[s.meta, { color: C.textMuted }]}>
                           {`${Math.round(l.kcal)} cal · ${Math.round(l.protein_g)}g P`}

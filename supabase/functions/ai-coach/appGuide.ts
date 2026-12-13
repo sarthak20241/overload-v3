@@ -265,9 +265,9 @@ export const APP_GUIDE = {
     }],
     instructions:
       `Body log (Analytics tab, lower half). Three things, all with history:
-- Weight: "Weight Trend" > + > "Log Weight", in kg or lbs (the unit is a Profile setting). Stored per local day (daily_metrics, bodyweight_kg). The latest value also becomes the profile weight. Health-connected scales sync here too.
+- Weight: "Weight Trend" > + > "Log Weight", in kg or lbs (tap the unit to switch). Stored per local day (daily_metrics, bodyweight_kg). The latest value also becomes the profile weight. Health-connected scales sync here too.
 - Body fat: "Body Fat %" > + > "Log Body Fat". Stored per local day (daily_metrics, body_fat_percent).
-- Tape measurements: BODY MEASUREMENTS > "Log" (or "Log First Measurement") opens "Log Measurements": pick the DATE, then fill any of the sites grouped Upper Body (chest, shoulders, neck), Arms (bicep left and right, forearm left and right), Core (waist, hips), Legs (thigh left and right, calf left and right), in cm or inches. "Save Measurements". "Measurement History" lists every entry with delete; a picker charts one site over time. Stored per local day per site in cm (body_measurements).
+- Tape measurements: BODY MEASUREMENTS > "Log" (or "Log First Measurement") opens "Log Measurements": pick the DATE, then fill any of the sites grouped Upper Body (chest, shoulders, neck), Arms (bicep left and right, forearm left and right), Core (waist, hips), Legs (thigh left and right, calf left and right), in cm or inches (tap the unit to switch). "Save Measurements". "Measurement History" lists every entry with delete; a picker charts one site over time. Stored per local day per site in cm (body_measurements).
 - What you see: user_context.body_measurements has the latest reading per site with the oldest one in the last 90 days for comparison. coach_get_body_log returns the full weight, body-fat or tape history. Coach from it: waist and hips for a cut, arms and chest and thighs for a gain; every two to four weeks, same time of day, is a sensible cadence. You never diagnose from it.
 - Guest weight, body-fat and tape logs stay on the device; signing in uploads them to the account. No Pro subscription is required. You can read their history only after sign-in.`,
     sources: [
@@ -701,7 +701,8 @@ export const APP_GUIDE = {
 - PLAN: the subscription card, "With Pro you get" (unlimited coach chat, unlimited AI food logs, personalized plans rewritten weekly).
 - BASIC INFORMATION: Gender, Height, Weight, Goal weight, Body fat %.
 - TRAINING PROFILE: Primary goal, Experience, Sessions per week, Training age (months), Birth year. These feed you.
-- PREFERENCES: Appearance (theme), Small adjustments (automatic permanent swaps), Weight Unit (kg or lbs), Report a Bug.
+- PREFERENCES: Appearance (theme), Small adjustments (automatic permanent swaps), Units, Report a Bug.
+- Units: Lifting weights (kg or lbs), Body weight (kg or lbs), Height and tape (cm or ft/in), Distance (km or mi), Food (g or oz). They start from the user's country. The same switch is beside the number on the screens where one is typed (two small arrows): a workout, weight, tape, cardio and food.
 - TRAINING: Workout Settings, My Exercises, Import Data.
 - ACCOUNT: Sign Out, Delete Account (requests deletion of the account and its data).
 - Injury notes ("Anything I should train around?") and training preferences ("How do you like to train?") are asked at onboarding and cannot be edited on a screen yet. If the user gives you a new one in chat, save it with remember_fact so you keep honouring it. Timezone is detected from the phone, not a setting. Units are display only; storage is kg and cm.

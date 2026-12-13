@@ -21,6 +21,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Icon } from '@/components/ui/Icon';
 import { FontFamily, IconSize } from '@/constants/theme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { useTheme } from '@/hooks/useTheme';
 import {
   PERIOD_LABEL,
@@ -176,6 +177,7 @@ export function GlassCaption({ text }: { text: string }) {
  */
 export function ExampleCard({ side, plan, roomy }: { side: PaywallSide; plan: PlanCard | null; roomy?: boolean }) {
   const g = useGlass();
+  const exampleGoal = useUnits().body === 'lbs' ? '160 lbs' : '72 kg';
   return (
     <GlassCard roomy={roomy}>
       {side === 'drona' && plan ? (
@@ -199,13 +201,13 @@ export function ExampleCard({ side, plan, roomy }: { side: PaywallSide; plan: Pl
               app: Drona proposes a change and the user approves it. */}
           <View style={[s.goalRow, roomy && r.goalRow]}>
             <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>Example goal</Text>
-            <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>72 kg by Mar 3</Text>
+            <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>{exampleGoal} by Mar 3</Text>
           </View>
           <View style={[s.goalTrack, roomy && r.goalTrack, { backgroundColor: g.track }]}>
             <View style={[s.goalFill, { backgroundColor: g.lime }]} />
           </View>
           <Text style={[s.caption, roomy && r.caption, { color: g.C.textMuted }]}>Drona AI</Text>
-          <Bubble roomy={roomy} text="You ate 900 calories extra this week. I drafted next week for you. Approve it and you still reach 72 kg by Mar 3." />
+          <Bubble roomy={roomy} text={`You ate 900 calories extra this week. I drafted next week for you. Approve it and you still reach ${exampleGoal} by Mar 3.`} />
         </>
       ) : (
         <>

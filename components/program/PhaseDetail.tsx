@@ -22,6 +22,8 @@ import { haptics } from '@/lib/haptics';
 import { phaseFor, type ActiveProgram } from '@/lib/programData';
 import { defaultJobText, heroOf, isWeeklyKind, jobFraction, metricLabel, type MetricKind } from '@/lib/phaseMetrics';
 import { goalText } from '@/lib/phaseMetricHeadline';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightText, type WeightUnit } from '@/lib/unitPrefs';
 import { S, T } from '@/components/program/finish';
 import { Colors, FontWeight, colorWithAlpha } from '@/constants/theme';
 
@@ -71,14 +73,14 @@ function addDaysISO(iso: string, delta: number): string {
  * weight, else the hero target of the last phase that has one (where the
  * program means to end up), else null (the timeline shows the title).
  */
-function goalLineOf(program: ActiveProgram): string | null {
-  if (program.target_weight_kg != null) return `Reach ${goalText('bodyweight', program.target_weight_kg)} kg`;
+function goalLineOf(program: ActiveProgram, bodyUnit: WeightUnit): string | null {
+  if (program.target_weight_kg != null) return `Reach ${weightText(program.target_weight_kg, bodyUnit, ' ')}`;
   const last = [...program.phases].reverse().find((p) => p.metrics.length > 0);
   const hero = last ? heroOf(last.metrics) : null;
   if (!hero) return null;
   const unit = hero.unit ? ` ${hero.unit}` : '';
   if (hero.kind === 'bodyweight') {
-    return `${hero.direction === 'hold' ? 'Hold' : 'Reach'} ${goalText('bodyweight', hero.target_value)}${unit || ' kg'}`;
+    return `${hero.direction === 'hold' ? 'Hold' : 'Reach'} ${goalText('bodyweight', hero.target_value)}${unit || ` ${bodyUnit}`}`;
   }
   if (isWeeklyKind(hero.kind)) return defaultJobText(hero);
   return `${metricLabel(hero)} ${goalText(hero.kind, hero.target_value, hero.unit)}${unit}`;
@@ -86,6 +88,7 @@ function goalLineOf(program: ActiveProgram): string | null {
 
 export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
   const { C } = useTheme();
+  const { body } = useUnits();
   const ph = phaseFor(program, seq);
   if (!ph) return null;
 
@@ -98,7 +101,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
 
   const totalWeeks = program.total_weeks ?? program.phases.reduce((a, p) => a + p.duration_weeks, 0);
   const endISO = program.target_date ?? addDaysISO(program.start_date, totalWeeks * 7);
-  const goalLine = goalLineOf(program);
+  const goalLine = goalLineOf(program, body);
   const goalTitle = goalLine ?? program.title;
   const goalWhen = `${ended ? 'Ended' : 'By'} ${fmtShortISO(endISO)}`;
 

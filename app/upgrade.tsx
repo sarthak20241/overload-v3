@@ -131,7 +131,7 @@ import { DronaHeroOrb } from '@/components/coach/DronaHeroOrb';
 import { invalidateCoachAccess, useCoachAccess } from '@/hooks/useCoachAccess';
 import { prefetchDashboard } from '@/lib/dashboardData';
 import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
-import { loadBasicInfo } from '@/lib/bodyStats';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { getPushPermission, scheduleTrialReminder } from '@/lib/notifications';
 import { requestPushPermission } from '@/lib/pushRegistration';
 import {
@@ -319,12 +319,9 @@ export default function UpgradeScreen() {
   // The buyer's own plan, for the title and the card. After sign-up the Goal
   // screen has just read it, so it is here on the first frame.
   const [program, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(user?.id) ?? null);
-  const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>('kg');
+  const { body: weightUnit } = useUnits();
   useEffect(() => {
     let live = true;
-    // Read from storage, not useBasicInfo: that provider reads once at launch,
-    // before sign-up saved the unit.
-    loadBasicInfo().then((i) => { if (live && i.weightUnit === 'lbs') setWeightUnit('lbs'); }).catch(() => {});
     if (user?.id) {
       loadActiveProgram(supabase, user.id).then((p) => { if (live) setProgram(p); }).catch(() => { /* the example card stays */ });
     }

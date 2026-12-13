@@ -43,9 +43,20 @@ Deno.test("names the gap since this routine last ran", () => {
     routine: push,
     workouts: [session("Push", "r-push", 6, { name: "Bench Press", muscle: "Chest", weight: 70 })],
     now: NOW,
+    unit: "kg",
   });
   assert(line != null);
   assert(line.includes("6 days since Push"), line);
+});
+
+Deno.test("the opening weight is in the person's unit", () => {
+  const line = todayReason({
+    routine: push,
+    workouts: [session("Push", "r-push", 6, { name: "Bench Press", muscle: "Chest", weight: 70 })],
+    now: NOW,
+    unit: "lbs",
+  })!;
+  assert(line.includes("154.3 lbs") && !line.includes("kg"), line);
 });
 
 Deno.test("names the rested muscle and the opening weight", () => {
@@ -56,6 +67,7 @@ Deno.test("names the rested muscle and the opening weight", () => {
       session("Pull", "r-pull", 1, { name: "Barbell Row", muscle: "Back", weight: 75 }),
     ],
     now: NOW,
+    unit: "kg",
   })!;
   assert(line.includes("Chest"), line);
   assert(line.includes("Bench Press"), line);
@@ -67,6 +79,7 @@ Deno.test("a routine never trained reads as a baseline, not a gap", () => {
     routine: push,
     workouts: [session("Pull", "r-pull", 2, { name: "Barbell Row", muscle: "Back", weight: 75 })],
     now: NOW,
+    unit: "kg",
   })!;
   assert(!line.includes("days since"), line);
   assert(/first|baseline/i.test(line), line);
@@ -77,17 +90,18 @@ Deno.test("yesterday reads as 1 day, not 1 days", () => {
     routine: push,
     workouts: [session("Push", "r-push", 1, { name: "Bench Press", muscle: "Chest", weight: 70 })],
     now: NOW,
+    unit: "kg",
   })!;
   assert(line.includes("1 day since"), line);
   assert(!line.includes("1 days"), line);
 });
 
 Deno.test("no history at all says nothing rather than inventing a reason", () => {
-  assertEquals(todayReason({ routine: push, workouts: [], now: NOW }), null);
+  assertEquals(todayReason({ routine: push, workouts: [], now: NOW, unit: "kg" }), null);
 });
 
 Deno.test("no routine says nothing", () => {
-  assertEquals(todayReason({ routine: null, workouts: [], now: NOW }), null);
+  assertEquals(todayReason({ routine: null, workouts: [], now: NOW, unit: "kg" }), null);
 });
 
 Deno.test("matches a session by name when it carries no routine_id", () => {
@@ -97,7 +111,7 @@ Deno.test("matches a session by name when it carries no routine_id", () => {
     weight: 67.5,
   });
   byName.routine_id = null;
-  const line = todayReason({ routine: push, workouts: [byName], now: NOW })!;
+  const line = todayReason({ routine: push, workouts: [byName], now: NOW, unit: "kg" })!;
   assert(line.includes("4 days since Push"), line);
   assert(line.includes("67.5 kg"), line);
 });
@@ -119,7 +133,7 @@ Deno.test("picks the lead lift by its order, not by array position", () => {
     weight_kg: 22, reps: 10, completed: true,
     exercises: { name: "Dumbbell Shoulder Press", muscle_group: "Shoulders" },
   });
-  const line = todayReason({ routine: shuffled, workouts: [w], now: NOW })!;
+  const line = todayReason({ routine: shuffled, workouts: [w], now: NOW, unit: "kg" })!;
   assert(line.includes("Bench Press opens at 77.5 kg"), line);
   assert(!line.includes("Dumbbell Shoulder Press"), line);
 });
@@ -138,7 +152,7 @@ Deno.test("'Other' is a catch-all bucket, never named as a rested muscle", () =>
     name: "Dumbbell Shoulder Press", muscle: "Other", weight: 22,
   });
   const recent = session("Push", "r-push", 6, { name: "Bench Press", muscle: "Chest", weight: 77.5 });
-  const line = todayReason({ routine: withOther, workouts: [old, recent], now: NOW })!;
+  const line = todayReason({ routine: withOther, workouts: [old, recent], now: NOW, unit: "kg" })!;
   assert(!line.includes("Other is your most rested"), line);
   assert(line.includes("Chest is your most rested"), line);
 });
@@ -148,6 +162,7 @@ Deno.test("never uses an em dash", () => {
     routine: push,
     workouts: [session("Push", "r-push", 6, { name: "Bench Press", muscle: "Chest", weight: 70 })],
     now: NOW,
+    unit: "kg",
   })!;
   assert(!line.includes("—"), line);
 });

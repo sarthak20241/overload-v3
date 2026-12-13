@@ -17,7 +17,10 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { useToast } from '@/components/ui/Toast';
 import { useSync } from '@/components/SyncProvider';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
-import { roundVolume, formatDuration as fmtDur, parseDuration, formatDistanceKm, parseDistanceKm } from '@/lib/format';
+import { roundVolume, formatDuration as fmtDur, parseDuration } from '@/lib/format';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { distanceNum, distanceTextIn, liftInput, liftTextIn, parseDistance, parseLift, typedNumber, type Units } from '@/lib/unitPrefs';
 import { setVolumeKg } from '@/lib/sets';
 import { hydrateCache, readCache } from '@/lib/localCache';
 import { getGuestWorkouts, updateGuestWorkout, type GuestWorkout } from '@/lib/guestStore';
@@ -34,14 +37,19 @@ type Backend = 'guest' | 'pending' | 'synced';
 
 // Set/exercise values are edited as strings so typing feels natural (clearing a
 // field, partial decimals); they're parsed back to numbers on save.
-// Strings so typing feels natural; duration is "m:ss", distance is km. Only the
+// Strings so typing feels natural; duration is "m:ss", weight and distance are in
+// the set's own `textUnits` (the person's units, see setInUnits). Only the
 // axes the exercise's metric_type uses are rendered/parsed.
 interface EditSet { uid: string; weight: string; reps: string; duration: string; distance: string; resistance: string; set_type: SetType; rpe: string;
   // Unilateral "L+R" (migration 0056). Created only by the in-workout logger. The
   // edit screen renders the right side (weight_kg_right / reps_right) as its own L/R
   // inputs so a left-only edit can't silently desync the sides. Edited as strings,
   // like weight/reps; rpe_right round-trips silently. weight = the left side.
-  is_unilateral: boolean; reps_right: string; rpe_right: number | null; weight_kg_right: string }
+  is_unilateral: boolean; reps_right: string; rpe_right: number | null; weight_kg_right: string;
+  textUnits: Pick<Units, 'lift' | 'distance'>;
+  // What was saved. A box nobody changed saves as exactly this, not as a number
+  // that went to lbs and back.
+  saved: { weights: (number | null | undefined)[]; distance?: number | null } }
 interface EditExercise {
   uid: string;
   exerciseId: string | null; // real exercises.id (synced) | null (resolve by name at flush)
@@ -81,17 +89,28 @@ const mkSet = (
   weightRight?: number | null,
 ): EditSet => ({
   uid: `set-${_setSeq++}`,
-  weight: String(weight),
+  weight: typeof weight === 'number' ? liftInput(weight, 'kg') : weight,
   reps: String(reps),
   duration: durationSeconds ? fmtDur(durationSeconds) : '',
-  distance: distanceM ? formatDistanceKm(distanceM).replace(/[^\d.]/g, '') : '',
+  distance: distanceM ? distanceNum(distanceM, 'km') : '',
   resistance: resistance != null ? String(resistance) : '',
   set_type: (setType && setType in SET_TYPE_META ? setType : 'normal') as SetType,
   rpe: rpe != null ? String(rpe) : '',
   is_unilateral: !!isUnilateral,
   reps_right: repsRight != null ? String(repsRight) : '',
   rpe_right: rpeRight ?? null,
-  weight_kg_right: weightRight != null ? String(weightRight) : '',
+  weight_kg_right: weightRight != null ? liftInput(weightRight, 'kg') : '',
+  textUnits: { lift: 'kg', distance: 'km' },
+  saved: { weights: [typeof weight === 'number' ? weight : null, weightRight], distance: distanceM },
+});
+
+/** The set's boxes in these units. Sets load in kg and km; the switch moves them too. */
+const setInUnits = (s: EditSet, to: EditSet['textUnits']): EditSet => ({
+  ...s,
+  textUnits: to,
+  weight: liftTextIn(s.weight, s.textUnits.lift, to.lift, s.saved.weights),
+  weight_kg_right: liftTextIn(s.weight_kg_right, s.textUnits.lift, to.lift, s.saved.weights),
+  distance: distanceTextIn(s.distance, s.textUnits.distance, to.distance, [s.saved.distance]),
 });
 
 let _exSeq = 0;
@@ -103,14 +122,16 @@ function formatDateLong(iso?: string) {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-const axisLabel = (a: MetricAxis): string =>
-  a === 'weight' ? 'WEIGHT (KG)'
-  : a === 'added_weight' ? '+KG'
-  : a === 'assist_weight' ? '−KG'
+const axisLabel = (a: MetricAxis, units: Units): string =>
+  a === 'weight' ? `WEIGHT (${units.lift.toUpperCase()})`
+  : a === 'added_weight' ? `+${units.lift.toUpperCase()}`
+  : a === 'assist_weight' ? `−${units.lift.toUpperCase()}`
   : a === 'reps' ? 'REPS'
   : a === 'duration' ? 'TIME'
   : a === 'resistance' ? 'LEVEL'
-  : 'KM';
+  : units.distance.toUpperCase();
+const axisUnit = (a: MetricAxis): 'lift' | 'distance' | null =>
+  a === 'weight' || a === 'added_weight' || a === 'assist_weight' ? 'lift' : a === 'distance' ? 'distance' : null;
 // The string-valued, user-editable axis fields of EditSet (the only ones bound to
 // a TextInput). Excludes set_type and the unilateral fields, which round-trip silently.
 type AxisField = 'weight' | 'reps' | 'duration' | 'distance' | 'resistance';
@@ -160,6 +181,14 @@ export default function EditWorkoutScreen() {
   const [base, setBase] = useState<{ setCount: number; volume: number; source?: string | null }>({ setCount: 0, volume: 0 });
   // The full original guest workout, kept so a guest save preserves its other fields.
   const [guestOriginal, setGuestOriginal] = useState<GuestWorkout | null>(null);
+
+  const units = useUnits();
+  useEffect(() => {
+    const stale = (s: EditSet) => s.textUnits.lift !== units.lift || s.textUnits.distance !== units.distance;
+    if (!exercises.some((ex) => ex.sets.some(stale))) return;
+    const to = { lift: units.lift, distance: units.distance };
+    setExercises((prev) => prev.map((ex) => ({ ...ex, sets: ex.sets.map((s) => (stale(s) ? setInUnits(s, to) : s)) })));
+  }, [exercises, units.lift, units.distance]);
 
   // Keep focused inputs above the Android IME (edge-to-edge), disabled while the
   // picker sheet is up so the two don't fight over the scroll.
@@ -391,7 +420,11 @@ export default function EditWorkoutScreen() {
     setExercises((prev) => prev.map((ex, i) => {
       if (i !== ei) return ex;
       const last = ex.sets[ex.sets.length - 1];
-      return { ...ex, sets: [...ex.sets, mkSet(last?.weight ?? '0', last?.reps ?? '10')] };
+      return { ...ex, sets: [...ex.sets, {
+        ...mkSet(last?.weight ?? '0', last?.reps ?? '10'),
+        // Copied from the set above, so in its units and with its saved weight.
+        ...(last && { textUnits: last.textUnits, saved: { weights: last.saved.weights } }),
+      }] };
     }));
   };
 
@@ -446,22 +479,22 @@ export default function EditWorkoutScreen() {
         const usesResistance = axes.includes('resistance');
         const sets = ex.sets
           .map((s) => ({
-            weight_kg: Math.max(0, parseFloat(s.weight) || 0),
-            reps: Math.max(0, parseFloat(s.reps) || 0),
+            weight_kg: parseLift(s.weight, s.textUnits.lift, s.saved.weights),
+            reps: Math.max(0, typedNumber(s.reps)),
             duration_seconds: usesDuration ? parseDuration(s.duration) : null,
-            distance_m: usesDistance ? parseDistanceKm(s.distance) : null,
-            resistance: usesResistance ? (parseFloat(s.resistance) || 0) : null,
+            distance_m: usesDistance ? parseDistance(s.distance, s.textUnits.distance, [s.saved.distance]) : null,
+            resistance: usesResistance ? typedNumber(s.resistance) : null,
             set_type: s.set_type ?? 'normal',
             rpe: s.rpe ? parseFloat(s.rpe) : null,
             // Unilateral: the right side is now user-editable; parse it like the left.
             // Non-unilateral sets keep null right-side columns.
             is_unilateral: s.is_unilateral,
-            reps_right: s.is_unilateral ? Math.max(0, parseFloat(s.reps_right) || 0) : null,
+            reps_right: s.is_unilateral ? Math.max(0, typedNumber(s.reps_right)) : null,
             rpe_right: s.rpe_right,
             // Blank R weight => null, so setVolumeKg/setLabel's `weight_kg_right ?? weight_kg`
             // inherit-from-left contract fires (a cleared R load means "same as left", not 0kg).
             weight_kg_right: s.is_unilateral
-              ? (s.weight_kg_right.trim() === '' ? null : Math.max(0, parseFloat(s.weight_kg_right) || 0))
+              ? (s.weight_kg_right.trim() === '' ? null : parseLift(s.weight_kg_right, s.textUnits.lift, s.saved.weights))
               : null,
           }))
           // Count the right side of a unilateral set too: a set whose left reps is blank
@@ -728,9 +761,17 @@ export default function EditWorkoutScreen() {
                 {/* Column labels — driven by the exercise's measurement type. */}
                 <View style={styles.setHeaderRow}>
                   <Text style={[styles.setColIdx, styles.setColLabel, { color: C.textDim }]}>SET</Text>
-                  {metricTypeDef(ex.metric_type).axes.map((a) => (
-                    <Text key={a} style={[styles.setColInput, styles.setColLabel, { color: C.textDim }]}>{axisLabel(a)}</Text>
-                  ))}
+                  {metricTypeDef(ex.metric_type).axes.map((a) => {
+                    const unit = axisUnit(a);
+                    return unit ? (
+                      <UnitSwitch
+                        key={a} kind={unit} surface="workout_edit" plain label={axisLabel(a, units)}
+                        style={styles.setColInput} textStyle={[styles.setColLabel, { color: C.textDim }]}
+                      />
+                    ) : (
+                      <Text key={a} style={[styles.setColInput, styles.setColLabel, { color: C.textDim }]}>{axisLabel(a, units)}</Text>
+                    );
+                  })}
                   <View style={styles.setColDelete} />
                 </View>
 

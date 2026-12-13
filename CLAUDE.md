@@ -123,6 +123,10 @@ deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the Ch
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
 deno test --allow-all lib/xp.test.ts
+deno test --allow-all lib/unitPrefs.test.ts # units by country (kg/lbs, cm/ft, km/mi, g/oz), typed numbers back to kg with no drift, food amounts in oz, our own kg sentences read in lbs
+deno test --allow-all --no-check --unstable-sloppy-imports lib/programUnits.test.ts # Goal & Plan screens: a plan stored in kg reads in the person's unit, numbers and sentences together
+deno test --allow-all supabase/functions/ai-coach/userUnits.test.ts # the units Drona is told (user_context.units): nothing for a metric person, only the units that differ for the rest
+deno test --allow-all lib/fitNumber.test.ts # a typed weight in the set row ("132.3") shrinks to fit between - and +, also with big text
 deno test --allow-all lib/otaProps.test.ts # every PostHog event names the running OTA (ota_update_id, channel, runtime, created at, embedded); dev builds send only ota_enabled=false
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
@@ -444,6 +448,17 @@ Many Android phones (Realme, Redmi, Galaxy A) are 360 px wide, and many people s
 - A label in a tight place (a tile, a button in a shared row) gets a `maxFontSizeMultiplier`. Text that people read (tips, steps, chat) wraps and grows freely.
 - An icon at the end of text that can wrap goes inside the `<Text>`, after a no-break space.
 - A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard. Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
+
+### Units
+
+Every stored number is metric (kg, cm, m, g). What a person reads and types follows five units: `lift`, `body`, `length`, `distance`, `food`.
+
+- `lib/unitPrefs.ts` holds the rules: the default for each country (the time zone wins over the phone's region), and every conversion. A phone that used the app before this keeps the units it had.
+- In a component, read `useUnits()` from `@/hooks/useBasicInfo`. A pure `lib/` function takes the unit as a required argument, so the type check finds a screen that forgot it. Put the units in the `useMemo` deps.
+- Never write "kg", "cm", "km" or "g" next to a number by hand. Use `weightText`, `liftInput` / `parseLift`, `distanceTextIn` / `parseDistance`, `heightText`, `formatServing`. Macros stay in grams.
+- Where a person types a number, put `<UnitSwitch kind surface />` (`components/ui/UnitSwitch.tsx`) beside it. A tap changes the whole app.
+- `parseLift(text, unit, known)`: pass the weights the box was filled from. 60 kg reads 132.3 lbs, and saved untouched it must stay 60 kg.
+- Sentences from the server (cards, plan lines) are written in kg. Show them through `textInUnits`. Drona's live chat needs no change: the server tells Drona the person's units (`supabase/functions/ai-coach/userUnits.ts`, from `user_profiles.unit_prefs`).
 
 ### XP/Leveling
 

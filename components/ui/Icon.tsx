@@ -125,6 +125,7 @@ import IPlusCircle from 'lucide-react-native/icons/plus-circle';
 import IRefreshCcw from 'lucide-react-native/icons/refresh-ccw';
 import IRefreshCw from 'lucide-react-native/icons/refresh-cw';
 import IRepeat from 'lucide-react-native/icons/repeat';
+import IRuler from 'lucide-react-native/icons/ruler';
 import IRotateCcw from 'lucide-react-native/icons/rotate-ccw';
 import IRotateCw from 'lucide-react-native/icons/rotate-cw';
 import IRoute from 'lucide-react-native/icons/route';
@@ -276,6 +277,7 @@ const ICONS = {
   'refresh-ccw': IRefreshCcw,
   'refresh-cw': IRefreshCw,
   'repeat': IRepeat,
+  'ruler': IRuler,
   'rotate-ccw': IRotateCcw,
   'rotate-cw': IRotateCw,
   'route': IRoute,

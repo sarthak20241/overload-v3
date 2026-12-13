@@ -179,6 +179,7 @@ import { preciseAliasStore } from "./preciseAlias.ts";
 import { voyageRerank } from "./rerank.ts";
 import { runGeneratePlan, type TextCaller } from "./generatePlan.ts";
 import { sessionCap } from "./sessionTime.ts";
+import { unitsForContext } from "./userUnits.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
 import { catalogFor, type CatalogRow, kitOf } from "./planCatalog.ts";
@@ -5577,6 +5578,11 @@ Deno.serve(async (req) => {
   ).then(({ data, error }) =>
     !error && data && typeof data.session_minutes === "number" ? data.session_minutes : null
   ).catch(() => null); // no column yet: fall back to the free text
+  // The units this person reads (userUnits.ts). On its own read for the same
+  // reason: no column yet means metric, and nothing else changes.
+  const unitsRead = Promise.resolve(
+    userClient.from("user_profiles").select("unit_prefs").maybeSingle(),
+  ).then(({ data, error }) => error ? null : unitsForContext(data?.unit_prefs)).catch(() => null);
 
   // 4c. Standing profile notes set at onboarding: injury_notes = physical /
   // medical things to train around, training_preferences = how they like to
@@ -5639,6 +5645,11 @@ Deno.serve(async (req) => {
     if (minutes != null) {
       if (!userContext || typeof userContext !== "object") userContext = {};
       (userContext as Record<string, unknown>).session_minutes = minutes;
+    }
+    const units = await unitsRead;
+    if (units) {
+      if (!userContext || typeof userContext !== "object") userContext = {};
+      (userContext as Record<string, unknown>).units = units;
     }
   }
 

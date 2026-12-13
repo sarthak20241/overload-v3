@@ -11,6 +11,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark } from '@/components/coach/DronaMark';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { setLabel, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
 import { dayLabel } from '@/lib/coachSchedule';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -36,6 +37,7 @@ export function OutsideWorkoutCard({
   onApply: () => void;
 }) {
   const { C } = useTheme();
+  const units = useUnits();
   const done = !!result && !result.error;
   const title = done ? 'Added to History' : result?.error ? 'Not saved' : 'Add this workout';
   const blocked = !!log.problem;
@@ -64,7 +66,7 @@ export function OutsideWorkoutCard({
         {log.exercises.map((e, i) => (
           <View key={i} style={s.exercise}>
             <Text style={[s.exName, { color: C.foreground }]}>{e.name}</Text>
-            <Text style={[s.sets, { color: C.textMuted }]}>{e.sets.map(setLabel).join('  ·  ')}</Text>
+            <Text style={[s.sets, { color: C.textMuted }]}>{e.sets.map((x) => setLabel(x, units)).join('  ·  ')}</Text>
           </View>
         ))}
       </View>

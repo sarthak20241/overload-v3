@@ -44,6 +44,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { sectionsOfItems, type ParsedMeal, type ParsedMealItem } from '@/lib/dietData';
 import type { MealType } from '@/lib/foods';
@@ -233,6 +234,7 @@ export function ParsedMealCard({
 }: Props) {
   const busyChecking = checkingIndex !== null && checkingIndex !== undefined;
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const s = makeStyles(C);
   const selected: MealType = mealType ?? meal?.meal_type ?? 'snack';
   // Collapsing is only offered on `review`. The other three states are already
@@ -446,7 +448,7 @@ export function ParsedMealCard({
         <View style={s.itemHead}>
           <Text style={s.itemName} numberOfLines={1}>
             {it.food_name}
-            <Text style={s.serving}>{'  '}{formatServing(it.quantity, it.serving_label)}</Text>
+            <Text style={s.serving}>{'  '}{formatServing(it.quantity, it.serving_label, foodUnit)}</Text>
           </Text>
           {/* Precise only, and only when two INDEPENDENT sources landed on the
               same energy. It sits where the provenance chip goes because a

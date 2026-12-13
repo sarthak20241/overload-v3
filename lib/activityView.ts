@@ -9,8 +9,9 @@
  * on the phone, which rows are activities, and works out what an activity card
  * shows (distance, time, pace) and the 7 days of steps beside them.
  *
- * Pure on purpose: no imports, so `deno test lib/activityView.test.ts` reaches it.
+ * Pure on purpose, so `deno test lib/activityView.test.ts` reaches it.
  */
+import { METERS_PER_MILE, type DistanceUnit } from './unitPrefs.ts';
 
 /** workouts.source values for a session brought in from a health hub. */
 const HUB_SOURCES = new Set(['healthkit', 'health_connect']);
@@ -109,31 +110,32 @@ export function activityStats(w: any): ActivityStats {
   return { distanceM: hasDistance ? distance : null, seconds };
 }
 
-/** 8240 -> "8.24 km", 640 -> "640 m". */
-export function formatDistance(m: number): string {
-  if (m < 1000) return `${Math.round(m)} m`;
-  const km = m / 1000;
-  return `${km >= 100 ? Math.round(km) : km.toFixed(km >= 10 ? 1 : 2)} km`;
+/** 8240 -> "8.24 km", 640 -> "640 m"; in miles "5.12 mi", and "0.40 mi" for a short one. */
+export function formatDistance(m: number, unit: DistanceUnit): string {
+  if (unit === 'km' && m < 1000) return `${Math.round(m)} m`;
+  const d = m / (unit === 'mi' ? METERS_PER_MILE : 1000);
+  return `${d >= 100 ? Math.round(d) : d.toFixed(d >= 10 ? 1 : 2)} ${unit}`;
 }
 
 /**
- * Pace per km for walks, runs and hikes ("6:12 /km"), speed for rides
- * ("24.3 km/h"); null when it would mislead (no distance, under 200 m, a
+ * Pace per km (or mile) for walks, runs and hikes ("6:12 /km"), speed for rides
+ * ("24.3 km/h", "15.1 mph"); null when it would mislead (no distance, under 200 m, a
  * pace slower than 30 min/km or a ride under 5 km/h, which is a watch left
  * running).
  */
-export function formatPace(kind: ActivityKind, stats: ActivityStats): string | null {
+export function formatPace(kind: ActivityKind, stats: ActivityStats, unit: DistanceUnit): string | null {
   const { distanceM, seconds } = stats;
   if (distanceM == null || seconds == null || distanceM < 200) return null;
   if (kind === 'ride') {
     const kmh = (distanceM / 1000) / (seconds / 3600);
-    return Number.isFinite(kmh) && kmh >= 5 ? `${kmh.toFixed(1)} km/h` : null;
+    if (!Number.isFinite(kmh) || kmh < 5) return null;
+    return unit === 'mi' ? `${((kmh * 1000) / METERS_PER_MILE).toFixed(1)} mph` : `${kmh.toFixed(1)} km/h`;
   }
   if (kind === 'swim' || kind === 'row') return null;
   const secPerKm = seconds / (distanceM / 1000);
   if (!Number.isFinite(secPerKm) || secPerKm > 30 * 60) return null;
-  const whole = Math.round(secPerKm);
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')} /km`;
+  const whole = Math.round(unit === 'mi' ? (secPerKm * METERS_PER_MILE) / 1000 : secPerKm);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')} /${unit}`;
 }
 
 /** This week's activities in one line: count, time and distance. */

@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getFlagVariant, track } from '@/lib/analytics';
@@ -46,9 +47,8 @@ import { MealWaitSheet } from '@/components/diet/MealWaitSheet';
 import { withBack, stepBack, boxAfterBack, cancelPlan, arrivalAfter, type CardBack } from '@/lib/foodCardBack';
 import { MealResultScreen } from '@/components/diet/MealResultScreen';
 import {
-  arrivalAction, showPlan, readyLine, readyAction, packReady, packAdding, unpackReady, readyStoreStep, settleRestoredKey, stepAmount, scaleLine, type ReadyKind,
+  arrivalAction, showPlan, readyLine, readyAction, packReady, packAdding, unpackReady, readyStoreStep, settleRestoredKey, stepFood, scaleLine, type ReadyKind,
 } from '@/lib/mealReady';
-import { isMeasurementUnit } from '@/lib/units';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { DayLoadFailed, DaySummaryLoading, MealRowsLoading } from '@/components/diet/DayLoading';
@@ -306,6 +306,7 @@ const sundayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
 
 export default function NutritionScreen() {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
   // Which calendar day the diary is showing. Defaults to today; ‹ ›, the week
   // strip and the calendar move it, back or ahead up to latestLogDay(). Logging
@@ -1907,11 +1908,11 @@ export default function NutritionScreen() {
     setFlow((f): ParseFlow => {
       if (f.status !== 'review' || !f.meal.items[i]) return f;
       const items = f.meal.items.map((it, idx) => (
-        idx === i ? scaleLine(it, stepAmount(it.quantity, isMeasurementUnit(it.serving_label), dir)) : it
+        idx === i ? scaleLine(it, stepFood(it.quantity, it.serving_label, foodUnit, dir)) : it
       ));
       return { ...f, meal: { ...f.meal, items } };
     });
-  }, []);
+  }, [foodUnit]);
 
   const onRemoveItem = useCallback((i: number) => {
     editCountRef.current += 1;
@@ -2896,7 +2897,7 @@ export default function NutritionScreen() {
                     >
                       <View style={{ flex: 1 }}>
                         <Text style={s.entryName}>
-                          {e.food_name} <Text style={s.serving}>· {formatServing(e.quantity, e.serving_unit, e.grams_logged)}</Text>
+                          {e.food_name} <Text style={s.serving}>· {formatServing(e.quantity, e.serving_unit, foodUnit, e.grams_logged)}</Text>
                         </Text>
                         <View style={s.macros}>
                           <Text style={[s.macroNum, { color: C.foreground }]}>{round(e.kcal)} cal</Text>

@@ -22,6 +22,7 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { Portal } from '@/components/ui/Portal';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { PulsingStatus } from '@/components/coach/OrbStage';
@@ -50,6 +51,7 @@ const ORB = 96;
 
 export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onClose, onCancel }: Props) {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
 
   useEffect(() => {
     if (!open) return;
@@ -125,7 +127,7 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
                 >
                   <Text style={[s.rowName, { color: C.foreground }]} numberOfLines={1}>
                     {r.name}
-                    <Text style={[s.rowServing, { color: C.textMuted }]}>{'  '}{formatServing(r.quantity, r.unit)}</Text>
+                    <Text style={[s.rowServing, { color: C.textMuted }]}>{'  '}{formatServing(r.quantity, r.unit, foodUnit)}</Text>
                   </Text>
                   <Text style={[s.rowKcal, { color: C.textMuted }]}>
                     {r.est_kcal != null ? `~${Math.round(r.est_kcal)} kcal` : '··· kcal'}

@@ -14,7 +14,7 @@
  * labelled "last week", or the live fallback with no status word. Live
  * this-week progress lives only in the week visual.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
@@ -25,6 +25,8 @@ import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { programInUnits } from '@/lib/programUnits';
 import { invalidateProgram, loadActiveProgram, peekActiveProgram, phaseFor, daysBetweenISO, todayLocalISO, type ActiveProgram, type ActiveProgramPhaseRow } from '@/lib/programData';
 import {
   formatMetricValue, heroOf, STATUS_LABEL, statusTone, type MetricKind, type MetricStatus, type PhaseMetricRow,
@@ -152,7 +154,10 @@ export default function GoalPlanPillarScreen() {
   const cachedProgram = peekActiveProgram(clerkId);
   const cachedPhase = phaseFor(cachedProgram ?? null, seqAsked);
   const cachedRoutineIds = cachedPhase?.routines.map((r) => r.id) ?? [];
-  const [program, setProgram] = useState<ActiveProgram | null>(() => cachedProgram ?? null);
+  // `stored` is the plan as saved (kg, km); the screen shows `program`, in the person's units.
+  const [stored, setProgram] = useState<ActiveProgram | null>(() => cachedProgram ?? null);
+  const units = useUnits();
+  const program = useMemo(() => programInUnits(stored, units), [stored, units]);
   const [week, setWeek] = useState<WeekSessions | null>(() => peekWeekSessions(clerkId) ?? null);
   const [routines, setRoutines] = useState<RoutineSummary[] | null>(() => peekRoutineSummaries(clerkId, cachedRoutineIds) ?? null);
   const [nights, setNights] = useState<Night[]>(() => peekLastNights(clerkId) ?? []);

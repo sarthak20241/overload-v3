@@ -47,19 +47,6 @@ export function parseDuration(input: string): number {
   return Math.max(0, parseInt(t, 10) || 0);
 }
 
-/** Meters -> km string, trimming trailing zeros ("5", "1.5", "0.42"). */
-export function formatDistanceKm(meters: number | null | undefined): string {
-  const km = Math.max(0, meters ?? 0) / 1000;
-  const v = Math.round(km * 100) / 100;
-  return Number.isInteger(v) ? String(v) : String(v);
-}
-
-/** Parse a km field into meters (stored SI). */
-export function parseDistanceKm(input: string): number {
-  const km = parseFloat((input ?? '').trim());
-  return Number.isFinite(km) && km > 0 ? Math.round(km * 1000) : 0;
-}
-
 // ── Holistic tracking: sleep ────────────────────────────────────────────────
 
 /** Sleep is stored in whole minutes. Render as "7h 32m" (or "32m" under an hour). */

@@ -56,6 +56,9 @@ import {
   targetEditorText,
   targetsFromEditor,
 } from '@/lib/routineTargets';
+import { distanceTextIn, type DistanceUnit } from '@/lib/unitPrefs';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { ilikeExact } from '@/lib/planExercise';
 import { useSync } from '@/components/SyncProvider';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -142,8 +145,11 @@ interface EditorExercise {
   metricType?: MetricType;
   /** Target time per set as typed ("0:45" or "45"); '' = none. */
   targetDuration: string;
-  /** Target distance per set in km as typed; '' = none. */
+  /** Target distance per set as typed, in `distanceUnit`; '' = none. */
   targetDistance: string;
+  distanceUnit: DistanceUnit;
+  /** The saved target the field was filled from: untouched, it saves as itself. */
+  savedDistanceM?: number | null;
 }
 
 // A fresh, collision-proof row id (Date.now() can repeat within a .map(), so mix
@@ -165,6 +171,7 @@ function newExercise(): EditorExercise {
     supersetGroup: null,
     targetDuration: '',
     targetDistance: '',
+    distanceUnit: 'km',
   };
 }
 
@@ -639,12 +646,13 @@ function ExerciseEditorCard({
                 its target takes the Reps slot (lib/routineTargets.ts). */}
             {takesDistanceTarget(exercise.metricType) && (
               <View style={{ flex: 1 }}>
-                <Text
-                  style={[styles.editorLabel, { color: distanceLabel(exercise.targetDistance).bad ? C.dangerText : C.textMuted }]}
-                  numberOfLines={1}
-                >
-                  {distanceLabel(exercise.targetDistance).text}
-                </Text>
+                <UnitSwitch
+                  kind="distance" surface="routine_editor" plain
+                  label={distanceLabel(exercise).text}
+                  // The gap below the label belongs to the row, so the arrows stay level with the word.
+                  style={{ justifyContent: 'flex-start', marginBottom: styles.editorLabel.marginBottom }}
+                  textStyle={[styles.editorLabel, { marginBottom: 0, color: distanceLabel(exercise).bad ? C.dangerText : C.textMuted }]}
+                />
                 <SheetTextInput
                   value={exercise.targetDistance}
                   onChangeText={(v) => onChange({ ...exercise, targetDistance: v })}
@@ -653,7 +661,7 @@ function ExerciseEditorCard({
                   placeholder="5"
                   placeholderTextColor={C.textMuted}
                   maxLength={6}
-                  accessibilityLabel="Target distance in kilometers"
+                  accessibilityLabel={`Target distance in ${exercise.distanceUnit === 'mi' ? 'miles' : 'kilometers'}`}
                   style={[styles.editorNumInput, { backgroundColor: C.card, borderColor: C.border, color: C.foreground }]}
                 />
               </View>
@@ -765,6 +773,13 @@ function RoutineEditorSheet({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [exercises, setExercises] = useState<EditorExercise[]>([newExercise()]);
+  // Rows load in km; they read in the person's unit, also after a switch.
+  const { distance: distanceUnit } = useUnits();
+  useEffect(() => {
+    if (exercises.some((e) => e.distanceUnit !== distanceUnit)) {
+      setExercises((prev) => prev.map((e) => rowInUnit(e, distanceUnit)));
+    }
+  }, [exercises, distanceUnit]);
   const [errorMsg, setErrorMsg] = useState('');
   // Sub-frame double-tap guard — modal closes on save, so we don't need a
   // disabled-button render state; just block reentry.
@@ -1469,25 +1484,33 @@ function timeLabel(text: string): { text: string; bad: boolean } {
   return t.includes(':') ? { text: 'Time', bad: false } : { text: `Time · ${formatDuration(secs)}`, bad: false };
 }
 
-/** The Km field's label: a distance past 1000 km saves nothing, so say so. */
-function distanceLabel(text: string): { text: string; bad: boolean } {
-  const t = text.trim();
-  if (!t) return { text: 'Km', bad: false };
-  const meters = parseEditorDistance(t);
-  if (!meters) return { text: 'Km as a number', bad: true };
-  return meters > MAX_TARGET_METERS ? { text: 'Km too far', bad: true } : { text: 'Km', bad: false };
+/** The distance field's label: a distance past 1000 km saves nothing, so say so. */
+function distanceLabel(ex: EditorExercise): { text: string; bad: boolean } {
+  const t = ex.targetDistance.trim();
+  const unit = ex.distanceUnit === 'mi' ? 'Miles' : 'Km';
+  if (!t) return { text: unit, bad: false };
+  const meters = parseEditorDistance(t, ex.distanceUnit);
+  if (!meters) return { text: `${unit} as a number`, bad: true };
+  return meters > MAX_TARGET_METERS ? { text: `${unit} too far`, bad: true } : { text: unit, bad: false };
+}
+
+/** The same distance, typed in the other unit (the unit switch, or a row just loaded in km). */
+function rowInUnit(ex: EditorExercise, unit: DistanceUnit): EditorExercise {
+  if (ex.distanceUnit === unit) return ex;
+  return { ...ex, distanceUnit: unit, targetDistance: distanceTextIn(ex.targetDistance, ex.distanceUnit, unit, [ex.savedDistanceM]) };
 }
 
 /** Editor text fields for a loaded routine row's time / distance target. */
-function editorTargets(re: unknown): { targetDuration: string; targetDistance: string } {
-  const text = targetEditorText(readRoutineTargets(re));
-  return { targetDuration: text.duration, targetDistance: text.distance };
+function editorTargets(re: unknown): Pick<EditorExercise, 'targetDuration' | 'targetDistance' | 'distanceUnit' | 'savedDistanceM'> {
+  const saved = readRoutineTargets(re);
+  const text = targetEditorText(saved, 'km');
+  return { targetDuration: text.duration, targetDistance: text.distance, distanceUnit: 'km', savedDistanceM: saved.target_distance_m };
 }
 
 /** "0:45" or "8-12 reps" for the collapsed card. A timed row without a target
  *  shows neither: its rep range is only the default, not a prescription. */
 function editorSlotTarget(ex: EditorExercise): string | null {
-  const target = slotTargetLabel(ex.metricType, savedTargets(ex));
+  const target = slotTargetLabel(ex.metricType, savedTargets(ex), ex.distanceUnit);
   if (target) return target;
   return usesReps(ex.metricType) ? `${ex.targetReps} reps` : null;
 }
@@ -1495,7 +1518,7 @@ function editorSlotTarget(ex: EditorExercise): string | null {
 /** The targets a row saves: only the axes its exercise logs, so a stretch
  *  swapped for a lift does not carry its old time along. */
 function savedTargets(ex: EditorExercise) {
-  return targetsFromEditor(ex.metricType, { duration: ex.targetDuration, distance: ex.targetDistance });
+  return targetsFromEditor(ex.metricType, { duration: ex.targetDuration, distance: ex.targetDistance }, ex.distanceUnit, ex.savedDistanceM);
 }
 
 function parseReps(reps: string): [number, number] {
@@ -2194,6 +2217,8 @@ const styles = StyleSheet.create({
   },
   editorRow3: {
     flexDirection: 'row',
+    // The unit label grows less than the plain ones with big text: the boxes stay in line.
+    alignItems: 'flex-end',
     gap: 8,
   },
   editorNumInput: {

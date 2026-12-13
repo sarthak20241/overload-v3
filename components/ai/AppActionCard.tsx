@@ -33,7 +33,7 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
   const runDeviceAction = useCoachDeviceAction(db, userId);
   const importHevy = action.kind === 'device_action' && action.device.operation === 'import_hevy';
   const { C, setTheme } = useTheme();
-  const { setWeightUnit, setGoalWeight } = useBasicInfo();
+  const { setUnit, setGoalWeight } = useBasicInfo();
   const { flushNow, syncedTick } = useSync();
   const [preview, setPreview] = useState<Preview>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -103,7 +103,11 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
       }
       if (action.kind === 'set_theme' || action.kind === 'set_weight_unit') {
         if (action.kind === 'set_theme') setTheme(action.theme);
-        else setWeightUnit(action.unit);
+        else {
+          // "Use pounds" means everywhere: the gym and the scale.
+          setUnit('lift', action.unit, 'drona');
+          setUnit('body', action.unit, 'drona');
+        }
         setStatus('done');
         return;
       }
@@ -117,7 +121,7 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
     } finally {
       inFlight.current = false;
     }
-  }, [action, db, flushNow, onOpen, preview, runDeviceAction, setGoalWeight, setTheme, setWeightUnit, status, userId]);
+  }, [action, db, flushNow, onOpen, preview, runDeviceAction, setGoalWeight, setTheme, setUnit, status, userId]);
 
   useEffect(() => {
     if (attempt || inFlight.current || preview.status !== 'ready' || status !== 'pending') return;

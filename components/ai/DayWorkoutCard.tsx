@@ -11,6 +11,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark } from '@/components/coach/DronaMark';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { dayExerciseLine, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { dayLabel } from '@/lib/coachSchedule';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -30,6 +31,7 @@ export function DayWorkoutCard({
   onApply: () => void;
 }) {
   const { C } = useTheme();
+  const units = useUnits();
   const done = !!result && !result.error;
   const label = dayLabel(plan.day, today);
   // "today" and "tomorrow" read in lower case mid-sentence; a date keeps its own.
@@ -54,7 +56,7 @@ export function DayWorkoutCard({
         {plan.workout.exercises.map((e, i) => (
           <View key={i} style={s.exercise}>
             <Text style={[s.exName, { color: C.foreground }]}>{e.name}</Text>
-            <Text style={[s.line, { color: C.textMuted }]}>{dayExerciseLine(e)}</Text>
+            <Text style={[s.line, { color: C.textMuted }]}>{dayExerciseLine(e, units)}</Text>
             {!!e.note && <Text style={[s.line, { color: C.textDim }]}>{e.note}</Text>}
           </View>
         ))}

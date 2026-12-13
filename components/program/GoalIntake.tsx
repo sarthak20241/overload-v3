@@ -81,7 +81,7 @@ export function GoalIntake({
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const clerkId = user?.id ?? null;
-  const { weightUnit, goalWeight } = useBasicInfo();
+  const { units, weightUnit, goalWeight } = useBasicInfo();
   const [a, setA] = useState<GoalIntakeAnswers>(
     () => initial ?? { ...intakeFromProfile(null, weightUnit), targetKg: goalWeight ?? null },
   );
@@ -284,7 +284,7 @@ export function GoalIntake({
           </Question>
         );
       case 'target': {
-        const p = targetPrompt(a.goal);
+        const p = targetPrompt(a.goal, units);
         if (isWeightGoal(a.goal)) {
           const shown = a.targetKg ?? wheelStartKg(a);
           const first = suggestedTargetKg(a.goal, a.currentKg);
