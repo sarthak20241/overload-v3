@@ -15,7 +15,7 @@
 // rules of _shared/workoutPush.ts. Its claim is one per local day.
 
 import { decideFoodLapse, lapseWords, pushTarget } from "../_shared/lapsePush.ts";
-import { decideWorkout, type Session, type WorkoutFacts, workoutWords } from "../_shared/workoutPush.ts";
+import { decideWorkout, type Session, weekLeft, type WorkoutFacts, workoutWords } from "../_shared/workoutPush.ts";
 import { deadTokens, type PushMessage, type PushResult } from "../_shared/expoPush.ts";
 
 export type Candidate = {
@@ -186,7 +186,7 @@ async function sendAll(
   for (const c of reminders) {
     const d = decideWorkout({ ...c, now: iso });
     if (d !== "send" && d !== "first") { skip(report.workout, d); continue; }
-    const words = workoutWords(c, d === "first", c.today);
+    const words = workoutWords(c, d === "first", c.today, weekLeft(c) ? { goal: c.week_goal!, done: c.week_done! } : null);
     const before = report.workout.sent;
     await deliver(report.workout, {
       userId: c.user_id, tokens: c.tokens, kind: "workout", key: c.today, ...words,
