@@ -46,3 +46,13 @@ Deno.test('after a restart: a rest that still runs comes back, one that is over 
   await workoutCardStore.hydrate();
   assertEquals(workoutCardStore.rest()?.group, 2);
 });
+
+Deno.test('sign-out: the rest is gone, also from the phone, and nobody is told: that would draw the card again', async () => {
+  let told = 0;
+  workoutCardStore.setRest({ startMs: Date.now(), seconds: 90, group: null });
+  const stop = workoutCardStore.subscribe(() => { told += 1; });
+  workoutCardStore.forget();
+  await workoutCardStore.flush();
+  assertEquals([workoutCardStore.rest(), await AsyncStorage.getItem('workout_card_rest_v1'), told], [null, null, 0]);
+  stop();
+});

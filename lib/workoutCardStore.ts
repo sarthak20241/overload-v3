@@ -60,7 +60,9 @@ export const workoutCardStore = {
   /** The open workout screen does the card's actions itself, so both stay the same. */
   setHandler(next: ((a: CardAction) => void) | null) { handler = next; },
   handler: () => handler,
-  clear() { logger = null; rest = null; writeRest(); changed(); },
+  clear() { workoutCardStore.forget(); changed(); },
+  /** Sign-out. Tells nobody: a workout that still runs would draw its card again. */
+  forget() { logger = null; rest = null; writeRest(); },
   /** At launch, before the first screen. A rest that is over says nothing now. */
   async hydrate() {
     try {

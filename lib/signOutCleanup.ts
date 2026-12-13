@@ -11,6 +11,8 @@ import { clearCoachConversations } from '@/lib/coachConversations';
 import { dropOfferNotice } from '@/lib/offerNotice';
 import { invalidateCoachAccess } from '@/hooks/useCoachAccess';
 import { clearWidgets } from '@/lib/glance';
+import { setRestOver } from '@/lib/notifications';
+import { workoutCardStore } from '@/lib/workoutCardStore';
 import { dropReminder } from '@/lib/widgetGuideHost';
 import { deleteClip } from '@/lib/voiceTranscribe';
 import type { useSupabaseClient } from '@/lib/supabase';
@@ -54,6 +56,9 @@ export async function signOutAndCleanUp(opts: {
   invalidateCustomExercisesCache();
   invalidateCoachAccess();
   clearWidgets(deleteClip);
+  // Nor their rest clock, and its notification with the exercise's name.
+  workoutCardStore.forget();
+  void setRestOver(null);
   // The price note belongs to the account that saw the prices. Not awaited:
   // the phone's notification center must never hold up a sign-out.
   void dropOfferNotice();
