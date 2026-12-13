@@ -91,7 +91,7 @@ Deno.test("voice: the microphone is declared on both platforms, with an honest i
   assertEquals(plist, opts.microphonePermission, "two different mic strings would race in Info.plist");
   // Says when it listens, what for, and what happens to the audio.
   assert(/food/i.test(plist) && /Drona/.test(plist), "the string must name the food log and Drona");
-  assert(/not keep|doesn't keep|does not keep/i.test(plist), "the string must say the recording is not kept");
+  assert(/not keep|n't keep/i.test(plist), "the string must say the recording is not kept");
   assert(/\bAI\b/.test(plist), "the string must say a Drona question's words go to an AI service");
   assert(!plist.includes("—"), "no em dashes");
   assert((expo.android?.permissions ?? []).includes("android.permission.RECORD_AUDIO"));
@@ -144,4 +144,19 @@ Deno.test("live words: speech recognition is declared, and the string is true", 
   assert(!s.includes("—"), "no em dashes");
   // Its own mic string would replace the one above with another.
   assertEquals(opts.microphonePermission, undefined);
+});
+
+// Owner rule: a permission prompt is 2 or 3 short lines, never a paragraph.
+Deno.test("iOS permission prompts are short", () => {
+  const found: [string, string][] = [];
+  const walk = (o: unknown) => {
+    if (!o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === "string" && /UsageDescription$|Permission$/.test(k)) found.push([k, v]);
+      else walk(v);
+    }
+  };
+  walk(expo);
+  assert(found.length >= 6, "the prompts were not found");
+  for (const [k, v] of found) assert(v.length <= 120, `${k} is ${v.length} letters`);
 });
