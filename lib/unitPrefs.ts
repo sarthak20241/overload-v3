@@ -58,6 +58,12 @@ const COUNTRY_UNITS: Record<string, Units> = {
 };
 // US territories and Liberia measure the way the US does.
 for (const c of ['PR', 'GU', 'VI', 'AS', 'MP', 'LR']) COUNTRY_UNITS[c] = US_UNITS;
+// Metric, but people say their height in feet. (Philippine gyms mix kg and lbs, so kg stays.)
+for (const c of ['PK', 'BD', 'NP', 'LK', 'PH']) COUNTRY_UNITS[c] = { ...METRIC, length: 'ft' };
+// Metric, but body weight is said in pounds.
+for (const c of ['GT', 'HN', 'SV', 'NI', 'PA', 'DO']) COUNTRY_UNITS[c] = { ...METRIC, lift: 'lbs', body: 'lbs' };
+// Pounds, feet and miles in daily life; food labels in grams.
+for (const c of ['BS', 'BZ', 'KY']) COUNTRY_UNITS[c] = { ...US_UNITS, food: 'g' };
 
 export function unitsForCountry(country: string | null | undefined): Units {
   const c = (country ?? '').toUpperCase();
@@ -80,6 +86,20 @@ zones('CA', 'America/', 'Toronto Montreal Vancouver Edmonton Winnipeg Halifax St
 zones('GB', 'Europe/', 'London Belfast Jersey Guernsey Isle_of_Man');
 zones('IE', 'Europe/', 'Dublin');
 zones('IN', 'Asia/', 'Kolkata Calcutta');
+zones('PK', 'Asia/', 'Karachi');
+zones('BD', 'Asia/', 'Dhaka Dacca');
+zones('NP', 'Asia/', 'Kathmandu Katmandu');
+zones('LK', 'Asia/', 'Colombo');
+zones('PH', 'Asia/', 'Manila');
+zones('GT', 'America/', 'Guatemala');
+zones('HN', 'America/', 'Tegucigalpa');
+zones('SV', 'America/', 'El_Salvador');
+zones('NI', 'America/', 'Managua');
+zones('PA', 'America/', 'Panama');
+zones('DO', 'America/', 'Santo_Domingo');
+zones('BS', 'America/', 'Nassau');
+zones('BZ', 'America/', 'Belize');
+zones('KY', 'America/', 'Cayman');
 const ZONE_PREFIX: [string, string][] = [
   ['America/Indiana/', 'US'], ['America/Kentucky/', 'US'], ['America/North_Dakota/', 'US'],
   ['US/', 'US'], ['Canada/', 'CA'],
