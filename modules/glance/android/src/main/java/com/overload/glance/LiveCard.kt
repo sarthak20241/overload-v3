@@ -292,11 +292,13 @@ internal object LiveCard {
     fun button(label: String, kind: String, by: Int = 0) =
       b.addAction(NotificationCompat.Action.Builder(0, label, PressReceiver.intent(context, kind, session, if (kind == "restAdd") "" else key, by)).build())
     val canLog = step == "lift" && s.optBoolean("canLog")
+    // Three buttons share the row: on a small phone with big text "Log set" would be cut.
+    val tight = context.resources.configuration.run { screenWidthDp / fontScale < 330 }
     when {
       now == "rest" && canLog -> { button("Log set", "log"); button("+15 s", "restAdd", 15) }
       now == "rest" && step == "next" -> { button("Start next", "next"); button("+15 s", "restAdd", 15) }
       now == "rest" -> button("+15 s", "restAdd", 15)
-      canLog -> { button("Log set", "log"); button("−1 rep", "reps", -1); button("+1 rep", "reps", 1) }
+      canLog -> { button(if (tight) "Log" else "Log set", "log"); button("−1 rep", "reps", -1); button("+1 rep", "reps", 1) }
       step == "next" -> button("Start", "next")
     }
     return b.build()
