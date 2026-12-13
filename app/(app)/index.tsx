@@ -892,7 +892,8 @@ function DashboardScreen() {
         kind: 'planned' as const,
         routine: dayRoutine as any,
         fromProgram: false,
-        reason: dayRoutine.id === 'new'
+        // Drona's own morning plan says why this is today's session.
+        reason: dayPlan?.workout.why ? dayPlan.workout.why : dayRoutine.id === 'new'
           ? 'Set for today with Drona. Your saved routines stay as they are.'
           : 'Changed for today with Drona. Your saved routine stays as it is.',
       };
@@ -941,7 +942,7 @@ function DashboardScreen() {
         : todayReason({ routine: pick.routine as any, workouts: workouts as any, unit: units.lift }),
       reasonWhole: !!pick.why,
     };
-  }, [today.view, workouts, dayRoutine, historyRoutine, units.lift]);
+  }, [today.view, workouts, dayRoutine, dayPlan, historyRoutine, units.lift]);
 
   // What the done-today sheet offers next: the same pick, run from tomorrow.
   // Only worth computing once today is done. With a week pattern it is really

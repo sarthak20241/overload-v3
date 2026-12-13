@@ -102,3 +102,12 @@ Deno.test("with saved routines, a day from their own sessions is not told as hav
   // Nothing readable: say nothing, not "no routines".
   assertEquals(scheduleForContext("2026-12-12", row, [], null, true), null);
 });
+
+Deno.test("a day set by Drona's own morning plan is not told as the user's choice", () => {
+  const row = { day: "2026-06-08", kind: "session", workout: { name: "Legs", exercises: [], why: "Legs moved to today." }, routines: null };
+  const mine = scheduleForContext("2026-06-08", null, [{ ...row, source: "drona" }])! as any;
+  assertEquals([mine.today_card.by_your_daily_plan, mine.today_card.why], [true, "Legs moved to today."]);
+  assert(mine.note.includes("the user did not"));
+  const theirs = scheduleForContext("2026-06-08", null, [{ ...row, source: "coach" }])! as any;
+  assertEquals([theirs.today_card.by_your_daily_plan, theirs.note.includes("by_your_daily_plan")], [undefined, false]);
+});
