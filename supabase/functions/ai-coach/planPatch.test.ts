@@ -101,6 +101,9 @@ Deno.test("remove, add, and the patches that are not a program", () => {
   assertEquals(apply({ phases: [{ phase: 1, remove: true }, { phase: 2, remove: true }] }), null);
   assertEquals(apply({ phases: [{ phase: 3, name: "Ghost" }] }), null);
   assertEquals(apply({ phases: [], reply: "" }), null);
+  // Never "Done." over a change that was dropped: food that cannot add up, one phase edited twice.
+  assertEquals(apply({ phases: [{ phase: 2, diet: { protein_g: 500, fat_g: 100 } }] }), null);
+  assertEquals(apply({ phases: [{ phase: 2, remove: true }, { phase: 2, name: "Back" }] }), null);
   assertEquals(apply({ new_phases: [{ after: 2, name: "No food", duration_weeks: 2 }] }), null);
 });
 

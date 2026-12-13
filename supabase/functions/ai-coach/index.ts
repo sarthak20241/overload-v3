@@ -4970,6 +4970,9 @@ async function handleAnonProgramEdit(args: {
   // First the patch: only the changed fields, about 3 seconds (planPatch.ts).
   // Anything that does not hold up falls through to the whole rewrite below.
   let patched: PlanPatchResult | null = null;
+  if (PLAN_PATCH_ENABLED && shown && sentPhases !== shown.phases.length) {
+    console.log(`[ai-coach] plan patch skipped: ${sentPhases} phases sent, ${shown.phases.length} readable`);
+  }
   if (PLAN_PATCH_ENABLED && shown && sentPhases === shown.phases.length) {
     try {
       const ask = planPatchRequest({ intake: sane, program: shown, change, history, can });

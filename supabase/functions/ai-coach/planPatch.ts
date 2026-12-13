@@ -240,8 +240,8 @@ const line = (v: unknown): string | null => (typeof v === "string" && v.trim() ?
 
 const LINES = ["name", "diet_directive", "training_directive", "readiness_directive", "job_text"] as const;
 
-/** One phase with the patch's fields over it. */
-function patchPhase(old: Obj, patch: Obj, fuel: "free" | "macros" | "pinned"): Obj {
+/** One phase with the patch's fields over it. Null when its food cannot add up. */
+function patchPhase(old: Obj, patch: Obj, fuel: "free" | "macros" | "pinned"): Obj | null {
   const out: Obj = { ...old };
   for (const k of LINES) {
     const v = line(patch[k]);
@@ -257,7 +257,9 @@ function patchPhase(old: Obj, patch: Obj, fuel: "free" | "macros" | "pinned"): O
     const [kcal, protein, fat] = [diet.calories, diet.protein_g, diet.fat_g];
     if (typeof kcal === "number" && typeof protein === "number" && typeof fat === "number") {
       const carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
-      if (carbs >= 0) out.diet = { ...diet, carb_g: carbs };
+      // Dropping it would leave a reply that says it was done.
+      if (carbs < 0) return null;
+      out.diet = { ...diet, carb_g: carbs };
     } else out.diet = diet;
   }
   if (Array.isArray(patch.fuel_days)) out.fuel_days = patch.fuel_days;
@@ -361,15 +363,19 @@ export function applyPlanPatch(
   // Each shown phase becomes what stands in its place: itself, nothing, or its parts.
   const phase1Fuel = (i: number) => i > 0 || !opts.pinPhase1Fuel ? "free" : opts.can.macros ? "macros" : "pinned";
   const kept: Obj[][] = old.map((p) => [p]);
+  const seen = new Set<number>();
   for (const e of edits) {
     const i = typeof e.phase === "number" ? e.phase - 1 : -1;
     if (!Number.isInteger(i) || i < 0 || i >= old.length) return null;
+    // Two edits of one phase: no safe order to apply them in.
+    if (seen.has(i)) return null;
+    seen.add(i);
     if (e.remove === true) { kept[i] = []; continue; }
-    if (kept[i].length !== 1) continue;
     const { duration_weeks, ...rest } = e;
     const parts = Array.isArray(e.split_into) ? e.split_into.filter(isObj) : [];
     // With parts, the phase's own length is theirs to say.
     const next = patchPhase(kept[i][0], parts.length ? rest : { duration_weeks, ...rest }, phase1Fuel(i));
+    if (!next) return null;
     if (!parts.length) { kept[i] = [next]; continue; }
     const cut = splitPhase(next, parts);
     if (!cut) return null;
