@@ -31,6 +31,8 @@ export interface TodaySuggestion {
   /** One line on WHY this session today (lib/todayReason). Absent until the
    *  user has history to reason from; the card just drops the line. */
   reason?: string | null;
+  /** A short line that says why this pick: shown whole, however big the text. Others stop at two lines until tapped. */
+  reasonWhole?: boolean;
 }
 
 interface Props {
@@ -94,7 +96,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit }: 
   // A tap on the coaching line opens it in full; a second tap folds it back.
   // The tap stays on the line, so it does not also open the session.
   const [reasonOpen, setReasonOpen] = useState(false);
-  const { kind, routine, reason, completedWorkout, next } = suggestion;
+  const { kind, routine, reason, reasonWhole, completedWorkout, next } = suggestion;
   // Sizes come from the real screen: on a narrow phone the body gives the text
   // some room back, and the name is drawn as big as its longest word allows.
   const { width, fontScale } = useWindowDimensions();
@@ -257,10 +259,10 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit }: 
         {!isNew && reason ? (
           <Text
               style={[s.heroReason, { color: C.textSecondary }]}
-              numberOfLines={reasonOpen ? undefined : 2}
-              onPress={() => setReasonOpen((o) => !o)}
+              numberOfLines={reasonOpen || reasonWhole ? undefined : 2}
+              onPress={reasonWhole ? undefined : () => setReasonOpen((o) => !o)}
               suppressHighlighting
-              accessibilityHint="Shows the full note"
+              accessibilityHint={reasonWhole ? undefined : 'Shows the full note'}
             >
               {reason}
             </Text>

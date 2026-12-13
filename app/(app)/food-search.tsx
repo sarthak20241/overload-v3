@@ -52,8 +52,8 @@ import { haptics } from '@/lib/haptics';
 import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
 import { FOOD_PHOTO_FLAG, photoButtonShows } from '@/lib/foodPhoto';
 import { roundSlot } from '@/lib/foodBoxRow';
-import { insertTranscript } from '@/lib/voiceInput';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { getAutoLog } from '@/lib/autoLog';
@@ -211,6 +211,7 @@ export default function FoodSearchScreen() {
   });
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  const draft = useMicDraft(query, setQuery); // the words as they talk
   const rowSlot = canAskDrona
     ? roundSlot({ hasText: query.trim().length > 0, micAvailable, micBusy })
     : 'send';
@@ -502,8 +503,8 @@ export default function FoodSearchScreen() {
             </View>
             <TextInput
               ref={inputRef}
-              value={query}
-              onChangeText={setQuery}
+              value={draft.value}
+              onChangeText={draft.onChangeText}
               placeholder={searchPlaceholder(tab, true)}
               placeholderTextColor={C.textSecondary}
               style={s.aiInput}
@@ -517,7 +518,7 @@ export default function FoodSearchScreen() {
               // is up.
               returnKeyType="send"
               submitBehavior="submit"
-              onSubmitEditing={() => logWithDrona('keyboard')}
+              onSubmitEditing={() => { if (!draft.drafting) logWithDrona('keyboard'); }}
               autoFocus
             />
             {query.length > 0 && !micBusy && (
@@ -531,7 +532,8 @@ export default function FoodSearchScreen() {
                 size={32}
                 fill={C.accentText}
                 onBusyChange={setMicBusy}
-                onText={(t) => setQuery((prev) => insertTranscript(prev, t))}
+                onLive={draft.onLive}
+                onText={draft.onText}
               />
             ) : (
               <Pressable

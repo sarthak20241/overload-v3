@@ -45,7 +45,8 @@ import { isPurchasesAvailable } from '@/lib/revenuecat';
 import { appGateStep, drainMarksAccount, drainOnce, isHardPaywallAccount, mustPay, storeRecentlyDown } from '@/lib/hardPaywall';
 import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
-import { signupGoalPlanParams } from '@/lib/postBuildPaywall';
+import { afterSignup, opensOwedBuild, PHASE1_BUILD_PARAMS } from '@/lib/signupNext';
+import { markOwedBuildSent, markPhaseOwed, owedBuildSent, readPhaseOwed } from '@/lib/phaseOwed';
 import { onOpenStartSheet } from '@/lib/startSheet';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
@@ -444,6 +445,16 @@ export default function AppLayout() {
     return () => clearTimeout(t);
     // user?.id too: a new account restarts its own 8 s wait.
   }, [gateApplies, gateFresh, user?.id]);
+  // Sign-up's phase 1 build, still to be done (lib/phaseOwed.ts). Null while
+  // the phone's note is read.
+  const [phaseOwed, setPhaseOwed] = useState<boolean | null>(null);
+  useEffect(() => {
+    setPhaseOwed(null);
+    if (!user?.id) return;
+    let live = true;
+    void readPhaseOwed(user.id).then((v) => { if (live) setPhaseOwed(v); });
+    return () => { live = false; };
+  }, [user?.id]);
   // The per-request-auth client (stable identity): it fails loudly when no
   // Clerk token is available, so the check can't mistake an anon empty-rows
   // response for a brand-new account.
@@ -482,8 +493,8 @@ export default function AppLayout() {
     // continued as guest), save it under that identity before the onboarding
     // check - draining marks onboarding done, so the check then returns false
     // and they land straight on the dashboard with their plan.
-    // What to do once the drain is done: route a fresh sign-up to phase 1
-    // (or the paywall), or run the first-run check. Part of the shared drain
+    // What to do once the drain is done: route a fresh sign-up to the paywall
+    // (or phase 1), or run the first-run check. Part of the shared drain
     // below, so anyone who joins it hears back only after the route.
     const routeAfterDrain = async (drained: Awaited<ReturnType<typeof drainPendingOnboarding>>) => {
       if (drained) {
@@ -497,12 +508,12 @@ export default function AppLayout() {
         // overwrite that account's mark.
         if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
         void flushNow();
-        // The own-AI path decides on a FRESH access answer, read before the
+        // Both paths below decide on a FRESH access answer, read before the
         // first-run spinner lifts: right after sign-in the saved answer is
         // still loading, and a returning payer would be shown a sale. Three
         // seconds at most; with no answer they get the paywall, which is
         // closable for a payer.
-        if (drained.connectFirst && isSignedIn) {
+        if (isSignedIn && (drained.connectFirst || firstPhaseId)) {
           await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
           // One tick, so the hook's new state has rendered into the ref.
           await new Promise((r) => setTimeout(r, 0));
@@ -530,17 +541,22 @@ export default function AppLayout() {
           router.replace({ pathname: '/upgrade', params: connectNext.params } as any);
           return;
         }
-        // Sign-up's next step is phase 1's workouts, not the dashboard:
-        // the Goal screen opens the build at once, the user reads the
-        // draft, talks it through with Drona if they like, and taps Save.
-        // The onboarding paywall comes after that sheet closes (then=upgrade
-        // on mobile), so the first thing they see is their plan, not a price.
+        // Sign-up's next step: the paywall, then phase 1's workouts
+        // (lib/signupNext.ts). The note makes this layout open the build once
+        // the paywall lets them through. A payer, or a build with no store,
+        // goes straight to it.
         if (isSignedIn && firstPhaseId && dest !== '/(app)/routines') {
-          router.replace({
-            pathname: '/goal-plan',
-            // The film tour plays on top while phase 1 builds; then=upgrade on mobile.
-            params: signupGoalPlanParams(Platform.OS),
-          } as any);
+          await markPhaseOwed(target.clerkId);
+          const next = afterSignup({
+            hasPro: accessHasPlan(coachAccessRef.current, 'pro'),
+            hasConnect: accessHasPlan(coachAccessRef.current, 'connect'),
+            canBuy: isPurchasesAvailable(),
+          });
+          if (next === 'paywall') router.replace({ pathname: '/upgrade', params: { flow: 'onboarding' } } as any);
+          else if (next === 'build') {
+            markOwedBuildSent(target.clerkId);
+            router.replace({ pathname: '/goal-plan', params: PHASE1_BUILD_PARAMS } as any);
+          }
           return;
         }
         // Paywall funnel (paywall-plan.md): a signed-in convert on iOS or
@@ -685,7 +701,15 @@ export default function AppLayout() {
     // unknown so a payer is never locked out by a hung read.
     mustPay: mustPay({ createdAt: user?.createdAt, accessState: gateFresh ? coachAccess.state : 'unknown', purchasesAvailable: true, hasConnect: gateFresh && coachAccess.connect === true }),
   });
-  if (gateStep === 'wait') {
+  // Phase 1's note not read yet (a moment at launch): hold too, or the
+  // dashboard would flash before the build opens.
+  const buildOwed = !drainedSignup && opensOwedBuild({
+    owed: phaseOwed,
+    sentThisLaunch: owedBuildSent(user?.id),
+    gateApplies,
+    hasPro: gateFresh && accessHasPlan(coachAccess, 'pro'),
+  });
+  if (gateStep === 'wait' || (!!user?.id && phaseOwed === null)) {
     return (
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.background }}>
         <OrbLoader size="small" color={C.textMuted} />
@@ -694,6 +718,11 @@ export default function AppLayout() {
   }
   if (gateStep === 'paywall') {
     return <Redirect href={{ pathname: '/upgrade', params: { flow: 'locked' } } as any} />;
+  }
+  // Past the paywall with phase 1 still to be built: that comes before the
+  // app (lib/signupNext.ts). This mount's own sign-up routes itself.
+  if (buildOwed) {
+    return <Redirect href={{ pathname: '/goal-plan', params: PHASE1_BUILD_PARAMS } as any} />;
   }
 
   return (

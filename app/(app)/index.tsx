@@ -1,6 +1,6 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
-import { insertTranscript } from '@/lib/voiceInput';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode } from 'react';
 import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform,
@@ -25,6 +25,7 @@ import { getGuestWorkoutsDetailed, getGuestRoutines, getGuestProfile } from '@/l
 import type { Workout } from '@/lib/types';
 import { getLevelInfo, getXpForWorkout, isMaxLevel, tierDisplayColor } from '@/lib/xp';
 import { ReadinessCard } from '@/components/ui/ReadinessCard';
+import { splitActivities } from '@/lib/activityView';
 import { ActivityGoalsCard } from '@/components/program/ActivityGoalsCard';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { dronaCardTopic, insightTopic, type CoachTopic } from '@/lib/coachTopic';
@@ -62,7 +63,7 @@ import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
 import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
 import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
-import { dismissSplitPrompt, historyReason, readSplitPromptDismissed, saveHistorySplit, splitSignature, type HistorySplit } from '@/lib/historySplit';
+import { dismissSplitPrompt, patternLine, readSplitPromptDismissed, saveHistorySplit, splitSignature, type HistorySplit } from '@/lib/historySplit';
 import { mergePendingRoutines } from '@/lib/routineQueue';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
@@ -633,7 +634,7 @@ function DashboardScreen() {
     return dayWorkoutRoutine(dayPlan.day, dayPlan.workout, dayPlan.routine_id, clerkId, knownExercise);
   }, [dayPlan, user?.id, knownExercise]);
 
-  // A day picked from the person's own sessions (no routines yet), in the
+  // A day picked from the person's own sessions (no saved routine is it), in the
   // shape of a day's own workout: the card, the preview and Start read it like
   // one, so the session starts as a one-off named after the day ("Push 1"),
   // which keeps the rotation turning. Weights and reps are left to the workout
@@ -901,7 +902,7 @@ function DashboardScreen() {
       };
     }
     if (pick.kind === 'rest') {
-      const name = pick.next.name?.trim() || 'Your next session';
+      const name = pick.next?.name?.trim() || 'Your next session';
       return {
         kind: 'rest' as const,
         routine: null as any,
@@ -915,7 +916,8 @@ function DashboardScreen() {
         kind: 'planned' as const,
         routine: historyRoutine(pick.split) as any,
         fromProgram: false,
-        reason: historyReason(pick.split),
+        reason: patternLine(pick.why),
+        reasonWhole: true,
         split: pick.split,
       };
     }
@@ -926,7 +928,10 @@ function DashboardScreen() {
       kind: 'planned' as const,
       routine: pick.routine,
       fromProgram: pick.fromProgram,
-      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any }),
+      reason: pick.why
+        ? patternLine(pick.why)
+        : todayReason({ routine: pick.routine as any, workouts: workouts as any }),
+      reasonWhole: !!pick.why,
     };
   }, [today.view, workouts, dayRoutine, historyRoutine]);
 
@@ -938,7 +943,7 @@ function DashboardScreen() {
     const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program });
     if (pick.kind === 'new') return { kind: 'new' };
     if (pick.kind === 'history') {
-      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: historyReason(pick.split, tomorrow) };
+      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: patternLine(pick.why, 1) };
     }
     if (pick.kind === 'rest') {
       const name = pick.next.name?.trim() || 'Your next session';
@@ -953,7 +958,9 @@ function DashboardScreen() {
       kind: 'planned',
       routine: pick.routine,
       tomorrow: pick.scheduled,
-      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow }),
+      reason: pick.why
+        ? patternLine(pick.why, 1)
+        : todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow }),
     };
   }, [todaySuggestion.kind, routines, workouts, program, historyRoutine]);
 
@@ -961,7 +968,10 @@ function DashboardScreen() {
   // While TODAY comes from the person's own sessions (no routines yet), the card
   // offers to save that split as routines. Nothing is written until they tap
   // Save in the sheet. "Not now" holds until the split changes.
-  const historySplit: HistorySplit | null = 'split' in todaySuggestion ? (todaySuggestion.split as HistorySplit) : null;
+  // Someone with routines gets the day itself and no offer: they have a list
+  // of their own to keep.
+  const historySplit: HistorySplit | null = 'split' in todaySuggestion && routines.length === 0
+    && (todaySuggestion.split as HistorySplit).rotation.length > 0 ? (todaySuggestion.split as HistorySplit) : null;
   const [splitDismissed, setSplitDismissed] = useState<string | null | undefined>(undefined);
   const [splitAskOpen, setSplitAskOpen] = useState(false);
   useEffect(() => {
@@ -981,7 +991,7 @@ function DashboardScreen() {
     const sig = splitSignature(historySplit);
     if (offeredSplitRef.current === sig) return;
     offeredSplitRef.current = sig;
-    track('history_split_offered', { days: historySplit.days.length });
+    track('history_split_offered', { days: historySplit.rotation.length });
   }, [offerSplit, historySplit]);
 
   const handleSaveSplit = async () => {
@@ -1008,7 +1018,7 @@ function DashboardScreen() {
     const clerkId = user?.id;
     setSplitAskOpen(false);
     if (!clerkId || !historySplit) return;
-    track('history_split_dismissed', { days: historySplit.days.length });
+    track('history_split_dismissed', { days: historySplit.rotation.length });
     void dismissSplitPrompt(clerkId, historySplit).then(setSplitDismissed);
   };
 
@@ -1090,6 +1100,9 @@ function DashboardScreen() {
       kind: todaySuggestion.kind,
       has_reason: !!todaySuggestion.reason,
       from_program: todaySuggestion.fromProgram,
+      // What the pick was read from: weekday, order or gap (their own pattern), or null.
+      clue: 'why' in today.view && !dayRoutine ? today.view.why?.clue ?? null : null,
+      from_sessions: today.view.kind === 'history' && !dayRoutine,
       routine_count: routines.length,
       workout_count: workouts.length,
     });
@@ -1169,7 +1182,11 @@ function DashboardScreen() {
     const _now = new Date();
     const weekAgo = new Date(_now);
     weekAgo.setDate(_now.getDate() - 7);
-    const _weekWorkouts = workouts.filter(w => new Date(w.started_at) >= weekAgo);
+    // Walks, runs and rides (most from Apple Health / Health Connect) live in
+    // History's Activity view: the workout tiles and "Recent workouts" count
+    // training sessions only. The streak still counts any active day.
+    const training = splitActivities(workouts).workouts;
+    const _weekWorkouts = training.filter(w => new Date(w.started_at) >= weekAgo);
 
     let _streak = 0;
     const sortedDays = new Set(workouts.map(w => new Date(w.started_at).toDateString()));
@@ -1196,7 +1213,7 @@ function DashboardScreen() {
       avgDuration: _avgDuration,
       totalSets: _totalSets,
       totalReps: _totalReps,
-      recentWorkouts: workouts.slice(0, 3),
+      recentWorkouts: training.slice(0, 3),
       weekWorkouts: _weekWorkouts,
     };
   }, [workouts]);
@@ -1414,7 +1431,10 @@ function DashboardScreen() {
   // the box is empty, and stays while a clip is in progress.
   const micReady = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  // The words as they talk. One line fits about 30 letters, so it shows the end.
+  const tellDraft = useMicDraft(tellText, setTellText, { max: 300, tail: 30 });
   const sendTell = () => {
+    if (tellDraft.drafting) return;
     const r = todaySuggestion.routine;
     const typed = tellText.trim();
     Keyboard.dismiss();
@@ -1540,7 +1560,7 @@ function DashboardScreen() {
               suggestion={todaySuggestion}
               onPress={handleTodayPress}
               gender={bodyGender}
-              saveSplit={offerSplit && historySplit ? { days: historySplit.days.length, onPress: () => setSplitAskOpen(true) } : null}
+              saveSplit={offerSplit && historySplit ? { days: historySplit.rotation.length, onPress: () => setSplitAskOpen(true) } : null}
             />
           </View>
 
@@ -1558,7 +1578,7 @@ function DashboardScreen() {
                 Android a single-line box still wraps its placeholder, which
                 cut "today" in half under the first line. */}
             <View style={styles.tellField}>
-              {!tellText && (
+              {!tellDraft.value && (
                 <Text
                   numberOfLines={1}
                   // One line only: any bigger and it is cut on a 360 px phone.
@@ -1571,8 +1591,8 @@ function DashboardScreen() {
                 </Text>
               )}
               <TextInput
-                value={tellText}
-                onChangeText={setTellText}
+                value={tellDraft.value}
+                onChangeText={tellDraft.onChangeText}
                 style={[styles.tellInput, { color: C.foreground }]}
                 returnKeyType="send"
                 onSubmitEditing={sendTell}
@@ -1592,7 +1612,8 @@ function DashboardScreen() {
                   size={34}
                   fill={C.foreground}
                   onBusyChange={setMicBusy}
-                  onText={(t) => setTellText((p) => insertTranscript(p, t, 300))}
+                  onLive={tellDraft.onLive}
+                  onText={tellDraft.onText}
                 />
               </View>
             ) : (
@@ -2021,12 +2042,12 @@ function DashboardScreen() {
         icon="layers"
         title="Save your split as routines?"
         message={historySplit
-          ? `Your sessions follow a split. Each day becomes a routine with the exercises and sets from its last session, and Today follows them.\n\n${historySplit.rotation
+          ? `Your sessions follow a split. Each day becomes a routine with the exercises you repeat on it, and Today follows them.\n\n${historySplit.rotation
             .map((d) => `${d.name} · ${d.workout.exercises.length} exercises`).join('\n')}`
           : undefined}
         buttons={[
           { text: 'Not now', onPress: handleDismissSplit },
-          { text: historySplit && historySplit.days.length === 1 ? 'Save routine' : `Save ${historySplit?.days.length ?? ''} routines`, style: 'primary', onPress: () => { void handleSaveSplit(); } },
+          { text: historySplit && historySplit.rotation.length === 1 ? 'Save routine' : `Save ${historySplit?.rotation.length ?? ''} routines`, style: 'primary', onPress: () => { void handleSaveSplit(); } },
         ]}
         onClose={() => setSplitAskOpen(false)}
       />
@@ -2052,7 +2073,8 @@ function DashboardScreen() {
         ready={splitState != null && screenFocused}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
-        hasProgram={!!splitState?.hasProgram}
+        // Connect has no Drona in the app, so he offers no build there.
+        hasProgram={!!splitState?.hasProgram && !coachAccess.aiBlocked}
         phaseRoutineCount={splitState?.count ?? null}
         hasDraft={!!splitState?.hasDraft}
         phaseId={splitState?.phaseId ?? null}

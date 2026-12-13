@@ -28,8 +28,8 @@ import { revealSurface } from '@/components/program/ProgramRoad';
 import { BorderBeam } from '@/components/beam';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import { haptics } from '@/lib/haptics';
-import { insertTranscript } from '@/lib/voiceInput';
 import { PLAN_EDIT_IDEAS, PLAN_EDIT_MAX_CHARS, PLAN_EDIT_PLACEHOLDER, PLAN_EDIT_WORKING } from '@/lib/planEdit';
 
 
@@ -69,6 +69,8 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
   // the send arrow once there are words. No account here: visitor limits.
   const micReady = useMicAvailable(true);
   const [micBusy, setMicBusy] = useState(false);
+  // The words as they talk. One line fits about 28 letters, so it shows the end.
+  const draft = useMicDraft(text, setText, { max: PLAN_EDIT_MAX_CHARS, tail: 28 });
   const showMic = micReady && (micBusy || text.trim().length === 0);
 
   if (signUpText && !busy) {
@@ -134,11 +136,11 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
         <View style={[s.field, { backgroundColor: well.fill, borderColor: well.edge }]}>
           <TextInput
             style={[s.input, { color: C.foreground }]}
-            value={text}
-            onChangeText={setText}
+            value={draft.value}
+            onChangeText={draft.onChangeText}
             onFocus={() => { setFocused(true); onFocus?.(); }}
             onBlur={() => setFocused(false)}
-            onSubmitEditing={() => send(text)}
+            onSubmitEditing={() => { if (!draft.drafting) send(text); }}
             placeholder={busy ? PLAN_EDIT_WORKING : PLAN_EDIT_PLACEHOLDER}
             // textMuted, not textDim: small text has to pass 4.5:1.
             placeholderTextColor={C.textMuted}
@@ -160,7 +162,8 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
               size={34}
               fill={C.foreground}
               onBusyChange={setMicBusy}
-              onText={(t) => setText((prev) => insertTranscript(prev, t, PLAN_EDIT_MAX_CHARS))}
+              onLive={draft.onLive}
+              onText={draft.onText}
             />
           ) : (
             <TouchableOpacity

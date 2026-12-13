@@ -75,8 +75,8 @@ check('skeleton: DAY with no SLOT -> null', parseSkeleton('PLAN | P | X | 3\nDAY
 EX | Barbell Row | 3 | 8-10 | 90
 EX | Plank | 3 | 45s | 60 | brace hard`);
   eq('fill: count', f.length, 3);
-  eq('fill: full line', f[0], { name: 'Bench Press', sets: 4, reps: '5', rest_seconds: 180, note: 'top set heavy, RIR 1' });
-  eq('fill: cue omitted', f[1].note, undefined);
+  eq('fill: full line', f[0], { name: 'Bench Press', sets: 4, reps: '5', rest_seconds: 180 });
+  eq('fill: a cue is never kept', f.some((e) => e.note !== undefined), false);
   eq('fill: duration reps preserved', f[2].reps, '45s');
 }
 
@@ -116,7 +116,7 @@ const day = { name: 'Upper', note: 'push focus', slots: ['Bench Press', 'Barbell
 {
   const w = buildWorkout(day, null);
   eq('assemble: null fill -> every slot kept', w.exercises.map((e) => e.name), ['Bench Press', 'Barbell Row']);
-  eq('assemble: null fill -> safe defaults', w.exercises[0], { name: 'Bench Press', sets: 3, reps: '8-12', rest_seconds: 90, note: undefined });
+  eq('assemble: null fill -> safe defaults', w.exercises[0], { name: 'Bench Press', sets: 3, reps: '8-12', rest_seconds: 90 });
 }
 
 {

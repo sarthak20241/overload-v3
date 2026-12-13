@@ -127,6 +127,9 @@ export type AnalyticsEvent =
   // The same update landing after that wait, on the welcome screen: outcome
   // reloading / too_late (already tapped) / failed.
   | 'first_open_update_late'
+  // The mic closed: who wrote the words (path: phone / server / none), and why
+  // the phone's own engine did not. Never the words (MicButton).
+  | 'voice_input'
   | 'account_deleted'
   | 'guest_mode_entered'
   | 'guest_converted'
@@ -220,6 +223,8 @@ export type AnalyticsEvent =
   | 'readiness_card_tapped'
   // Dashboard cardio row: the sheet, a session started from it, one logged after the fact.
   | 'cardio_sheet_opened'
+  | 'steps_card_tapped'
+  | 'history_view_switched'
   | 'cardio_started'
   | 'cardio_logged'
   // ── Nutrition ────────────────────────────────────────────────────────────
@@ -352,16 +357,10 @@ export type AnalyticsEvent =
   | 'signup_tour_shown'
   | 'signup_tour_scene'
   | 'signup_tour_done'
-  // The paywall after sign-up's phase 1 build (lib/postBuildPaywall.ts).
-  | 'post_build_paywall_armed'
-  | 'post_build_paywall_opened'
+  // The phase 1 build after the paywall opened (lib/signupNext.ts).
+  | 'phase1_build_opened'
   // Sign-up's built phase 1: Back or the button opened Drona to change it (lib/signupBuild.ts).
   | 'signup_plan_refine_opened'
-  // Phase 1 built before sign-up (flag phase1-build-timing, lib/phasePrebuild.ts).
-  | 'phase_prebuild_started'
-  | 'phase_prebuild_done'
-  | 'phase_prebuild_used'
-  | 'phase_prebuild_missed'
   // Spotlight intro + first-visit hints (components/spotlight/).
   | 'spotlight_shown'
   | 'spotlight_done'

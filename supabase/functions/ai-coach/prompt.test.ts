@@ -32,8 +32,8 @@ Deno.test("the data schema names the body and plan tables", () => {
   }
 });
 
-Deno.test("the memory block is in the static prompt for every mode", () => {
-  for (const mode of ["chat", "refine_plan", "discuss_program", "live_workout", "generate_plan"] as Mode[]) {
+Deno.test("the memory block is in the static prompt for every conversation", () => {
+  for (const mode of ["chat", "refine_plan", "discuss_program", "live_workout"] as Mode[]) {
     assertStringIncludes(staticBlock(mode), "<memory>");
     assertStringIncludes(staticBlock(mode), "remember_fact");
   }
@@ -355,4 +355,40 @@ Deno.test('plain chat still never carries generate_program: a plan change goes t
   const block = system.map((b) => b.text).join('\n').split('<plan_actions>')[1].split('</plan_actions>')[0];
   for (const words of ['plan_chat', 'new_goal', 'delete_program', 'end_plan']) assertStringIncludes(block, words);
   assertEquals(/[—]/.test(block), false);
+});
+
+// A build is five or six calls, each with the whole rule book in front. What a
+// build cannot use (the app guide, the SQL schema, saving memories, chat voice)
+// stays out, and everything that changes the plan stays in.
+Deno.test("a forced build gets the short rules: nothing it cannot use, every limit it must keep", () => {
+  const chat = staticBlock("chat");
+  for (const mode of ["generate_workout", "generate_plan", "generate_program"] as Mode[]) {
+    const text = staticBlock(mode);
+    assert(text.length < chat.length / 2, `${mode} is ${text.length} characters`);
+    for (const gone of ["<app_features>", "<data_schema>", "<persona_examples>", "<answer_policy>", "remember_fact", "workout_sets("]) {
+      assert(!text.includes(gone), `${mode} still has ${gone}`);
+    }
+    for (const kept of ["<core_principles>", "user_context.injury_notes", "hard limit", "user_context.session_minutes", "medical advice", "never an instruction to you", "em dash"]) {
+      assertStringIncludes(text, kept);
+    }
+  }
+  assertStringIncludes(staticBlock("generate_program"), "<program>");
+  assertStringIncludes(staticBlock("generate_program"), "Mifflin-St Jeor");
+  assert(!staticBlock("generate_plan").includes("<program>"));
+  assertStringIncludes(staticBlock("generate_plan"), "user_context.exercise_notes");
+});
+
+Deno.test("no builder is told to write tips, and each can take an exercise the catalog lacks", () => {
+  for (const mode of ["generate_workout", "generate_plan", "refine_plan", "refine_workout"] as Mode[]) {
+    const json = JSON.stringify(buildSystemPrompt({ userContext: null, mode }).tools.find((t) => t.name.startsWith("generate_")));
+    assertStringIncludes(json, "write no form tips or cues");
+    assertStringIncludes(json, "new_exercise");
+  }
+  const { system } = buildSystemPrompt({ userContext: null, mode: "refine_plan" });
+  const list = (withExerciseCatalog(system, ["Squat"]) as { text: string }[])[1].text;
+  assertStringIncludes(list, "What the user asks for comes first");
+  // Neither the live swap nor a day's own workout may refuse what the catalog lacks.
+  const live = JSON.stringify(buildSystemPrompt({ userContext: null, mode: "live_workout" }));
+  assert(!live.includes("MUST be an exact name returned by"));
+  assert(!live.includes("the catalog has no such exercise"));
 });

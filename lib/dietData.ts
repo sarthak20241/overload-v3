@@ -486,8 +486,12 @@ export async function loadNutritionHistory(supabase: Supa | null, days = 14): Pr
 }
 
 /** Per-day macro totals for `days` calendar days starting at `startDate`
- *  (oldest → newest), zeros for unlogged days. Used by the diary week strip. */
-export async function loadNutritionRange(supabase: Supa | null, startDate: Date, days: number): Promise<DayNutrition[]> {
+ *  (oldest → newest), zeros for unlogged days. Used by the diary week strip.
+ *  A failed read answers zeros too, unless `strict`: then it throws, for a
+ *  caller that must tell "nothing logged" from "could not read". */
+export async function loadNutritionRange(
+  supabase: Supa | null, startDate: Date, days: number, opts?: { strict?: boolean },
+): Promise<DayNutrition[]> {
   // The day skeleton, so gaps render as zeros in order.
   const dayIsos: string[] = [];
   for (let i = 0; i < days; i++) {
@@ -499,10 +503,21 @@ export async function loadNutritionRange(supabase: Supa | null, startDate: Date,
   const { start } = dayRange(startDate);
   const { end } = dayRange(lastDate);
   // One trip: each meal with its entries' macros embedded.
-  const { data: meals } = await supabase
+  const { data: meals, error } = await supabase
     .from('meals').select('logged_at, meal_entries(kcal, protein_g, carb_g, fat_g)')
     .gte('logged_at', start).lte('logged_at', end);
+  if (error && opts?.strict) throw error;
   return dayTotalsFromMeals(dayIsos, (meals ?? []) as any[], dayOf);
+}
+
+/** Whether the user has ever logged a food, on any day. Throws on a failed read,
+ *  so a caller never takes "could not read" for "never". */
+export async function hasLoggedFood(supabase: Supa | null): Promise<boolean> {
+  if (!supabase) return false;
+  // inner: a meal whose foods were all deleted does not count.
+  const { data, error } = await supabase.from('meals').select('id, meal_entries!inner(id)').limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
 }
 
 /** Consecutive days (ending today) on which the user logged at least one meal.

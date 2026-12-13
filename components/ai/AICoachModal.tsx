@@ -88,7 +88,7 @@ import { clearPhaseDraft, readPhaseDraft, writePhaseDraft } from '@/lib/phaseDra
 import { claimPhaseSave, clearLeftoversFirst, dropUnfinished, staleSavedIds, failedPlanKey, holdLockUntilHidden, resumeFailedSave, runRoutineSave, scrubErrorMessage, SupersededSave, type FailedSave, type PhaseClaim } from '@/lib/routineSave';
 import { reportSignupBuild, signupBuildStateOf, signupPlanBack } from '@/lib/signupBuild';
 import { buildWaitDetail, buildWaitTitle } from '@/lib/signupTour';
-import { hasPhasePrebuild, takePhasePrebuild } from '@/lib/phasePrebuild';
+import { clearPhaseOwed } from '@/lib/phaseOwed';
 import { restorePlanExercise, swapExcludeIds, swapFromFor, swapPlanExercise } from '@/lib/planSwap';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
@@ -118,13 +118,13 @@ import { enqueueWorkout, getPendingWorkouts, type PendingWorkout } from '@/lib/s
 import { readCache, writeCache } from '@/lib/localCache';
 import { useSync } from '@/components/SyncProvider';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import {
   ATTACH_COPY, CHAT_ATTACH_FLAG, CHAT_ATTACH_FLAG_FALLBACK, CHAT_ATTACH_MAX_FILES, attachShows, attachmentsPayload, canAddFile, chatRoundSlot,
   attachHttpMessage, fileTurnError, hasSendable, sentFiles, turnTextWithFiles, type PendingChatFile, type SentChatFile,
 } from '@/lib/chatAttach';
 import { attachPdf, attachPhoto, CameraDeniedError, canAttachPdf, canAttachPhoto, discardChatFiles, FileTooLargeError } from '@/lib/chatAttachCapture';
 import { ReadAloudToggle, skipReadAloudFor } from '@/components/voice/ReadAloudToggle';
-import { insertTranscript } from '@/lib/voiceInput';
 import type { CoachChatMessage, CoachCitation } from '@/lib/coachConversations';
 import { coachBackAction } from '@/lib/coachBack';
 import {
@@ -2037,6 +2037,7 @@ function ChatScreen({
 
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  const draft = useMicDraft(input, setInput, { max: 500, tail: 150 }); // the words as they talk
 
   // The paperclip (lib/chatAttach): a photo from the camera or gallery, or a
   // PDF, sent with the next message. Behind CHAT_ATTACH_FLAG until the
@@ -2800,8 +2801,9 @@ function ChatScreen({
                 {HERO_PROMPTS.map((prompt) => (
                   <TouchableOpacity
                     key={prompt}
+                    disabled={micBusy} // a send now would throw away what they are saying
                     onPress={() => { sendTriggerRef.current = 'chip'; handleSend(prompt); }}
-                    style={[s.heroChip, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
+                    style={[s.heroChip, { backgroundColor: C.card, borderColor: C.borderSubtle, opacity: micBusy ? 0.4 : 1 }]}
                     activeOpacity={0.7}
                     accessibilityRole="button"
                   >
@@ -2997,8 +2999,9 @@ function ChatScreen({
           {workoutCoachSuggestions(workoutContext).map((sugg) => (
             <TouchableOpacity
               key={sugg}
+              disabled={micBusy} // a send now would throw away what they are saying
               onPress={() => { sendTriggerRef.current = 'chip'; handleSend(sugg); }}
-              style={[s.suggestionChip, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}
+              style={[s.suggestionChip, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder, opacity: micBusy ? 0.4 : 1 }]}
               activeOpacity={0.7}
             >
               <Text style={[s.suggestionChipText, { color: C.accentText }]}>{sugg}</Text>
@@ -3127,14 +3130,14 @@ function ChatScreen({
               </Pressable>
             )}
             <TextInput
-              value={input}
-              onChangeText={setInput}
+              value={draft.value}
+              onChangeText={draft.onChangeText}
               placeholder={writingMsg ? 'Drona AI is writing' : workoutContext ? 'Ask about this set, a swap, form…' : 'Ask Drona AI anything'}
               placeholderTextColor={C.textMuted}
               style={[s.chatInput, { color: C.foreground }]}
               multiline
               maxLength={500}
-              onSubmitEditing={() => handleSend()}
+              onSubmitEditing={() => { if (!draft.drafting) handleSend(); }}
               blurOnSubmit
             />
             {/* One round button (lib/chatAttach chatRoundSlot): the mic while
@@ -3156,7 +3159,8 @@ function ChatScreen({
                 size={36}
                 disabled={loading}
                 onBusyChange={setMicBusy}
-                onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))}
+                onLive={draft.onLive}
+                onText={draft.onText}
               />
             ) : (
               <TouchableOpacity
@@ -3498,7 +3502,7 @@ function GeneratePlanScreen({
   onRequestUpgrade?: (kind: 'cap' | 'pro') => void;
   // When present (from the Goal & Plan screen "Build workout split"), pre-seeds
   // the form + prompt so the generated split matches a specific program phase.
-  seed?: { goal?: string; days?: string; note?: string; phaseName?: string };
+  seed?: { goal?: string; days?: string; note?: string };
   // The phase being built. Sent with the request so a free user's first
   // phase-1 build is let through by the server. Also keys the draft
   // (lib/phaseDraft.ts): a built plan is kept on the device until Save, so
@@ -3635,8 +3639,8 @@ function GeneratePlanScreen({
       // Phase-seeded build: the note carries the phase's exact split + cadence
       // (which may be a multi-day rotation, not a weekly count), so follow it
       // rather than imposing a "${days}/week" that would misrepresent it.
-      ? `Design my training split. ${seed.note} ${formSession ? `Keep sessions about ${formSession}` : 'Keep my saved session length (45-60 minutes if none is saved)'}, ${level} level. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme and per-exercise cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`
-      : `Design a multi-day training plan for me. Goal: ${goal || 'general fitness'}. ${days}/week, ${formSession ? `${formSession} sessions` : 'sessions at my saved length (45-60 minutes if none is saved)'}, ${level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme and add per-exercise notes for form, intent, or RIR cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
+      ? `Design my training split. ${seed.note} ${formSession ? `Keep sessions about ${formSession}` : 'Keep my saved session length (45-60 minutes if none is saved)'}, ${level} level. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`
+      : `Design a multi-day training plan for me. Goal: ${goal || 'general fitness'}. ${days}/week, ${formSession ? `${formSession} sessions` : 'sessions at my saved length (45-60 minutes if none is saved)'}, ${level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
 
   const runGeneration = async (
     conversation: { role: string; content: string }[],
@@ -3810,32 +3814,6 @@ function GeneratePlanScreen({
         conversationRef.current = [{ role: 'assistant', content: planToText(d.plan) }];
         track('phase_draft_restored', { source: d.source, workouts: d.plan.workouts.length, age_hours: Math.round((Date.now() - d.builtAt) / 3600000) });
         return;
-      }
-      // Sign-up's phase 1, built before the account existed (PostHog flag
-      // phase1-build-timing = before_signup, lib/phasePrebuild.ts): take it,
-      // waiting while it finishes, instead of building a second one.
-      if (signup && phaseNumber === 1 && autoStart && hasPhasePrebuild()) {
-        const waitStarted = Date.now();
-        setLoading(true);
-        setGenStatus({ label: 'Building your Phase 1 workouts', state: 'thinking' });
-        const pre = await takePhasePrebuild<GeneratedPlan>(45_000, seed?.phaseName ?? '');
-        if (pre) {
-          // Kept as the draft even if this screen went away meanwhile.
-          void writePhaseDraft(phaseId, pre, 'auto');
-          track('phase_prebuild_used', { waited_ms: Date.now() - waitStarted, workouts: pre.workouts.length });
-          // No claim from here: the build ran with no account, and the
-          // first Refine with Drona claims the account's free build for this
-          // unsaved phase 1 on the server (try_claim_free_phase_refine,
-          // 20261128130000). A claim from the phone spent build tries.
-          if (!alive) return;
-          setLoading(false);
-          setResult(pre);
-          conversationRef.current = [{ role: 'assistant', content: planToText(pre) }];
-          return;
-        }
-        track('phase_prebuild_missed', { waited_ms: Date.now() - waitStarted });
-        if (!alive) return;
-        setLoading(false);
       }
       if (autoStart && seed?.note) void handleGenerate();
     });
@@ -4506,7 +4484,7 @@ function GenerateWorkoutScreen({
   };
 
   const buildInitialPrompt = () =>
-    `Design a workout for me. Focus: ${focus || 'full body'}. Time available: ${duration}. Equipment: ${equipment}. Use my training data (volume trends, recent workouts, PRs) and pick exercises that fit my goal and experience. Add per-exercise notes for form, intent, or RIR cues. Before calling generate_workout, write one short sentence (5-15 words) signaling your intent.`;
+    `Design a workout for me. Focus: ${focus || 'full body'}. Time available: ${duration}. Equipment: ${equipment}. Use my training data (volume trends, recent workouts, PRs) and pick exercises that fit my goal and experience. Before calling generate_workout, write one short sentence (5-15 words) signaling your intent.`;
 
   const runGeneration = async (
     conversation: { role: string; content: string }[],
@@ -4979,6 +4957,7 @@ function RefineChatScreen({
   useCoachBusy(loading, turnFailed);
   const refineMicAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
+  const draft = useMicDraft(input, setInput, { max: 500, tail: 150 }); // the words as they talk
   const refineSlot = chatRoundSlot({ loading, hasSendable: hasSendable(input, []), micAvailable: refineMicAvailable, micBusy });
   const closeSheet = useContext(CoachCloseContext);
   const scrollRef = useRef<ScrollView>(null);
@@ -5468,8 +5447,9 @@ function RefineChatScreen({
       {showConfirm && (
         <Animated.View entering={FadeInDown.duration(250)} style={s.confirmRow}>
           <TouchableOpacity
+            disabled={micBusy} // a send now would throw away what they are saying
             onPress={() => { haptics.tap(); track('goal_intake_build_tapped'); handleSend({ text: BUILD_IT }); }}
-            style={[s.confirmBtn, { backgroundColor: C.accent }]}
+            style={[s.confirmBtn, { backgroundColor: C.accent, opacity: micBusy ? 0.4 : 1 }]}
             accessibilityRole="button"
             accessibilityLabel="Build this program"
           >
@@ -5508,19 +5488,19 @@ function RefineChatScreen({
           <View style={[s.fieldOrbSlot, { width: FIELD_ORB, marginLeft: -4, marginRight: 0 }]} />
           <TextInput
             ref={inputRef}
-            value={input}
-            onChangeText={setInput}
+            value={draft.value}
+            onChangeText={draft.onChangeText}
             placeholder={writingMsg ? 'Drona AI is writing' : 'Tell me what to change'}
             placeholderTextColor={C.textMuted}
             style={[s.chatInput, { color: C.foreground }]}
             multiline
             maxLength={500}
-            onSubmitEditing={() => handleSend()}
+            onSubmitEditing={() => { if (!draft.drafting) handleSend(); }}
             blurOnSubmit
           />
           {/* One round button, as in the main chat (lib/chatAttach chatRoundSlot). */}
           {refineSlot === 'mic' ? (
-            <MicButton purpose="chat" size={36} disabled={loading} onBusyChange={setMicBusy} onText={(t) => setInput((prev) => insertTranscript(prev, t, 500))} />
+            <MicButton purpose="chat" size={36} disabled={loading} onBusyChange={setMicBusy} onLive={draft.onLive} onText={draft.onText} />
           ) : refineSlot === 'stop' ? (
             <TouchableOpacity
               onPress={handleStop}
@@ -5606,7 +5586,7 @@ export interface AICoachModalProps {
   // When set (from the Goal & Plan screen "Build workout split"), pre-seeds the
   // plan generator's form + prompt to a specific program phase. Pass
   // initialScreen="plan" alongside it.
-  planSeed?: { goal?: string; days?: string; note?: string; phaseName?: string };
+  planSeed?: { goal?: string; days?: string; note?: string };
   // Build at once instead of showing the plan form (a waiting phase draft
   // still opens first). Pass with planSeed + linkRoutinesToPhaseId.
   planAutoStart?: boolean;
@@ -6170,7 +6150,7 @@ export function CoachSheet({
     // screen to reset its buildPhaseId, and reading the prop after that is a
     // staleness question we should not have to reason about.
     const phaseId = linkRoutinesToPhaseId;
-    // Sign-up: closing the sheet opens the paywall, so the sheet stays open
+    // Sign-up: closing the sheet goes on to the dashboard, so the sheet stays open
     // on "Saving..." until the routines are on the server (lib/routineSave.ts).
     // Only while the sheet shows: a Retry from the toast after the sheet has
     // closed (a stalled save that failed later) has no sheet to wait in.
@@ -6267,6 +6247,7 @@ export function CoachSheet({
         // only copy left if that save fails.
         if (phaseId && claim.isLatest()) {
           void clearPhaseDraft(phaseId);
+          void clearPhaseOwed(user?.id);
           track('phase_draft_saved', { workouts: workouts.length });
         }
         onRoutineCreated?.();
@@ -7074,7 +7055,12 @@ const s = StyleSheet.create({
     flex: 1,
     fontSize: FontSize.base,
     maxHeight: 100,
-    paddingVertical: 6,
+    // One line is as tall as the round button beside it, with the words in the
+    // middle. Android centers them; iOS starts at the top, so padding does it.
+    minHeight: 36,
+    paddingVertical: Platform.OS === 'ios' ? 9 : 6,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   sendBtn: {
     width: 36, height: 36, borderRadius: 18,
