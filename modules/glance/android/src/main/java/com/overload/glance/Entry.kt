@@ -112,8 +112,8 @@ internal class TrainingWords(e: Entry) {
     }
   }
 
-  /** The small tile has room for one part: "Day 2", not "Today · Day 2". */
-  val shortLabel = if (live != null) (if (live.pausedElapsed == null) "Now" else "Paused") else label.substringAfterLast(" · ")
+  /** The small tile has room for one part: "Day 2", not "Today · Day 2", and for one short word beside the head. */
+  val shortLabel = if (live != null) (if (live.pausedElapsed == null) "Now" else "Paused") else if (label == "Done today") "Done" else label.substringAfterLast(" · ")
 }
 
 /** What the last tap did, or what the mic does now. */

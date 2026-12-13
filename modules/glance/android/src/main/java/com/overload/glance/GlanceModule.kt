@@ -64,6 +64,7 @@ class GlanceModule : Module() {
       }
     }
 
+    Function("taskDone") { run: String -> JsRunner.end(run); Unit }
     Function("ack") { id: String -> Store.put(context, Store.ACTION + id to null) }
 
     Function("pendingFood") {

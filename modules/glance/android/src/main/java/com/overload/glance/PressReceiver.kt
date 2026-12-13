@@ -37,15 +37,22 @@ class PressReceiver : BroadcastReceiver() {
     Widgets.redraw(context) { wait.finish() }
   }
 
-  /** Holds the process while the app does the press. A press that does not make it in time stays saved. */
+  /**
+   * Holds the process while the app does the press. Android gives a tap 10 seconds, and
+   * a slow phone needs longer to start the app: PressJob goes on from there.
+   */
   private fun wakeApp(context: Context, tell: () -> Unit) {
     val wait = goAsync()
     var over = false
     val finish = Runnable { if (!over) { over = true; wait.finish() } }
     val main = Handler(Looper.getMainLooper())
     main.postDelayed(finish, HOLD_MS)
+    PressJob.keep(context)
     tell()
-    JsRunner.run(context) { main.post(finish) }
+    JsRunner.run(context) {
+      PressJob.done(context)
+      main.post(finish)
+    }
   }
 
   companion object {
@@ -53,8 +60,7 @@ class PressReceiver : BroadcastReceiver() {
     const val GONE = "gone"
     const val REDRAW = "redraw"
     const val UNDO = "undo"
-    /** Android stops a receiver that takes a minute. */
-    private const val HOLD_MS = 25_000L
+    private const val HOLD_MS = 5_000L
 
     internal fun intent(context: Context, kind: String, session: String, setKey: String = "", by: Int = 0): PendingIntent =
       send(context, Uri.fromParts("press", "$kind/$session/$setKey/$by", null), Intent().setAction(kind)

@@ -1,0 +1,14 @@
+{
+  "imports": {
+    "@/": "../",
+    "react-native": "data:text/javascript,export const Platform = { OS: 'android' };",
+    "expo-modules-core": "data:text/javascript,export const requireOptionalNativeModule = () => globalThis.glanceNative;",
+    "@react-native-async-storage/async-storage": "./test-shims/asyncStorage.ts",
+    "@/hooks/usePreferences": "data:text/javascript,export const readPreferences = async () => ({ restEndCue: globalThis.restEndCue });",
+    "@/hooks/useTheme": "data:text/javascript,export const readTheme = async () => 'volt';",
+    "@/lib/unitStore": "data:text/javascript,export const loadUnits = async () => ({ units: { lift: 'kg', distance: 'km' } });",
+    "@/lib/notifications": "data:text/javascript,export const setRestOver = async () => {};",
+    "@/lib/analytics": "data:text/javascript,export const track = () => {};",
+    "@/lib/foodPresses": "data:text/javascript,export const runFoodAlone = async () => { globalThis.foodAlone += 1; };"
+  }
+}

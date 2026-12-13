@@ -10,7 +10,7 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import com.facebook.react.jstasks.HeadlessJsTaskContext
-import com.facebook.react.jstasks.HeadlessJsTaskEventListener
+import java.util.UUID
 
 /**
  * Wakes the app's JavaScript for a press on a widget or on the card, also when the app is
@@ -21,6 +21,8 @@ internal object JsRunner {
   const val TASK = "OverloadGlance"
   private const val LIMIT_MS = 55_000L
   private val main = Handler(Looper.getMainLooper())
+  /** The runs that are on, by the name the task got. */
+  private val ends = HashMap<String, () -> Unit>()
 
   /** `done` runs once: when the task is over, or could not start. */
   fun run(context: Context, done: () -> Unit = {}) {
@@ -47,22 +49,21 @@ internal object JsRunner {
   }
 
   private fun start(react: ReactContext, finish: () -> Unit) {
+    val run = UUID.randomUUID().toString()
     try {
       val tasks = HeadlessJsTaskContext.getInstance(react)
-      var mine = -1
-      val listener = object : HeadlessJsTaskEventListener {
-        override fun onHeadlessJsTaskStart(taskId: Int) {}
-        override fun onHeadlessJsTaskFinish(taskId: Int) {
-          if (taskId != mine) return
-          main.post { tasks.removeTaskEventListener(this) }
-          finish()
-        }
+      val id = tasks.startTask(HeadlessJsTaskConfig(TASK, Arguments.createMap().apply { putString("run", run) }, LIMIT_MS, true))
+      ends[run] = {
+        tasks.finishTask(id)
+        finish()
       }
-      tasks.addTaskEventListener(listener)
-      mine = tasks.startTask(HeadlessJsTaskConfig(TASK, Arguments.createMap(), LIMIT_MS, true))
+      main.postDelayed({ end(run) }, LIMIT_MS)
     } catch (e: Exception) {
       Log.w("Glance", "the task did not start", e)
       finish()
     }
   }
+
+  /** The app's code says so (lib/glanceTask.ts), or its time is up. */
+  fun end(run: String) = main.post { ends.remove(run)?.invoke() }
 }

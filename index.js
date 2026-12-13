@@ -4,7 +4,7 @@
 import { AppRegistry, Platform } from 'react-native';
 
 if (Platform.OS === 'android') {
-  AppRegistry.registerHeadlessTask('OverloadGlance', () => () => require('./lib/glanceTask').glanceTask());
+  AppRegistry.registerHeadlessTask('OverloadGlance', () => (data) => require('./lib/glanceTask').glanceTask(data));
 }
 
 require('expo-router/entry');

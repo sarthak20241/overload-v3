@@ -52,10 +52,11 @@ interface GlanceNative {
   pendingFood(): FoodPress[];
   ackFood(id: string): void;
   foodSaid(kind: string, text: string, sub: string): void;
-  /** Android only, all three. */
+  /** Android only, all four. */
   setRestNote?(json: string | null): Promise<void>;
   canPin?(): Promise<boolean>;
   pin?(kind: string): Promise<boolean>;
+  taskDone?(run: string): void;
   addListener(event: 'onAction' | 'onFood', cb: () => void): { remove(): void };
 }
 
@@ -116,6 +117,9 @@ export const canPinWidget = async (): Promise<boolean> => (await load()?.canPin?
 
 /** The Home Screen asks the person; true when it could. Whether they said yes shows in homeWidgets(). */
 export const pinWidget = async (kind: string): Promise<boolean> => (await load()?.pin?.(kind).catch(() => false)) ?? false;
+
+/** Android: the presses of this run are done (lib/glanceTask), so the phone may rest again. */
+export const glanceTaskDone = (run: string) => load()?.taskDone?.(run);
 
 /** What the food widgets show now. */
 export const widgetQuick = (): WidgetQuick | null => { const n = load(); return (n && held(n).quick) ?? null; };
