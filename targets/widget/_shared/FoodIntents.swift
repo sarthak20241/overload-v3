@@ -223,6 +223,7 @@ final class FoodVoice {
     startedAt = Date().timeIntervalSince1970
     voiced = 0
     for old in Activity<FoodVoiceAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
+    dropOldClips()
     do {
       card = try Activity.request(attributes: FoodVoiceAttributes(), content: content("listening", "Listening", "Say what you ate"))
       let session = AVAudioSession.sharedInstance()
@@ -245,6 +246,16 @@ final class FoodVoice {
     }
     phase("listening")
     listen(turn)
+  }
+
+  /// The app deletes each clip it gets. One is left only when iOS ended the app while it listened.
+  private func dropOldClips() {
+    let files = FileManager.default
+    let clips = (try? files.contentsOfDirectory(at: files.temporaryDirectory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+    for clip in clips where clip.lastPathComponent.hasPrefix("food-") && clip.pathExtension == "m4a" {
+      let made = (try? clip.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .now
+      if made < .now.addingTimeInterval(-600) { try? files.removeItem(at: clip) }
+    }
   }
 
   private func listen(_ mine: Int) {
