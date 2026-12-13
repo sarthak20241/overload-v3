@@ -155,19 +155,17 @@ Deno.test("server answers: text, or the words to show", () => {
   if (!rl.ok) assert(rl.message.includes("2 min"), rl.message);
 });
 
-Deno.test("mic copy: says what leaves the phone, and no em dashes", () => {
-  // The clip, and for food logs the names of foods the user logs (sent as
-  // spelling hints), go to the speech service. Nothing is kept by Overload.
-  assert(/clip/i.test(MIC_COPY.explainBody));
-  assert(/food names|names of (the )?foods/i.test(MIC_COPY.explainBody), MIC_COPY.explainBody);
-  assert(/don't keep|do not keep/i.test(MIC_COPY.explainBody));
-  // A Drona question's words are also tidied by an AI service (Anthropic).
-  assert(/\bAI\b/.test(MIC_COPY.explainBody), MIC_COPY.explainBody);
+Deno.test("mic copy: short, says who hears the voice, and no em dashes", () => {
+  for (const body of [MIC_COPY.explainBody, MIC_COPY.explainBodyLiveIos, MIC_COPY.explainBodyLiveAndroid]) {
+    // About 30 letters fit on a line of the phone's alert: 3 lines, or 4 at the very most.
+    assert(body.length <= 100, `${body.length} letters: ${body}`);
+    assert(/\bour AI\b/i.test(body), body);
+    assert(/don't keep/i.test(body), body);
+  }
   // Live words: the phone's engine may send the voice to its maker's service.
-  assert(/Apple's speech service/.test(MIC_COPY.explainBodyLiveIos));
-  assertFalse(/Google/.test(MIC_COPY.explainBodyLiveIos));
-  assert(/Google/.test(MIC_COPY.explainBodyLiveAndroid));
-  assertFalse(/Apple|Google/.test(MIC_COPY.explainBody), "no live words, no such service");
+  assert(/Apple/.test(MIC_COPY.explainBodyLiveIos));
+  assert(/phone's speech service/.test(MIC_COPY.explainBodyLiveAndroid));
+  assertFalse(/Apple|phone/.test(MIC_COPY.explainBody), "no live words, no such service");
   for (const v of Object.values(MIC_COPY)) assertFalse(v.includes("\u2014"));
 });
 
