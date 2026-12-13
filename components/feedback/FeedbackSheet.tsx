@@ -106,7 +106,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
       setSent(true);
     } catch {
       // The words stay in the box, to send again.
-      toast.error('Could not send. Check your connection and try again.');
+      toast.error('Could not send. Please try again later.');
     } finally {
       setSending(false);
     }

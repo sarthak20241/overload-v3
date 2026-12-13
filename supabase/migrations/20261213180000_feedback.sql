@@ -5,14 +5,46 @@
 -- bug_reports stays the table: older apps keep writing their old categories.
 -- Each one is also something the person said, so it goes to user_inputs.
 -- Apply BEFORE the app update: the new app writes 'problem' and 'source'.
+--
+-- The live table was not the one 0030 describes (it already existed, so
+-- "create table if not exists" skipped it). On 2026-12-13 it had 0 rows: it
+-- lacked app_version, platform and os_version, its only policy was "anon all"
+-- (no signed-in insert, no admin read, anyone could read), so no report was
+-- ever saved. The columns, policies and grants are set here.
 
 alter table public.bug_reports
+  add column if not exists app_version  text,
+  add column if not exists platform     text,
+  add column if not exists os_version   text,
+  add column if not exists device_model text,
   add column if not exists source text not null default 'profile'
   check (source in ('profile', 'prompt'));
 
 alter table public.bug_reports drop constraint if exists bug_reports_category_check;
 alter table public.bug_reports add constraint bug_reports_category_check
   check (category in ('problem', 'idea', 'other', 'ui', 'data', 'crash', 'performance'));
+
+alter table public.bug_reports enable row level security;
+
+drop policy if exists "anon all"                         on public.bug_reports;
+drop policy if exists "bug_reports_insert_authenticated" on public.bug_reports;
+drop policy if exists "bug_reports_insert_anon"          on public.bug_reports;
+drop policy if exists "bug_reports_select_own"           on public.bug_reports;
+drop policy if exists "bug_reports_select_admin"         on public.bug_reports;
+
+create policy "bug_reports_insert_authenticated" on public.bug_reports
+  for insert to authenticated with check (user_id = auth.jwt()->>'sub');
+create policy "bug_reports_insert_anon" on public.bug_reports
+  for insert to anon with check (user_id is null);
+create policy "bug_reports_select_own" on public.bug_reports
+  for select to authenticated using (user_id = auth.jwt()->>'sub');
+create policy "bug_reports_select_admin" on public.bug_reports
+  for select to authenticated using (is_admin());
+
+-- Append only from the app.
+revoke all on public.bug_reports from anon, authenticated;
+grant insert on public.bug_reports to anon;
+grant select, insert on public.bug_reports to authenticated;
 
 create or replace function private.user_input_from_feedback()
 returns trigger
