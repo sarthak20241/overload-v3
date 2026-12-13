@@ -1,5 +1,5 @@
 // The notification switches, limits and the workout reminder read
-// (20261214100000, 20261214120000, 20261214130000) against a real Postgres (PGlite). Not in CI: it downloads
+// (20261214100000, 20261214120000, 20261214130000, 20261214140000) against a real Postgres (PGlite). Not in CI: it downloads
 // PGlite. Run before applying the migration:
 //
 //   deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts
@@ -12,7 +12,7 @@ const BEFORE = await Promise.all([
   "20261120120000_push_tokens", "20261121130000_push_manual_send", "20261121140000_push_targets_unknown_zone",
 ].map(file));
 const SQL = await file("20261214100000_push_prefs");
-const WEEK = (await Promise.all(["20261214120000_push_week_left", "20261214130000_push_week_sessions_only"].map(file))).join("\n");
+const WEEK = (await Promise.all(["20261214120000_push_week_left", "20261214130000_push_week_sessions_only", "20261214140000_push_food_day"].map(file))).join("\n");
 
 // 18:10 in Kolkata, Friday 2026-12-18.
 const NOW = "2026-12-18T12:40:00Z";
@@ -322,6 +322,39 @@ Deno.test("food nudge: not when switched off, and a 30 day pause after three unu
   assertEquals((await food()).length, 0);
 });
 
+Deno.test("evening food: their own evening, no food today, the food switch; beside a workout reminder, not a second food message", async () => {
+  const { as, set, one, sent, q, blocks } = await db();
+  const at = "2026-12-18T14:40:00Z"; // 20:10
+  const eve = (now = at) => one(`select get_food_day_candidates($1, 20, 21) v`, [now]);
+  const meal = async (day: string, food = true) => {
+    const [m] = await q(`insert into meals (user_id, logged_at) values ('u1', $1) returning id`, [day]);
+    if (food) await q(`insert into meal_entries (meal_id) values ($1)`, [m.id]);
+  };
+  assertEquals(await eve(), []); // never logged
+  await meal("2026-12-16T06:00:00Z");
+  await meal("2026-12-18T06:00:00Z", false); // an empty meal is no food
+  await meal("2026-12-19T06:00:00Z"); // planned for tomorrow
+  assertEquals(await eve(), [{ user_id: "u1", today: "2026-12-18", last: "2026-12-16", tokens: ["ExponentPushToken[a]"] }]);
+  assertEquals([await eve("2026-12-18T14:20:00Z"), await eve("2026-12-18T15:30:00Z")], [[], []]); // 19:50, 21:00
+  // A workout reminder that day, and four in the week, do not stop it.
+  for (const d of [15, 16, 17, 18]) await sent("workout", `2026-12-${d}`, `2026-12-${d}T11:30:00Z`);
+  assertEquals((await eve()).length, 1);
+  // It does not stop a workout reminder either, but counts for the rest.
+  await q(`delete from push_sends`);
+  for (const d of [15, 16, 17, 18]) await sent("food_day", `2026-12-${d}`, `2026-12-${d}T14:30:00Z`);
+  assertEquals([await blocks("workout"), await blocks("manual"), await blocks("food_day")], [[], ["daily_limit", "weekly_limit"], ["daily_limit", "weekly_limit"]]);
+  await q(`delete from push_sends`);
+  await sent("food_lapse", "f", "2026-12-18T05:00:00Z");
+  assertEquals(await eve(), []);
+  await q(`delete from push_sends`);
+  await as("u1");
+  await set(null, null, false);
+  assertEquals(await eve(), []);
+  await set(null, null, true);
+  await meal("2026-12-18T07:00:00Z");
+  assertEquals(await eve(), []);
+});
+
 Deno.test("targets carry the blocks; account delete takes the switches; the app reads no table", async () => {
   const { as, set, one, q } = await db();
   await as("u1");
@@ -332,7 +365,7 @@ Deno.test("targets carry the blocks; account delete takes the switches; the app 
   for (const role of ["anon", "authenticated"]) {
     assertEquals(await one(`select has_table_privilege('${role}', 'push_prefs', 'select') v`), false);
     for (const f of ["push_has_access(text,timestamptz)", "push_workout_open(text)", "push_zone(text)", "push_session_starts(text,text)", "push_workout_at(text,text)", "push_week_goal(text,date)", "push_blocks(text,text,timestamptz)",
-      "get_workout_push_candidates(timestamptz)", "get_food_lapse_candidates(timestamptz,int,int)", "get_push_targets(text[],timestamptz)"]) {
+      "get_workout_push_candidates(timestamptz)", "get_food_lapse_candidates(timestamptz,int,int)", "get_food_day_candidates(timestamptz,int,int)", "get_push_targets(text[],timestamptz)"]) {
       assertEquals(await one(`select has_function_privilege('${role}', '${f}', 'execute') v`), false, `${role} ${f}`);
     }
   }
