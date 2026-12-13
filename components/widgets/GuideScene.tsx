@@ -55,7 +55,10 @@ export function PhoneTop({ width }: { width: number }) {
       </Defs>
       <Path d="M4 400 V50 A46 46 0 0 1 50 4 H270 A46 46 0 0 1 316 50 V400 Z" fill="url(#wall)" />
       <Path d="M4 400 V50 A46 46 0 0 1 50 4 H270 A46 46 0 0 1 316 50 V400" fill="none" stroke="url(#edge)" strokeWidth={7} />
-      <Rect x={122} y={18} width={76} height={22} rx={11} fill="#0b0d14" />
+      {/* The camera: an island on an iPhone, a round hole on Android. */}
+      {Platform.OS === 'android'
+        ? <Rect x={152} y={19} width={16} height={16} rx={8} fill="#0b0d14" />
+        : <Rect x={122} y={18} width={76} height={22} rx={11} fill="#0b0d14" />}
       {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
         <Rect key={i} x={30 + (i % 4) * 70} y={242 + Math.floor(i / 4) * 74} width={50} height={50} rx={14} fill="url(#app)" />
       ))}

@@ -6,6 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -44,7 +49,8 @@ internal object Widgets {
   private fun ids(context: Context, w: GlanceWidget): IntArray =
     AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, w.javaClass)) ?: IntArray(0)
 
-  fun onHomeScreen(context: Context): List<String> = all.filter { ids(context, it).isNotEmpty() }.map { "${it.kind} ${it.family}" }
+  /** One name for each widget, as on iOS: a second one of the same kind counts too. */
+  fun onHomeScreen(context: Context): List<String> = all.flatMap { w -> ids(context, w).map { "${w.kind} ${w.family}" } }
 
   fun redraw(context: Context, done: () -> Unit = {}) {
     val app = context.applicationContext
@@ -152,7 +158,16 @@ internal object Widgets {
   fun pin(context: Context, kind: String): Boolean {
     val widget = all.firstOrNull { it.kind == kind } ?: return false
     val (w, h) = usual(widget.shape)
-    val preview = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, one(context, widget, Entry.load(context), w, h)) }
+    val picture = rounded(WidgetArt.draw(context, widget.shape, Entry.load(context), w, h).picture, 24 * context.resources.displayMetrics.density)
+    val view = RemoteViews(context.packageName, R.layout.glance_preview).apply { setImageViewBitmap(R.id.glance_art, picture) }
+    val preview = Bundle().apply { putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, view) }
     return AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, widget.javaClass), preview, null)
+  }
+
+  private fun rounded(picture: Bitmap, radius: Float): Bitmap {
+    val out = Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(picture, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+    Canvas(out).drawRoundRect(0f, 0f, out.width.toFloat(), out.height.toFloat(), radius, radius, paint)
+    return out
   }
 }
