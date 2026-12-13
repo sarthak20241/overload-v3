@@ -50,6 +50,16 @@ const conclusions = (list: unknown) => (Array.isArray(list) ? list as Any[] : []
   you_think: plain(r.says), because: plain(r.because), how_sure: r.sure, until: r.until,
 }));
 
+/** What the day held. Left out when the row does not say. */
+function sessionOf(plan: Any): string | undefined {
+  if (plan.workout?.name) return plan.workout.name;
+  if (plan.by === "ask_first") return "none yet";
+  if (plan.by === "done") return "already done";
+  // Their own day names its session on the card; a week session may come without its workout.
+  if (plan.by === "hand" || plan.session) return undefined;
+  return "rest";
+}
+
 export function dailyPlanStory(week: WeekRow, mornings: MorningRow[]): Record<string, unknown> {
   const p = week.plan;
   return {
@@ -66,7 +76,7 @@ export function dailyPlanStory(week: WeekRow, mornings: MorningRow[]): Record<st
     ...has("mornings", mornings.map(({ day, plan, trace }) => ({
       day,
       decided: DECIDED[plan.by] ?? plan.by,
-      session: plan.workout?.name ?? (plan.by === "ask_first" ? "none yet" : plan.by === "done" ? "already done" : plan.session || plan.by === "hand" ? undefined : "rest"),
+      session: sessionOf(plan),
       why: plain(plan.card),
       ...has("what_was_new", (trace?.news ?? []).map((n: Any) => (n.kind === "words" ? "They told you something." : plain(n.text)))),
       ...has("what_they_told_you", told(trace?.words)),
