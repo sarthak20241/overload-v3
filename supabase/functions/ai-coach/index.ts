@@ -29,7 +29,7 @@ import {
 } from "./memory.ts";
 import { envInt } from "../_shared/envInt.ts";
 import { type FoodDaysStore, type GoalRow, readFoodDays } from "./foodDays.ts";
-import { LOAD_TOOLS, onDemandFor, OnDemandLoader, type OnDemandPacks, OpeningLine } from "./onDemandTools.ts";
+import { hidesOpening, LOAD_TOOLS, onDemandFor, OnDemandLoader, type OnDemandPacks, OpeningLine } from "./onDemandTools.ts";
 import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
 import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
 import { AI_LIMITS, FORM_PICTURE_LIMITS } from "../_shared/aiLimits.ts";
@@ -1964,7 +1964,7 @@ async function runStreamingToolLoop(
       accumulatedText += text;
       sse.write("delta", { text });
     };
-    const opening = new OpeningLine(packs !== null, say);
+    const opening = new OpeningLine(packs !== null || !!held?.daily_plan, say);
 
     try {
       for await (const event of parseAnthropicStream(response.body)) {
@@ -1976,7 +1976,9 @@ async function runStreamingToolLoop(
           totalCacheRead += u.cache_read_input_tokens ?? 0;
         } else if (t === "content_block_start") {
           blocks[event.index] = { ...event.content_block, _text: "", _input: "" };
-          if (event.content_block?.type === "tool_use") opening.tool(loader.handles(event.content_block.name));
+          if (event.content_block?.type === "tool_use") {
+            opening.tool(hidesOpening(loader.handles(event.content_block.name), event.content_block.name, !!held?.daily_plan));
+          }
         } else if (t === "content_block_delta") {
           const d = event.delta;
           const blk = blocks[event.index];
@@ -5659,6 +5661,7 @@ Deno.serve(async (req) => {
   // them with change_schedule, so it has to see them. Only when 4c knows the
   // user's date, and best effort: a database without planned_days costs only
   // that list.
+  let dailyPlan: Record<string, unknown> | null = null;
   try {
     const ctx = userContext as Record<string, unknown> | null;
     const todayDate = (ctx?.today as { date?: string } | undefined)?.date;
@@ -5708,6 +5711,7 @@ Deno.serve(async (req) => {
           console.log("[ai-coach] history-split threw:", String(e));
         }
       }
+      dailyPlan = weekPlan?.story ?? null;
       const schedule = scheduleForContext(
         todayDate,
         cardRes.error ? null : cardRes.data,
@@ -6138,7 +6142,7 @@ Deno.serve(async (req) => {
   // Chat sends the short summary; the held sections answer coach_get_user_details.
   // userContext itself stays whole for everything after this point.
   const leanContext = LEAN_CHAT_CONTEXT && mode === "chat";
-  const leaned = leanContext ? leanUserContext(userContext) : null;
+  const leaned = leanContext ? leanUserContext(userContext, dailyPlan) : null;
   const leanHeld: HeldSections | null = leaned?.held ?? null;
   // Rules and tools few messages need wait until Drona loads them
   // (onDemandTools.ts). Never on a spoken turn (it has no card tools worth a

@@ -123,7 +123,7 @@ Deno.test("the tool returns the sections asked for, and says which do not exist"
 });
 
 Deno.test("every section the tool can name is one the lean step can hold", () => {
-  assertEquals([...ON_REQUEST_SECTIONS].sort(), ["body_measurements", "memory", "plan_changes", "routines", "weekly_volume"]);
+  assertEquals([...ON_REQUEST_SECTIONS].sort(), ["body_measurements", "daily_plan", "memory", "plan_changes", "routines", "weekly_volume"]);
 });
 
 // ── Memory notes ────────────────────────────────────────────────────────────
@@ -173,4 +173,14 @@ Deno.test("memory: coach_get_user_details reads notes, all or by key", () => {
     { memory: { key: string }[]; unknown_notes?: string };
   assertEquals(some.memory.map((m) => m.key), ["p29"]);
   assertEquals(typeof some.unknown_notes, "string");
+});
+
+Deno.test("daily_plan: listed and read on request, never in the summary, and absent for everyone else", () => {
+  const { summary, held } = leanUserContext({ profile: {} }, { how_it_works: "Once a week." });
+  const on = (summary as { on_request: Record<string, string> }).on_request;
+  assert(on.daily_plan && !JSON.stringify(summary).includes("Once a week."));
+  assertEquals(readHeldSections(held, { sections: ["daily_plan"] }), { daily_plan: { how_it_works: "Once a week." } });
+  const none = leanUserContext({ profile: {} });
+  assertEquals(none.summary, { profile: {} });
+  assert("not_available" in (readHeldSections(none.held, { sections: ["daily_plan"] }) as object));
 });

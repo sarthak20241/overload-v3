@@ -22,10 +22,11 @@
  * Answers are saved in results/ (not in git).
  */
 import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai-coach/prompt.ts";
-import { OnDemandLoader, OpeningLine } from "../../supabase/functions/ai-coach/onDemandTools.ts";
+import { hidesOpening, OnDemandLoader, OpeningLine } from "../../supabase/functions/ai-coach/onDemandTools.ts";
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { type Case, CASES } from "./cases.ts";
-import { HELD, makeWorld, USER_CONTEXT, WEEK_USER_CONTEXT } from "./world.ts";
+import { HELD, makeWorld, USER_CONTEXT, WEEK_HELD, WEEK_USER_CONTEXT } from "./world.ts";
 
 const KEY = Deno.env.get("ANTHROPIC_API_KEY");
 if (!KEY) { console.error("Set ANTHROPIC_API_KEY. This run uses API credit."); Deno.exit(2); }
@@ -84,9 +85,9 @@ async function ask(c: Case): Promise<Result> {
     const data = await api({ model: SONNET_MODEL, max_tokens: 1400, system: built.system, tools: built.tools, messages, ...SONNET_SETTINGS });
     r.steps.push(usageOf(data.usage));
     let said = "";
-    const opening = new OpeningLine(!!built.onDemand, (t) => { said += t; });
+    const opening = new OpeningLine(!!built.onDemand || !!c.week, (t) => { said += t; });
     for (const b of data.content) {
-      if (b.type === "tool_use") opening.tool(loader.handles(b.name));
+      if (b.type === "tool_use") opening.tool(hidesOpening(loader.handles(b.name), b.name, !!c.week));
       else opening.push(b.text ?? b.thinking ?? "");
     }
     opening.release();
@@ -104,7 +105,7 @@ async function ask(c: Case): Promise<Result> {
     for (const u of loads) if (u.name !== "load_tools") r.calls.push(`${u.name}__not_loaded`);
     r.calls.push(...topics.map((t) => `load:${t}`));
     const rest = await Promise.all(uses.filter((u: Json) => !loads.includes(u)).map(async (u: Json) => {
-      const out = JSON.stringify(await world.tool(u.name, u.input));
+      const out = JSON.stringify(c.week && u.name === "coach_get_user_details" ? readHeldSections(WEEK_HELD, u.input) : await world.tool(u.name, u.input));
       r.calls.push(out.startsWith('{"error"') ? `${u.name}__error` : u.name);
       r.lookups += `${u.name}(${JSON.stringify(u.input)}) -> ${out.slice(0, 6000)}\n`;
       return { type: "tool_result", tool_use_id: u.id, content: out };
