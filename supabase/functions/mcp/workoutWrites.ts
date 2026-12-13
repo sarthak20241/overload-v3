@@ -145,12 +145,15 @@ async function cleanExercises(ctx: Ctx, list: unknown, allowEmpty: boolean, save
     }
     // A dumbbell in each hand counts twice in the volume (_shared/handWeights).
     // An edit never doubles an older workout: its sets say how they count.
-    const like = saved.find((s) => s.exercise_id === id && !s.is_unilateral);
+    // Set by set, in order; a set with no saved one beside it counts as the first does.
+    const before = saved.filter((s) => s.exercise_id === id).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
+    const like = before.find((s) => !s.is_unilateral);
     const row = sets.length && !like ? await ctx.data.exerciseById(ctx.userId, id) : null;
     const held = like ? like.weights_held : row ? weightsHeld(row as { name: string; category?: string }) : 1;
-    if (held === 2) {
-      for (const s of sets) if (!s.one_side_at_a_time) s.weights_held = 2;
-    }
+    sets.forEach((s, j) => {
+      const own = before[j] && !before[j].is_unilateral ? before[j].weights_held : held;
+      if (own === 2 && !s.one_side_at_a_time) s.weights_held = 2;
+    });
     out.push({ exercise_id: id, sets });
   }
   return out;

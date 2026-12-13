@@ -28,3 +28,8 @@ export function setVolumeKg(s: VolumeSet): number {
   if (s.is_unilateral) return s.weight_kg * s.reps + (s.weight_kg_right ?? s.weight_kg) * (s.reps_right ?? 0);
   return s.weight_kg * s.reps * (s.weights_held ?? 1);
 }
+
+/** This set's volume counts two dumbbells: not a warm-up, not one side at a time. */
+export function countsPair(s: VolumeSet): boolean {
+  return s.weights_held === 2 && !s.is_unilateral && setVolumeKg(s) > 0;
+}

@@ -119,6 +119,18 @@ Deno.test("update_workout: an edited dumbbell set keeps the count it was saved w
   }
 });
 
+Deno.test("update_workout: sets saved with different counts each keep their own", async () => {
+  const calls: any[] = [];
+  const ctx = ctxWith({ updateWorkout: (...a: any[]) => { calls.push(a); return Promise.resolve({ before: {} }); } }, {
+    workout: () => Promise.resolve({ id: W, name: "Arms", started_at: "2026-11-09T12:30:00Z", workout_sets: [
+      { exercise_id: BENCH, order: 1, weights_held: 2 }, { exercise_id: BENCH, order: 0, weights_held: 1 },
+    ] }),
+  });
+  const s = { weight_kg: 5, reps: 12 };
+  await tool("update_workout").run({ workout_id: W, replace_exercises: [{ exercise_id: BENCH, sets: [s, s, s] }] }, ctx);
+  assertEquals(calls[0][3][0].sets.map((x: any) => x.weights_held ?? 1), [1, 2, 1]);
+});
+
 Deno.test("update_workout: another user's workout (not found) is refused before any write", async () => {
   let wrote = 0;
   const ctx = ctxWith({ updateWorkout: () => { wrote++; return Promise.resolve({}); } }, { workout: () => Promise.resolve(null) });

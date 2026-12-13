@@ -15,7 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getXpForWorkout } from '@/lib/xp';
 import { resolveExerciseRow } from '@/lib/exerciseResolve';
-import { insertSetRows } from '@/lib/setRows';
+import { countedOnce, insertSetRows } from '@/lib/setRows';
 
 const KEY = (userId: string) => `pending_workouts_v1::${userId}`;
 const SCHEMA = 1 as const;
@@ -349,8 +349,10 @@ export async function flushPendingWorkout(
           : [],
       );
       if (rows.length > 0) {
-        const uncounted = await insertSetRows(supabase, rows);
-        if (uncounted > 0) patchEntry(userId, entry.clientId, { totalVolumeKg: entry.totalVolumeKg - uncounted });
+        await insertSetRows(supabase, rows, async (kg) => {
+          patchEntry(userId, entry.clientId, countedOnce(entry, kg));
+          await persist(userId);
+        });
       }
     }
     phase = 'sets_inserted';

@@ -427,8 +427,8 @@ export default function EditWorkoutScreen() {
       const last = ex.sets[ex.sets.length - 1];
       return { ...ex, sets: [...ex.sets, {
         ...mkSet(last?.weight ?? '0', last?.reps ?? '10'),
-        // A one-side set is always 1, so the new two-hand set asks the exercise.
-        weights_held: last && !last.is_unilateral ? last.weights_held : weightsHeld(ex),
+        // As this exercise's other sets count. A one-side set is always 1, so it has no say.
+        weights_held: ex.sets.find((s) => !s.is_unilateral)?.weights_held ?? weightsHeld(ex),
         // Copied from the set above, so in its units and with its saved weight.
         ...(last && { textUnits: last.textUnits, saved: { weights: last.saved.weights } }),
       }] };
