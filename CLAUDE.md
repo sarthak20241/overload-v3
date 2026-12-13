@@ -308,7 +308,10 @@ deno test --allow-all lib/signupNext.test.ts     # after sign-up: the paywall, t
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
 deno test --allow-all lib/routineSave.test.ts    # coach split save: sign-up's Continue closes into the paywall only once saved; failed + stalled saves go to PostHog
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
-deno test --allow-all lib/planEdit.test.ts       # plan reveal: change the plan with Drona before saving, 10 changes a run, then a polite sign-up ask
+deno test --allow-all lib/planEdit.test.ts       # plan reveal: change the plan with Drona before saving, 10 changes a run, then a polite sign-up ask; which part of the plan a change moved, so the screen goes to it
+deno test --allow-all supabase/functions/ai-coach/planPatch.test.ts # plan reveal edit: Drona writes only the fields that change (edit_plan) and code merges them, same response shape for every app version; an unusable patch falls back to the whole rewrite (PLAN_PATCH=off: always the rewrite)
+# The same edit on 14 asks: right part changed, the rest untouched, seconds each. API credit. ARM=full = the old whole rewrite. ONLY=id REPEAT=2 SHOW=1
+ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-edit-eval/run.mts
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_edit_usage.check.ts # the no-account plan edit's own rate limit on PGlite (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_voice_usage.check.ts # the no-account mic (plan reveal) own rate limit on PGlite: device day + life, IP hour + day, all visitors a day (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)

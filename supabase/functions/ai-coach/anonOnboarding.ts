@@ -7,6 +7,9 @@
 // numerically bounded before it is interpolated, and the free-text fields
 // are whitespace-collapsed, length-capped, and fenced as literal data.
 
+import { normalizeActivityGoals } from "../_shared/activityGoals.ts";
+import { DAY_NAMES, normalizeFuelDays } from "../_shared/fuelDays.ts";
+
 export interface AnonIntake {
   goal?: string;
   goals?: unknown;
@@ -318,6 +321,11 @@ export interface SanitizedProgramPhase {
   /** The phase's goals (metrics), e.g. "bodyweight down to 74 kg". */
   goals: string | null;
   job: string | null;
+  /** "8000 steps a day, 2 cardio sessions a week". */
+  movement: string | null;
+  recovery: string | null;
+  /** "Saturday +300 kcal (Long run)". */
+  fuelDays: string | null;
 }
 
 export interface SanitizedProgram {
@@ -370,6 +378,22 @@ function fuelLine(v: unknown): string | null {
   return parts.join(", ");
 }
 
+/** A phase's step and cardio goals. Numbers only. */
+function movementLine(v: unknown): string | null {
+  const g = normalizeActivityGoals(v);
+  return [
+    g.steps_per_day != null ? `${g.steps_per_day} steps a day` : "",
+    g.cardio_sessions_per_week != null ? `${g.cardio_sessions_per_week} cardio sessions a week` : "",
+  ].filter(Boolean).join(", ") || null;
+}
+
+/** A phase's fuel days, as the app stores them. */
+function fuelDaysLine(v: unknown): string | null {
+  return normalizeFuelDays(v)
+    .map((d) => `${DAY_NAMES[d.dow]} +${d.kcal} kcal${d.label ? ` (${anonText(d.label, 24)})` : ""}`)
+    .join(", ") || null;
+}
+
 /** The program the visitor sees, bounded. Null when it has no title or phases. */
 export function sanitizeAnonProgram(v: unknown): SanitizedProgram | null {
   if (!v || typeof v !== "object") return null;
@@ -397,6 +421,9 @@ export function sanitizeAnonProgram(v: unknown): SanitizedProgram | null {
       fuel: fuelLine(ph.diet),
       goals: goalsLine(ph.metrics),
       job: anonText(ph.job_text, 120),
+      movement: movementLine(ph.activity),
+      recovery: anonText(ph.readiness_directive, 300),
+      fuelDays: fuelDaysLine(ph.fuel_days),
     });
   }
   if (!phases.length) return null;

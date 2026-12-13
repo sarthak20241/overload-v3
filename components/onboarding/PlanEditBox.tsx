@@ -3,7 +3,8 @@
  *
  * It is pinned above the main button, so it is always in view: the person
  * never has to scroll to learn the plan can change. They type a change or tap
- * an idea; the plan above changes in place. No sheet and no chat history on
+ * an idea; the plan above changes in place, in about 3 seconds, and goes to
+ * the part that moved. No sheet and no chat history on
  * screen: the earlier changes ride with each request (lib/planEdit history),
  * so Drona keeps them.
  *
