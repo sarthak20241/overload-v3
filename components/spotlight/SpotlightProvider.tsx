@@ -100,6 +100,8 @@ interface Ctx {
   complete: (id: SpotlightTourId, onlyIfShown?: boolean) => void;
   /** What a tip's own button does on the screen (a step with `action`). */
   setAction: (id: SpotlightTourId, fn: (() => void) | null) => void;
+  /** Is a tour lit right now. A call, so asking it redraws nothing. */
+  showing: () => boolean;
   /** Counts each pause of a tour ('used_step'), so its screen tries the next step. */
   resumes: Partial<Record<AnyTourId, number>>;
   /** Our own guide (from the server) this screen should try now, if any. */
@@ -454,9 +456,11 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     [serverTick],
   );
 
+  const showing = useCallback(() => !!activeRef.current, []);
+
   const value = useMemo<Ctx>(
-    () => ({ register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer }),
-    [register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer],
+    () => ({ showing, register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer }),
+    [showing, register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer],
   );
 
   return (
@@ -476,6 +480,14 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
       </Portal>
     </SpotlightContext.Provider>
   );
+}
+
+/** For another popup: ask before it opens over a tour. */
+export function useSpotlightShowing(): () => boolean {
+  const ctx = useContext(SpotlightContext);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  return useCallback(() => ctxRef.current?.showing() ?? false, []);
 }
 
 /** Whether the software keyboard is up (starts are held while it is). */
