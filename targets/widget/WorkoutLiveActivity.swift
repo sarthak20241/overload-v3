@@ -79,8 +79,8 @@ struct LiveCard {
   /// "80×8", for the small island.
   var shortLoad: String {
     if state.reps > 0 {
-      let kg = state.weight.replacingOccurrences(of: " kg", with: "")
-      return kg.isEmpty ? "×\(state.reps)" : "\(kg)×\(state.reps)"
+      let number = state.weight.replacingOccurrences(of: " kg", with: "").replacingOccurrences(of: " lbs", with: "")
+      return number.isEmpty ? "×\(state.reps)" : "\(number)×\(state.reps)"
     }
     return state.measure.isEmpty ? state.weight : state.measure
   }

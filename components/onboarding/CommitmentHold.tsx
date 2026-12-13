@@ -76,6 +76,7 @@ export function CommitmentHold({
   const [center, setCenter] = useState({ x: 0, y: 0 });
 
   const buttonRef = useRef<View>(null);
+  const layerRef = useRef<View>(null);
   const confettiRef = useRef<ConfettiMethods>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const tickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -99,13 +100,19 @@ export function CommitmentHold({
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
+  // The button's centre inside the flood's layer, not inside the window: on
+  // Android, measureInWindow leaves out the status bar, so a window position
+  // drew the held print a status bar above the finger.
   const measure = useCallback(() => {
-    buttonRef.current?.measureInWindow((x, y, w, h) => {
-      const c = { x: x + w / 2, y: y + h / 2 };
-      setCenter(c);
-      const r = floodRadius(c, Dimensions.get('screen'));
-      fullR.value = r;
-      growMs.value = floodMs(R, r);
+    layerRef.current?.measureInWindow((lx, ly) => {
+      buttonRef.current?.measureInWindow((x, y, w, h) => {
+        if (w <= 0) return;
+        const c = { x: x - lx + w / 2, y: y - ly + h / 2 };
+        setCenter(c);
+        const r = floodRadius(c, Dimensions.get('screen'));
+        fullR.value = r;
+        growMs.value = floodMs(R, r);
+      });
     });
   }, [fullR, growMs]);
   // The step slides in, so the first layout can report a moving button.
@@ -256,7 +263,13 @@ export function CommitmentHold({
       <Text style={[c.caption, { color: C.foreground }]}>Tap and hold to make your commitment</Text>
 
       <Portal>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fadeStyle]}>
+        <Animated.View
+          ref={layerRef}
+          onLayout={measure}
+          collapsable={false}
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, fadeStyle]}
+        >
             {phase !== 'idle' && <StatusBar style="dark" />}
             {/* Drawn by Skia: a screen-sized rounded view is slow to redraw. */}
             <Canvas style={StyleSheet.absoluteFill}>

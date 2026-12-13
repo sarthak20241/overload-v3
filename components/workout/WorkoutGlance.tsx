@@ -9,13 +9,16 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { useTheme } from '@/hooks/useTheme';
 import { useWorkout } from '@/hooks/useWorkout';
 import { getActiveWorkoutSnapshot, onActiveWorkoutCleared, type ActiveWorkoutCapture } from '@/lib/activeWorkoutPersistence';
 import { track } from '@/lib/analytics';
 import { metricTypeOf } from '@/lib/exercises';
 import { card, glanceAvailable, updateWidgets, type CardAction } from '@/lib/glance';
+import { liftTextIn } from '@/lib/unitPrefs';
 import { workoutCardStore } from '@/lib/workoutCardStore';
+import { draftsInUnits, knownWeights, type InputUnits } from '@/lib/workoutUnits';
 import {
   buildAfterLog, buildCardState, dueSetKey, logDueSet, seedInputs, startNextExercise,
   type CardInput, type GlanceSession,
@@ -31,8 +34,9 @@ export function WorkoutGlance() {
 function Bridge() {
   const workout = useWorkout();
   const { theme } = useTheme();
-  const live = useRef({ workout, theme });
-  live.current = { workout, theme };
+  const units = useUnits();
+  const live = useRef({ workout, theme, units });
+  live.current = { workout, theme, units };
   const [loggerTick, setLoggerTick] = useState(0);
   useEffect(() => workoutCardStore.subscribe(() => setLoggerTick((t) => t + 1)), []);
 
@@ -47,7 +51,7 @@ function Bridge() {
     const saved = workoutCardStore.logger();
     const logger = saved?.setKey === dueSetKey(s) ? saved : null;
     return {
-      session: s, theme: live.current.theme, startMs, pausedElapsed,
+      session: s, theme: live.current.theme, units: live.current.units, startMs, pausedElapsed,
       inputs: logger?.inputs ?? null, screenOnly: logger?.screenOnly, warmup: logger?.warmup,
       rest: workoutCardStore.rest(), nowMs: Date.now(),
     };
@@ -79,7 +83,7 @@ function Bridge() {
     if (!isActive) return;
     const t = setTimeout(() => void sync(), 200);
     return () => clearTimeout(t);
-  }, [isActive, isPaused, exercises, exerciseStarted, exerciseFinished, currentIdx, theme, loggerTick, sync]);
+  }, [isActive, isPaused, exercises, exerciseStarted, exerciseFinished, currentIdx, theme, units, loggerTick, sync]);
 
   useEffect(() => { updateWidgets({ theme }); }, [theme]);
   useEffect(() => {
@@ -149,10 +153,18 @@ function Bridge() {
 }
 
 /** What the workout screen reads back when it opens. Numbers typed on other exercises stay. */
-function captureOf(typed: { weight: string; reps: string; exId: string } | null): ActiveWorkoutCapture {
+function captureOf(
+  units: InputUnits,
+  exercises: GlanceSession['exercises'],
+  typed: { weight: string; reps: string; exId: string } | null,
+): ActiveWorkoutCapture {
+  const saved = getActiveWorkoutSnapshot()?.capture;
+  // One unit is written for every text here, so older drafts move into it first.
+  const was = saved?.inputUnits ?? { lift: 'kg' as const, distance: 'km' as const };
   return {
     pendingFirst: null, sideEntering: 'left', firstSide: 'left', activeUnilateral: false, stopwatchSeconds: 0,
-    inputDrafts: getActiveWorkoutSnapshot()?.capture?.inputDrafts,
+    inputDrafts: saved?.inputDrafts && draftsInUnits(saved.inputDrafts, was, units, exercises),
+    inputUnits: units,
     ...(typed && { inputWeight: typed.weight, inputReps: typed.reps, editedForExId: typed.exId }),
   };
 }
@@ -168,13 +180,13 @@ function runAlone(action: CardAction, now: CardInput, w: ReturnType<typeof useWo
     w.setExerciseFinished(next.finished);
     w.setCurrentIdx(next.currentIdx);
     // The typed numbers were for the set that is now logged.
-    w.setCaptureState(captureOf(null));
+    w.setCaptureState(captureOf(now.units, next.exercises, null));
     workoutCardStore.setLogger(null);
   };
   switch (action.kind) {
     case 'log': {
-      const { weight } = now.inputs ?? seedInputs(ex);
-      const { session: next, set, restSeconds } = logDueSet(session, { weight, reps: String(action.value) }, { warmup: now.warmup });
+      const numbers = now.inputs ?? seedInputs(ex, now.units.lift);
+      const { session: next, set, restSeconds } = logDueSet(session, { ...numbers, reps: String(action.value) }, { warmup: now.warmup });
       apply(next);
       workoutCardStore.setRest((restSeconds ?? 0) > 0 ? { startMs: action.at * 1000, seconds: restSeconds!, group: ex.supersetGroup ?? null } : null);
       track('set_logged', {
@@ -185,11 +197,11 @@ function runAlone(action: CardAction, now: CardInput, w: ReturnType<typeof useWo
       break;
     }
     case 'reps': {
-      const { weight } = now.inputs ?? seedInputs(ex);
-      const reps = String(action.value);
-      workoutCardStore.setLogger({ setKey: action.setKey, inputs: { weight, reps }, screenOnly: false, warmup: !!now.warmup });
+      const numbers = { ...(now.inputs ?? seedInputs(ex, now.units.lift)), reps: String(action.value) };
+      workoutCardStore.setLogger({ setKey: action.setKey, inputs: numbers, screenOnly: false, warmup: !!now.warmup });
       // The workout screen opens with this number too, also after a restart.
-      w.setCaptureState(captureOf({ weight, reps, exId: ex.exercise.id }));
+      const weight = liftTextIn(numbers.weight, numbers.unit, now.units.lift, knownWeights(ex));
+      w.setCaptureState(captureOf(now.units, session.exercises, { weight, reps: numbers.reps, exId: ex.exercise.id }));
       break;
     }
     case 'restAdd':

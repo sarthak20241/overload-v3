@@ -8,7 +8,7 @@
  * phases; under the phase card the same three plan rows as the main screen
  * open the pillar screens for the phase being viewed.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
@@ -19,6 +19,8 @@ import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { programInUnits } from '@/lib/programUnits';
 import { loadActiveProgram, peekActiveProgram, phaseFor, daysBetweenISO, todayLocalISO, type ActiveProgram } from '@/lib/programData';
 import { loadLiveReadings, peekLiveReadings, peekTodayVitals, prefetchPillars, sharedTodayVitals } from '@/lib/pillarData';
 import type { LiveReadings } from '@/lib/phaseMetricHeadline';
@@ -39,7 +41,10 @@ export default function GoalPlanPhaseScreen() {
 
   // Paint at once from the screen cache (the Goal screen filled it); the
   // focus load refreshes it behind. A skeleton only on a cold start.
-  const [program, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  // `stored` is the plan as saved (kg, km); the screen shows `program`, in the person's units.
+  const [stored, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  const units = useUnits();
+  const program = useMemo(() => programInUnits(stored, units), [stored, units]);
   const [loading, setLoading] = useState(() => peekActiveProgram(clerkId) === undefined);
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);

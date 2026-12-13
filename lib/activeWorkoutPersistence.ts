@@ -37,7 +37,7 @@ export interface InputDraft {
    * the stopwatch's base (paused), so ▶ resumes from it rather than from zero.
    */
   stopwatchSeconds?: number;
-  /** Km as typed. */
+  /** As typed, in the capture's `inputUnits.distance` (km when absent). */
   distance?: string;
   /** Machine level as typed. */
   resistance?: string;
@@ -66,6 +66,8 @@ export interface ActiveWorkoutCapture {
    * logging it.
    */
   inputDrafts?: Record<string, InputDraft>;
+  /** The units the weight and distance texts here were typed in. Absent on older snapshots: kg and km. */
+  inputUnits?: { lift: 'kg' | 'lbs'; distance: 'km' | 'mi' };
   /**
    * The shared logger's live values for the open exercise. Duration rides
    * `stopwatchSeconds` above when the inline timer was used; `inputDuration` covers

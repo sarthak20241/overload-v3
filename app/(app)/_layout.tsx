@@ -26,6 +26,7 @@ import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/co
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { PushSync } from '@/components/push/PushSync';
+import { UnitsSync } from '@/components/UnitsSync';
 import { ConnectOnLaunch } from '@/components/push/ConnectOnLaunch';
 import { WidgetGuideHost } from '@/components/widgets/WidgetGuide';
 import { ServerGuides } from '@/components/spotlight/ServerGuides';
@@ -792,6 +793,7 @@ export default function AppLayout() {
       <WorkoutChrome />
       <OfflineBanner />
       {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
+      {isSignedIn && user?.id ? <UnitsSync key={user.id} userId={user.id} /> : null}
       {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
       {isSignedIn && user?.id ? <WidgetGuideHost /> : null}
       {/* Keyed on the account: a switch starts a fresh load, and an old

@@ -1,6 +1,6 @@
 // Run with: deno test lib/mealReady.test.ts
 //
-// lib/mealReady.ts has no imports, so Deno can test it directly.
+// lib/mealReady.ts imports only lib/unitPrefs.ts, so Deno can test it directly.
 
 import { assertEquals } from "jsr:@std/assert@1";
 import {
@@ -18,6 +18,7 @@ import {
   addLabel,
   scaleLine,
   stepAmount,
+  stepFood,
   unpackReady,
 } from "./mealReady.ts";
 
@@ -301,4 +302,16 @@ Deno.test("the food guide's example flag comes back with the waiting meal", () =
   assertEquals(back?.guideExample, true);
   const plain = unpackReady<typeof flow>(packReady({ ...flow, guideExample: undefined }, 1_000), 2_000);
   assertEquals(plain?.guideExample, undefined);
+});
+
+Deno.test("a tap on + moves the amount the way the person reads it", () => {
+  assertEquals(stepFood(150, "g", "g", 1), 160);
+  assertEquals(stepFood(2, "roti", "oz", 1), 2.5);
+  // Ounces and cups move by a half. They moved by 5: 6 oz went to 10 oz.
+  assertEquals(stepFood(6, "oz", "oz", 1), 6.5);
+  assertEquals(stepFood(1, "cup", "oz", -1), 0.5);
+  // Stored in grams, read in ounces: 5.3 oz steps to 5.5 oz and stays grams.
+  assertEquals(stepFood(150, "g", "oz", 1), 155.66);
+  // 1.5 x "100 g", the same food: the count moves, not the label.
+  assertEquals(stepFood(1.5, "100 g", "oz", 1), 1.557);
 });

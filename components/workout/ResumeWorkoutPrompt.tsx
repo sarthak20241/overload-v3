@@ -52,7 +52,7 @@ export function ResumeWorkoutPrompt() {
       if (cap?.inputWeight != null && cap.inputReps != null) {
         workoutCardStore.setLogger({
           setKey: dueSetKey({ exercises: saved.exercises, started: saved.exerciseStarted, finished: saved.exerciseFinished, currentIdx: saved.currentIdx }),
-          inputs: { weight: cap.inputWeight, reps: cap.inputReps },
+          inputs: { weight: cap.inputWeight, reps: cap.inputReps, unit: cap.inputUnits?.lift ?? 'kg' },
           screenOnly: cap.activeUnilateral,
           warmup: false,
         });

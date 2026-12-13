@@ -17,10 +17,10 @@ const session = (...exercises: unknown[]): GlanceSession => ({
   exercises: exercises as any, started: exercises.map(() => false), finished: exercises.map(() => false), currentIdx: 0,
 });
 const input = (s: GlanceSession, over: Partial<CardInput> = {}): CardInput => ({
-  session: s, theme: 'dark', startMs: T0, pausedElapsed: null, inputs: null, rest: null, nowMs: T0 + 60_000, ...over,
+  session: s, theme: 'dark', units: { lift: 'kg', distance: 'km' }, startMs: T0, pausedElapsed: null, inputs: null, rest: null, nowMs: T0 + 60_000, ...over,
 });
 const logAll = (s: GlanceSession, times: number) => {
-  for (let i = 0; i < times; i++) s = logDueSet(s, seedInputs(s.exercises[s.currentIdx])).session;
+  for (let i = 0; i < times; i++) s = logDueSet(s, seedInputs(s.exercises[s.currentIdx], 'kg')).session;
   return s;
 };
 
@@ -30,7 +30,7 @@ Deno.test('a set that is due: last time\'s numbers, and the planned sets', () =>
 });
 
 Deno.test('typed numbers win over last time\'s', () => {
-  const c = buildCardState(input(session(ex('Bench Press')), { inputs: { weight: '61.25', reps: '11' } }));
+  const c = buildCardState(input(session(ex('Bench Press')), { inputs: { weight: '61.25', reps: '11', unit: 'kg' } }));
   assertEquals([c.weight, c.reps], ['61.25 kg', 11]);
 });
 
@@ -39,7 +39,7 @@ Deno.test('log: the set is saved, the rest runs, and the card names the set afte
   const after = buildAfterLog(input(s))!;
   assertEquals([after.forKey, after.restSeconds, after.state.phase, after.state.afterRest], [dueSetKey(s), 90, 'rest', 'lift']);
   assertEquals([after.state.setLabel, after.state.weight, after.state.reps, after.state.setsDone], ['Set 2 of 3', '82.5 kg', 7, 1]);
-  const done = logDueSet(s, { weight: '80', reps: '9' });
+  const done = logDueSet(s, { weight: '80', reps: '9', unit: 'kg' });
   assertEquals([done.set.weight_kg, done.set.reps, done.session.started[0]], [80, 9, true]);
   // The card after the log is the card the real state gives: no jump when the app answers.
   const real = buildCardState(input(logAll(s, 1), { rest: { startMs: T0 + 60_000, seconds: 90 } }));
@@ -70,9 +70,9 @@ Deno.test('an exercise left behind comes back after the last one', () => {
 
 Deno.test('a superset hops with no rest, then rests at the end of the round', () => {
   const s = session(ex('A', { supersetGroup: 1 }), ex('B', { supersetGroup: 1, restSeconds: 60 }));
-  const a = logDueSet(s, { weight: '10', reps: '8' });
+  const a = logDueSet(s, { weight: '10', reps: '8', unit: 'kg' });
   assertEquals([a.session.currentIdx, a.restSeconds, a.session.started], [1, null, [true, true]]);
-  const b = logDueSet(a.session, { weight: '10', reps: '8' });
+  const b = logDueSet(a.session, { weight: '10', reps: '8', unit: 'kg' });
   assertEquals([b.session.currentIdx, b.restSeconds], [0, 60]);
   assertEquals(buildAfterLog(input(s))!.state.phase, 'lift');
 });
@@ -103,6 +103,34 @@ Deno.test('a paused workout shows the stopped clock and no rest', () => {
 
 Deno.test('warm-ups do not move last time\'s numbers', () => {
   const s = session(ex('Bench Press'));
-  const one = logDueSet(s, { weight: '40', reps: '10' }, { warmup: true }).session;
-  assertEquals(seedInputs(one.exercises[0]), { weight: '80', reps: '8' });
+  const one = logDueSet(s, { weight: '40', reps: '10', unit: 'kg' }, { warmup: true }).session;
+  assertEquals(seedInputs(one.exercises[0], 'kg'), { weight: '80', reps: '8', unit: 'kg' });
+});
+
+// ── Pounds and miles: stored numbers stay metric, the card reads in the person's units. ──
+const LBS = { lift: 'lbs', distance: 'mi' } as const;
+
+Deno.test('in pounds: last time reads in lbs, and logging it saves the exact kg', () => {
+  const s = session(ex('Bench Press'));
+  const c = buildCardState(input(s, { units: LBS }));
+  assertEquals(c.weight, '176.4 lbs');
+  assertEquals(logDueSet(s, seedInputs(s.exercises[0], 'lbs')).set.weight_kg, 80);
+});
+
+Deno.test('a number typed in pounds is saved as kg', () => {
+  const s = session(ex('Bench Press'));
+  const typed = { weight: '135', reps: '8', unit: 'lbs' } as const;
+  assertEquals(buildCardState(input(s, { units: LBS, inputs: typed })).weight, '135 lbs');
+  assertEquals(logDueSet(s, typed).set.weight_kg, 61.235);
+});
+
+Deno.test('the unit changed after the number was typed: the same weight, in the new unit', () => {
+  const s = session(ex('Bench Press'));
+  const typed = { weight: '80', reps: '8', unit: 'kg' } as const;
+  assertEquals(buildCardState(input(s, { units: LBS, inputs: typed })).weight, '176.4 lbs');
+});
+
+Deno.test('a distance reads in miles', () => {
+  const s = session(ex('Row', { metric: 'distance_duration', previousSets: [], targetDistanceM: 5000 }));
+  assertEquals(buildCardState(input(s, { units: LBS })).measure, '3.11 mi');
 });

@@ -22,6 +22,7 @@
 
 import { MASS_UNITS, VOLUME_UNITS, massToGrams, volumeToMl, isMeasurementUnit } from './units';
 import { servingText, fixWeightLabel } from './servingSize';
+import { foodAmountIn, type FoodUnit } from './unitPrefs';
 
 // ── Enums (mirror the DB CHECK constraints in migrations 0046 + 0065) ────────
 
@@ -220,11 +221,13 @@ export function formatMacroGrams(grams: number): string {
   return String(Math.round(grams * 10) / 10);
 }
 
-/** How a logged portion reads under a food name. Rules in lib/servingSize.ts. */
-export function formatServing(quantity: number, unit: string, grams?: number | null): string {
+/** How a logged portion reads under a food name. Rules in lib/servingSize.ts,
+ *  grams or ounces in lib/unitPrefs.ts. */
+export function formatServing(quantity: number, unit: string, food: FoodUnit, grams?: number | null): string {
   // With the grams known, a "15 x 100 g" line already saved reads "15 g".
   const fixed = grams ? fixWeightLabel(quantity, unit, grams) : { quantity, serving_label: unit };
-  return servingText(fixed.quantity, fixed.serving_label, isMeasurementUnit);
+  const shown = foodAmountIn(fixed.quantity, fixed.serving_label, food);
+  return servingText(shown.quantity, shown.label, isMeasurementUnit);
 }
 
 // ── Search ───────────────────────────────────────────────────────────────────

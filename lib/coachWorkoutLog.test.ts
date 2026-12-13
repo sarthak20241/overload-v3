@@ -13,6 +13,7 @@ import {
   startedAtFor,
   volumeOf,
 } from "./coachWorkoutLog.ts";
+import { METRIC, unitsForCountry } from "./unitPrefs.ts";
 
 const TODAY = "2026-12-09";
 
@@ -38,8 +39,9 @@ Deno.test("a screenshot's sets become a card: empty sets and exercises dropped, 
   const log = parseCoachWorkoutLog(bevelPush, TODAY)!;
   assertEquals(log.problem, null);
   assertEquals(log.exercises.map((e) => e.name), ["Dumbbell Bench Press", "Push-Up"]);
-  assertEquals(log.exercises[0].sets.map(setLabel), ["10 kg x 12, warm-up", "20 kg x 10", "20 kg x 8"]);
-  assertEquals(log.exercises[1].sets.map(setLabel), ["15 reps", "12 reps"]);
+  assertEquals(log.exercises[0].sets.map((s) => setLabel(s, METRIC)), ["10 kg x 12, warm-up", "20 kg x 10", "20 kg x 8"]);
+  assertEquals(setLabel(log.exercises[0].sets[1], unitsForCountry("US")), "44.1 lbs x 10");
+  assertEquals(log.exercises[1].sets.map((s) => setLabel(s, METRIC)), ["15 reps", "12 reps"]);
   assertEquals(log.routineName, "Push");
   assertEquals(log.sourceApp, "Bevel");
   assertEquals(log.unclear, ["Last set's weight was cut off, assumed 20 kg"]);
@@ -67,7 +69,8 @@ Deno.test("silly numbers are clamped, and a bad date reads as today", () => {
   assertEquals(log.durationMinutes, 360);
   assertEquals(log.exercises[0].metricType, "distance_duration");
   assertEquals(log.exercises[0].sets[0].rpe, null);
-  assertEquals(setLabel(log.exercises[0].sets[0]), "5 km, 25:00");
+  assertEquals(setLabel(log.exercises[0].sets[0], METRIC), "5 km, 25:00");
+  assertEquals(setLabel(log.exercises[0].sets[0], unitsForCountry("US")), "3.11 mi, 25:00");
   assertEquals(estimateMinutes(log.exercises), 28);
 });
 

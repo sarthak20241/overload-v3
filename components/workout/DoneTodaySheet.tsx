@@ -14,6 +14,8 @@ import { useTheme } from '@/hooks/useTheme';
 import { abbreviateNumber } from '@/lib/format';
 import { metricTypeOf } from '@/lib/exercises';
 import { setLabel } from '@/lib/setDisplay';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightIn } from '@/lib/unitPrefs';
 import { groupSetsByExercise, muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
 import { Spacing, Radius, FontSize, FontWeight, IconSize } from '@/constants/theme';
 import { SheetHandle } from '@/components/ui/SheetHandle';
@@ -58,6 +60,7 @@ function formatDuration(sec: number) {
 export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUpNextPress }: Props) {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
+  const units = useUnits();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { mounted, slideStyle } = useSheetSlide(visible, 320, 200);
 
@@ -80,7 +83,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
 
   const stats = [
     workout.duration_seconds ? formatDuration(workout.duration_seconds) : null,
-    workout.total_volume_kg ? `${abbreviateNumber(workout.total_volume_kg)} kg` : null,
+    workout.total_volume_kg ? `${abbreviateNumber(weightIn(workout.total_volume_kg, units.lift))} ${units.lift}` : null,
     doneSets > 0 ? `${doneSets} ${doneSets === 1 ? 'set' : 'sets'}` : null,
   ].filter(Boolean).join('  ·  ');
 
@@ -178,7 +181,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
                             ]}
                           >
                             <Text style={[s.setPillText, { color: C.textSecondary }]}>
-                              {setLabel(metricTypeOf({ metric_type: g.metricType as any }), set)}
+                              {setLabel(metricTypeOf({ metric_type: g.metricType as any }), set, units)}
                             </Text>
                           </View>
                         ))}

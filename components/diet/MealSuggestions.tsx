@@ -29,6 +29,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { formatServing } from '@/lib/foods';
 import { DronaMark } from '@/components/coach/DronaMark';
 import type { FoodSuggestion } from '@/lib/foodPatterns';
@@ -127,6 +128,7 @@ function SuggestionRow({ item, added, delayMs, why, onAdd, onEdit }: {
   onEdit: () => void;
 }) {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   // 0 = a suggestion, 1 = added. Drives the fill; the icon gets its own pop.
   const fill = useSharedValue(added ? 1 : 0);
   const pop = useSharedValue(1);
@@ -181,7 +183,7 @@ function SuggestionRow({ item, added, delayMs, why, onAdd, onEdit }: {
         accessibilityState={{ disabled: added }}
         accessibilityLabel={added
           ? `${item.food_name}, added`
-          : `Add ${item.food_name}, ${formatServing(item.quantity, item.serving_unit)}, ${Math.round(item.kcal)} calories`}
+          : `Add ${item.food_name}, ${formatServing(item.quantity, item.serving_unit, foodUnit)}, ${Math.round(item.kcal)} calories`}
       >
         {/* The fill sits under the content and fades in, so the row reads as
             becoming a logged line rather than swapping to one. */}
@@ -195,7 +197,7 @@ function SuggestionRow({ item, added, delayMs, why, onAdd, onEdit }: {
           <Icon name={shownAdded ? 'check' : 'plus'} size={11} color={shownAdded ? C.background : C.accentText} />
         </Animated.View>
         <Text style={[s.name, { color: shownAdded ? C.foreground : C.textSecondary }]} numberOfLines={1}>
-          {item.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(item.quantity, item.serving_unit)}</Text>
+          {item.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(item.quantity, item.serving_unit, foodUnit)}</Text>
         </Text>
         {why && !shownAdded && <Text style={[s.why, { color: C.textSecondary }]} numberOfLines={1}>{why}</Text>}
         {shownAdded

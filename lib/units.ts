@@ -23,6 +23,7 @@ export const VOLUME_UNITS: Record<string, number> = {
   cup: 236.588,
   tbsp: 14.7868,
   tsp: 4.92892,
+  'fl oz': 29.5735,
 };
 
 export function isMassUnit(unit: string): boolean {

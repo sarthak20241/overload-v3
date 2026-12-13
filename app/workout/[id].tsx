@@ -71,7 +71,15 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { haptics } from '@/lib/haptics';
 import { askForReview, noteWorkoutSaved } from '@/lib/storeReview';
 import { hasSavedPr } from '@/lib/reviewPrompt';
-import { roundVolume, abbreviateNumber, formatWeight, formatDuration, parseDuration, formatDistanceKm, parseDistanceKm } from '@/lib/format';
+import { roundVolume, abbreviateNumber, formatDuration, parseDuration } from '@/lib/format';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import {
+  distanceNum, distanceTextIn, liftInput, liftTextIn, loadableKg, parseDistance, parseLift, stepLift, typedNumber, weightIn, weightNum, weightText,
+  type DistanceUnit, type WeightUnit,
+} from '@/lib/unitPrefs';
+import { fitNumber } from '@/lib/fitNumber';
+import { draftsInUnits, knownDistances, knownWeights, type InputUnits } from '@/lib/workoutUnits';
 import { metricTypeOf, metricTypeDef, usesReps } from '@/lib/exercises';
 import {
   nextSetInputs,
@@ -107,6 +115,11 @@ import { SheetHandle } from '@/components/ui/SheetHandle';
 // still about two lines. It wraps in full at either size.
 const LONG_EXERCISE_NAME = 34;
 
+// The - and + beside an open value in the active set row, and the room both take.
+const MINI_STEP_W = 28;
+const MINI_STEP_GAP = 4;
+const MINI_STEPS_W = 2 * (MINI_STEP_W + MINI_STEP_GAP);
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
@@ -137,11 +150,11 @@ function sessionTargets(ex: ActiveWorkoutExercise): Partial<RoutineTargets> {
  * timed slot with a target, " × 8-12 reps" for a rep slot, and nothing for a
  * timed slot without one (its stored 8-12 reps is only the table default).
  */
-function headerTarget(ex: ActiveWorkoutExercise): string {
+function headerTarget(ex: ActiveWorkoutExercise, unit: DistanceUnit): string {
   const target = slotTargetLabel(ex.exercise.metric_type, {
     target_duration_seconds: ex.targetDurationSeconds ?? null,
     target_distance_m: ex.targetDistanceM ?? null,
-  });
+  }, unit);
   if (target) return ` × ${target}`;
   if (!usesReps(ex.exercise.metric_type)) return '';
   return ` × ${ex.repsMin === ex.repsMax ? ex.repsMin : `${ex.repsMin}-${ex.repsMax}`} reps`;
@@ -256,7 +269,9 @@ export default function ActiveWorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: winW, height: winH } = useWindowDimensions();
+  const { width: winW, height: winH, fontScale } = useWindowDimensions();
+  // One value column of the active set row, measured: all of them are the same width.
+  const [valueColW, setValueColW] = useState(0);
   const workout = useWorkout();
   const { user, isLoaded: clerkLoaded } = useClerkUser();
   // Guests (no Clerk session) hit Supabase as the anon role, where RLS rejects
@@ -300,7 +315,11 @@ export default function ActiveWorkoutScreen() {
   // the wrong exercise. Only edited values are banked — anything auto-seeded is
   // recomputed on arrival, which keeps late-resolving history in play.
   const inputDraftsRef = useRef<Record<string, InputDraft>>({});
-  // Phase A — non-weight/rep axes. inputDuration is "m:ss"; inputDistance is km.
+  // Weights are kept in kg and distances in metres; the boxes hold the number
+  // in the person's own unit. This is the unit that text is in right now.
+  const units = useUnits();
+  const inputUnitsRef = useRef<InputUnits>({ lift: units.lift, distance: units.distance });
+  // Phase A — non-weight/rep axes. inputDuration is "m:ss"; inputDistance is in units.distance.
   // Each is only rendered when the exercise's metric_type uses that axis.
   const [inputDuration, setInputDuration] = useState('0:00');
   const [inputDistance, setInputDistance] = useState('');
@@ -855,7 +874,7 @@ export default function ActiveWorkoutScreen() {
               sets: Array.from({ length: re.sets }, (_, i) => ({
                 // A weight Drona set for today's own workout leads; else last time's.
                 weight_kg: typeof re.target_weight_kg === 'number' && re.target_weight_kg > 0
-                  ? re.target_weight_kg
+                  ? loadableKg(re.target_weight_kg, inputUnitsRef.current.lift)
                   : prev?.[i]?.weight_kg ?? 0,
                 reps: prev?.[i]?.reps ?? re.reps_min,
                 completed: false,
@@ -900,7 +919,7 @@ export default function ActiveWorkoutScreen() {
         }
 
         if (activeExs.length > 0 && activeExs[0].previousSets?.[0]) {
-          setInputWeight(String(activeExs[0].previousSets[0].weight_kg));
+          seedWeight(activeExs[0].previousSets[0].weight_kg);
           setInputReps(String(activeExs[0].previousSets[0].reps));
         }
       } catch {
@@ -1100,6 +1119,21 @@ export default function ActiveWorkoutScreen() {
   }, [currentIdx, resetStopwatch, restOverrideTarget, stopRestTimer, restGroupId, exercises,
       inputWeight, inputReps, inputDuration, inputDistance, inputResistance, swRunning]);
 
+  // kg -> lbs or km -> mi while numbers sit in the boxes: turn those numbers
+  // into the new unit, so the switch never changes what is about to be logged.
+  // Declared before the restore and prefill effects: they write in the new unit.
+  useEffect(() => {
+    const was = inputUnitsRef.current;
+    const now = { lift: units.lift, distance: units.distance };
+    if (was.lift === now.lift && was.distance === now.distance) return;
+    inputUnitsRef.current = now;
+    setInputWeight((t) => liftTextIn(t, was.lift, now.lift, [...knownWeights(currentEx), pendingFirst?.weight_kg]));
+    setInputDistance((t) => distanceTextIn(t, was.distance, now.distance, knownDistances(currentEx)));
+    inputDraftsRef.current = draftsInUnits(inputDraftsRef.current, was, now, exercises);
+    // Only the units: the rest is read as it stands when the unit changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [units.lift, units.distance]);
+
   // Apply a resume's transient capture once currentIdx settles on the resumed
   // index. Declared AFTER the index-change reset effect so, on the commit where the
   // index lands, this runs last and wins: the reset effect clears pendingFirst /
@@ -1122,8 +1156,15 @@ export default function ActiveWorkoutScreen() {
     // Typed-but-not-logged weight/reps. Merged rather than assigned so a draft
     // banked since this mount (possible when the snapshot's index lagged the live
     // one, leaving the capture pending until the user navigated here) isn't dropped.
+    // The unit may have changed since they were typed (Profile, or a switch on
+    // another screen while the workout was minimized). Older captures are metric.
+    const was = cap.inputUnits ?? { lift: 'kg' as const, distance: 'km' as const };
+    const now = inputUnitsRef.current;
     if (cap.inputDrafts) {
-      inputDraftsRef.current = { ...inputDraftsRef.current, ...cap.inputDrafts };
+      inputDraftsRef.current = {
+        ...inputDraftsRef.current,
+        ...draftsInUnits(cap.inputDrafts, was, now, exercises),
+      };
     }
     // The live inputs are only worth handing back when the open exercise is the one
     // they were typed for: an auto-seeded value recomputes on arrival anyway, and a
@@ -1134,13 +1175,13 @@ export default function ActiveWorkoutScreen() {
     // the value we just restored.
     if (cap.editedForExId && cap.editedForExId === currentEx?.exercise.id) {
       editedForExRef.current = cap.editedForExId;
-      if (cap.inputWeight != null) setInputWeight(cap.inputWeight);
+      if (cap.inputWeight != null) setInputWeight(liftTextIn(cap.inputWeight, was.lift, now.lift, knownWeights(currentEx)));
       if (cap.inputReps != null) setInputReps(cap.inputReps);
       // Duration only when the stopwatch wasn't in play — the branch above already
       // set the field from stopwatchSeconds, which is the more authoritative of the
       // two (a running timer leaves the mm:ss text stale until it's paused).
       if (!cap.stopwatchSeconds && cap.inputDuration != null) setInputDuration(cap.inputDuration);
-      if (cap.inputDistance != null) setInputDistance(cap.inputDistance);
+      if (cap.inputDistance != null) setInputDistance(distanceTextIn(cap.inputDistance, was.distance, now.distance, knownDistances(currentEx)));
       if (cap.inputResistance != null) setInputResistance(cap.inputResistance);
     }
     // currentEx is read above but deliberately not a dependency: this fires on the
@@ -1171,6 +1212,7 @@ export default function ActiveWorkoutScreen() {
       // the id comparison fails and the typed value is dropped.
       // Copied, not aliased: the ref keeps mutating.
       inputDrafts: { ...inputDraftsRef.current },
+      inputUnits: { ...inputUnitsRef.current },
       inputWeight,
       inputReps,
       // The non-weight axes ride along for the same reason: they're the same shared
@@ -1184,7 +1226,8 @@ export default function ActiveWorkoutScreen() {
       editedForExId: editedForExRef.current,
     });
   }, [setCaptureState, pendingFirst, sideEntering, firstSide, activeUnilateral, swElapsed,
-      inputWeight, inputReps, inputDuration, inputDistance, inputResistance, currentIdx, exercises]);
+      inputWeight, inputReps, inputDuration, inputDistance, inputResistance, currentIdx, exercises,
+      units.lift, units.distance]);
 
   // A success buzz the moment a rest period crosses its target (rest done).
   const restDoneFiredRef = useRef(false);
@@ -1300,6 +1343,7 @@ export default function ActiveWorkoutScreen() {
   // shows 50s"), else the routine target (lib/routineTargets nextSetInputs).
   // The stopwatch is left alone: pressing ▶ still times the hold from zero,
   // and logging without it records the value as typed.
+  const seedWeight = (kg: number) => setInputWeight(liftInput(kg, inputUnitsRef.current.lift));
   const seedTargetInputs = (ex: ActiveWorkoutExercise) => {
     const next = nextSetInputs({
       metricType: ex.exercise.metric_type,
@@ -1308,7 +1352,7 @@ export default function ActiveWorkoutScreen() {
       sets: ex.sets,
     });
     if (next.durationSeconds) setInputDuration(formatDuration(next.durationSeconds));
-    if (next.distanceM) setInputDistance(formatDistanceKm(next.distanceM));
+    if (next.distanceM) setInputDistance(distanceNum(next.distanceM, inputUnitsRef.current.distance));
   };
 
   // Seed the shared inputs for whichever exercise is now open — on arrival
@@ -1348,16 +1392,16 @@ export default function ActiveWorkoutScreen() {
       .filter(s => s.completed && s.set_type !== 'warmup').length;
     const prev = currentEx.previousSets;
     if (prev && prev[completedCount]) {
-      setInputWeight(String(prev[completedCount].weight_kg));
+      seedWeight(prev[completedCount].weight_kg);
       setInputReps(String(prev[completedCount].reps));
     } else if (completedCount > 0) {
       const last = currentEx.sets.filter(s => s.completed).pop();
       if (last) {
-        setInputWeight(String(last.weight_kg));
+        seedWeight(last.weight_kg);
         setInputReps(String(last.reps));
       }
     } else if (prev && prev[0]) {
-      setInputWeight(String(prev[0].weight_kg));
+      seedWeight(prev[0].weight_kg);
       setInputReps(String(prev[0].reps));
     } else {
       setInputWeight('0');
@@ -1399,7 +1443,7 @@ export default function ActiveWorkoutScreen() {
       .filter(s => s.completed && s.set_type !== 'warmup').length ?? 0;
     const previousSet = currentEx?.previousSets?.[nextSetIndex];
     if (previousSet && editedForExRef.current !== currentEx?.exercise.id) {
-      setInputWeight(String(previousSet.weight_kg));
+      seedWeight(previousSet.weight_kg);
       setInputReps(String(previousSet.reps));
     }
     // Supersets: starting one member starts the whole group — you train them back to
@@ -1425,8 +1469,8 @@ export default function ActiveWorkoutScreen() {
     const usesDuration = axes.includes('duration');
     const usesDistance = axes.includes('distance');
     const usesResistance = axes.includes('resistance');
-    const weight = usesWeight ? (parseFloat(inputWeight) || 0) : 0;
-    const reps = usesReps ? (cardReps ?? (parseFloat(inputReps) || 0)) : 0;
+    const weight = usesWeight ? parseLift(inputWeight, inputUnitsRef.current.lift, knownWeights(currentEx)) : 0;
+    const reps = usesReps ? (cardReps ?? typedNumber(inputReps)) : 0;
     if (cardReps != null) setInputReps(String(cardReps));
 
     // All-time weight PR: this set beats the best weight ever logged for this
@@ -1466,7 +1510,7 @@ export default function ActiveWorkoutScreen() {
     if (enteringFirstSide) {
       setPendingFirst({ side: sideEntering, weight_kg: weight, reps, rpe: sessionRpe });
       setSideEntering(sideEntering === 'left' ? 'right' : 'left');
-      if (usesWeight) setInputWeight(String(weight));
+      if (usesWeight) seedWeight(weight);
       setInputReps(String(reps));
       if (prefs.restBetweenSides) startRestTimer(REST_BETWEEN_SIDES_SECONDS);
       return;
@@ -1495,8 +1539,8 @@ export default function ActiveWorkoutScreen() {
       reps: leftReps,
       completed: true,
       duration_seconds: usesDuration ? durationSecs : null,
-      distance_m: usesDistance ? parseDistanceKm(inputDistance) : null,
-      resistance: usesResistance ? (parseFloat(inputResistance) || 0) : null,
+      distance_m: usesDistance ? parseDistance(inputDistance, inputUnitsRef.current.distance, knownDistances(currentEx)) : null,
+      resistance: usesResistance ? typedNumber(inputResistance) : null,
       set_type: activeSetType,
       rpe: leftRpe,
       is_unilateral: activeUnilateral,
@@ -1591,7 +1635,7 @@ export default function ActiveWorkoutScreen() {
     const nextIdx = ex.sets.filter(s => s.completed && s.set_type !== 'warmup').length;
     const prev = currentEx.previousSets;
     if (prev && prev[nextIdx]) {
-      setInputWeight(String(prev[nextIdx].weight_kg));
+      seedWeight(prev[nextIdx].weight_kg);
       setInputReps(String(prev[nextIdx].reps));
     }
     // Per-set type + intensity reset to defaults for the next set.
@@ -1637,11 +1681,11 @@ export default function ActiveWorkoutScreen() {
     if (!currentEx) { workoutCardStore.setLogger(null); return; }
     workoutCardStore.setLogger({
       setKey: dueSetKey({ exercises, started: exerciseStarted, finished: exerciseFinished, currentIdx }),
-      inputs: { weight: inputWeight, reps: inputReps },
+      inputs: { weight: inputWeight, reps: inputReps, unit: inputUnitsRef.current.lift },
       screenOnly: activeUnilateral || pendingFirst != null,
       warmup: activeSetType === 'warmup',
     });
-  }, [currentEx, exercises, exerciseStarted, exerciseFinished, currentIdx, inputWeight, inputReps, activeUnilateral, pendingFirst, activeSetType]);
+  }, [currentEx, exercises, exerciseStarted, exerciseFinished, currentIdx, inputWeight, inputReps, activeUnilateral, pendingFirst, activeSetType, units.lift]);
 
   // A rest that was still running when the workout was minimized goes on.
   // Declared before the effect below, which would otherwise clear it first.
@@ -3121,6 +3165,8 @@ export default function ActiveWorkoutScreen() {
   const totalVolume = roundVolume(exercises
     .flatMap(e => e.sets.filter(s => s.completed).map(s => setVolumeKg(s)))
     .reduce((a, b) => a + b, 0));
+  // One decimal in kg; in lbs the number is twice as long, so whole.
+  const shownVolume = units.lift === 'kg' ? totalVolume : Math.round(weightIn(totalVolume, units.lift));
   const finishedCount = exerciseFinished.filter(Boolean).length;
 
   // Rest timer: `restTimer` counts up since the last logged set. We present it
@@ -3271,13 +3317,15 @@ export default function ActiveWorkoutScreen() {
     // Phase A — the set table is driven by the exercise's measurement type.
     const axes = metricTypeDef(metricTypeOf(currentEx.exercise)).axes;
     const axisHeader = (a: MetricAxis): string =>
-      a === 'weight' ? 'KG'
-      : a === 'added_weight' ? '+KG'
-      : a === 'assist_weight' ? '−KG'
+      a === 'weight' ? units.lift.toUpperCase()
+      : a === 'added_weight' ? `+${units.lift.toUpperCase()}`
+      : a === 'assist_weight' ? `−${units.lift.toUpperCase()}`
       : a === 'reps' ? 'REPS'
       : a === 'duration' ? 'TIME'
       : a === 'resistance' ? 'LEVEL'
-      : 'KM';
+      : units.distance.toUpperCase();
+    const axisUnit = (a: MetricAxis): 'lift' | 'distance' | null =>
+      a === 'weight' || a === 'added_weight' || a === 'assist_weight' ? 'lift' : a === 'distance' ? 'distance' : null;
     // A unilateral set reads as left/right per cell: reps "8/7", and weight "40/35"
     // only when the two sides used different loads (else the shared weight).
     const uniWeightDiffers = (s: ActiveSet) =>
@@ -3285,9 +3333,9 @@ export default function ActiveWorkoutScreen() {
     const axisDoneValue = (a: MetricAxis, s: ActiveSet): string =>
       a === 'reps' ? (s.is_unilateral ? `${s.reps}/${s.reps_right ?? 0}` : String(s.reps))
       : a === 'duration' ? formatDuration(s.duration_seconds)
-      : a === 'distance' ? formatDistanceKm(s.distance_m)
+      : a === 'distance' ? distanceNum(s.distance_m, units.distance)
       : a === 'resistance' ? String(s.resistance ?? 0)
-      : uniWeightDiffers(s) ? `${formatWeight(s.weight_kg)}/${formatWeight(s.weight_kg_right as number)}` : formatWeight(s.weight_kg);
+      : uniWeightDiffers(s) ? `${weightNum(s.weight_kg, units.lift)}/${weightNum(s.weight_kg_right as number, units.lift)}` : weightNum(s.weight_kg, units.lift);
 
     // One input cell per axis in the active row. Weight-ish axes share the
     // inputWeight/editField='weight' state (a type never uses two of them);
@@ -3353,8 +3401,8 @@ export default function ActiveWorkoutScreen() {
             value: inputWeight,
             onChangeText: (value: string) => { markEdited(); setInputWeight(value); },
             keyboardType: 'decimal-pad' as const,
-            dec: () => { markEdited(); setInputWeight(String(Math.max(0, (parseFloat(inputWeight) || 0) - 2.5))); },
-            inc: () => { markEdited(); setInputWeight(String((parseFloat(inputWeight) || 0) + 2.5)); },
+            dec: () => { markEdited(); setInputWeight(stepLift(inputWeight, units.lift, -1)); },
+            inc: () => { markEdited(); setInputWeight(stepLift(inputWeight, units.lift, 1)); },
           }
         : a === 'reps'
         ? {
@@ -3362,8 +3410,8 @@ export default function ActiveWorkoutScreen() {
             value: inputReps,
             onChangeText: (value: string) => { markEdited(); setInputReps(value); },
             keyboardType: 'decimal-pad' as const,
-            dec: () => { markEdited(); setInputReps(String(Math.max(0, (parseFloat(inputReps) || 0) - 1))); },
-            inc: () => { markEdited(); setInputReps(String((parseFloat(inputReps) || 0) + 1)); },
+            dec: () => { markEdited(); setInputReps(String(Math.max(0, typedNumber(inputReps) - 1))); },
+            inc: () => { markEdited(); setInputReps(String(typedNumber(inputReps) + 1)); },
           }
         : a === 'duration'
         ? {
@@ -3378,19 +3426,26 @@ export default function ActiveWorkoutScreen() {
             value: inputDistance,
             onChangeText: (value: string) => { markEdited(); setInputDistance(value); },
             keyboardType: 'decimal-pad' as const,
-            dec: () => { markEdited(); setInputDistance(String(Math.max(0, Math.round(((parseFloat(inputDistance) || 0) - 0.5) * 100) / 100))); },
-            inc: () => { markEdited(); setInputDistance(String(Math.round(((parseFloat(inputDistance) || 0) + 0.5) * 100) / 100)); },
+            dec: () => { markEdited(); setInputDistance(String(Math.max(0, Math.round((typedNumber(inputDistance) - 0.5) * 100) / 100))); },
+            inc: () => { markEdited(); setInputDistance(String(Math.round((typedNumber(inputDistance) + 0.5) * 100) / 100)); },
           }
         : {
             value: inputResistance,
             onChangeText: (value: string) => { markEdited(); setInputResistance(value); },
             keyboardType: 'number-pad' as const,
-            dec: () => { markEdited(); setInputResistance(String(Math.max(0, (parseFloat(inputResistance) || 0) - 1))); },
-            inc: () => { markEdited(); setInputResistance(String((parseFloat(inputResistance) || 0) + 1)); },
+            dec: () => { markEdited(); setInputResistance(String(Math.max(0, typedNumber(inputResistance) - 1))); },
+            inc: () => { markEdited(); setInputResistance(String(typedNumber(inputResistance) + 1)); },
           };
 
       return (
-        <View key={a} style={cellStyle}>
+        <View
+          key={a}
+          style={cellStyle}
+          onLayout={interactive ? (e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            setValueColW((p) => (p === w ? p : w));
+          } : undefined}
+        >
           {open && (
             <TouchableOpacity onPress={() => { haptics.tick(); cfg.dec(); }} style={[styles.miniStep, { backgroundColor: C.muted }]} hitSlop={6}>
               <Text style={[styles.miniStepText, { color: C.mutedFg }]}>−</Text>
@@ -3403,7 +3458,8 @@ export default function ActiveWorkoutScreen() {
             accessibilityLabel={`${axisHeader(a)} value`}
             placeholder={a === 'duration' ? '0:00' : '0'}
             placeholderTextColor={C.textMuted}
-            style={inputStyle}
+            // "132.3" does not fit between - and + at full size (lib/fitNumber.ts).
+            style={[inputStyle, { fontSize: fitNumber(cfg.value, valueColW - (open ? MINI_STEPS_W : 0), FontSize.xl, fontScale) }]}
             selectTextOnFocus
             onFocus={() => { setEditField(field); kbScrollTargetRef.current = 'logger'; }}
             onBlur={() => { setEditField((p) => (p === field ? null : p)); kbScrollTargetRef.current = null; }}
@@ -3506,7 +3562,7 @@ export default function ActiveWorkoutScreen() {
                   </Text>
                 ) : null}
                 <Text style={[styles.exerciseMeta, { color: C.textMuted }]}>
-                  {currentEx.targetSets} sets{headerTarget(currentEx)}{currentEx.restSeconds > 0 ? ` · ${currentEx.restSeconds}s rest` : ''}
+                  {currentEx.targetSets} sets{headerTarget(currentEx, units.distance)}{currentEx.restSeconds > 0 ? ` · ${currentEx.restSeconds}s rest` : ''}
                 </Text>
                 {(() => {
                   // Supersets: name the group + the members so the back-to-back flow is
@@ -3580,7 +3636,7 @@ export default function ActiveWorkoutScreen() {
                     <View key={i} style={[styles.prevRow, { borderTopColor: C.border, backgroundColor: C.elevated }]}>
                       <Text style={[styles.prevCell, { color: C.textMuted, flex: 1 }]}>{i + 1}</Text>
                       <Text style={[styles.prevCellBold, { color: C.foreground, flex: 1, textAlign: 'center' }]}>
-                        {s.weight_kg} <Text style={{ color: C.textDim }}>kg</Text>
+                        {weightNum(s.weight_kg, units.lift)} <Text style={{ color: C.textDim }}>{units.lift}</Text>
                       </Text>
                       <Text style={[styles.prevCellBold, { color: C.foreground, flex: 1, textAlign: 'right' }]}>
                         {s.reps}
@@ -3613,9 +3669,18 @@ export default function ActiveWorkoutScreen() {
                   {showIntensity && (
                     <Text style={[styles.setHeadCell, styles.colRpe, { color: C.textDim }]}>{rpeScale === 'rir' ? 'RIR' : 'RPE'}</Text>
                   )}
-                  {axes.map((a) => (
-                    <Text key={a} style={[styles.setHeadCell, styles.colVal, { color: C.textDim }]}>{axisHeader(a)}</Text>
-                  ))}
+                  {axes.map((a) => {
+                    const unit = axisUnit(a);
+                    // The unit above the numbers is the switch: kg to lbs, km to mi.
+                    return unit ? (
+                      <UnitSwitch
+                        key={a} kind={unit} surface="workout" plain label={axisHeader(a)}
+                        style={styles.colVal} textStyle={[styles.setHeadCell, { color: C.textDim }]}
+                      />
+                    ) : (
+                      <Text key={a} style={[styles.setHeadCell, styles.colVal, { color: C.textDim }]}>{axisHeader(a)}</Text>
+                    );
+                  })}
                   <View style={styles.colCheck} />
                 </View>
 
@@ -3735,7 +3800,7 @@ export default function ActiveWorkoutScreen() {
                         const usesWeightAxis = axes.some(a => a === 'weight' || a === 'added_weight' || a === 'assist_weight');
                         const usesRepsAxis = axes.includes('reps');
                         const prev = prevSets && prevSets[doneCount];
-                        if (prev && usesWeightAxis && usesRepsAxis) return `Last time: ${formatWeight(prev.weight_kg)} × ${prev.reps}`;
+                        if (prev && usesWeightAxis && usesRepsAxis) return `Last time: ${weightText(prev.weight_kg, units.lift, ' ')} × ${prev.reps}`;
                         if (prev && usesRepsAxis && !usesWeightAxis) return `Last time: ${prev.reps} reps`;
                         if (prevSets && prevSets.length > 0) return 'Past your last session. Keep going.';
                         return usesWeightAxis ? 'First time on this one. Find a weight you own.' : 'First time on this one. Set your baseline.';
@@ -3770,7 +3835,7 @@ export default function ActiveWorkoutScreen() {
                 </View>
                 <Text style={[styles.finishedText, { color: C.foreground }]}>Done</Text>
                 <Text style={[styles.finishedSub, { color: C.textMuted }]}>
-                  {currentEx.sets.filter(s => s.completed).length} sets · {abbreviateNumber(currentEx.sets.filter(s => s.completed).reduce((a, s) => a + setVolumeKg(s), 0))} kg total volume
+                  {currentEx.sets.filter(s => s.completed).length} sets · {abbreviateNumber(weightIn(currentEx.sets.filter(s => s.completed).reduce((a, s) => a + setVolumeKg(s), 0), units.lift))} {units.lift} total volume
                 </Text>
                 <TouchableOpacity
                   onPress={() => {
@@ -4126,7 +4191,7 @@ export default function ActiveWorkoutScreen() {
               </View>
               <View style={styles.bottomStatItem}>
                 <Text style={[styles.bottomStatValue, { color: C.foreground }]}>
-                  {totalVolume}<Text style={[styles.bottomStatUnit, { color: C.textDim }]}>kg</Text>
+                  {shownVolume}<Text style={[styles.bottomStatUnit, { color: C.textDim }]}>{units.lift}</Text>
                 </Text>
                 <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>Vol</Text>
               </View>
@@ -4320,7 +4385,7 @@ export default function ActiveWorkoutScreen() {
                   {[
                     { label: 'Sets', value: String(finishSetCount) },
                     { label: 'Duration', value: `${Math.floor(workout.elapsed / 60)}m` },
-                    { label: 'Volume', value: `${totalVolume}kg` },
+                    { label: 'Volume', value: `${shownVolume}${units.lift}` },
                   ].map((s) => (
                     <View key={s.label} style={[styles.finishStatCard, { backgroundColor: C.muted }]}>
                       <Text style={[styles.finishStatValue, { color: C.foreground }]}>{s.value}</Text>
@@ -4937,10 +5002,10 @@ const styles = StyleSheet.create({
   setRowDone: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth },
   doneVal: { fontSize: FontSize.base, fontVariant: ['tabular-nums'], textAlign: 'center' },
   setRowActive: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 6, borderRadius: Radius.lg, marginTop: 14 },
-  activeCellRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
+  activeCellRow: { flexDirection: 'row', alignItems: 'center', gap: MINI_STEP_GAP, minWidth: 0 },
   activeInputPlain: { flex: 1, alignSelf: 'stretch', height: 44, textAlign: 'center', fontSize: FontSize.xl, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
   activeInput: { flex: 1, height: 44, minWidth: 36, textAlign: 'center', fontSize: FontSize.xl, fontWeight: FontWeight.black, borderRadius: Radius.sm, fontVariant: ['tabular-nums'] },
-  miniStep: { width: 28, height: 30, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
+  miniStep: { width: MINI_STEP_W, height: 30, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
   miniStepText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   // Inline duration stopwatch cell.
   swCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 0 },

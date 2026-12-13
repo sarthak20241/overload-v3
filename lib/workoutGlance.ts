@@ -6,9 +6,11 @@
 // targets/widget). Two cards are made each time: the one for now, and the one
 // for right after "log", so a tap on a locked phone shows its result at once.
 import { metricTypeDef, metricTypeOf } from '@/lib/exercises';
-import { formatDistanceKm, formatDuration } from '@/lib/format';
+import { formatDuration } from '@/lib/format';
 import { nextSetInputs } from '@/lib/routineTargets';
 import { nextSupersetStep } from '@/lib/supersets';
+import { distanceNum, liftInput, parseLift, typedNumber, type WeightUnit } from '@/lib/unitPrefs';
+import { knownWeights, type InputUnits } from '@/lib/workoutUnits';
 import type { ActiveSet, ActiveWorkoutExercise } from '@/lib/types';
 
 /** The parts of the workout the card reads and changes. */
@@ -23,6 +25,8 @@ export interface GlanceSession {
 export interface GlanceInputs {
   weight: string;
   reps: string;
+  /** The unit `weight` was typed or seeded in. The person can switch after. */
+  unit: WeightUnit;
 }
 
 /** A rest that runs. `seconds` is the full rest, not what is left. */
@@ -74,14 +78,14 @@ export function dueSetKey(s: GlanceSession): string {
 }
 
 /** The numbers the logger opens with: last time's same set, else the set before. The same rule as the workout screen. */
-export function seedInputs(ex: ActiveWorkoutExercise): GlanceInputs {
+export function seedInputs(ex: ActiveWorkoutExercise, unit: WeightUnit): GlanceInputs {
   // previousSets leaves warm-ups out, so they must not move its index.
   const worked = ex.sets.filter((s) => s.completed && s.set_type !== 'warmup').length;
   const last = ex.sets.filter((s) => s.completed).pop();
   const from = ex.previousSets?.[worked] ?? (worked > 0 ? last : undefined) ?? ex.previousSets?.[0];
   return from
-    ? { weight: String(from.weight_kg), reps: String(from.reps) }
-    : { weight: '0', reps: String(ex.sets[0]?.reps || 10) };
+    ? { weight: liftInput(from.weight_kg, unit), reps: String(from.reps), unit }
+    : { weight: '0', reps: String(ex.sets[0]?.reps || 10), unit };
 }
 
 /** The exercise to go to when the open one is over: the next one down the list, else one left behind. Null: all done. */
@@ -91,18 +95,17 @@ export function nextExerciseIdx(s: GlanceSession): number | null {
   return later.find((i) => !isOver(s, i)) ?? null;
 }
 
-const num = (v: string) => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
-const kgText = (kg: number) => String(Math.round(kg * 100) / 100);
+/** The kg behind the numbers in the logger. A weight shown as it was logged stays that exact kg. */
+const kgOf = (ex: ActiveWorkoutExercise, inputs: GlanceInputs) => parseLift(inputs.weight, inputs.unit, knownWeights(ex));
 
-function weightText(ex: ActiveWorkoutExercise, kg: number): string {
+function weightLabel(ex: ActiveWorkoutExercise, kg: number, unit: WeightUnit): string {
   if (!usesWeight(ex) || kg <= 0) return '';
-  if (hasAxis(ex, 'added_weight')) return `+${kgText(kg)} kg`;
-  if (hasAxis(ex, 'assist_weight')) return `−${kgText(kg)} kg`;
-  return `${kgText(kg)} kg`;
+  const sign = hasAxis(ex, 'added_weight') ? '+' : hasAxis(ex, 'assist_weight') ? '−' : '';
+  return `${sign}${liftInput(kg, unit)} ${unit}`;
 }
 
-/** "0:45" or "5 km", for work that is not counted in reps. */
-function measureText(ex: ActiveWorkoutExercise): string {
+/** "0:45", "5 km" or "3.11 mi", for work that is not counted in reps. */
+function measureText(ex: ActiveWorkoutExercise, units: InputUnits): string {
   if (countsReps(ex)) return '';
   const next = nextSetInputs({
     metricType: ex.exercise.metric_type,
@@ -110,7 +113,7 @@ function measureText(ex: ActiveWorkoutExercise): string {
     targetDistanceM: ex.targetDistanceM,
     sets: ex.sets,
   });
-  if (next.distanceM) return `${formatDistanceKm(next.distanceM)} km`;
+  if (next.distanceM) return `${distanceNum(next.distanceM, units.distance)} ${units.distance}`;
   return next.durationSeconds ? formatDuration(next.durationSeconds) : '';
 }
 
@@ -121,6 +124,8 @@ const needsWeight = (ex: ActiveWorkoutExercise, kg: number) =>
 export interface CardInput {
   session: GlanceSession;
   theme: string;
+  /** What the person reads weights and distances in. */
+  units: InputUnits;
   /** Epoch ms; with the pause taken out. */
   startMs: number;
   pausedElapsed: number | null;
@@ -164,9 +169,9 @@ export function buildCardState(input: CardInput): CardState {
     }
   }
 
-  const { weight, reps } = inputs ?? seedInputs(ex);
-  const kg = num(weight);
-  const count = countsReps(ex) ? Math.max(0, Math.round(num(reps))) : 0;
+  const numbers = inputs ?? seedInputs(ex, input.units.lift);
+  const kg = kgOf(ex, numbers);
+  const count = countsReps(ex) ? Math.max(0, Math.round(typedNumber(numbers.reps))) : 0;
   const done = doneSets(ex);
   const planned = ex.targetSets ?? 0;
   const warmup = due === 'lift' && !!input.warmup;
@@ -178,9 +183,9 @@ export function buildCardState(input: CardInput): CardState {
     setKey: dueSetKey(s),
     exercise: due === 'done' ? 'All sets done' : ex.exercise.name,
     setLabel: due === 'done' ? '' : setLabel,
-    weight: due === 'done' ? '' : weightText(ex, kg),
+    weight: due === 'done' ? '' : weightLabel(ex, kg, input.units.lift),
     reps: due === 'done' ? 0 : count,
-    measure: due === 'done' ? '' : measureText(ex),
+    measure: due === 'done' ? '' : measureText(ex, input.units),
     canLog: due === 'lift' && !input.screenOnly && count > 0 && !needsWeight(ex, kg),
     setsDone: done,
     setsPlanned: planned,
@@ -206,8 +211,8 @@ export function logDueSet(
 ): { session: GlanceSession; set: ActiveSet; restSeconds: number | null } {
   const ex = s.exercises[s.currentIdx];
   const set: ActiveSet = {
-    weight_kg: usesWeight(ex) ? num(inputs.weight) : 0,
-    reps: countsReps(ex) ? num(inputs.reps) : 0,
+    weight_kg: usesWeight(ex) ? kgOf(ex, inputs) : 0,
+    reps: countsReps(ex) ? typedNumber(inputs.reps) : 0,
     completed: true,
     duration_seconds: null,
     distance_m: null,
@@ -249,7 +254,7 @@ export function startNextExercise(s: GlanceSession): GlanceSession | null {
 export function buildAfterLog(input: CardInput): AfterLog | null {
   const now = buildCardState(input);
   if (!now.canLog) return null;
-  const { session, restSeconds } = logDueSet(input.session, input.inputs ?? seedInputs(input.session.exercises[input.session.currentIdx]), { warmup: input.warmup });
+  const { session, restSeconds } = logDueSet(input.session, input.inputs ?? seedInputs(input.session.exercises[input.session.currentIdx], input.units.lift), { warmup: input.warmup });
   const rests = (restSeconds ?? 0) > 0;
   const state = buildCardState({ ...input, session, inputs: null, warmup: false, rest: null });
   return {
