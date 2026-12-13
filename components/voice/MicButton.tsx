@@ -30,7 +30,7 @@
  * at 60 s whatever it hears. A mic that has not started in 4 s gives up and says so.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import * as Application from 'expo-application';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Icon } from '@/components/ui/Icon';
@@ -260,6 +260,16 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       if (step.verdict !== 'listening') void finishRef.current(step.verdict === 'done');
     }, VOICE_POLL_MS);
     return () => clearInterval(t);
+  }, [phase]);
+  // Leaving the app closes the mic, like a tap: what was said is kept. The app has
+  // the background audio mode (for the food widget's mic), so iOS would let the
+  // phone's speech engine listen on.
+  useEffect(() => {
+    if (phase !== 'recording') return;
+    const leave = (st: string) => { if (st === 'background') void finishRef.current(); };
+    leave(AppState.currentState); // They left while it was starting.
+    const sub = AppState.addEventListener('change', leave);
+    return () => sub.remove();
   }, [phase]);
   const ringStyle = useAnimatedStyle(() => ({
     opacity: level.value > 0 ? 0.25 + level.value * 0.35 : 0,
