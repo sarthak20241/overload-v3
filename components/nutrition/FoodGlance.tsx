@@ -87,8 +87,10 @@ function Bridge() {
         dropped: (detail) => detail === SIGNED_OUT || isDropped(detail),
         handle: async (press) => {
           if (db && who && here()) return handle(db, press, here);
-          // The phone signs in again by itself after a lapse: a tap waits for that.
+          // The phone signs in again by itself after a lapse: an Undo waits for that.
           // A real sign-out drops it (lib/glance clearWidgets).
+          // Something said does not wait, on purpose: held for later, it could go in
+          // when they no longer expect it. They are told at once, and can say it again.
           if (press.kind !== 'voice') throw new Error(SIGNED_OUT);
           deleteClip(clipUri(press));
           say(press, heardNothing('signed_out', Date.now()));
