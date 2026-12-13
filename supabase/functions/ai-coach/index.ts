@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { preview, setTraceResponse, setTraceUserMessage } from "./traceText.ts";
+import { boxWords, preview, setTraceResponse, setTraceUserMessage } from "./traceText.ts";
+import { inputOf, saveUserInput } from "./userInputs.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import {
@@ -744,6 +745,8 @@ type CoachTraceStatus =
   | "bad_request";
 
 interface CoachTrace {
+  /** Set at the start, so user_inputs can name this row before it is written. */
+  id: string;
   user_id: string | null;
   status: CoachTraceStatus;
   http_status: number;
@@ -789,6 +792,7 @@ interface CoachTrace {
 
 function newTrace(): CoachTrace {
   return {
+    id: crypto.randomUUID(),
     user_id: null,
     status: "internal_error",
     http_status: 500,
@@ -4912,6 +4916,11 @@ async function handleAnonProgramEdit(args: {
   trace.user_id = `anon:${deviceId.slice(0, 12)}`;
   trace.spans = { anon: true, edit: true };
 
+  // Their words, kept before the limit check. They move to the account at
+  // sign-up (claim_visitor_inputs), or go after 90 days.
+  setTraceUserMessage(trace, change);
+  keepAlive(saveUserInput(admin, { traceId: trace.id, userId: trace.user_id, input: { place: "onboarding_edit", words: change } }));
+
   // Built before the slot, so nothing that can throw sits between the
   // reservation and the try below.
   const message = buildAnonEditMessage(
@@ -5270,6 +5279,11 @@ Deno.serve(async (req) => {
   }
   const body = bodyRead.value as { messages?: { role: string; content: string }[] };
 
+  // What they said is kept NOW: a limit, a paywall, a failed model or a closed
+  // app further down must not lose it (userInputs.ts).
+  const said = inputOf(body);
+  if (said) keepAlive(saveUserInput(admin, { traceId: trace.id, userId, input: said }));
+
   if ((body as Record<string, unknown>).mode === "parse_meal") {
     return await handleParseMealRequest({
       admin,
@@ -5280,6 +5294,13 @@ Deno.serve(async (req) => {
       body: body as Record<string, unknown>,
       respond,
     });
+  }
+
+  // The trace of a refused message says what was refused, and from where. The
+  // full rules further down (step 5) set both again for a turn that runs.
+  if (said) {
+    trace.mode = said.place === "change_today" ? "chat" : said.place;
+    setTraceUserMessage(trace, said.words);
   }
 
   // 3. Drona access gate. Reads the user's current state via
@@ -5941,9 +5962,12 @@ Deno.serve(async (req) => {
   // facts and the nightly sweep never read app text as the user's words.
   // Client-asserted, so never a trust signal: setting it on a typed message
   // only drops that user's own turn from their own memory and preview.
+  // Words typed in the dashboard's "change today" box ride inside such a turn:
+  // those are theirs, and are kept on their own ("my knee hurts, not legs").
   const openedByApp = (body as { opened_by_app?: unknown }).opened_by_app === true;
-  setTraceUserMessage(trace, openedByApp ? null : typeof lastUser?.content === "string" ? lastUser.content : null);
-  if (!openedByApp && typeof lastUser?.content === "string") FULL_USER_TEXT.set(trace, lastUser.content);
+  const theirWords = openedByApp ? boxWords(lastUser?.content) : typeof lastUser?.content === "string" ? lastUser.content : null;
+  setTraceUserMessage(trace, theirWords);
+  if (theirWords != null) FULL_USER_TEXT.set(trace, theirWords);
 
   // Generate-flow routing (Phase 2.5): client sets `force_tool` to one of
   // 'generate_workout' | 'generate_plan'. We narrow the toolkit to that
