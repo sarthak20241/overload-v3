@@ -45,6 +45,8 @@ export function decideWorkout(f: WorkoutFacts): WorkoutReason {
   if (days.has(today)) return "trained_today";
   const sinceLast = f.recent.length ? Date.parse(f.now) - Date.parse(f.recent[0].sent_at) : Infinity;
 
+  // No training days to read yet, so any day but a rest day will do: SQL has
+  // already left out a planned rest and a rest pick.
   if (!f.first_trained) {
     if (f.recent.length >= FIRST_MAX) return "first_done";
     return sinceLast < FIRST_GAP_MS ? "too_soon" : "first";

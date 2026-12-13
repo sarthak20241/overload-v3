@@ -19,7 +19,7 @@ const KEY = 'push.lastTap.v1';
 export function PushTaps() {
   const { isSignedIn } = useClerkUser();
   const last = useRef<string | null>(null);
-  const [tap, setTap] = useState<Record<string, unknown> | null>(null);
+  const [tap, setTap] = useState<{ id: string; data: Record<string, unknown> } | null>(null);
 
   useEffect(() => watchNotificationTaps((id, data) => {
     if (pushRoute(data) === null || last.current === id) return;
@@ -27,18 +27,20 @@ export function PushTaps() {
     void (async () => {
       try {
         if ((await AsyncStorage.getItem(KEY)) === id) return;
-        await AsyncStorage.setItem(KEY, id);
       } catch { /* counted twice at worst */ }
-      setTap(data);
+      setTap({ id, data });
     })();
   }), []);
 
-  // At a cold start the tap is there before the account is.
+  // At a cold start the tap is there before the account is. The id is kept only
+  // once it is counted: an app closed in between counts it the next time.
   useEffect(() => {
     if (!tap || !isSignedIn) return;
-    const row = tappedPush(tap);
-    track('push_opened', { type: String(tap.type ?? ''), kind: row?.kind ?? 'local', key: row?.key ?? null, first: tap.first === true });
+    const { id, data } = tap;
+    const row = tappedPush(data);
+    track('push_opened', { type: String(data.type ?? ''), kind: row?.kind ?? 'local', key: row?.key ?? null, first: data.first === true });
     if (row) notePushOpened(row.kind, row.key);
+    AsyncStorage.setItem(KEY, id).catch(() => { /* counted twice at worst */ });
     setTap(null);
   }, [tap, isSignedIn]);
 
