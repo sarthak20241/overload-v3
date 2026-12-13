@@ -287,6 +287,9 @@ Deno.test("reminder: a tap or a workout within a day counts as used; a new time 
   await as("u2");
   assertEquals(await one(`select note_push_opened('workout', '2026-12-17') v`), false);
   assertEquals((await due())[0].recent.map((r: any) => r.used), [false, true, true]);
+  // A walk the watch sent does not count as used.
+  await q(`insert into workouts (user_id, started_at, source) values ('u1', '2026-12-17T13:00:00Z', 'health_connect')`);
+  assertEquals((await due())[0].recent.map((r: any) => r.used), [false, true, true]);
   await q(`update push_prefs set workout_set_at = '2026-12-17'`);
   assertEquals((await due())[0].recent.length, 1);
 });

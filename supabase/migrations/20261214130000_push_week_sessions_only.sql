@@ -1,6 +1,8 @@
 -- "One session left this week": count training sessions only. 20261214120000
 -- also counted the walks and runs a watch sends, so four walks read as
--- "4 of 5 done". Only week_done changes in get_workout_push_candidates.
+-- "4 of 5 done". And such a walk marked a reminder as used, so the pause after
+-- three unused ones never came. Only week_done and used change in
+-- get_workout_push_candidates.
 
 create or replace function public.get_workout_push_candidates(p_now timestamptz default now())
 returns jsonb
@@ -57,7 +59,7 @@ as $$
                           and w.started_at > p_now - interval '36 days'),
            'recent', (select coalesce(jsonb_agg(jsonb_build_object('sent_at', x.sent_at, 'used', x.used) order by x.sent_at desc), '[]'::jsonb)
                         from (select s.sent_at, (s.opened_at is not null or exists (
-                                       select 1 from workouts w where w.user_id = d.uid
+                                       select 1 from workouts w where w.user_id = d.uid and (w.source is null or w.source = 'mcp')
                                           and w.started_at between s.sent_at and s.sent_at + interval '24 hours')) as used
                                 from push_sends s
                                where s.user_id = d.uid and s.kind = 'workout' and s.status = 'sent' and s.sent_at >= d.set_at
