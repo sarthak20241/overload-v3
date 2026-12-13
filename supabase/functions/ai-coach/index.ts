@@ -30,6 +30,7 @@ import {
 import { envInt } from "../_shared/envInt.ts";
 import { type FoodDaysStore, type GoalRow, readFoodDays } from "./foodDays.ts";
 import { hidesOpening, LOAD_TOOLS, onDemandFor, OnDemandLoader, type OnDemandPacks, OpeningLine } from "./onDemandTools.ts";
+import { applyPlanPatch, type PlanPatchResult, planPatchRequest, sanitizeCan } from "./planPatch.ts";
 import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
 import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
 import { AI_LIMITS, FORM_PICTURE_LIMITS } from "../_shared/aiLimits.ts";
@@ -4892,6 +4893,10 @@ async function handleAnonOnboardingProgram(args: {
 // and no writes but the counter. ANON_PLAN_EDIT=off turns it off without a
 // deploy; the app then says Drona cannot change it right now.
 const ANON_PLAN_EDIT_ENABLED = Deno.env.get("ANON_PLAN_EDIT") !== "off";
+// PLAN_PATCH=off goes back to a whole new program for every change.
+const PLAN_PATCH_ENABLED = Deno.env.get("PLAN_PATCH") !== "off";
+/** The app waits 75 s in all, and the whole rewrite needs about 15 of them. */
+const PLAN_PATCH_TIMEOUT_MS = 20_000;
 
 async function handleAnonProgramEdit(args: {
   admin: any;
@@ -4927,14 +4932,14 @@ async function handleAnonProgramEdit(args: {
 
   // Built before the slot, so nothing that can throw sits between the
   // reservation and the try below.
-  const message = buildAnonEditMessage(
-    sanitizeAnonIntake(intake as AnonIntake),
-    sanitizeAnonProgram(body.program),
-    change,
-    new Date().toISOString().slice(0, 10),
-    // The changes made before this one, so a new change does not undo them.
-    sanitizeAnonHistory(body.history),
-  );
+  const sane = sanitizeAnonIntake(intake as AnonIntake);
+  const shown = sanitizeAnonProgram(body.program);
+  // The changes made before this one, so a new change does not undo them.
+  const history = sanitizeAnonHistory(body.history);
+  const can = sanitizeCan(body.can);
+  // The patch names phases by number, so the model's list has to be the app's.
+  const sentPhases = shown ? ((body.program as { phases?: unknown[] }).phases ?? []).length : 0;
+  const message = buildAnonEditMessage(sane, shown, change, new Date().toISOString().slice(0, 10), history);
   const { system, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" });
 
   const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_edit_slot", { p_device_id: deviceId, p_ip: ip });
@@ -4962,6 +4967,45 @@ async function handleAnonProgramEdit(args: {
   const messages: AnthropicMessage[] = [{ role: "user", content: message }, requireTool("generate_program")];
   let toolUse: Block | undefined;
   let reply = "";
+  // First the patch: only the changed fields, about 3 seconds (planPatch.ts).
+  // Anything that does not hold up falls through to the whole rewrite below.
+  let patched: PlanPatchResult | null = null;
+  if (PLAN_PATCH_ENABLED && shown && sentPhases !== shown.phases.length) {
+    console.log(`[ai-coach] plan patch skipped: ${sentPhases} phases sent, ${shown.phases.length} readable`);
+  }
+  if (PLAN_PATCH_ENABLED && shown && sentPhases === shown.phases.length) {
+    try {
+      const ask = planPatchRequest({ intake: sane, program: shown, change, history, can });
+      const res = await callAnthropic({
+        model: MODEL,
+        max_tokens: ask.max_tokens,
+        system: ask.system,
+        tools: ask.tools,
+        messages: [{ role: "user", content: ask.user }, requireTool("edit_plan")],
+        ...SONNET_SETTINGS,
+      }, PLAN_PATCH_TIMEOUT_MS);
+      if (res.ok) {
+        trace.input_tokens = res.data.usage?.input_tokens ?? 0;
+        trace.output_tokens = res.data.usage?.output_tokens ?? 0;
+        const call = (res.data.content as Block[] | undefined)?.find((b) => b.type === "tool_use" && b.name === "edit_plan");
+        if (call?.input && res.data.stop_reason !== "max_tokens") {
+          patched = applyPlanPatch(body.program as Record<string, unknown>, call.input, {
+            pinPhase1Fuel: sane.targets != null,
+            can,
+            frequency: sane.frequency,
+          });
+        }
+      }
+      if (!patched) console.log(`[ai-coach] plan patch not used: ${res.ok ? `stop ${res.data.stop_reason}` : `http ${res.status}`}`);
+    } catch (e) {
+      console.log("[ai-coach] plan patch threw:", String(e).slice(0, 200));
+    }
+    trace.spans = { ...trace.spans, patch: patched != null };
+  }
+  if (patched) {
+    toolUse = { type: "tool_use", name: "generate_program", input: patched.program };
+    reply = patched.reply;
+  }
   try {
     for (let attempt = 0; attempt < 2 && !toolUse; attempt++) {
       const apiResult = await callAnthropic({
@@ -5024,8 +5068,15 @@ async function handleAnonProgramEdit(args: {
   await finish(true);
   trace.status = "success";
   trace.tool_calls.push("generate_program");
+  setTraceResponse(trace, reply || null);
   // Plain words only, and short: it shows as one chat bubble.
-  return respond({ program: { name: "generate_program", input: toolUse.input }, reply: reply.slice(0, 400) || null }, 200);
+  return respond({
+    program: { name: "generate_program", input: toolUse.input },
+    reply: reply.slice(0, 400) || null,
+    // Answers the app moves along with the program (EditCan).
+    ...(patched?.daysPerWeek != null ? { days_per_week: patched.daysPerWeek } : {}),
+    ...(patched?.macros ? { macros: patched.macros } : {}),
+  }, 200);
 }
 
 // ── Anonymous phase 1 workouts (old app versions only) ──────────────────────

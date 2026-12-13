@@ -308,7 +308,10 @@ deno test --allow-all lib/signupNext.test.ts     # after sign-up: the paywall, t
 deno test --allow-all lib/signupBuild.test.ts    # sign-up's phase 1 build: Back opens Drona to change it, Continue saves, never the coach menu
 deno test --allow-all lib/routineSave.test.ts    # coach split save: sign-up's Continue closes into the paywall only once saved; failed + stalled saves go to PostHog
 deno test --allow-all --unstable-sloppy-imports lib/planSwap.test.ts # swap an exercise on a built plan before Save: name swaps, sets stay, Back to the plan's pick
-deno test --allow-all lib/planEdit.test.ts       # plan reveal: change the plan with Drona before saving, 10 changes a run, then a polite sign-up ask
+deno test --allow-all lib/planEdit.test.ts       # plan reveal: change the plan with Drona before saving, 10 changes a run, then a polite sign-up ask; which part of the plan a change moved, so the screen goes to it
+deno test --allow-all supabase/functions/ai-coach/planPatch.test.ts # plan reveal edit: Drona writes only the fields that change (edit_plan) and code merges them, same response shape for every app version; an unusable patch falls back to the whole rewrite (PLAN_PATCH=off: always the rewrite)
+# The same edit on 14 asks: right part changed, the rest untouched, seconds each. API credit. ARM=full = the old whole rewrite. ONLY=id REPEAT=2 SHOW=1
+ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-edit-eval/run.mts
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_edit_usage.check.ts # the no-account plan edit's own rate limit on PGlite (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_voice_usage.check.ts # the no-account mic (plan reveal) own rate limit on PGlite: device day + life, IP hour + day, all visitors a day (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/anon_phase_usage.check.ts # the no-account phase 1 build's own rate limit on PGlite (not in CI)
@@ -504,6 +507,7 @@ SwiftUI code in `targets/widget` (built by `@bacons/apple-targets`; iOS 17+), fe
 - `components/workout/WorkoutGlance.tsx` (mounted at the root) keeps the live card in step with the workout. A card button runs in the app's process (`targets/widget/_shared/WorkoutIntents.swift`): it changes the card at once, saves the action, and waits for JavaScript to do it. With the workout screen open, the screen's own handlers do it (`handleCardAction`); else `runAlone` does.
 - The food widgets log food with the app closed: a mic and Undo. `targets/widget/_shared/FoodIntents.swift` changes the widget at once and saves the tap; `components/nutrition/FoodGlance.tsx` (at the root) writes the diary and sends the true numbers back. The tap's id is the id of the send, so it logs once.
 - The widget's mic is an `AudioRecordingIntent` (iOS 18+). It needs the `audio` background mode in `app.json` and a Live Activity while it records (`targets/widget/FoodVoiceActivity.swift`). Before the person allowed the mic, or on iOS 17, the button opens `/nutrition?focus=mic`. A widget cannot show a camera or a text box, so the camera button opens `/nutrition?focus=camera`.
+- That `audio` mode covers the whole app: iOS no longer freezes us in the background while a mic or a voice runs. App Review was told that only the widget's mic uses it. So anything that listens or talks must stop when `AppState` becomes `background` (see `components/voice`).
 - A button names the set it is for (`setKey`), so a late or double tap never logs twice.
 - iOS can redraw the card a minute after a rest ends. So a rest shows the next set's own buttons the whole time (`LiveCard.step`): nothing on the card may wait for 0:00. The ✓ ignores a second tap for 3 seconds, because the next set's ✓ stands in the same place.
 - On a dim (always-on) screen iOS writes a running clock as "1:--". So the card reads `isLuminanceReduced` and says "until 11:32" there.

@@ -21,7 +21,7 @@
  * binary, expo-audio in the build, in-app AI.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import Animated, { useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -286,6 +286,27 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
     // Once per open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Out of the app nothing listens and nothing talks (see MicButton: iOS no longer
+  // freezes us there). The reply is in the chat. Back in the app, listen again.
+  const left = useRef(false);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background' && alive.current) {
+        left.current = true;
+        turnRef.current++;
+        awaitingReply.current = false;
+        uploadRef.current?.abort();
+        stopVoice();
+        const uri = recorder.uri; // What was half said is dropped.
+        void stopRecorder().then(() => deleteClip(uri));
+      } else if (st === 'active' && left.current && alive.current) {
+        left.current = false;
+        void listenRef.current();
+      }
+    });
+    return () => sub.remove();
+  }, [recorder, stopRecorder, stopVoice]);
 
   const cutIn = useCallback(() => {
     if (phaseRef.current === 'speaking' || phaseRef.current === 'thinking') {

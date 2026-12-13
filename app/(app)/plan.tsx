@@ -37,7 +37,7 @@ import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { isLifetimeTier, isStorePurchase, PLAN_BENEFITS, tierLabel } from '@/lib/tiers';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { loadProfileRow } from '@/lib/profileReads';
-import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 export default function PlanScreen() {
   const router = useRouter();
@@ -230,6 +230,7 @@ export default function PlanScreen() {
       </View>
 
       <PageSheet style={{ flex: 1, paddingTop: Spacing.lg, marginTop: 6 }}>
+      <BackSwipeScroll onBack={backToProfile}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         {/* Hero: the billing truth, stated plainly and first. */}
         <Animated.View
@@ -349,6 +350,7 @@ export default function PlanScreen() {
           )}
         </Animated.View>
       </ScrollView>
+      </BackSwipeScroll>
       </PageSheet>
     </SafeAreaView>
   );

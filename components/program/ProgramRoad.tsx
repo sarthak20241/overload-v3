@@ -8,8 +8,8 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, Circle, DashPathEffect, Group, LinearGradient as SkiaGradient, Path, Skia, vec } from '@shopify/react-native-skia';
-import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type TextStyle } from 'react-native';
+import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/hooks/useTheme';
@@ -21,6 +21,7 @@ import { fuelDaysText } from '@/lib/fuelDays';
 import { activityText } from '@/lib/activityGoals';
 import { haptics } from '@/lib/haptics';
 import type { GeneratedProgram } from '@/lib/programData';
+import type { PlanChange, PlanPart } from '@/lib/planEdit';
 
 // The reveal screen sits on a soft sky: one cool hue at the top that fades
 // into a quiet ground, so the lime button is the only warm thing on screen.
@@ -49,6 +50,30 @@ const STOP_MIN = 72;
 // The phone's own serif, for the reveal look's phase name.
 const SERIF = Platform.select({ ios: 'ui-serif', android: 'serif', default: undefined });
 
+/**
+ * A part of the plan Drona just changed: lit for a moment, then plain again.
+ * `at` is the change itself, so the same part lights up again the next time.
+ * Opacity only, so it also serves people who asked for less motion.
+ */
+function Moved({ at, radius, color, outset = 0 }: { at: object | null; radius: number; color: string; outset?: number }) {
+  const glow = useSharedValue(0);
+  useEffect(() => {
+    if (!at) return;
+    glow.value = 1;
+    glow.value = withDelay(1600, withTiming(0, { duration: 900 }));
+  }, [at, glow]);
+  const style = useAnimatedStyle(() => ({ opacity: glow.value }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        { position: 'absolute', top: -outset, bottom: -outset, left: -outset, right: -outset, borderRadius: radius, borderWidth: 2, borderColor: color },
+        style,
+      ]}
+    />
+  );
+}
+
 type Directive = { icon: 'utensils' | 'flame' | 'dumbbell' | 'moon' | 'footprints'; label: string; text: string };
 
 export function ProgramRoad({
@@ -57,6 +82,10 @@ export function ProgramRoad({
   openFirst = false,
   look = 'card',
   trajectory,
+  busy = false,
+  moved = null,
+  onPhaseShown,
+  onMovedAt,
 }: {
   program: GeneratedProgram;
   /** Start with phase 1 open (the program draft and onboarding). */
@@ -75,6 +104,14 @@ export function ProgramRoad({
    * the line rises and carries no number.
    */
   trajectory?: { direction: 'loss' | 'gain' | null; startLabel: string; endLabel: string };
+  /** Reveal look: Drona is changing the plan, so it steps back a little. */
+  busy?: boolean;
+  /** Reveal look: what the last change moved (lib/planEdit planChange). */
+  moved?: PlanChange | null;
+  /** Reveal look: which phase is on screen. */
+  onPhaseShown?: (index: number) => void;
+  /** Reveal look: how far down the first moved part sits, to scroll to it. */
+  onMovedAt?: (y: number) => void;
 }) {
   const { C, mode } = useTheme();
   // The plan is written in kg, also inside its sentences.
@@ -157,6 +194,32 @@ export function ProgramRoad({
   useEffect(() => {
     if (sel > Math.max(0, roadRows.length - 1)) setSel(0);
   }, [sel, roadRows.length]);
+
+  const onPhaseShownRef = useRef(onPhaseShown);
+  onPhaseShownRef.current = onPhaseShown;
+  useEffect(() => { onPhaseShownRef.current?.(sel); }, [sel]);
+
+  // A change landed: show its phase, then say where its first part sits. The
+  // wait is for the new phase's own layout.
+  const tops = useRef<{ wrap: number; block: number } & Partial<Record<PlanPart, number>>>({ wrap: 0, block: 0 });
+  const topOf = (part: PlanPart) => (e: LayoutChangeEvent) => { tops.current[part] = e.nativeEvent.layout.y; };
+  const onMovedAtRef = useRef(onMovedAt);
+  onMovedAtRef.current = onMovedAt;
+  useEffect(() => {
+    if (!moved) return;
+    setSel(moved.phase);
+    const t = setTimeout(() => {
+      const part = moved.parts[0];
+      const { wrap, block } = tops.current;
+      const y = part ? tops.current[part] : undefined;
+      if (part && y != null) onMovedAtRef.current?.(wrap + (part === 'path' ? 0 : block) + y);
+    }, 150);
+    return () => clearTimeout(t);
+  }, [moved]);
+  const lit = (part: PlanPart) => (moved?.parts.includes(part) ? moved : null);
+  const dim = useSharedValue(1);
+  useEffect(() => { dim.value = withTiming(busy ? 0.45 : 1, { duration: 220 }); }, [busy, dim]);
+  const dimStyle = useAnimatedStyle(() => ({ opacity: dim.value }));
 
   type Row = (typeof roadRows)[number];
   // The training week as seven dots. `on` colours a training day; `ground`
@@ -301,6 +364,7 @@ export function ProgramRoad({
       RECOVERY: 'moon',
     };
     return (
+      <Animated.View style={dimStyle} onLayout={(e) => { tops.current.wrap = e.nativeEvent.layout.y + Spacing.lg; }}>
       <Animated.View entering={FadeInDown.delay(delay).duration(400)} style={st.vWrap}>
         <View style={[st.vCard, st.vSum, card]}>
           {summary.map((m) => (
@@ -314,7 +378,8 @@ export function ProgramRoad({
           ))}
         </View>
 
-        <View style={st.vPathWrap}>
+        <View style={st.vPathWrap} onLayout={topOf('path')}>
+          <Moved at={lit('path')} radius={Radius.xl} color={C.foreground} outset={8} />
           <View style={st.vHead}>
             <Text style={[st.vCardLabel, { color: C.textSecondary }]}>Your projection</Text>
             {roadRows.length > 1 && (
@@ -383,17 +448,23 @@ export function ProgramRoad({
         </View>
 
         {row && (
-          <Animated.View key={row.key} entering={FadeIn.duration(180)}>
+          <Animated.View key={row.key} entering={FadeIn.duration(180)} onLayout={(e) => { tops.current.block = e.nativeEvent.layout.y; }}>
             <Text style={[st.vEyebrow, { color: C.textMuted }]}>
               {roadRows.length > 1 ? `PHASE ${row.num} OF ${roadRows.length} · ` : ''}{row.weeksLong}
             </Text>
             <Text style={[st.vName, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
               {row.name}
             </Text>
-            {training ? <ClampedText text={training} lines={3} style={[st.vLead, { color: C.textSecondary }]} /> : null}
+            {training ? (
+              <View onLayout={topOf('training')}>
+                <Moved at={lit('training')} radius={Radius.md} color={C.foreground} outset={6} />
+                <ClampedText text={training} lines={3} style={[st.vLead, { color: C.textSecondary }]} />
+              </View>
+            ) : null}
 
             {row.week && (
-              <View style={[st.vCard, card]}>
+              <View style={[st.vCard, card]} onLayout={topOf('week')}>
+                <Moved at={lit('week')} radius={Radius.xl} color={C.foreground} />
                 <View style={st.vHead}>
                   {head('calendar', 'Your week')}
                   {weekLine ? <Text style={[st.vHeadValue, { color: C.foreground }]}>{weekLine}</Text> : null}
@@ -406,6 +477,16 @@ export function ProgramRoad({
                         <View style={[st.vDayRing, off ? { backgroundColor: sky.track } : { backgroundColor: C.foreground }]}>
                           <Text style={[st.vDayNum, { color: off ? C.textMuted : C.background }]}>{i + 1}</Text>
                         </View>
+                        {/* What the day trains: "more upper body" is a change to these words. */}
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.75}
+                          maxFontSizeMultiplier={1.1}
+                          style={[st.vDayLabel, { color: off ? C.textMuted : C.textSecondary }]}
+                        >
+                          {shortDayLabel(label)}
+                        </Text>
                       </View>
                     );
                   })}
@@ -414,7 +495,8 @@ export function ProgramRoad({
             )}
 
             {(macros.length > 0 || row.kcal != null) && (
-              <View style={[st.vCard, card]}>
+              <View style={[st.vCard, card]} onLayout={topOf('eat')}>
+                <Moved at={lit('eat')} radius={Radius.xl} color={C.foreground} />
                 <View style={st.vHead}>
                   {head('flame', 'Eat')}
                   {row.kcal != null && (
@@ -446,7 +528,8 @@ export function ProgramRoad({
             )}
 
             {extras.length > 0 && (
-              <View style={[st.vCard, st.vList, card]}>
+              <View style={[st.vCard, st.vList, card]} onLayout={topOf('more')}>
+                <Moved at={lit('more')} radius={Radius.xl} color={C.foreground} />
                 {extras.map((d, i) => (
                   <View key={d.label} style={[st.vListRow, i > 0 && rule]}>
                     {head(extraIcon[d.label] ?? 'ellipse', title(d.label))}
@@ -457,6 +540,7 @@ export function ProgramRoad({
             )}
           </Animated.View>
         )}
+      </Animated.View>
       </Animated.View>
     );
   }
@@ -612,7 +696,8 @@ const st = StyleSheet.create({
   vHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   vHeadValue: { fontSize: 14, lineHeight: 18, fontWeight: FontWeight.medium, flexShrink: 1 },
   vWeek: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
-  vDay: { alignItems: 'center' },
+  vDay: { flex: 1, alignItems: 'center' },
+  vDayLabel: { fontSize: 11, lineHeight: 15, marginTop: 5, textAlign: 'center' },
   vDayRing: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   vDayNum: { fontSize: 14, fontWeight: FontWeight.medium, fontVariant: ['tabular-nums'] },
   vStack: { flexDirection: 'row', gap: 3, height: 6, marginTop: 12 },

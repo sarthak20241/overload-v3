@@ -13,7 +13,9 @@ import {
   planEditFailureCopy,
   shortReply,
   withAnswerTarget,
+  planChange,
   planEditFailureFor,
+  withEditedMacros,
   requestPlanEdit,
 } from './planEdit.ts';
 
@@ -35,7 +37,7 @@ Deno.test('sends the onboarding_edit mode with the program and the change, no Au
     change: '  no running  ',
     fetchImpl: fakeFetch(200, { program: { name: 'generate_program', input: { title: 'New' } }, reply: 'Swapped the runs for bike rides.' }, seen),
   });
-  assertEquals(out, { program: { title: 'New' }, reply: 'Swapped the runs for bike rides.' });
+  assertEquals(out, { program: { title: 'New' }, reply: 'Swapped the runs for bike rides.', daysPerWeek: null, macros: null });
   assertEquals(seen[0].url, 'https://x.supabase.co/functions/v1/ai-coach');
   const sent = JSON.parse(String(seen[0].init!.body));
   assertEquals(sent.mode, 'onboarding_edit');
@@ -157,4 +159,41 @@ Deno.test('the reply under the box is its first sentence', () => {
   assertEquals(shortReply('No running, more rows'), 'No running, more rows');
   assertEquals(shortReply('Phase 2 is 4.5 weeks now. Rest stays.'), 'Phase 2 is 4.5 weeks now.');
   assertEquals(shortReply('   '), PLAN_EDIT_DONE_FALLBACK);
+});
+
+// ── The answers a change moves ──────────────────────────────────────────────
+Deno.test('the app says what it can move, and reads new days and macros; bad ones are dropped', async () => {
+  const seen: { url?: string; init?: RequestInit }[] = [];
+  const body = { program: { name: 'generate_program', input: {} }, reply: 'ok' };
+  const out = await requestPlanEdit({ ...base, program: null, change: 'x', fetchImpl: fakeFetch(200, { ...body, days_per_week: 5, macros: { protein: 190, fat: 60 } }, seen) });
+  assertEquals(JSON.parse(String(seen[0].init!.body)).can, ['days', 'macros']);
+  assertEquals([out.daysPerWeek, out.macros], [5, { protein: 190, fat: 60 }]);
+  const bad = await requestPlanEdit({ ...base, program: null, change: 'x', fetchImpl: fakeFetch(200, { ...body, days_per_week: 9, macros: { protein: 'lots', fat: 60 } }) });
+  assertEquals([bad.daysPerWeek, bad.macros], [null, null]);
+});
+
+Deno.test('edited macros keep the calories; carbs take the rest', () => {
+  const t = { kcal: 2100, protein: 150, carb: 240, fat: 60 };
+  assertEquals(withEditedMacros(t, { protein: 190, fat: 60 }), { kcal: 2100, protein: 190, carb: 200, fat: 60 });
+  assertEquals(withEditedMacros(t, null), t);
+  assertEquals(withEditedMacros(null, { protein: 190, fat: 60 }), null);
+  assertEquals(withEditedMacros({ ...t, kcal: 1200 }, { protein: 300, fat: 60 }), { ...t, kcal: 1200 });
+});
+
+// ── Where the change shows ──────────────────────────────────────────────────
+const ph = (name: string, extra: object = {}) => ({ name, duration_weeks: 4, training_directive: 'Run', diet: { calories: 2000 }, ...extra });
+const three = { phases: [ph('A'), ph('B'), ph('C')] };
+
+Deno.test('the phase on screen stays when it changed, else the first changed one shows', () => {
+  const all = { phases: three.phases.map((p) => ({ ...p, training_directive: 'Bike' })) };
+  assertEquals(planChange(three, all, 1), { phase: 1, parts: ['training'] });
+  const last = { phases: [three.phases[0], three.phases[1], ph('C', { diet: { calories: 2300 } })] };
+  assertEquals(planChange(three, last, 0), { phase: 2, parts: ['eat'] });
+});
+
+Deno.test('a new length or a new phase marks the road; nothing moved marks nothing', () => {
+  const longer = { phases: [three.phases[0], ph('B', { duration_weeks: 6 }), three.phases[2]] };
+  assertEquals(planChange(three, longer, 0), { phase: 1, parts: ['path'] });
+  assertEquals(planChange(three, { phases: [ph('A1'), ph('A2'), ...three.phases.slice(1)] }, 2), { phase: 0, parts: ['path'] });
+  assertEquals(planChange(three, structuredClone(three), 1), null);
 });

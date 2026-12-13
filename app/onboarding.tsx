@@ -109,7 +109,7 @@ import { buildAnonIntake, requestAnonOnboardingProgram } from '@/lib/onboardingD
 import { ProgramRoad, REVEAL_SKY, revealSurface } from '@/components/program/ProgramRoad';
 import { useLateUpdateWindow } from '@/components/FirstOpenUpdateGate';
 import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
-import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget } from '@/lib/planEdit';
+import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planChange, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget, withEditedMacros, type EditedMacros, type PlanChange } from '@/lib/planEdit';
 import { haptics } from '@/lib/haptics';
 import { getDeviceId } from '@/lib/deviceId';
 import { claimVisitorInputs } from '@/lib/visitorInputs';
@@ -159,6 +159,12 @@ type Step =
 // "4 Jan 2027"). "Dec 30" vs "Jan 4" with no year read as the faster pace
 // landing later, so a faster pace looked like a further goal.
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The day's targets: the pace's calories, with the protein and fat asked of Drona. */
+function dailyTargetsFor(a: OnboardingAnswers, weeklyRate: number | null, macros: EditedMacros | null) {
+  const paced = weeklyRate != null ? paceAdjustedTargets(a, weeklyRate) : null;
+  return withEditedMacros(paced ?? computeDailyTargets(a), macros);
+}
+
 function dayMonthLabel(d: Date, withYear: boolean): string {
   return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}`;
 }
@@ -351,8 +357,8 @@ export default function OnboardingScreen() {
   // Drona's when generation succeeds, the deterministic road otherwise.
   const [dronaProgram, setDronaProgram] = useState<GeneratedProgram | null>(null);
   // The reveal's Drona text box (lib/planEdit.ts): one change at a time, the
-  // road shows the new program as soon as it lands. `planVersion` replays the
-  // road's entrance so the change is seen. `editReply` is Drona's last answer.
+  // road goes to the part that moved and marks it (`planMoved`) as soon as the
+  // answer lands. `editReply` is Drona's last answer.
   const [editReply, setEditReply] = useState<string | null>(null);
   // The changes that landed, oldest first: sent with the next one so Drona
   // keeps them ("no running", then "more cardio" stays run-free).
@@ -376,6 +382,11 @@ export default function OnboardingScreen() {
     return () => { showSub.remove(); hideSub.remove(); };
   }, [step]);
   const [planVersion, setPlanVersion] = useState(0);
+  const [planMoved, setPlanMoved] = useState<PlanChange | null>(null);
+  const shownPhase = useRef(0);
+  const planScrollRef = useRef<ScrollView>(null);
+  // Protein and fat the person asked Drona for on the reveal.
+  const [editedMacros, setEditedMacros] = useState<EditedMacros | null>(null);
   // The server said this phone or address used its changes (429).
   const [editServerLimit, setEditServerLimit] = useState(false);
   // 10 changes per onboarding run (successful ones), then Drona asks to sign up.
@@ -422,13 +433,10 @@ export default function OnboardingScreen() {
   // already held at the floor.
   const planRate = weeklyRate == null ? null : goalDateRate(pace, weeklyRate);
 
-  const targets = useMemo(() => {
-    if (weeklyRate != null) {
-      const paced = paceAdjustedTargets(answers, weeklyRate);
-      if (paced) return paced;
-    }
-    return computeDailyTargets(answers);
-  }, [answers, weeklyRate]);
+  const targets = useMemo(
+    () => dailyTargetsFor(answers, weeklyRate, editedMacros),
+    [answers, weeklyRate, editedMacros],
+  );
 
   const starterProgram = useMemo(
     () => buildStarterProgram(answers, { weeklyRateKg: planRate, targets }),
@@ -876,7 +884,7 @@ export default function OnboardingScreen() {
       const targetsPayload = targets
         ? { kcal: targets.kcal, protein: targets.protein, carb: targets.carb, fat: targets.fat }
         : null;
-      const { program: raw, reply } = await requestPlanEdit({
+      const { program: raw, reply, daysPerWeek, macros } = await requestPlanEdit({
         deviceId: await getDeviceId(),
         intake: buildAnonIntake(answers, { weeklyRateKg: planRate, direction, targets: targetsPayload }),
         program: finalProgram,
@@ -889,11 +897,20 @@ export default function OnboardingScreen() {
         track('onboarding_plan_edit_done', { ok: false, kind: 'left', ms: Date.now() - startedAt });
         return;
       }
-      const mapped = dronaProgramFromStructured(raw, answers, { weeklyRateKg: planRate, targets });
+      // New days a week or macros are new answers, so the pins carry them.
+      const nextAnswers = daysPerWeek != null ? { ...answers, frequency: daysPerWeek } : answers;
+      const nextMacros = macros ?? editedMacros;
+      const mapped = dronaProgramFromStructured(raw, nextAnswers, {
+        weeklyRateKg: planRate,
+        targets: dailyTargetsFor(nextAnswers, weeklyRate, nextMacros),
+      });
       if (!mapped) throw new PlanEditError('failed', 'program failed validation');
+      if (daysPerWeek != null) setAnswers((a) => ({ ...a, frequency: daysPerWeek }));
+      if (macros) setEditedMacros(macros);
       // The goal weight is the visitor's own answer, and the headline and the
       // chart show it: a change with Drona never moves it.
       setDronaProgram(withAnswerTarget(mapped, answers.goalWeightKg));
+      setPlanMoved(planChange(finalProgram, mapped, shownPhase.current));
       editHistory.current = [...editHistory.current, change];
       setPlanVersion((v) => v + 1);
       haptics.success();
@@ -914,7 +931,7 @@ export default function OnboardingScreen() {
     } finally {
       setEditBusy(false);
     }
-  }, [editBusy, finishing, editGate, planVersion, dronaProgram, answers, targets, planRate, finalProgram]);
+  }, [editBusy, finishing, editGate, planVersion, dronaProgram, answers, targets, planRate, finalProgram, weeklyRate, editedMacros]);
 
   // Reveal CTA. A fresh visitor has no identity yet, so we stash the finished
   // intake and hand off to the auth screen; the (app) layout saves it under
@@ -1726,6 +1743,7 @@ export default function OnboardingScreen() {
               // The numbers are in the plan's icon row; this line only frames them.
               sub="Here is the whole road, start to finish."
               keyboardTaps
+              scrollRef={planScrollRef}
               footer={(
                 <>
                   {/* Change it with Drona before saving (lib/planEdit.ts). */}
@@ -1774,9 +1792,13 @@ export default function OnboardingScreen() {
                     route to the goal and not just week one. */}
                 {/* Phase 1 shows first: it is the part that starts now. */}
                 <ProgramRoad
-                  key={`road-${planVersion}`}
                   program={finalProgram}
                   look="reveal"
+                  busy={editBusy}
+                  moved={planMoved}
+                  onPhaseShown={(i) => { shownPhase.current = i; }}
+                  // A little above the part, so its top edge is clear.
+                  onMovedAt={(y) => planScrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true })}
                   // A weight goal plots its own numbers; a strength goal has no
                   // number to plot, so the line only says the direction.
                   trajectory={
