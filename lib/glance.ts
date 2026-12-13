@@ -126,6 +126,8 @@ export function clearWidgets(deleteClip: (uri: string) => void): void {
     foodButtons.ack(p.id);
   }
   updateWidgets({ fuel: null, training: null, live: null, quick: null, note: null });
+  // Their voice is gone, so no answer comes: the widget's mic must not go on "thinking".
+  foodButtons.said({ kind: 'failed', text: 'You are signed out', sub: 'Tap to sign in', until: 0 });
   void card.end(); // A workout that still runs is kept; its card comes back with the next set.
 }
 
