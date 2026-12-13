@@ -42,6 +42,8 @@ export interface DayWorkoutExercise {
 export interface DayWorkout {
   name: string;
   exercises: DayWorkoutExercise[];
+  /** The card's sentence, when Drona's morning plan set the day (drona-today). */
+  why?: string;
 }
 
 /** A planned_days row, as the pick reads it. */

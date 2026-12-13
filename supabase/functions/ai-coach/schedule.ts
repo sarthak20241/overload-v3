@@ -29,7 +29,9 @@ export interface PlannedRow {
   day: string;
   kind: string;
   /** A day's own workout (plannedDays.ts DayWorkout), when Drona set one. */
-  workout?: { name?: unknown; exercises?: unknown } | null;
+  workout?: { name?: unknown; exercises?: unknown; why?: unknown } | null;
+  /** 'drona' = Drona's own morning plan set it (drona-today), not the user. */
+  source?: string | null;
   routines?: { name?: string | null } | { name?: string | null }[] | null;
 }
 
@@ -52,6 +54,7 @@ function sessionOf(p: PlannedRow): Record<string, unknown> {
   if (p.workout && typeof p.workout.name === "string") {
     return {
       session: p.workout.name,
+      ...(p.source === "drona" ? { by_your_daily_plan: true, ...(p.workout.why ? { why: p.workout.why } : {}) } : {}),
       ...(routine ? { changed_copy_of: routine } : { one_off: true }),
       exercises: dayWorkoutLines(p.workout),
     };
@@ -79,7 +82,7 @@ export function scheduleForContext(
     .filter((p) => p.day >= today)
     .sort((a, b) => a.day.localeCompare(b.day))
     .slice(0, 28)
-    .map((p) => p.kind === "rest" ? { day: p.day, rest: true } : { day: p.day, ...sessionOf(p) });
+    .map((p) => p.kind === "rest" ? { day: p.day, rest: true, ...(p.source === "drona" ? { by_your_daily_plan: true } : {}) } : { day: p.day, ...sessionOf(p) });
   const todayPlan = (planned ?? []).find((p) => p.day === today && p.kind === "session" && p.workout);
   const setByPlan = plannedDays.some((p) => p.day === today);
 
@@ -104,6 +107,9 @@ export function scheduleForContext(
       "change_schedule or plan_day_workout; every other day follows the rotation. A session with " +
       "exercises is that day's own workout; changed_copy_of names the saved routine it was made " +
       "from, which itself is unchanged." +
+      ((planned ?? []).some((p) => p.source === "drona")
+        ? " by_your_daily_plan: you set that day yourself this morning from their week plan, the user did not; why is what you told them."
+        : "") +
       (card?.from_history
         ? " from_history: no saved routine is the day that comes next in what the user trains, so today_card is " +
           "that day built from their logged sessions (imported ones included); rotation lists the days they keep " +
