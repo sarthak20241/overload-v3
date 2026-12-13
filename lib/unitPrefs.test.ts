@@ -1,7 +1,7 @@
 // deno test --allow-all lib/unitPrefs.test.ts
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
-  METRIC, cmFromFeet, distanceNum, distanceTextIn, feetInches, barePortionIn, foodAmountIn, gramsText, heightText, homeCountry,
+  METRIC, cmFromFeet, distanceNum, distanceTextIn, feetInches, barePortionIn, foodAmountIn, pendingFor, gramsText, heightText, homeCountry,
   liftInput, liftTextIn, loadableKg, parseDistance, parseLift, readUnits, servingChoices,
   servingLabelIn, stepLift, textInUnits, typedNumber,
   unitsBefore, unitsForCountry, weightText, type Units,
@@ -171,6 +171,12 @@ Deno.test('sentences written in kg read in lbs', () => {
   const t = (s: string) => textInUnits(s, US);
   assertEquals(t('Bench: 62.5 kg x 8, up from 60 kg.'), 'Bench: 137.8 lbs x 8, up from 132.3 lbs.');
   assertEquals(t('Bring weight 71.0 to 69.6 kg'), 'Bring weight 156.5 to 153.4 lbs');
+  assertEquals(t('60-70 kg'), '132.3-154.3 lbs');
+  // A week, a day or a rep count before the weight is not a weight.
+  assertEquals(t('Week 3 - 60 kg'), 'Week 3 - 132.3 lbs');
+  assertEquals(t('Week 40 - 60 kg'), 'Week 40 - 132.3 lbs');
+  assertEquals(t('Day 2 → 80 kg'), 'Day 2 → 176.4 lbs');
+  assertEquals(t('3 x 8 - 60 kg'), '3 x 8 - 132.3 lbs');
   assertEquals(t('0.5 kg/week'), '1.1 lbs/week');
   assertEquals(t('+0.4 kg a week'), '+0.9 lbs a week');
   assertEquals(t('4,915 kg moved, 60kg best'), '10,836 lbs moved, 132.3lbs best');
@@ -180,6 +186,13 @@ Deno.test('sentences written in kg read in lbs', () => {
   assertEquals(t('Already 135 lbs'), 'Already 135 lbs');
   assertEquals(textInUnits('60 kg, 5 km', METRIC), '60 kg, 5 km');
   assertEquals(textInUnits('70 kg', { ...METRIC, lift: 'lbs' }, 'body'), '70 kg');
+});
+
+Deno.test("one account's unsent choice never goes to the next account on the phone", () => {
+  assertEquals(pendingFor({ pending: true, owner: 'a' }, 'a'), true);
+  assertEquals(pendingFor({ pending: true, owner: 'a' }, 'b'), false);
+  assertEquals(pendingFor({ pending: true }, 'b'), true); // picked in sign-up
+  assertEquals(pendingFor({ pending: false, owner: 'a' }, 'a'), false);
 });
 
 Deno.test('a weight reads with its unit', () => {

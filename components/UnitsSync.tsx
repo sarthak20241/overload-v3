@@ -12,7 +12,7 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { invalidateProfile, loadProfileRow } from '@/lib/profileReads';
 import { loadUnits, saveUnits } from '@/lib/unitStore';
-import { METRIC, readUnits, sameUnits } from '@/lib/unitPrefs';
+import { METRIC, pendingFor, readUnits, sameUnits } from '@/lib/unitPrefs';
 
 export function UnitsSync({ userId }: { userId: string }) {
   const supabase = useSupabaseClient();
@@ -27,7 +27,10 @@ export function UnitsSync({ userId }: { userId: string }) {
     busy.current = true;
     try {
       const local = await loadUnits();
-      if (!local.pending) {
+      const mine = pendingFor(local, userId);
+      // Signed with its account before any network call: it can wait offline past a sign-out.
+      if (mine && !local.owner) await saveUnits(unitsRef.current, { pending: true, owner: userId });
+      if (!mine) {
         const row = await loadProfileRow(supabase, userId);
         const theirs = readUnits(row?.unit_prefs, METRIC);
         // A tap during the read is newer than what the account holds.

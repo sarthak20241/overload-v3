@@ -4,7 +4,8 @@
  * the same units and Drona answers in them.
  *
  * `pending` = changed here and not on the account yet. While it is set the
- * phone wins; otherwise the account does.
+ * phone wins; otherwise the account does. `owner` = the account that made the
+ * change, so it is never sent to the next account on this phone.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCalendars, getLocales } from 'expo-localization';
@@ -13,7 +14,7 @@ import { homeCountry, readUnits, unitsBefore, unitsForCountry, type Units } from
 
 const KEY = 'overload_units_v1';
 
-export interface SavedUnits { units: Units; pending: boolean }
+export interface SavedUnits { units: Units; pending: boolean; owner?: string | null }
 
 /** The units this phone's country uses. */
 export function countryUnits(): Units {
@@ -35,7 +36,7 @@ export async function loadUnits(): Promise<SavedUnits> {
     const raw = await AsyncStorage.getItem(KEY);
     const saved = raw ? JSON.parse(raw) : null;
     const units = readUnits(saved?.units);
-    if (units) return { units, pending: saved.pending === true };
+    if (units) return { units, pending: saved.pending === true, owner: typeof saved.owner === 'string' ? saved.owner : null };
   } catch { /* unreadable: start again below */ }
   first ??= (async () => {
     const info = await loadBasicInfo();
@@ -49,9 +50,9 @@ export async function loadUnits(): Promise<SavedUnits> {
   return first;
 }
 
-export async function saveUnits(units: Units, opts: { pending: boolean }): Promise<void> {
+export async function saveUnits(units: Units, opts: { pending: boolean; owner?: string }): Promise<void> {
   try {
-    await AsyncStorage.setItem(KEY, JSON.stringify({ units, pending: opts.pending }));
+    await AsyncStorage.setItem(KEY, JSON.stringify({ units, pending: opts.pending, owner: opts.owner }));
     // lib/bodyLogSync.ts and the paywall read the body unit from here.
     await saveBasicInfo({ weightUnit: units.body });
   } catch { /* the choice still holds until the app closes */ }

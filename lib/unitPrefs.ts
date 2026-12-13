@@ -303,6 +303,15 @@ export function gramsText(grams: number, unit: FoodUnit): string {
   return `${a.quantity} oz`;
 }
 
+/**
+ * Is a choice kept on this phone still to be sent to this account? One made
+ * before sign-in has no owner and goes to the account that signs in. One made
+ * by another account on the same phone never does.
+ */
+export function pendingFor(saved: { pending: boolean; owner?: string | null }, userId: string): boolean {
+  return saved.pending && (!saved.owner || saved.owner === userId);
+}
+
 // ─── Sentences written in kg ─────────────────────────────────────────────────
 
 const NUM = '\\d[\\d,]*(?:\\.\\d+)?';
@@ -322,6 +331,9 @@ export function textInUnits(text: string, units: Units, kind: 'lift' | 'body' = 
   return out;
 }
 
+// "Week 3 - 60 kg": the 3 counts weeks, it is not the low end of a range.
+const COUNTED = /\b(?:weeks?|wks?|days?|months?|phases?|blocks?|stages?|sessions?|workouts?|sets?|rounds?|steps?|no\.?)\s*#?$/i;
+
 function swapUnit(text: string, unit: string, to: string, f: (n: number) => number): string {
   const one = (s: string) => {
     const v = f(Number(s.replace(/,/g, '')));
@@ -332,6 +344,11 @@ function swapUnit(text: string, unit: string, to: string, f: (n: number) => numb
   return text
     // "71.0 to 69.6 kg", "60-70 kg": both numbers belong to the unit.
     .replace(new RegExp(`(?<![\\d.,])(${NUM})(\\s?(?:to|-|–|→)\\s?)(${NUM})(\\s?)${unit}`, 'gi'),
-      (_m, a, mid, b, gap) => `${one(a)}${mid}${one(b)}${gap}${to}`)
+      (_m, a, mid, b, gap, at: number, all: string) => {
+        const [x, y] = [a, b].map((s: string) => Number(s.replace(/,/g, '')));
+        // Two ends of one range are near each other: "x 8 - 60 kg" is reps, then a weight.
+        const range = !COUNTED.test(all.slice(0, at)) && Math.max(x, y) <= 5 * Math.min(x, y);
+        return `${range ? one(a) : a}${mid}${one(b)}${gap}${to}`;
+      })
     .replace(new RegExp(`(?<![\\d.,])(${NUM})(\\s?)${unit}`, 'gi'), (_m, a, gap) => `${one(a)}${gap}${to}`);
 }
