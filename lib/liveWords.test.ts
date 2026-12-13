@@ -22,6 +22,7 @@ import {
   liveText,
   liveTriesService,
   NO_WORDS,
+  sameWords,
   tailOf,
 } from "./liveWords.ts";
 import { transcribeOutcome } from "./voiceInput.ts";
@@ -124,7 +125,8 @@ Deno.test("the phone's words are used as they are when it heard it all", () => {
 
 Deno.test("how the engine ended: only a clean end means its words are all in", () => {
   assert(finishedClean({ error: null, pending: false }));
-  assert(finishedClean({ error: null, pending: true })); // ended without a fault
+  // Ended without a fault, but its last phrase was never settled ("nomatch").
+  assertFalse(finishedClean({ error: null, pending: true }));
   // "No speech" after the last finished phrase is just the quiet at the end;
   // with a phrase still open, that phrase was never settled.
   assert(finishedClean({ error: "no-speech", pending: false }));
@@ -140,6 +142,12 @@ Deno.test("an engine that stopped inside a phrase may have missed words, whateve
   assert(liveRestart(s).cut, "still so after a clean restart");
   // Stopped after a finished phrase: nothing was cut.
   assertFalse(liveRestart(liveStep(NO_WORDS, { text: "I had two eggs", isFinal: true })).cut);
+});
+
+Deno.test("a capital or a full stop is not a new word", () => {
+  assert(sameWords("two eggs", "Two eggs."));
+  assertFalse(sameWords("two eggs", "Two eggs and toast."));
+  assertFalse(sameWords(null, "two"));
 });
 
 Deno.test("the server could not answer: the draft is kept", () => {

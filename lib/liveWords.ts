@@ -30,6 +30,12 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const join = (a: string, b: string) => (a && b ? `${a} ${b}` : a || b);
 const keys = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').split(/\s+/).filter(Boolean);
 
+/** Only capitals or punctuation differ: proof that the phone tidied up, not
+ *  that it heard more. */
+export function sameWords(a: string | null, b: string): boolean {
+  return keys(a ?? '').join(' ') === keys(b).join(' ');
+}
+
 /** `next` is `done` said again with more on the end: some engines send the
  *  whole clip each time, some only the newest phrase. A few words may have
  *  been corrected since, but not the last one: "I had two bananas" is not
@@ -132,8 +138,8 @@ export const MISSED_VOICE_MS = 2500;
 /** The engine ended in time after the mic closed. `pending`: its last phrase
  *  was still open then. `cut`: LiveWords.cut. */
 export function finishedClean(p: { error: string | null; pending: boolean; cut?: boolean }): boolean {
-  if (p.cut) return false;
-  return p.error === null || (p.error === 'no-speech' && !p.pending);
+  if (p.cut || p.pending) return false;
+  return p.error === null || p.error === 'no-speech';
 }
 
 /** The phone wrote it all down: use its words, send nothing. */

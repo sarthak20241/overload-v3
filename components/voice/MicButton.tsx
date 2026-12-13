@@ -53,7 +53,7 @@ import {
 } from '@/lib/voiceInput';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
 import { micEndStart, micEndStep } from '@/lib/micEnd';
-import { draftToKeep, LIVE_COPY, phoneHeardAll } from '@/lib/liveWords';
+import { draftToKeep, LIVE_COPY, phoneHeardAll, sameWords } from '@/lib/liveWords';
 import { track } from '@/lib/analytics';
 import { liveSpeechReady, liveSpeechSupported, startLiveSpeech, type LiveSession } from '@/components/voice/liveSpeech';
 import { busyNotice } from '@/lib/foodBoxRow';
@@ -290,8 +290,10 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
         ? startLiveSpeech((words) => {
           // The last words can land just after the mic closes.
           if (phaseRef.current !== 'recording' && phaseRef.current !== 'sending') return;
-          newWordsRef.current = true;
-          voicedSinceWordsRef.current = 0;
+          if (!sameWords(draftRef.current, words)) {
+            newWordsRef.current = true;
+            voicedSinceWordsRef.current = 0;
+          }
           showDraft(words);
         })
         : null;
