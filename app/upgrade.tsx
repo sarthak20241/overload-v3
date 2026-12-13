@@ -114,6 +114,7 @@ import {
   storeOffer,
   SIDE_PERIODS,
   type PaywallPeriod,
+  CONNECT_FOOD_LOGS,
   type PaywallSide,
   type StorePrice,
 } from '@/lib/paywallPlans';
@@ -1420,7 +1421,7 @@ export default function UpgradeScreen() {
               style={[u.unlockCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
             >
               {(outcome && isConnectPlan(outcome.plan)
-                ? ['Log in ChatGPT, Claude, and more', 'AI food log in the app, 9 a day', 'Workout tracker, charts and history']
+                ? ['Log in ChatGPT, Claude, and more', `AI food log in the app, ${CONNECT_FOOD_LOGS} a day`, 'Workout tracker, charts and history']
                 : ['Unlimited coach chat', 'Unlimited AI food logs', 'A plan made for you, updated every week']
               ).map((line, i) => (
                 <View

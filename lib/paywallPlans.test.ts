@@ -24,6 +24,7 @@ import {
   storeOffer,
   SIDE_PERIODS,
   sideFeatures,
+  CONNECT_FOOD_LOGS,
 } from './paywallPlans.ts';
 import { AI_LIMITS } from '../supabase/functions/_shared/aiLimits.ts';
 
@@ -56,6 +57,7 @@ Deno.test('four features per side; Drona has all, Connect names its AI food log 
   const own = sideFeatures('own_ai');
   assertEquals(own.map((f) => f.included), [true, true, true, false]);
   // The 9 is the server's: AI_LIMITS.freeFood, the meter Connect logs on.
+  assertEquals(CONNECT_FOOD_LOGS, AI_LIMITS.freeFood);
   assertEquals(own[1].label, `Type a meal here and AI logs it, ${AI_LIMITS.freeFood} a day`);
   assertEquals(own[3].label, 'No Drona AI coach in this plan');
 });

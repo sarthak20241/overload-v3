@@ -65,6 +65,9 @@ export interface Feature {
   included: boolean;
 }
 
+/** AI food logs a day in Connect. The server's AI_LIMITS.freeFood (pinned by the test). */
+export const CONNECT_FOOD_LOGS = 9;
+
 /** Four rows per side, the included ones first. */
 export function sideFeatures(side: PaywallSide): Feature[] {
   if (side === 'drona') {
@@ -77,7 +80,7 @@ export function sideFeatures(side: PaywallSide): Feature[] {
   }
   return [
     { icon: 'link', label: 'Log and ask in ChatGPT, Claude, and more', included: true },
-    { icon: 'utensils', label: 'Type a meal here and AI logs it, 9 a day', included: true },
+    { icon: 'utensils', label: `Type a meal here and AI logs it, ${CONNECT_FOOD_LOGS} a day`, included: true },
     { icon: 'dumbbell', label: 'Workout tracker, food diary and charts', included: true },
     { icon: 'message-circle', label: 'No Drona AI coach in this plan', included: false },
   ];
