@@ -88,7 +88,9 @@ function Bridge() {
         handle: async (press) => {
           // Only for our numbers. The widget has already told the person.
           if (press.kind === 'fault') {
-            const why = JSON.parse(press.payload) as MicFault;
+            let why: Partial<MicFault> = {};
+            // Not readable: still counted, and never a message on the widget.
+            try { why = JSON.parse(press.payload); } catch { /* as above */ }
             track('widget_food_used', { kind: 'voice', ok: false, result: 'mic_not_started', step: why.step, code: why.code, domain: why.domain, other_audio: why.otherAudio });
             return false;
           }
