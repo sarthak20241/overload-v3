@@ -1127,7 +1127,6 @@ function DashboardScreen() {
   const handleTodayPress = (fromCard = false) => {
     previewRecommendation.current = null;
     if (fromCard && recommendationVisit) {
-      void recordRecommendationVisit(supabase, recommendationVisit, 'seen');
       void recordRecommendationVisit(supabase, recommendationVisit, 'opened');
       if (todaySuggestion.kind === 'planned') previewRecommendation.current = recommendationVisit;
     }

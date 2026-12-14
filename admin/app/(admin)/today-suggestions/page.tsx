@@ -20,11 +20,12 @@ type Row = {
   user_id: string;
   day: string;
   fingerprint: string;
+  prescription_key: string;
   event: Event;
   snapshot: unknown;
   created_at: string;
 };
-type Pick = { row: Row; times: Partial<Record<Event, string>> };
+type Pick = { row: Row; times: Partial<Record<Event, string>>; reasons: Set<string> };
 const one = (value: string | string[] | undefined) =>
   (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
 const record = (value: unknown): Record<string, unknown> =>
@@ -46,9 +47,13 @@ function exerciseLabel(value: unknown) {
 function group(rows: Row[]) {
   const picks = new Map<string, Pick>();
   for (const row of rows) {
-    const key = JSON.stringify([row.user_id, row.day, row.fingerprint]);
-    const pick = picks.get(key) ?? { row, times: {} };
+    // Server and app can explain the exact same prescription differently.
+    // Only combine identical prescriptions; preserve every recorded reason.
+    const key = JSON.stringify([row.user_id, row.day, row.prescription_key]);
+    const pick = picks.get(key) ?? { row, times: {}, reasons: new Set<string>() };
     pick.times[row.event] = row.created_at;
+    const reason = string(record(row.snapshot).reason);
+    if (reason) pick.reasons.add(reason);
     // Prefer the on-device representation when it's available; event times
     // remain separate so a generated suggestion isn't mistaken for a view.
     if (row.event === 'seen' || (row.event === 'opened' && !pick.times.seen)) pick.row = row;
@@ -75,7 +80,7 @@ export default async function TodaySuggestionsPage({ searchParams }: {
     try {
       const supabase = await getSupabaseServerClient();
       let query = supabase.from('today_recommendation_history')
-        .select('user_id, day, fingerprint, event, snapshot, created_at');
+        .select('user_id, day, fingerprint, prescription_key, event, snapshot, created_at');
       if (userId) query = query.eq('user_id', userId);
       if (day) query = query.eq('day', day);
       const { data, error } = await query.order('created_at', { ascending: false })
@@ -92,7 +97,7 @@ export default async function TodaySuggestionsPage({ searchParams }: {
       <header className="px-8 py-5 border-b border-border">
         <h1 className="text-xl font-semibold text-fg">Today suggestions</h1>
         <p className="mt-1 text-xs text-muted-fg">
-          Recommendation date is local to the user. Recorded event times are shown in IST.
+          Last 30 days. Recommendation dates are local to the user; event times are shown in IST.
         </p>
       </header>
       <div className="px-8 py-6 flex flex-col gap-4">
@@ -120,11 +125,10 @@ export default async function TodaySuggestionsPage({ searchParams }: {
         {rows.length > LIMIT && (
           <p className="text-xs text-warning">Showing the latest {LIMIT} events. Narrow the filters for a more complete view.</p>
         )}
-        {group(rows.slice(0, LIMIT)).map(([key, { row, times }]) => {
+        {group(rows.slice(0, LIMIT)).map(([key, { row, times, reasons }]) => {
           const snapshot = record(row.snapshot);
           const exercises = Array.isArray(snapshot.exercises) ? snapshot.exercises.map(exerciseLabel).filter(Boolean) : [];
           const name = snapshot.kind === 'rest' ? 'Rest day' : string(snapshot.name) || 'No workout suggested';
-          const reason = string(snapshot.reason);
           const source = sourceLabel[string(snapshot.source)];
           return (
             <article key={key} className="rounded-lg border border-border bg-card p-4">
@@ -136,7 +140,7 @@ export default async function TodaySuggestionsPage({ searchParams }: {
                 </div>
               </div>
               {source && <p className="mt-1 text-xs text-muted-fg">{source}</p>}
-              {reason && <p className="mt-2 text-sm text-fg">{reason}</p>}
+              {[...reasons].map((reason) => <p key={reason} className="mt-2 text-sm text-fg">{reason}</p>)}
               {exercises.length > 0 && (
                 <ol className="mt-2 list-decimal pl-5 text-xs text-muted-fg">
                   {exercises.map((exercise, index) => <li key={index}>{exercise}</li>)}

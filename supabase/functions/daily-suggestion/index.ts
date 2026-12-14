@@ -170,8 +170,7 @@ async function runCron(): Promise<Response> {
   } finally {
     // Settled on every path, the early failures too: the runtime may stop the
     // worker once the response is out, and an abandoned delete may never land.
-    const pruned = await prune;
-    const historyPruned = await historyPrune;
+    const [pruned, historyPruned] = await Promise.all([prune, historyPrune]);
     if (historyPruned.error) console.error("[daily-suggestion] history prune failed:", historyPruned.error.code);
     if (pruned.error) console.error("[daily-suggestion] prune failed:", pruned.error.message);
   }

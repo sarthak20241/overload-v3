@@ -10,9 +10,10 @@ create table public.today_recommendation_history (
     and (snapshot->>'kind' in ('planned', 'rest', 'new')) is true
     and (snapshot->>'source' in ('plan', 'routine', 'history', 'drona', 'rest', 'none')) is true
     and (jsonb_typeof(snapshot->'exercises') = 'array') is true
-    and octet_length(snapshot::text) <= 16000
+    and octet_length(snapshot::text) <= case when event = 'suggested' then 131072 else 16000 end
   ),
   fingerprint text generated always as (md5(snapshot::text)) stored,
+  prescription_key text generated always as (md5((snapshot - 'reason')::text)) stored,
   created_at timestamptz not null default now(),
   primary key (user_id, day, event, fingerprint)
 );
@@ -38,6 +39,30 @@ create policy "record own Today interaction" on public.today_recommendation_hist
     and event in ('seen', 'opened', 'started')
     and day between (now() at time zone 'UTC')::date - 1 and (now() at time zone 'UTC')::date + 1
   );
+
+-- A device can report revisions but cannot turn this into unbounded storage.
+-- Serialize per account/day so parallel uploads cannot walk past the limit.
+create function public.cap_today_recommendation_visits() returns trigger
+  language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user = 'authenticated'
+     and new.user_id = public.current_clerk_user_id()
+     and new.event in ('seen', 'opened', 'started') then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(new.user_id || ':' || new.day::text, 0));
+    if (select count(*) from public.today_recommendation_history
+        where user_id = new.user_id and day = new.day and event in ('seen', 'opened', 'started')) >= 48 then
+      return null;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.cap_today_recommendation_visits() from public, anon;
+grant execute on function public.cap_today_recommendation_visits() to authenticated, service_role;
+create trigger cap_today_recommendation_visits
+  before insert on public.today_recommendation_history
+  for each row execute function public.cap_today_recommendation_visits();
 
 -- Write the generated snapshot in the same transaction as the published pick.
 -- Existing rows and old writers leave this null; no backfilled impressions.

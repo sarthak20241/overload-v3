@@ -15,7 +15,7 @@ Deno.test("Today history: ownership, admin read, immutable de-duplication and ac
       create function current_clerk_user_id() returns text language sql stable as
         $$ select current_setting('test.sub', true) $$;
       create function is_admin() returns boolean language sql stable as
-        $$ select current_clerk_user_id() = 'admin' $$;
+        $$ select public.current_clerk_user_id() = 'admin' $$;
     `);
     await db.exec(await Deno.readTextFile(new URL("../20261214150000_today_recommendation_history.sql", import.meta.url)));
     const snapshot = `'{"kind":"planned","source":"history","name":"Push","exercises":[{"name":"Bench","sets":3}]}'::jsonb`;
@@ -38,9 +38,16 @@ Deno.test("Today history: ownership, admin read, immutable de-duplication and ac
     await db.exec(`set role service_role`);
     await db.exec(`insert into daily_suggestions values ('u1', (now() at time zone 'UTC')::date, ${snapshot})`);
     await db.exec(`update daily_suggestions set recommendation_snapshot = ${snapshot} where user_id = 'u1'`);
+    await db.exec(`update daily_suggestions set recommendation_snapshot = ${snapshot} || '{"reason":"phase rotation"}'::jsonb where user_id = 'u1'`);
     await db.exec(`set role authenticated; set test.sub = 'admin'`);
     assertEquals((await db.query("select event from today_recommendation_history order by event")).rows,
-      [{ event: "opened" }, { event: "seen" }, { event: "started" }, { event: "suggested" }]);
+      [{ event: "opened" }, { event: "seen" }, { event: "started" }, { event: "suggested" }, { event: "suggested" }]);
+    assertEquals((await db.query("select count(distinct prescription_key)::int as keys from today_recommendation_history")).rows, [{ keys: 1 }]);
+    await db.exec(`set test.sub = 'u1';
+      insert into today_recommendation_history (user_id, day, event, snapshot)
+      select 'u1', (now() at time zone 'UTC')::date, 'seen', ${snapshot} || jsonb_build_object('reason', n)
+      from generate_series(1, 60) as n`);
+    assertEquals((await db.query("select count(*)::int as visits from today_recommendation_history where event <> 'suggested'")).rows, [{ visits: 48 }]);
     await db.exec(`reset role; delete from user_profiles where clerk_user_id = 'u1'`);
     assertEquals((await db.query("select event from today_recommendation_history")).rows, []);
   } finally {

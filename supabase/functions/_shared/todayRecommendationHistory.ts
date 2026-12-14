@@ -1,4 +1,5 @@
-/** The prescription, not a live reference to a routine or logged set. */
+/** The prescription, not a live routine reference. Shared by Deno and Expo:
+ * keep this module free of runtime-specific imports. */
 export type RecommendationSnapshot = {
   kind: 'planned' | 'rest' | 'new';
   source: 'plan' | 'routine' | 'history' | 'drona' | 'rest' | 'none';
