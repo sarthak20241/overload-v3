@@ -3,7 +3,7 @@ import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { useMicDraft } from '@/components/voice/useMicDraft';
 import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode } from 'react';
 import {
-  View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform,
+  View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform, useWindowDimensions,
 } from 'react-native';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
@@ -66,6 +66,8 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { weightIn } from '@/lib/unitPrefs';
 import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
+import { armRecommendationStart, recordRecommendationVisit, type RecommendationVisit } from '@/lib/todayRecommendationHistory';
+import { recommendationSnapshot } from '../../supabase/functions/_shared/todayRecommendationHistory';
 import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
 import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
 import { dismissSplitPrompt, patternLine, readSplitPromptDismissed, saveHistorySplit, splitSignature, type HistorySplit } from '@/lib/historySplit';
@@ -207,6 +209,8 @@ function DashboardScreen() {
   // card picks from that phase's split. null = no program (or a guest).
   const [program, setProgram] = useState<PickProgram | null>(null);
   // The session-preview sheet opened from the "today" card (planned suggestion).
+  const previewRecommendation = useRef<RecommendationVisit | null>(null);
+  const recommendationCardRef = useRef<View>(null);
   const [detailRoutine, setDetailRoutine] = useState<RoutineRaw | null>(null);
   // The sheet opened from the "today" card once the day's session is done.
   // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
@@ -1051,6 +1055,17 @@ function DashboardScreen() {
   // ── The phone's widgets: the same session and food as this screen ─────────
   useWidgetFuel(fuel.totalsDayIso, fuel.totals, fuelTargetsOn, !isGuestSession);
   const trainingKnown = isGuestSession ? !loading : settled.workouts && settled.routines && settled.program;
+  const suggestionDay = localDayISO();
+  const recommendationVisit = useMemo<RecommendationVisit | null>(() => {
+    if (!trainingKnown || !signedIn || !user?.id) return null;
+    const { kind, reason, routine, fromProgram } = todaySuggestion;
+    if (kind !== 'planned' && kind !== 'rest' && kind !== 'new') return null;
+    const source = kind === 'rest' ? 'rest' : kind === 'new' ? 'none' : dayRoutine ? 'drona' :
+      today.view.kind === 'history' ? 'history' : fromProgram ? 'plan' : 'routine';
+    return { userId: user.id, day: suggestionDay, snapshot: recommendationSnapshot({
+      kind, source, name: routine?.name, slots: routine?.routine_exercises, reason,
+    }) };
+  }, [trainingKnown, signedIn, user?.id, todaySuggestion, suggestionDay, dayRoutine, today.view.kind]);
   useEffect(() => {
     if (!trainingKnown || todaySuggestion.kind === 'preparing') return;
     const now = new Date();
@@ -1078,6 +1093,7 @@ function DashboardScreen() {
   const closeDoneSheet = useCallback(() => setDoneSheetOpen(false), []);
 
   const handleUpNextPress = () => {
+    previewRecommendation.current = null;
     track('today_up_next_tapped', { kind: upNext?.kind ?? null });
     setDoneSheetOpen(false);
     if (upNext?.kind === 'planned') {
@@ -1108,7 +1124,12 @@ function DashboardScreen() {
     }
   };
 
-  const handleTodayPress = () => {
+  const handleTodayPress = (fromCard = false) => {
+    previewRecommendation.current = null;
+    if (fromCard && recommendationVisit) {
+      void recordRecommendationVisit(supabase, recommendationVisit, 'opened');
+      if (todaySuggestion.kind === 'planned') previewRecommendation.current = recommendationVisit;
+    }
     track('today_suggestion_tapped', {
       kind: todaySuggestion.kind,
       has_reason: !!todaySuggestion.reason,
@@ -1141,7 +1162,8 @@ function DashboardScreen() {
 
   // Starts a session from today's card: from its preview sheet, or straight from
   // the widget's Start button.
-  const startSession = (r: RoutineRaw, swaps: Parameters<typeof setSessionSwaps>[1], source: 'today_card' | 'widget') => {
+  const startSession = (r: RoutineRaw, swaps: Parameters<typeof setSessionSwaps>[1], source: 'today_card' | 'widget', visit: RecommendationVisit | null = null) => {
+    armRecommendationStart(visit, r.id);
     markWorkoutSource(source);
     // Today's own workout from Drona: handed over once, so the screen
     // builds the session from it, not from the saved routine.
@@ -1169,7 +1191,7 @@ function DashboardScreen() {
     // A workout that runs is always what they came for.
     if (workoutActive) router.push(`/workout/${activeRoutineId ?? 'new'}` as any);
     else if (widgetTap === 'start' && todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
-      startSession(todaySuggestion.routine as RoutineRaw, {}, 'widget');
+      startSession(todaySuggestion.routine as RoutineRaw, {}, 'widget', recommendationVisit);
     } else if (widgetTap !== 'live') handleTodayPress();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [widgetTap, widgetTapReady]));
@@ -1442,6 +1464,30 @@ function DashboardScreen() {
     opacity: interpolate(dashY.value, [0, 420], [1, 0.25], Extrapolation.CLAMP),
   }));
   const dashViewH = useRef(0);
+  const recommendationFocused = useIsFocused();
+  const { height: windowHeight } = useWindowDimensions();
+  // The hero is pinned and covered by the sheet when scrolled. Be conservative:
+  // only count the foreground Today card at the top, with no modal covering it.
+  const canRecordImpression = recommendationFocused && !loading && !popupShowing && !splitPromptShowing &&
+    !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
+    !detailRoutine && !workoutActive && !phasePopup;
+  const measureRecommendation = useCallback(() => {
+    if (!recommendationVisit || !canRecordImpression || AppState.currentState !== 'active' || dashY.value > 24) return;
+    recommendationCardRef.current?.measureInWindow((_x, y, width, height) => {
+      if (screenFocusedRef.current && AppState.currentState === 'active' && dashY.value <= 24 &&
+          width > 0 && height > 0 && y >= 0 && y + height <= windowHeight) {
+        void recordRecommendationVisit(supabase, recommendationVisit, 'seen');
+      }
+    });
+  }, [recommendationVisit, canRecordImpression, dashY, windowHeight, supabase]);
+  useEffect(() => {
+    if (!canRecordImpression || !recommendationVisit) return;
+    const timer = setTimeout(measureRecommendation, 350);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') measureRecommendation();
+    });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, [canRecordImpression, recommendationVisit, measureRecommendation]);
   const statsGridBox = useRef<{ y: number; height: number } | null>(null);
   // The box under today's session: the words go to Drona as a chat topic.
   const [tellText, setTellText] = useState('');
@@ -1574,12 +1620,14 @@ function DashboardScreen() {
             directive). Lime outline marks it as the primary action. */}
         <View style={{ paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, paddingBottom: 28 }}>
           <View ref={todayTarget} collapsable={false}>
-            <TodaySuggestionCard
-              suggestion={todaySuggestion}
-              onPress={handleTodayPress}
-              gender={bodyGender}
-              saveSplit={offerSplit && historySplit ? { days: historySplit.rotation.length, onPress: () => setSplitAskOpen(true) } : null}
-            />
+            <View ref={recommendationCardRef} collapsable={false}>
+              <TodaySuggestionCard
+                suggestion={todaySuggestion}
+                onPress={() => handleTodayPress(true)}
+                gender={bodyGender}
+                saveSplit={offerSplit && historySplit ? { days: historySplit.rotation.length, onPress: () => setSplitAskOpen(true) } : null}
+              />
+            </View>
           </View>
 
           {/* Tell Drona what to change today, in your own words. One round
@@ -2076,11 +2124,13 @@ function DashboardScreen() {
           in the Routines tab (where the editor is), so no Edit action here. */}
       <RoutineDetailSheet
         routine={detailRoutine}
-        onClose={() => setDetailRoutine(null)}
+        onClose={() => { previewRecommendation.current = null; setDetailRoutine(null); }}
         onStartWorkout={(swaps) => {
           const r = detailRoutine;
+          const visit = previewRecommendation.current;
+          previewRecommendation.current = null;
           setDetailRoutine(null);
-          if (r) startSession(r, swaps, 'today_card');
+          if (r) startSession(r, swaps, 'today_card', visit);
         }}
         onAskCoach={detailRoutine ? () => askCoachAboutRoutine(detailRoutine) : undefined}
         allowSwap

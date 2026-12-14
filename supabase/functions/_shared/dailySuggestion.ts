@@ -11,6 +11,8 @@
  */
 import { BASIS_DAYS, pickToday, planKey, suggestionBasis, type PickProgram, type PickRoutine, type PickSet } from './todayPick.ts';
 import { weekPatternFor } from './weekPattern.ts';
+import { patternLine } from './ownPattern.ts';
+import { recommendationSnapshot, type RecommendationSnapshot } from './todayRecommendationHistory.ts';
 import { wallClock } from './wallClock.ts';
 import { addDaysISO, plannedFor, type PlannedDay } from './plannedDays.ts';
 
@@ -55,7 +57,7 @@ export function buildSuggestion(input: {
   /** Days planned by hand (plannedDays.ts). The row for this day, if any,
    *  replaces the rotation's pick for this day only. */
   planned?: PlannedDay[] | null;
-}): SuggestionRow | null {
+}): (SuggestionRow & { snapshot: RecommendationSnapshot }) | null {
   const { timeZone } = input;
   const nowWall = wallClock(input.now, timeZone);
   if (!nowWall) return null;
@@ -105,6 +107,13 @@ export function buildSuggestion(input: {
   // remakes the day's row itself (daily-suggestion, mode "plan").
   const basis = suggestionBasis(planKey(program, routines, now), latestMs);
 
+  const withSnapshot = (row: SuggestionRow, source: RecommendationSnapshot['source'], reason: string | null = null) => {
+    const routine = routines.find((r) => r.id === row.routine_id);
+    return { ...row, snapshot: recommendationSnapshot({
+      kind: row.kind, source, name: row.kind === 'rest' ? null : routine?.name,
+      reason, slots: routine?.routine_exercises,
+    }) };
+  };
   let row: SuggestionRow;
   if (pick.kind === 'planned') {
     row = { day, kind: 'planned', routine_id: pick.routine.id, resumes_on: null, scheduled: pick.scheduled, basis };
@@ -120,12 +129,27 @@ export function buildSuggestion(input: {
 
   const ids = new Set(routines.map((r) => r.id));
   const planned = plannedFor(input.planned, day, ids);
-  if (!planned) return row;
+  if (!planned) {
+    if (pick.kind === 'history') {
+      const workout = pick.split.days[0].workout;
+      return { ...row, snapshot: recommendationSnapshot({
+        kind: 'planned', source: 'history', name: workout.name, reason: patternLine(pick.why), slots: workout.exercises,
+      }) };
+    }
+    return withSnapshot(row, pick.kind === 'planned' ? (pick.fromProgram ? 'plan' : 'routine') :
+      pick.kind === 'rest' ? 'rest' : 'none', pick.kind === 'planned' && pick.why ? patternLine(pick.why) :
+      pick.kind === 'rest' ? 'Recovery is part of the plan.' : null);
+  }
   if (planned.kind === 'session') {
-    // A one-off workout has no routine to name: the row keeps the rotation's
-    // pick, and the app shows the day's own workout over it (planned_days).
-    if (!planned.routine_id) return row;
-    return { day, kind: 'planned', routine_id: planned.routine_id, resumes_on: null, scheduled: true, basis };
+    // Preserve the wire format for old apps, even for a one-off with no routine.
+    const saved: SuggestionRow = planned.routine_id
+      ? { day, kind: 'planned', routine_id: planned.routine_id, resumes_on: null, scheduled: true, basis }
+      : row;
+    if (!planned.workout) return withSnapshot(saved, 'plan');
+    return { ...saved, snapshot: recommendationSnapshot({
+      kind: 'planned', source: 'drona', name: planned.workout.name, reason: planned.workout.why,
+      slots: planned.workout.exercises,
+    }) };
   }
 
   // A planned rest day. It names the session that comes after it and when:
@@ -136,17 +160,17 @@ export function buildSuggestion(input: {
   for (let i = 0; i < 28 && input.planned?.some((p) => p.day === next && p.kind === 'rest'); i++) next = addDaysISO(next, 1);
   const then = plannedFor(input.planned, next, ids);
   if (then?.kind === 'session' && then.routine_id) {
-    return { day, kind: 'rest', routine_id: then.routine_id, resumes_on: next, scheduled: true, basis };
+    return withSnapshot({ day, kind: 'rest', routine_id: then.routine_id, resumes_on: next, scheduled: true, basis }, 'rest', 'Rest day on the schedule.');
   }
   const later = pickToday({ routines, workouts, program, now: new Date(`${next}T12:00:00`) });
   if (later.kind === 'rest') {
-    return { day, kind: 'rest', routine_id: later.next.id, resumes_on: localISO(later.resumesOn), scheduled: true, basis };
+    return withSnapshot({ day, kind: 'rest', routine_id: later.next.id, resumes_on: localISO(later.resumesOn), scheduled: true, basis }, 'rest', 'Rest day on the schedule.');
   }
   if (later.kind === 'planned') {
-    return { day, kind: 'rest', routine_id: later.routine.id, resumes_on: next, scheduled: true, basis };
+    return withSnapshot({ day, kind: 'rest', routine_id: later.routine.id, resumes_on: next, scheduled: true, basis }, 'rest', 'Rest day on the schedule.');
   }
   // The day after is one built from their sessions, or there is nothing to pick.
-  return { ...row, kind: 'rest', routine_id: null, resumes_on: next, scheduled: true };
+  return withSnapshot({ ...row, kind: 'rest', routine_id: null, resumes_on: next, scheduled: true }, 'rest', 'Rest day on the schedule.');
 }
 
 /** A runtime-local Date as YYYY-MM-DD (todayPick hands its days out that way). */

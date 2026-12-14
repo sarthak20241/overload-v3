@@ -72,6 +72,8 @@ Deno.test("rest days follow the phase's pattern in the user's zone", () => {
   assertEquals(row.kind, "rest");
   assertEquals(row.routine_id, "Push B");
   assertEquals(row.resumes_on, "2026-09-17");
+  assertEquals(row.snapshot.kind, "rest");
+  assertEquals(row.snapshot.exercises, []);
 });
 
 Deno.test("the basis moves when a late-synced session from before today appears", () => {
@@ -85,6 +87,7 @@ Deno.test("no routines: build one", () => {
   const row = buildSuggestion({ routines: [], workouts: [], program: null, timeZone: IST, now: new Date("2026-09-14T03:00:00Z") })!;
   assertEquals(row.kind, "new");
   assertEquals(row.routine_id, null);
+  assertEquals(row.snapshot, { kind: "new", source: "none", name: null, reason: null, exercises: [] });
 });
 
 Deno.test("an unknown zone builds nothing", () => {
@@ -222,4 +225,17 @@ Deno.test("a one-off workout keeps the rotation's row; an edited routine names t
   assertEquals(buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: oneOff })!.routine_id, "Push A");
   const edited = [{ day: "2026-09-14", kind: "session" as const, routine_id: "Pull A", workout: { name: "Pull, lighter", exercises: [] } }];
   assertEquals(buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: edited })!.routine_id, "Pull A");
+});
+
+Deno.test("snapshot preserves ordered exercise targets independently of routine edits", () => {
+  const slots = [
+    { order: 2, sets: 1, reps_min: 8, reps_max: 12, target_duration_seconds: 60, exercises: [{ name: "Bike", metric_type: "duration" }] },
+    { order: 1, sets: 3, reps_min: 8, reps_max: 10, exercises: [{ name: "Squat", metric_type: "weight_reps" }] },
+  ];
+  const input = [{ id: "new", name: "Legs", created_at: null, program_phase_id: null, routine_exercises: slots }];
+  const row = buildSuggestion({ routines: input, workouts: [], program: null, timeZone: IST, now: new Date("2026-09-14T03:00:00Z") })!;
+  slots[1].exercises[0].name = "Edited";
+  assertEquals(row.snapshot.source, "routine");
+  assertEquals(row.snapshot.exercises.map((s) => [s.name, s.sets, s.reps_min, s.reps_max, s.target_duration_seconds]),
+    [["Squat", 3, 8, 10, null], ["Bike", 1, null, null, 60]]);
 });

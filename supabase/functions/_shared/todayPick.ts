@@ -69,7 +69,15 @@ export interface PickRoutine {
   created_at?: string | null;
   program_phase_id?: string | null;
   /** Its exercises, as `routine_exercises(exercises(...))` embeds them. Absent = muscles unknown. */
-  routine_exercises?: { exercises?: PickExercise }[] | null;
+  routine_exercises?: {
+    exercises?: PickExercise;
+    order?: number | null;
+    sets?: number | null;
+    reps_min?: number | null;
+    reps_max?: number | null;
+    target_duration_seconds?: number | null;
+    target_distance_m?: number | null;
+  }[] | null;
 }
 
 export interface PickSet {
