@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useRef, useEffect, useCallb
 import { AppState } from 'react-native';
 import type { ActiveWorkoutExercise } from '@/lib/types';
 import { track, consumeWorkoutSource } from '@/lib/analytics';
+import { consumeRecommendationStart, recordRecommendationVisit } from '@/lib/todayRecommendationHistory';
+import { supabase } from '@/lib/supabase';
 import { holdWorkoutPush } from '@/lib/pushPrefsApi';
 import { workoutCardStore } from '@/lib/workoutCardStore';
 import {
@@ -188,13 +190,16 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     // Every entry point (routine card, today's pick, freestyle, resume from
     // history) funnels through here, so this is the one honest "a session
     // began" signal.
+    const source = consumeWorkoutSource();
+    const recommendation = consumeRecommendationStart(source, id, meta?.ownerId ?? null);
+    if (recommendation && !meta?.isGuestSession) void recordRecommendationVisit(supabase, recommendation, 'started');
     track('workout_started', {
       exercise_count: exs.length,
       is_guest: !!meta?.isGuestSession,
       from_routine: !!id,
       // Stamped by whichever surface pushed the workout route (today card,
       // routine card, start modal, program). 'unknown' when nothing did.
-      source: consumeWorkoutSource(),
+      source,
     });
     if (!meta?.isGuestSession) holdWorkoutPush();
   }, []);

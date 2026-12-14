@@ -83,12 +83,12 @@ async function generate(
     .then((r) => (r.error ? [] : (r.data ?? []) as PlannedDay[]), () => [] as PlannedDay[]);
   const [routinesRes, workoutsRes, programRes] = await Promise.all([
     retried(() => db.from("routines")
-      .select("id, name, created_at, program_phase_id, routine_exercises(exercises(name, muscle_group, target_muscle, metric_type))").eq("user_id", userId)
+      .select("id, name, created_at, program_phase_id, routine_exercises(order, sets, reps_min, reps_max, target_duration_seconds, target_distance_m, exercises(name, muscle_group, target_muscle, metric_type))").eq("user_id", userId)
       // Newest first, as the dashboard reads them: with no split, ties go to
       // the list's order, so an unordered read picked another routine.
       .order("created_at", { ascending: false })),
     retried(() => db.from("workouts")
-      .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, order, exercises(name, muscle_group, target_muscle, metric_type))")
+      .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, order, weight_kg, reps, duration_seconds, distance_m, exercises(name, muscle_group, target_muscle, metric_type))")
       .eq("user_id", userId).gte("started_at", since)),
     retried(() => db.from("coach_programs").select("id, start_date").eq("user_id", userId).eq("status", "active").maybeSingle()),
   ]);
@@ -107,7 +107,7 @@ async function generate(
     program = { id: programRes.data.id, start_date: String(programRes.data.start_date), phases: phasesRes.data ?? [] };
   }
 
-  const row = buildSuggestion({
+  const built = buildSuggestion({
     routines: routinesRes.data ?? [],
     workouts: workoutsRes.data ?? [],
     program,
@@ -115,10 +115,11 @@ async function generate(
     now,
     planned: await plannedRead,
   });
-  if (!row) return { row: null, saved: false, error: "unknown time zone" };
+  if (!built) return { row: null, saved: false, error: "unknown time zone" };
+  const { snapshot, ...row } = built;
 
   const { error: upErr } = await retried(() => db.from("daily_suggestions").upsert(
-    { user_id: userId, ...row, source, updated_at: new Date().toISOString() },
+    { user_id: userId, ...row, source, recommendation_snapshot: snapshot, updated_at: new Date().toISOString() },
     { onConflict: "user_id,day" },
   ));
   return { row, saved: !upErr, error: upErr?.message };
@@ -131,6 +132,7 @@ async function runCron(): Promise<Response> {
   // of adding one more round trip (and its retries) to the end of every run.
   const cutoff = new Date(now.getTime() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
   const prune = retried(() => db.from("daily_suggestions").delete().lt("day", cutoff));
+  const historyPrune = retried(() => db.from("today_recommendation_history").delete().lt("day", cutoff));
 
   try {
     // No saved zone is read in UTC, not skipped: someone who onboarded and
@@ -169,6 +171,8 @@ async function runCron(): Promise<Response> {
     // Settled on every path, the early failures too: the runtime may stop the
     // worker once the response is out, and an abandoned delete may never land.
     const pruned = await prune;
+    const historyPruned = await historyPrune;
+    if (historyPruned.error) console.error("[daily-suggestion] history prune failed:", historyPruned.error.code);
     if (pruned.error) console.error("[daily-suggestion] prune failed:", pruned.error.message);
   }
 }

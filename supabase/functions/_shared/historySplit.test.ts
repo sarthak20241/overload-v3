@@ -126,10 +126,15 @@ Deno.test("TODAY with no routines offers the day from history; with none to read
   assertEquals(pickToday({ routines: [], workouts: [], now: NOW }).kind, "new");
 });
 
-Deno.test("the server row stays 'new': it can name a routine or none", () => {
+Deno.test("history gets a separate snapshot while the old wire row stays 'new'", () => {
   const row = buildSuggestion({ routines: [], workouts: HISTORY as never, program: null, timeZone: "Asia/Kolkata", now: new Date("2026-12-12T00:05:00+05:30") });
   assertEquals(row?.kind, "new");
   assertEquals(row?.routine_id, null);
+  assertEquals(row?.snapshot.kind, "planned");
+  assertEquals(row?.snapshot.source, "history");
+  assertEquals(row?.snapshot.name, "Push 1");
+  assert((row?.snapshot.exercises.length ?? 0) > 0);
+  assert(!!row?.snapshot.reason);
 });
 
 Deno.test("saved as routines (muscles all Other), the rotation still reads the same", () => {
