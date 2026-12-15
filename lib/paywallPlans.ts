@@ -464,8 +464,8 @@ export function paywallTitle(side: PaywallSide, plan: PlanCard | null): string {
   return plan.goal ? `Keep going to ${plan.goal}` : 'Keep your plan going';
 }
 
-/** Drona's line on the plan card. It must stay true to the app: Drona drafts
- *  a change and the user approves it. */
+/** Drona's line on the plan card. */
 export function planCardLine(plan: PlanCard): string {
-  return `If you eat extra one week, I draft the next one to fit. You approve it, and we keep going${plan.goal ? ` to ${plan.goal}` : ''}.`;
+  const goal = plan.goal ? ` to get you to ${plan.goal}` : '';
+  return `We’ve got a plan${goal}. I’ll check in along the way, and if life gets busy, we’ll figure out what fits your week.`;
 }

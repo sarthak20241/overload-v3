@@ -317,8 +317,13 @@ Deno.test("the card and the title show the buyer's own plan", () => {
   assertEquals(card.phaseLine, 'Phase 1 of 2: Deficit block, 5 weeks');
   assertEquals(card.phases, [{ weeks: 5, on: true }, { weeks: 4, on: false }]);
   assertEquals(paywallTitle('drona', card), 'Your plan to 68 kg is ready');
-  assertEquals(planCardLine(card).endsWith('we keep going to 68 kg.'), true);
-  assertEquals(planCard(program, 'lbs', DEC_12)!.goal, '150 lbs');
+  assertEquals(
+    planCardLine(card),
+    'We’ve got a plan to get you to 68 kg. I’ll check in along the way, and if life gets busy, we’ll figure out what fits your week.',
+  );
+  const pounds = planCard(program, 'lbs', DEC_12)!;
+  assertEquals(pounds.goal, '150 lbs');
+  assertEquals(planCardLine(pounds).startsWith('We’ve got a plan to get you to 150 lbs.'), true);
   // Weeks into the plan it is not "ready" any more.
   const later = planCard({ ...program, currentPhaseSeq: 2 }, 'kg', new Date(2027, 0, 20))!;
   assertEquals(paywallTitle('drona', later), 'Keep going to 68 kg');
@@ -336,6 +341,7 @@ Deno.test('no plan, or one that is over: the plain title, never a made-up goal',
   const strength = planCard({ ...program, target_weight_kg: null, target_date: null }, 'kg', DEC_12)!;
   assertEquals(strength.headline, '9 weeks');
   assertEquals(paywallTitle('drona', strength), 'Your plan is ready');
+  assertEquals(planCardLine(strength).startsWith('We’ve got a plan. I’ll check in along the way'), true);
   // The Connect side never claims Drona's plan.
   assertEquals(paywallTitle('own_ai', strength), 'Your food and workouts, in your own AI');
 });
