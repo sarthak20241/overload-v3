@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { ClerkProvider } from '@clerk/clerk-expo';
 import * as WebBrowser from 'expo-web-browser';
@@ -13,6 +13,8 @@ import { InterTight_600SemiBold } from '@expo-google-fonts/inter-tight';
 import { Inter_400Regular, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useClerkUser } from '@/hooks/useClerkUser';
+import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { KeyboardInsetSync } from '@/hooks/keyboardCover';
 import { WorkoutProvider } from '@/hooks/useWorkout';
 import { SPLASH_NAVY } from '@/constants/theme';
@@ -70,6 +72,27 @@ const FULL_SWIPE = { fullScreenGestureEnabled: true } as const;
 function AppInner() {
   const { C } = useTheme();
   const backdrop = useBackdrop();
+  const { isLoaded, isSignedIn, user } = useClerkUser();
+  const client = useSupabaseClient();
+  const userId = isLoaded && isSignedIn ? user?.id : null;
+
+  useEffect(() => {
+    if (!userId || !isSupabaseConfigured) return;
+    const recordOpen = async () => {
+      try {
+        const { error } = await client.rpc('record_granted_pro_app_open');
+        if (error) console.warn('[granted Pro] could not record app open', error.code);
+      } catch {
+        // A later foreground retries when the app is back online.
+      }
+    };
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void recordOpen();
+    });
+    if (AppState.currentState === 'active') void recordOpen();
+    return () => sub.remove();
+  }, [client, userId]);
+
   return (
     <ToastProvider>
       <BasicInfoProvider>
