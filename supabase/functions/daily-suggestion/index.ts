@@ -26,7 +26,7 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { buildSuggestion, type SuggestionProgram, type SuggestionRow } from "../_shared/dailySuggestion.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
 import { addDaysISO, cleanPlanChanges, PLAN_DAYS_AHEAD, type PlannedDay } from "../_shared/plannedDays.ts";
-import { readCronDays } from "../_shared/cronUsers.ts";
+import { type ProfileReader, readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -136,7 +136,7 @@ async function runCron(): Promise<Response> {
 
   try {
     // Prepare picks in each eligible account’s zone (UTC if missing).
-    const read = await readCronDays(db, now, USER_PAGE);
+    const read = await readCronDays(db as unknown as ProfileReader, now, USER_PAGE);
     if ("error" in read) return json({ error: read.error, stage: "users" }, 500);
     const todays = read.users;
 

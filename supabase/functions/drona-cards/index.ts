@@ -34,7 +34,7 @@ import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResul
 import { type ChatTurn, type LoggedWorkout, reflect, REFLECT_MODEL } from "../_shared/dronaReflect.ts";
 import { type MomentPerson, momentRow, pickMoment } from "../_shared/dronaMoments.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
-import { readCronDays } from "../_shared/cronUsers.ts";
+import { type ProfileReader, readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 import { type Db as MetricsDb, dueReadFailure, metricsPassBlocked, metricsStep } from "./metrics.ts";
 
@@ -473,7 +473,7 @@ async function runCron(): Promise<Response> {
   const prune = retried(() => db.from("drona_cards").delete().lt("week_start", cutoff));
 
   try {
-    const read = await readCronDays(db, now, USER_PAGE);
+    const read = await readCronDays(db as unknown as ProfileReader, now, USER_PAGE);
     if ("error" in read) return json({ error: read.error, stage: "users" }, 500);
     const weeks = read.users
       .map(({ userId, day }) => ({ userId, day, week: weekStartOf(day) }))

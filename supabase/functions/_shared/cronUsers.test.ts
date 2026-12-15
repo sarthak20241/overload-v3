@@ -1,6 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
-import { readCronDays } from './cronUsers.ts';
+import { type ProfileReader, readCronDays } from './cronUsers.ts';
 
 // 2026-10-25 20:00 UTC is already 2026-10-26 in Kolkata.
 const NOW = new Date('2026-10-25T20:00:00Z');
@@ -11,7 +10,7 @@ type Row = { clerk_user_id: string | null; timezone: string | null; grant_pro_pe
  * An in-memory user_profiles that answers the way PostgREST does: filters,
  * order, then the range. A missing pending flag is false, like a regular user.
  */
-function profiles(rows: Row[], reads: number[][] = []): SupabaseClient {
+function profiles(rows: Row[], reads: number[][] = []): ProfileReader {
   const query = (filters: ((r: Row) => boolean)[]) => {
     const q = {
       select: () => q,
@@ -27,7 +26,7 @@ function profiles(rows: Row[], reads: number[][] = []): SupabaseClient {
     };
     return q;
   };
-  return { from: () => query([]) } as unknown as SupabaseClient;
+  return { from: () => query([]) } as unknown as ProfileReader;
 }
 
 Deno.test('readCronDays: a user with no saved zone gets a UTC day, not skipped', async () => {
@@ -61,6 +60,6 @@ Deno.test('readCronDays: a failed read is an error, not an empty run', async () 
         eq: () => ({ order: () => ({ range: () => Promise.resolve({ data: null, error: { message: 'bad column' }, status: 400 }) }) }),
       }),
     }),
-  } as unknown as SupabaseClient;
+  } as unknown as ProfileReader;
   assertEquals(await readCronDays(db, NOW), { error: 'bad column' });
 });
