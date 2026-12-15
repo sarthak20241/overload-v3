@@ -4,19 +4,17 @@ import { type ProfileReader, readCronDays } from './cronUsers.ts';
 // 2026-10-25 20:00 UTC is already 2026-10-26 in Kolkata.
 const NOW = new Date('2026-10-25T20:00:00Z');
 
-type Row = { clerk_user_id: string | null; timezone: string | null };
+type Row = { clerk_user_id: string | null; timezone: string | null; grant_pro_pending_app_open?: boolean };
 
 /**
  * An in-memory user_profiles that answers the way PostgREST does: filters,
- * order, then the range. `not`/`is` filters are honoured, so a read that
- * drops users with no zone drops them here too.
+ * order, then the range. A missing pending flag is false, like a regular user.
  */
 function profiles(rows: Row[], reads: number[][] = []): ProfileReader {
   const query = (filters: ((r: Row) => boolean)[]) => {
     const q = {
       select: () => q,
-      not: (col: keyof Row, op: 'is', value: null) => query([...filters, (r) => !(op === 'is' && r[col] === value)]),
-      is: (col: keyof Row, value: null) => query([...filters, (r) => r[col] === value]),
+      eq: (col: 'grant_pro_pending_app_open', value: false) => query([...filters, (r) => (r[col] ?? false) === value]),
       order: (col: keyof Row, { ascending }: { ascending: boolean }) => ({
         range: (from: number, to: number) => {
           reads.push([from, to]);
@@ -46,9 +44,10 @@ Deno.test('readCronDays: a user with no saved zone gets a UTC day, not skipped',
   });
 });
 
-Deno.test('readCronDays: pages past the first page', async () => {
+Deno.test('readCronDays: filters pending grants before paging past the first page', async () => {
   const reads: number[][] = [];
-  const rows = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ clerk_user_id: id, timezone: null }));
+  const rows: Row[] = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ clerk_user_id: id, timezone: null }));
+  rows.splice(1, 0, { clerk_user_id: 'ab', timezone: null, grant_pro_pending_app_open: true });
   const read = await readCronDays(profiles(rows, reads), NOW, 2);
   assertEquals('users' in read && read.users.map((u) => u.userId), ['a', 'b', 'c', 'd', 'e']);
   assertEquals(reads, [[0, 1], [2, 3], [4, 5]]);
@@ -58,7 +57,7 @@ Deno.test('readCronDays: a failed read is an error, not an empty run', async () 
   const db = {
     from: () => ({
       select: () => ({
-        order: () => ({ range: () => Promise.resolve({ data: null, error: { message: 'bad column' }, status: 400 }) }),
+        eq: () => ({ order: () => ({ range: () => Promise.resolve({ data: null, error: { message: 'bad column' }, status: 400 }) }) }),
       }),
     }),
   } as unknown as ProfileReader;

@@ -33,7 +33,8 @@ import { askJev, type JevUsage } from "../ai-coach/jev.ts";
 import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
 import { type ChatTurn, type LoggedWorkout, reflect, REFLECT_MODEL } from "../_shared/dronaReflect.ts";
 import { type MomentPerson, momentRow, pickMoment } from "../_shared/dronaMoments.ts";
-import { cronDays, isTimeZone, wallClock } from "../_shared/wallClock.ts";
+import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
+import { type ProfileReader, readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 import { type Db as MetricsDb, dueReadFailure, metricsPassBlocked, metricsStep } from "./metrics.ts";
 
@@ -437,7 +438,7 @@ async function insertWeekly(
  * most one moment, under the caps and cooldowns in _shared/dronaMoments.ts.
  * Pain moments are made by ai-coach right after the message. Never throws.
  */
-async function runMoments(db: SupabaseClient, nowMs: number): Promise<{ made: number; failed: number }> {
+async function runMoments(db: SupabaseClient, nowMs: number, eligible: ReadonlySet<string>): Promise<{ made: number; failed: number }> {
   const { data, error } = await retried(() => db.rpc("get_drona_moment_candidates", { p_now: new Date(nowMs).toISOString() }));
   if (error) {
     console.error("[drona-cards] moment candidates:", error.message);
@@ -446,6 +447,7 @@ async function runMoments(db: SupabaseClient, nowMs: number): Promise<{ made: nu
   let made = 0;
   let failed = 0;
   for (const p of (data ?? []) as MomentPerson[]) {
+    if (!eligible.has(p.user_id)) continue;
     const picked = pickMoment(p);
     if (!picked) continue;
     const { card, candidate } = picked;
@@ -471,21 +473,9 @@ async function runCron(): Promise<Response> {
   const prune = retried(() => db.from("drona_cards").delete().lt("week_start", cutoff));
 
   try {
-    // PostgREST caps a read at 1000 rows: page, or users past the first
-    // thousand silently never get a card.
-    const users: { clerk_user_id: string | null; timezone: string | null }[] = [];
-    for (let from = 0; ; from += USER_PAGE) {
-      const { data, error } = await retried(() =>
-        db.from("user_profiles").select("clerk_user_id, timezone")
-          .order("clerk_user_id", { ascending: true }).range(from, from + USER_PAGE - 1)
-      );
-      if (error) return json({ error: error.message, stage: "users" }, 500);
-      users.push(...(data ?? []));
-      if (!data || data.length < USER_PAGE) break;
-    }
-
-    // No saved zone is read in UTC, not skipped (cronDays).
-    const weeks = cronDays(users, now)
+    const read = await readCronDays(db as unknown as ProfileReader, now, USER_PAGE);
+    if ("error" in read) return json({ error: read.error, stage: "users" }, 500);
+    const weeks = read.users
       .map(({ userId, day }) => ({ userId, day, week: weekStartOf(day) }))
       .filter((u): u is { userId: string; day: string; week: string } => !!u.week);
 
@@ -548,7 +538,7 @@ async function runCron(): Promise<Response> {
     // Moments after the weekly cards: a weekly card written this run is waiting,
     // so the moment rules leave that person alone today. Before the metrics
     // pass, so a late metrics batch can never starve them.
-    const moments = await runMoments(db, now.getTime());
+    const moments = await runMoments(db, now.getTime(), new Set(weeks.map((w) => w.userId)));
 
     // The phase metrics check (.planning/phase-metrics/SPEC.md): once a local
     // week per user with an active program, whether or not a card is due.
@@ -633,6 +623,22 @@ async function runCron(): Promise<Response> {
   }
 }
 
+/** Check only the accounts in this memory batch before sending text to a model. */
+async function eligibleMemoryUsers(
+  db: SupabaseClient,
+  candidates: { user_id: string }[],
+): Promise<{ ids: Set<string> } | { error: string }> {
+  const users = [...new Set(candidates.map((row) => row.user_id))];
+  const ids = new Set<string>();
+  for (let from = 0; from < users.length; from += 100) {
+    const { data, error } = await retried(() => db.from("user_profiles").select("clerk_user_id")
+      .eq("grant_pro_pending_app_open", false).in("clerk_user_id", users.slice(from, from + 100)));
+    if (error) return { error: error.message };
+    for (const row of data ?? []) ids.add(row.clerk_user_id);
+  }
+  return { ids };
+}
+
 /**
  * The daily memory sweep (.planning/drona-memory-catch.md): every text from the
  * last few days that no pass has read yet (notes, and any message whose
@@ -651,7 +657,10 @@ async function runMemorySweep(): Promise<Response> {
   const since = new Date(started - SWEEP_DAYS * 86_400_000).toISOString().slice(0, 10);
   const { data, error } = await retried(() => db.rpc("get_drona_memory_unseen", { p_since: since, p_limit: 300 }));
   if (error) return json({ error: error.message, stage: "unseen" }, 500);
-  const texts = (data ?? []) as { user_id: string; id: string; kind: string; text: string }[];
+  const candidates = (data ?? []) as { user_id: string; id: string; kind: string; text: string }[];
+  const eligible = await eligibleMemoryUsers(db, candidates);
+  if ("error" in eligible) return json({ error: eligible.error, stage: "users" }, 500);
+  const texts = candidates.filter((t) => eligible.ids.has(t.user_id));
   const byUser = new Map<string, typeof texts>();
   for (const t of texts) byUser.set(t.user_id, [...(byUser.get(t.user_id) ?? []), t]);
 
@@ -727,7 +736,10 @@ async function runMemoryReflect(): Promise<Response> {
 
   const { data, error } = await retried(() => db.rpc("get_drona_reflect_due", { p_limit: 200 }));
   if (error) return json({ error: error.message, stage: "due" }, 500);
-  const due = (data ?? []) as { user_id: string; since: string }[];
+  const candidates = (data ?? []) as { user_id: string; since: string }[];
+  const eligible = await eligibleMemoryUsers(db, candidates);
+  if ("error" in eligible) return json({ error: eligible.error, stage: "users" }, 500);
+  const due = candidates.filter((t) => eligible.ids.has(t.user_id));
 
   const tally = {
     due: due.length, thought: 0, changed: 0, nothing: 0, failed: 0, saved: 0, ended: 0, left: 0,

@@ -127,7 +127,8 @@ Deno.serve(async (req) => {
   let people: (Person & { user_profiles: { timezone: string | null } | null })[];
   try {
     people = await must("people", () => {
-      const q = db.from("drona_today_people").select("user_id, mode, tried_on, tries, user_profiles(timezone)").order("user_id").limit(1000);
+      const q = db.from("drona_today_people").select("user_id, mode, tried_on, tries, user_profiles!inner(timezone)")
+        .eq("user_profiles.grant_pro_pending_app_open", false).order("user_id").limit(1000);
       return one ? q.eq("user_id", body.user_id) : q;
     });
   } catch (e) {

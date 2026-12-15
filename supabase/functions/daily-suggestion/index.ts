@@ -26,7 +26,7 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { buildSuggestion, type SuggestionProgram, type SuggestionRow } from "../_shared/dailySuggestion.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
 import { addDaysISO, cleanPlanChanges, PLAN_DAYS_AHEAD, type PlannedDay } from "../_shared/plannedDays.ts";
-import { readCronDays } from "../_shared/cronUsers.ts";
+import { type ProfileReader, readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -135,9 +135,8 @@ async function runCron(): Promise<Response> {
   const historyPrune = retried(() => db.from("today_recommendation_history").delete().lt("day", cutoff));
 
   try {
-    // No saved zone is read in UTC, not skipped: someone who onboarded and
-    // never came back still gets a pick waiting (readCronDays).
-    const read = await readCronDays(db, now, USER_PAGE);
+    // Prepare picks in each eligible account’s zone (UTC if missing).
+    const read = await readCronDays(db as unknown as ProfileReader, now, USER_PAGE);
     if ("error" in read) return json({ error: read.error, stage: "users" }, 500);
     const todays = read.users;
 
@@ -187,7 +186,16 @@ async function runApp(req: Request, body: Record<string, unknown>): Promise<Resp
   await db.from("user_profiles").update({ timezone: tz }).eq("clerk_user_id", userId).neq("timezone", tz);
   await db.from("user_profiles").update({ timezone: tz }).eq("clerk_user_id", userId).is("timezone", null);
 
-  const result = await generate(db, userId, tz, new Date(), "app");
+  // Older app builds also prove a foreground visit when Home asks for a pick.
+  // Keep this independent of suggestion generation and its cache.
+  const now = new Date();
+  const seenAt = now.toISOString();
+  const [result, opened] = await Promise.all([
+    generate(db, userId, tz, now, "app"),
+    retried(() => db.from("user_profiles").update({ grant_pro_opened_at: seenAt })
+      .eq("clerk_user_id", userId).eq("grant_pro_pending_app_open", true).lt("tier_started_at", seenAt)),
+  ]);
+  if (opened.error) console.warn("[daily-suggestion] could not record app open:", opened.error.code);
   if (!result.row) return json({ error: result.error ?? "could not build" }, 500);
   // A pick that failed to SAVE (e.g. no profile row yet) is still returned: the
   // card shows it now and the next open tries again.
