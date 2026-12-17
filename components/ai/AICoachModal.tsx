@@ -6,6 +6,7 @@
  * Matches Figma design exactly.
  */
 import React, { useState, useRef, useEffect, useCallback, useMemo, createContext, useContext, useId } from 'react';
+import { BlurView } from 'expo-blur';
 import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View, Text, TouchableOpacity, StyleSheet, BackHandler, Pressable,
@@ -1352,6 +1353,22 @@ function useQuestionPin(
 }
 
 // ─── Chat Screen ─────────────────────────────────────────────────────────────
+function ChatGlass({ children }: React.PropsWithChildren) {
+  const { mode } = useTheme();
+  const dark = mode === 'dark';
+  return (
+    <View style={s.chatGlass}>
+      <BlurView
+        pointerEvents="none"
+        tint={mode}
+        intensity={45}
+        style={[s.glassSurface, dark ? s.glassDark : s.glassLight]}
+      />
+      {children}
+    </View>
+  );
+}
+
 function ChatScreen({
   onBack,
   onSaveRoutine,
@@ -2672,9 +2689,7 @@ function ChatScreen({
   // so the input naturally sits above the keyboard. No KeyboardAvoidingView
   // here (it doesn't work reliably inside a transparent Modal).
   return (
-    // No back arrow in the ordinary chat: swipe right from the left edge goes
-    // back (the sheet is not a stack screen, so iOS gives it no swipe of its
-    // own); Android's back goes through the sheet's BackHandler.
+    // Swiping steps back through the coach flow. Close dismisses the entire sheet.
     <EdgeSwipeBack onBack={onBack} enabled={!showHistory}>
       {/* Lift light: a soft glow rising from the bottom while Drona works.
           First child, so it paints under the thread and the input. */}
@@ -2686,52 +2701,41 @@ function ChatScreen({
         {auraSize.w > 0 && <DronaAura width={auraSize.w} height={auraSize.h} mode={themeMode} fadeTo={C.background} />}
       </Animated.View>
 
-      {/* Header. The orb is Drona's face now, so no mark here; the hairline
-          only shows once there is a conversation to separate from. */}
-      <View style={[s.screenHeader, { borderColor: stage === 'chat' ? C.borderSubtle : 'transparent' }]}>
-        {workoutContext ? (
-          // The workout chat keeps its back arrow and title: it is one
-          // session over a live workout, with no chats list to open.
-          <>
-            <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-              <Icon name="arrow-left" size={16} color={C.foreground} />
-            </TouchableOpacity>
-            <Text style={[s.screenTitle, { color: C.foreground }]}>Drona AI · Live session</Text>
-          </>
-        ) : (
-          // Chats list, top left: the side its drawer slides in from. Always
-          // shown, so the header is never empty (the drawer has its own empty
-          // state and a New button).
-          <TouchableOpacity
-            onPress={() => {
-              Keyboard.dismiss();
-              track('coach_history_opened', { conversations: conversations.length });
-              setShowHistory(true);
-            }}
-            style={[s.headerBtn, { backgroundColor: C.muted }]}
-            accessibilityRole="button"
-            accessibilityLabel="Your chats"
-            hitSlop={8}
-          >
-            <Icon name="panel-left" size={16} color={C.foreground} />
+      {workoutContext ? (
+        <View style={[s.screenHeader, { borderColor: stage === 'chat' ? C.borderSubtle : 'transparent' }]}>
+          <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+            <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
-        )}
-        {/* New chat: reset to a fresh conversation. Only in ordinary chat (the
-            workout chat is per-session) and once there's a conversation to
-            clear, so it doesn't clutter an empty greeting. */}
-        {!workoutContext && (
-          <View style={s.headerActions}>
-            <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} />
+          <Text style={[s.screenTitle, { color: C.foreground }]}>Drona AI · Live session</Text>
+        </View>
+      ) : (
+        <View style={s.chatHeader}>
+          <ChatGlass>
+            <TouchableOpacity
+              onPress={() => {
+                Keyboard.dismiss();
+                track('coach_history_opened', { conversations: conversations.length });
+                setShowHistory(true);
+              }}
+              style={s.headerBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Your chats"
+            >
+              <Icon name="panel-left" size={19} color={C.foreground} />
+            </TouchableOpacity>
+          </ChatGlass>
+          <View style={{ flex: 1 }} />
+          <ChatGlass>
+            <ReadAloudToggle messages={messages} loading={loading} failed={turnFailed} style={s.headerBtn} />
             {userId && (
               <TouchableOpacity
                 onPress={() => { Keyboard.dismiss(); setShowChatSettings(true); }}
-                style={[s.headerBtn, { backgroundColor: C.muted }]}
+                style={s.headerBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Drona chat settings"
                 accessibilityValue={{ text: DRONA_APPROVAL_OPTIONS.find((option) => option.mode === approval.mode)?.label }}
-                hitSlop={8}
               >
-                <Icon name="settings" size={16} color={C.foreground} />
+                <Icon name="settings" size={18} color={C.foreground} />
               </TouchableOpacity>
             )}
             {messages.length > 1 && (
@@ -2742,17 +2746,26 @@ function ChatScreen({
                   clearAppCards();
                   startNewChat();
                 }}
-                style={[s.headerBtn, { backgroundColor: C.muted }]}
+                style={s.headerBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Start a new chat"
-                hitSlop={8}
               >
-                <Icon name="edit" size={16} color={C.foreground} />
+                <Icon name="edit" size={18} color={C.foreground} />
               </TouchableOpacity>
             )}
-          </View>
-        )}
-      </View>
+          </ChatGlass>
+          <ChatGlass>
+            <TouchableOpacity
+              onPress={closeCoach ?? onBack}
+              style={s.headerBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Close Drona AI"
+            >
+              <Icon name="x" size={21} color={C.foreground} />
+            </TouchableOpacity>
+          </ChatGlass>
+        </View>
+      )}
 
       {/* Messages. Wrapped so a right swipe that starts on the thread goes
           back too (EdgeSwipeBack): an iOS scroll view claims every drag. */}
@@ -6520,8 +6533,7 @@ export function CoachSheet({
               )}
               {screen === 'chat' && (
                 <ChatScreen
-                  // In workout mode, or when a page button opened the chat,
-                  // the back arrow closes the sheet (goBack).
+                  // The edge swipe follows the same path as Android Back.
                   onBack={goBack}
                   onSaveRoutine={(name) => handleSaveRoutine({ name, exercises: [] })}
                   topic={initialTopic && !usedTopics.has(initialTopic) ? initialTopic : undefined}
@@ -6750,8 +6762,6 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    // Holds its height when the chat has no header buttons yet (no back
-    // arrow, no chats, nothing to clear).
     minHeight: 32 + Spacing.lg * 2 + 1,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.lg,
@@ -6761,13 +6771,29 @@ const s = StyleSheet.create({
     width: 32, height: 32, borderRadius: 16,
     alignItems: 'center', justifyContent: 'center',
   },
-  // Right-hand header controls (read aloud, new chat)
-  headerActions: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    marginLeft: 'auto',
+  // Keep the original 65pt row, with a full 44pt target per action.
+  chatHeader: {
+    height: 32 + Spacing.lg * 2 + 1,
+    paddingHorizontal: Spacing.lg,
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+  },
+  chatGlass: {
+    flexDirection: 'row', borderRadius: 22,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.09, shadowRadius: 6,
+  },
+  glassSurface: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 22, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth,
+  },
+  glassLight: {
+    backgroundColor: 'rgba(255,255,255,0.72)', borderColor: 'rgba(0,0,0,0.12)',
+  },
+  glassDark: {
+    backgroundColor: 'rgba(255,255,255,0.10)', borderColor: 'rgba(255,255,255,0.20)',
   },
   headerBtn: {
-    width: 32, height: 32, borderRadius: 16,
+    width: 44, height: 44, backgroundColor: 'transparent',
     alignItems: 'center', justifyContent: 'center',
   },
   // The copy icon under a bubble. Pulled in 2px on the bubble's side so the

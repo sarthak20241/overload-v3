@@ -166,13 +166,13 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
   return (
     <Pressable
       onPress={toggle}
-      hitSlop={8}
+      hitSlop={style ? 0 : 8}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
       accessibilityLabel="Read Drona's replies aloud"
       style={[{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.muted }, style]}
     >
-      <Icon name={on ? 'volume-2' : 'volume-x'} size={16} color={on ? C.foreground : C.textMuted} />
+      <Icon name={on ? 'volume-2' : 'volume-x'} size={18} color={on ? C.foreground : C.textMuted} />
     </Pressable>
   );
 }
