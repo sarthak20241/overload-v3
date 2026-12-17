@@ -386,13 +386,14 @@ export default function ActiveWorkoutScreen() {
   const [showCancelAlert, setShowCancelAlert] = useState(false);
   const [showNoSetsAlert, setShowNoSetsAlert] = useState(false);
   const [showErrorAlert, setShowErrorAlert] = useState('');
+  const finishingRef = useRef(false);
   // Prompt shown when a second routine is requested mid-session (see
   // isSwitchAttempt). `reloadKey` bumps to re-run the load effect after the user
   // discards the current session, so the requested routine loads in place.
   const [showSwitchAlert, setShowSwitchAlert] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [finishSetCount, setFinishSetCount] = useState(0);
-  // Save Workout sheet (Phase B.5) — shown on every finish (routine + blank).
+  // Save Workout sheet for routine and blank workouts with logged sets.
   // Lets the user set the title, backdate the start, add notes, see a summary,
   // review with Coach, and (blank workouts only) save the session as a routine.
   const [showFinishSheet, setShowFinishSheet] = useState(false);
@@ -2348,16 +2349,27 @@ export default function ActiveWorkoutScreen() {
     leaveWorkout();
   };
 
-  const confirmCancel = () => {
-    haptics.warning();
-    setShowCancelAlert(false);
+  const finishWithoutSaving = (reason: 'cancelled' | 'no_sets') => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
     track('workout_discarded', {
-      reason: 'cancelled',
+      reason,
       duration_seconds: workout.elapsed,
       exercise_count: workout.exercises.length,
     });
     workout.finishWorkout();
     leaveWorkout();
+  };
+
+  const confirmCancel = () => {
+    haptics.warning();
+    setShowCancelAlert(false);
+    finishWithoutSaving('cancelled');
+  };
+
+  const confirmFinishWithoutSaving = () => {
+    setShowNoSetsAlert(false);
+    finishWithoutSaving('no_sets');
   };
 
   // Switch guard (see isSwitchAttempt): the user tapped "start" on a different
@@ -2416,28 +2428,18 @@ export default function ActiveWorkoutScreen() {
     // left up by the set logger.
     Keyboard.dismiss();
     const count = exercises.flatMap(e => e.sets.filter(s => s.completed)).length;
-    // A session with nothing logged is normally not worth saving. Notes are the
-    // exception, and for the same reason keepInSavedWorkout keeps a note-only
-    // exercise: the user typed it, so they mean to read it back. "Everything
-    // hurt, logged nothing" is a real session and blocking it would throw the
-    // notes away at the last step.
     const hasNotes = exercises.some(e => !!e.sessionNote?.trim());
-    // The finish INTENT. blocked_no_sets is a real funnel drop: they tapped
-    // finish with nothing logged and got sent back.
     track('workout_finish_opened', {
       set_count: count,
       has_notes: hasNotes,
-      blocked_no_sets: count === 0 && !hasNotes,
       elapsed_seconds: workout.elapsed,
     });
-    if (count === 0 && !hasNotes) {
+    if (count === 0) {
       setShowNoSetsAlert(true);
       return;
     }
     setFinishSetCount(count);
-    // Phase B.5 — the Save Workout sheet now shows for every finish (routine or
-    // blank). Title defaults to the routine name (or a smart name for blanks);
-    // start defaults to when the session began (editable for backdating).
+    // Default to the routine or suggested name and the session's start time.
     setFinishStartedAt(new Date(Date.now() - workout.elapsed * 1000));
     setFinishName(workout.routineId === 'new' ? suggestWorkoutName() : workout.routineName);
     setFinishNotes('');
@@ -2896,7 +2898,6 @@ export default function ActiveWorkoutScreen() {
     });
   };
 
-  const finishingRef = useRef(false);
   const confirmFinish = async (opts?: { name?: string; notes?: string; routineNameToSave?: string; startedAtIso?: string }) => {
     // Synchronous re-entry guard: setSaving is async, so a fast double-tap on
     // the confirm alert's Finish button (which has no disabled state during its
@@ -4554,8 +4555,11 @@ export default function ActiveWorkoutScreen() {
         icon="info"
         iconColor={C.foreground}
         title="No Sets Logged"
-        message="Log at least one set before finishing."
-        buttons={[{ text: 'OK', style: 'primary', onPress: () => setShowNoSetsAlert(false) }]}
+        message="This workout won’t be saved."
+        buttons={[
+          { text: 'Keep Going', onPress: () => setShowNoSetsAlert(false) },
+          { text: 'Finish Workout', style: 'primary', onPress: confirmFinishWithoutSaving },
+        ]}
         onClose={() => setShowNoSetsAlert(false)}
       />
 
