@@ -365,6 +365,23 @@ Deno.test("Precise: 'my usual oats' serves her usual oatmeal, even one logged in
   assertEquals(item.numbers_tier, "fast");
 });
 
+Deno.test("Precise: 'my usual oats' with no oat food saved serves nothing from memory", async () => {
+  const calls: string[] = [], lookups: string[] = [];
+  const LATTE = live({ food_name: "oat milk latte", kcal: 120, grams: 240, quantity: 1, serving_unit: "cup", tier: "fast" });
+  const r = await runParseMeal(
+    deps([LATTE, LATTE], {}, calls, lookups, OATS_LINE, undefined, oatsJev),
+    { ...BASE, text: "My usual oats", mode: "super" },
+  );
+  assert(!r.tool_calls.includes("user_memory_match"), JSON.stringify(r.tool_calls));
+  assert(r.parsed!.items[0].food_name !== "oat milk latte");
+});
+
+Deno.test("saysUsual: a phrase ends at the next food, and a dot in a name only cuts it short", () => {
+  assertEquals(saysUsual("my usual oats, 2 eggs", { name: "eggs", brand: null }), false);
+  assertEquals(saysUsual("my usual oats with banana", { name: "banana", brand: null }), false);
+  assertEquals(saysUsual("my usual 2.5% milk", { name: "milk", brand: null }), false);
+});
+
 Deno.test("Precise: plain 'oats' still keeps the tier rule", async () => {
   const calls: string[] = [], lookups: string[] = [];
   const r = await runParseMeal(

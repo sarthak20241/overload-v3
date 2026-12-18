@@ -159,6 +159,19 @@ const CASES: Case[] = [
     },
     times: { "Oatmeal, cooked": 9 }, serves: "Oatmeal, cooked",
   },
+  {
+    // The other side of usual-oatmeal: "my usual" must not lift a food that is
+    // not hers. No oat food saved, only an oat milk latte, so nothing is served.
+    id: "usual-no-oats", typed: "my usual Oats",
+    rows: { "oat milk latte": D, "Salmon": D, "Rice": D, "Milk, NFS": D, "banana": D },
+    times: { "oat milk latte": 6, "Rice": 5 }, serves: null,
+  },
+  {
+    // "my usual eggs" with only egg whites saved: a close food, not the same one.
+    id: "usual-no-whole-egg", typed: "my usual eggs",
+    rows: { "egg white": D, "boiled egg white": D, "Salmon": D, "Milk, NFS": D },
+    times: { "egg white": 8, "boiled egg white": 3 }, serves: null,
+  },
   // ── Branded protein oats (one user, 2026-09-30..10-28) ────────────────────
   // She saved the Too Yumm label on 10-11 and typed it three more times; every
   // time the label scored under MEMORY_FLOOR and the line was a guess or, once,
