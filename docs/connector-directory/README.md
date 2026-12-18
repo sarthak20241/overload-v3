@@ -70,6 +70,49 @@ Rules: https://claude.com/docs/connectors/building/submission
 | Data handling | Our own API. Yes, it handles personal health data (food, body weight, workouts). No sponsored content. |
 | Test & launch | Reviewer account email + password, and the steps: add the connector, sign in, try the 5 prompts below. |
 
+## Claude: plugin directory
+
+The connector above is one listing. The plugin is a second listing that
+bundles the same server with a skill (`food-and-training`) that tells Claude
+which tool to use and when to ask first. It is the Claude twin of the ChatGPT
+plugin below and carries the same version number.
+
+Folder: `docs/connector-directory/claude-plugin/` (`.claude-plugin/plugin.json`,
+`.mcp.json`, `skills/`, `assets/icon.png`, `README.md`, `LICENSE`). The
+README is the listing's description, and `plugin.json` gives the name, short
+description, icon and links. `.mcp.json` points at `https://mcp.tryoverload.app`,
+the connector's URL, so someone with both sees one set of tools.
+
+Check locally: `claude plugin validate ./docs/connector-directory/claude-plugin`.
+
+Portal: https://claude.ai/directory/manage -> Submit new -> Plugin bundle.
+Rules: https://claude.com/docs/plugins/submit and
+https://claude.com/docs/plugins/pre-submission-checklist
+
+| Step | What to enter |
+|---|---|
+| Repository | `sarthak20241/overload-v3` (public; GitHub must be connected on claude.ai) |
+| Plugin path | `docs/connector-directory/claude-plugin` |
+| Branch or tag | empty (follows `main`). To validate a branch before merging, put `sarthak20241/overload-v3@<branch>` in Repository instead |
+| Validate | Must show no Blocking findings |
+| Listing details | Read from `plugin.json` and `README.md`; edit those files to change them |
+| Reads or stores personal data | Yes, through the Overload connector: food diary, workouts, body weight, goals and plan. The plugin itself stores nothing |
+| Sends data to services other than its declared connectors | No |
+| How long data is kept | The plugin keeps none. The Overload account keeps the user's data as the privacy policy says |
+| Intended for people under 18 | No |
+| Compliance | Contact `hello@tryoverload.app`; the four acknowledgements are the owner's to tick |
+| New versions | GitHub push webhook (default); auto-publish as the portal allows |
+
+After it is listed, pair it with the Overload connector listing (same
+organization) in the portal.
+
+A new version: raise `version` in `claude-plugin/.claude-plugin/plugin.json`
+and merge to `main`. The directory scans each new commit, so there is no zip.
+
+The repository has to stay under 50 MiB as GitHub archives it (about 40 MiB
+in Dec 2026) and under 10,000 files, or validation stops. If it grows past
+that, move the plugin folder to its own small public repository.
+
 ## ChatGPT: plugin directory
 
 Portal: https://platform.openai.com/plugins
