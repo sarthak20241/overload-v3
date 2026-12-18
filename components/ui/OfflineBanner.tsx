@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSync } from '@/components/SyncProvider';
 import { useTheme } from '@/hooks/useTheme';
@@ -60,7 +60,7 @@ export function OfflineBanner() {
         },
       ]}
     >
-      <Feather
+      <Icon
         name={flushing ? 'refresh-cw' : 'cloud-off'}
         size={12}
         color={C.mutedFg}

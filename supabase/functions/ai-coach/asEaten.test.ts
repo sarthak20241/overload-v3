@@ -4,7 +4,7 @@
 // bare name for every later cooked katori).
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { eatenLabel, itemCacheKey } from "./parseMeal.ts";
-import { pieceQuestions, relevanceQuestions, searchQueries } from "./tavilyLookup.ts";
+import { excerptQuery, matchDecisions, searchQueries } from "./exaLookup.ts";
 
 Deno.test("the line as eaten carries amount, unit and preparation", () => {
   assertEquals(
@@ -35,14 +35,20 @@ Deno.test("the search names the preparation", () => {
   assert(searchQueries({ name: "Arhar dal", brand: null }).every((q) => q.startsWith("Arhar dal")));
 });
 
-Deno.test("Jev judges pages against the food as eaten, and only when it is known", () => {
-  const eaten = { name: "Arhar dal", brand: null, eaten: "1 katori cooked Arhar dal" };
-  const withIt = String(relevanceQuestions(eaten, ["r1"]).r1.instructions);
-  assert(/as_eaten/.test(withIt) && /dry or raw/.test(withIt), withIt);
-  const without = String(relevanceQuestions({ name: "Arhar dal", brand: null }, ["r1"]).r1.instructions);
+Deno.test("Exa judges pages against the food as eaten, and only when it is known", () => {
+  const eaten = { name: "Arhar dal", brand: null, prep: "cooked", eaten: "1 katori cooked Arhar dal" };
+  const withIt = matchDecisions(eaten, 1);
+  assert(/"as_eaten":"1 katori cooked Arhar dal"/.test(withIt.decisionPrompt) && /dry or raw/.test(withIt.decisionPrompt), withIt.decisionPrompt);
+  assert(/numbers as well as the words/.test(withIt.decisionPrompt));
+  assert(String(withIt.questions.r1.instructions).includes("cooked Arhar dal"));
+  const without = matchDecisions({ name: "Arhar dal", brand: null }, 1).decisionPrompt;
   assert(!/as_eaten/.test(without), without);
+  // The excerpts are picked for the cooked food too, not its dry packet.
+  assert(excerptQuery(eaten).startsWith("cooked Arhar dal"));
+});
 
-  const piece = String(pieceQuestions(["r1"], [2], eaten.eaten).r1_piece.instructions);
-  assert(/as_eaten/.test(piece) && /numbers as well as the words/.test(piece), piece);
-  assert(!/as_eaten/.test(String(pieceQuestions(["r1"], [2]).r1_piece.instructions)));
+Deno.test("one question per result, each naming its own place", () => {
+  const { questions } = matchDecisions({ name: "masti dahi", brand: "Amul" }, 3);
+  assertEquals(Object.keys(questions), ["r1", "r2", "r3"]);
+  assert(String(questions.r3.instructions).includes("search result 3 "));
 });

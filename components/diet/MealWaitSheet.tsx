@@ -19,9 +19,10 @@
 import { useEffect } from 'react';
 import { View, Text, Pressable, StyleSheet, BackHandler } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { Portal } from '@/components/ui/Portal';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { PulsingStatus } from '@/components/coach/OrbStage';
@@ -50,6 +51,7 @@ const ORB = 96;
 
 export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onClose, onCancel }: Props) {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
 
   useEffect(() => {
     if (!open) return;
@@ -98,14 +100,14 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
               style={s.close}
               accessibilityRole="button"
               accessibilityLabel="Close"
-              accessibilityHint="Drona keeps working and tells you when it is ready"
+              accessibilityHint="Drona AI keeps working and tells you when it is ready"
             >
-              <Feather name="x" size={16} color={C.textMuted} />
+              <Icon name="x" size={16} color={C.textMuted} />
             </Pressable>
           </View>
 
           <View style={s.orb} pointerEvents="none">
-            <OrbLoader size={ORB} color={C.accentText} state={orbState} accessibilityLabel="Drona is working" />
+            <OrbLoader size={ORB} color={C.accentText} state={orbState} accessibilityLabel="Drona AI is working" />
           </View>
 
           {/* What, and the words it is about */}
@@ -125,7 +127,7 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
                 >
                   <Text style={[s.rowName, { color: C.foreground }]} numberOfLines={1}>
                     {r.name}
-                    <Text style={[s.rowServing, { color: C.textMuted }]}>{'  '}{formatServing(r.quantity, r.unit)}</Text>
+                    <Text style={[s.rowServing, { color: C.textMuted }]}>{'  '}{formatServing(r.quantity, r.unit, foodUnit)}</Text>
                   </Text>
                   <Text style={[s.rowKcal, { color: C.textMuted }]}>
                     {r.est_kcal != null ? `~${Math.round(r.est_kcal)} kcal` : '··· kcal'}
@@ -146,7 +148,7 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
                 <Text style={[s.quietText, { color: C.mutedFg }]}>Cancel</Text>
               </Pressable>
             )}
-            <Pressable onPress={onClose} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close. Drona keeps working.">
+            <Pressable onPress={onClose} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close. Drona AI keeps working.">
               <Text style={[s.quietText, { color: C.foreground }]}>Close</Text>
             </Pressable>
           </View>
@@ -174,7 +176,7 @@ const s = StyleSheet.create({
     paddingBottom: Spacing.lg,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm + 2, marginBottom: Spacing.lg },
-  kicker: { flex: 1, fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1.4 },
+  kicker: { flex: 1, fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6 },
   close: { padding: 2 },
   orb: { alignItems: 'center', justifyContent: 'center', height: ORB + Spacing.lg, marginBottom: Spacing.md },
   title: { fontSize: FontSize.xl, lineHeight: 24, fontWeight: FontWeight.bold, marginBottom: Spacing.sm },

@@ -1,3 +1,4 @@
+import { useTheme } from '@/hooks/useTheme';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -5,9 +6,14 @@ import { useWorkout } from '@/hooks/useWorkout';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { Colors } from '@/constants/theme';
 import { track } from '@/lib/analytics';
+import { card } from '@/lib/glance';
+import { openedFromLiveCard } from '@/lib/widgetLinks';
+import { workoutCardStore } from '@/lib/workoutCardStore';
+import { loggerFrom } from '@/lib/workoutAlone';
 import {
   getActiveWorkoutSnapshot,
   clearActiveWorkout,
+  snapshotSessionId,
   type ActiveWorkoutSnapshot,
 } from '@/lib/activeWorkoutPersistence';
 
@@ -22,11 +28,30 @@ import {
  * loaded, so the owner comparison below sees a stable user id.
  */
 export function ResumeWorkoutPrompt() {
+  const { C } = useTheme();
   const router = useRouter();
   const workout = useWorkout();
   const { user } = useClerkUser();
   const [snap, setSnap] = useState<ActiveWorkoutSnapshot | null>(null);
   const evaluated = useRef(false);
+  const live = useRef({ workout, ownerId: user?.id ?? null });
+  live.current = { workout, ownerId: user?.id ?? null };
+
+  const takeUp = (saved: ActiveWorkoutSnapshot) => {
+    const typed = loggerFrom(saved);
+    if (typed) workoutCardStore.setLogger(typed);
+    live.current.workout.hydrateFromSnapshot(saved);
+    setSnap(null);
+  };
+  const pressedFor = (saved: ActiveWorkoutSnapshot) => card.pending().some((a) => a.sessionId === snapshotSessionId(saved));
+
+  // The question is open, or was closed with no answer, and they press a button on the
+  // workout's card: that is a yes. WorkoutGlance then does the press.
+  useEffect(() => card.onAction(() => {
+    const saved = getActiveWorkoutSnapshot();
+    if (!saved || live.current.workout.isActive || saved.ownerId !== live.current.ownerId) return;
+    if (pressedFor(saved)) takeUp(saved);
+  }), []);
 
   useEffect(() => {
     if (evaluated.current) return;
@@ -36,6 +61,12 @@ export function ResumeWorkoutPrompt() {
     if (saved.ownerId !== (user?.id ?? null)) {
       // Belongs to a different account — don't leak it into this session.
       clearActiveWorkout();
+      return;
+    }
+    // They came from the workout's own card on the Lock Screen: a button there
+    // started the app, or a tap opened it. That is a yes, so no question.
+    if (pressedFor(saved) || openedFromLiveCard()) {
+      takeUp(saved);
       return;
     }
     track('workout_resume_prompted', {
@@ -82,7 +113,7 @@ export function ResumeWorkoutPrompt() {
     <ThemedAlert
       visible={!!snap}
       icon="rotate-ccw"
-      iconColor={Colors.primary}
+      iconColor={C.primary}
       title="Resume your workout?"
       message={`Looks like ${label} is still going. Everything you logged is saved.`}
       stats={[

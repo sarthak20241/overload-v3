@@ -8,7 +8,13 @@ import { flushRoutineQueue, getPendingRoutineCount } from '@/lib/routineQueue';
 import { flushEditQueue, getPendingEditCount } from '@/lib/editQueue';
 import { clearUserCache } from '@/lib/localCache';
 import { clearCoachConversations } from '@/lib/coachConversations';
+import { dropOfferNotice } from '@/lib/offerNotice';
 import { invalidateCoachAccess } from '@/hooks/useCoachAccess';
+import { clearWidgets } from '@/lib/glance';
+import { setRestOver } from '@/lib/notifications';
+import { workoutCardStore } from '@/lib/workoutCardStore';
+import { dropReminder } from '@/lib/widgetGuideHost';
+import { deleteClip } from '@/lib/voiceTranscribe';
 import type { useSupabaseClient } from '@/lib/supabase';
 
 export async function signOutAndCleanUp(opts: {
@@ -49,6 +55,14 @@ export async function signOutAndCleanUp(opts: {
   await setGuestMode(false);
   invalidateCustomExercisesCache();
   invalidateCoachAccess();
+  clearWidgets(deleteClip);
+  // Nor their rest clock, and its notification with the exercise's name.
+  workoutCardStore.forget();
+  void setRestOver(null);
+  // The price note belongs to the account that saw the prices. Not awaited:
+  // the phone's notification center must never hold up a sign-out.
+  void dropOfferNotice();
+  void dropReminder();
   // Per-user keyed, so the next account never sees them. allSettled so a
   // storage failure can't block the redirect after auth teardown.
   if (prevUserId) {

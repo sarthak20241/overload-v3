@@ -380,7 +380,7 @@ export async function saveProgram(
   // program with no NOW card and no timeline. The tool schema's minItems only
   // steers the model, so reject it here rather than persisting the bad state.
   if (program.phases.length === 0) {
-    throw new Error('That program came back empty. Ask Drona to lay out the phases again.');
+    throw new Error('That program came back empty. Ask Drona AI to lay out the phases again.');
   }
 
   const startDate = program.start_date && ISO_RE.test(program.start_date)
@@ -1156,13 +1156,14 @@ export async function logMetricValue(
  * THEY ARE: the user keeps whatever they are eating to today and owns it from
  * here. Returns true when a program was actually ended.
  */
-export async function endActiveProgram(supabase: Supa, clerkId: string): Promise<boolean> {
-  const { data, error } = await supabase
+export async function endActiveProgram(supabase: Supa, clerkId: string, expectedId?: string): Promise<boolean> {
+  let query = supabase
     .from('coach_programs')
     .update({ status: 'archived', updated_at: new Date().toISOString() })
     .eq('user_id', clerkId)
-    .eq('status', 'active')
-    .select('id');
+    .eq('status', 'active');
+  if (expectedId) query = query.eq('id', expectedId);
+  const { data, error } = await query.select('id');
   if (error) throw error;
   invalidateProgram(clerkId);
   return (data?.length ?? 0) > 0;

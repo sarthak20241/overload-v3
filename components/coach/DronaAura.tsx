@@ -20,8 +20,8 @@ export function DronaAura({
   fadeTo: string;
 }) {
   const colors = mode === 'light'
-    ? ['rgba(150,210,0,0.20)', 'rgba(150,210,0,0.06)', 'rgba(150,210,0,0)']
-    : ['rgba(200,255,0,0.13)', 'rgba(200,255,0,0.04)', 'rgba(200,255,0,0)'];
+    ? ['rgba(90,130,255,0.14)', 'rgba(90,130,255,0.05)', 'rgba(90,130,255,0)']
+    : ['rgba(127,178,255,0.14)', 'rgba(127,178,255,0.05)', 'rgba(127,178,255,0)'];
   // Brightest just above the input, not at the very bottom edge.
   const cy = height - 110;
   const r = Math.max(width * 0.7, height * 0.8);

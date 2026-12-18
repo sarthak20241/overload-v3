@@ -6,14 +6,19 @@
  * bar), numbers in tabular figures. Everything takes its colors from the
  * theme so it reads in both light and dark.
  */
-import React, { useId, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import React, { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Icon } from '@/components/ui/Icon';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { ChartBlock, ChartPoint, CoachBlock, ProgressItem, StatItem } from '@/lib/coachBlocks';
 import { PulsingStatus } from './OrbStage';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
+import { CLIP_STAGE, ExerciseClipLoop, clipStageColor, openExerciseDetails } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId, exerciseClipName, exerciseClipPoster, useClipManifestVersion } from '@/lib/exerciseClips';
+import { openFormVideos } from '@/components/exercises/openFormSearch';
+import { formPictureUrl } from '@/lib/formPicture';
 
 type Inline = (text: string) => React.ReactNode;
 
@@ -428,6 +433,7 @@ const PENDING_LABEL = {
   stats: 'Pulling the numbers',
   table: 'Building a table',
   progress: 'Checking your progress',
+  picture: 'Drawing it for you',
 };
 
 export function PendingBlock({ what }: { what: keyof typeof PENDING_LABEL }) {
@@ -440,15 +446,161 @@ export function PendingBlock({ what }: { what: keyof typeof PENDING_LABEL }) {
 }
 
 const BROKEN_LABEL = {
-  chart: "Drona's chart didn't come through.",
-  stats: "Drona's numbers didn't come through.",
-  progress: "Drona's progress bars didn't come through.",
+  chart: "Drona AI's chart didn't come through.",
+  stats: "Drona AI's numbers didn't come through.",
+  progress: "Drona AI's progress bars didn't come through.",
 };
 
 function BrokenBlock({ what }: { what: keyof typeof BROKEN_LABEL }) {
   const { C } = useTheme();
   return (
     <Text style={[s.brokenText, { color: C.textMuted }]}>{BROKEN_LABEL[what]} Ask him to show it again.</Text>
+  );
+}
+
+// ─── Form clips ──────────────────────────────────────────────────────────────
+
+const CLIP_CARD = 148;
+
+// Only the newest clip reply in the chat plays; older ones show their stills,
+// so a long chat never runs a stack of players. A tap on any card still opens
+// the big view. Mount order stands in for "newest": the chat draws every
+// message (no virtualized list), so a reply mounts after the ones above it, and
+// when it goes away the one before it plays again. Only a reply that has at
+// least one clip takes part: a later reply whose names all miss draws nothing
+// and must not silence the one above it.
+const clipReplies: string[] = [];
+const clipReplyListeners = new Set<() => void>();
+const notifyClipReplies = () => clipReplyListeners.forEach((l) => l());
+function useIsNewestClipReply(key: string, hasClips: boolean): boolean {
+  useEffect(() => {
+    if (!hasClips) return;
+    clipReplies.push(key);
+    notifyClipReplies();
+    return () => {
+      const i = clipReplies.lastIndexOf(key);
+      if (i >= 0) clipReplies.splice(i, 1);
+      notifyClipReplies();
+    };
+  }, [key, hasClips]);
+  const newest = useSyncExternalStore(
+    (l) => { clipReplyListeners.add(l); return () => { clipReplyListeners.delete(l); }; },
+    () => clipReplies[clipReplies.length - 1] ?? null,
+    () => null,
+  );
+  return newest === key;
+}
+
+/**
+ * The exercises Drona named, one card each (ui: clips_v2): the clip plays where
+ * the app has one, else a play mark stands in. A tap on the picture opens the
+ * big view over the chat (the steps, your own progress); the button under it
+ * goes to a YouTube search for the exercise's form.
+ */
+export function ClipsView({ names }: { names: string[] }) {
+  const { C } = useTheme();
+  useClipManifestVersion();
+  const key = useId();
+  const seen = new Set<string>();
+  const cards = names
+    .map((asked) => {
+      const clipId = exerciseClipId({ name: asked });
+      return { clipId, name: (clipId && exerciseClipName(clipId)) || asked };
+    })
+    .filter((c) => {
+      const id = c.clipId ?? c.name.toLowerCase();
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  const live = useIsNewestClipReply(key, cards.some((c) => c.clipId));
+  if (cards.length === 0) return null;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={s.clipsScroll}
+      contentContainerStyle={s.clipsRow}
+    >
+      {cards.map(({ clipId, name }) => (
+        <View key={clipId ?? name} style={[s.clipCard, { borderColor: C.borderSubtle, backgroundColor: C.card }]}>
+          <Pressable
+            onPress={() => openExerciseDetails({ name }, { from: 'chat' })}
+            accessibilityRole="button"
+            accessibilityLabel={clipId ? `See how to do ${name}, larger` : `See how to do ${name}`}
+            style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+          >
+            {clipId ? (
+              <View style={[s.clipStage, { backgroundColor: clipStageColor(clipId) }]}>
+                {live ? (
+                  <ExerciseClipLoop clipId={clipId} />
+                ) : exerciseClipPoster(clipId) != null ? (
+                  <Image source={exerciseClipPoster(clipId)!} style={s.clipStill} resizeMode="contain" />
+                ) : (
+                  // An older reply's R2-only clip (no bundled still): a film mark,
+                  // never a player, so only the newest reply ever plays.
+                  <View style={s.clipMark}>
+                    <Icon name="film" size={22} color={clipStageColor(clipId) === CLIP_STAGE.white ? '#00000055' : '#ffffff88'} />
+                  </View>
+                )}
+              </View>
+            ) : (
+              <View style={[s.clipStage, s.clipMark, { backgroundColor: C.muted }]}>
+                <Icon name="dumbbell" size={28} color={C.textMuted} />
+              </View>
+            )}
+            <View style={s.clipCaption}>
+              <Text style={[s.clipName, { color: C.foreground }]} numberOfLines={2}>{name}</Text>
+              <Icon name="maximize-2" size={11} color={C.textMuted} style={s.clipGrow} />
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={() => openFormVideos(name, { from: 'chat', hasClip: clipId != null })}
+            accessibilityRole="link"
+            accessibilityLabel={`Find videos of ${name} on YouTube`}
+            style={({ pressed }) => [s.clipVideo, { borderTopColor: C.borderSubtle, opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Icon name="play-circle" size={13} color={C.foreground} />
+            <Text style={[s.clipVideoText, { color: C.foreground }]}>YouTube</Text>
+            <Icon name="arrow-up-right" size={11} color={C.textMuted} />
+          </Pressable>
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
+// ─── A drawn form picture ────────────────────────────────────────────────────
+
+/**
+ * One picture Drona drew for a point about form. It says it is drawn by AI and
+ * that the words come first: a second model has checked it, but it is still a
+ * drawing. A picture that does not load leaves its caption, never a blank box.
+ */
+export function PictureView({ id, caption }: { id: string; caption: string }) {
+  const { C } = useTheme();
+  const [failed, setFailed] = useState(false);
+  const url = formPictureUrl(id, process.env.EXPO_PUBLIC_SUPABASE_URL);
+  return (
+    <View style={[s.picture, { borderColor: C.borderSubtle, backgroundColor: C.card }]}>
+      {url && !failed ? (
+        <Image
+          source={{ uri: url }}
+          style={s.pictureImage}
+          resizeMode="contain"
+          onError={() => setFailed(true)}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={caption || 'A drawing of the form point'}
+        />
+      ) : (
+        <Text style={[s.pictureNote, s.pictureFailed, { color: C.textMuted }]}>The picture did not load. Check your connection and open this chat again.</Text>
+      )}
+      <View style={s.pictureCaption}>
+        {caption ? <Text style={[s.clipName, { flex: 0, color: C.foreground }]}>{caption}</Text> : null}
+        <Text style={[s.pictureNote, { color: C.textMuted }]}>Drawn by AI. If it differs from the words, follow the words.</Text>
+      </View>
+    </View>
   );
 }
 
@@ -463,6 +615,10 @@ export function RichBlock({ block, inline }: { block: CoachBlock; inline: Inline
       return <StatsView items={block.items} />;
     case 'progress':
       return <ProgressView items={block.items} />;
+    case 'clips':
+      return <ClipsView names={block.names} />;
+    case 'picture':
+      return <PictureView id={block.id} caption={block.caption} />;
     case 'pending':
       return <PendingBlock what={block.what} />;
     case 'broken':
@@ -511,6 +667,24 @@ const s = StyleSheet.create({
   progressFill: { height: 8, borderRadius: 4 },
   progressNote: { fontSize: 11, marginTop: 4, fontVariant: ['tabular-nums'] },
   barValue: { position: 'absolute', fontSize: 11, textAlign: 'center', fontVariant: ['tabular-nums'] },
+
+  clipsScroll: { flexGrow: 0, marginVertical: 4 },
+  clipsRow: { gap: 8 },
+  clipCard: { width: CLIP_CARD, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, overflow: 'hidden' },
+  clipStage: { width: CLIP_CARD, height: CLIP_CARD },
+  clipStill: { width: CLIP_CARD, height: CLIP_CARD },
+  clipMark: { width: CLIP_CARD, height: CLIP_CARD, alignItems: 'center', justifyContent: 'center' },
+  clipCaption: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 10, paddingVertical: 8 },
+  clipName: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.semibold, lineHeight: 16 },
+  clipGrow: { marginTop: 2 },
+  clipVideo: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 36, borderTopWidth: StyleSheet.hairlineWidth },
+  clipVideoText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  picture: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, overflow: 'hidden', marginVertical: 4 },
+  // The server asks for 4:3 on a white ground, so the stage is white in both themes.
+  pictureImage: { width: '100%', aspectRatio: 4 / 3, backgroundColor: '#ffffff' },
+  pictureFailed: { padding: Spacing.md },
+  pictureCaption: { paddingHorizontal: Spacing.md, paddingVertical: 10, gap: 3 },
+  pictureNote: { fontSize: FontSize.xs, lineHeight: 15 },
 
   statsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 4 },
   statTile: {

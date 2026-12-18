@@ -126,9 +126,9 @@ export function SignalOrb({ size, state, level = 0.5, particles, brightness = 1,
   );
 }
 
-/** The orb's color per app theme: lime on dark, a deeper lime on cream. */
+/** The orb's color per app theme: Drona's ice blue on dark, a deeper blue on light. */
 export function signalOrbColor(mode: 'dark' | 'light'): [number, number, number] {
-  return mode === 'light' ? [91, 143, 0] : [200, 255, 0];
+  return mode === 'light' ? [60, 100, 220] : [127, 178, 255];
 }
 
 /** The sphere's diameter as a share of the box (radius 192 of a 360 half-box). */

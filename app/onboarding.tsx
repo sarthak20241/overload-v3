@@ -8,6 +8,8 @@
  *   frequency  days per week as a story slider (activity factor). The split is
  *              NOT chosen here: it's decided at generation from goal,
  *              experience, days, and the optional notes below.
+ *   session    minutes per workout, one tap. A hard limit: every built
+ *              session is held to it (ai-coach sessionTime.ts).
  *   health     optional free text: injuries / conditions to train around
  *   prefs      optional free text: preferences for the routine
  *   gender     one tap, auto-advance (BMR math)
@@ -44,7 +46,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type AnyIconName, type IconName } from '@/components/ui/Icon';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import {
   Colors,
@@ -57,6 +59,7 @@ import {
   LetterSpacing,
   Shadow,
 } from '@/constants/theme';
+import { HeroWash } from '@/components/ui/HeroWash';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -64,11 +67,10 @@ import { REVEAL_CHOICES, revealChoiceFor } from '@/lib/revealChoice';
 import { useGuestMode } from '@/lib/guestMode';
 import { accessHasPlan, connectFirstNext } from '@/lib/paywallPlans';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
-import { track } from '@/lib/analytics';
+import { setUserPropsOnce, track } from '@/lib/analytics';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { useSync } from '@/components/SyncProvider';
 import { useToast } from '@/components/ui/Toast';
-import { PressableScale } from '@/components/ui/PressableScale';
 import {
   OnboardingHeader,
   OptionCard,
@@ -79,28 +81,38 @@ import {
 import { NumberWheel, UnitWheel, WeightWheel } from '@/components/onboarding/BodyPickers';
 import { displayFromKg, kgFromDisplay, LBS_PER_KG, WEIGHT_WHEEL } from '@/lib/weightWheel';
 import { FrequencyStory } from '@/components/onboarding/FrequencyStory';
+import { PaceWarning } from '@/components/onboarding/PaceWarning';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
+import { PaceDate } from '@/components/onboarding/PaceDate';
 import { CommitmentHold } from '@/components/onboarding/CommitmentHold';
-import { Celebration } from '@/components/ui/Celebration';
+import { CommitReady } from '@/components/onboarding/CommitReady';
 import { BuildMoment } from '@/components/onboarding/BuildMoment';
-import { ProjectedCurve } from '@/components/onboarding/ProjectedCurve';
-import { DronaMark } from '@/components/coach/DronaMark';
 import { DronaHeroOrb } from '@/components/coach/DronaHeroOrb';
-import { DemoLoop } from '@/components/onboarding/DemoLoop';
+import { DemoLoop, WELCOME_STAGE } from '@/components/onboarding/DemoLoop';
 import {
   EMPTY_ANSWERS,
   type OnboardingAnswers,
   computeDailyTargets,
   paceAdjustedTargets,
+  maintenanceKcal,
   paceBounds,
   projectGoalDateIso,
   saveOnboardingProfile,
   markOnboardingDone,
   onboardingIdentity,
 } from '@/lib/onboarding';
+import { paceDurationText } from '@/lib/paceBand';
+import { goalDateRate, paceFacts } from '@/lib/paceFacts';
+import { PLACE_OPTIONS } from '@/lib/trainingPlace';
+import { CUSTOM_SESSION_MAX, CUSTOM_SESSION_MIN, DEFAULT_SESSION_MINUTES, SESSION_LENGTH_OPTIONS, customSessionSub, isPresetSessionMinutes } from '@/lib/sessionLength';
 import { buildAnonIntake, requestAnonOnboardingProgram } from '@/lib/onboardingDrona';
-import { ClampedText, ProgramRoad } from '@/components/program/ProgramRoad';
+import { ProgramRoad, REVEAL_SKY, revealSurface } from '@/components/program/ProgramRoad';
+import { useLateUpdateWindow } from '@/components/FirstOpenUpdateGate';
+import { PlanEditBox } from '@/components/onboarding/PlanEditBox';
+import { PlanEditError, planEditFailureCopy, planEditGate, planEditLeftCopy, planChange, planEditSignUpCopy, requestPlanEdit, shortReply, withAnswerTarget, withEditedMacros, type EditedMacros, type PlanChange } from '@/lib/planEdit';
+import { haptics } from '@/lib/haptics';
 import { getDeviceId } from '@/lib/deviceId';
+import { claimVisitorInputs } from '@/lib/visitorInputs';
 import { setPendingOnboarding, saveOnboardingProgram } from '@/lib/pendingOnboarding';
 import {
   buildOnboardingProgramMessage,
@@ -112,6 +124,9 @@ import type { GeneratedProgram } from '@/lib/programData';
 import type { CoachGoal, ExperienceLevel } from '@/lib/types';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
 import { joinGoals, selectedGoals, toggleGoal } from '@/lib/fitnessGoals';
+import { afterSignup } from '@/lib/signupNext';
+import { markPhaseOwed } from '@/lib/phaseOwed';
+import { isPurchasesAvailable } from '@/lib/revenuecat';
 
 const WEIGHT_UNITS = [
   { value: 'kg', label: 'kg' },
@@ -137,33 +152,51 @@ function formatMeasurement(value: number): string {
 }
 
 type Step =
-  | 'welcome' | 'goal' | 'experience' | 'frequency' | 'health' | 'prefs'
+  | 'welcome' | 'goal' | 'experience' | 'source' | 'frequency' | 'session' | 'health' | 'place' | 'prefs'
   | 'gender' | 'age' | 'height' | 'weight' | 'target' | 'pace'
-  | 'interlude' | 'commit' | 'build' | 'plan';
+  | 'interlude' | 'commit' | 'ready' | 'build' | 'plan';
 // Day first, with the year once the date is in a later year ("30 Dec",
 // "4 Jan 2027"). "Dec 30" vs "Jan 4" with no year read as the faster pace
 // landing later, so a faster pace looked like a further goal.
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The day's targets: the pace's calories, with the protein and fat asked of Drona. */
+function dailyTargetsFor(a: OnboardingAnswers, weeklyRate: number | null, macros: EditedMacros | null) {
+  const paced = weeklyRate != null ? paceAdjustedTargets(a, weeklyRate) : null;
+  return withEditedMacros(paced ?? computeDailyTargets(a), macros);
+}
+
 function dayMonthLabel(d: Date, withYear: boolean): string {
   return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}`;
 }
 
-const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'frequency', 'health', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
+const STEP_ORDER: Step[] = ['welcome', 'goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'ready', 'build', 'plan'];
 // Steps counted by the progress header (welcome and the build moment hide it).
-const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'frequency', 'health', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'build', 'plan'];
+const PROGRESS_STEPS: Step[] = ['goal', 'experience', 'source', 'frequency', 'session', 'health', 'place', 'prefs', 'gender', 'age', 'height', 'weight', 'target', 'pace', 'interlude', 'commit', 'ready', 'build', 'plan'];
 
-const GOAL_OPTIONS: { value: CoachGoal; icon: keyof typeof Feather.glyphMap; title: string }[] = [
-  { value: 'hypertrophy', icon: 'layers', title: 'Build muscle' },
-  { value: 'strength', icon: 'zap', title: 'Get stronger' },
-  { value: 'fat_loss', icon: 'wind', title: 'Lose fat' },
+const GOAL_OPTIONS: { value: CoachGoal; icon: IconName; title: string }[] = [
+  { value: 'hypertrophy', icon: 'biceps-flexed', title: 'Build muscle' },
+  { value: 'strength', icon: 'dumbbell', title: 'Get stronger' },
+  { value: 'fat_loss', icon: 'flame', title: 'Lose fat' },
   { value: 'endurance', icon: 'repeat', title: 'Build endurance' },
   { value: 'general', icon: 'compass', title: 'Overall fitness' },
 ];
 
-const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: keyof typeof Feather.glyphMap; title: string; sub: string }[] = [
+const EXPERIENCE_OPTIONS: { value: ExperienceLevel; icon: IconName; title: string; sub: string }[] = [
   { value: 'beginner', icon: 'sunrise', title: 'Beginner', sub: 'Less than 1 year' },
   { value: 'intermediate', icon: 'trending-up', title: 'Intermediate', sub: '1 to 3 years' },
   { value: 'advanced', icon: 'award', title: 'Advanced', sub: 'More than 3 years' },
+];
+
+// "How did you find us?" Android installs also carry Play's install referrer
+// (lib/installSource.ts); iOS has nothing else, so this is its only signal.
+const SOURCE_OPTIONS: { value: string; icon: AnyIconName; title: string }[] = [
+  { value: 'instagram', icon: 'instagram', title: 'Instagram' },
+  { value: 'youtube', icon: 'youtube', title: 'YouTube' },
+  { value: 'chatgpt', icon: 'message-circle', title: 'ChatGPT' },
+  { value: 'google', icon: 'search', title: 'Google search' },
+  { value: 'app_store', icon: 'shopping-bag', title: 'Browsing the app store' },
+  { value: 'friend', icon: 'users', title: 'A friend' },
+  { value: 'other', icon: 'more-horizontal', title: 'Somewhere else' },
 ];
 
 const GOAL_PHRASES: Record<CoachGoal, string> = {
@@ -176,7 +209,7 @@ const GOAL_PHRASES: Record<CoachGoal, string> = {
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { C } = useTheme();
+  const { C, mode } = useTheme();
   const { user, isSignedIn, isLoaded, getToken } = useClerkUser();
   const { isGuest, isLoaded: guestLoaded } = useGuestMode();
   // A fresh visitor (no account, not an explicit guest) is the guest-first
@@ -186,7 +219,9 @@ export default function OnboardingScreen() {
   const supabaseClient = useSupabaseClient();
   const basicInfo = useBasicInfo();
   const toast = useToast();
-  const { access: coachAccess } = useCoachAccess();
+  const { access: coachAccess, refreshFresh: refreshCoachAccess } = useCoachAccess();
+  const coachAccessRef = useRef(coachAccess);
+  coachAccessRef.current = coachAccess;
 
   const [step, setStep] = useState<Step>('welcome');
   // The short "Use my own AI" path, chosen on the welcome screen: goal and
@@ -202,9 +237,20 @@ export default function OnboardingScreen() {
     goals: ['hypertrophy'],
     experience: 'beginner',
     frequency: 3,
+    // Null until the person picks: an untouched default is never saved as a
+    // hard limit (the step only shows 45 as the suggestion).
+    sessionMinutes: null,
   });
+  // Asked once in the intake; kept here, not in answers, since nothing else
+  // reads it. Goes to PostHog only.
+  const [heardFrom, setHeardFrom] = useState<string | null>(null);
+  // Back and Skip again is not a second skip.
+  const sourceSkipSent = useRef(false);
   const [finishing, setFinishing] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
+  // A newer app version that finished downloading after the first open may
+  // reload the app here, until the first tap (components/FirstOpenUpdateGate).
+  const welcomeTouched = useLateUpdateWindow(step === 'welcome' && !finishing);
 
   // "Something else" opens a text box under six cards; once the keyboard is
   // up, scroll it into view or the user types blind.
@@ -261,6 +307,9 @@ export default function OnboardingScreen() {
   // Body/target inputs are picker-backed numbers, prefilled with population
   // medians (smart defaults): scan and adjust, never fill from scratch.
   const [ageYears, setAgeYears] = useState(24);
+  // The session step's Custom wheel: open, and the minutes on it.
+  const [sessionCustom, setSessionCustom] = useState(false);
+  const [customMinutes, setCustomMinutes] = useState(DEFAULT_SESSION_MINUTES);
   const [weightUnit, setWeightUnit] = useState<'kg' | 'lbs'>('kg');
   const [heightUnit, setHeightUnit] = useState<'cm' | 'ft'>('cm');
   const [heightCm, setHeightCm] = useState(172);
@@ -307,6 +356,41 @@ export default function OnboardingScreen() {
   // The goal program (phases to the target date), same two-author contract:
   // Drona's when generation succeeds, the deterministic road otherwise.
   const [dronaProgram, setDronaProgram] = useState<GeneratedProgram | null>(null);
+  // The reveal's Drona text box (lib/planEdit.ts): one change at a time, the
+  // road goes to the part that moved and marks it (`planMoved`) as soon as the
+  // answer lands. `editReply` is Drona's last answer.
+  const [editReply, setEditReply] = useState<string | null>(null);
+  // The changes that landed, oldest first: sent with the next one so Drona
+  // keeps them ("no running", then "more cardio" stays run-free).
+  const editHistory = useRef<string[]>([]);
+  // Goes up each time the screen changes step. A change sent from the reveal
+  // is dropped if the visitor left it (Back to pace) before the answer came:
+  // that program was built from answers that may be old now.
+  const editVisit = useRef(0);
+  useEffect(() => { editVisit.current += 1; }, [step]);
+  const [editBusy, setEditBusy] = useState(false);
+  // The box is pinned above the main button. With the keyboard up the buttons
+  // step aside, so only the box sits above the keys.
+  const editOpenedTracked = useRef(false);
+  const [planKbHeight, setPlanKbHeight] = useState(0);
+  useEffect(() => {
+    if (step !== 'plan') { setPlanKbHeight(0); return; }
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvt, (e) => setPlanKbHeight(e.endCoordinates?.height ?? 0));
+    const hideSub = Keyboard.addListener(hideEvt, () => setPlanKbHeight(0));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, [step]);
+  const [planVersion, setPlanVersion] = useState(0);
+  const [planMoved, setPlanMoved] = useState<PlanChange | null>(null);
+  const shownPhase = useRef(0);
+  const planScrollRef = useRef<ScrollView>(null);
+  // Protein and fat the person asked Drona for on the reveal.
+  const [editedMacros, setEditedMacros] = useState<EditedMacros | null>(null);
+  // The server said this phone or address used its changes (429).
+  const [editServerLimit, setEditServerLimit] = useState(false);
+  // 10 changes per onboarding run (successful ones), then Drona asks to sign up.
+  const editGate = planEditGate({ editsDone: planVersion, serverLimit: editServerLimit });
 
   // Live pace context for the target step: uses the DRAFT target value (not
   // yet committed to answers) so the outcome card updates as the ruler moves.
@@ -330,17 +414,33 @@ export default function OnboardingScreen() {
     }
   }, [paceCtx]);
 
-  const targets = useMemo(() => {
-    if (weeklyRate != null) {
-      const paced = paceAdjustedTargets(answers, weeklyRate);
-      if (paced) return paced;
-    }
-    return computeDailyTargets(answers);
-  }, [answers, weeklyRate]);
+  // Facts under a fast pace (we inform, never block), and the pace the
+  // 1200-calorie floor really allows, so the goal date is a true one.
+  const pace = useMemo(() => {
+    if (!paceCtx || weeklyRate == null) return null;
+    return paceFacts({
+      direction: paceCtx.direction,
+      weightKg: paceCtx.draft.weightKg!,
+      rateKg: weeklyRate,
+      heightCm: paceCtx.draft.heightCm,
+      maintenanceKcal: maintenanceKcal(paceCtx.draft),
+    });
+  }, [paceCtx, weeklyRate]);
+
+  // The pace the plan and its goal date use: the picked one, or the slower
+  // one the calorie floor allows, or null when the floor leaves none (then
+  // Drona picks the weeks). Calorie targets keep the picked pace: they are
+  // already held at the floor.
+  const planRate = weeklyRate == null ? null : goalDateRate(pace, weeklyRate);
+
+  const targets = useMemo(
+    () => dailyTargetsFor(answers, weeklyRate, editedMacros),
+    [answers, weeklyRate, editedMacros],
+  );
 
   const starterProgram = useMemo(
-    () => buildStarterProgram(answers, { weeklyRateKg: weeklyRate, targets }),
-    [answers, weeklyRate, targets],
+    () => buildStarterProgram(answers, { weeklyRateKg: planRate, targets }),
+    [answers, planRate, targets],
   );
   const finalProgram = dronaProgram ?? starterProgram;
 
@@ -350,12 +450,37 @@ export default function OnboardingScreen() {
 
   const paceDate = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
-    const iso = projectGoalDateIso(paceCtx.draft, weeklyRate);
+    const rate = goalDateRate(pace, weeklyRate);
+    if (rate == null) return null;
+    const iso = projectGoalDateIso(paceCtx.draft, rate);
     if (!iso) return null;
     const [y, m, day] = iso.split('-').map(Number);
     const d = new Date(y, m - 1, day);
     return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
-  }, [paceCtx, weeklyRate]);
+  }, [paceCtx, weeklyRate, pace]);
+
+  // The same goal date as a length of time: "6 months".
+  const paceIn = useMemo(() => {
+    if (!paceCtx || weeklyRate == null) return null;
+    const rate = goalDateRate(pace, weeklyRate);
+    if (rate == null) return null;
+    const iso = projectGoalDateIso(paceCtx.draft, rate);
+    if (!iso) return null;
+    const [y, m, day] = iso.split('-').map(Number);
+    const now = new Date();
+    const days = (new Date(y, m - 1, day).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000;
+    return paceDurationText(days);
+  }, [paceCtx, weeklyRate, pace]);
+
+  // After a change with Drona the program may end on another day ("shorter
+  // phases"): the chart then shows the program's own end date.
+  const planEndDate = useMemo(() => {
+    const iso = planVersion > 0 ? finalProgram?.target_date : null;
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+    const [y, m, day] = iso.split('-').map(Number);
+    const d = new Date(y, m - 1, day);
+    return dayMonthLabel(d, d.getFullYear() !== new Date().getFullYear());
+  }, [planVersion, finalProgram]);
 
   const pacedPreview = useMemo(() => {
     if (!paceCtx || weeklyRate == null) return null;
@@ -366,6 +491,11 @@ export default function OnboardingScreen() {
   // Cal AI's "Lose 11 lbs by August 19" beat). Weight-direction users get
   // their own number and date; holding-steady users get the 12-week strength
   // horizon instead of the old undated PLAN_TITLES tagline.
+  // The 12-week horizon a strength goal is dated to (the title and the chart).
+  const strengthHorizon = useMemo(() => {
+    const h = new Date(Date.now() + 84 * 24 * 3600 * 1000);
+    return dayMonthLabel(h, h.getFullYear() !== new Date().getFullYear());
+  }, []);
   const revealTitle = useMemo(() => {
     if (paceCtx && paceDate) {
       // Diff computed in the DISPLAY unit — targetVal/weightVal are already
@@ -374,15 +504,24 @@ export default function OnboardingScreen() {
       // weightUnit, misrepresenting lbs users' delta on the funnel's
       // highest-stakes screen. Mirrors targetHint's approach further down.
       const diff = Math.abs(targetVal - weightVal).toFixed(1).replace(/\.0$/, '');
-      return `${paceCtx.direction === 'loss' ? 'Down' : 'Up'} ${diff} ${weightUnit} by ${paceDate}.`;
+      return `${paceCtx.direction === 'loss' ? 'Down' : 'Up'} ${diff} ${weightUnit} by ${planEndDate ?? paceDate}.`;
     }
-    const h = new Date(Date.now() + 84 * 24 * 3600 * 1000);
-    const horizon = dayMonthLabel(h, h.getFullYear() !== new Date().getFullYear());
-    return `Visibly stronger by ${horizon}.`;
-  }, [paceCtx, paceDate, targetVal, weightVal, weightUnit]);
+    return `Visibly stronger by ${strengthHorizon}.`;
+  }, [paceCtx, paceDate, planEndDate, targetVal, weightVal, weightUnit, strengthHorizon]);
+
+  // The bold part of the commit card: "I am committed to my goal of …".
+  // Weight goals get their number and date, like the reveal headline.
+  const commitGoal = useMemo(() => {
+    if (paceCtx && paceDate) {
+      const diff = Math.abs(targetVal - weightVal).toFixed(1).replace(/\.0$/, '');
+      return `${paceCtx.direction === 'loss' ? 'losing' : 'gaining'} ${diff} ${weightUnit} by ${paceDate}`;
+    }
+    const goals = joinGoals(selectedGoals(answers).map((g) => GOAL_PHRASES[g].toLowerCase()));
+    return `${goals}, ${answers.frequency ?? 3} days a week`;
+  }, [paceCtx, paceDate, targetVal, weightVal, weightUnit, answers]);
 
   // Fire Drona generation the moment the commit step mounts: the hold ritual
-  // and confetti buy ~4 s of overlap before the build screen even appears,
+  // and confetti buy ~6 s of overlap, plus however long the All done screen stays up, before the build screen appears,
   // and BuildMoment absorbs the rest elastically. One shot per session; any
   // failure quietly falls back to the deterministic plan (never surfaced).
   useEffect(() => {
@@ -405,7 +544,7 @@ export default function OnboardingScreen() {
           ? { kcal: targets.kcal, protein: targets.protein, carb: targets.carb, fat: targets.fat }
           : null;
 
-        const programExtras = { weeklyRateKg: weeklyRate, targets };
+        const programExtras = { weeklyRateKg: planRate, targets };
         // Drona's program replaces the deterministic road when it arrives.
         // Returns the phase count so the generated event can report what
         // actually landed rather than what was asked for.
@@ -418,14 +557,14 @@ export default function OnboardingScreen() {
         };
 
         // ONE forced-tool call, and it is the program. The week of workouts
-        // is no longer generated here: it is built after sign-up from the Goal
+        // is no longer generated here: it is built after the paywall from the Goal
         // screen, so it lands against a real user id instead of a guest blob.
         let phases = 0;
         // The guest path: structured intake + device id, no account needed.
         const requestGuest = async () => {
           const deviceId = await getDeviceId();
           const intake = buildAnonIntake(answers, {
-            weeklyRateKg: weeklyRate,
+            weeklyRateKg: planRate,
             direction,
             targets: targetsPayload,
           });
@@ -494,13 +633,11 @@ export default function OnboardingScreen() {
     setStep(next);
   }, [reportStepChange]);
 
-  // The commit confetti plays on the commit screen and the build screen
-  // follows once it lands, so nothing falls over the plan being built.
-  // Celebration's own backstop calls this even if the burst never reports
-  // its end.
-  const finishCelebration = useCallback(() => {
+  // The commit hold's lime flood and confetti play on the commit screen;
+  // once the flood fades, the "All done!" screen slides in.
+  const finishCommit = useCallback(() => {
     setCelebrating(false);
-    if (step === 'commit') goTo('build');
+    if (step === 'commit') goTo('ready');
   }, [step, goTo]);
 
   const stepIndex = STEP_ORDER.indexOf(step);
@@ -520,11 +657,12 @@ export default function OnboardingScreen() {
       if (step === 'welcome') return false; // let the OS handle it
       if (step === 'build') return true; // no backing out mid-build
       if (celebrating) return true; // committed: the build screen is next
+      if (step === 'session' && sessionCustom) { setSessionCustom(false); return true; }
       goTo(STEP_ORDER[Math.max(STEP_ORDER.indexOf(step) - 1, 0)]);
       return true;
     });
     return () => sub.remove();
-  }, [step, goTo, celebrating]);
+  }, [step, goTo, celebrating, sessionCustom]);
 
   // Single-select answers advance on their own after a beat, so the user sees
   // the selected state land before the screen moves. One tap per question.
@@ -570,6 +708,25 @@ export default function OnboardingScreen() {
     setHeightCm(Math.min(MAX_HEIGHT_CM, Math.max(MIN_HEIGHT_CM, Math.round(heightCmKept.current))));
     setHeightUnit('cm');
   }, [heightUnit]);
+
+  // The wheels open in the country's units (lib/unitPrefs.ts), and a pick here
+  // is the person's choice for the whole app. The one weight question stands
+  // for both the scale and the bar; Profile can split them.
+  const { units: savedUnits, ready: unitsReady, setUnit } = basicInfo;
+  useEffect(() => {
+    if (!unitsReady) return;
+    setWeightUnitTo(savedUnits.body);
+    setHeightUnitTo(savedUnits.length);
+  }, [unitsReady, savedUnits.body, savedUnits.length, setWeightUnitTo, setHeightUnitTo]);
+  const pickWeightUnit = useCallback((u: 'kg' | 'lbs') => {
+    setWeightUnitTo(u);
+    setUnit('body', u, 'onboarding');
+    setUnit('lift', u, 'onboarding');
+  }, [setWeightUnitTo, setUnit]);
+  const pickHeightUnit = useCallback((u: 'cm' | 'ft') => {
+    setHeightUnitTo(u);
+    setUnit('length', u, 'onboarding');
+  }, [setHeightUnitTo, setUnit]);
 
   const onHeightCm = useCallback((v: number) => {
     setHeightCm(v);
@@ -650,9 +807,9 @@ export default function OnboardingScreen() {
       };
       try {
         await saveOnboardingProfile(answers, targets, target);
-        // Keep the device-local basics (unit preference, goal weight) in sync
-        // so Profile reflects the intake immediately.
-        basicInfo.setWeightUnit(weightUnit);
+        if (!target.isGuest) void claimVisitorInputs(supabaseClient, getDeviceId);
+        // Keep the device-local goal weight in sync so Profile reflects the
+        // intake immediately. The unit was saved when it was picked.
         if (answers.goalWeightKg && answers.goalWeightKg > 0) basicInfo.setGoalWeight(answers.goalWeightKg);
         // The program only. The workouts come from the Goal screen's build,
         // which the dashboard prompts for next.
@@ -666,15 +823,30 @@ export default function OnboardingScreen() {
           goals: selectedGoals(answers).join(','),
           experience: answers.experience ?? null,
           days_per_week: answers.frequency ?? null,
+          session_minutes: answers.sessionMinutes ?? null,
           routines: 0,
           has_injury_notes: !!answers.healthNotes,
           has_preferences: !!answers.routinePrefs,
+          place: answers.place ?? null,
           seconds_total: Math.round((Date.now() - onboardingStartedAt.current) / 1000),
           outcome: 'saved',
         });
-        // A saved program goes straight on to building phase 1's workouts.
-        if (firstPhaseId && opts.dest !== '/(app)/routines') {
-          router.replace({ pathname: '/goal-plan', params: { build: 'phase', auto: '1', tour: '1' } } as any);
+        // A saved program goes on to the paywall, then to phase 1's workouts
+        // (lib/signupNext.ts). With a plan already, the app layout opens the
+        // build as soon as it lets the person in.
+        if (firstPhaseId && isSignedIn && opts.dest !== '/(app)/routines') {
+          await markPhaseOwed(user?.id);
+          // Asked again, like the app layout does: an old or missing answer
+          // would show a payer the sale. Three seconds at most, then one tick
+          // so the new answer is in the ref.
+          await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
+          await new Promise((r) => setTimeout(r, 0));
+          const next = afterSignup({
+            hasPro: accessHasPlan(coachAccessRef.current, 'pro'),
+            hasConnect: accessHasPlan(coachAccessRef.current, 'connect'),
+            canBuy: isPurchasesAvailable(),
+          });
+          router.replace((next === 'paywall' ? { pathname: '/upgrade', params: { flow: 'onboarding' } } : '/(app)') as any);
           return;
         }
         router.replace(opts.dest);
@@ -693,8 +865,73 @@ export default function OnboardingScreen() {
         setFinishing(false);
       }
     },
-    [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit],
+    [answers, targets, finalProgram, finishing, isSignedIn, user?.id, identity, router, toast, flushNow, supabaseClient, basicInfo, weightUnit, refreshCoachAccess],
   );
+
+  // A change to the plan with Drona, from the reveal's text box.
+  const sendPlanEdit = useCallback(async (change: string) => {
+    if (editBusy || finishing || editGate === 'sign_up') return;
+    const visit = editVisit.current;
+    setEditBusy(true);
+    const startedAt = Date.now();
+    track('onboarding_plan_edit_sent', { chars: change.length, edits_before: planVersion, from_drona: dronaProgram != null });
+    const say = (text: string) => setEditReply(text);
+    try {
+      const direction =
+        answers.goalWeightKg && answers.weightKg && Math.abs(answers.goalWeightKg - answers.weightKg) >= 1
+          ? answers.goalWeightKg < answers.weightKg ? 'loss' as const : 'gain' as const
+          : null;
+      const targetsPayload = targets
+        ? { kcal: targets.kcal, protein: targets.protein, carb: targets.carb, fat: targets.fat }
+        : null;
+      const { program: raw, reply, daysPerWeek, macros } = await requestPlanEdit({
+        deviceId: await getDeviceId(),
+        intake: buildAnonIntake(answers, { weeklyRateKg: planRate, direction, targets: targetsPayload }),
+        program: finalProgram,
+        change,
+        history: editHistory.current,
+      });
+      // Same mapping and pins as the first build: days a week and phase 1's
+      // calories stay the answers. A program that fails them is not shown.
+      if (visit !== editVisit.current) {
+        track('onboarding_plan_edit_done', { ok: false, kind: 'left', ms: Date.now() - startedAt });
+        return;
+      }
+      // New days a week or macros are new answers, so the pins carry them.
+      const nextAnswers = daysPerWeek != null ? { ...answers, frequency: daysPerWeek } : answers;
+      const nextMacros = macros ?? editedMacros;
+      const mapped = dronaProgramFromStructured(raw, nextAnswers, {
+        weeklyRateKg: planRate,
+        targets: dailyTargetsFor(nextAnswers, weeklyRate, nextMacros),
+      });
+      if (!mapped) throw new PlanEditError('failed', 'program failed validation');
+      if (daysPerWeek != null) setAnswers((a) => ({ ...a, frequency: daysPerWeek }));
+      if (macros) setEditedMacros(macros);
+      // The goal weight is the visitor's own answer, and the headline and the
+      // chart show it: a change with Drona never moves it.
+      setDronaProgram(withAnswerTarget(mapped, answers.goalWeightKg));
+      setPlanMoved(planChange(finalProgram, mapped, shownPhase.current));
+      editHistory.current = [...editHistory.current, change];
+      setPlanVersion((v) => v + 1);
+      haptics.success();
+      say(shortReply(reply));
+      track('onboarding_plan_edit_done', { ok: true, ms: Date.now() - startedAt, phases: mapped.phases.length });
+    } catch (e) {
+      const kind = e instanceof PlanEditError ? e.kind : 'failed';
+      haptics.warning();
+      // A used-up limit is the sign-up ask (the box shows it), not an error.
+      if (kind === 'limit') setEditServerLimit(true);
+      else say(planEditFailureCopy(kind));
+      track('onboarding_plan_edit_done', {
+        ok: false,
+        kind,
+        ms: Date.now() - startedAt,
+        error: (e instanceof Error ? e.message : String(e)).slice(0, 80),
+      });
+    } finally {
+      setEditBusy(false);
+    }
+  }, [editBusy, finishing, editGate, planVersion, dronaProgram, answers, targets, planRate, finalProgram, weeklyRate, editedMacros]);
 
   // Reveal CTA. A fresh visitor has no identity yet, so we stash the finished
   // intake and hand off to the auth screen; the (app) layout saves it under
@@ -726,7 +963,7 @@ export default function OnboardingScreen() {
             days_per_week: answers.frequency ?? null,
             seconds_total: Math.round((Date.now() - onboardingStartedAt.current) / 1000),
           });
-          router.replace('/(auth)');
+          router.replace({ pathname: '/(auth)', params: { mode: 'register' } });
         } finally {
           setFinishing(false);
         }
@@ -784,7 +1021,7 @@ export default function OnboardingScreen() {
           connectFirst: true,
         });
         track('onboarding_completed', { ...done, outcome: 'handed_to_signup' });
-        router.replace('/(auth)');
+        router.replace({ pathname: '/(auth)', params: { mode: 'register' } });
         return;
       }
       const target = {
@@ -794,7 +1031,6 @@ export default function OnboardingScreen() {
       };
       try {
         await saveOnboardingProfile(a, null, target);
-        basicInfo.setWeightUnit(weightUnit);
         track('onboarding_completed', { ...done, outcome: 'saved' });
       } catch {
         toast.error("Couldn't save your goal and weight. You can set them in Profile.");
@@ -834,7 +1070,7 @@ export default function OnboardingScreen() {
       seconds_total: Math.round((Date.now() - onboardingStartedAt.current) / 1000),
     });
     if (isFreshVisitor) {
-      router.replace('/(auth)');
+      router.replace({ pathname: '/(auth)', params: { mode: 'register' } });
       return;
     }
     setFinishing(true);
@@ -867,19 +1103,32 @@ export default function OnboardingScreen() {
           <LinearGradient
             // Dark well before the link: the food scene's keyboard is near white.
             // It starts below the film's opening words, so it never dims them.
-            colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.85)', 'rgba(0,0,0,0.96)']}
+            colors={WELCOME_SCRIM}
             locations={[0, 0.3, 1]}
             style={s.welcomeScrim}
             pointerEvents="none"
           />
         </>
       )}
-      <SafeAreaView style={[s.safeArea, { backgroundColor: welcome ? 'transparent' : C.background }]}>
+      {/* Every question step sits on the app's sky, faded into the screen colour. */}
+      {!welcome && step !== 'plan' && <HeroWash fade />}
+      {/* The plan reveal sits on a soft sky (ProgramRoad's REVEAL_SKY). */}
+      {step === 'plan' && (
+        <Animated.View entering={FadeIn.duration(500)} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <LinearGradient colors={REVEAL_SKY[mode]} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      )}
+      <SafeAreaView style={[s.safeArea, { backgroundColor: 'transparent' }]}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           {showHeader && (
             <OnboardingHeader
               // Once committed, the confetti hands straight to the build.
-              onBack={() => { if (!celebrating) goTo(prevStep); }}
+              onBack={() => {
+                if (celebrating) return;
+                // Back from the Custom wheel returns to the session list.
+                if (step === 'session' && sessionCustom) { setSessionCustom(false); return; }
+                goTo(prevStep);
+              }}
               progressIndex={connectPath ? (step === 'weight' ? 1 : 0) : progressIndex}
               progressTotal={connectPath ? 2 : PROGRESS_STEPS.length}
             />
@@ -889,23 +1138,15 @@ export default function OnboardingScreen() {
             <View style={[s.stepFill, s.welcomeFill]}>
               {/* The film carries the promise and the three features; only the
                   buttons sit on top of it, in the bottom quarter it keeps clear. */}
-              <Animated.View entering={FadeInDown.delay(500).duration(450)} style={s.footer}>
+              <Animated.View entering={FadeInDown.delay(500).duration(450)} style={s.footer} onTouchStart={welcomeTouched}>
                 <PrimaryCta
                   label="Start with my goal"
                   onPress={() => { setConnectPath(false); track('onboarding_path_chosen', { path: 'coach' }); goTo('goal'); }}
                   accessibilityLabel="Start setup"
                 />
-                {/* Came for the connector: two questions, then set it up. */}
-                <TouchableOpacity
-                  onPress={() => { setConnectPath(true); track('onboarding_path_chosen', { path: 'connect' }); goTo('goal'); }}
-                  disabled={finishing}
-                  style={s.welcomeSecond}
-                  accessibilityRole="button"
-                  accessibilityLabel="Use my own AI: ChatGPT or Claude"
-                >
-                  <Text style={s.welcomeSecondText}>Use my own AI</Text>
-                  <Text style={s.welcomeSecondSub}>ChatGPT or Claude</Text>
-                </TouchableOpacity>
+                {/* "Use my own AI" was here (removed 2026-11-28: one path through
+                    sign-up). The connect path below stays for now, unused;
+                    the paywall still sells the Your own AI plan. */}
                 <TouchableOpacity
                   onPress={skipEverything}
                   disabled={finishing}
@@ -1007,12 +1248,56 @@ export default function OnboardingScreen() {
             </QuestionStep>
           )}
 
+          {step === 'source' && (
+            <QuestionStep
+              stepKey="source"
+              question="How did you find Overload?"
+              sub="One tap. It tells us what is working."
+              compact
+              footer={
+                <PrimaryCta
+                  label="Skip for now"
+                  onPress={() => {
+                    // Tells a skip apart from someone who quit on this step.
+                    if (!heardFrom && !sourceSkipSent.current) {
+                      sourceSkipSent.current = true;
+                      track('acquisition_source_answered', { source: 'skipped' });
+                    }
+                    goTo(nextStep);
+                  }}
+                />
+              }
+            >
+              <View style={s.options}>
+                {SOURCE_OPTIONS.map((opt, idx) => (
+                  <OptionCard
+                    key={opt.value}
+                    index={idx}
+                    icon={opt.icon}
+                    title={opt.title}
+                    compact
+                    selected={heardFrom === opt.value}
+                    onPress={() => {
+                      // Back and the same tap again is not a second answer.
+                      if (heardFrom !== opt.value) {
+                        track('acquisition_source_answered', { source: opt.value, changed: heardFrom != null });
+                        setUserPropsOnce({ heard_from: opt.value });
+                      }
+                      setHeardFrom(opt.value);
+                      selectAndAdvance({});
+                    }}
+                  />
+                ))}
+              </View>
+            </QuestionStep>
+          )}
+
           {step === 'frequency' && (
             <QuestionStep
               stepKey="frequency"
               question="How many days a week?"
               sub="Pick what you can really keep up. You can change it later."
-              footer={<PrimaryCta label="Continue" onPress={() => goTo('health')} />}
+              footer={<PrimaryCta label="Continue" onPress={() => goTo('session')} />}
             >
                 <Animated.View entering={FadeInDown.delay(120).duration(400)} style={{ marginTop: Spacing.lg }}>
                   <FrequencyStory
@@ -1020,6 +1305,80 @@ export default function OnboardingScreen() {
                     onChange={(days) => setAnswers((a) => ({ ...a, frequency: days }))}
                   />
                 </Animated.View>
+            </QuestionStep>
+          )}
+
+          {step === 'session' && !sessionCustom && (
+            <QuestionStep
+              stepKey="session"
+              question="How long can you train each time?"
+              sub="I will fit every workout inside it."
+            >
+              <View style={s.options}>
+                {SESSION_LENGTH_OPTIONS.map((opt, idx) => (
+                  <OptionCard
+                    key={opt.minutes}
+                    index={idx}
+                    icon={opt.icon}
+                    title={opt.title}
+                    sub={opt.sub}
+                    selected={(answers.sessionMinutes ?? DEFAULT_SESSION_MINUTES) === opt.minutes}
+                    onPress={() => selectAndAdvance({ sessionMinutes: opt.minutes })}
+                  />
+                ))}
+                {/* Custom: any whole minute, on a wheel (lib/sessionLength.ts). */}
+                <OptionCard
+                  index={SESSION_LENGTH_OPTIONS.length}
+                  icon="sliders"
+                  title="Custom"
+                  sub={customSessionSub(answers.sessionMinutes)}
+                  selected={answers.sessionMinutes != null && !isPresetSessionMinutes(answers.sessionMinutes)}
+                  onPress={() => {
+                    track('onboarding_session_custom_opened', {});
+                    // A preset tapped a moment ago must not move the screen on
+                    // under the wheel.
+                    if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; }
+                    if (answers.sessionMinutes != null) setCustomMinutes(answers.sessionMinutes);
+                    setSessionCustom(true);
+                  }}
+                />
+              </View>
+            </QuestionStep>
+          )}
+
+          {step === 'session' && sessionCustom && (
+            <QuestionStep
+              stepKey="session-custom"
+              question="How many minutes?"
+              sub="I will fit every workout inside it."
+              footer={
+                <PrimaryCta
+                  label="Continue"
+                  onPress={() => {
+                    setSessionCustom(false);
+                    selectAndAdvance({ sessionMinutes: customMinutes });
+                  }}
+                />
+              }
+            >
+              <View style={s.heroCenter}>
+                <NumberWheel
+                  min={CUSTOM_SESSION_MIN}
+                  max={CUSTOM_SESSION_MAX}
+                  value={customMinutes}
+                  onChange={setCustomMinutes}
+                  accessibilityLabel="Minutes per workout"
+                />
+                <Text style={[s.wheelUnit, { color: C.textMuted }]}>minutes</Text>
+                <TouchableOpacity
+                  onPress={() => setSessionCustom(false)}
+                  style={s.ghostLink}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pick from the list"
+                >
+                  <Text style={[s.ghostLinkText, { color: C.textMuted }]}>Pick from the list</Text>
+                </TouchableOpacity>
+              </View>
             </QuestionStep>
           )}
 
@@ -1033,7 +1392,7 @@ export default function OnboardingScreen() {
               footer={
                 <PrimaryCta
                   label={answers.healthNotes?.trim() ? 'Continue' : 'Skip for now'}
-                  onPress={() => goTo('prefs')}
+                  onPress={() => goTo('place')}
                 />
               }
             >
@@ -1047,11 +1406,33 @@ export default function OnboardingScreen() {
             </QuestionStep>
           )}
 
+          {step === 'place' && (
+            <QuestionStep
+              stepKey="place"
+              question="What can you train with?"
+              sub="I only pick moves you can really do."
+            >
+              <View style={s.options}>
+                {PLACE_OPTIONS.map((opt, idx) => (
+                  <OptionCard
+                    key={opt.value}
+                    index={idx}
+                    icon={opt.icon}
+                    title={opt.title}
+                    sub={opt.sub}
+                    selected={answers.place === opt.value}
+                    onPress={() => selectAndAdvance({ place: opt.value })}
+                  />
+                ))}
+              </View>
+            </QuestionStep>
+          )}
+
           {step === 'prefs' && (
             <QuestionStep
               stepKey="prefs"
               question="How do you like to train?"
-              sub="Home or gym, moves you like, time you have."
+              sub="Moves you like or skip. Yoga, walks or runs you want in the plan."
               caption="Optional. Leave it blank and we will pick what works best."
               keyboardTaps
               footer={
@@ -1064,7 +1445,7 @@ export default function OnboardingScreen() {
                 <TextAreaField
                   value={answers.routinePrefs ?? ''}
                   onChangeText={(text) => setAnswers((a) => ({ ...a, routinePrefs: text }))}
-                  placeholder="e.g. Home, dumbbells, 45 min"
+                  placeholder="e.g. No jumping, yoga once a week"
                   accessibilityLabel="Routine preferences"
                 />
             </QuestionStep>
@@ -1076,42 +1457,26 @@ export default function OnboardingScreen() {
               question="What is your sex?"
               sub="It helps us set your calories and your plan."
             >
-                <Animated.View entering={FadeInDown.delay(100).duration(400)} style={s.genderCol}>
-                  {(
-                    [
-                      { value: 'M', label: 'Male' },
-                      { value: 'F', label: 'Female' },
-                      { value: 'O', label: 'Other' },
-                    ] as const
-                  ).map((g) => {
-                    const selected = answers.gender === g.value;
-                    return (
-                      <PressableScale
-                        key={g.value}
-                        onPress={() => selectAndAdvance({ gender: g.value })}
-                        style={[
-                          s.genderChip,
-                          {
-                            backgroundColor: selected ? C.primaryMuted : C.card,
-                            borderColor: selected ? C.primaryBorder : C.borderSubtle,
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel={g.label}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          style={[
-                            s.genderChipText,
-                            { color: selected ? C.accentText : C.textSecondary },
-                          ]}
-                        >
-                          {g.label}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </Animated.View>
+              {/* The same rows as every other choice step (icon, name, radio). */}
+              <View style={s.options}>
+                {(
+                  [
+                    { value: 'M', label: 'Male' },
+                    { value: 'F', label: 'Female' },
+                    { value: 'O', label: 'Other' },
+                  ] as const
+                ).map((g, idx) => (
+                  <OptionCard
+                    key={g.value}
+                    index={idx}
+                    icon="user"
+                    title={g.label}
+                    compact
+                    selected={answers.gender === g.value}
+                    onPress={() => selectAndAdvance({ gender: g.value })}
+                  />
+                ))}
+              </View>
             </QuestionStep>
           )}
 
@@ -1175,7 +1540,7 @@ export default function OnboardingScreen() {
                     <UnitWheel
                       options={HEIGHT_UNITS}
                       value={heightUnit}
-                      onChange={setHeightUnitTo}
+                      onChange={pickHeightUnit}
                       accessibilityLabel={`Height unit, now ${heightUnit === 'cm' ? 'centimeters' : 'feet and inches'}`}
                     />
                   </View>
@@ -1217,7 +1582,7 @@ export default function OnboardingScreen() {
                     <UnitWheel
                       options={WEIGHT_UNITS}
                       value={weightUnit}
-                      onChange={setWeightUnitTo}
+                      onChange={pickWeightUnit}
                       width={72}
                       accessibilityLabel={`Weight unit, now ${weightUnit}`}
                     />
@@ -1253,7 +1618,7 @@ export default function OnboardingScreen() {
                     <UnitWheel
                       options={WEIGHT_UNITS}
                       value={weightUnit}
-                      onChange={setWeightUnitTo}
+                      onChange={pickWeightUnit}
                       width={72}
                       accessibilityLabel={`Weight unit, now ${weightUnit}`}
                     />
@@ -1277,26 +1642,26 @@ export default function OnboardingScreen() {
                       max={paceCtx.bounds.max}
                       recommended={paceCtx.bounds.recommended}
                       value={weeklyRate}
-                      unitLabel="kg"
+                      unitLabel={weightUnit}
+                      onUnitChange={pickWeightUnit}
+                      tone={pace?.tone}
+                      caption={paceCtx.direction === 'loss' ? 'Weight loss a week' : 'Weight gain a week'}
                       onChange={setWeeklyRate}
                     />
-                    <View style={[s.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                      <Text style={[s.paceCardTitle, { color: C.foreground }]}>
-                        Goal by <Text style={{ color: C.accentText }}>{paceDate ?? '...'}</Text>
-                      </Text>
+                    <View style={s.paceCard}>
+                      {pace?.floored && pace.realRateKg == null
+                        ? <Text style={[s.paceCardTitle, { color: C.foreground }]}>No goal date yet</Text>
+                        : <PaceDate lead="Goal in about" date={paceIn ?? '...'} tone={pace?.tone} textStyle={s.paceCardTitle} />}
+                      {paceDate && !(pace?.floored && pace.realRateKg == null) && (
+                        <Text style={[s.paceCardSub, { color: C.textMuted }]}>By {paceDate}</Text>
+                      )}
                       {pacedPreview && (
                         <Text style={[s.paceCardSub, { color: C.textMuted }]}>
                           Eat about {pacedPreview.kcal.toLocaleString()} calories and {pacedPreview.protein}g protein a day
                         </Text>
                       )}
-                      <Text style={[s.paceCardLine, { color: C.textDim }]}>
-                        {weeklyRate < paceCtx.bounds.recommended - 0.05
-                          ? 'Slower, but easier to keep up on busy weeks.'
-                          : weeklyRate > paceCtx.bounds.recommended + 0.05
-                            ? 'Fast. You will need enough protein and good sleep.'
-                            : 'A steady speed most people can keep up.'}
-                      </Text>
                     </View>
+                    <PaceWarning pace={pace} />
                   </Animated.View>
                 )}
             </QuestionStep>
@@ -1305,7 +1670,7 @@ export default function OnboardingScreen() {
           {step === 'interlude' && (
             <QuestionStep
               stepKey="interlude"
-              question="I’m Drona, your coach."
+              question="I’m Drona AI, your coach."
               sub={`${answers.frequency ?? 3} days a week${paceDate ? `, on track for ${paceDate}` : ''}${targets ? `, ${targets.kcal.toLocaleString()} calories a day` : ''}.`}
               footer={<PrimaryCta label="Sounds good" onPress={() => goTo('commit')} />}
             >
@@ -1324,8 +1689,10 @@ export default function OnboardingScreen() {
                         entering={FadeInDown.delay(260 + idx * 120).duration(400)}
                         style={s.claimRow}
                       >
-                        <Feather name="check" size={IconSize.xs} color={C.accentText} />
-                        <Text style={[s.claimText, { color: C.textSecondary }]}>{line}</Text>
+                        <View style={[s.claimMark, { backgroundColor: revealSurface(mode).chip }]}>
+                          <Icon name="check" size={IconSize.xs} color={C.accentText} />
+                        </View>
+                        <Text style={[s.claimText, { color: C.foreground }]}>{line}</Text>
                       </Animated.View>
                     ))}
                   </View>
@@ -1334,17 +1701,23 @@ export default function OnboardingScreen() {
           )}
 
           {step === 'commit' && (
-            <QuestionStep
-              stepKey="commit"
-              question="Make a promise to yourself."
-              sub="A plan only works if you show up."
-            >
+            <QuestionStep stepKey="commit" question="Commit to your goal">
                 <CommitmentHold
-                  pledgeTitle="I'm in."
-                  pledgeBody={`${joinGoals(selectedGoals(answers).map((g, i) => i === 0 ? GOAL_PHRASES[g] : GOAL_PHRASES[g].toLowerCase()))}, ${answers.frequency ?? 3} days a week${paceCtx && paceDate ? `, ${Math.abs(toKg(targetVal) - toKg(weightVal)).toFixed(1)} kg ${targetVal < weightVal ? 'down' : 'up'} by ${paceDate}` : ''}. I log my sessions, even the rough ones.`}
+                  goal={commitGoal}
+                  promise="I will log my sessions, eat to my targets, and hold myself accountable."
                   onCommitted={() => setCelebrating(true)}
+                  onDone={finishCommit}
                 />
             </QuestionStep>
+          )}
+
+          {step === 'ready' && (
+            <View style={s.stepFill}>
+              <CommitReady title="Time to build your custom plan!" />
+              <View style={s.readyFooter}>
+                <PrimaryCta label="Continue" onPress={() => goTo('build')} />
+              </View>
+            </View>
           )}
 
           {step === 'build' && (
@@ -1367,113 +1740,105 @@ export default function OnboardingScreen() {
             <QuestionStep
               stepKey="plan"
               question={revealTitle}
-              sub={`${finalProgram.phases.length} ${finalProgram.phases.length === 1 ? 'phase' : 'phases'}, ${answers.frequency ?? 3} ${(answers.frequency ?? 3) === 1 ? 'day' : 'days'} a week${targets ? ', daily calories set' : ''}.`}
-              footer={
+              // The numbers are in the plan's icon row; this line only frames them.
+              sub="Here is the whole road, start to finish."
+              keyboardTaps
+              scrollRef={planScrollRef}
+              footer={(
                 <>
-                  <PrimaryCta
-                    label={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
-                    onPress={() => finishOnboarding(REVEAL_CHOICES.plan)}
-                    loading={finishing}
-                    accessibilityLabel={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                  {/* Change it with Drona before saving (lib/planEdit.ts). */}
+                  <PlanEditBox
+                    busy={editBusy}
+                    reply={editReply}
+                    signUpText={editGate === 'sign_up' ? planEditSignUpCopy(isFreshVisitor).text : null}
+                    leftCopy={planEditLeftCopy(planVersion)}
+                    onSend={sendPlanEdit}
+                    onFocus={() => {
+                      if (editOpenedTracked.current) return;
+                      editOpenedTracked.current = true;
+                      track('onboarding_plan_edit_opened', { edits_before: planVersion });
+                    }}
                   />
-                  <TouchableOpacity
-                    onPress={() => finishOnboarding(REVEAL_CHOICES.own_routines)}
-                    disabled={finishing}
-                    style={s.ghostLink}
-                    accessibilityRole="button"
-                    accessibilityLabel="Build my own routines"
-                  >
-                    <Text style={[s.ghostLinkText, { color: C.textMuted }]}>I'll build my own routines</Text>
-                  </TouchableOpacity>
+                  {/* Typing a change: the buttons step aside so the box has room. */}
+                  {planKbHeight <= 0 && (
+                    <>
+                      <PrimaryCta
+                        label={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                        onPress={() => {
+                          // Out of changes: Drona's ask above points at this button.
+                          if (editGate === 'sign_up') track('onboarding_plan_edit_sign_up', { edits: planVersion, server_limit: editServerLimit, fresh: isFreshVisitor });
+                          void finishOnboarding(REVEAL_CHOICES.plan);
+                        }}
+                        loading={finishing}
+                        // Drona is still changing the plan: saving now would keep the old one.
+                        disabled={editBusy}
+                        accessibilityLabel={isFreshVisitor ? 'Save my plan' : 'Start my plan'}
+                      />
+                      <TouchableOpacity
+                        onPress={() => finishOnboarding(REVEAL_CHOICES.own_routines)}
+                        disabled={finishing || editBusy}
+                        style={s.ghostLink}
+                        accessibilityRole="button"
+                        accessibilityLabel="Build my own routines"
+                      >
+                        <Text style={[s.ghostLinkText, { color: C.textMuted }]}>I'll build my own routines</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
                 </>
-              }
+              )}
             >
-                {paceCtx && paceDate && (
-                  <Animated.View entering={FadeInDown.delay(80).duration(400)}>
-                    <ProjectedCurve
-                      direction={paceCtx.direction}
-                      startLabel={`Now · ${weightVal} ${weightUnit}`}
-                      endLabel={`${paceDate} · ${targetVal} ${weightUnit}`}
-                    />
-                  </Animated.View>
-                )}
-
                 {/* The road: the program's phases, so the reveal shows the whole
                     route to the goal and not just week one. */}
-                {/* Phase 1 starts open (owner, 2026-11-09): it is the part that starts now. */}
-                <ProgramRoad program={finalProgram} openFirst />
+                {/* Phase 1 shows first: it is the part that starts now. */}
+                <ProgramRoad
+                  program={finalProgram}
+                  look="reveal"
+                  busy={editBusy}
+                  moved={planMoved}
+                  onPhaseShown={(i) => { shownPhase.current = i; }}
+                  // A little above the part, so its top edge is clear.
+                  onMovedAt={(y) => planScrollRef.current?.scrollTo({ y: Math.max(0, y - 24), animated: true })}
+                  // A weight goal plots its own numbers; a strength goal has no
+                  // number to plot, so the line only says the direction.
+                  trajectory={
+                    paceCtx && paceDate
+                      ? { direction: paceCtx.direction, startLabel: `Now · ${weightVal} ${weightUnit}`, endLabel: `${planEndDate ?? paceDate} · ${targetVal} ${weightUnit}` }
+                      : { direction: null, startLabel: 'Today', endLabel: strengthHorizon }
+                  }
+                />
 
-                {/* Daily fuel targets: the diet half of the intake payoff */}
+                {/* The calories live in phase 1 of the plan above. These lines only
+                    cover what the plan cannot say. */}
                 {targets ? (
-                  <Animated.View
-                    entering={FadeInDown.delay(320).duration(400)}
-                    style={[s.fuelCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
-                  >
-                    <Text style={[s.fuelEyebrow, { color: C.textMuted }]}>EAT EACH DAY</Text>
-                    <View style={s.fuelKcalRow}>
-                      <Text style={[s.fuelKcal, { color: C.foreground }]}>{targets.kcal.toLocaleString()}</Text>
-                      <Text style={[s.fuelKcalUnit, { color: C.textMuted }]}>calories a day</Text>
-                    </View>
-                    <View style={s.macroRow}>
-                      {(
-                        [
-                          { key: 'protein', label: 'Protein', grams: targets.protein },
-                          { key: 'carbs', label: 'Carbs', grams: targets.carb },
-                          { key: 'fat', label: 'Fat', grams: targets.fat },
-                        ] as const
-                      ).map((m) => (
-                        <View key={m.key} style={s.macroItem}>
-                          <View style={[s.macroDot, { backgroundColor: C.macro[m.key] }]} />
-                          <Text style={[s.macroText, { color: C.textSecondary }]}>
-                            {m.label} <Text style={{ color: C.foreground, fontWeight: FontWeight.semibold }}>{m.grams}g</Text>
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
+                  <>
+                    {finalProgram.phases[0]?.diet.calories == null && (
+                      <Text style={[s.fuelSkipped, { color: C.textSecondary }]}>
+                        Eat {targets.kcal.toLocaleString()} calories a day. Protein {targets.protein}g, carbs {targets.carb}g, fat {targets.fat}g.
+                      </Text>
+                    )}
                     {!isSignedIn && (
-                      <Text style={[s.fuelNote, { color: C.textDim }]}>
+                      <Text style={[s.fuelSkipped, { color: C.textMuted }]}>
                         Guest targets live on this screen only. Sign in and they follow you to the nutrition tab.
                       </Text>
                     )}
-                  </Animated.View>
+                  </>
                 ) : (
-                  <Animated.Text
-                    entering={FadeInDown.delay(320).duration(400)}
-                    style={[s.fuelSkipped, { color: C.textDim }]}
-                  >
+                  <Text style={[s.fuelSkipped, { color: C.textMuted }]}>
                     Skipped the stats, so no calorie targets yet. Add age and weight in Profile and I will size them.
-                  </Animated.Text>
+                  </Text>
                 )}
 
-                {/* Expectation setting, from the narrator */}
-                <Animated.View
-                  entering={FadeInDown.delay(440).duration(400)}
-                  style={[s.coachCard, { backgroundColor: C.primaryMuted, borderColor: C.primaryBorder }]}
-                >
-                  <View style={[s.coachIcon, { backgroundColor: C.muted }]}>
-                    <DronaMark size={12} state="static" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <ClampedText
-                      lines={3}
-                      style={[s.coachText, { color: C.foreground }]}
-                      text={dronaProgram?.rationale ??
-                        `Log every session, even the rough ones. I read your sets, watch the trend, and tell you when to add weight. ${targets ? 'Eat to your targets, show' : 'Show'} up ${answers.frequency ?? 3} days a week and the numbers take care of themselves.`}
-                    />
-                    <Text style={[s.coachSig, { color: C.accentText }]}>COACH DRONA</Text>
-                  </View>
-                </Animated.View>
             </QuestionStep>
           )}
         </KeyboardAvoidingView>
-        {celebrating && <Celebration onDone={finishCelebration} />}
       </SafeAreaView>
     </View>
   );
 }
 
-/** The welcome film's dark stage, shown before the first frame paints. */
-const WELCOME_STAGE = '#0a0a0a';
+/** The film's dark slate (WELCOME_STAGE), a little deeper, fading in under the buttons. */
+const WELCOME_SCRIM = ['rgba(8,10,16,0)', 'rgba(8,10,16,0.85)', 'rgba(8,10,16,0.96)'] as const;
 /** The secondary link on the film: light in either theme. */
 const WELCOME_LINK = 'rgba(255,255,255,0.72)';
 
@@ -1481,6 +1846,8 @@ const WELCOME_LINK = 'rgba(255,255,255,0.72)';
 const s = StyleSheet.create({
   safeArea: { flex: 1 },
   stepFill: { flex: 1 },
+  // Same as QuestionStep's pinned footer.
+  readyFooter: { paddingHorizontal: Spacing.xxl, paddingBottom: Spacing.lg, paddingTop: Spacing.sm },
 
   // Welcome
   welcomeFill: { justifyContent: 'flex-end' },
@@ -1493,15 +1860,8 @@ const s = StyleSheet.create({
 
 
   // Body basics + target
-  genderCol: { gap: Spacing.md, marginTop: Spacing.lg },
-  genderChip: {
-    paddingVertical: Spacing.lg,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  genderChipText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   heroCenter: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
+  wheelUnit: { fontSize: FontSize.base, marginTop: -Spacing.sm },
   // A value wheel (or two) and the unit wheel beside it.
   wheelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm },
   targetHint: {
@@ -1510,9 +1870,6 @@ const s = StyleSheet.create({
     marginTop: Spacing.md,
   },
   paceCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: Spacing.lg,
     marginTop: Spacing.xl,
     alignItems: 'center',
     gap: 4,
@@ -1522,68 +1879,12 @@ const s = StyleSheet.create({
     fontSize: 22,
   },
   paceCardSub: { fontSize: FontSize.md },
-  paceCardLine: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 2 },
 
   // Plan
-  fuelCard: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.lg,
-    marginTop: Spacing.md,
-  },
-  fuelEyebrow: {
-    fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
-    letterSpacing: LetterSpacing.eyebrow,
-  },
-  fuelKcalRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: Spacing.sm,
-    marginTop: Spacing.sm,
-  },
-  fuelKcal: {
-    fontSize: FontSize.xxxl,
-    fontWeight: FontWeight.black,
-    letterSpacing: LetterSpacing.tight,
-  },
-  fuelKcalUnit: { fontSize: FontSize.sm },
-  macroRow: {
-    flexDirection: 'row',
-    gap: Spacing.lg,
-    marginTop: Spacing.md,
-    flexWrap: 'wrap',
-  },
-  macroItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  macroDot: { width: 8, height: 8, borderRadius: 4 },
-  macroText: { fontSize: FontSize.sm },
-  fuelNote: { fontSize: FontSize.xs, lineHeight: 16, marginTop: Spacing.md },
   fuelSkipped: {
     fontSize: FontSize.sm,
     lineHeight: 19,
     marginTop: Spacing.lg,
-  },
-  coachCard: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.lg,
-    marginTop: Spacing.xl,
-  },
-  coachIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: Radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coachText: { fontSize: FontSize.base, lineHeight: 21 },
-  coachSig: {
-    fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
-    letterSpacing: LetterSpacing.eyebrow,
-    marginTop: Spacing.sm,
   },
 
   // Footer / CTAs
@@ -1595,6 +1896,7 @@ const s = StyleSheet.create({
   claimList: { gap: Spacing.lg, marginTop: Spacing.xxl, alignSelf: 'stretch' },
   // Left-aligned rows: centered rows put each check mark in a different place.
   claimRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  claimMark: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   claimText: { fontFamily: FontFamily.onboardingBody, fontSize: 16, lineHeight: 22, flexShrink: 1 },
   // The welcome screen's second choice: quiet glass on the film, so the lime
   // button stays the one loud thing.

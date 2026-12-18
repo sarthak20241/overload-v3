@@ -10,6 +10,7 @@ import {
   memoryForContext,
   memoryRefusalOf,
   planChangesForContext,
+  rememberExtras,
   summarizeMeasurements,
 } from "./memory.ts";
 
@@ -169,6 +170,30 @@ Deno.test("memory facts carry the day they were last noted", () => {
   ]);
   assertEquals(facts, [{ category: "constraint", key: "session length", value: "Under 45 minutes.", noted: "2026-09-12" }]);
   assertEquals(memoryForContext(undefined), []);
+});
+
+Deno.test("a note past its last day is left out; for_now and event notes say so", () => {
+  const rows = [
+    { category: "equipment", key: "home equipment", value: "2x5kg dumbbells.", updated_at: "2026-12-08T01:13:11Z", kind: "lasting", expires_on: null },
+    { category: "schedule", key: "split rotation", value: "Pull Dec 9, then Legs Dec 10.", updated_at: "2026-12-09T00:10:30Z", kind: "event", expires_on: "2026-12-10" },
+    { category: "preference", key: "glute bridge swap", value: "Trying hip thrust.", updated_at: "2026-12-10T14:26:56Z", kind: "for_now", expires_on: "2027-02-08" },
+  ];
+  assertEquals(memoryForContext(rows, "2026-12-11"), [
+    { category: "equipment", key: "home equipment", value: "2x5kg dumbbells.", noted: "2026-12-08" },
+    { category: "preference", key: "glute bridge swap", value: "Trying hip thrust.", noted: "2026-12-10", kind: "for_now", until: "2027-02-08" },
+  ]);
+  // On its last day it still counts.
+  assertEquals(memoryForContext(rows, "2026-12-10").length, 3);
+});
+
+Deno.test("remember_fact extras: only what is given and well formed goes to the database", () => {
+  assertEquals(rememberExtras({ category: "equipment", key: "gym", value: "Full gym." }), {});
+  assertEquals(
+    rememberExtras({ kind: "event", ends_on: "2026-12-20", replaces_key: "  Home   Equipment ", replaces_category: "equipment" }),
+    { p_kind: "event", p_expires_on: "2026-12-20", p_replaces_key: "home equipment", p_replaces_category: "equipment" },
+  );
+  assertEquals(rememberExtras({ kind: "forever", ends_on: "next week", replaces_key: "", replaces_category: "equipment" }), {});
+  assertEquals(rememberExtras({ replaces_key: "kit", replaces_category: "gear" }), { p_replaces_key: "kit" });
 });
 
 Deno.test("cards keep the decision and drop an empty summary", () => {

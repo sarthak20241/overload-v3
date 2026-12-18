@@ -1,4 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { boxWords, preview, setTraceResponse, setTraceUserMessage } from "./traceText.ts";
+import { inputOf, saveUserInput } from "./userInputs.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import {
@@ -22,11 +24,16 @@ import {
   type MemoryRow,
   type PlanChangeRow,
   planChangesForContext,
+  rememberExtras,
   summarizeMeasurements,
 } from "./memory.ts";
 import { envInt } from "../_shared/envInt.ts";
+import { type FoodDaysStore, type GoalRow, readFoodDays } from "./foodDays.ts";
+import { hidesOpening, LOAD_TOOLS, onDemandFor, OnDemandLoader, type OnDemandPacks, OpeningLine } from "./onDemandTools.ts";
+import { applyPlanPatch, type PlanPatchResult, planPatchRequest, sanitizeCan } from "./planPatch.ts";
 import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
-import { AI_LIMITS } from "../_shared/aiLimits.ts";
+import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
+import { AI_LIMITS, FORM_PICTURE_LIMITS } from "../_shared/aiLimits.ts";
 import { aiBlocked, connectRefusal } from "../_shared/connectAccess.ts";
 import { cooldownBody, reserveProSlot } from "../_shared/aiCooldown.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
@@ -38,7 +45,7 @@ import { fuelForPrompt, withPhaseFuelDays } from "./programFuel.ts";
 import { withPhaseActivity } from "./programActivity.ts";
 import { withPhaseMetrics } from "./programMetrics.ts";
 import { weekStartOf } from "../_shared/dronaCards.ts";
-import { catchMemory, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
 import type { DayTargetRow } from "../_shared/targetHistory.ts";
 import {
   type CandidateFood,
@@ -88,6 +95,35 @@ import {
   cardQuestionFellToParse,
 } from "./foodIntent.ts";
 import { parseFoodBuildRecipeMode } from "./recipe.ts";
+import { readJsonLimited } from "./bodyLimit.ts";
+import { attachmentTraceView, attachRefusal, readChatAttachments, withAttachments } from "./chatAttachments.ts";
+import { dbGeminiGate, geminiLimits } from "./geminiBudget.ts";
+import {
+  drawFormPicture,
+  type DrawResult,
+  drawToolResult,
+  FORM_PICTURE_BUCKET,
+  FORM_PICTURE_TOOL_NAME,
+  type GeminiUse,
+  hidePictures,
+  pictureFence,
+  usdOf,
+} from "./formPicture.ts";
+import {
+  type AssumedFat,
+  foodPhotoModel,
+  type HiddenName,
+  markPhotoLines,
+  parseFoodPhotoMode,
+  photoDecline,
+  photoDronaLine,
+  type PhotoRead,
+  photoRefusal,
+  photoToText,
+  photoTraceView,
+  readMealPhoto,
+  readPhotoRequest,
+} from "./foodPhoto.ts";
 import { type CardLine, cardMayBeCut, cardOriginsOf, readFoodContext, readPreviousItems, type FoodConversationContext, type PendingFoodMeal } from "./foodContext.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import { type FoodAgentOutcome, historyMessages, runFoodAgent } from "./foodAgent.ts";
@@ -143,8 +179,11 @@ import type { PreciseCacheRow } from "./preciseCache.ts";
 import { preciseAliasStore } from "./preciseAlias.ts";
 import { voyageRerank } from "./rerank.ts";
 import { runGeneratePlan, type TextCaller } from "./generatePlan.ts";
+import { sessionCap } from "./sessionTime.ts";
+import { unitsForContext } from "./userUnits.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
+import { catalogFor, type CatalogRow, kitOf } from "./planCatalog.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
 import { MEMORY_DAYS, type MemoryEntry, type OriginTrustMode } from "./userFoodMemory.ts";
@@ -152,10 +191,21 @@ import type { MatchCandidate, MatchItem } from "./preciseMatch.ts";
 import {
   type AnonIntake,
   ANON_GOAL_LABEL,
+  buildAnonEditMessage,
+  buildAnonPhaseMessage,
   buildAnonProgramMessage,
+  anonEditCallerIp,
+  sanitizeAnonChange,
+  sanitizeAnonHistory,
   sanitizeAnonIntake,
+  sanitizeAnonPhase,
+  sanitizeAnonProgram,
 } from "./anonOnboarding.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "./userContextLean.ts";
+import { scheduleForContext, weekForContext } from "./schedule.ts";
+import { readWeekPlan } from "./weekPlanRead.ts";
+import type { HistorySplit } from "../_shared/historySplit.ts";
+import { pickOwnDay } from "../_shared/ownPattern.ts";
 import {
   buildFoodBarTraceRow,
   createFoodBarTrace,
@@ -176,6 +226,9 @@ import {
 // Chat sends a short user summary and reads the big sections on demand
 // (userContextLean.ts). LEAN_CHAT_CONTEXT=off sends the whole context again.
 const LEAN_CHAT_CONTEXT = Deno.env.get("LEAN_CHAT_CONTEXT") !== "off";
+// Chat loads the rules and tools few messages need only when it needs them
+// (onDemandTools.ts). CHAT_ON_DEMAND=off (default) | on | 1 to 99, a share of users.
+const CHAT_ON_DEMAND = Deno.env.get("CHAT_ON_DEMAND");
 
 // Auth model: Supabase third-party Clerk auth covers PostgREST/Realtime but
 // NOT Edge Functions. We deploy verify_jwt:false and verify the Clerk JWT
@@ -224,9 +277,13 @@ async function legacyRetryAfterSeconds(
   }
   return retryAfter;
 }
-const PREVIEW_MAX_CHARS = 200;
 const MODEL = SONNET_MODEL;
-const MAX_TOOL_ITERATIONS = 5;
+// Rounds of "call tools, read the results" per message. 8 since Dec 11: the
+// follow-through rules read before they offer a card, and a lasting change
+// (a week away, new kit) can take several reads. Real chat turns used 1 to 3
+// rounds in the 30 days before, so the cap only bites on long reads.
+// scripts/day-change-eval mirrors it with MAX_HOPS.
+const MAX_TOOL_ITERATIONS = 8;
 // What the user sees when Sonnet declines a turn on safety grounds (a 200 with
 // stop_reason "refusal" and no text). Rare for a fitness coach, but an empty
 // bubble reads as a crash.
@@ -347,6 +404,35 @@ function readTimezone(userClient: SupabaseClient): Promise<string | null> {
  *  rides on the later-mode agent (FOOD_AGENT_LATER, FOOD_FIRST_GATE). off
  *  (default): the agent has no build_recipe, exactly as today. */
 const FOOD_BUILD_RECIPE = parseFoodBuildRecipeMode(Deno.env.get("FOOD_BUILD_RECIPE"));
+
+/** Photo food logging (foodPhoto.ts): a parse_meal request may carry one or
+ *  two photos and a note. One vision call reads them into foods and weights,
+ *  and the words it makes go through the normal parse. off (default): a
+ *  request with images gets a plain "type it" reply and costs nothing; a
+ *  request without images is exactly today's either way. */
+const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
+/** The photo read's model, switched by measurement (scripts/food-photo-eval).
+ *  Default Gemini 3.1 Flash-Lite; Haiku reads when Gemini fails, and when
+ *  GEMINI_API_KEY is not set. */
+const FOOD_PHOTO_MODEL = foodPhotoModel(Deno.env.get("FOOD_PHOTO_MODEL"));
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? null;
+/** Pictures Drona draws to explain form (formPicture.ts). On when there is a
+ *  Google key and the app can show them (ui: pictures_v1); FORM_PICTURE=off
+ *  stops them. */
+const FORM_PICTURE = (Deno.env.get("FORM_PICTURE") ?? "on").trim().toLowerCase() !== "off";
+/** Gemini's limits we hold ourselves to (geminiBudget.ts): the free tier's
+ *  15 RPM / 250K TPM / 500 RPD at 80% unless GEMINI_RPM, GEMINI_TPM,
+ *  GEMINI_RPD or GEMINI_LIMIT_SHARE say otherwise. Near one, Haiku reads. */
+const GEMINI_LIMITS = geminiLimits({
+  GEMINI_RPM: Deno.env.get("GEMINI_RPM"),
+  GEMINI_TPM: Deno.env.get("GEMINI_TPM"),
+  GEMINI_RPD: Deno.env.get("GEMINI_RPD"),
+  GEMINI_LIMIT_SHARE: Deno.env.get("GEMINI_LIMIT_SHARE"),
+});
+// Per try; a broken read is tried once more, then the normal parse runs.
+// 20 s each keeps the worst case (two tries, then the parse) well inside the
+// edge function's wall clock. A normal read takes 4 to 7 s.
+const FOOD_PHOTO_TIMEOUT_MS = Math.min(Math.max(envInt("FOOD_PHOTO_TIMEOUT_MS", 20_000), 5_000), 30_000);
 
 /** Precise food box, warm memory (foodWarmMemory.ts, plan sections 4 and 6):
  *  the later-mode agent (FOOD_AGENT_LATER, FOOD_FIRST_GATE) gets recall_food
@@ -541,7 +627,7 @@ const FOOD_ORIGIN_TRUST: OriginTrustMode = (() => {
   const v = (Deno.env.get("FOOD_ORIGIN_TRUST") ?? "off").trim().toLowerCase();
   return v === "on" || v === "shadow" ? v : "off";
 })();
-// Precise on Tavily: one model-written retry search when the fixed ones miss.
+// Precise on Exa: one model-written retry search when the fixed ones miss.
 const SEARCH_REWRITE = (Deno.env.get("SEARCH_REWRITE") ?? "on").trim().toLowerCase() !== "off";
 
 // Thorough's row check (thoroughMatch.ts): Jev asks whether the catalog row
@@ -556,13 +642,13 @@ const PRECISE_MATCH_MODE: "off" | "shadow" | "on" = (() => {
   const v = (Deno.env.get("PRECISE_MATCH_MODE") ?? "off").trim().toLowerCase();
   return v === "shadow" || v === "on" ? v : "off";
 })();
-// Precise's web lookup. "anthropic" (default) keeps the server-side web_search
-// lookup; "tavily" is Tavily search + Jev relevance + a small read
-// (tavilyLookup.ts). Asking for tavily with no key stays on anthropic, and a
-// Tavily outage mid-parse falls back to anthropic inside parseMeal.
-const TAVILY_API_KEY = Deno.env.get("TAVILY_API_KEY") ?? "";
-const PRECISE_WEB_PROVIDER: "anthropic" | "tavily" =
-  Deno.env.get("PRECISE_WEB_PROVIDER") === "tavily" && TAVILY_API_KEY ? "tavily" : "anthropic";
+// Precise's web lookup. With an EXA_API_KEY it is Exa: one search that also judges
+// each page, plus a small read (exaLookup.ts). An Exa outage mid-parse falls
+// back to Anthropic's server-side web_search inside parseMeal. With no key, or
+// with PRECISE_WEB_PROVIDER=anthropic (the off switch), it is that lookup alone.
+const EXA_API_KEY = (Deno.env.get("EXA_API_KEY") ?? "").trim();
+const PRECISE_WEB_PROVIDER: "anthropic" | "exa" =
+  EXA_API_KEY && (Deno.env.get("PRECISE_WEB_PROVIDER") ?? "").trim().toLowerCase() !== "anthropic" ? "exa" : "anthropic";
 // Country boost for Precise's web search when a user has no time zone stored.
 // Each user's own zone decides otherwise (resolveSearchCountry below).
 const PRECISE_SEARCH_COUNTRY = Deno.env.get("PRECISE_SEARCH_COUNTRY") ?? "india";
@@ -662,6 +748,8 @@ type CoachTraceStatus =
   | "bad_request";
 
 interface CoachTrace {
+  /** Set at the start, so user_inputs can name this row before it is written. */
+  id: string;
   user_id: string | null;
   status: CoachTraceStatus;
   http_status: number;
@@ -686,6 +774,9 @@ interface CoachTrace {
   request_id?: string;
   last_user_message_preview: string | null;
   response_preview: string | null;
+  /** The whole message and reply (traceText.ts; previews stay 200 letters). */
+  user_message?: string | null;
+  response_text?: string | null;
   // Migration 0080. Free-form diagnostic bag. What actually gets written today:
   //   - generate_plan: pipeline_shape, calls, catalog_ms, pre_llm_ms, stages
   //   - anon plan:     anon, has_integrity_token
@@ -704,6 +795,7 @@ interface CoachTrace {
 
 function newTrace(): CoachTrace {
   return {
+    id: crypto.randomUUID(),
     user_id: null,
     status: "internal_error",
     http_status: 500,
@@ -728,29 +820,24 @@ function newTrace(): CoachTrace {
 
 /**
  * The person's whole message for a trace: the memory catch reads it after the
- * reply (the trace itself keeps only a 200-character preview). Kept beside the
+ * reply (the trace keeps it too, in user_message, capped by traceText.ts). Kept beside the
  * trace, never written to it.
  */
 const FULL_USER_TEXT = new WeakMap<CoachTrace, string>();
 
-function preview(text: string | null | undefined): string | null {
-  if (!text) return null;
-  return text.length > PREVIEW_MAX_CHARS ? text.slice(0, PREVIEW_MAX_CHARS) : text;
-}
-
 // ── Token usage logging (Phase 3 observability) ─────────────────────────────
 // Writes one row to token_usage_log per Anthropic / Voyage call. Best-effort:
 // any failure is swallowed so logging never breaks the coach turn.
-/** Tavily's cost for one parse, as its own row. server_tool_cost_usd prices a
+/** Exa's cost for one parse, as its own row. server_tool_cost_usd prices a
  *  row's metadata against server_tool_pricing rows of the SAME provider, so the
- *  credits cannot ride on the Anthropic row: they would be priced at zero. */
-function logTavilyCost(admin: SupabaseClient, credits: number | undefined, metadata: Record<string, unknown>): void {
-  if (!credits) return;
+ *  dollars cannot ride on the Anthropic row: they would be priced at zero. */
+function logExaCost(admin: SupabaseClient, usd: number | undefined, metadata: Record<string, unknown>): void {
+  if (!usd) return;
   void logTokenUsage(admin, {
     pipeline: "parse_meal",
-    provider: "tavily",
-    model: "tavily-search",
-    metadata: { ...metadata, tavily_credits: credits },
+    provider: "exa",
+    model: "exa-search",
+    metadata: { ...metadata, exa_usd: usd },
   });
 }
 
@@ -911,7 +998,7 @@ function catchMemoryAfterReply(admin: SupabaseClient, trace: CoachTrace, traceId
         readMemory: () => readMemoryRows(admin as never, userId),
         saveFact: async (f) => {
           const { data, error } = await admin.rpc("coach_remember_fact_for", {
-            p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind,
+            p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind, ...factExtras(f),
           });
           if (error) console.log("[ai-coach] memory save:", error.message.slice(0, 160));
           return saveResult(data, error);
@@ -1045,6 +1132,8 @@ async function recordTrace(
         retrieval_query: _rq,
         retrieval_rewrite_error: _rre,
         request_id: _reqId,
+        user_message: _um,
+        response_text: _rt,
         ...legacy
       } = row;
       const { data: legacyRow, error: retryErr } = await admin.from("coach_traces").insert(legacy).select("id").maybeSingle();
@@ -1052,7 +1141,7 @@ async function recordTrace(
       console.log(
         retryErr
           ? `[ai-coach] trace insert failed after legacy retry: ${(retryErr.message ?? "").slice(0, 200)}`
-          : "[ai-coach] trace inserted without mode/spans/retrieval fields (migration 0080 or 0095 not applied yet)",
+          : "[ai-coach] trace inserted without mode/spans/retrieval/full-text fields (migration 0080, 0095 or 20261202100000 not applied yet)",
       );
       return;
     }
@@ -1068,7 +1157,7 @@ async function recordTrace(
 function loggedMealsStore(userClient: SupabaseClient): LoggedMealsStore {
   return {
     async mealsBetween(startIso, endIso) {
-      const cols = "food_id, source, food_name, quantity, serving_unit, grams_logged, kcal, protein_g, carb_g, fat_g, fiber_g, position";
+      const cols = "id, food_id, source, food_name, quantity, serving_unit, grams_logged, kcal, protein_g, carb_g, fat_g, fiber_g, position";
       const read = (entryCols: string) => userClient
         .from("meals")
         .select(`meal_type, logged_at, meal_entries(${entryCols})`)
@@ -1081,6 +1170,26 @@ function loggedMealsStore(userClient: SupabaseClient): LoggedMealsStore {
       if (error) return { error: error.message };
       return { rows: (data ?? []) as MealRowIn[] };
     },
+  };
+}
+
+/** The rows behind coach_get_food_days. RLS scopes every read to the caller. */
+function foodDaysStore(userClient: SupabaseClient): FoodDaysStore {
+  const rows = async (q: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as never;
+  };
+  return {
+    stats: (from, to) => rows(userClient.from("user_nutrition_stats").select("day, kcal, protein_g, carb_g, fat_g, entry_count").gte("day", from).lte("day", to)),
+    goal: async () => {
+      const { data, error } = await userClient.from("user_profiles")
+        .select("daily_calorie_target, protein_target_g, carb_target_g, fat_target_g, calorie_day_boosts").maybeSingle();
+      if (error) throw new Error(error.message);
+      return data as GoalRow | null;
+    },
+    goalHistory: () => rows(userClient.from("user_target_history").select("effective_from, kcal, protein_g, carb_g, fat_g, calorie_day_boosts").order("effective_from")),
+    dayGoals: (from, to) => rows(userClient.from("user_day_targets").select("day, kcal, protein_g, carb_g, fat_g").gte("day", from).lte("day", to)),
   };
 }
 
@@ -1126,6 +1235,8 @@ async function executeTool(
         p_key: String(input.key ?? ""),
         p_value: String(input.value ?? ""),
         p_source: typeof source === "string" && source ? source : "chat",
+        // Only when given, so a save still works before migration 20261211120000.
+        ...rememberExtras(input),
       });
       if (error) return { error: error.message };
       return data ?? { saved: false, reason: "no response" };
@@ -1249,8 +1360,7 @@ async function executeTool(
     try {
       let query = userClient
         .from("exercises")
-        .select("name, muscle_group, category, metric_type")
-        .is("created_by", null);
+        .select("id, name, muscle_group, category, metric_type");
       // Escape PostgREST's LIKE wildcards so a query like "50%" searches for
       // the literal string instead of matching everything.
       if (q) query = query.ilike("name", `%${q.replace(/[%_]/g, "\\$&")}%`);
@@ -1280,12 +1390,45 @@ async function executeTool(
   // What the user LOGGED on one day. The day is resolved in their own zone
   // (user_profiles.timezone, kept current by the app), because "yesterday" on
   // a UTC server moves an Indian dinner onto the wrong date. See loggedMeals.ts.
+  if (name === "coach_get_finished_workout_sets") {
+    const id = input.workout_id;
+    if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      return { error: "Use a workout ID from coach_get_recent_workouts." };
+    }
+    // Both the header and embedded sets are scoped by the signed-in user's RLS.
+    const { data, error } = await userClient.from("workouts")
+      .select("id, name, started_at, notes, workout_sets(id, exercise_id, order, weight_kg, reps, duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, weight_kg_right, rpe_right, exercises(name, metric_type))")
+      .eq("id", id).not("finished_at", "is", null).order("order", { referencedTable: "workout_sets" }).maybeSingle();
+    return error ? { error: error.message } : data ?? { error: "Finished workout not found." };
+  }
+
+  if (name === "coach_find_routines") {
+    const query = String(input.name ?? "").trim().slice(0, 80);
+    if (!query) return { error: "Give the name of the routine." };
+    const columns = input.include_exercises === true
+      ? "id, name, description, routine_exercises(exercise_id, order, sets, reps_min, reps_max, rest_seconds, note, superset_group, target_duration_seconds, target_distance_m, exercises(name, metric_type))"
+      : "id, name, description";
+    const { data, error } = await userClient.from("routines")
+      .select(columns)
+      .ilike("name", `%${query.replace(/[%_\\]/g, "\\$&")}%`)
+      .order("name").limit(20);
+    return error ? { error: error.message } : { routines: data ?? [] };
+  }
+
   if (name === "coach_list_logged_meals") {
     try {
       const clock = await coachDayClock(userClient);
       return await listLoggedMeals(input, clock, loggedMealsStore(userClient));
     } catch (e) {
       return { error: String(e) };
+    }
+  }
+
+  if (name === "coach_get_food_days") {
+    try {
+      return await readFoodDays(input, await coachDayClock(userClient), foodDaysStore(userClient));
+    } catch (e) {
+      return { error: String((e as Error)?.message ?? e) };
     }
   }
 
@@ -1376,6 +1519,18 @@ function recordToolCall(trace: CoachTrace, name: string, result: unknown): void 
   const spans = (trace.spans ??= {});
   const errors = (spans.tool_errors ??= []) as { tool: string; error: string }[];
   if (errors.length < 10) errors.push({ tool: name, error: err.slice(0, 300) });
+}
+
+/**
+ * Answers the load_tools calls of a turn and puts what came in on the trace
+ * (`load_tools:<topic>`). A card or read tool called before its topic was
+ * loaded is answered the same way, and logged as `<tool>__not_loaded`.
+ */
+function loadTools(loader: OnDemandLoader, uses: { id?: string; name?: string; input?: Record<string, unknown> }[], trace: CoachTrace) {
+  const out = loader.load(uses);
+  for (const u of uses) if (u.name !== LOAD_TOOLS) trace.tool_calls.push(`${u.name}__not_loaded`);
+  trace.tool_calls.push(...out.topics.map((t) => `${LOAD_TOOLS}:${t}`));
+  return out;
 }
 
 /**
@@ -1714,12 +1869,19 @@ async function runStreamingToolLoop(
   forceTool: string | null,
   maxTokens: number,
   held: HeldSections | null = null,
+  // Talk mode's spoken turns run on Haiku (voiceTurn.ts); everything else on MODEL.
+  model: string = MODEL,
+  // Draws one form picture; null when this turn does not carry the tool.
+  drawPicture: ((input: Record<string, unknown>) => Promise<DrawResult>) | null = null,
+  // Chat with tools on demand (onDemandTools.ts): what load_tools can bring in.
+  packs: OnDemandPacks | null = null,
 ): Promise<StreamingLoopResult> {
+  const loader = new OnDemandLoader(packs);
   // Per-iteration wall clock, recorded in spans.stream_iterations. The whole
   // reason the program-chat report was hard to diagnose is that a turn's only
   // latency number was end-to-end: a 5-iteration turn and one slow call look
   // identical. ANTHROPIC_TIMEOUT_MS is a PER-ITERATION cap, so the real
-  // ceiling on a turn is MAX_TOOL_ITERATIONS x that — 400s at the defaults,
+  // ceiling on a turn is MAX_TOOL_ITERATIONS x that — 640s at the defaults,
   // well past any sane client patience. This is how we find out which it is.
   const iterationTimings: { iter: number; ms: number; stop_reason: string | null }[] = [];
   const conversation = [...initialConversation];
@@ -1739,6 +1901,8 @@ async function runStreamingToolLoop(
   if (forceTool && lastRole === "user") conversation.push(requireTool(forceTool));
   // One second ask when the model answers a required turn in text.
   let retriedForce = false;
+  // One picture a reply, whatever the model asks for: each costs about $0.07.
+  let pictureAsked = false;
 
   for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter++) {
     const iterStartedAt = Date.now();
@@ -1759,13 +1923,13 @@ async function runStreamingToolLoop(
           "anthropic-version": "2023-06-01",
         },
         body: JSON.stringify({
-          model: MODEL,
+          model,
           max_tokens: maxTokens,
           system,
           tools,
           messages: conversation,
           stream: true,
-          ...SONNET_SETTINGS,
+          ...modelSettings(model),
         }),
         signal: streamAbort.signal,
       });
@@ -1786,6 +1950,22 @@ async function runStreamingToolLoop(
     // Has this iteration streamed any text yet? Used to insert a paragraph
     // break at the iteration boundary (see the text_delta branch below).
     let wroteTextThisIteration = false;
+    const say = (text: string) => {
+      // Iteration boundary. The pre-tool-call line ("Let me check your
+      // recent bench history.") and the post-tool answer ("82.5kg for
+      // 3-4 weeks straight") are two separate assistant turns, but the
+      // client appends every delta into one string, so without a
+      // separator they render glued together. Emit a paragraph break
+      // the first time a post-tool iteration produces text.
+      if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
+        accumulatedText += "\n\n";
+        sse.write("delta", { text: "\n\n" });
+      }
+      wroteTextThisIteration = true;
+      accumulatedText += text;
+      sse.write("delta", { text });
+    };
+    const opening = new OpeningLine(packs !== null || !!held?.daily_plan, say);
 
     try {
       for await (const event of parseAnthropicStream(response.body)) {
@@ -1797,25 +1977,16 @@ async function runStreamingToolLoop(
           totalCacheRead += u.cache_read_input_tokens ?? 0;
         } else if (t === "content_block_start") {
           blocks[event.index] = { ...event.content_block, _text: "", _input: "" };
+          if (event.content_block?.type === "tool_use") {
+            opening.tool(hidesOpening(loader.handles(event.content_block.name), event.content_block.name, !!held?.daily_plan));
+          }
         } else if (t === "content_block_delta") {
           const d = event.delta;
           const blk = blocks[event.index];
           if (!blk) continue;
           if (d.type === "text_delta") {
-            // Iteration boundary. The pre-tool-call line ("Let me check your
-            // recent bench history.") and the post-tool answer ("82.5kg for
-            // 3-4 weeks straight") are two separate assistant turns, but the
-            // client appends every delta into one string, so without a
-            // separator they render glued together. Emit a paragraph break
-            // the first time a post-tool iteration produces text.
-            if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
-              accumulatedText += "\n\n";
-              sse.write("delta", { text: "\n\n" });
-            }
-            wroteTextThisIteration = true;
             blk._text += d.text;
-            accumulatedText += d.text;
-            sse.write("delta", { text: d.text });
+            opening.push(d.text);
           } else if (d.type === "input_json_delta") {
             blk._input += d.partial_json;
           } else if (d.type === "thinking_delta") {
@@ -1823,13 +1994,7 @@ async function runStreamingToolLoop(
             // me check your bench history."). Sonnet 4.6 sent these as text, so
             // they stream to the user as before.
             blk.thinking = (blk.thinking ?? "") + d.thinking;
-            if (!wroteTextThisIteration && iter > 0 && accumulatedText && !/\s$/.test(accumulatedText)) {
-              accumulatedText += "\n\n";
-              sse.write("delta", { text: "\n\n" });
-            }
-            wroteTextThisIteration = true;
-            accumulatedText += d.thinking;
-            sse.write("delta", { text: d.thinking });
+            opening.push(d.thinking);
           } else if (d.type === "signature_delta") {
             // The block must go back to the API unchanged, signature included,
             // or the next iteration's request is rejected.
@@ -1851,7 +2016,10 @@ async function runStreamingToolLoop(
           throw new Error(`Anthropic stream error: ${JSON.stringify(event.error ?? {})}`);
         }
       }
+      opening.release();
     } catch (e) {
+      // What was written before the failure is kept, as it was before lines were held.
+      opening.release();
       if ((e as Error)?.name === "AbortError") {
         throw new Error(`Anthropic streaming call exceeded ${ANTHROPIC_TIMEOUT_MS}ms timeout mid-stream`);
       }
@@ -1859,7 +2027,7 @@ async function runStreamingToolLoop(
     } finally {
       clearTimeout(streamTimeoutId);
       const iterMs = Date.now() - iterStartedAt;
-      iterationTimings.push({ iter, ms: iterMs, stop_reason: stopReason });
+      iterationTimings.push({ iter, ms: iterMs, stop_reason: stopReason, ...(opening.dropped > 0 ? { dropped_chars: opening.dropped } : {}) });
       trace.spans = { ...(trace.spans ?? {}), stream_iterations: iterationTimings };
       console.log(
         `[ai-coach] stream iter=${iter} mode=${trace.mode ?? "null"} ms=${iterMs} `
@@ -1920,7 +2088,7 @@ async function runStreamingToolLoop(
     // Tool calls. Separate the structured tools (generate_workout /
     // generate_plan / edit_active_workout) from regular data-fetch tools.
     const toolUses = cleanBlocks.filter((b: any) => b.type === "tool_use");
-    const terminalUse = toolUses.find((b: any) => STRUCTURED_TOOLS.has(b.name));
+    const terminalUse = toolUses.find((b: any) => STRUCTURED_TOOLS.has(b.name) && !loader.handles(b.name));
 
     if (terminalUse) {
       // Structured tool: emit input as a structured SSE event and exit. Don't
@@ -1937,9 +2105,33 @@ async function runStreamingToolLoop(
     if (toolUses.length > 0) {
       sse.write("status", { phase: "tool_use", tools: toolUses.map((t: any) => t.name) });
     }
+    const loadUses = toolUses.filter((b: any) => loader.handles(b.name));
+    const loads = loadTools(loader, loadUses, trace);
     const toolResults = await Promise.all(
-      toolUses.map(async (block: any) => {
-        const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held);
+      toolUses.filter((b: any) => !loadUses.includes(b)).map(async (block: any) => {
+        let result: unknown;
+        if (block.name === FORM_PICTURE_TOOL_NAME && drawPicture) {
+          if (pictureAsked) {
+            result = { drawn: false, note: "One picture per reply. Carry on in words." };
+          } else {
+            pictureAsked = true;
+            const drawn = await drawPicture(block.input ?? {});
+            if (drawn.ok) {
+              // The server writes the fence, so it is in the reply, in what the
+              // app saves, and in the trace, and the model never handles the id.
+              const fence = `${accumulatedText ? "\n\n" : ""}${pictureFence(drawn)}\n\n`;
+              accumulatedText += fence;
+              sse.write("delta", { text: fence });
+            } else {
+              // Nothing was spent on a call with no input, so he may ask again.
+              if (drawn.reason === "bad_input") pictureAsked = false;
+              (trace.spans ??= {}).form_picture = { reason: drawn.reason, detail: drawn.detail ?? null };
+            }
+            result = drawToolResult(drawn);
+          }
+        } else {
+          result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held);
+        }
         // Record after the call, not before: the result is what tells us
         // whether the tool actually worked.
         recordToolCall(trace, block.name ?? "<unknown>", result);
@@ -1952,7 +2144,7 @@ async function runStreamingToolLoop(
     );
 
     conversation.push({ role: "assistant", content: cleanBlocks });
-    conversation.push({ role: "user", content: toolResults });
+    conversation.push({ role: "user", content: [...loads.results, ...toolResults, ...loads.rules] });
 
     if (iter === MAX_TOOL_ITERATIONS - 1) {
       hitIterationCap = true;
@@ -1975,25 +2167,25 @@ async function runStreamingToolLoop(
  * which capped variety and left the skeleton too few complementary variants
  * to pick from.
  */
-let catalogCache: { at: number; names: string[] } | null = null;
+let catalogCache: { at: number; rows: CatalogRow[] } | null = null;
 const CATALOG_TTL_MS = 10 * 60 * 1000;
 
-async function loadExerciseCatalog(admin: SupabaseClient): Promise<string[]> {
-  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.names;
+async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]> {
+  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.rows;
   try {
     const { data, error } = await admin
       .from("exercises")
-      .select("name")
+      .select("name, category")
       .is("created_by", null)
       .limit(2000);
     if (error || !data) throw new Error(error?.message ?? "no data");
-    const names = (data as { name: string }[]).map((r) => r.name).filter(Boolean);
-    if (names.length === 0) throw new Error("empty catalog");
-    catalogCache = { at: Date.now(), names };
-    return names;
+    const rows = (data as CatalogRow[]).filter((r) => r.name);
+    if (rows.length === 0) throw new Error("empty catalog");
+    catalogCache = { at: Date.now(), rows };
+    return rows;
   } catch (e) {
     console.log("[ai-coach] catalog load failed, falling back to stale/empty:", String(e).slice(0, 160));
-    return catalogCache?.names ?? [];
+    return catalogCache?.rows ?? [];
   }
 }
 
@@ -2037,8 +2229,12 @@ async function handleFanoutPlan(args: {
   system: unknown[];
   userMessage: string;
   stream: boolean;
+  /** sessionTime.ts sessionCap for this build; null = no limit. */
+  sessionMinutes: number | null;
+  /** user_context as the prompt has it: the equipment answer is read from it. */
+  userContext: unknown;
 }): Promise<Response> {
-  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream } = args;
+  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, userContext } = args;
 
   // Split the pre-LLM overhead so we stop inferring it. `catalog_ms` isolates
   // the exercise-catalog fetch (a DB round trip, cold on a fresh isolate);
@@ -2047,7 +2243,12 @@ async function handleFanoutPlan(args: {
   // this catalog load). The LLM stages are already in `stages`, so together
   // these attribute every millisecond of latency_ms to a phase.
   const catalogStart = Date.now();
-  const catalog = await loadExerciseCatalog(admin);
+  const catalogRows = await loadExerciseCatalog(admin);
+  const catalog = catalogFor(catalogRows, null);
+  // What the build is shown: shorter when sign-up said no equipment, or some
+  // weights at home (planCatalog.ts).
+  const kit = kitOf(userContext, userMessage);
+  const shown = catalogFor(catalogRows, kit);
   const catalogMs = Date.now() - catalogStart;
   const preLlmMs = Date.now() - startedAtMs;
 
@@ -2059,7 +2260,7 @@ async function handleFanoutPlan(args: {
     trace.cache_read_input_tokens = result.usage.cache_read_input_tokens || null;
     trace.cache_creation_input_tokens = result.usage.cache_creation_input_tokens || null;
     if (result.error) trace.error_message = result.error.slice(0, 200);
-    trace.response_preview = preview(result.plan?.rationale ?? null);
+    setTraceResponse(trace, result.plan?.rationale ?? null);
     trace.mode = "generate_plan";
     // Task-level timing: which call was slow, the skeleton or a straggling
     // fill. A multi-call pipeline is otherwise a black box in the trace table.
@@ -2067,7 +2268,9 @@ async function handleFanoutPlan(args: {
       ...(trace.spans ?? {}),
       pipeline_shape: "fanout",
       calls: result.calls,
+      session_minutes: sessionMinutes,
       catalog_ms: catalogMs,
+      catalog_kit: kit ?? "full",
       pre_llm_ms: preLlmMs,
       stages: result.stages,
     };
@@ -2105,8 +2308,10 @@ async function handleFanoutPlan(args: {
         const result = await runGeneratePlan(userMessage, {
           call: makeTextCaller(),
           catalog,
+          shown,
           system,
           model: MODEL,
+          sessionMinutes,
           // Progressive reveal: the skeleton already carries every exercise
           // name, so the client can render the full plan structure at ~5s and
           // fill in prescriptions as each day lands, instead of showing
@@ -2154,7 +2359,7 @@ async function handleFanoutPlan(args: {
   // Non-streaming: what PR #66's onboarding build moment uses.
   try {
     const result = await runGeneratePlan(userMessage, {
-      call: makeTextCaller(), catalog, system, model: MODEL,
+      call: makeTextCaller(), catalog, shown, system, model: MODEL, sessionMinutes,
     });
     finish(result);
     if (!result.plan) {
@@ -2877,7 +3082,7 @@ function makeParseDeps(
   userClient: SupabaseClient,
   admin: SupabaseClient,
   userId: string,
-  /** Pro and trialing only. A web lookup is Anthropic's or Tavily's fee, the
+  /** Pro and trialing only. A web lookup is Anthropic's or Exa's fee, the
    *  same reason Precise is Pro-only; absent means no web. */
   opts: { brandWeb?: boolean; fbTrace?: FoodBarTraceCollector } = {},
 ): ParseMealDeps {
@@ -2969,9 +3174,9 @@ function makeParseDeps(
     preciseAliasPut: (aliasKey, rowId, confidence, source) => aliases.put(aliasKey, rowId, confidence, source),
     webLookup: PRECISE_WEB_PROVIDER,
     searchRewrite: SEARCH_REWRITE,
-    tavily: TAVILY_API_KEY ? { apiKey: TAVILY_API_KEY, timeoutMs: 20_000, log: (m) => console.log(m) } : undefined,
-    // Time is not Precise's constraint, so relevance gets a longer leash than
-    // the food-intent race does.
+    exa: EXA_API_KEY ? { apiKey: EXA_API_KEY, timeoutMs: 20_000, log: (m) => console.log(m) } : undefined,
+    // Time is not Precise's constraint, so Jev's row checks get a longer leash
+    // than the food-intent race does.
     jev: JEV_API_KEY
       ? {
         apiKey: JEV_API_KEY, timeoutMs: Math.max(JEV_TIMEOUT_MS, 5000), log: (m) => console.log(m),
@@ -3164,6 +3369,8 @@ function supabaseAutoLogStore(userClient: SupabaseClient, admin: SupabaseClient,
  *  in handleParseMealRequest (stream asked for, Fast asked for, Fast on). One
  *  place, so a refused row and a served row read `streamed` the same way. */
 function wouldStream(body: Record<string, unknown>): boolean {
+  // A photo is never streamed: its rows are known only after the read.
+  if (Array.isArray(body.images) && body.images.length > 0) return false;
   return body.stream === true && body.speed === "fast" && PARSE_FAST_MODE !== "off";
 }
 
@@ -3277,14 +3484,29 @@ async function handleParseMealRequest(args: {
     return args.respond(b, status);
   };
 
-  const text = typeof body.text === "string" ? body.text.trim() : "";
-  if (!text) {
+  // `let`: a photo request's text becomes the words its photo read makes
+  // (below, after the slot), and everything from there on reads those.
+  let text = typeof body.text === "string" ? body.text.trim() : "";
+  // Photos (FOOD_PHOTO). Checked before any slot is spent: no images is
+  // today's request; a refused photo costs the user nothing.
+  const photoGate = readPhotoRequest(body, { mode: FOOD_PHOTO });
+  const photoStop = photoRefusal(photoGate, {
+    cardLines: Array.isArray(body.previous_items) ? body.previous_items.length : 0,
+  });
+  if (photoStop) {
+    trace.status = photoStop.status >= 400 ? "bad_request" : "success";
+    trace.error_message = photoStop.status >= 400 ? `parse_photo_refused:${String(photoStop.body.error)}` : "parse_photo_unavailable";
+    return respond(photoStop.body, photoStop.status);
+  }
+  const photoReq = photoGate.kind === "photo" ? photoGate : null;
+  if (!text && !photoReq) {
     trace.status = "bad_request";
     trace.error_message = "parse_meal requires non-empty text";
     return respond({ error: trace.error_message }, 400);
   }
   trace.model = PARSE_MEAL_MODEL;
-  trace.last_user_message_preview = preview(text);
+  // A photo's preview says so; the image itself is never on a trace.
+  setTraceUserMessage(trace, photoReq ? `[photo x${photoReq.images.length}] ${text}`.trim() : text);
   FULL_USER_TEXT.set(trace, text);
   trace.message_count = 1;
 
@@ -3309,13 +3531,10 @@ async function handleParseMealRequest(args: {
       return respond({ error: "drona_access_required", state }, 402);
     }
     parseFreeTier = state === "free";
-    // Connect has no in-app AI food log (its AI is the user's own, through
-    // the connector). Refused BEFORE a parse slot is reserved.
-    if (aiBlocked(accessData)) {
-      trace.status = "unauthorized";
-      trace.error_message = "parse_connect_no_ai";
-      return respond(connectRefusal("parse"), 402);
-    }
+    // Connect logs food with AI since 2026-12-13: its state is 'free', so it
+    // gets the free meter (AI_LIMITS.freeFood a day) and Quick only. Precise is
+    // refused below, like for any account that is not Pro. `ai_blocked` still
+    // means no Drona: chat, plans, voice and the form check refuse it.
   } catch (e) {
     trace.status = "internal_error";
     trace.error_message = `parse_access_status_threw: ${String(e).slice(0, 200)}`;
@@ -3384,6 +3603,78 @@ async function handleParseMealRequest(args: {
     }
   }
 
+  // The photo read: ONE vision call, after the slot (it is a parse like any
+  // other, under the same caps and cooldown). Its words replace the note as
+  // this message's text; the note went into the read as ground truth.
+  let photoMark: { read: PhotoRead; assumed: AssumedFat[]; ask: HiddenName[]; forParse: { note: string; read: string[] } } | null = null;
+  if (photoReq) {
+    const photoRes = await readMealPhoto(
+      // One 30 s deadline for everything: Gemini's share, then the fallback's
+      // tries (FOOD_PHOTO_TIMEOUT_MS each, capped).
+      {
+        anthropicApiKey: ANTHROPIC_API_KEY!, geminiApiKey: GEMINI_API_KEY,
+        model: FOOD_PHOTO_MODEL, timeoutMs: FOOD_PHOTO_TIMEOUT_MS, budgetMs: 30_000,
+        // One shared count of Gemini's limits: near one, Haiku reads at once.
+        geminiGate: dbGeminiGate((fn, args) => admin.rpc(fn, args), GEMINI_LIMITS),
+      },
+      photoReq.images,
+      photoReq.note,
+    );
+    // A Gemini try that failed before the fallback answered is billed too.
+    // One skipped for its limits was never sent, so there is nothing to bill.
+    if (photoRes.fallback && !photoRes.fallback.skipped) {
+      void logTokenUsage(admin, {
+        pipeline: "parse_meal_photo",
+        provider: photoRes.fallback.from.startsWith("gemini") ? "google" : "anthropic",
+        model: photoRes.fallback.from,
+        input_tokens: photoRes.fallback.usage.input_tokens,
+        output_tokens: photoRes.fallback.usage.output_tokens,
+        status: "error",
+        error_message: photoRes.fallback.error,
+        metadata: { user_id: userId, request_id: requestId, fell_back_to: photoRes.model },
+      });
+    }
+    fbTrace.step({ src: "edge", tool: "food_photo", result: photoTraceView(photoReq.images, photoRes) });
+    void logTokenUsage(admin, {
+      pipeline: "parse_meal_photo",
+      provider: photoRes.model.startsWith("gemini") ? "google" : "anthropic",
+      // The model that answered: the fallback's when Gemini failed.
+      model: photoRes.model,
+      input_tokens: photoRes.usage.input_tokens,
+      output_tokens: photoRes.usage.output_tokens,
+      latency_ms: photoRes.ms,
+      status: photoRes.ok ? "success" : "error",
+      ...(photoRes.ok ? {} : { error_message: photoRes.error }),
+      metadata: {
+        user_id: userId,
+        request_id: requestId,
+        images: photoReq.images.length,
+        image_bytes: photoReq.images.map((i) => i.bytes),
+        has_note: photoReq.note.length > 0,
+        tries: photoRes.tries,
+        ...(photoRes.fallback ? { fallback_from: photoRes.fallback.from } : {}),
+        ...(photoRes.fallback?.skipped ? { gemini_skipped: photoRes.fallback.skipped } : {}),
+        kind: photoRes.ok ? photoRes.read.kind : null,
+        items: photoRes.ok ? photoRes.read.items.length : null,
+      },
+    });
+    if (!photoRes.ok) {
+      trace.status = "anthropic_error";
+      trace.error_message = photoRes.error;
+      return respond({ error: "photo_read_failed", message: "I could not read that photo. Try again, or type what you ate." }, 502);
+    }
+    const said = photoDecline(photoRes.read);
+    const made = said ? null : photoToText(photoRes.read, photoReq.note);
+    if (said || !made?.text) {
+      trace.status = "success";
+      setTraceResponse(trace, said ?? "photo_no_text");
+      return respond({ parsed: null, declined: { message: said ?? photoDecline({ ...photoRes.read, items: [] })! }, proposal: null }, 200);
+    }
+    text = made.text.slice(0, USER_TEXT_MAX_CHARS);
+    FULL_USER_TEXT.set(trace, text);
+    photoMark = { read: photoRes.read, assumed: made.assumed, ask: made.ask, forParse: made.forParse };
+  }
+
   // Context: recents + targets + today's totals, all non-fatal on failure.
   const rawHour = body.local_hour;
   const localHour = typeof rawHour === "number" && Number.isFinite(rawHour) ? rawHour : null;
@@ -3447,7 +3738,8 @@ async function handleParseMealRequest(args: {
   // sticky toggle says, and auto-writing a correction would log lines the
   // review card was still holding back.
   const auto = readAutoLogRequest(body, localDate);
-  const autoLogArmed = auto.autoLog && previousItems.length === 0;
+  // Never for a photo: its portions are a read the user should see first.
+  const autoLogArmed = auto.autoLog && previousItems.length === 0 && !photoMark;
   fbRequest = readRequestView(body, { recentTurns, pendingMeal: baseFoodContext.pendingMeal }, {
     text, mealHint, localDate, localHour, streamed: wouldStream(body),
     autoLog: auto.autoLog, clientId: auto.clientId, canCreate: clientSupportsFoodCreate(body),
@@ -4051,7 +4343,7 @@ async function handleParseMealRequest(args: {
                 tool_calls: result.tool_calls,
               },
             });
-            logTavilyCost(admin, result.usage.tavily_credits, {
+            logExaCost(admin, result.usage.exa_usd, {
               user_id: userId,
               request_id: requestId,
               tier_selected: tierSelected,
@@ -4070,7 +4362,7 @@ async function handleParseMealRequest(args: {
             trace.tool_calls = result.tool_calls;
             // What the box SERVED, not the parallel parse: a reply or a save
             // card replaces the parse's own answer.
-            trace.response_preview = preview(servedText(servedNow));
+            setTraceResponse(trace, servedText(servedNow));
             await recordTrace(admin, trace, startedAtMs);
           } catch (e) {
             // The client has already been given a 200 and possibly some rows, so
@@ -4208,6 +4500,9 @@ async function handleParseMealRequest(args: {
           pendingMeal,
           recentTurns,
           variantChips: clientSupportsVariantSwap(body),
+          // A photo meal: the final call gets the vision read and the user's
+          // note apart, so the note names the foods (PHOTO_EXTRACT_NOTE).
+          ...(photoMark ? { photo: photoMark.forParse } : {}),
         },
       );
     };
@@ -4245,17 +4540,28 @@ async function handleParseMealRequest(args: {
     if (autoLogArmed) keepAlive(work);
     const { result, autoRes, outcome, firstParse } = await work;
 
+    // A photo meal's lines say what they are (a weight read from the photo,
+    // an assumed fat, a label's numbers) and Drona says the portions are a
+    // read and asks one question. Before the thread write and the response,
+    // so both carry the marked card.
+    if (photoMark && outcome.action === "log" && result.parsed) {
+      result.parsed = {
+        ...result.parsed,
+        items: markPhotoLines(result.parsed.items, photoMark.read, photoMark.assumed),
+        drona_line: photoDronaLine(result.parsed.drona_line, photoMark.read, photoMark.assumed, photoMark.ask),
+      };
+    }
+
     trace.status = "success";
     trace.input_tokens = result.usage.input_tokens || null;
     trace.output_tokens = result.usage.output_tokens || null;
     trace.cache_creation_input_tokens = result.usage.cache_creation_input_tokens || null;
     trace.cache_read_input_tokens = result.usage.cache_read_input_tokens || null;
     trace.tool_calls = result.tool_calls;
-    trace.response_preview = preview(
-      result.parsed
-        ? `${result.parsed.drona_line} [${result.parsed.items.map((i) => i.food_name).join(", ")}]`
-        : result.declined?.message ?? null,
-    );
+    const parseReply = result.parsed
+      ? `${result.parsed.drona_line} [${result.parsed.items.map((i) => i.food_name).join(", ")}]`
+      : result.declined?.message ?? null;
+    setTraceResponse(trace, parseReply);
 
     void logTokenUsage(admin, {
       pipeline: "parse_meal",
@@ -4281,7 +4587,7 @@ async function handleParseMealRequest(args: {
         tool_calls: result.tool_calls,
       },
     });
-    logTavilyCost(admin, result.usage.tavily_credits, {
+    logExaCost(admin, result.usage.exa_usd, {
       user_id: userId,
       request_id: requestId,
       tier_selected: tierSelected,
@@ -4325,6 +4631,9 @@ async function handleParseMealRequest(args: {
         saved_suggestions: result.saved_suggestions ?? [],
         // Just log it: `logged` when the diary was written, else why not.
         ...(autoRes?.extra ?? {}),
+        // The words the photo read made, so the app sends them back as this
+        // card's text and "the rice was one cup" corrects it like typed food.
+        ...(photoMark ? { photo_text: text } : {}),
         usage: result.usage,
         tool_calls: result.tool_calls,
       };
@@ -4352,7 +4661,7 @@ async function handleParseMealRequest(args: {
     }, intentP.then((d) => foodIntentStep(d, outcome)));
     // What the box SERVED, not the parallel parse: a reply or a save card
     // replaces the parse's own answer.
-    trace.response_preview = preview(servedText(servedNow));
+    setTraceResponse(trace, servedText(servedNow));
     writeFoodBar({
       served: servedNow,
       status: "ok",
@@ -4433,7 +4742,7 @@ async function handleAnonOnboardingProgram(args: {
   startedAtMs: number;
   respond: (body: unknown, status: number) => Promise<Response>;
 }): Promise<Response> {
-  const { admin, body, req, trace, respond } = args;
+  const { admin, body, req, trace, startedAtMs, respond } = args;
 
   const deviceId = typeof body.device_id === "string" ? body.device_id.trim().slice(0, 128) : "";
   if (!deviceId) return respond({ error: "device_id required" }, 400);
@@ -4523,6 +4832,22 @@ async function handleAnonOnboardingProgram(args: {
     const usage = apiResult.data.usage ?? {};
     trace.input_tokens = (trace.input_tokens ?? 0) + (usage.input_tokens ?? 0);
     trace.output_tokens = (trace.output_tokens ?? 0) + (usage.output_tokens ?? 0);
+    trace.cache_read_input_tokens = (trace.cache_read_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+    trace.cache_creation_input_tokens = (trace.cache_creation_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+    // In the cost log like every other call. Until 2026-12-12 a goal plan made
+    // before sign-up was in no bill we could read.
+    void logTokenUsage(admin, {
+      pipeline: "coach",
+      provider: "anthropic",
+      model: MODEL,
+      input_tokens: usage.input_tokens ?? 0,
+      output_tokens: usage.output_tokens ?? 0,
+      cache_read_tokens: usage.cache_read_input_tokens ?? 0,
+      cache_creation_tokens: usage.cache_creation_input_tokens ?? 0,
+      latency_ms: Date.now() - startedAtMs,
+      status: "success",
+      metadata: { user_id: trace.user_id, mode: "onboarding_plan", attempt },
+    });
 
     const blocks: Block[] = apiResult.data.content ?? [];
     const stop = apiResult.data.stop_reason;
@@ -4555,6 +4880,341 @@ async function handleAnonOnboardingProgram(args: {
   trace.tool_calls.push("generate_program");
 
   return respond({ program: { name: "generate_program", input: toolUse.input } }, 200);
+}
+
+// ── Anonymous program change (the plan reveal's Drona button) ──────────────
+// The visitor types one change and gets the whole program back with it, plus
+// Drona's one or two lines on what changed. Same guards as the routes around
+// it: the brief is built here from bounded, fenced input, its own rate limit
+// (reserve_anon_edit_slot, 20261205120000) reserved BEFORE the model runs,
+// and no writes but the counter. ANON_PLAN_EDIT=off turns it off without a
+// deploy; the app then says Drona cannot change it right now.
+const ANON_PLAN_EDIT_ENABLED = Deno.env.get("ANON_PLAN_EDIT") !== "off";
+// PLAN_PATCH=off goes back to a whole new program for every change.
+const PLAN_PATCH_ENABLED = Deno.env.get("PLAN_PATCH") !== "off";
+/** The app waits 75 s in all, and the whole rewrite needs about 15 of them. */
+const PLAN_PATCH_TIMEOUT_MS = 20_000;
+
+async function handleAnonProgramEdit(args: {
+  admin: any;
+  body: Record<string, unknown>;
+  req: Request;
+  trace: CoachTrace;
+  startedAtMs: number;
+  respond: (body: unknown, status: number) => Promise<Response>;
+}): Promise<Response> {
+  const { admin, body, req, trace, startedAtMs, respond } = args;
+  trace.mode = "onboarding_edit";
+  if (!ANON_PLAN_EDIT_ENABLED) {
+    trace.status = "unauthorized";
+    trace.error_message = "anon_plan_edit_off";
+    return respond({ error: "disabled" }, 403);
+  }
+
+  const deviceId = typeof body.device_id === "string" ? body.device_id.trim().slice(0, 128) : "";
+  if (!deviceId) return respond({ error: "device_id required" }, 400);
+  const intake = body.intake;
+  if (!intake || typeof intake !== "object") return respond({ error: "intake required" }, 400);
+  const change = sanitizeAnonChange(body.change);
+  if (!change) return respond({ error: "change required" }, 400);
+
+  const ip = anonEditCallerIp(req.headers.get("x-forwarded-for"));
+  trace.user_id = `anon:${deviceId.slice(0, 12)}`;
+  trace.spans = { anon: true, edit: true };
+
+  // Their words, kept before the limit check. They move to the account at
+  // sign-up (claim_visitor_inputs), or go after 90 days.
+  setTraceUserMessage(trace, change);
+  keepAlive(saveUserInput(admin, { traceId: trace.id, userId: trace.user_id, input: { place: "onboarding_edit", words: change } }));
+
+  // Built before the slot, so nothing that can throw sits between the
+  // reservation and the try below.
+  const sane = sanitizeAnonIntake(intake as AnonIntake);
+  const shown = sanitizeAnonProgram(body.program);
+  // The changes made before this one, so a new change does not undo them.
+  const history = sanitizeAnonHistory(body.history);
+  const can = sanitizeCan(body.can);
+  // The patch names phases by number, so the model's list has to be the app's.
+  const sentPhases = shown ? ((body.program as { phases?: unknown[] }).phases ?? []).length : 0;
+  const message = buildAnonEditMessage(sane, shown, change, new Date().toISOString().slice(0, 10), history);
+  const { system, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" });
+
+  const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_edit_slot", { p_device_id: deviceId, p_ip: ip });
+  if (gateErr) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_edit_quota_err: ${gateErr.message}`.slice(0, 200);
+    // Still refused, but not a 429: the app reads 429 as "out of changes"
+    // and shows the sign-up ask. A fault in the check can be tried again.
+    return respond({ error: "rate_check_failed" }, 503);
+  }
+  const row = Array.isArray(gate) ? gate[0] : gate;
+  if (!row?.allowed) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_edit_limit: ${row?.reason ?? "unknown"}`;
+    return respond({ error: "rate_limited", reason: row?.reason ?? "unknown" }, 429);
+  }
+  const slotId = row.slot_id as number | null;
+  const finish = async (ok: boolean) => {
+    if (slotId == null) return;
+    const { error } = await admin.rpc("finish_anon_edit_slot", { p_slot_id: slotId, p_ok: ok });
+    if (error) console.log("[ai-coach] anon edit slot finish failed:", error.message);
+  };
+
+  type Block = { type: string; name?: string; text?: string; input?: Record<string, unknown> };
+  const messages: AnthropicMessage[] = [{ role: "user", content: message }, requireTool("generate_program")];
+  let toolUse: Block | undefined;
+  let reply = "";
+  // First the patch: only the changed fields, about 3 seconds (planPatch.ts).
+  // Anything that does not hold up falls through to the whole rewrite below.
+  let patched: PlanPatchResult | null = null;
+  if (PLAN_PATCH_ENABLED && shown && sentPhases !== shown.phases.length) {
+    console.log(`[ai-coach] plan patch skipped: ${sentPhases} phases sent, ${shown.phases.length} readable`);
+  }
+  if (PLAN_PATCH_ENABLED && shown && sentPhases === shown.phases.length) {
+    try {
+      const ask = planPatchRequest({ intake: sane, program: shown, change, history, can });
+      const res = await callAnthropic({
+        model: MODEL,
+        max_tokens: ask.max_tokens,
+        system: ask.system,
+        tools: ask.tools,
+        messages: [{ role: "user", content: ask.user }, requireTool("edit_plan")],
+        ...SONNET_SETTINGS,
+      }, PLAN_PATCH_TIMEOUT_MS);
+      if (res.ok) {
+        trace.input_tokens = res.data.usage?.input_tokens ?? 0;
+        trace.output_tokens = res.data.usage?.output_tokens ?? 0;
+        const call = (res.data.content as Block[] | undefined)?.find((b) => b.type === "tool_use" && b.name === "edit_plan");
+        if (call?.input && res.data.stop_reason !== "max_tokens") {
+          patched = applyPlanPatch(body.program as Record<string, unknown>, call.input, {
+            pinPhase1Fuel: sane.targets != null,
+            can,
+            frequency: sane.frequency,
+          });
+        }
+      }
+      if (!patched) console.log(`[ai-coach] plan patch not used: ${res.ok ? `stop ${res.data.stop_reason}` : `http ${res.status}`}`);
+    } catch (e) {
+      console.log("[ai-coach] plan patch threw:", String(e).slice(0, 200));
+    }
+    trace.spans = { ...trace.spans, patch: patched != null };
+  }
+  if (patched) {
+    toolUse = { type: "tool_use", name: "generate_program", input: patched.program };
+    reply = patched.reply;
+  }
+  try {
+    for (let attempt = 0; attempt < 2 && !toolUse; attempt++) {
+      const apiResult = await callAnthropic({
+        model: MODEL,
+        max_tokens: GENERATE_PROGRAM_MAX_TOKENS,
+        system,
+        tools,
+        messages,
+        ...SONNET_SETTINGS,
+      });
+      if (!apiResult.ok) {
+        await finish(false);
+        trace.status = "anthropic_error";
+        trace.error_message = `anon_edit_anthropic_${apiResult.status}: ${preview(apiResult.body) ?? ""}`;
+        return respond({ error: "generation_failed" }, 502);
+      }
+      const usage = apiResult.data.usage ?? {};
+      trace.input_tokens = (trace.input_tokens ?? 0) + (usage.input_tokens ?? 0);
+      trace.output_tokens = (trace.output_tokens ?? 0) + (usage.output_tokens ?? 0);
+      const blocks: Block[] = apiResult.data.content ?? [];
+      const stop = apiResult.data.stop_reason;
+      const said = blocks.filter((b) => b.type === "text" && b.text).map((b) => b.text!.trim()).join(" ").trim();
+      if (said) reply = said;
+      toolUse = blocks.find((b) => b.type === "tool_use" && b.name === "generate_program");
+      if (toolUse && stop === "max_tokens") {
+        await finish(false);
+        trace.status = "internal_error";
+        trace.error_message = "anon_edit: generate_program truncated at max_tokens";
+        return respond({ error: "no_program" }, 502);
+      }
+      if (toolUse) break;
+      if (stop !== "end_turn" || !said) {
+        trace.error_message = `anon_edit: no generate_program (stop_reason ${stop ?? "none"})`;
+        break;
+      }
+      messages.push({ role: "assistant", content: blocks }, retryTool("generate_program"));
+    }
+  } catch (e) {
+    await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = `anon_edit_threw: ${String(e)}`.slice(0, 200);
+    return respond({ error: "no_program" }, 502);
+  }
+  void logTokenUsage(admin, {
+    pipeline: "coach",
+    provider: "anthropic",
+    model: MODEL,
+    input_tokens: trace.input_tokens ?? 0,
+    output_tokens: trace.output_tokens ?? 0,
+    latency_ms: Date.now() - startedAtMs,
+    status: toolUse?.input ? "success" : "error",
+    metadata: { mode: "onboarding_edit", anon: true },
+  });
+  if (!toolUse?.input) {
+    await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = trace.error_message ?? "anon_edit: no generate_program tool_use";
+    return respond({ error: "no_program" }, 502);
+  }
+  await finish(true);
+  trace.status = "success";
+  trace.tool_calls.push("generate_program");
+  setTraceResponse(trace, reply || null);
+  // Plain words only, and short: it shows as one chat bubble.
+  return respond({
+    program: { name: "generate_program", input: toolUse.input },
+    reply: reply.slice(0, 400) || null,
+    // Answers the app moves along with the program (EditCan).
+    ...(patched?.daysPerWeek != null ? { days_per_week: patched.daysPerWeek } : {}),
+    ...(patched?.macros ? { macros: patched.macros } : {}),
+  }, 200);
+}
+
+// ── Anonymous phase 1 workouts (old app versions only) ──────────────────────
+// Since 2026-12-12 the app builds phase 1 after the paywall and never asks for
+// this. Versions from before that still do (flag phase1-build-timing =
+// before_signup), so it stays until they are gone. Same guards as the program route above:
+// structured input only (the brief is built here), its own rate limit
+// (reserve_anon_phase_slot, 20261128140000), and no writes but the counter.
+// The slot is reserved BEFORE the model runs, so a burst from one device
+// cannot all pass the check; a failed build gives it back. device_id and the
+// IP can be faked, so those caps only stop an honest phone that loops: the
+// global cap (500 a day) and this switch bound the real worst case.
+// ANON_PHASE_BUILD=off turns the route off without a deploy; the app then
+// builds after sign-up as before.
+const ANON_PHASE_BUILD_ENABLED = Deno.env.get("ANON_PHASE_BUILD") !== "off";
+
+async function handleAnonPhaseBuild(args: {
+  admin: any;
+  body: Record<string, unknown>;
+  req: Request;
+  trace: CoachTrace;
+  startedAtMs: number;
+  respond: (body: unknown, status: number) => Promise<Response>;
+}): Promise<Response> {
+  const { admin, body, req, trace, startedAtMs, respond } = args;
+  trace.mode = "onboarding_phase1";
+  if (!ANON_PHASE_BUILD_ENABLED) {
+    trace.status = "unauthorized";
+    trace.error_message = "anon_phase_build_off";
+    return respond({ error: "disabled" }, 403);
+  }
+
+  const deviceId = typeof body.device_id === "string" ? body.device_id.trim().slice(0, 128) : "";
+  if (!deviceId) return respond({ error: "device_id required" }, 400);
+  const intake = body.intake;
+  if (!intake || typeof intake !== "object") return respond({ error: "intake required" }, 400);
+  const phase = sanitizeAnonPhase(body.phase);
+  if (!phase) return respond({ error: "phase required" }, 400);
+
+  // No IP known: null, so the IP caps are skipped rather than every such
+  // request sharing one "unknown" bucket (the device and global caps hold).
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || null;
+  trace.user_id = `anon:${deviceId.slice(0, 12)}`;
+  trace.spans = { anon: true, prebuild: true };
+
+  // The brief is built BEFORE a slot is reserved: nothing that can throw sits
+  // between the reservation and the try below, so no row is left pending.
+  const sane = sanitizeAnonIntake(intake as AnonIntake);
+  // The limit from the session step, else a time written in the preferences
+  // ("Home, 20 minutes"). None known: no limit, like a signed-in account with
+  // none (the brief's 45-60 line is guidance for the model, not a cap).
+  const capMinutes = sessionCap({ profileMinutes: sane.sessionMinutes, preferences: sane.routinePrefs });
+  const message = buildAnonPhaseMessage(sane, phase, capMinutes);
+  const { system } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_plan" });
+
+  // Fail closed, like the program route: the app builds after sign-up instead.
+  const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_phase_slot", {
+    p_device_id: deviceId,
+    p_ip: ip,
+  });
+  if (gateErr) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_phase_quota_err: ${gateErr.message}`.slice(0, 200);
+    return respond({ error: "rate_check_failed" }, 429);
+  }
+  const row = Array.isArray(gate) ? gate[0] : gate;
+  if (!row?.allowed) {
+    trace.status = "rate_limited";
+    trace.error_message = `anon_phase_limit: ${row?.reason ?? "unknown"}`;
+    return respond({ error: "rate_limited", reason: row?.reason ?? "unknown" }, 429);
+  }
+  const slotId = row.slot_id as number | null;
+  // A build that never reached the model gives its slot back. Once the model
+  // has run, the row stays (the global cap counts every paid run) and is
+  // marked ok or failed: a failed one no longer counts against the phone.
+  const release = async () => {
+    if (slotId == null) return;
+    const { error } = await admin.rpc("release_anon_phase_slot", { p_slot_id: slotId });
+    if (error) console.log("[ai-coach] anon phase slot release failed:", error.message);
+  };
+  const finish = async (ok: boolean) => {
+    if (slotId == null) return;
+    const { error } = await admin.rpc("finish_anon_phase_slot", { p_slot_id: slotId, p_ok: ok });
+    if (error) console.log("[ai-coach] anon phase slot finish failed:", error.message);
+  };
+
+  let result: Awaited<ReturnType<typeof runGeneratePlan>>;
+  let modelStarted = false;
+  try {
+    const rows = await loadExerciseCatalog(admin);
+    const catalog = catalogFor(rows, null);
+    const shown = catalogFor(rows, kitOf({ training_preferences: sane.routinePrefs }, message));
+    modelStarted = true;
+    result = await runGeneratePlan(message, {
+      call: makeTextCaller(),
+      catalog,
+      shown,
+      system: system as unknown[],
+      model: MODEL,
+      // Passed straight through: the brief is never re-read for a limit.
+      sessionMinutes: capMinutes,
+    });
+  } catch (e) {
+    if (!modelStarted) await release();
+    else await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = `anon_phase_threw: ${String(e)}`.slice(0, 200);
+    return respond({ error: "no_plan" }, 502);
+  }
+
+  trace.tool_calls.push("generate_plan");
+  trace.input_tokens = result.usage.input_tokens || null;
+  trace.output_tokens = result.usage.output_tokens || null;
+  trace.cache_read_input_tokens = result.usage.cache_read_input_tokens || null;
+  trace.cache_creation_input_tokens = result.usage.cache_creation_input_tokens || null;
+  trace.spans = { ...trace.spans, pipeline_shape: "fanout", calls: result.calls, stages: result.stages };
+  void logTokenUsage(admin, {
+    pipeline: "coach",
+    provider: "anthropic",
+    model: MODEL,
+    input_tokens: result.usage.input_tokens,
+    output_tokens: result.usage.output_tokens,
+    cache_read_tokens: result.usage.cache_read_input_tokens,
+    cache_creation_tokens: result.usage.cache_creation_input_tokens,
+    latency_ms: Date.now() - startedAtMs,
+    status: result.plan ? "success" : "error",
+    error_message: result.error?.slice(0, 200),
+    metadata: { mode: "onboarding_phase1", anon: true, calls: result.calls },
+  });
+
+  if (!result.plan) {
+    await finish(false);
+    trace.status = "internal_error";
+    trace.error_message = (result.error ?? "anon: no plan").slice(0, 200);
+    return respond({ error: "no_plan" }, 502);
+  }
+
+  await finish(true);
+  trace.status = "success";
+  setTraceResponse(trace, result.plan.rationale ?? null);
+  return respond({ plan: { name: "generate_plan", input: result.plan } }, 200);
 }
 
 // The food box module runs on this function's own settings (foodBar.ts). Here,
@@ -4615,16 +5275,27 @@ Deno.serve(async (req) => {
     // without a JWT. Peek the body: consuming it here is safe because this
     // branch returns, so the signed-in path's later req.json() is never
     // reached for anonymous requests.
-    let anonBody: Record<string, unknown> = {};
-    try {
-      anonBody = (await req.json()) as Record<string, unknown>;
-    } catch {
-      /* fall through to 401 */
+    // Read through a byte cap (bodyLimit.ts): this runs before sign-in.
+    const anonRead = await readJsonLimited(req);
+    if (!anonRead.ok && anonRead.status === 413) {
+      trace.status = "bad_request";
+      trace.error_message = "body_too_large";
+      return respond({ error: "Request too large" }, 413);
     }
+    const anonBody: Record<string, unknown> =
+      anonRead.ok && anonRead.value && typeof anonRead.value === "object" ? anonRead.value as Record<string, unknown> : {};
     // The wire name stays "onboarding_plan": every installed client sends it,
     // and renaming it would 400 them. What it returns is the program.
     if (anonBody && anonBody.mode === "onboarding_plan") {
       return handleAnonOnboardingProgram({ admin, body: anonBody, req, trace, startedAtMs, respond });
+    }
+    // Phase 1's workouts before sign-up: old app versions only.
+    if (anonBody && anonBody.mode === "onboarding_phase1") {
+      return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
+    }
+    // One change to the program from the plan reveal's Drona button.
+    if (anonBody && anonBody.mode === "onboarding_edit") {
+      return handleAnonProgramEdit({ admin, body: anonBody, req, trace, startedAtMs, respond });
     }
     trace.status = "unauthorized";
     trace.error_message = auth.reason;
@@ -4645,14 +5316,25 @@ Deno.serve(async (req) => {
   // FREE_PARSE_LIMIT/day free — the handler does its own tier check). It
   // must therefore branch BEFORE the chat access gate below.
   // Coach chat parses the same body here and reuses it (body.messages).
-  let body: { messages?: { role: string; content: string }[] };
-  try {
-    body = await req.json();
-  } catch {
+  // Read through a byte cap (bodyLimit.ts), so one huge body cannot fill the
+  // worker before any check runs. Two photos fit (about 5.4 MB).
+  const bodyRead = await readJsonLimited(req);
+  if (!bodyRead.ok) {
+    trace.status = "bad_request";
+    trace.error_message = bodyRead.status === 413 ? "body_too_large" : "invalid JSON body";
+    return respond({ error: bodyRead.status === 413 ? "Request too large" : "Invalid JSON body" }, bodyRead.status);
+  }
+  if (!bodyRead.value || typeof bodyRead.value !== "object") {
     trace.status = "bad_request";
     trace.error_message = "invalid JSON body";
     return respond({ error: "Invalid JSON body" }, 400);
   }
+  const body = bodyRead.value as { messages?: { role: string; content: string }[] };
+
+  // What they said is kept NOW: a limit, a paywall, a failed model or a closed
+  // app further down must not lose it (userInputs.ts).
+  const said = inputOf(body);
+  if (said) keepAlive(saveUserInput(admin, { traceId: trace.id, userId, input: said }));
 
   if ((body as Record<string, unknown>).mode === "parse_meal") {
     return await handleParseMealRequest({
@@ -4664,6 +5346,13 @@ Deno.serve(async (req) => {
       body: body as Record<string, unknown>,
       respond,
     });
+  }
+
+  // The trace of a refused message says what was refused, and from where. The
+  // full rules further down (step 5) set both again for a turn that runs.
+  if (said) {
+    trace.mode = said.place === "change_today" ? "chat" : said.place;
+    setTraceUserMessage(trace, said.words);
   }
 
   // 3. Drona access gate. Reads the user's current state via
@@ -4926,6 +5615,26 @@ Deno.serve(async (req) => {
     console.log("[ai-coach] exercise-notes fetch threw:", String(e));
   }
 
+  // Session length for this turn: user_profiles.session_minutes (onboarding
+  // asks it), else a time written in training_preferences. A plan build holds
+  // every session to it (sessionTime.ts); chat sees it as
+  // user_context.session_minutes. Read on its own so a database without the
+  // column (app before migration) changes nothing else in 4c.
+  // Started here and awaited inside 4c, so it runs beside the notes read and
+  // adds no round trip of its own.
+  let profileSessionMinutes: number | null = null;
+  let profilePreferences: string | null = null;
+  const sessionMinutesRead = Promise.resolve(
+    userClient.from("user_profiles").select("session_minutes").maybeSingle(),
+  ).then(({ data, error }) =>
+    !error && data && typeof data.session_minutes === "number" ? data.session_minutes : null
+  ).catch(() => null); // no column yet: fall back to the free text
+  // The units this person reads (userUnits.ts). On its own read for the same
+  // reason: no column yet means metric, and nothing else changes.
+  const unitsRead = Promise.resolve(
+    userClient.from("user_profiles").select("unit_prefs").maybeSingle(),
+  ).then(({ data, error }) => error ? null : unitsForContext(data?.unit_prefs)).catch(() => null);
+
   // 4c. Standing profile notes set at onboarding: injury_notes = physical /
   // medical things to train around, training_preferences = how they like to
   // train (equipment, favourite/avoided lifts, session length), and goals =
@@ -4966,6 +5675,7 @@ Deno.serve(async (req) => {
         if (goals.length) ctx.goals = goals;
         trace.has_user_context = true;
       }
+      profilePreferences = prefs || null;
       // The user's date, so "yesterday" and "on Monday" mean their days. Date
       // and weekday only: a clock time here would change the cached
       // user_context block every minute. Only set when we KNOW the zone; a
@@ -4979,6 +5689,89 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     console.log("[ai-coach] profile-notes fetch threw:", String(e));
+  }
+  profileSessionMinutes = await sessionMinutesRead;
+  {
+    const minutes = sessionCap({ profileMinutes: profileSessionMinutes, preferences: profilePreferences });
+    if (minutes != null) {
+      if (!userContext || typeof userContext !== "object") userContext = {};
+      (userContext as Record<string, unknown>).session_minutes = minutes;
+    }
+    const units = await unitsRead;
+    if (units) {
+      if (!userContext || typeof userContext !== "object") userContext = {};
+      (userContext as Record<string, unknown>).units = units;
+    }
+  }
+
+  // 4e. The schedule: what the TODAY card offers today (daily_suggestions) and
+  // the days planned by hand (planned_days, 20261209120000). Drona changes
+  // them with change_schedule, so it has to see them. Only when 4c knows the
+  // user's date, and best effort: a database without planned_days costs only
+  // that list.
+  let dailyPlan: Record<string, unknown> | null = null;
+  try {
+    const ctx = userContext as Record<string, unknown> | null;
+    const todayDate = (ctx?.today as { date?: string } | undefined)?.date;
+    if (ctx && todayDate) {
+      const [cardRes, plannedRes, weekPlan] = await Promise.all([
+        userClient.from("daily_suggestions").select("day, kind, resumes_on, routines(name)").eq("day", todayDate).maybeSingle(),
+        userClient.from("planned_days").select("day, kind, workout, source, routines(name)").gte("day", todayDate).order("day").limit(28),
+        readWeekPlan(admin, userId, todayDate),
+      ]);
+      if (cardRes.error) console.log("[ai-coach] today-card error:", cardRes.error.message);
+      if (plannedRes.error) console.log("[ai-coach] planned-days error:", plannedRes.error.message);
+      // The card's row names no routine ("new", or no row yet and no routines):
+      // the TODAY card offers a day built from the user's own sessions. Read
+      // them so Drona names the same day. Best effort, like the rest of 4e.
+      let history: HistorySplit | null = null;
+      let hasRoutines = false;
+      const tz = (ctx?.today as { time_zone?: string } | undefined)?.time_zone;
+      if (!cardRes.error && (!cardRes.data || cardRes.data.kind === "new") && tz) {
+        try {
+          const { data: own, error: rErr } = await userClient.from("routines")
+            .select("id, name, created_at, routine_exercises(exercises(name, muscle_group, target_muscle, metric_type))")
+            .order("created_at", { ascending: false });
+          if (rErr) console.log("[ai-coach] own-routines error:", rErr.message);
+          hasRoutines = !!rErr || (own ?? []).length > 0;
+          if (!rErr && (cardRes.data || !hasRoutines)) {
+            const since = new Date(Date.now() - 86 * 86_400_000).toISOString();
+            const { data: rows, error: wErr } = await userClient.from("workouts")
+              .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, target_muscle, category, metric_type))")
+              .gte("started_at", since).order("started_at", { ascending: false }).limit(200);
+            if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
+            // The user's wall clock, read as this runtime's local time (as
+            // buildSuggestion does), so "today" is their day, not UTC's.
+            const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
+            const next = pickOwnDay(
+              (rows ?? []).map((w: Record<string, unknown>) => ({
+                ...w,
+                started_at: wall(w.started_at as string | null),
+                finished_at: wall(w.finished_at as string | null),
+                created_at: wall(w.created_at as string | null),
+              })),
+              own ?? [],
+              new Date(`${todayDate}T12:00:00`),
+            );
+            history = next && !next.routine ? next.split : null;
+          }
+        } catch (e) {
+          console.log("[ai-coach] history-split threw:", String(e));
+        }
+      }
+      dailyPlan = weekPlan?.story ?? null;
+      const schedule = scheduleForContext(
+        todayDate,
+        cardRes.error ? null : cardRes.data,
+        plannedRes.error ? null : plannedRes.data,
+        history,
+        hasRoutines,
+        weekPlan ? weekForContext(todayDate, weekPlan.week, weekPlan.days, plannedRes.error ? null : plannedRes.data) : null,
+      );
+      if (schedule) ctx.schedule = schedule;
+    }
+  } catch (e) {
+    console.log("[ai-coach] schedule fetch threw:", String(e));
   }
 
   // 4d. Fuel days (0139). Two reads, both best effort like 4c: a database
@@ -5148,14 +5941,19 @@ Deno.serve(async (req) => {
     await Promise.all([
       (async () => {
         try {
-          const { data, error } = await userClient
+          const read = (cols: string) => userClient
             .from("coach_memory")
-            .select("category, key, value, updated_at")
+            .select(cols)
             .eq("status", "active")
             .order("updated_at", { ascending: false })
             .limit(60);
+          // kind / expires_on come with migration 20261211120000; before it, the old columns.
+          let { data, error } = await read("category, key, value, updated_at, kind, expires_on");
+          if (error?.code === "42703") ({ data, error } = await read("category, key, value, updated_at"));
           if (error) return console.log("[ai-coach] memory read error:", error.message);
-          const facts = memoryForContext((data ?? []) as MemoryRow[]);
+          // The person's own date when known (set above), else UTC's.
+          const ctxToday = ((userContext as Record<string, unknown> | null)?.today as { date?: string } | undefined)?.date;
+          const facts = memoryForContext((data ?? []) as unknown as MemoryRow[], ctxToday ?? new Date().toISOString().slice(0, 10));
           if (facts.length > 0) {
             ctxOf().memory = facts;
             trace.has_user_context = true;
@@ -5230,9 +6028,12 @@ Deno.serve(async (req) => {
   // facts and the nightly sweep never read app text as the user's words.
   // Client-asserted, so never a trust signal: setting it on a typed message
   // only drops that user's own turn from their own memory and preview.
+  // Words typed in the dashboard's "change today" box ride inside such a turn:
+  // those are theirs, and are kept on their own ("my knee hurts, not legs").
   const openedByApp = (body as { opened_by_app?: unknown }).opened_by_app === true;
-  trace.last_user_message_preview = openedByApp ? null : preview(lastUser?.content ?? null);
-  if (!openedByApp && typeof lastUser?.content === "string") FULL_USER_TEXT.set(trace, lastUser.content);
+  const theirWords = openedByApp ? boxWords(lastUser?.content) : typeof lastUser?.content === "string" ? lastUser.content : null;
+  setTraceUserMessage(trace, theirWords);
+  if (theirWords != null) FULL_USER_TEXT.set(trace, theirWords);
 
   // Generate-flow routing (Phase 2.5): client sets `force_tool` to one of
   // 'generate_workout' | 'generate_plan'. We narrow the toolkit to that
@@ -5369,15 +6170,35 @@ Deno.serve(async (req) => {
   // The client says which drawn blocks it can show (ui: ["blocks_v1"]). An
   // older app sends nothing and keeps getting plain markdown.
   const clientUi = (body as { ui?: unknown }).ui;
-  const richReplies = Array.isArray(clientUi) && clientUi.includes("blocks_v1");
+  // Talk mode: a spoken turn gets Haiku, a short-reply instruction and no
+  // drawn blocks (voiceTurn.ts). Nothing on screen is read out.
+  const voiceTurn = isVoiceTurn(body, mode, forceTool);
+  const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
+  const actionApprovalReceipts = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("action_approval_receipts_v1");
+  const appActionsV4 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v4");
+  const appActionsV3 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v3");
+  const appActionsV2 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v2");
+  const appActions = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v1");
+  const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
+  // Form clips for exercises Drona names (ui: ["clips_v1"]); never on a spoken turn.
+  const clipReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("clips_v1");
+  // ui clips_v2: every named exercise gets a card, with or without a clip.
+  const clipCards = clipReplies && clientUi.includes("clips_v2");
+  // Only a streamed turn can wait for a picture and place it in the reply.
+  const formPictures = clipReplies && clientUi.includes("pictures_v1") && FORM_PICTURE && !!GEMINI_API_KEY
+    && (body as { stream?: unknown }).stream === true;
   // Chat sends the short summary; the held sections answer coach_get_user_details.
   // userContext itself stays whole for everything after this point.
   const leanContext = LEAN_CHAT_CONTEXT && mode === "chat";
-  const leaned = leanContext ? leanUserContext(userContext) : null;
+  const leaned = leanContext ? leanUserContext(userContext, dailyPlan) : null;
   const leanHeld: HeldSections | null = leaned?.held ?? null;
-  let { system, tools } = buildSystemPrompt({
+  // Rules and tools few messages need wait until Drona loads them
+  // (onDemandTools.ts). Never on a spoken turn (it has no card tools worth a
+  // second step) or one that must end in a named tool.
+  const toolsOnDemand = leanContext && !voiceTurn && !forceTool && onDemandFor(CHAT_ON_DEMAND, userId);
+  let { system, tools, onDemand: onDemandPacks = null } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, leanContext,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, actionApprovalReceipts,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
@@ -5404,7 +6225,9 @@ Deno.serve(async (req) => {
       },
     ] as typeof system;
   }
-  trace.model = MODEL;
+  // After every cached block, so the prompt-cache prefix is unchanged.
+  if (voiceTurn) system = withVoiceBlock(system) as typeof system;
+  trace.model = turnModel;
   // Record the resolved mode on EVERY turn. This was previously assigned only
   // in handleFanoutPlan ("generate_plan") and the onboarding path
   // ("onboarding_plan"), so chat, live_workout and all six discuss/refine
@@ -5412,6 +6235,8 @@ Deno.serve(async (req) => {
   // Program chat was therefore impossible to measure separately, which is
   // exactly the question we could not answer when timeouts were reported.
   trace.mode = mode;
+  // Which prompt this turn ran with, so the two can be compared in coach_traces.
+  if (onDemandPacks) trace.spans = { ...(trace.spans ?? {}), tools_on_demand: true };
 
   // ── Fan-out plan generation ─────────────────────────────────────────────
   // A fresh generate_plan (NOT refine/discuss, which are conversational and
@@ -5430,15 +6255,37 @@ Deno.serve(async (req) => {
       admin, trace, userId, startedAtMs, respond,
       system: system as unknown[],
       userMessage: lastUser?.content ?? "",
+      sessionMinutes: sessionCap({
+        profileMinutes: profileSessionMinutes,
+        preferences: profilePreferences,
+        request: typeof lastUser?.content === "string" ? lastUser.content : null,
+      }),
       stream: (body as { stream?: unknown }).stream === true,
       userClient,
+      userContext,
     });
   }
 
   // After the fan-out branch on purpose: fan-out adds its own catalog block,
   // and two would double the input and the cache markers.
   if (CATALOG_MODES.has(mode ?? "")) {
-    system = withExerciseCatalog(system, await loadExerciseCatalog(admin)) as typeof system;
+    system = withExerciseCatalog(system, catalogFor(await loadExerciseCatalog(admin), null)) as typeof system;
+  }
+
+  // Photos and PDFs on the message being sent (chatAttachments.ts). None:
+  // exactly today's request. They ride only on the last user turn, before
+  // its words, and are never kept or traced.
+  const attachGate = readChatAttachments(body as Record<string, unknown>, mode);
+  if (attachGate.kind === "bad") {
+    trace.status = "bad_request";
+    trace.error_message = `attachment_${attachGate.error}`;
+    return respond({ error: attachRefusal(attachGate.error) }, 400);
+  }
+  const attachedFiles = attachGate.kind === "files" ? attachGate.files : [];
+  if (attachedFiles.length > 0) {
+    // Kinds and sizes only. Not on the trace row: it is inserted as is, and
+    // a key with no column would fail the insert.
+    console.log("[ai-coach] chat attachments:", JSON.stringify(attachmentTraceView(attachedFiles)));
   }
 
   // ── Streaming branch (Phase 2.6) ────────────────────────────────────────
@@ -5447,10 +6294,11 @@ Deno.serve(async (req) => {
   // text deltas, tool-call status, and a final `done` event with citations.
   const streamMode = (body as { stream?: unknown }).stream === true;
   if (streamMode) {
-    const initialConversation: AnthropicMessage[] = incomingMessages.map((m) => ({
+    const initialConversation: AnthropicMessage[] = withAttachments(incomingMessages.map((m) => ({
       role: m.role as "user" | "assistant",
-      content: m.content,
-    }));
+      // A past picture goes back as what it showed, never as its fence.
+      content: m.role === "assistant" ? hidePictures(m.content) : m.content,
+    })), attachedFiles) as AnthropicMessage[];
     const { response: sseResponse, sse } = createSSEResponse();
 
     // Pick the right output budget. Multi-day plans easily push 2k+ tokens
@@ -5473,7 +6321,54 @@ Deno.serve(async (req) => {
         : forceTool === 'generate_workout' || mode === 'refine_workout' || mode === 'discuss_workout'
           || mode === 'live_workout'
           ? GENERATE_WORKOUT_MAX_TOKENS
+          : voiceTurn
+          ? VOICE_MAX_TOKENS
           : CHAT_MAX_TOKENS;
+
+    const drawPicture = formPictures
+      ? (input: Record<string, unknown>) =>
+        drawFormPicture(input, {
+          apiKey: GEMINI_API_KEY!,
+          reserve: async () => {
+            const { data, error } = await userClient.rpc("try_reserve_form_picture", {
+              p_burst: FORM_PICTURE_LIMITS.burst,
+              p_burst_seconds: FORM_PICTURE_LIMITS.burstWindowSeconds,
+              p_day_cap: freeTier ? FORM_PICTURE_LIMITS.freeDay : FORM_PICTURE_LIMITS.paidDay,
+            });
+            const row = (Array.isArray(data) ? data[0] : data) as { inserted?: boolean; reason?: string } | null;
+            // No migration yet, or a failed read: no slot, so no paid call.
+            if (error || row?.inserted !== true) return { ok: false, reason: error?.message ?? row?.reason ?? "no slot" };
+            return { ok: true };
+          },
+          // The newest slot is the one just taken: one picture per reply.
+          release: async () => {
+            const { data } = await admin.from("form_picture_usage").select("request_at")
+              .eq("user_id", userId).order("request_at", { ascending: false }).limit(1).maybeSingle();
+            if (!data) return;
+            const { error } = await admin.from("form_picture_usage").delete()
+              .eq("user_id", userId).eq("request_at", data.request_at);
+            if (error) console.log("[ai-coach] form picture slot not given back:", error.message);
+          },
+          store: async (name, bytes, mime) => {
+            const { error } = await admin.storage.from(FORM_PICTURE_BUCKET)
+              .upload(name, bytes, { contentType: mime, cacheControl: "31536000" });
+            if (error) console.log("[ai-coach] form picture upload failed:", error.message);
+            return !error;
+          },
+          log: (use: GeminiUse, step, ok) => {
+            void logTokenUsage(admin, {
+              pipeline: "form_picture",
+              provider: "google",
+              model: use.model,
+              input_tokens: use.input_tokens,
+              output_tokens: use.text_tokens + use.image_tokens,
+              latency_ms: use.latency_ms,
+              status: "success",
+              metadata: { user_id: userId, step, ok, picture_usd: usdOf(use, new Date()) },
+            });
+          },
+        })
+      : null;
 
     // Headers flush as soon as we return; body fills asynchronously.
     //
@@ -5503,7 +6398,7 @@ Deno.serve(async (req) => {
                 ? 'programming'
                 : 'thinking';
         sse.write("status", { phase: statusPhase });
-        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld);
+        const result = await runStreamingToolLoop(sse, system, tools, initialConversation, userClient, trace, effectiveForceTool, maxTokens, leanHeld, turnModel, drawPicture, onDemandPacks);
 
         // Citations: same regex as non-streaming path
         const refs = new Set<number>();
@@ -5524,7 +6419,7 @@ Deno.serve(async (req) => {
         trace.cache_creation_input_tokens = result.totalCacheCreation || null;
         trace.cache_read_input_tokens = result.totalCacheRead || null;
         trace.citation_ids = citations.map((c) => c.id);
-        trace.response_preview = preview(result.finalText);
+        setTraceResponse(trace, result.finalText);
 
         // Phase 3 observability: one row per coach turn into token_usage_log.
         // The trace table already captures this for the Conversations page,
@@ -5533,7 +6428,7 @@ Deno.serve(async (req) => {
         void logTokenUsage(admin, {
           pipeline: "coach",
           provider: "anthropic",
-          model: MODEL,
+          model: turnModel,
           input_tokens: result.totalInput,
           output_tokens: result.totalOutput,
           cache_read_tokens: result.totalCacheRead,
@@ -5545,6 +6440,7 @@ Deno.serve(async (req) => {
             // Use the resolved mode so refine sessions show as 'refine_*'
             // instead of bucketed under 'chat'. Helps cost-page breakdowns.
             mode,
+            voice: voiceTurn,
             message_count: incomingMessages.length,
             tool_calls: trace.tool_calls,
             citation_count: citations.length,
@@ -5583,11 +6479,11 @@ Deno.serve(async (req) => {
         void logTokenUsage(admin, {
           pipeline: "coach",
           provider: "anthropic",
-          model: MODEL,
+          model: turnModel,
           latency_ms: Date.now() - startedAtMs,
           status: "error",
           error_message: `stream_threw: ${String(e)}`.slice(0, 200),
-          metadata: { user_id: userId, mode, stream: true },
+          metadata: { user_id: userId, mode, stream: true, voice: voiceTurn },
         });
       } finally {
         if (heartbeat) clearInterval(heartbeat);
@@ -5608,10 +6504,10 @@ Deno.serve(async (req) => {
   //  - terminal tools (generate_workout / generate_plan) are NOT executed;
   //    their input IS the structured response, returned in `structured`
   //    just like the streaming `done` event does
-  let conversation: AnthropicMessage[] = incomingMessages.map((m) => ({
+  let conversation: AnthropicMessage[] = withAttachments(incomingMessages.map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
-  }));
+  })), attachedFiles) as AnthropicMessage[];
 
   // Same budget logic as the streaming branch — refine modes get the
   // generate-sized ceiling because the session ends with an emission of
@@ -5640,6 +6536,7 @@ Deno.serve(async (req) => {
     conversation.push(requireTool(effectiveForceTool));
   }
   let retriedForce = false;
+  const loader = new OnDemandLoader(onDemandPacks);
 
   try {
     for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter++) {
@@ -5705,7 +6602,7 @@ Deno.serve(async (req) => {
       // are NOT executed server-side; their `input` IS the structured response.
       const toolUses = contentBlocks.filter((b) => b.type === "tool_use");
       const terminalUse = toolUses.find(
-        (b) => typeof b.name === "string" && STRUCTURED_TOOLS.has(b.name),
+        (b) => typeof b.name === "string" && STRUCTURED_TOOLS.has(b.name) && !loader.handles(b.name),
       );
       if (terminalUse) {
         // Same as the streaming branch: save any decision emitted alongside
@@ -5726,8 +6623,10 @@ Deno.serve(async (req) => {
 
       // Regular data-fetch tools: execute each, append assistant + tool_result
       // turns, loop again.
+      const loadUses = toolUses.filter((b) => loader.handles(b.name));
+      const loads = loadTools(loader, loadUses, trace);
       const toolResults = await Promise.all(
-        toolUses.map(async (block) => {
+        toolUses.filter((b) => !loadUses.includes(b)).map(async (block) => {
           const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, leanHeld);
           // Record after the call, not before: the result is what tells us
           // whether the tool actually worked.
@@ -5741,7 +6640,7 @@ Deno.serve(async (req) => {
       );
 
       conversation.push({ role: "assistant", content: contentBlocks });
-      conversation.push({ role: "user", content: toolResults });
+      conversation.push({ role: "user", content: [...loads.results, ...toolResults, ...loads.rules] });
 
       // Last iteration safety: if we'd loop forever, break with whatever
       // intermediate text the model produced (or a fallback).
@@ -5801,7 +6700,7 @@ Deno.serve(async (req) => {
   trace.output_tokens = totalOutput || null;
   trace.cache_creation_input_tokens = totalCacheCreation || null;
   trace.cache_read_input_tokens = totalCacheRead || null;
-  trace.response_preview = preview(finalText);
+  setTraceResponse(trace, finalText);
 
   // Phase 3 observability: mirror the streaming branch's log.
   void logTokenUsage(admin, {

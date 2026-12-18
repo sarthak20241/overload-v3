@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, TextInput, TouchableOpacity, Pressable, StyleSheet } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
@@ -27,22 +27,25 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { WEIGHT_WHEEL, displayFromKg, kgFromDisplay } from '@/lib/weightWheel';
 import { PaceSlider } from '@/components/onboarding/PaceSlider';
-import { paceBounds } from '@/lib/onboarding';
+import { PaceWarning } from '@/components/onboarding/PaceWarning';
+import { PaceDate } from '@/components/onboarding/PaceDate';
+import { EMPTY_ANSWERS, maintenanceKcal, paceBounds } from '@/lib/onboarding';
+import { goalDateRate, paceFacts } from '@/lib/paceFacts';
 import { weightLog as serverWeightLog } from '@/lib/bodyLogSync';
 import { useToast } from '@/components/ui/Toast';
 import { Colors, FontFamily, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { loadProfileRow } from '@/lib/profileReads';
 import {
   DAY_CHOICES, INTAKE_STEPS, MINUTE_CHOICES, PLACE_LABELS, TIMELINE_CHOICES, TIMELINE_LABELS,
-  afterEdit, dronaLead, formatWeight, toggleIntakeGoal, paceDateText, paceDirection, paceLine, paceWeeks, usesPace, intakeFromProfile, isWeightGoal, reviewRows, stepDone, suggestedTargetKg, targetPrompt,
+  afterEdit, dronaLead, formatWeight, toggleIntakeGoal, paceDateText, paceDirection, paceInText, planIntakeAnswers, usesPace, intakeFromProfile, isWeightGoal, reviewRows, stepDone, suggestedTargetKg, targetPrompt,
   timelineDetail, wheelStartKg,
   type GoalIntakeAnswers, type IntakeGoal, type IntakePlace, type IntakeStep, type IntakeTimeline,
 } from '@/lib/goalIntake';
 
-const GOAL_OPTIONS: { value: IntakeGoal; title: string; icon: keyof typeof Feather.glyphMap }[] = [
+const GOAL_OPTIONS: { value: IntakeGoal; title: string; icon: IconName }[] = [
   { value: 'fat_loss', title: 'Lose fat', icon: 'trending-down' },
   { value: 'hypertrophy', title: 'Build muscle', icon: 'trending-up' },
-  { value: 'strength', title: 'Get stronger', icon: 'anchor' },
+  { value: 'strength', title: 'Get stronger', icon: 'dumbbell' },
   { value: 'endurance', title: 'Build endurance', icon: 'wind' },
   { value: 'general', title: 'Get fit overall', icon: 'heart' },
   { value: 'other', title: 'Something else', icon: 'edit-3' },
@@ -50,9 +53,9 @@ const GOAL_OPTIONS: { value: IntakeGoal; title: string; icon: keyof typeof Feath
 
 const WEIGHT_UNITS = [{ value: 'kg', label: 'kg' }, { value: 'lbs', label: 'lbs' }] as const;
 
-const PLACE_OPTIONS: { value: IntakePlace; icon: keyof typeof Feather.glyphMap }[] = [
+const PLACE_OPTIONS: { value: IntakePlace; icon: IconName }[] = [
   { value: 'gym', icon: 'home' },
-  { value: 'home', icon: 'box' },
+  { value: 'home', icon: 'house' },
   { value: 'bodyweight', icon: 'user' },
 ];
 
@@ -78,7 +81,7 @@ export function GoalIntake({
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const clerkId = user?.id ?? null;
-  const { weightUnit, goalWeight } = useBasicInfo();
+  const { units, weightUnit, goalWeight } = useBasicInfo();
   const [a, setA] = useState<GoalIntakeAnswers>(
     () => initial ?? { ...intakeFromProfile(null, weightUnit), targetKg: goalWeight ?? null },
   );
@@ -134,12 +137,51 @@ export function GoalIntake({
     return () => { live = false; };
   }, [clerkId, supabase, weightUnit, goalWeight]);
 
+  // Height, age and sex from the profile, for the pace facts (body size and
+  // the calorie floor). Read even after the user started answering.
+  const [body, setBody] = useState<{ heightCm: number | null; ageYears: number | null; gender: 'M' | 'F' | 'O' | null }>({ heightCm: null, ageYears: null, gender: null });
+  useEffect(() => {
+    if (!clerkId || !isSupabaseConfigured) return;
+    let live = true;
+    loadProfileRow(supabase, clerkId).then((data: any) => {
+      if (!live || !data) return;
+      const h = Number(data.height_cm);
+      const dob = data.date_of_birth ? new Date(data.date_of_birth) : null;
+      const age = dob && !isNaN(dob.getTime()) ? Math.floor((Date.now() - dob.getTime()) / (365.25 * 864e5)) : null;
+      const g = data.gender === 'M' || data.gender === 'F' || data.gender === 'O' ? data.gender : null;
+      setBody({ heightCm: h > 0 ? h : null, ageYears: age && age > 0 ? age : null, gender: g });
+    }, () => {});
+    return () => { live = false; };
+  }, [clerkId, supabase]);
+
   // The pace slider's bounds and recommended pace: the same as onboarding.
   const bounds = useMemo(
     () => (usesPace(a) ? paceBounds(paceDirection(a), a.currentKg!) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [a.goal, a.hasTarget, a.targetKg, a.currentKg],
   );
+
+  // Facts under a fast pace (we inform, never block), and the pace the
+  // calorie floor really allows, so the date on the card is a true one.
+  const pace = useMemo(() => {
+    if (!bounds || a.weeklyRateKg == null) return null;
+    return paceFacts({
+      direction: paceDirection(a),
+      weightKg: a.currentKg!,
+      rateKg: a.weeklyRateKg,
+      heightCm: body.heightCm,
+      maintenanceKcal: maintenanceKcal({ ...EMPTY_ANSWERS, ...body, weightKg: a.currentKg, frequency: a.days }),
+    });
+    // Deps are a's fields, not a: paceDirection reads goal, hasTarget,
+    // targetKg and currentKg; the rest is read above. Add any new field here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bounds, a.goal, a.hasTarget, a.targetKg, a.weeklyRateKg, a.currentKg, a.days, body]);
+  // The answers with the pace the date may use; null = the floor leaves no
+  // pace to promise, so the card shows no date.
+  const dateRate = a.weeklyRateKg == null ? null : goalDateRate(pace, a.weeklyRateKg);
+  const paceShown: GoalIntakeAnswers | null = dateRate == null ? null : { ...a, weeklyRateKg: dateRate };
+  // What Drona is sent and the review step shows (lib/goalIntake).
+  const planAnswers = planIntakeAnswers(a, dateRate);
 
   // The slider sits on the recommended pace until the user moves it. A new
   // direction (a cut turned into a gain, or back) is a new scale: it starts
@@ -205,7 +247,8 @@ export function GoalIntake({
   const progress = step === 'review' ? 1 : (qIndex + 1) / (QUESTION_STEPS.length + 1);
   const canGo = stepDone(step, a);
   // The answers so far, in question order: every step before this one.
-  const answered = reviewRows(a).filter(
+  // planAnswers, so the pace row shows the date Drona will plan for.
+  const answered = reviewRows(planAnswers).filter(
     (r) => INTAKE_STEPS.indexOf(r.step) < INTAKE_STEPS.indexOf(step) && !!r.value,
   );
 
@@ -213,7 +256,7 @@ export function GoalIntake({
     switch (step) {
       case 'goal':
         return (
-          <Question title="What are you working toward?" sub="Pick all that apply. Drona plans the phases around them.">
+          <Question title="What are you working toward?" sub="Pick all that apply. Drona AI plans the phases around them.">
             <View style={st.list}>
               {GOAL_OPTIONS.map((o, i) => (
                 <OptionCard
@@ -241,7 +284,7 @@ export function GoalIntake({
           </Question>
         );
       case 'target': {
-        const p = targetPrompt(a.goal);
+        const p = targetPrompt(a.goal, units);
         if (isWeightGoal(a.goal)) {
           const shown = a.targetKg ?? wheelStartKg(a);
           const first = suggestedTargetKg(a.goal, a.currentKg);
@@ -288,7 +331,7 @@ export function GoalIntake({
                 <Text style={[st.today, { color: C.mutedFg }]}>
                   {a.currentKg != null ? `Today: ${formatWeight(a.currentKg, a.unit)}` : "Add today's weight"}
                 </Text>
-                <Feather name="edit-2" size={12} color={C.mutedFg} />
+                <Icon name="edit-2" size={12} color={C.mutedFg} />
               </Pressable>
               <View style={st.wheelRow}>
                 <WeightWheel
@@ -315,7 +358,7 @@ export function GoalIntake({
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${formatWeight(first, a.unit)} as a first target`}
                 >
-                  <Feather name="target" size={13} color={C.accentText} />
+                  <Icon name="target" size={13} color={C.accentText} />
                   <Text style={[st.suggestText, { color: C.foreground }]}>
                     A good first target: {formatWeight(first, a.unit)}
                   </Text>
@@ -366,21 +409,24 @@ export function GoalIntake({
                 max={bounds.max}
                 recommended={bounds.recommended}
                 value={a.weeklyRateKg}
-                unitLabel="kg"
+                unitLabel={a.unit}
+                onUnitChange={(u) => set({ unit: u })}
+                tone={pace?.tone}
+                caption={paceDirection(a) === 'loss' ? 'Weight loss a week' : 'Weight gain a week'}
                 onChange={(rate) => { rateTouched.current = true; set({ weeklyRateKg: rate }); }}
               />
-              <View style={[st.paceCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Text style={[st.paceCardTitle, { color: C.foreground }]}>
-                  {formatWeight(a.targetKg!, a.unit)} by <Text style={{ color: C.accentText }}>{paceDateText(a, today) ?? '...'}</Text>
-                </Text>
-                <Text style={[st.paceCardSub, { color: C.textMuted }]}>About {paceWeeks(a)} weeks</Text>
-                <Text style={[st.paceCardLine, { color: C.textDim }]}>{paceLine(a.weeklyRateKg, bounds.recommended)}</Text>
+              <View style={st.paceCard}>
+                {paceShown
+                  ? <PaceDate lead={`${formatWeight(a.targetKg!, a.unit)} in about`} date={paceInText(paceShown) ?? '...'} tone={pace?.tone} textStyle={st.paceCardTitle} />
+                  : <Text style={[st.paceCardTitle, { color: C.foreground }]}>{`${formatWeight(a.targetKg!, a.unit)}, no date yet`}</Text>}
+                {paceShown && <Text style={[st.paceCardSub, { color: C.textMuted }]}>By {paceDateText(paceShown, today)}</Text>}
               </View>
+              <PaceWarning pace={pace} />
             </Question>
           );
         }
         return (
-          <Question title="How long should this block run?" sub="Not sure? Let Drona pick a length that fits your goal.">
+          <Question title="How long should this block run?" sub="Not sure? Let Drona AI pick a length that fits your goal.">
             <View style={st.list}>
               {TIMELINE_CHOICES.map((t, i) => (
                 <OptionCard
@@ -415,7 +461,7 @@ export function GoalIntake({
         );
       case 'place':
         return (
-          <Question title="Where do you train?" sub="Drona picks exercises you can do there.">
+          <Question title="Where do you train?" sub="Drona AI picks exercises you can do there.">
             <View style={st.list}>
               {PLACE_OPTIONS.map((o, i) => (
                 <OptionCard key={o.value} index={i} compact icon={o.icon} title={PLACE_LABELS[o.value]} selected={a.place === o.value} onPress={() => pickAndNext({ place: o.value })} />
@@ -438,9 +484,9 @@ export function GoalIntake({
         );
       case 'review':
         return (
-          <Question title="Here's what you told me" sub="Tap a line to change it. Next, Drona lays out the phases and checks with you before building.">
+          <Question title="Here's what you told me" sub="Tap a line to change it. Next, Drona AI lays out the phases and checks with you before building.">
             <View style={[st.reviewCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-              {reviewRows(a).map((r, i) => (
+              {reviewRows(planAnswers).map((r, i) => (
                 <Pressable
                   key={r.step}
                   onPress={() => openToEdit(r.step)}
@@ -450,7 +496,7 @@ export function GoalIntake({
                 >
                   <Text style={[st.reviewLabel, { color: C.mutedFg }]}>{r.label}</Text>
                   <Text style={[st.reviewValue, { color: C.foreground }]} numberOfLines={2}>{r.value}</Text>
-                  <Feather name="chevron-right" size={14} color={C.textDim} />
+                  <Icon name="chevron-right" size={14} color={C.textDim} />
                 </Pressable>
               ))}
             </View>
@@ -463,16 +509,16 @@ export function GoalIntake({
     <View style={{ flex: 1 }}>
       <View style={st.header}>
         <TouchableOpacity onPress={goBack} style={[st.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={16} color={C.foreground} />
+          <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={[st.track, { backgroundColor: C.muted }]}>
-          <View style={[st.fill, { width: `${Math.round(progress * 100)}%`, backgroundColor: Colors.primary }]} />
+          <View style={[st.fill, { width: `${Math.round(progress * 100)}%`, backgroundColor: C.primary }]} />
         </View>
         <TouchableOpacity
           onPress={() => { track('goal_intake_skipped', { step }); onSkip(); }}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Skip the questions and chat with Drona"
+          accessibilityLabel="Skip the questions and chat with Drona AI"
         >
           <Text style={[st.skip, { color: C.mutedFg }]}>Just chat</Text>
         </TouchableOpacity>
@@ -513,8 +559,8 @@ export function GoalIntake({
       <View style={st.footer}>
         {step === 'review' ? (
           <PrimaryCta
-            label="Ask Drona to plan it"
-            onPress={() => { track('goal_intake_sent', { goal: a.goal, timeline: a.timeline, days: a.days }); onDone(a); }}
+            label="Ask Drona AI to plan it"
+            onPress={() => { track('goal_intake_sent', { goal: a.goal, timeline: a.timeline, days: a.days }); onDone(planAnswers); }}
           />
         ) : (
           todayOpen ? (
@@ -625,10 +671,9 @@ const st = StyleSheet.create({
   suggest: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', marginTop: Spacing.md, height: 36, paddingHorizontal: 14, borderRadius: Radius.full, borderWidth: 1 },
   suggestText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   skipTarget: { alignSelf: 'center', marginTop: Spacing.lg },
-  paceCard: { borderRadius: 20, borderWidth: 1, padding: Spacing.lg, marginTop: Spacing.xl, alignItems: 'center', gap: 4 },
+  paceCard: { marginTop: Spacing.xl, alignItems: 'center', gap: 4 },
   paceCardTitle: { fontFamily: FontFamily.display, fontSize: 22 },
   paceCardSub: { fontSize: FontSize.md },
-  paceCardLine: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 2 },
   skipTargetText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, textDecorationLine: 'underline' },
   reviewValue: { flex: 1, fontSize: FontSize.md, fontWeight: FontWeight.semibold },
   footer: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm, paddingBottom: Spacing.lg },

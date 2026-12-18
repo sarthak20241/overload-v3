@@ -9,27 +9,35 @@
  * so this screen is stateless and deep-linkable. Calm/mature system throughout.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { useSupabaseClient } from '@/lib/supabase';
 import { loadServings, logFood, logParsedMeal, getLogMeal, setLogMeal, type PickerFood, type ParsedMealItem } from '@/lib/dietData';
 import {
-  defaultServing, nutrientsForAmount, resolveBaseAmount,
+  defaultServing, formatServing, nutrientsForAmount, resolveBaseAmount,
   type FoodServing, type MealType,
 } from '@/lib/foods';
+import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
+import { usePickedPortion } from '@/hooks/usePickedPortion';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 
-const MEALS: { type: MealType; label: string; icon: keyof typeof Feather.glyphMap }[] = [
+const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
   { type: 'lunch', label: 'Lunch', icon: 'sun' },
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'coffee' },
+  { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
 const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
 const r0 = (n: number) => Math.round(n);
@@ -37,7 +45,11 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export default function FoodDetailScreen() {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
+  // Android edge-to-edge never shrinks the window for the keyboard: pad the
+  // scroll and lift the focused field above it (see useKeyboardAwareScroll).
+  const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
   const supabase = useSupabaseClient();
   const params = useLocalSearchParams<{ meal?: string; food?: string; source?: string; assumption?: string; qty?: string; unit?: string }>();
 
@@ -92,18 +104,22 @@ export default function FoodDetailScreen() {
   }, [food, supabase, params.qty, params.unit]);
 
   const qtyNum = Math.max(parseFloat(qty) || 0, 0);
+  const portion = usePickedPortion({
+    food: food && `${food.id ?? ''}|${food.name}`, unit: foodUnit,
+    label: servingLabel, qty, setLabel: setServingLabel, setQty,
+  });
 
   const nutr = useMemo(() => {
     if (!food) return null;
-    const grams = resolveBaseAmount({ ...food, servings }, servingLabel, qtyNum || 0) ?? 100 * (qtyNum || 0);
+    const grams = resolveBaseAmount({ ...food, servings }, portion.label, portion.quantity) ?? 100 * portion.quantity;
     return { grams, n: nutrientsForAmount(food, grams) };
-  }, [food, servings, servingLabel, qtyNum]);
+  }, [food, servings, portion.label, portion.quantity]);
 
   if (!food) {
     return (
       <View style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top }}>
         <Pressable onPress={() => router.navigate('/food-search')} style={{ padding: Spacing.xl }}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>Food not found.</Text>
       </View>
@@ -129,8 +145,8 @@ export default function FoodDetailScreen() {
         // meal_entries snapshot (migration 0076). assumption is carried on the
         // item only for shape parity with the parser; it isn't stored.
         const item: ParsedMealItem = {
-          food_id: food!.id ?? null, food_name: food!.name, quantity: qtyNum,
-          serving_label: servingLabel, grams: nutr!.grams,
+          food_id: food!.id ?? null, food_name: food!.name, quantity: portion.quantity,
+          serving_label: portion.label, grams: nutr!.grams,
           kcal: n.kcal, protein_g: n.protein_g, carb_g: n.carb_g, fat_g: n.fat_g, fiber_g: n.fiber_g ?? null,
           source: aiSource, assumption: params.assumption || null,
           confidence: aiSource === 'estimate' ? 'low' : aiSource === 'web' ? 'medium' : 'high',
@@ -141,8 +157,8 @@ export default function FoodDetailScreen() {
         ({ error } = await logFood(supabase, {
           mealType: meal,
           food: { ...food!, servings },
-          servingLabel,
-          quantity: qtyNum,
+          servingLabel: portion.label,
+          quantity: portion.quantity,
         }));
       }
       if (error) { haptics.warning(); return; }
@@ -163,16 +179,26 @@ export default function FoodDetailScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.navigate('/food-search')} />
       <View style={s.header}>
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.back}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={s.headerTitle}>Add Food</Text>
         <View style={s.back} />
       </View>
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
+      <BackSwipeScroll onBack={() => router.navigate('/food-search')}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 110 }}
+        ref={scrollRef}
+        {...scrollProps}
+        contentContainerStyle={[
+          { paddingBottom: insets.bottom + 110 },
+          Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -180,7 +206,7 @@ export default function FoodDetailScreen() {
 
         {savedNote && (
           <View style={[s.provenance, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}>
-            <Feather name="bookmark" size={12} color={C.accentText} />
+            <Icon name="bookmark" size={12} color={C.accentText} />
             <Text style={[s.provenanceTxt, { color: C.accentText }]}>{savedNote}</Text>
           </View>
         )}
@@ -189,20 +215,23 @@ export default function FoodDetailScreen() {
         <FoodCompositionCard n={n} C={C} />
 
         {/* Serving size */}
-        <Text style={s.eyebrow}>Serving size</Text>
+        <View style={s.labelRow}>
+          <Text style={s.eyebrow}>Serving size</Text>
+          <UnitSwitch kind="food" surface="food_detail" style={s.labelSwitch} />
+        </View>
         {loadingServ ? (
           <OrbLoader color={C.textMuted} style={{ alignSelf: 'flex-start', marginLeft: Spacing.xl }} />
         ) : (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipRow} keyboardShouldPersistTaps="handled">
-            {servings.map((sv) => {
+            {servingChoices(servings, food.base_unit, foodUnit, servingLabel).map((sv) => {
               const active = sv.label.toLowerCase() === servingLabel.toLowerCase();
               return (
                 <Pressable
                   key={sv.label}
                   onPress={() => { setServingLabel(sv.label); haptics.tick(); }}
-                  style={[s.chip, { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : 'transparent' }]}
+                  style={[s.chip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
                 >
-                  <Text style={[s.chipTxt, { color: active ? Colors.primaryFg : C.textSecondary }]}>{sv.label}</Text>
+                  <Text style={[s.chipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{servingLabelIn(sv.label, foodUnit)}</Text>
                 </Pressable>
               );
             })}
@@ -213,7 +242,7 @@ export default function FoodDetailScreen() {
         <Text style={[s.eyebrow, { marginTop: Spacing.lg }]}>Number of servings</Text>
         <View style={s.qtyRow}>
           <Pressable onPress={() => step(-0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
-            <Feather name="minus" size={18} color={C.textSecondary} />
+            <Icon name="minus" size={18} color={C.textSecondary} />
           </Pressable>
           <TextInput
             value={qty}
@@ -221,11 +250,12 @@ export default function FoodDetailScreen() {
             keyboardType="decimal-pad"
             style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]}
             selectTextOnFocus
+            onFocus={scrollFocusedIntoView}
           />
           <Pressable onPress={() => step(0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
-            <Feather name="plus" size={18} color={C.textSecondary} />
+            <Icon name="plus" size={18} color={C.textSecondary} />
           </Pressable>
-          <Text style={s.qtyHint}>× {servingLabel}{nutr!.grams > 0 ? `  ·  ${r0(nutr!.grams)} ${food.base_unit}` : ''}</Text>
+          <Text style={s.qtyHint}>× {servingLabelIn(servingLabel, foodUnit)}{nutr!.grams > 0 ? `  ·  ${formatServing(foodUnit === 'oz' ? nutr!.grams : r0(nutr!.grams), food.base_unit, foodUnit)}` : ''}</Text>
         </View>
 
         {/* Meal */}
@@ -237,10 +267,10 @@ export default function FoodDetailScreen() {
               <Pressable
                 key={m.type}
                 onPress={() => { setMeal(m.type); setLogMeal(m.type); haptics.tick(); }}
-                style={[s.mealChip, { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : 'transparent' }]}
+                style={[s.mealChip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
               >
-                <Feather name={m.icon} size={12} color={active ? Colors.primaryFg : C.textSecondary} />
-                <Text style={[s.mealChipTxt, { color: active ? Colors.primaryFg : C.textSecondary }]}>{m.label}</Text>
+                <Icon name={m.icon} size={12} color={active ? C.primaryFg : C.textSecondary} />
+                <Text style={[s.mealChipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{m.label}</Text>
               </Pressable>
             );
           })}
@@ -250,6 +280,7 @@ export default function FoodDetailScreen() {
         <Text style={[s.eyebrow, { marginTop: Spacing.xl }]}>Nutrition facts</Text>
         <NutritionFactsPanel n={n} C={C} />
       </ScrollView>
+      </BackSwipeScroll>
 
       {/* Commit */}
       <View style={[s.footer, { paddingBottom: insets.bottom + 12, backgroundColor: C.background, borderTopColor: C.borderSubtle }]}>
@@ -257,6 +288,7 @@ export default function FoodDetailScreen() {
           <Text style={s.addBtnTxt}>{busy ? 'Adding…' : `Add to ${labelOf(meal)}`}</Text>
         </Pressable>
       </View>
+      </PageSheet>
     </View>
   );
 }
@@ -274,6 +306,8 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
 
     eyebrow: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.textDim, paddingHorizontal: Spacing.xl, marginTop: Spacing.xl, marginBottom: Spacing.sm },
 
+    labelRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+    labelSwitch: { marginRight: Spacing.xl, marginBottom: Spacing.sm },
     chipRow: { paddingHorizontal: Spacing.xl, gap: 8 },
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.full, borderWidth: 1 },
     chipTxt: { fontSize: 13, fontWeight: FontWeight.semibold },
@@ -290,7 +324,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     facts: { marginHorizontal: Spacing.xl, backgroundColor: C.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: C.borderSubtle, ...Shadow.card },
 
     footer: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, borderTopWidth: 1 },
-    addBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
-    addBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    addBtn: { height: 52, borderRadius: Radius.xl, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+    addBtnTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

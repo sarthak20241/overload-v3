@@ -3,9 +3,11 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Radius, FontSize, FontWeight, Spacing, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, trackError } from '@/lib/analytics';
@@ -15,8 +17,12 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { useToast } from '@/components/ui/Toast';
 import { useSync } from '@/components/SyncProvider';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
-import { roundVolume, formatDuration as fmtDur, parseDuration, formatDistanceKm, parseDistanceKm } from '@/lib/format';
+import { roundVolume, formatDuration as fmtDur, parseDuration } from '@/lib/format';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { distanceNum, distanceTextIn, liftInput, liftTextIn, parseDistance, parseLift, typedNumber, type Units } from '@/lib/unitPrefs';
 import { setVolumeKg } from '@/lib/sets';
+import { weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import { hydrateCache, readCache } from '@/lib/localCache';
 import { getGuestWorkouts, updateGuestWorkout, type GuestWorkout } from '@/lib/guestStore';
 import { getPendingWorkouts, updatePendingWorkout, hydrateSyncQueue, type PendingExercise } from '@/lib/syncQueue';
@@ -32,14 +38,21 @@ type Backend = 'guest' | 'pending' | 'synced';
 
 // Set/exercise values are edited as strings so typing feels natural (clearing a
 // field, partial decimals); they're parsed back to numbers on save.
-// Strings so typing feels natural; duration is "m:ss", distance is km. Only the
+// Strings so typing feels natural; duration is "m:ss", weight and distance are in
+// the set's own `textUnits` (the person's units, see setInUnits). Only the
 // axes the exercise's metric_type uses are rendered/parsed.
 interface EditSet { uid: string; weight: string; reps: string; duration: string; distance: string; resistance: string; set_type: SetType; rpe: string;
   // Unilateral "L+R" (migration 0056). Created only by the in-workout logger. The
   // edit screen renders the right side (weight_kg_right / reps_right) as its own L/R
   // inputs so a left-only edit can't silently desync the sides. Edited as strings,
   // like weight/reps; rpe_right round-trips silently. weight = the left side.
-  is_unilateral: boolean; reps_right: string; rpe_right: number | null; weight_kg_right: string }
+  is_unilateral: boolean; reps_right: string; rpe_right: number | null; weight_kg_right: string;
+  // Kept as saved, so an edit never doubles an older workout (lib/sets).
+  weights_held: number;
+  textUnits: Pick<Units, 'lift' | 'distance'>;
+  // What was saved. A box nobody changed saves as exactly this, not as a number
+  // that went to lbs and back.
+  saved: { weights: (number | null | undefined)[]; distance?: number | null } }
 interface EditExercise {
   uid: string;
   exerciseId: string | null; // real exercises.id (synced) | null (resolve by name at flush)
@@ -77,19 +90,32 @@ const mkSet = (
   repsRight?: number | null,
   rpeRight?: number | null,
   weightRight?: number | null,
+  held?: number | null,
 ): EditSet => ({
   uid: `set-${_setSeq++}`,
-  weight: String(weight),
+  weight: typeof weight === 'number' ? liftInput(weight, 'kg') : weight,
   reps: String(reps),
   duration: durationSeconds ? fmtDur(durationSeconds) : '',
-  distance: distanceM ? formatDistanceKm(distanceM).replace(/[^\d.]/g, '') : '',
+  distance: distanceM ? distanceNum(distanceM, 'km') : '',
   resistance: resistance != null ? String(resistance) : '',
   set_type: (setType && setType in SET_TYPE_META ? setType : 'normal') as SetType,
   rpe: rpe != null ? String(rpe) : '',
   is_unilateral: !!isUnilateral,
   reps_right: repsRight != null ? String(repsRight) : '',
   rpe_right: rpeRight ?? null,
-  weight_kg_right: weightRight != null ? String(weightRight) : '',
+  weight_kg_right: weightRight != null ? liftInput(weightRight, 'kg') : '',
+  weights_held: held ?? 1,
+  textUnits: { lift: 'kg', distance: 'km' },
+  saved: { weights: [typeof weight === 'number' ? weight : null, weightRight], distance: distanceM },
+});
+
+/** The set's boxes in these units. Sets load in kg and km; the switch moves them too. */
+const setInUnits = (s: EditSet, to: EditSet['textUnits']): EditSet => ({
+  ...s,
+  textUnits: to,
+  weight: liftTextIn(s.weight, s.textUnits.lift, to.lift, s.saved.weights),
+  weight_kg_right: liftTextIn(s.weight_kg_right, s.textUnits.lift, to.lift, s.saved.weights),
+  distance: distanceTextIn(s.distance, s.textUnits.distance, to.distance, [s.saved.distance]),
 });
 
 let _exSeq = 0;
@@ -101,14 +127,16 @@ function formatDateLong(iso?: string) {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-const axisLabel = (a: MetricAxis): string =>
-  a === 'weight' ? 'WEIGHT (KG)'
-  : a === 'added_weight' ? '+KG'
-  : a === 'assist_weight' ? '−KG'
+const axisLabel = (a: MetricAxis, units: Units): string =>
+  a === 'weight' ? `WEIGHT (${units.lift.toUpperCase()})`
+  : a === 'added_weight' ? `+${units.lift.toUpperCase()}`
+  : a === 'assist_weight' ? `−${units.lift.toUpperCase()}`
   : a === 'reps' ? 'REPS'
   : a === 'duration' ? 'TIME'
   : a === 'resistance' ? 'LEVEL'
-  : 'KM';
+  : units.distance.toUpperCase();
+const axisUnit = (a: MetricAxis): 'lift' | 'distance' | null =>
+  a === 'weight' || a === 'added_weight' || a === 'assist_weight' ? 'lift' : a === 'distance' ? 'distance' : null;
 // The string-valued, user-editable axis fields of EditSet (the only ones bound to
 // a TextInput). Excludes set_type and the unilateral fields, which round-trip silently.
 type AxisField = 'weight' | 'reps' | 'duration' | 'distance' | 'resistance';
@@ -159,6 +187,14 @@ export default function EditWorkoutScreen() {
   // The full original guest workout, kept so a guest save preserves its other fields.
   const [guestOriginal, setGuestOriginal] = useState<GuestWorkout | null>(null);
 
+  const units = useUnits();
+  useEffect(() => {
+    const stale = (s: EditSet) => s.textUnits.lift !== units.lift || s.textUnits.distance !== units.distance;
+    if (!exercises.some((ex) => ex.sets.some(stale))) return;
+    const to = { lift: units.lift, distance: units.distance };
+    setExercises((prev) => prev.map((ex) => ({ ...ex, sets: ex.sets.map((s) => (stale(s) ? setInUnits(s, to) : s)) })));
+  }, [exercises, units.lift, units.distance]);
+
   // Keep focused inputs above the Android IME (edge-to-edge), disabled while the
   // picker sheet is up so the two don't fight over the scroll.
   const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll(!showAddExercise);
@@ -197,7 +233,7 @@ export default function EditWorkoutScreen() {
         };
         map.set(exId, ex);
       }
-      ex.sets.push(mkSet(s.weight_kg ?? 0, s.reps ?? 0, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right));
+      ex.sets.push(mkSet(s.weight_kg ?? 0, s.reps ?? 0, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held));
     }
     // Exercises that are in this workout for their note alone. No workout_sets
     // rows to have enumerated them above, so they're appended here; they show
@@ -244,7 +280,7 @@ export default function EditWorkoutScreen() {
             metric_type: ex.metric_type,
             supersetGroup: typeof ex.superset_group === 'number' ? ex.superset_group : null,
             note: ex.note ?? null,
-            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
           })));
           setMeta({ startedAt: w.started_at, durationSeconds: w.duration_seconds });
           setLoading(false);
@@ -274,7 +310,7 @@ export default function EditWorkoutScreen() {
             metric_type: metricTypeOf(ex.def),
             supersetGroup: ex.supersetGroup ?? null,
             note: ex.note ?? null,
-            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
           })));
           setMeta({ startedAt: pending.startedAtIso, durationSeconds: pending.durationSeconds });
           setLoading(false);
@@ -283,7 +319,8 @@ export default function EditWorkoutScreen() {
       }
 
       // SYNCED — server row. Date/duration come from the history cache (offline-safe).
-      const cacheRow = uid ? readCache<any[]>('historyWorkouts', uid)?.find((w) => w?.id === id) : null;
+      const cached = (entity: 'historyWorkouts' | 'historyYearWorkouts') => (uid ? readCache<any[]>(entity, uid)?.find((w) => w?.id === id) : null);
+      const cacheRow = cached('historyWorkouts') ?? cached('historyYearWorkouts');
       const cacheMeta = { startedAt: cacheRow?.started_at, durationSeconds: cacheRow?.duration_seconds };
 
       // Re-editing before the previous edit synced: load the queued edit so this
@@ -302,7 +339,7 @@ export default function EditWorkoutScreen() {
             category: ex.def.category,
             metric_type: metricTypeOf(ex.def),
             supersetGroup: ex.supersetGroup ?? null,
-            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+            sets: ex.sets.map((s) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
           })));
           setBase({ setCount: existingEdit.baseSetCount, volume: existingEdit.baseVolumeKg, source: existingEdit.source ?? null });
           setMeta(cacheMeta);
@@ -314,7 +351,7 @@ export default function EditWorkoutScreen() {
       try {
         // The notes embed carries its own exercises() join because a note-only
         // exercise has no workout_sets row to read the name/type from.
-        const rest = 'name, notes, total_volume_kg, started_at, duration_seconds, workout_exercise_notes(exercise_id, note, exercises(id, name, muscle_group, category, metric_type)), workout_sets(id, exercise_id, weight_kg, reps, "order", duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, superset_group, exercises(id, name, muscle_group, category, metric_type))';
+        const rest = 'name, notes, total_volume_kg, started_at, duration_seconds, workout_exercise_notes(exercise_id, note, exercises(id, name, muscle_group, category, metric_type)), workout_sets(id, exercise_id, weight_kg, reps, "order", duration_seconds, distance_m, resistance, set_type, rpe, is_unilateral, reps_right, rpe_right, weight_kg_right, weights_held, superset_group, exercises(id, name, muscle_group, category, metric_type))';
         let { data, error } = await supabase.from('workouts').select(`id, source, ${rest}`).eq('id', id).single();
         // A database before migration 20261101120000 has no workouts.source.
         if (error && missingColumn(error, ['source'])) {
@@ -332,8 +369,8 @@ export default function EditWorkoutScreen() {
           setLoading(false);
         });
       } catch {
-        // Offline fallback: rebuild from the history cache (names only — the
-        // exercise rows resolve by name at flush time).
+        // Offline fallback: rebuild from the history cache. Rows cached by an older
+        // version have no exercise_id; those resolve by name at flush time.
         if (cacheRow) {
           setIfLive(() => {
             setBackend('synced');
@@ -341,7 +378,7 @@ export default function EditWorkoutScreen() {
             setNotes(cacheRow.notes ?? '');
             setExercises((cacheRow.exercises ?? []).map((ex: any) => ({
               uid: mkExUid(),
-              exerciseId: null,
+              exerciseId: ex.exercise_id ?? null,
               name: ex.name,
               muscle_group: ex.muscle_group,
               category: ex.category,
@@ -350,7 +387,7 @@ export default function EditWorkoutScreen() {
               // The history cache already folds note-only exercises into
               // exercises[], so this path gets them for free.
               note: ex.note ?? null,
-              sets: (ex.sets ?? []).map((s: any) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right)),
+              sets: (ex.sets ?? []).map((s: any) => mkSet(s.weight_kg, s.reps, s.duration_seconds, s.distance_m, s.resistance, s.set_type, s.rpe, s.is_unilateral, s.reps_right, s.rpe_right, s.weight_kg_right, s.weights_held)),
             })));
             setBase({ setCount: cacheRow.workout_sets?.length ?? 0, volume: Number(cacheRow.total_volume_kg ?? 0), source: cacheRow.source ?? null });
             setMeta(cacheMeta);
@@ -388,7 +425,13 @@ export default function EditWorkoutScreen() {
     setExercises((prev) => prev.map((ex, i) => {
       if (i !== ei) return ex;
       const last = ex.sets[ex.sets.length - 1];
-      return { ...ex, sets: [...ex.sets, mkSet(last?.weight ?? '0', last?.reps ?? '10')] };
+      return { ...ex, sets: [...ex.sets, {
+        ...mkSet(last?.weight ?? '0', last?.reps ?? '10'),
+        // As this exercise's other sets count. A one-side set is always 1, so it has no say.
+        weights_held: ex.sets.find((s) => !s.is_unilateral)?.weights_held ?? weightsHeld(ex),
+        // Copied from the set above, so in its units and with its saved weight.
+        ...(last && { textUnits: last.textUnits, saved: { weights: last.saved.weights } }),
+      }] };
     }));
   };
 
@@ -415,7 +458,7 @@ export default function EditWorkoutScreen() {
         category: def.category,
         metric_type: metricTypeOf(def),
         supersetGroup: null,
-        sets: Array.from({ length: count }, () => mkSet('0', reps)),
+        sets: Array.from({ length: count }, () => ({ ...mkSet('0', reps), weights_held: weightsHeld(def) })),
       },
     ]);
     setShowAddExercise(false);
@@ -443,23 +486,24 @@ export default function EditWorkoutScreen() {
         const usesResistance = axes.includes('resistance');
         const sets = ex.sets
           .map((s) => ({
-            weight_kg: Math.max(0, parseFloat(s.weight) || 0),
-            reps: Math.max(0, parseFloat(s.reps) || 0),
+            weight_kg: parseLift(s.weight, s.textUnits.lift, s.saved.weights),
+            reps: Math.max(0, typedNumber(s.reps)),
             duration_seconds: usesDuration ? parseDuration(s.duration) : null,
-            distance_m: usesDistance ? parseDistanceKm(s.distance) : null,
-            resistance: usesResistance ? (parseFloat(s.resistance) || 0) : null,
+            distance_m: usesDistance ? parseDistance(s.distance, s.textUnits.distance, [s.saved.distance]) : null,
+            resistance: usesResistance ? typedNumber(s.resistance) : null,
             set_type: s.set_type ?? 'normal',
             rpe: s.rpe ? parseFloat(s.rpe) : null,
             // Unilateral: the right side is now user-editable; parse it like the left.
             // Non-unilateral sets keep null right-side columns.
             is_unilateral: s.is_unilateral,
-            reps_right: s.is_unilateral ? Math.max(0, parseFloat(s.reps_right) || 0) : null,
+            reps_right: s.is_unilateral ? Math.max(0, typedNumber(s.reps_right)) : null,
             rpe_right: s.rpe_right,
             // Blank R weight => null, so setVolumeKg/setLabel's `weight_kg_right ?? weight_kg`
             // inherit-from-left contract fires (a cleared R load means "same as left", not 0kg).
             weight_kg_right: s.is_unilateral
-              ? (s.weight_kg_right.trim() === '' ? null : Math.max(0, parseFloat(s.weight_kg_right) || 0))
+              ? (s.weight_kg_right.trim() === '' ? null : parseLift(s.weight_kg_right, s.textUnits.lift, s.saved.weights))
               : null,
+            weights_held: s.is_unilateral ? 1 : s.weights_held,
           }))
           // Count the right side of a unilateral set too: a set whose left reps is blank
           // but whose right side has reps is real work (its right volume counts), so it
@@ -520,7 +564,7 @@ export default function EditWorkoutScreen() {
               weight_kg: s.weight_kg, reps: s.reps,
               duration_seconds: s.duration_seconds, distance_m: s.distance_m, resistance: s.resistance,
               set_type: s.set_type, rpe: s.rpe,
-              is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right,
+              is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right, weights_held: s.weights_held,
             })),
           })),
         };
@@ -557,7 +601,7 @@ export default function EditWorkoutScreen() {
           weight_kg: s.weight_kg, reps: s.reps, order: idx,
           duration_seconds: s.duration_seconds, distance_m: s.distance_m, resistance: s.resistance,
           set_type: s.set_type, rpe: s.rpe,
-          is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right,
+          is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right, weights_held: s.weights_held,
         })),
       }));
 
@@ -608,35 +652,38 @@ export default function EditWorkoutScreen() {
   };
 
   const durationLabel = formatDuration(meta.durationSeconds);
+  const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <HeroWash />
       {/* Header */}
-      <View style={[styles.header, { borderBottomColor: C.borderSubtle }]}>
+      <View style={styles.header}>
         <TouchableOpacity onPress={leave} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.headerBtn}>
-          <Feather name="x" size={20} color={C.foreground} />
+          <Icon name="x" size={20} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: C.foreground }]}>Edit Workout</Text>
         <TouchableOpacity
           onPress={handleSave}
           disabled={saving || loading || !!loadError}
-          style={[styles.saveBtn, { backgroundColor: Colors.primary, opacity: saving || loading || loadError ? 0.6 : 1 }]}
+          style={[styles.saveBtn, { backgroundColor: C.accent, opacity: saving || loading || loadError ? 0.6 : 1 }]}
         >
           {saving ? (
-            <OrbLoader size="small" color={Colors.primaryFg} />
+            <OrbLoader size="small" color={C.primaryFg} />
           ) : (
-            <Text style={styles.saveBtnText}>Save</Text>
+            <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save</Text>
           )}
         </TouchableOpacity>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6, paddingBottom: insets.bottom }}>
       {loading ? (
         <View style={styles.center}>
           <OrbLoader size="large" state="searching" />
         </View>
       ) : loadError ? (
         <View style={styles.center}>
-          <Feather name="cloud-off" size={28} color={C.textDim} />
+          <Icon name="cloud-off" size={28} color={C.textDim} />
           <Text style={[styles.errorText, { color: C.textMuted }]}>{loadError}</Text>
           <TouchableOpacity onPress={leave} style={[styles.backBtn, { backgroundColor: C.muted }]}>
             <Text style={[styles.backBtnText, { color: C.foreground }]}>Go back</Text>
@@ -669,12 +716,12 @@ export default function EditWorkoutScreen() {
           {/* Date / duration (read-only) */}
           <View style={styles.metaRow}>
             <View style={styles.metaItem}>
-              <Feather name="calendar" size={12} color={C.textMuted} />
+              <Icon name="calendar" size={12} color={C.textMuted} />
               <Text style={[styles.metaText, { color: C.textMuted }]}>{formatDateLong(meta.startedAt)}</Text>
             </View>
             {durationLabel && (
               <View style={styles.metaItem}>
-                <Feather name="clock" size={12} color={C.textMuted} />
+                <Icon name="clock" size={12} color={C.textMuted} />
                 <Text style={[styles.metaText, { color: C.textMuted }]}>{durationLabel}</Text>
               </View>
             )}
@@ -703,7 +750,7 @@ export default function EditWorkoutScreen() {
               <View key={ex.uid} style={[styles.exerciseCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
                 <View style={styles.exerciseHeader}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.exerciseName, { color: C.foreground }]} numberOfLines={1}>{ex.name}</Text>
+                    <Text style={[styles.exerciseName, { color: C.foreground }]}>{ex.name}</Text>
                     {!!ex.muscle_group && (
                       <Text style={[styles.exerciseMuscle, { color: C.textMuted }]}>{ex.muscle_group}</Text>
                     )}
@@ -715,16 +762,24 @@ export default function EditWorkoutScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Remove ${ex.name}`}
                   >
-                    <Feather name="trash-2" size={14} color={C.textDim} />
+                    <Icon name="trash-2" size={14} color={C.textDim} />
                   </TouchableOpacity>
                 </View>
 
                 {/* Column labels — driven by the exercise's measurement type. */}
                 <View style={styles.setHeaderRow}>
                   <Text style={[styles.setColIdx, styles.setColLabel, { color: C.textDim }]}>SET</Text>
-                  {metricTypeDef(ex.metric_type).axes.map((a) => (
-                    <Text key={a} style={[styles.setColInput, styles.setColLabel, { color: C.textDim }]}>{axisLabel(a)}</Text>
-                  ))}
+                  {metricTypeDef(ex.metric_type).axes.map((a) => {
+                    const unit = axisUnit(a);
+                    return unit ? (
+                      <UnitSwitch
+                        key={a} kind={unit} surface="workout_edit" plain label={axisLabel(a, units)}
+                        style={styles.setColInput} textStyle={[styles.setColLabel, { color: C.textDim }]}
+                      />
+                    ) : (
+                      <Text key={a} style={[styles.setColInput, styles.setColLabel, { color: C.textDim }]}>{axisLabel(a, units)}</Text>
+                    );
+                  })}
                   <View style={styles.setColDelete} />
                 </View>
 
@@ -741,7 +796,7 @@ export default function EditWorkoutScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`Delete set ${si + 1}`}
                     >
-                      <Feather name="x" size={12} color="#ef4444" />
+                      <Icon name="x" size={12} color={Colors.danger} />
                     </TouchableOpacity>
                   );
                   const leftInput = (a: MetricAxis) => {
@@ -811,7 +866,7 @@ export default function EditWorkoutScreen() {
                 })}
 
                 <TouchableOpacity onPress={() => addSet(ei)} style={[styles.addSetBtn, { borderColor: C.borderSubtle }]}>
-                  <Feather name="plus" size={13} color={C.accentText} />
+                  <Icon name="plus" size={13} color={C.accentText} />
                   <Text style={[styles.addSetText, { color: C.accentText }]}>Add set</Text>
                 </TouchableOpacity>
               </View>
@@ -823,11 +878,12 @@ export default function EditWorkoutScreen() {
             onPress={() => setShowAddExercise(true)}
             style={[styles.addExerciseBtn, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}
           >
-            <Feather name="plus" size={16} color={C.accentText} />
+            <Icon name="plus" size={16} color={C.accentText} />
             <Text style={[styles.addExerciseText, { color: C.accentText }]}>Add Exercise</Text>
           </TouchableOpacity>
         </ScrollView>
       )}
+      </PageSheet>
 
       <ExercisePickerSheet
         visible={showAddExercise}
@@ -847,7 +903,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    borderBottomWidth: 1,
   },
   headerBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { fontSize: FontSize.md, fontWeight: FontWeight.bold },
@@ -870,7 +925,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: FontSize.xs,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
   textField: {

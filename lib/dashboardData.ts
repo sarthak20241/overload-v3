@@ -69,7 +69,7 @@ export async function prefetchDashboard(
 ): Promise<void> {
   if (!clerkId) return;
   try {
-    await hydrateCache(clerkId);
+    await hydrateCache(clerkId, ['routines']);
     const jobs: PromiseLike<unknown>[] = [fetchDashboardData(supabase, clerkId)];
     if (readCache<any[]>('routines', clerkId) === null) {
       jobs.push(

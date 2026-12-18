@@ -1,12 +1,23 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useRenderCost } from '@/hooks/useRenderCost';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
+import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode } from 'react';
 import {
-  View, Text, ScrollView, TouchableOpacity, StyleSheet, AppState,
+  View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform, useWindowDimensions,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
+import { WorkoutReminderAsk } from '@/components/push/WorkoutReminderAsk';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing } from 'react-native-reanimated';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
+import { todayEditTopic } from '@/lib/coachTopic';
+import { countsPair } from '@/lib/sets';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
+import { useTabLive } from '@/components/ui/TabScene';
+import { useIsFocused } from '@react-navigation/native';
+import { unlessSame } from '@/lib/sameJson';
+import { Colors, Spacing, Radius, FontSize, FontWeight, FontFamily, Shadow, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -15,8 +26,9 @@ import { metricTypeOf, supports1RM } from '@/lib/exercises';
 import { setLabel, setBestValue, type DisplaySet } from '@/lib/setDisplay';
 import { getGuestWorkoutsDetailed, getGuestRoutines, getGuestProfile } from '@/lib/guestStore';
 import type { Workout } from '@/lib/types';
-import { getLevelInfo, getXpForWorkout, isMaxLevel } from '@/lib/xp';
+import { getLevelInfo, getXpForWorkout, isMaxLevel, tierDisplayColor } from '@/lib/xp';
 import { ReadinessCard } from '@/components/ui/ReadinessCard';
+import { splitActivities } from '@/lib/activityView';
 import { ActivityGoalsCard } from '@/components/program/ActivityGoalsCard';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { dronaCardTopic, insightTopic, type CoachTopic } from '@/lib/coachTopic';
@@ -24,7 +36,8 @@ import { BuildSplitPrompt } from '@/components/program/BuildSplitPrompt';
 import { NextPhaseCard } from '@/components/program/NextPhaseCard';
 import { StartGuideCard } from '@/components/home/StartGuideCard';
 import { HomeLogButton, HOME_LOG_BUTTON_ROOM } from '@/components/home/HomeLogButton';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { dashboardIntroReady } from '@/lib/spotlight';
 import { START_GUIDE_ENABLED, type StartStepId } from '@/lib/startGuide';
 import { readPhaseDraft } from '@/lib/phaseDraft';
 import { hasCompletedOnboarding } from '@/lib/onboarding';
@@ -35,7 +48,8 @@ import { MilestoneUpsellCard } from '@/components/insights/MilestoneUpsellCard';
 import { detectInsights } from '@/lib/insights';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
-import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
+import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
+import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { DronaCardPopup } from '@/components/coach/DronaCardPopup';
@@ -48,16 +62,27 @@ import {
 import { useWorkout } from '@/hooks/useWorkout';
 import { actionTarget } from '@/lib/dronaRules';
 import { todayReason } from '@/lib/todayReason';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightIn } from '@/lib/unitPrefs';
 import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
+import { armRecommendationStart, recordRecommendationVisit, type RecommendationVisit } from '@/lib/todayRecommendationHistory';
+import { recommendationSnapshot } from '../../supabase/functions/_shared/todayRecommendationHistory';
+import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
+import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
+import { dismissSplitPrompt, patternLine, readSplitPromptDismissed, saveHistorySplit, splitSignature, type HistorySplit } from '@/lib/historySplit';
+import { mergePendingRoutines } from '@/lib/routineQueue';
+import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
 import { groupSetsByExercise } from '@/lib/workoutSummary';
-import { MacroRing } from '@/components/ui/MacroRing';
-import { MacroBar } from '@/components/diet/MacroBar';
 import { useTodayNutrition, useNutritionTargets } from '@/lib/dietData';
 import { fuelOn } from '@/lib/fuelDays';
 import { RoutineDetailSheet, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
 import { setSessionSwaps } from '@/lib/sessionSwaps';
+import { useWidgetFuel } from '@/hooks/useWidgetFuel';
+import { updateWidgets } from '@/lib/glance';
+import { buildWidgetTraining } from '@/lib/widgetData';
+import { getActiveWorkoutSnapshot } from '@/lib/activeWorkoutPersistence';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { getPendingWorkouts } from '@/lib/syncQueue';
@@ -65,11 +90,12 @@ import { pendingToDashboardWorkout, pendingXp } from '@/lib/pendingAdapters';
 import { applyEditsToDashboardRows } from '@/lib/editQueue';
 import { useSync } from '@/components/SyncProvider';
 import { DronaMark } from '@/components/coach/DronaMark';
+import { MuscleThumb } from '@/components/ui/MuscleThumb';
 import { fetchDashboardData } from '@/lib/dashboardData';
 import { consumeCoachOpen } from '@/lib/coachLaunch';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
+import { ConnectNudgeCard } from '@/components/ConnectNudgeCard';
 
-const ROUTINE_COLORS = Colors.routineColors;
 
 function formatDuration(sec: number) {
   const m = Math.floor(sec / 60);
@@ -94,7 +120,7 @@ function formatDate(iso: string) {
 function StatCard({
   icon, label, value, caption, color,
 }: {
-  icon: React.ComponentProps<typeof Feather>['name'];
+  icon: IconName;
   label: string;
   value: string | number;
   caption: string;
@@ -104,9 +130,8 @@ function StatCard({
   return (
     <View style={[styles.statCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       {/* Subtle radial glow */}
-      <View style={[styles.cardGlow, { backgroundColor: color, opacity: 0.05 }]} />
       <View style={[styles.statIconChip, { backgroundColor: `${color}22` }]}>
-        <Feather name={icon} size={16} color={color} />
+        <Icon name={icon} size={16} color={color} />
       </View>
       <Text style={[styles.statValue, { color: C.foreground }]}>{value}</Text>
       <Text style={[styles.statLabel, { color: C.textSecondary }]}>{label}</Text>
@@ -115,37 +140,6 @@ function StatCard({
   );
 }
 
-function XPBar({ xp }: { xp: number }) {
-  const { C } = useTheme();
-  const { level, xpInLevel, xpNeeded } = getLevelInfo(xp);
-  const progress = xpNeeded > 0 ? xpInLevel / xpNeeded : 0;
-  const atMaxLevel = isMaxLevel(level);
-  const progressWidth = useSharedValue(0);
-
-  useEffect(() => {
-    progressWidth.value = withTiming(progress, { duration: 800 });
-  }, [progress]);
-
-  const barStyle = useAnimatedStyle(() => ({
-    width: `${progressWidth.value * 100}%` as any,
-  }));
-
-  return (
-    <View style={styles.xpRow}>
-      <View style={styles.levelCircle}>
-        <Text style={styles.levelNum}>{level}</Text>
-      </View>
-      <View style={styles.xpBarWrap}>
-        <View style={[styles.xpTrack, { backgroundColor: `${Colors.primary}18` }]}>
-          <Animated.View style={[styles.xpFill, { backgroundColor: Colors.primary }, barStyle]} />
-        </View>
-      </View>
-      <Text style={[styles.xpText, { color: C.textDim }]}>
-        {atMaxLevel ? 'MAX' : `${xpInLevel}/${xpNeeded}`}
-      </Text>
-    </View>
-  );
-}
 
 /**
  * The moment to keep in state after a read: never swap a moment under the
@@ -159,9 +153,40 @@ function keepWaitingMoment(prev: SavedDronaCard | null, next: SavedDronaCard | n
   return next && prevWaiting ? prev : next;
 }
 
-export default function DashboardScreen() {
+// A slow, subtle "breathing" on the coach's icon: the coach is present and
+// alive. Its own component, so the loop can stop while the dashboard is off
+// screen or sliding (useTabLive) without redrawing the dashboard.
+function Breathing({ children }: { children: ReactNode }) {
+  const live = useTabLive();
+  const scale = useSharedValue(1);
+  useEffect(() => {
+    if (!live) {
+      cancelAnimation(scale);
+      return;
+    }
+    scale.value = withRepeat(
+      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
+  }, [live, scale]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+// The few parts that must know whether the dashboard is in front (popups that
+// float over other screens). Only they redraw when focus comes and goes; the
+// dashboard itself does not.
+function WhenFocused({ children }: { children: (focused: boolean) => ReactNode }) {
+  const focused = useIsFocused();
+  return <>{children(focused)}</>;
+}
+
+function DashboardScreen() {
+  useRenderCost('index');
   const router = useRouter();
   const { C } = useTheme();
+  const units = useUnits();
   const fuel = useTodayNutrition();
   // `reload` too: a calories card changes the targets underneath this ring,
   // and so does a chat with Drona on another screen. Re-read on every focus
@@ -174,21 +199,26 @@ export default function DashboardScreen() {
   // glow orbs were removed in the design polish: the coach's own menu is flat/lime,
   // so the dashboard entry now matches the room it opens into (and survives light mode).
   const aiBorderColor = C.primaryBorder;
-  const aiChipBg = C.muted;
-  const aiChipBorder = C.border;
-  const aiChipFg = C.foreground;
   const { user, isLoaded: clerkLoaded, getToken } = useClerkUser();
   const isGuestSession = useIsGuestSession();
   const supabase = useSupabaseClient();
-  const { pendingCount, syncedTick } = useSync();
+  const { pendingCount, syncedTick, flushNow } = useSync();
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [routines, setRoutines] = useState<any[]>([]);
   // The active coach program, just enough to know today's phase. The TODAY
   // card picks from that phase's split. null = no program (or a guest).
   const [program, setProgram] = useState<PickProgram | null>(null);
   // The session-preview sheet opened from the "today" card (planned suggestion).
+  const previewRecommendation = useRef<RecommendationVisit | null>(null);
+  const recommendationCardRef = useRef<View>(null);
   const [detailRoutine, setDetailRoutine] = useState<RoutineRaw | null>(null);
   // The sheet opened from the "today" card once the day's session is done.
+  // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // The offer of the workout reminder (components/push/WorkoutReminderAsk).
+  const [reminderAskOpen, setReminderAskOpen] = useState(false);
+  // The next phase's "ready" popup is up or waiting its turn (NextPhaseCard).
+  const [phasePopup, setPhasePopup] = useState(false);
   const [doneSheetOpen, setDoneSheetOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   // Bumped by a pull to refresh: re-reads the workouts, which otherwise only
@@ -277,7 +307,7 @@ export default function DashboardScreen() {
     let cancelled = false;
 
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       // Cache-first paint so the dashboard renders last-known data instantly and
       // works with no signal. Merge pending even with no cache yet (fresh login),
       // so a just-finished offline workout shows immediately; but don't flash an
@@ -396,9 +426,9 @@ export default function DashboardScreen() {
     }
     let cancelled = false;
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<any[]>('routines', clerkId);
-      if (cached && !cancelled) setRoutines(cached);
+      if (cached && !cancelled) setRoutines(unlessSame(cached));
       try {
         const { data, error } = await supabase
           .from('routines')
@@ -406,7 +436,10 @@ export default function DashboardScreen() {
           .eq('user_id', clerkId)
           .order('created_at', { ascending: false });
         if (error) throw error;
-        if (!cancelled) setRoutines((data as any[]) || []);
+        // Pending creates ride along (a split saved from history a moment ago
+        // is not on the server yet): without them TODAY would fall back to
+        // history until the sync lands.
+        if (!cancelled) setRoutines(unlessSame(mergePendingRoutines((data as any[]) || [], clerkId)));
       } catch {
         // Offline — keep the cached routines.
       }
@@ -432,19 +465,21 @@ export default function DashboardScreen() {
   // own leaner read below).
   const [activeProgram, setActiveProgram] = useState<ActiveProgram | null>(null);
   // The prompt is a root-Portal overlay, so it would otherwise float above the
-  // paywall. Gate it on this screen actually being the one in front.
-  const [screenFocused, setScreenFocused] = useState(false);
+  // paywall. It is gated on this screen being in front where it is drawn
+  // (WhenFocused). This ref is for the minute check below: a ref, so a visit
+  // or a leave does not redraw the dashboard.
+  const screenFocusedRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      setScreenFocused(true);
-      if (!clerkLoaded) return () => setScreenFocused(false);
+      screenFocusedRef.current = true;
+      if (!clerkLoaded) return () => { screenFocusedRef.current = false; };
       let cancelled = false;
       (async () => {
         const clerkId = isGuestSession ? null : user?.id ?? null;
         const done = await hasCompletedOnboarding(clerkId);
         if (cancelled) return;
         if (!done || !clerkId) {
-          setSplitState({ done, hasProgram: false, count: null, phaseId: null, hasDraft: false });
+          setSplitState(unlessSame({ done, hasProgram: false, count: null, phaseId: null, hasDraft: false }));
           setActiveProgram(null);
           return;
         }
@@ -459,14 +494,15 @@ export default function DashboardScreen() {
           const isFirst = phase?.seq === 0;
           const hasDraft = phase && isFirst ? (await readPhaseDraft(phase.id)) != null : false;
           if (cancelled) return;
-          setActiveProgram(program);
-          setSplitState({
+          // A visit that reads the same program redraws nothing.
+          setActiveProgram(unlessSame(program));
+          setSplitState(unlessSame({
             done: true,
             hasProgram: !!program,
             count: phase && isFirst ? phase.routines.length : null,
             phaseId: phase?.id ?? null,
             hasDraft,
-          });
+          }));
         } catch {
           // Offline or RLS hiccup. Keep whatever was last read: on a first
           // load that is still null (say nothing), and on a refocus it is the
@@ -475,7 +511,7 @@ export default function DashboardScreen() {
       })();
       return () => {
         cancelled = true;
-        setScreenFocused(false);
+        screenFocusedRef.current = false;
       };
     }, [clerkLoaded, isGuestSession, user?.id, supabase]),
   );
@@ -496,15 +532,15 @@ export default function DashboardScreen() {
     }
     let cancelled = false;
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ program: PickProgram | null }>('activeProgram', clerkId);
-      if (cached && !cancelled) setProgram(cached.program);
+      if (cached && !cancelled) setProgram(unlessSame(cached.program));
       const inMemory = peekActiveProgram(clerkId);
-      if (inMemory !== undefined && !cancelled) setProgram(pickProgramFrom(inMemory));
+      if (inMemory !== undefined && !cancelled) setProgram(unlessSame(pickProgramFrom(inMemory)));
       try {
         const next = pickProgramFrom(await loadActiveProgram(supabase, clerkId));
         if (cancelled) return;
-        setProgram(next);
+        setProgram(unlessSame(next));
         writeCache('activeProgram', clerkId, { program: next });
       } catch {
         // Offline: keep the cached program.
@@ -534,7 +570,7 @@ export default function DashboardScreen() {
   // the card waits. Later or a tap outside marks the card deferred, which is
   // what keeps it from coming straight back on the next focus.
   const [splitPromptShowing, setSplitPromptShowing] = useState(false);
-  const { isActive: workoutActive } = useWorkout();
+  const { isActive: workoutActive, routineId: activeRoutineId } = useWorkout();
   const requestedWeeks = useRef(new Set<string>());
   // The check-in is asked for on its own guard: the weekly card can exist while
   // this week's check-in was never written.
@@ -543,6 +579,9 @@ export default function DashboardScreen() {
   // pop up (pending, not put off with Later).
   const shownCards = useRef(new Set<string>());
   const [savedPick, setSavedPick] = useState<SavedSuggestion | null>(null);
+  // Today's own workout from Drona (planned_days.workout), shown over the pick.
+  const [dayPlan, setDayPlan] = useState<{ day: string; routine_id: string | null; workout: DayWorkout } | null>(null);
+  const [planTick, setPlanTick] = useState(0);
   const [savedRead, setSavedRead] = useState(false);
   const [requestingPick, setRequestingPick] = useState(false);
   const requestedBases = useRef(new Set<string>());
@@ -557,19 +596,73 @@ export default function DashboardScreen() {
     let cancelled = false;
     const day = localDayISO();
     (async () => {
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, FIRST_SCREEN_ENTITIES);
       const cached = readCache<{ row: SavedSuggestion | null }>('todayPick', clerkId);
-      if (!cancelled && cached?.row?.day === day) setSavedPick(cached.row);
-      const row = await readSavedSuggestion(supabase, clerkId, day);
+      if (!cancelled && cached?.row?.day === day) setSavedPick(unlessSame(cached.row));
+      // Today's own workout is cached beside the pick, so offline or on a cold
+      // start the card and Start still open Drona's workout, not the routine.
+      const cachedPlan = readCache<{ day: string; plan: { day: string; routine_id: string | null; workout: DayWorkout } | null }>('todayPlan', clerkId);
+      if (!cancelled && cachedPlan?.day === day) setDayPlan(unlessSame(cachedPlan.plan));
+      const [row, plan] = await Promise.all([
+        readSavedSuggestion(supabase, clerkId, day),
+        // Fail-soft: no table yet, or offline, keeps whatever is shown.
+        Promise.resolve(supabase.from('planned_days').select('day, routine_id, workout').eq('user_id', clerkId).eq('day', day).maybeSingle())
+          .then(({ data, error }) => (error ? undefined : data), () => undefined),
+      ]);
       if (cancelled) return;
       if (row !== undefined) {
-        setSavedPick(row);
+        setSavedPick(unlessSame(row));
         writeCache('todayPick', clerkId, { row });
+      }
+      if (plan !== undefined) {
+        const next = plan && plan.workout ? { day: plan.day, routine_id: plan.routine_id ?? null, workout: plan.workout as DayWorkout } : null;
+        setDayPlan(unlessSame(next));
+        writeCache('todayPlan', clerkId, { day, plan: next });
       }
       setSavedRead(true);
     })();
     return () => { cancelled = true; };
-  }, [user?.id, isGuestSession, clerkLoaded, focusTick]);
+  }, [user?.id, isGuestSession, clerkLoaded, focusTick, planTick]);
+
+  // Drona's schedule card remade today's pick while the coach sheet sat over
+  // this screen (no refocus). Take it as the saved pick at once; the sheet has
+  // already written it to the cache.
+  useEffect(() => onTodayPickChanged((row) => {
+    if (row.day !== localDayISO()) return;
+    track('today_pick_announced', { kind: row.kind });
+    setSavedPick(row);
+    setSavedRead(true);
+    // A day's own workout may have come with it: read today's plan again.
+    setPlanTick((t) => t + 1);
+  }), []);
+  // A day's own workout saved for today, with or without a new pick.
+  useEffect(() => onTodayPlanChanged(() => setPlanTick((t) => t + 1)), []);
+
+  // Today's own workout in the routine shape the card, the preview sheet and
+  // the workout screen read. Exercises this device knows keep their ids.
+  const knownExercise = useCallback((name: string) => {
+    const own = readCache<{ id: string; name: string; muscle_group: string; category: string; metric_type?: string | null }[]>('exercises', user?.id) ?? [];
+    return own.find((e) => typeof e.id === 'string' && !e.id.startsWith('local-ex-') && e.name.toLowerCase() === name.toLowerCase()) ?? null;
+  }, [user?.id]);
+  const dayRoutine = useMemo<DayWorkoutRoutine | null>(() => {
+    const clerkId = user?.id;
+    if (!clerkId || !dayPlan || dayPlan.day !== localDayISO()) return null;
+    return dayWorkoutRoutine(dayPlan.day, dayPlan.workout, dayPlan.routine_id, clerkId, knownExercise);
+  }, [dayPlan, user?.id, knownExercise]);
+
+  // A day picked from the person's own sessions (no saved routine is it), in the
+  // shape of a day's own workout: the card, the preview and Start read it like
+  // one, so the session starts as a one-off named after the day ("Push 1"),
+  // which keeps the rotation turning. Weights and reps are left to the workout
+  // screen's last-time prefill, set by set.
+  const historyRoutine = useCallback((split: HistorySplit) => {
+    const day = split.days[0];
+    const workout: DayWorkout = {
+      name: day.workout.name,
+      exercises: day.workout.exercises.map((e) => ({ ...e, weight_kg: null, note: null })),
+    };
+    return dayWorkoutRoutine(localDayISO(), workout, null, user?.id ?? 'guest', knownExercise);
+  }, [user?.id, knownExercise]);
 
   const signedIn = !isGuestSession && !!user?.id;
   const today = useMemo(
@@ -635,10 +728,10 @@ export default function DashboardScreen() {
       const check = cards?.checkin ?? (cards ? null : undefined);
       const moment = cards?.moment ?? (cards ? null : undefined);
       if (cards && gen === countGenRef.current) setCardsWaiting(cards.waiting);
-      if (moment !== undefined) setMomentCard((prev) => keepWaitingMoment(prev, moment));
-      if (check !== undefined) setCheckinCard(check);
+      if (moment !== undefined) setMomentCard((prev) => unlessSame(keepWaitingMoment(prev, moment))(prev));
+      if (check !== undefined) setCheckinCard(unlessSame(check));
       shown(check);
-      if (row !== undefined) setWeeklyCard(row);
+      if (row !== undefined) setWeeklyCard(unlessSame(row));
       shown(row);
       // undefined = the read failed. Leave it: a blip must not trigger a
       // request, and the card can wait for the next open. Each slot is asked
@@ -669,19 +762,20 @@ export default function DashboardScreen() {
   // made while the person is here (a PR just synced, a pain message in chat).
   useEffect(() => {
     const clerkId = user?.id;
-    if (isGuestSession || !clerkId || !screenFocused) return;
+    if (isGuestSession || !clerkId) return;
     let live = true;
     const timer = setInterval(() => {
-      // Nobody can see a popup from the background: no read until the app is back.
-      if (AppState.currentState !== 'active') return;
+      // Nobody can see a popup from the background or another tab: no read
+      // until the dashboard is back in front.
+      if (AppState.currentState !== 'active' || !screenFocusedRef.current) return;
       void readMomentCard(supabase, clerkId).then((m) => {
         if (!live || m === undefined) return;
-        setMomentCard((prev) => keepWaitingMoment(prev, m));
+        setMomentCard((prev) => unlessSame(keepWaitingMoment(prev, m))(prev));
       });
     }, 60_000);
     return () => { live = false; clearInterval(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isGuestSession, user?.id, screenFocused]);
+  }, [isGuestSession, user?.id]);
 
   // drona_card_shown for a moment once it is the one in state (the minute check
   // can keep an older moment on screen, so the read alone is not an impression).
@@ -799,6 +893,19 @@ export default function DashboardScreen() {
   //               phase's split counts, in day order. Else every routine.
   //   new      -> no routines yet, offer to build one
   const todaySuggestion = useMemo(() => {
+    // Drona set today's own workout: it is today's session, unless one is
+    // already done today (that still shows as done).
+    if (dayRoutine && today.view.kind !== 'complete') {
+      return {
+        kind: 'planned' as const,
+        routine: dayRoutine as any,
+        fromProgram: false,
+        // Drona's own morning plan says why this is today's session.
+        reason: dayPlan?.workout.why ? dayPlan.workout.why : dayRoutine.id === 'new'
+          ? 'Set for today with Drona. Your saved routines stay as they are.'
+          : 'Changed for today with Drona. Your saved routine stays as it is.',
+      };
+    }
     const pick = today.view;
     if (pick.kind === 'preparing') {
       return { kind: 'preparing' as const, routine: null as any, fromProgram: false };
@@ -812,13 +919,23 @@ export default function DashboardScreen() {
       };
     }
     if (pick.kind === 'rest') {
-      const name = pick.next.name?.trim() || 'Your next session';
+      const name = pick.next?.name?.trim() || 'Your next session';
       return {
         kind: 'rest' as const,
         routine: null as any,
         next: pick.next,
         fromProgram: true,
         reason: `Recovery is part of the plan. ${name} is up ${whenFrom(pick.resumesOn, new Date())}.`,
+      };
+    }
+    if (pick.kind === 'history') {
+      return {
+        kind: 'planned' as const,
+        routine: historyRoutine(pick.split) as any,
+        fromProgram: false,
+        reason: patternLine(pick.why),
+        reasonWhole: true,
+        split: pick.split,
       };
     }
     if (pick.kind !== 'planned') return { kind: pick.kind, routine: null as any, fromProgram: false };
@@ -828,9 +945,12 @@ export default function DashboardScreen() {
       kind: 'planned' as const,
       routine: pick.routine,
       fromProgram: pick.fromProgram,
-      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any }),
+      reason: pick.why
+        ? patternLine(pick.why)
+        : todayReason({ routine: pick.routine as any, workouts: workouts as any, unit: units.lift }),
+      reasonWhole: !!pick.why,
     };
-  }, [today.view, workouts]);
+  }, [today.view, workouts, dayRoutine, dayPlan, historyRoutine, units.lift]);
 
   // What the done-today sheet offers next: the same pick, run from tomorrow.
   // Only worth computing once today is done. With a week pattern it is really
@@ -839,6 +959,9 @@ export default function DashboardScreen() {
     if (todaySuggestion.kind !== 'complete') return null;
     const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program });
     if (pick.kind === 'new') return { kind: 'new' };
+    if (pick.kind === 'history') {
+      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: patternLine(pick.why, 1) };
+    }
     if (pick.kind === 'rest') {
       const name = pick.next.name?.trim() || 'Your next session';
       return {
@@ -852,21 +975,125 @@ export default function DashboardScreen() {
       kind: 'planned',
       routine: pick.routine,
       tomorrow: pick.scheduled,
-      reason: todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow }),
+      reason: pick.why
+        ? patternLine(pick.why, 1)
+        : todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow, unit: units.lift }),
     };
-  }, [todaySuggestion.kind, routines, workouts, program]);
+  }, [todaySuggestion.kind, routines, workouts, program, historyRoutine, units.lift]);
+
+  // ── Save the split from history as routines ─────────────────────────────
+  // While TODAY comes from the person's own sessions (no routines yet), the card
+  // offers to save that split as routines. Nothing is written until they tap
+  // Save in the sheet. "Not now" holds until the split changes.
+  // Someone with routines gets the day itself and no offer: they have a list
+  // of their own to keep.
+  const historySplit: HistorySplit | null = 'split' in todaySuggestion && routines.length === 0
+    && (todaySuggestion.split as HistorySplit).rotation.length > 0 ? (todaySuggestion.split as HistorySplit) : null;
+  const [splitDismissed, setSplitDismissed] = useState<string | null | undefined>(undefined);
+  const [splitAskOpen, setSplitAskOpen] = useState(false);
+  useEffect(() => {
+    const clerkId = user?.id;
+    if (isGuestSession || !clerkId) return;
+    let live = true;
+    void readSplitPromptDismissed(clerkId).then((sig) => { if (live) setSplitDismissed(sig); });
+    return () => { live = false; };
+  }, [user?.id, isGuestSession]);
+  // Only once the server's routines and workouts are in: with a cold cache an
+  // account that has routines reads as having none for a moment.
+  const offerSplit = !!historySplit && signedIn && settled.routines && settled.workouts
+    && splitDismissed !== undefined && splitDismissed !== splitSignature(historySplit);
+  const offeredSplitRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!offerSplit || !historySplit) return;
+    const sig = splitSignature(historySplit);
+    if (offeredSplitRef.current === sig) return;
+    offeredSplitRef.current = sig;
+    track('history_split_offered', { days: historySplit.rotation.length });
+  }, [offerSplit, historySplit]);
+
+  const handleSaveSplit = async () => {
+    const clerkId = user?.id;
+    const split = historySplit;
+    setSplitAskOpen(false);
+    if (!clerkId || !split) return;
+    try {
+      const n = await saveHistorySplit(clerkId, split, knownExercise);
+      if (n === 0) {
+        // Routines turned up since the offer showed: nothing written.
+        setRoutines(readCache<any[]>('routines', clerkId) ?? []);
+        return;
+      }
+      track('history_split_saved', { days: n });
+      setRoutines(readCache<any[]>('routines', clerkId) ?? []);
+      toast.success(n === 1 ? 'Saved 1 routine' : `Saved ${n} routines`);
+      void flushNow();
+    } catch {
+      toast.error('Could not save those routines. Try again.');
+    }
+  };
+  const handleDismissSplit = () => {
+    const clerkId = user?.id;
+    setSplitAskOpen(false);
+    if (!clerkId || !historySplit) return;
+    track('history_split_dismissed', { days: historySplit.rotation.length });
+    void dismissSplitPrompt(clerkId, historySplit).then(setSplitDismissed);
+  };
 
   // The body map's silhouette. Read when the sheet opens, from the profile the
   // Profile/Analytics screens cache; no fetch of its own, null draws the default.
+  // The same read for the small bodies on the Recent Workouts rows.
+  const bodyGender = useMemo(() => {
+    if (isGuestSession || !user?.id) return getGuestProfile().gender ?? null;
+    return readCache<{ profile: { gender?: string | null } | null }>('profile', user.id)?.profile?.gender ?? null;
+  }, [isGuestSession, user?.id]);
   const doneSheetGender = useMemo(() => {
     if (!doneSheetOpen) return null;
     if (isGuestSession || !user?.id) return getGuestProfile().gender ?? null;
     return readCache<{ profile: { gender?: string | null } | null }>('profile', user.id)?.profile?.gender ?? null;
   }, [doneSheetOpen, isGuestSession, user?.id]);
 
+  // ── The phone's widgets: the same session and food as this screen ─────────
+  useWidgetFuel(fuel.totalsDayIso, fuel.totals, fuelTargetsOn, !isGuestSession);
+  const trainingKnown = isGuestSession ? !loading : settled.workouts && settled.routines && settled.program;
+  const suggestionDay = localDayISO();
+  const recommendationVisit = useMemo<RecommendationVisit | null>(() => {
+    if (!trainingKnown || !signedIn || !user?.id) return null;
+    const { kind, reason, routine, fromProgram } = todaySuggestion;
+    if (kind !== 'planned' && kind !== 'rest' && kind !== 'new') return null;
+    const source = kind === 'rest' ? 'rest' : kind === 'new' ? 'none' : dayRoutine ? 'drona' :
+      today.view.kind === 'history' ? 'history' : fromProgram ? 'plan' : 'routine';
+    return { userId: user.id, day: suggestionDay, snapshot: recommendationSnapshot({
+      kind, source, name: routine?.name, slots: routine?.routine_exercises, reason,
+    }) };
+  }, [trainingKnown, signedIn, user?.id, todaySuggestion, suggestionDay, dayRoutine, today.view.kind]);
+  useEffect(() => {
+    if (!trainingKnown || todaySuggestion.kind === 'preparing') return;
+    const now = new Date();
+    const nextUp = () => {
+      const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program, now });
+      if (pick.kind === 'rest') return { kind: 'rest' as const, next: pick.next, when: whenFrom(pick.resumesOn, tomorrow) };
+      if (pick.kind === 'history') return { kind: 'planned' as const, routine: historyRoutine(pick.split) };
+      return pick.kind === 'planned' ? { kind: 'planned' as const, routine: pick.routine } : null;
+    };
+    const t = todaySuggestion;
+    updateWidgets({
+      training: buildWidgetTraining({
+        now,
+        today: t.kind === 'planned' ? { kind: 'planned', routine: t.routine }
+          : t.kind === 'complete' ? { kind: 'complete', workout: t.completedWorkout as any }
+          : t.kind === 'rest' && today.view.kind === 'rest' ? { kind: 'rest', next: today.view.next, when: whenFrom(today.view.resumesOn, now) }
+          : { kind: 'new' },
+        tomorrow: t.kind === 'complete' || t.kind === 'rest' ? nextUp() : null,
+        workouts: workouts as any,
+        gender: bodyGender,
+      }),
+    });
+  }, [trainingKnown, todaySuggestion, today.view, routines, workouts, program, bodyGender, historyRoutine]);
+
   const closeDoneSheet = useCallback(() => setDoneSheetOpen(false), []);
 
   const handleUpNextPress = () => {
+    previewRecommendation.current = null;
     track('today_up_next_tapped', { kind: upNext?.kind ?? null });
     setDoneSheetOpen(false);
     if (upNext?.kind === 'planned') {
@@ -897,11 +1124,19 @@ export default function DashboardScreen() {
     }
   };
 
-  const handleTodayPress = () => {
+  const handleTodayPress = (fromCard = false) => {
+    previewRecommendation.current = null;
+    if (fromCard && recommendationVisit) {
+      void recordRecommendationVisit(supabase, recommendationVisit, 'opened');
+      if (todaySuggestion.kind === 'planned') previewRecommendation.current = recommendationVisit;
+    }
     track('today_suggestion_tapped', {
       kind: todaySuggestion.kind,
       has_reason: !!todaySuggestion.reason,
       from_program: todaySuggestion.fromProgram,
+      // What the pick was read from: weekday, order or gap (their own pattern), or null.
+      clue: 'why' in today.view && !dayRoutine ? today.view.why?.clue ?? null : null,
+      from_sessions: today.view.kind === 'history' && !dayRoutine,
       routine_count: routines.length,
       workout_count: workouts.length,
     });
@@ -925,6 +1160,42 @@ export default function DashboardScreen() {
     }
   };
 
+  // Starts a session from today's card: from its preview sheet, or straight from
+  // the widget's Start button.
+  const startSession = (r: RoutineRaw, swaps: Parameters<typeof setSessionSwaps>[1], source: 'today_card' | 'widget', visit: RecommendationVisit | null = null) => {
+    armRecommendationStart(visit, r.id);
+    markWorkoutSource(source);
+    // Today's own workout from Drona: handed over once, so the screen
+    // builds the session from it, not from the saved routine.
+    if ((r as Partial<DayWorkoutRoutine>).day_workout) {
+      setDayWorkoutStart(r as unknown as DayWorkoutRoutine);
+      track('today_day_workout_shown', { started: true, one_off: r.id === 'new' });
+    }
+    // Swaps are for this session only: handed to the workout screen
+    // one time, the routine itself unchanged (lib/sessionSwaps).
+    setSessionSwaps(r.id, swaps);
+    router.push(`/workout/${r.id}` as any);
+  };
+
+  // A tap on a widget or on the live workout card (lib/widgetLinks). It waits
+  // until today's session is known, and is then used up: this screen stays
+  // mounted, and the next tap must work too.
+  const { today: widgetTap } = useLocalSearchParams<{ today?: string }>();
+  const widgetTapReady = workoutActive
+    || (widgetTap === 'live' ? !getActiveWorkoutSnapshot() : trainingKnown && todaySuggestion.kind !== 'preparing');
+  useFocusEffect(useCallback(() => {
+    if (!widgetTap || !widgetTapReady) return;
+    router.setParams({ today: undefined });
+    // 'push' is a tapped workout reminder, which PushTaps counted.
+    if (widgetTap !== 'push') track('widget_opened', { target: widgetTap, workout_active: workoutActive });
+    // A workout that runs is always what they came for.
+    if (workoutActive) router.push(`/workout/${activeRoutineId ?? 'new'}` as any);
+    else if (widgetTap === 'start' && todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
+      startSession(todaySuggestion.routine as RoutineRaw, {}, 'widget', recommendationVisit);
+    } else if (widgetTap !== 'live') handleTodayPress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [widgetTap, widgetTapReady]));
+
   // Open Coach Drona on the previewed routine. Drona opens on it; the coach
   // already has the user's training as server-side context.
   const askCoachAboutRoutine = (routine: RoutineRaw) => {
@@ -947,7 +1218,11 @@ export default function DashboardScreen() {
     const _now = new Date();
     const weekAgo = new Date(_now);
     weekAgo.setDate(_now.getDate() - 7);
-    const _weekWorkouts = workouts.filter(w => new Date(w.started_at) >= weekAgo);
+    // Walks, runs and rides (most from Apple Health / Health Connect) live in
+    // History's Activity view: the workout tiles and "Recent workouts" count
+    // training sessions only. The streak still counts any active day.
+    const training = splitActivities(workouts).workouts;
+    const _weekWorkouts = training.filter(w => new Date(w.started_at) >= weekAgo);
 
     let _streak = 0;
     const sortedDays = new Set(workouts.map(w => new Date(w.started_at).toDateString()));
@@ -974,7 +1249,7 @@ export default function DashboardScreen() {
       avgDuration: _avgDuration,
       totalSets: _totalSets,
       totalReps: _totalReps,
-      recentWorkouts: workouts.slice(0, 3),
+      recentWorkouts: training.slice(0, 3),
       weekWorkouts: _weekWorkouts,
     };
   }, [workouts]);
@@ -1037,14 +1312,18 @@ export default function DashboardScreen() {
       (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime()
     );
     const lastVolByKey: Record<string, number> = {};
+    // Two dumbbells count twice from the day sets began to say so (lib/sets).
+    // A workout from before that is not a fair comparison: show no change.
+    const lastPairByKey: Record<string, boolean> = {};
     const result: Record<string, number> = {};
     for (const w of sortedAsc) {
       const key = w.routine_id || w.name || w.id;
       const vol = w.total_volume_kg || 0;
-      if (vol > 0 && lastVolByKey[key] !== undefined && lastVolByKey[key] > 0) {
+      const pair = (w.sets ?? []).some(countsPair);
+      if (vol > 0 && lastVolByKey[key] > 0 && lastPairByKey[key] === pair) {
         result[w.id] = vol - lastVolByKey[key];
       }
-      if (vol > 0) lastVolByKey[key] = vol;
+      if (vol > 0) { lastVolByKey[key] = vol; lastPairByKey[key] = pair; }
     }
     return result;
   }, [workouts]);
@@ -1054,16 +1333,6 @@ export default function DashboardScreen() {
   // Which dashboard surface opened the coach; reported on coach_opened.
   const [aiCoachSource, setAiCoachSource] = useState('dashboard');
   const [aiCoachInitialScreen, setAiCoachInitialScreen] = useState<'menu' | 'chat' | 'plan' | 'workout'>('menu');
-  // A slow, subtle "breathing" on the coach's bolt — the coach is present and alive.
-  const boltScale = useSharedValue(1);
-  useEffect(() => {
-    boltScale.value = withRepeat(
-      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-  }, []);
-  const boltStyle = useAnimatedStyle(() => ({ transform: [{ scale: boltScale.value }] }));
   // Set when the coach opens on a topic (an insight card, a Drona card, a
   // session preview): Drona opens the chat on it. Cleared (undefined) for
   // every other coach entry point.
@@ -1117,102 +1386,343 @@ export default function DashboardScreen() {
   const weeklyVolumes = useMemo(() => weeklyTrend.map(w => w.volume), [weeklyTrend]);
   const weeklyLabels = useMemo(() => weeklyTrend.map(w => w.label), [weeklyTrend]);
 
+  // Waiting to show; it shows only while the dashboard is in front (WhenFocused
+  // where it is drawn, and the guides ask only while it is in front).
   const popupShowing = !!popupCard
     && popupCard.status === 'pending'
     && !popupCard.deferred_at
-    && screenFocused
     && !splitPromptShowing
     && !workoutActive
     && !aiCoachOpen;
   const showLogButton = !isGuestSession && !!user?.id;
+  // The account's own photo (Google, Apple or uploaded). Clerk's stand-in
+  // picture does not count: the first letter is drawn instead.
+  const avatarUrl = !isGuestSession && user?.hasImage ? user.imageUrl : null;
+  const userLevel = getLevelInfo(userXP).level;
+  const levelColor = tierDisplayColor(userLevel, C.foreground);
 
   // The spotlight intro: today's workout, log food, Goal. Once per new account,
-  // when the dashboard is clear (lib/spotlight.ts).
+  // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
   const todayTarget = useSpotlightTarget('today_card');
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
-  useSpotlightTour(
-    'intro',
-    showLogButton
-      && todaySuggestion.kind !== 'preparing'
-      && !popupShowing
-      && !splitPromptShowing
-      && !aiCoachOpen
-      && !workoutActive
-      && !doneSheetOpen,
-  );
+  const introReady = dashboardIntroReady({
+    canLog: showLogButton,
+    todayPreparing: todaySuggestion.kind === 'preparing',
+    popup: popupShowing,
+    buildPrompt: splitPromptShowing,
+    coachOpen: aiCoachOpen,
+    doneSheetOpen,
+    workoutMinimized: workoutActive,
+  }) && !feedbackOpen && !reminderAskOpen;
+  useSpotlightTour('intro', introReady);
+  // On later visits, one at a time (lib/spotlight): the tab bar's Start
+  // button (its target is in BottomNav), then the Fuel and Readiness tiles.
+  // Not while the session preview sheet is up (it has its own guide), nor
+  // over a minimized workout (its bar covers the Start button's job).
+  // Before the tiles are measured, the dashboard scrolls so the whole stats
+  // grid is in view: to the top when the grid fits there (most phones), else
+  // far enough down (a small screen, or extra cards above the grid). A
+  // dashboard left scrolled down still gets the guide.
+  const dashScrollRef = useRef<any>(null);
+  // The top of the page (greeting, today's session) stays where it is while the
+  // black sheet rises over it. It dims a little as it is covered. A pull down
+  // (below 0) moves the page as before.
+  const dashY = useSharedValue(0);
+  const onDashScroll = useAnimatedScrollHandler((e) => { dashY.value = e.contentOffset.y; });
+  // The "Tell Drona" box sits in the pinned top part, low on the screen, so a
+  // scroll can't bring it above the keyboard (the pin holds it in place). While
+  // it has focus and the keyboard would cover it, the top part rides up by just
+  // the overlap instead. Android needs this most: edge-to-edge (SDK 54) never
+  // shrinks the window for the keyboard. iOS gets the same lift if it overlaps.
+  const tellBoxRef = useRef<View>(null);
+  const tellFocusedRef = useRef(false);
+  const tellLift = useSharedValue(0);
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvt, (e) => {
+      if (!tellFocusedRef.current) return;
+      const kbTop = e.endCoordinates?.screenY ?? 0;
+      if (kbTop <= 0) return;
+      // measureInWindow sees whatever lift is on screen right now (maybe
+      // mid-animation), so add it back to get the box's resting place, then
+      // set the whole lift from that. A second show event (the suggestion
+      // strip changing height) then lands on the same lift, never on top of it.
+      tellBoxRef.current?.measureInWindow((_x, y, _w, h) => {
+        const restingY = y + tellLift.value;
+        tellLift.value = withTiming(Math.max(0, restingY + h + 12 - kbTop), { duration: 180 });
+      });
+    });
+    const hideSub = Keyboard.addListener(hideEvt, () => {
+      tellLift.value = withTiming(0, { duration: 180 });
+    });
+    return () => { showSub.remove(); hideSub.remove(); tellLift.value = 0; };
+  }, [tellLift]);
+  const heroPin = useAnimatedStyle(() => ({
+    transform: [{ translateY: Math.max(0, dashY.value) - tellLift.value }],
+    opacity: interpolate(dashY.value, [0, 420], [1, 0.25], Extrapolation.CLAMP),
+  }));
+  const dashViewH = useRef(0);
+  const recommendationFocused = useIsFocused();
+  const { height: windowHeight } = useWindowDimensions();
+  // The hero is pinned and covered by the sheet when scrolled. Be conservative:
+  // only count the foreground Today card at the top, with no modal covering it.
+  const canRecordImpression = recommendationFocused && !loading && !popupShowing && !splitPromptShowing &&
+    !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
+    !detailRoutine && !workoutActive && !phasePopup;
+  const measureRecommendation = useCallback(() => {
+    if (!recommendationVisit || !canRecordImpression || AppState.currentState !== 'active' || dashY.value > 24) return;
+    recommendationCardRef.current?.measureInWindow((_x, y, width, height) => {
+      if (screenFocusedRef.current && AppState.currentState === 'active' && dashY.value <= 24 &&
+          width > 0 && height > 0 && y >= 0 && y + height <= windowHeight) {
+        void recordRecommendationVisit(supabase, recommendationVisit, 'seen');
+      }
+    });
+  }, [recommendationVisit, canRecordImpression, dashY, windowHeight, supabase]);
+  useEffect(() => {
+    if (!canRecordImpression || !recommendationVisit) return;
+    const timer = setTimeout(measureRecommendation, 350);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') measureRecommendation();
+    });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, [canRecordImpression, recommendationVisit, measureRecommendation]);
+  const statsGridBox = useRef<{ y: number; height: number } | null>(null);
+  // The box under today's session: the words go to Drona as a chat topic.
+  const [tellText, setTellText] = useState('');
+  // The mic writes what it hears into the box; it never sends. It shows while
+  // the box is empty, and stays while a clip is in progress.
+  const micReady = useMicAvailable();
+  const [micBusy, setMicBusy] = useState(false);
+  // The words as they talk. One line fits about 30 letters, so it shows the end.
+  const tellDraft = useMicDraft(tellText, setTellText, { max: 300, tail: 30 });
+  const sendTell = () => {
+    if (tellDraft.drafting) return;
+    const r = todaySuggestion.routine;
+    const typed = tellText.trim();
+    Keyboard.dismiss();
+    track('today_tell_drona', { has_text: !!typed });
+    setAiCoachTopic(todayEditTopic({ name: r?.name ?? null, exerciseCount: r?.routine_exercises?.length ?? 0 }, typed));
+    setAiCoachInitialScreen('chat');
+    setAiCoachSource('today_tell');
+    setAiCoachOpen(true);
+    setTellText('');
+  };
+  // Calories still to eat today.
+  const kcalLeft = Math.max(0, Math.round(fuelTargets.kcal - fuel.totals.kcal));
+  // The grid sits inside the sheet, so its y needs the sheet's y added.
+  const sheetY = useRef(0);
+  const showStatsGrid = useCallback(() => {
+    const g = statsGridBox.current;
+    // Room kept free at the bottom for the floating tab bar.
+    const fits = !g || !dashViewH.current || g.y + g.height <= dashViewH.current - 110;
+    // 200: room above the grid for the tip card.
+    dashScrollRef.current?.scrollTo({ y: fits ? 0 : Math.max(0, g.y - 200), animated: false });
+  }, []);
+  const fuelTarget = useSpotlightTarget('fuel_tile', undefined, showStatsGrid);
+  const readinessTarget = useSpotlightTarget('readiness_tile', undefined, showStatsGrid);
+  const guidesReady = introReady && !workoutActive && !detailRoutine;
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts):
+  // never over the session preview sheet, which has its own guide.
+  useServerGuide('home', introReady && !detailRoutine);
+  useSpotlightTour('start_workout', guidesReady);
+  useSpotlightTour('fuel_readiness', guidesReady);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
-      <ScrollView
+      {/* The hero: a lighter surface behind the top of the screen. It stays
+          put; the page's sheet (below) scrolls up over it. */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={C.hero}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 640 }}
+      />
+      {/* The greeting row stays at the top, on the hero colour. Everything
+          else scrolls under it. */}
+      {/* Header */}
+      <View style={styles.header}>
+        {/* The profile photo from the account (or the first letter), on the
+            left. It opens the profile. */}
+        <TouchableOpacity
+          onPress={() => router.push('/(app)/profile')}
+          style={styles.avatarWrap}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={isGuestSession ? 'Open your profile' : `Open your profile, level ${userLevel}`}
+        >
+          <View style={[styles.avatarBtn, { backgroundColor: C.muted, borderColor: C.border }]}>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatarImg} />
+            ) : (
+              <Text style={[styles.avatarText, { color: C.foreground }]}>
+                {userName.charAt(0).toUpperCase()}
+              </Text>
+            )}
+          </View>
+          {/* The level, as on Profile: a small badge in the tier colour. The bar
+              to the next level lives on Profile only. */}
+          {!isGuestSession ? (
+            <View style={[styles.levelBadge, { backgroundColor: levelColor, borderColor: C.hero[0] }]}>
+              <Text style={[styles.levelBadgeText, { color: levelColor === C.foreground ? C.background : '#0a0a0a' }]}>{userLevel}</Text>
+            </View>
+          ) : null}
+        </TouchableOpacity>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.greeting, { color: C.textMuted }]}>{greeting}</Text>
+          <Text style={[styles.userName, { color: C.foreground }]} numberOfLines={1}>{userName}</Text>
+        </View>
+        <View style={styles.headerRight}>
+          {/* What Drona left for later: Later cards and finished builds. */}
+          {!isGuestSession && user?.id ? (
+            <InboxBell
+              cardsWaiting={cardsWaiting}
+              onPress={() => {
+                track('drona_inbox_opened', { from: 'dashboard' });
+                router.push({ pathname: '/(app)/from-drona', params: { from: 'dashboard' } } as any);
+              }}
+            />
+          ) : null}
+          {/* Goal & Plan entry (replaces the redundant Start button — a workout
+              still starts from the center ▶ tab and the coach's Quick Workout).
+              Leads to the coach-built program and this phase's targets. */}
+          <View ref={goalTarget} collapsable={false}>
+            <PressableScale
+              style={[styles.roundBtn, { backgroundColor: C.primaryMuted }]}
+              onPress={() => router.push('/goal-plan' as any)}
+              accessibilityRole="button"
+              accessibilityLabel="Goal and plan"
+            >
+              <Icon name="target" size={20} color={C.foreground} />
+            </PressableScale>
+          </View>
+        </View>
+      </View>
+
+      {/* The scroll area keeps the sheet's round top corners, so the sheet is
+          never cut flat under the greeting row. */}
+      <View style={styles.scrollClip}>
+      <Animated.ScrollView
+        ref={dashScrollRef}
+        onScroll={onDashScroll}
+        scrollEventThrottle={16}
+        onLayout={(e) => { dashViewH.current = e.nativeEvent.layout.height; }}
         showsVerticalScrollIndicator={false}
-        // Room under the last card for the floating log button.
-        contentContainerStyle={{ paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }}
+        // No bottom padding here: the room under the last card lives inside the
+        // sheet (below), so the sheet's colour runs to the end. Padding here
+        // was see-through and showed the hero colour as a band at the bottom.
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <RefreshOrb refreshing={refreshing} />
-        {/* Header */}
-        <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.greeting, { color: C.textDim }]}>{greeting}</Text>
-            <Text style={[styles.userName, { color: C.foreground }]}>{userName}</Text>
-            <XPBar xp={userXP} />
-          </View>
-          <View style={styles.headerRight}>
-            {/* What Drona left for later: Later cards and finished builds. */}
-            {!isGuestSession && user?.id ? (
-              <InboxBell
-                cardsWaiting={cardsWaiting}
-                onPress={() => {
-                  track('drona_inbox_opened', { from: 'dashboard' });
-                  router.push({ pathname: '/(app)/from-drona', params: { from: 'dashboard' } } as any);
-                }}
-              />
-            ) : null}
-            {/* Goal & Plan entry (replaces the redundant Start button — a workout
-                still starts from the center ▶ tab and the coach's Quick Workout).
-                Leads to the coach-built program and this phase's targets. */}
-            <View ref={goalTarget} collapsable={false}>
-              <PressableScale
-                style={styles.startBtn}
-                onPress={() => router.push('/goal-plan' as any)}
-                accessibilityRole="button"
-                accessibilityLabel="Goal and plan"
-              >
-                <Feather name="target" size={16} color={Colors.primaryFg} />
-                <Text style={styles.startBtnText}>Goal</Text>
-              </PressableScale>
-            </View>
-            {/* Avatar */}
-            <TouchableOpacity
-              onPress={() => router.push('/(app)/profile')}
-              style={[styles.avatarBtn, { backgroundColor: C.circleBg, borderColor: C.primaryBorder }]}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="Open your profile"
-            >
-              <Text style={[styles.avatarText, { color: C.circleFg }]}>
-                {userName.charAt(0).toUpperCase()}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
+        <Animated.View style={heroPin}>
         {/* Today's suggestion (Element 2) — the coach's pick for today is the
             PRIMARY action, so it leads above the coach card (lead with the
             directive). Lime outline marks it as the primary action. */}
-        <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}>
+        <View style={{ paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, paddingBottom: 28 }}>
           <View ref={todayTarget} collapsable={false}>
-            <TodaySuggestionCard suggestion={todaySuggestion} onPress={handleTodayPress} />
+            <View ref={recommendationCardRef} collapsable={false}>
+              <TodaySuggestionCard
+                suggestion={todaySuggestion}
+                onPress={() => handleTodayPress(true)}
+                gender={bodyGender}
+                saveSplit={offerSplit && historySplit ? { days: historySplit.rotation.length, onPress: () => setSplitAskOpen(true) } : null}
+              />
+            </View>
+          </View>
+
+          {/* Tell Drona what to change today, in your own words. One round
+              button: the mic while the box is empty (it writes what it hears
+              into the box), the send arrow once there are words. With no mic
+              on this build or plan, it is always the send arrow. */}
+          <View ref={tellBoxRef} collapsable={false} style={[styles.tellBox, { backgroundColor: colorWithAlpha(C.foreground, 0.08) }]}>
+            {/* DronaMark pads its canvas so the halo never clips; pull that
+                padding back so the text sits a normal gap from the ring. */}
+            <View style={styles.tellMark}>
+              <DronaMark size={20} state="idle" />
+            </View>
+            {/* Our own one-line hint, not the TextInput's placeholder: on
+                Android a single-line box still wraps its placeholder, which
+                cut "today" in half under the first line. */}
+            <View style={styles.tellField}>
+              {!tellDraft.value && (
+                <Text
+                  numberOfLines={1}
+                  // One line only: any bigger and it is cut on a 360 px phone.
+                  maxFontSizeMultiplier={1}
+                  accessible={false}
+                  importantForAccessibility="no"
+                  style={[styles.tellInput, styles.tellHint, { color: C.textMuted }]}
+                >
+                  Tell Drona what to change today
+                </Text>
+              )}
+              <TextInput
+                value={tellDraft.value}
+                onChangeText={tellDraft.onChangeText}
+                style={[styles.tellInput, { color: C.foreground }]}
+                returnKeyType="send"
+                onSubmitEditing={sendTell}
+                onFocus={() => { tellFocusedRef.current = true; }}
+                onBlur={() => {
+                  tellFocusedRef.current = false;
+                  tellLift.value = withTiming(0, { duration: 180 });
+                }}
+                maxLength={300}
+                accessibilityLabel="Tell Drona what to change today"
+              />
+            </View>
+            {micReady && (micBusy || !tellText.trim()) ? (
+              <View style={styles.tellBtn}>
+                <MicButton
+                  purpose="chat"
+                  size={34}
+                  fill={C.foreground}
+                  onBusyChange={setMicBusy}
+                  onLive={tellDraft.onLive}
+                  onText={tellDraft.onText}
+                />
+              </View>
+            ) : (
+              <TouchableOpacity
+                onPress={sendTell}
+                activeOpacity={0.8}
+                style={[styles.tellBtn, { backgroundColor: tellText.trim() ? C.accent : colorWithAlpha(C.foreground, 0.1) }]}
+                accessibilityRole="button"
+                accessibilityLabel={tellText.trim() ? 'Send to Drona' : 'Open the chat with Drona'}
+              >
+                <Icon name="arrow-up" size={16} color={tellText.trim() ? C.accentFg : C.foreground} />
+              </TouchableOpacity>
+            )}
           </View>
         </View>
+
+        </Animated.View>
+
+        {/* The sheet: everything below today's session sits on the screen
+            colour, with round top corners, and rises over the hero. */}
+        {/* paddingBottom: room under the last card for the tab bar and the
+            floating log button, in the sheet's own colour. */}
+        <View
+          style={[styles.sheet, { backgroundColor: C.background, paddingBottom: 100 + (showLogButton ? HOME_LOG_BUTTON_ROOM : 0) }]}
+          onLayout={(e) => { sheetY.current = e.nativeEvent.layout.y; }}
+        >
+
+        {/* After "Do it later" on the paywall: the ChatGPT / Claude setup,
+            until they open their AI from it or close the card. */}
+        {!isGuestSession && user?.id ? (
+          <ConnectNudgeCard
+            containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}
+            userId={user.id}
+            hasConnector={coachAccess.state === 'paid' || coachAccess.state === 'trialing' || coachAccess.connect === true}
+          />
+        ) : null}
 
         {/* First-week checklist: where food logging, the AI modes, the phases
             and the weight log live. Gone once done, hidden, or after 3 weeks.
             Switched off for now (START_GUIDE_ENABLED in lib/startGuide). */}
         {START_GUIDE_ENABLED && !isGuestSession && user?.id ? (
             <StartGuideCard
-              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}
+              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}
               supabase={supabase}
               userId={user.id}
               createdAtMs={user.createdAt ? new Date(user.createdAt).getTime() : null}
@@ -1224,41 +1734,90 @@ export default function DashboardScreen() {
         {/* The next phase, before it starts: built in the background for Pro
             (as a draft to review and save), announced for free. */}
         {!isGuestSession && activeProgram ? (
+          <WhenFocused>{(screenFocused) => (
             <NextPhaseCard
-              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}
+              containerStyle={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}
               program={activeProgram}
               isPro={coachAccess.state === 'paid' || coachAccess.state === 'trialing'}
               accessKnown={coachAccess.state !== 'unknown'}
+              onPopupWaiting={setPhasePopup}
               getToken={getToken}
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
+          )}</WhenFocused>
         ) : null}
 
 
+        {/* The three main places, each with today's number. One tile is both
+            the door and the reading, so nothing is shown twice. */}
+        <View
+          style={styles.tileRow}
+          // A direct child of the sheet: sheet y + layout.y is its scroll
+          // position (showStatsGrid). Keep it that way, or measure instead.
+          onLayout={(e) => { statsGridBox.current = { y: sheetY.current + e.nativeEvent.layout.y, height: e.nativeEvent.layout.height }; }}
+        >
+          <PressableScale
+            haptic="tap"
+            onPress={() => router.push('/(app)/routines' as any)}
+            style={[styles.tile, { backgroundColor: C.card }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Workouts, ${weekWorkouts.length} in the last 7 days`}
+          >
+            <MainTile glyph="workouts" color={C.foreground} label="Workouts" value={String(weekWorkouts.length)} caption="last 7 days" />
+          </PressableScale>
+
+          <PressableScale
+            ref={fuelTarget}
+            haptic="tap"
+            onPress={() => router.push('/nutrition' as any)}
+            style={[styles.tile, { backgroundColor: C.card }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Nutrition, ${kcalLeft} calories left`}
+          >
+            <MainTile
+              glyph="nutrition" color={C.foreground} label="Nutrition"
+              value={kcalLeft.toLocaleString()} caption={todayFuel ? `kcal left · fuel day` : 'kcal left'}
+              progress={fuelTargets.kcal > 0 ? fuel.totals.kcal / fuelTargets.kcal : 0}
+            />
+          </PressableScale>
+
+          <ReadinessCard
+            targetRef={readinessTarget}
+            tileStyle={[styles.tile, { backgroundColor: C.card }]}
+            renderTile={(r) => (
+              <MainTile
+                glyph="recovery" color={C.foreground} label="Recovery"
+                value={r.value} caption={r.caption}
+                progress={r.score != null ? r.score / 100 : undefined}
+              />
+            )}
+          />
+        </View>
+
         {/* AI Coach Hero Card */}
-        <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.xl }}>
+        <View style={{ paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP }}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => { setAiCoachTopic(undefined); setAiCoachInitialScreen('menu'); setAiCoachSource('hero_card'); setAiCoachOpen(true); }}
             style={[styles.aiCoachCard, { backgroundColor: C.card, borderColor: aiBorderColor }]}
           >
             <View style={styles.aiCoachRow}>
-              {/* Icon — the lime bolt is the coach's signature mark, gently breathing */}
-              <Animated.View style={boltStyle}>
-                <View style={[styles.aiCoachIconWrap, { backgroundColor: Colors.primary }]}>
-                  <DronaMark size={18} color={Colors.primaryFg} state="static" />
+              {/* Icon: Drona's ring of light, turning slowly */}
+              <Breathing>
+                <View style={[styles.aiCoachIconWrap, { backgroundColor: C.muted }]}>
+                  <DronaMark size={24} state="idle" />
                 </View>
-              </Animated.View>
+              </Breathing>
 
               {/* Text */}
               <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.aiCoachTitle, { color: C.foreground }]}>Coach Drona</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm }}>
+                  <Text style={[styles.aiCoachTitle, { color: C.foreground }]}>Drona AI</Text>
                   <View style={[styles.newBadge, { backgroundColor: C.primaryMuted }]}>
                     <Text style={[styles.newBadgeText, { color: C.accentText }]}>{coachBadge}</Text>
                   </View>
@@ -1270,75 +1829,26 @@ export default function DashboardScreen() {
 
               {/* Arrow */}
               <View style={[styles.aiCoachArrow, { backgroundColor: C.muted }]}>
-                <Feather name="chevron-right" size={14} color={C.textMuted} />
+                <Icon name="chevron-right" size={14} color={C.textMuted} />
               </View>
             </View>
 
             {/* Quick action chips */}
-            <View style={styles.aiChipsRow}>
+            <View style={[styles.aiChipsRow, { borderTopColor: C.borderSubtle }]}>
               {([
-                { icon: 'message-circle' as const, label: 'Chat', screen: 'chat' as const },
-                { icon: 'fast-forward' as const, label: 'Quick Workout', screen: 'workout' as const },
-                { icon: 'activity' as const, label: 'Full Plan', screen: 'plan' as const },
-              ]).map(({ icon, label, screen }) => (
-                <TouchableOpacity
-                  key={label}
-                  onPress={() => { setAiCoachTopic(undefined); setAiCoachInitialScreen(screen); setAiCoachSource('quick_chip'); setAiCoachOpen(true); }}
-                  style={[styles.aiChip, { backgroundColor: aiChipBg, borderColor: aiChipBorder }]}
-                  activeOpacity={0.7}
-                >
-                  <Feather name={icon} size={10} color={C.accentText} />
-                  <Text style={[styles.aiChipText, { color: aiChipFg }]}>{label}</Text>
-                </TouchableOpacity>
+                { icon: 'message-circle' as const, label: 'Chat' },
+                { icon: 'fast-forward' as const, label: 'Quick workout' },
+                { icon: 'activity' as const, label: 'Full plan' },
+              ]).map(({ icon, label }) => (
+                // Not buttons: they say what Drona does. A tap anywhere on the
+                // card opens Drona's menu, where each of these is a choice.
+                <View key={label} style={styles.aiChip}>
+                  <Icon name={icon} size={12} color={C.textMuted} />
+                  <Text style={[styles.aiChipText, { color: C.textMuted }]}>{label}</Text>
+                </View>
               ))}
             </View>
           </TouchableOpacity>
-        </View>
-
-        {/* Stats grid */}
-        <View style={styles.statsGrid}>
-          {/* FUEL — one ink calorie ring (kcal LEFT) + three baseline-aligned P/C/F
-              bars (the decided encoding; NOT concentric rings). Taps to the diary.
-              The ring + bars fill on first appear and tween the delta when a food is
-              logged. Replaces the Volume card (volume still lives in Analytics). */}
-          <PressableScale
-            haptic="tap"
-            onPress={() => router.push('/nutrition' as any)}
-            style={[styles.statCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
-          >
-            <View style={[styles.cardGlow, { backgroundColor: C.macro.calories, opacity: 0.05 }]} />
-            <View style={styles.statHeader}>
-              <Feather name="zap" size={12} color={C.macro.calories} />
-              <Text style={[styles.statLabel, { color: C.macro.calories }]}>FUEL</Text>
-              {todayFuel && (
-                <Text
-                  style={[styles.statLabel, { color: C.macro.calories, opacity: 0.7 }]}
-                  accessibilityLabel={`Fuel day, ${todayFuel.kcal} extra calories today`}
-                >
-                  +{todayFuel.kcal}
-                </Text>
-              )}
-              <View style={{ flex: 1 }} />
-              <Feather name="chevron-right" size={13} color={C.textDim} />
-            </View>
-            <View style={{ alignItems: 'center', marginTop: 2 }}>
-              {/* No eaten/target caption: the ring already says LEFT and the bars
-                  itemize consumption — the line restated both and cost the strip
-                  below the fold. The full eaten/goal readout lives in the diary. */}
-              <MacroRing
-                value={fuel.totals.kcal} target={fuelTargets.kcal} color={C.macro.calories} valueColor={C.macro.calories}
-                display="remaining" overshoot name="Calories" size={88} thickness={10} centerFontSize={21}
-              />
-            </View>
-            <View style={styles.fuelBars}>
-              <MacroBar label="P" name="Protein" value={fuel.totals.protein_g} target={fuelTargets.protein} color={C.macro.protein} delayMs={0} />
-              <MacroBar label="C" name="Carbs" value={fuel.totals.carb_g} target={fuelTargets.carb} color={C.macro.carbs} delayMs={70} />
-              <MacroBar label="F" name="Fat" value={fuel.totals.fat_g} target={fuelTargets.fat} color={C.macro.fat} delayMs={140} />
-            </View>
-          </PressableScale>
-
-          {/* Readiness card (muscle breakdown moved to Analytics). */}
-          <ReadinessCard />
         </View>
 
         {/* Steps today and cardio this week vs the phase's movement goals.
@@ -1367,13 +1877,11 @@ export default function DashboardScreen() {
             entering={FadeInDown.delay(200).duration(400)}
             style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
           >
-            {/* Subtle glow */}
-            <View style={[styles.recentGlow, { backgroundColor: C.accentText }]} />
 
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
-                <Feather name="clock" size={14} color={C.accentText} />
-                <Text style={[styles.sectionTitle, { color: C.accentText }]}>Recent Workouts</Text>
+                <Icon name="clock" size={14} color={C.textSecondary} />
+                <Text style={[styles.sectionTitle, { color: C.foreground }]}>Recent workouts</Text>
               </View>
               {workouts.length > 0 && (
                 <TouchableOpacity
@@ -1384,7 +1892,7 @@ export default function DashboardScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="View all workouts"
                 >
-                  <Feather name="chevron-right" size={12} color={C.accentText} />
+                  <Icon name="chevron-right" size={12} color={C.accentText} />
                 </TouchableOpacity>
               )}
             </View>
@@ -1398,7 +1906,7 @@ export default function DashboardScreen() {
             ) : recentWorkouts.length === 0 ? (
               <View style={styles.emptyState}>
                 <View style={[styles.emptyIcon, { backgroundColor: C.glowBg }]}>
-                  <Feather name="activity" size={22} color={C.textDim} />
+                  <Icon name="activity" size={22} color={C.textDim} />
                 </View>
                 <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No workouts yet</Text>
                 <Text style={[styles.emptySub, { color: C.textDim }]}>
@@ -1410,7 +1918,6 @@ export default function DashboardScreen() {
                 {recentWorkouts.map((w, idx) => {
                   const prs = workoutPRs[w.id] || [];
                   const isExpanded = expandedId === w.id;
-                  const dotColor = ROUTINE_COLORS[idx % ROUTINE_COLORS.length];
                   const delta = volumeDeltas[w.id];
 
                     // Sets by exercise, in session order. The raw set rows carry
@@ -1434,67 +1941,78 @@ export default function DashboardScreen() {
                             },
                           ]}
                         >
-                          <View style={[styles.workoutDotWrap, { backgroundColor: `${dotColor}15` }]}>
-                            <View style={[styles.workoutDot, { backgroundColor: dotColor }]} />
-                          </View>
+                          <MuscleThumb
+                            groups={(w.sets || []).map((s: any) => s.exercises?.muscle_group)}
+                            gender={bodyGender}
+                          />
                           <View style={{ flex: 1 }}>
                             <View style={styles.workoutNameRow}>
                               <Text style={[styles.workoutName, { color: C.foreground }]} numberOfLines={1}>
                                 {w.name}
                               </Text>
                               {prs.length > 0 && (
-                                <View style={styles.prBadge}>
-                                  <Feather name="award" size={9} color={Colors.primaryFg} />
-                                  <Text style={styles.prBadgeText}>
+                                <View style={[styles.prBadge, { backgroundColor: C.primary }]}>
+                                  <Icon name="award" size={9} color={C.primaryFg} />
+                                  <Text style={[styles.prBadgeText, { color: C.primaryFg }]}>
                                     PR{prs.length > 1 ? ` ×${prs.length}` : ''}
                                   </Text>
                                 </View>
                               )}
                             </View>
                             <Text style={[styles.workoutDate, { color: C.textMuted }]}>{formatDate(w.started_at)}</Text>
-                            {!isExpanded && (w.sets?.length || 0) > 0 && (
-                              <View style={styles.exerciseTags}>
-                                {[...new Set(w.sets?.map((s: any) => s.exercises?.name).filter(Boolean))].slice(0, 3).map((exName: any, ei: number) => (
-                                  <View key={ei} style={[styles.tag, { backgroundColor: C.muted }]}>
-                                    <Text style={[styles.tagText, { color: C.textSecondary }]}>{exName}</Text>
-                                  </View>
-                                ))}
-                              </View>
+                            {/* Closed, the card says only how many exercises. Open it for the sets. */}
+                            {grouped.length > 0 && (
+                              <Text style={[styles.workoutCount, { color: C.textSecondary }]}>
+                                {grouped.length} {grouped.length === 1 ? 'exercise' : 'exercises'}
+                              </Text>
                             )}
                           </View>
-                          <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                              <Feather name="clock" size={10} color={C.mutedFg} />
+                          {/* Right side: the time on top; volume, its change and the open
+                              arrow under them. Each icon sits in one fixed box, so they line up. */}
+                          <View style={styles.workoutSide}>
+                            <View style={styles.workoutStat}>
+                              <View style={styles.workoutStatIcon}><Icon name="clock" size={12} color={C.mutedFg} /></View>
                               <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
                                 {w.duration_seconds ? formatDuration(w.duration_seconds) : '-'}
                               </Text>
                             </View>
-                            {w.total_volume_kg ? (
-                              <Text style={[styles.workoutVolume, { color: C.textMuted }]}>
-                                {abbreviateNumber(w.total_volume_kg)} kg
-                              </Text>
-                            ) : null}
-                            {delta !== undefined && Math.round(delta) !== 0 && (
-                              <View style={styles.deltaRow}>
-                                <Feather
-                                  name={delta > 0 ? 'trending-up' : 'trending-down'}
-                                  size={9}
-                                  color={delta > 0 ? C.successText : C.dangerText}
-                                />
-                                <Text style={[
-                                  styles.deltaText,
-                                  { color: delta > 0 ? C.successText : C.dangerText },
-                                ]}>
-                                  {delta > 0 ? '+' : ''}{Math.round(delta)}kg
-                                </Text>
+                            <View style={styles.workoutSideFoot}>
+                              {/* Room for two lines always, so every card is the same height. */}
+                              <View style={styles.workoutStats}>
+                                {w.total_volume_kg ? (
+                                  <View style={styles.workoutStat}>
+                                    <View style={styles.workoutStatIcon}><Icon name="dumbbell" size={12} color={C.mutedFg} /></View>
+                                    <Text style={[styles.workoutDuration, { color: C.mutedFg }]}>
+                                      {abbreviateNumber(weightIn(w.total_volume_kg, units.lift))} {units.lift}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                                {delta !== undefined && Math.round(delta) !== 0 && (
+                                  <View style={styles.workoutStat}>
+                                    <View style={styles.workoutStatIcon}>
+                                      {/* A flat shape: one size up, so it looks as big as the other two. */}
+                                      <Icon
+                                        name={delta > 0 ? 'trending-up' : 'trending-down'}
+                                        size={14}
+                                        color={delta > 0 ? C.successText : C.dangerText}
+                                      />
+                                    </View>
+                                    <Text style={[
+                                      styles.deltaText,
+                                      { color: delta > 0 ? C.successText : C.dangerText },
+                                    ]}>
+                                      {delta > 0 ? '+' : ''}{Math.round(weightIn(delta, units.lift))} {units.lift}
+                                    </Text>
+                                  </View>
+                                )}
                               </View>
-                            )}
-                            <Feather
-                              name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                              size={14}
-                              color={C.textDim}
-                              style={{ marginTop: 2 }}
-                            />
+                              <Icon
+                                name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                                size={16}
+                                color={C.foreground}
+                                style={{ alignSelf: 'flex-end' }}
+                              />
+                            </View>
                           </View>
                         </TouchableOpacity>
 
@@ -1523,9 +2041,9 @@ export default function DashboardScreen() {
                                         {g.name}
                                       </Text>
                                       {isPR && (
-                                        <View style={styles.prBadgeSm}>
-                                          <Feather name="award" size={8} color={Colors.primaryFg} />
-                                          <Text style={styles.prBadgeTextSm}>PR</Text>
+                                        <View style={[styles.prBadgeSm, { backgroundColor: C.primary }]}>
+                                          <Icon name="award" size={8} color={C.primaryFg} />
+                                          <Text style={[styles.prBadgeTextSm, { color: C.primaryFg }]}>PR</Text>
                                         </View>
                                       )}
                                       <Text style={[styles.expandedExCount, { color: C.textDim }]}>
@@ -1543,7 +2061,7 @@ export default function DashboardScreen() {
                                           ]}
                                         >
                                           <Text style={[styles.expandedSetText, { color: C.textSecondary }]}>
-                                            {setLabel(metricTypeOf({ metric_type: g.metricType }), s)}
+                                            {setLabel(metricTypeOf({ metric_type: g.metricType }), s, units)}
                                           </Text>
                                         </View>
                                       ))}
@@ -1561,7 +2079,9 @@ export default function DashboardScreen() {
             )}
           </Animated.View>
         </View>
-      </ScrollView>
+        </View>
+      </Animated.ScrollView>
+      </View>
 
       {/* Log food from home: opens Drona's food box on Nutrition. Out of the
           way while a popup, the coach or a live workout (its mini bar sits
@@ -1583,33 +2103,68 @@ export default function DashboardScreen() {
         onUpNextPress={handleUpNextPress}
       />
 
+      {/* Save the split from history as routines: the one place they are written. */}
+      <ThemedAlert
+        visible={splitAskOpen && !!historySplit}
+        icon="layers"
+        title="Save your split as routines?"
+        message={historySplit
+          ? `Your sessions follow a split. Each day becomes a routine with the exercises you repeat on it, and Today follows them.\n\n${historySplit.rotation
+            .map((d) => `${d.name} · ${d.workout.exercises.length} exercises`).join('\n')}`
+          : undefined}
+        buttons={[
+          { text: 'Not now', onPress: handleDismissSplit },
+          { text: historySplit && historySplit.rotation.length === 1 ? 'Save routine' : `Save ${historySplit?.rotation.length ?? ''} routines`, style: 'primary', onPress: () => { void handleSaveSplit(); } },
+        ]}
+        onClose={() => setSplitAskOpen(false)}
+      />
+
       {/* Session preview — the shared routine-detail sheet, opened from the
           "today" card. Start the session, or ask Drona about it. Editing lives
           in the Routines tab (where the editor is), so no Edit action here. */}
       <RoutineDetailSheet
         routine={detailRoutine}
-        onClose={() => setDetailRoutine(null)}
+        onClose={() => { previewRecommendation.current = null; setDetailRoutine(null); }}
         onStartWorkout={(swaps) => {
           const r = detailRoutine;
+          const visit = previewRecommendation.current;
+          previewRecommendation.current = null;
           setDetailRoutine(null);
-          if (r) {
-            markWorkoutSource('today_card');
-            // Swaps are for this session only: handed to the workout screen
-            // one time, the routine itself unchanged (lib/sessionSwaps).
-            setSessionSwaps(r.id, swaps);
-            router.push(`/workout/${r.id}` as any);
-          }
+          if (r) startSession(r, swaps, 'today_card', visit);
         }}
         onAskCoach={detailRoutine ? () => askCoachAboutRoutine(detailRoutine) : undefined}
         allowSwap
       />
 
+      <WhenFocused>{(screenFocused) => (
+      <WorkoutReminderAsk
+        ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
+          && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen && !feedbackOpen
+          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+        popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
+        onVisibleChange={setReminderAskOpen}
+      />
+      )}</WhenFocused>
+
+      {/* "How is Overload for you?", on the days lib/feedbackAsk.ts picks. */}
+      <WhenFocused>{(screenFocused) => (
+      <FeedbackAsk
+        ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
+          && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen
+          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+        popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup || reminderAskOpen}
+        onVisibleChange={setFeedbackOpen}
+      />
+      )}</WhenFocused>
+
       {/* "Your program is ready, now let's build week one" */}
+      <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused}
+        ready={splitState != null && screenFocused && !feedbackOpen && !reminderAskOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
-        hasProgram={!!splitState?.hasProgram}
+        // Connect has no Drona in the app, so he offers no build there.
+        hasProgram={!!splitState?.hasProgram && !coachAccess.aiBlocked}
         phaseRoutineCount={splitState?.count ?? null}
         hasDraft={!!splitState?.hasDraft}
         phaseId={splitState?.phaseId ?? null}
@@ -1617,11 +2172,12 @@ export default function DashboardScreen() {
         onSignIn={() => router.push('/(auth)')}
         onVisibleChange={setSplitPromptShowing}
       />
+      )}</WhenFocused>
 
       {/* Drona's card for the week, as a popup (every kind; owner's call
           2026-09-18). Never over BuildSplitPrompt, never mid-workout, and not
           once the user has said Later. */}
-      {popupShowing && popupCard && (
+      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && !feedbackOpen && !reminderAskOpen && popupCard ? (
           <DronaCardPopup
             card={popupCard}
             onAct={handleCardAct}
@@ -1629,7 +2185,7 @@ export default function DashboardScreen() {
             onUndo={handleCardUndo}
             onLater={handleCardLater}
           />
-        )}
+        ) : null)}</WhenFocused>
 
       {/* AI Coach Modal */}
       <AICoachModal
@@ -1644,49 +2200,70 @@ export default function DashboardScreen() {
   );
 }
 
+// Three tiles share the row, so on a 360 px phone each has about 65 px for its
+// words. The phone's big text setting may grow them this much before they cut.
+const TILE_FONT_SCALE = 1.15;
+
+/** One main tile: a solid glyph, the place's name, today's number. */
+function MainTile({ glyph, color, label, value, caption, progress }: {
+  glyph: SolidGlyphName; color: string; label: string; value: string; caption: string; progress?: number;
+}) {
+  const { C } = useTheme();
+  const fill = progress == null ? null : Math.max(0, Math.min(1, progress));
+  return (
+    <>
+      <View style={[styles.tileGlyph, { backgroundColor: colorWithAlpha(color, 0.1) }]}>
+        <SolidGlyph name={glyph} size={22} color={color} />
+      </View>
+      <Text style={[styles.tileLabel, { color: C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={TILE_FONT_SCALE}>{label}</Text>
+      <Text style={[styles.tileValue, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={[styles.tileCaption, { color: C.textDim }]} numberOfLines={1} maxFontSizeMultiplier={TILE_FONT_SCALE}>{caption}</Text>
+      <View style={[styles.tileTrack, { backgroundColor: fill == null ? 'transparent' : colorWithAlpha(color, 0.18) }]}>
+        {fill != null ? <View style={{ width: `${fill * 100}%`, height: 4, borderRadius: 2, backgroundColor: color }} /> : null}
+      </View>
+    </>
+  );
+}
+
+// One gap between every block on the dashboard sheet, so the page has one even rhythm.
+const DASH_GAP = Spacing.xxl;
+
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  scrollClip: { flex: 1, borderTopLeftRadius: 36, borderTopRightRadius: 36, overflow: 'hidden' },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: 12,
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.xl,
     // xl (not lg): the week calendar that used to sit between the header and the
     // TODAY card is gone, so the header itself owns the standard section gap.
     paddingBottom: Spacing.xl,
   },
-  greeting: { fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', marginBottom: 6 },
-  userName: { fontSize: FontSize.xl, fontWeight: FontWeight.black, letterSpacing: -0.5, marginBottom: 4 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 20, flexShrink: 0, marginLeft: 12 },
-  startBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    backgroundColor: Colors.primary,
-  },
-  startBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, color: Colors.primaryFg },
+  greeting: { fontSize: FontSize.md, marginBottom: 2 },
+  userName: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, letterSpacing: -0.5 },
+  sheet: { borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingTop: 28, minHeight: 600 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
+  roundBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   avatarBtn: {
-    width: 40, height: 40, borderRadius: 20,
+    width: 52, height: 52, borderRadius: 26,
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 1,
+    overflow: 'hidden',
+    flexShrink: 0,
   },
-  avatarText: { fontSize: FontSize.base, fontWeight: FontWeight.black },
-  // XP
-  xpRow: { flexDirection: 'row', alignItems: 'center', gap: 0, maxWidth: 200 },
-  levelCircle: {
-    width: 24, height: 24, borderRadius: 12,
-    backgroundColor: Colors.primary,
+  avatarWrap: { position: 'relative', flexShrink: 0 },
+  avatarImg: { width: 52, height: 52 },
+  // Same badge as Profile's: bottom right of the photo, the tier colour.
+  levelBadge: {
+    position: 'absolute', bottom: -4, right: -4,
+    minWidth: 20, height: 20, paddingHorizontal: 5,
+    borderRadius: 10, borderWidth: 2,
     alignItems: 'center', justifyContent: 'center',
-    zIndex: 1,
   },
-  levelNum: { fontSize: 10, fontWeight: FontWeight.black, color: Colors.primaryFg },
-  xpBarWrap: { flex: 1, marginLeft: -4 },
-  xpTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  xpFill: { height: '100%', borderRadius: 4 },
-  xpText: { fontSize: 8, fontWeight: FontWeight.bold, marginLeft: 6 },
+  levelBadgeText: { fontSize: 10, fontWeight: FontWeight.black },
+  avatarText: { fontSize: FontSize.xl, fontWeight: FontWeight.black },
   // Calendar
   // Stats
   statsGrid: {
@@ -1694,15 +2271,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
-    // xl like every other section (was the page's one xxl outlier) — the strip
-    // below must peek above the fold so "Coach noticed" lures the scroll.
-    marginBottom: Spacing.xl,
+    marginBottom: DASH_GAP,
   },
+  tileRow: { flexDirection: 'row', gap: Spacing.md, paddingHorizontal: Spacing.xl, marginBottom: DASH_GAP },
+  tile: { flex: 1, borderRadius: 28, padding: Spacing.lg, gap: 2 },
+  tileGlyph: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  tileLabel: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
+  tileValue: { fontSize: 26, lineHeight: 30, fontFamily: FontFamily.display, letterSpacing: -0.5 },
+  tileCaption: { fontSize: FontSize.xs },
+  tileTrack: { height: 4, borderRadius: 2, marginTop: 10, overflow: 'hidden' },
+  tellBox: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 52, borderRadius: 26, paddingLeft: 16, paddingRight: 6, marginTop: 24 },
+  tellMark: { marginHorizontal: -7 },
+  tellField: { flex: 1, justifyContent: 'center' },
+  // No padding on either side: Android's text box adds its own by default,
+  // which pushed the words right of where the hint starts.
+  tellInput: { fontSize: FontSize.base, paddingVertical: 0, paddingHorizontal: 0 },
+  tellHint: { position: 'absolute', left: 0, right: 0 },
+  tellBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   statCard: {
     width: '47%',
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    padding: Spacing.md,
+    borderRadius: 28,
+    borderWidth: 0,
+    padding: Spacing.lg,
     gap: 4,
     overflow: 'hidden',
   },
@@ -1723,7 +2313,7 @@ const styles = StyleSheet.create({
     borderRadius: 40,
   },
   statHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  statLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.6, textTransform: 'uppercase' },
+  statLabel: { fontSize: FontSize.md, fontWeight: FontWeight.semibold },
   statValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 2 },
   statValue: { fontSize: 24, fontWeight: FontWeight.black, letterSpacing: -0.5 },
   statSuffix: { fontSize: 10, fontWeight: FontWeight.medium },
@@ -1732,9 +2322,9 @@ const styles = StyleSheet.create({
   // Section
   section: { paddingHorizontal: Spacing.xl },
   card: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.lg,
+    borderRadius: 28,
+    borderWidth: 0,
+    padding: Spacing.xl,
     overflow: 'hidden',
   },
   recentGlow: {
@@ -1766,20 +2356,20 @@ const styles = StyleSheet.create({
   workoutItem: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    padding: 14,
     borderRadius: Radius.md,
     borderWidth: 1,
   },
-  workoutDotWrap: { width: 36, height: 36, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  workoutDot: { width: 8, height: 8, borderRadius: 4 },
   workoutName: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   workoutDate: { fontSize: FontSize.sm, marginTop: 2 },
   workoutDuration: { fontSize: FontSize.sm },
-  workoutVolume: { fontSize: FontSize.sm, marginTop: 2 },
-  exerciseTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  tag: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99 },
-  tagText: { fontSize: 10 },
+  workoutCount: { fontSize: FontSize.sm, marginTop: 8 },
+  workoutSide: { alignSelf: 'stretch', justifyContent: 'space-between', gap: 20 },
+  workoutSideFoot: { gap: 8 },
+  workoutStats: { gap: 4, minHeight: 40, justifyContent: 'flex-end' },
+  workoutStatIcon: { width: 14, alignItems: 'center' },
+  workoutStat: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   // PR badge
   workoutNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   prBadge: {
@@ -1813,13 +2403,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   // Volume delta vs previous same-routine workout
-  deltaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    marginTop: 1,
-  },
-  deltaText: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.2 },
+  deltaText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   // Expanded workout detail
   expandedWrap: {
     marginTop: 6,
@@ -1843,26 +2427,22 @@ const styles = StyleSheet.create({
   },
   expandedSetText: { fontSize: 11, fontWeight: FontWeight.medium },
   // Nutrition card (diet entry point) — protein bar under the calories ring
-  fuelBars: { marginTop: 10, gap: 8 },
   // AI Coach hero card
   aiCoachCard: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    // Slightly tighter vertically than lg: the hero is the tallest block on the
-    // dashboard and every pt here pushes Coach noticed below the fold.
-    paddingVertical: 14,
-    paddingHorizontal: Spacing.lg,
+    borderRadius: 28,
+    borderWidth: 0,
+    padding: Spacing.xl,
     overflow: 'hidden',
     position: 'relative',
   },
   aiCoachRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: Spacing.lg,
   },
   aiCoachIconWrap: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1880,11 +2460,12 @@ const styles = StyleSheet.create({
   newBadgeText: {
     fontSize: 8,
     fontWeight: FontWeight.bold,
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   aiCoachSub: {
     fontSize: FontSize.sm,
-    marginTop: 2,
+    lineHeight: 20,
+    marginTop: Spacing.xs,
   },
   aiCoachArrow: {
     width: 28,
@@ -1894,22 +2475,27 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  // The three things Drona does, under a thin line, so the card reads as a
+  // head and a foot instead of one packed block.
   aiChipsRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
+    gap: Spacing.xl,
+    marginTop: Spacing.lg,
+    paddingTop: Spacing.lg,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   aiChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
+    gap: 5,
   },
   aiChipText: {
-    fontSize: 10,
+    fontSize: FontSize.sm,
     fontWeight: FontWeight.medium,
   },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(DashboardScreen);

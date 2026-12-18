@@ -13,22 +13,27 @@
  * offline) with the Supabase `foods` table (the 7.4k USDA catalog), deduped by name.
  */
 import type { FoodThreadSend } from './foodThread';
+import { FOOD_PHOTO_CAPABILITY, type PhotoScale } from './foodPhoto';
 import { persistLoggedEntryEdit } from './loggedEntryEdit';
 import { COPIED_FROM, isFoodOrigin, ORIGIN_COLS, originColumns, parseRecipe, type CopiedFrom, type FoodOrigin, type RecipePart } from './foodOrigin';
 import { missingColumn, withoutColumns } from './missingColumn';
 import { sourceBeforeOrigin } from './recipeLine';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { unlessSame } from '@/lib/sameJson';
 import { useFocusEffect } from 'expo-router';
 import { FunctionRegion } from '@supabase/supabase-js';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useSupabaseClient, getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
 import { sendStreamWithFreshTokenRetry } from '@/lib/authRetry';
 import { useClerkUser } from '@/hooks/useClerkUser';
-import { coachInvokeErrorMessage, coachInvokeCapSignal } from '@/lib/coachErrors';
+import { coachErrorMessage, coachInvokeError, coachInvokeCapSignal } from '@/lib/coachErrors';
+import { awayTooLong, backgroundWatch, failureReason, isDropped, resendDropOnce, RESEND_MAX_WAIT_MS, RESUME_SETTLE_MS, whenActive, type FailureReason } from '@/lib/netRetry';
+import { AppState } from 'react-native';
 import { isMeasurementUnit } from '@/lib/units';
 import { fixWeightLabel } from '@/lib/servingSize';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { track } from '@/lib/analytics';
+import { noteFoodLogged } from '@/lib/pushRegistration';
 import { normalizeFuelDays, type FuelDay } from '@/lib/fuelDays';
 import { targetsForDay, type DayTargetRow, type TargetHistoryRow } from '@/lib/targetHistory';
 import { readSwapOptions, type SwapOption } from '@/lib/variantSwap';
@@ -229,6 +234,25 @@ async function fetchDayRange(supabase: Supa, first: Date, last: Date): Promise<D
   return { ok: true, byDay };
 }
 
+/** Something other than the screen on show wrote the diary (a widget's food button): read it again. */
+const diaryListeners = new Set<() => void>();
+export function onDiaryChanged(cb: () => void): () => void {
+  diaryListeners.add(cb);
+  return () => { diaryListeners.delete(cb); };
+}
+export const diaryChanged = () => diaryListeners.forEach((cb) => cb());
+
+/** One day's totals, straight from the database. Null when the read failed. */
+export async function readDayTotals(supabase: Supa, date: Date): Promise<DayTotals | null> {
+  const res = await fetchDayRange(supabase, date, date);
+  if (!res.ok) return null;
+  const t: DayTotals = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0 };
+  for (const e of Object.values(res.byDay.get(ymd(date)) ?? emptyByMeal()).flat()) {
+    t.kcal += e.kcal; t.protein_g += e.protein_g; t.carb_g += e.carb_g; t.fat_g += e.fat_g;
+  }
+  return t;
+}
+
 /** Grouped entries + totals for a single calendar day (dayIso = YYYY-MM-DD). */
 export function useDayNutrition(dayIso: string): DayData {
   const supabase = useSupabaseClient();
@@ -253,12 +277,15 @@ export function useDayNutrition(dayIso: string): DayData {
   const [failedDayIso, setFailedDayIso] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   // Every byMeal write goes through here so totalsDayIso can never drift from it.
+  // A refresh that reads the same diary keeps the old object: no redraw of the
+  // screen that shows it (the dashboard refreshes this on every visit).
   const setByMealForDay = useCallback((next: Record<MealType, LoggedEntry[]>, forDay: string) => {
-    setByMeal(next);
+    setByMeal(unlessSame(next));
     setTotalsDayIso(forDay);
     setFailedDayIso(null);
   }, []);
   const reload = useCallback(() => setTick((t) => t + 1), []);
+  useEffect(() => onDiaryChanged(reload), [reload]);
 
   // Lines added from this screen whose save has not been read back yet. Kept
   // out of every cache: only a read of the database ever goes to disk.
@@ -302,7 +329,7 @@ export function useDayNutrition(dayIso: string): DayData {
     (async () => {
       if (isToday) {
         // Hydration may not have finished by first render; re-seed once it has.
-        await hydrateCache(user?.id);
+        await hydrateCache(user?.id, ['dayNutrition']);
         if (cancelled) return;
         const disk = readCache<DayCache>('dayNutrition', user?.id);
         // Key-aware on BOTH sides: _navCache is a module global that survives an
@@ -459,8 +486,12 @@ export async function loadNutritionHistory(supabase: Supa | null, days = 14): Pr
 }
 
 /** Per-day macro totals for `days` calendar days starting at `startDate`
- *  (oldest → newest), zeros for unlogged days. Used by the diary week strip. */
-export async function loadNutritionRange(supabase: Supa | null, startDate: Date, days: number): Promise<DayNutrition[]> {
+ *  (oldest → newest), zeros for unlogged days. Used by the diary week strip.
+ *  A failed read answers zeros too, unless `strict`: then it throws, for a
+ *  caller that must tell "nothing logged" from "could not read". */
+export async function loadNutritionRange(
+  supabase: Supa | null, startDate: Date, days: number, opts?: { strict?: boolean },
+): Promise<DayNutrition[]> {
   // The day skeleton, so gaps render as zeros in order.
   const dayIsos: string[] = [];
   for (let i = 0; i < days; i++) {
@@ -472,10 +503,21 @@ export async function loadNutritionRange(supabase: Supa | null, startDate: Date,
   const { start } = dayRange(startDate);
   const { end } = dayRange(lastDate);
   // One trip: each meal with its entries' macros embedded.
-  const { data: meals } = await supabase
+  const { data: meals, error } = await supabase
     .from('meals').select('logged_at, meal_entries(kcal, protein_g, carb_g, fat_g)')
     .gte('logged_at', start).lte('logged_at', end);
+  if (error && opts?.strict) throw error;
   return dayTotalsFromMeals(dayIsos, (meals ?? []) as any[], dayOf);
+}
+
+/** Whether the user has ever logged a food, on any day. Throws on a failed read,
+ *  so a caller never takes "could not read" for "never". */
+export async function hasLoggedFood(supabase: Supa | null): Promise<boolean> {
+  if (!supabase) return false;
+  // inner: a meal whose foods were all deleted does not count.
+  const { data, error } = await supabase.from('meals').select('id, meal_entries!inner(id)').limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
 }
 
 /** Consecutive days (ending today) on which the user logged at least one meal.
@@ -831,7 +873,9 @@ export type AutoLogSkipped = 'declined' | 'implausible' | 'write_error';
 /** What this build's food bar can render, sent with every parse. A list rather
  *  than a boolean so the next capability (improvise, challenge) is one more
  *  string, not a second flag the server has to learn to read. */
-export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap'] as const;
+// 'food_photo' (lib/foodPhoto): this build can send meal photos. The server
+// reads it only on a request that carries `images`.
+export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap', FOOD_PHOTO_CAPABILITY] as const;
 
 /** Turns of a food conversation the app keeps and sends, and characters per
  *  turn. Mirrors FOOD_TURNS_KEPT / FOOD_TURN_CHARS in the ai-coach function's
@@ -865,6 +909,10 @@ export type ParseMealResult =
     autoLogSkipped?: AutoLogSkipped | null;
     /** Saved meals to offer as a one-tap swap. Empty from an older server. */
     savedSuggestions?: SavedSuggestion[];
+    /** A photo meal: the words the photo read made ("grilled chicken (~150 g)").
+     *  The card keeps them as its text, so a follow-up corrects them like
+     *  typed food. */
+    photoText?: string;
   }
   // "Just log it" only: the request left and no answer came back (a dropped
   // stream). The server keeps working without us, so this is NOT retried
@@ -882,7 +930,15 @@ export type ParseMealResult =
     proposal?: { items: ParsedMealItem[]; note: string } | null;
     cleared?: boolean;
   }
-  | { kind: 'error'; message: string }
+  | {
+    kind: 'error';
+    message: string;
+    /** Why, for analytics only (meal_parse_failed). */
+    failure?: { reason: FailureReason; wentBackground: boolean; retried: boolean };
+    /** The raw detail behind `message`; parseMeal reads it to decide on a
+     *  resend, then drops it. Never shown. */
+    detail?: string;
+  }
   // The user asked to SAVE a food or meal. Drona drafted it with the same tools
   // the coach chat uses, so this is the chat's tool name and raw input, and the
   // card normalizes it with parseCoachFoodCreate exactly as the chat does.
@@ -1030,7 +1086,7 @@ function toParseResult(data: any): ParseMealResult {
   }
   const parsed = data?.parsed;
   if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-    return { kind: 'error', message: 'Drona could not read that one. Give it another shot.' };
+    return { kind: 'error', message: 'Drona AI could not read that one. Give it another shot.' };
   }
   const mealType: MealType =
     parsed.meal_type === 'breakfast' || parsed.meal_type === 'lunch' ||
@@ -1072,6 +1128,7 @@ function toParseResult(data: any): ParseMealResult {
           : []
       ))
       : [],
+    ...(typeof data?.photo_text === 'string' && data.photo_text.trim() ? { photoText: data.photo_text.trim().slice(0, 2000) } : {}),
   };
 }
 
@@ -1108,7 +1165,15 @@ function autoLogFields(auto: { clientId: string; logDate: string } | null | unde
  *  pending list settles it on the next look at the diary. */
 const sentResult = (): ParseMealResult => ({
   kind: 'sent',
-  message: 'Sent. Drona is adding it to your diary; give it a moment.',
+  message: 'Sent. Drona AI is adding it to your diary; give it a moment.',
+});
+
+/** The stream dropped and the user stayed away past RESEND_MAX_WAIT_MS
+ *  (lib/netRetry): no resend, they send it again if they still want it. */
+const awayResult = (): ParseMealResult => ({
+  kind: 'error',
+  message: coachErrorMessage('Network error: connection lost while away'),
+  failure: { reason: 'connection_lost', wentBackground: true, retried: false },
 });
 
 /**
@@ -1154,17 +1219,22 @@ export async function parseMealStreaming(
   // A correction, question or removal must NOT take the fast path: it needs the
   // full pipeline to read intent. Same rule the server enforces; checked here
   // too so we do not even open a stream we know will be ignored.
-  if (args.previous && args.previous.items.length > 0) return parseMeal(supabase, args);
+  if (args.previous && args.previous.items.length > 0) return parseMeal(supabase, { ...args, signal });
 
   const now = new Date();
   const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  // When the app left the screen during this send (lib/netRetry). Its one
+  // listener is dropped after ten minutes at most; no path here runs longer
+  // and still resends.
+  const streamWatch = backgroundWatch(AppState);
+  setTimeout(() => streamWatch.stop(), 10 * 60_000);
 
   try {
     // Clerk owns the session; nothing is ever written to Supabase auth, so
     // `supabase.auth.getSession()` returns null for a signed-in user and every
     // stream fell back to the JSON path below without a trace.
     const token = await getSupabaseAccessToken();
-    if (!token) return parseMeal(supabase, args);
+    if (!token) return parseMeal(supabase, { ...args, signal });
 
     // Region pin, matching what supabase-js sends for FunctionRegion.UsEast1:
     // the x-region header below AND this query parameter. VERIFIED working
@@ -1211,7 +1281,7 @@ export async function parseMealStreaming(
     // A non-2xx is decided before any parse starts (auth, cap, rate limit), so
     // the JSON path can take over safely even in "Just log it": nothing has
     // been written and nothing is still running.
-    if (!res.ok || !res.body) return parseMeal(supabase, args);
+    if (!res.ok || !res.body) return parseMeal(supabase, { ...args, signal });
 
     // Abort releases the socket, which is what tells the edge function nobody
     // is listening. Without it the server finishes the whole model call for a
@@ -1257,7 +1327,7 @@ export async function parseMealStreaming(
           // buffered path would have answered fine became a dead end for the
           // user. The 200 is already sent, so this costs the wait again - the
           // same cost the truncated-stream path below already accepts.
-          return parseMeal(supabase, args);
+          return parseMeal(supabase, { ...args, signal, resent: true });
         }
       }
     }
@@ -1268,7 +1338,15 @@ export async function parseMealStreaming(
     // not a ternary onto itself.
     // In "Just log it" the server is still working on the parse we just lost
     // sight of, so a second send would only race it; see sentResult.
-    if (!final) return args.autoLog ? sentResult() : parseMeal(supabase, args);
+    if (!final) {
+      if (args.autoLog) return sentResult();
+      // A cut stream is nearly always the app leaving the screen. Resending
+      // before it is back only fails again (lib/netRetry).
+      const waitFrom = Date.now();
+      if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
+      if (awayTooLong(streamWatch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
+      return parseMeal(supabase, { ...args, signal, resent: true });
+    }
     return final;
   } catch (e) {
     // A deliberate abort is not a failure to retry: the caller has moved on, so
@@ -1289,7 +1367,13 @@ export async function parseMealStreaming(
     // Same rule as the truncated stream above: in "Just log it" the request
     // may well have reached the server, which finishes without us.
     if (args.autoLog) return sentResult();
-    return parseMeal(supabase, args);
+    // Same wait as a cut stream: no resend while the app is away.
+    if (isDropped(String((e as { message?: string })?.message ?? e))) {
+      const waitFrom = Date.now();
+      if (!(await whenActive(AppState, signal))) return { kind: 'error', message: 'Cancelled.' };
+      if (awayTooLong(streamWatch.since() ?? waitFrom, Date.now(), RESEND_MAX_WAIT_MS + RESUME_SETTLE_MS)) return awayResult();
+    }
+    return parseMeal(supabase, { ...args, signal, resent: true });
   }
 }
 
@@ -1298,7 +1382,38 @@ export async function parseMealStreaming(
  *  client) would 401 — callers gate on isSignedIn before invoking. */
 export async function parseMeal(
   supabase: Supa,
-  args: {
+  args: ParseMealArgs,
+): Promise<ParseMealResult> {
+  // A drop (the phone locked, the app went to the background, the signal
+  // blinked) is sent ONE more time, once the app is back on screen
+  // (lib/netRetry). The server saw no error in these cases; the phone lost the
+  // answer. "Just log it" is safe to resend: its clientId makes the server
+  // write the diary once.
+  // A non-auto send that was dropped after the server finished counts once
+  // more against a free cap: the same as the user tapping Retry, which is
+  // what they had to do before.
+  const watch = backgroundWatch(AppState);
+  try {
+    const { result: res, retried, aborted } = await resendDropOnce({
+      app: AppState,
+      signal: args.signal,
+      alreadyResent: args.resent,
+      run: () => parseMealOnce(supabase, args),
+      dropDetail: (r) => (r.kind === 'error' ? r.detail ?? null : null),
+    });
+    // Cancelled while away: the caller has moved on.
+    if (aborted) return { kind: 'error', message: 'Cancelled.' };
+    if (res.kind !== 'error') return res;
+    const { detail, ...rest } = res;
+    return detail
+      ? { ...rest, failure: { reason: failureReason(detail), wentBackground: watch.left(), retried } }
+      : rest;
+  } finally {
+    watch.stop();
+  }
+}
+
+type ParseMealArgs = {
     text: string;
     mealHint?: MealType | null;
     /** The still-unlogged parse on screen, if any. Sending it lets a follow-up
@@ -1337,10 +1452,21 @@ export async function parseMeal(
      *  server keeps a durable copy under it when FOOD_THREADS is on or shadow,
      *  and ignores it otherwise. */
     thread?: FoodThreadSend | null;
-  },
-): Promise<ParseMealResult> {
+    /** Meal photos (lib/foodPhoto), resized and JPEG encoded. `text` is then
+     *  the user's note and may be empty. Only the food box sends these. */
+    images?: { media_type: 'image/jpeg'; data: string; scale?: PhotoScale }[] | null;
+    /** Cancels a resend that waits for the app to come back. Never sent. */
+    signal?: AbortSignal;
+    /** This call is already the second send of the message (the stream's
+     *  fallback after the request left), so a drop here is not sent a third
+     *  time. Never sent. */
+    resent?: boolean;
+};
+
+async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<ParseMealResult> {
   const text = args.text.trim();
-  if (!text) return { kind: 'error', message: 'Type what you ate first.' };
+  const images = args.images && args.images.length > 0 ? args.images : null;
+  if (!text && !images) return { kind: 'error', message: 'Type what you ate first.' };
 
   const now = new Date();
   const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -1356,8 +1482,10 @@ export async function parseMeal(
       region: FunctionRegion.UsEast1,
       body: {
         mode: 'parse_meal',
-        ...(args.canCreate ? { supports: FOOD_BAR_CAPABILITIES } : {}),
+        // A caller that can't draw a save card claims only what it sends.
+        ...(args.canCreate ? { supports: FOOD_BAR_CAPABILITIES } : images ? { supports: [FOOD_PHOTO_CAPABILITY] } : {}),
         text,
+        ...(images ? { images: images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) } : {}),
         local_hour: now.getHours(),
         local_date: localDate,
         // Tier rides its OWN field: `mode` is the dispatch value and reading the
@@ -1429,11 +1557,16 @@ export async function parseMeal(
       // 402 fall through to the generic "something broke" line, which is the
       // exact bug this branch exists to fix.
       if (cap) return { kind: 'cap', scope: cap.kind === 'pro' ? 'pro' : 'free', used: cap.used, limit: cap.limit };
-      return { kind: 'error', message: await coachInvokeErrorMessage(res.error) };
+      const { message, detail } = await coachInvokeError(res.error);
+      return { kind: 'error', message, detail };
     }
     data = res.data;
   } catch (e) {
-    return { kind: 'error', message: 'No connection. Type it again when you are back online.' };
+    return {
+      kind: 'error',
+      message: 'No connection. Type it again when you are back online.',
+      detail: `Network error: ${String((e as { message?: string })?.message ?? e)}`,
+    };
   }
 
   return toParseResult(data);
@@ -1499,6 +1632,7 @@ export async function logParsedMeal(
     }
     done.push(r.ref);
   }
+  noteFoodLogged();
   track('meal_logged', {
     method: via,
     item_count: meal.items.length,
@@ -1591,6 +1725,17 @@ export async function undoParsedMeal(supabase: Supa, ref: LoggedParseRef): Promi
     await deleteMealIfEmpty(supabase, s.mealId);
   }
   return failed ? { error: failed } : {};
+}
+
+/** Take rows off the diary by id alone (a widget's Undo holds nothing more). */
+export async function undoEntries(supabase: Supa, ids: string[]): Promise<{ error?: string }> {
+  const { data, error } = await supabase.from('meal_entries').select('id, meal_id').in('id', ids);
+  if (error) return { error: error.message };
+  const byMeal = new Map<string, string[]>();
+  for (const e of (data ?? []) as { id: string; meal_id: string }[]) byMeal.set(e.meal_id, [...(byMeal.get(e.meal_id) ?? []), e.id]);
+  return undoParsedMeal(supabase, {
+    sections: [...byMeal].map(([mealId, entryIds]) => ({ mealType: 'snack', mealId, entryIds, createdMeal: false })),
+  });
 }
 
 // ── Daily targets (the lifter framing: protein ring + calorie band) ─────────
@@ -1801,13 +1946,13 @@ export function useNutritionTargets(): {
     (async () => {
       // The synchronous seed above misses when the cache hasn't hydrated from
       // disk yet (first render after launch), so re-read once it has.
-      await hydrateCache(clerkId);
+      await hydrateCache(clerkId, ['nutritionTargets']);
       if (cancelled) return;
       const cached = readCache<CachedTargets>('nutritionTargets', clerkId);
       if (cached) {
-        setTargets(cached.targets); setIsCustom(cached.isCustom); setFuelDays(cached.fuelDays ?? []);
-        if (cached.history) setHistory(cached.history);
-        if (cached.dayTargets) setDayTargets(cached.dayTargets);
+        setTargets(unlessSame(cached.targets)); setIsCustom(cached.isCustom); setFuelDays(unlessSame(cached.fuelDays ?? []));
+        if (cached.history) setHistory(unlessSame(cached.history));
+        if (cached.dayTargets) setDayTargets(unlessSame(cached.dayTargets));
       }
 
       if (!supabase) return;
@@ -1860,13 +2005,15 @@ export function useNutritionTargets(): {
       }
       let nextHistory = historyRef.current;
       if (historyRes.ok) nextHistory = (historyRes.v ?? []) as TargetHistoryRow[];
-      setTargets(next);
+      // Same goal read again (a refocus): keep the old objects, so the screens
+      // that show it do not redraw.
+      setTargets(unlessSame(next));
       setIsCustom(nextIsCustom);
-      setFuelDays(nextFuel);
-      setHistory(nextHistory);
+      setFuelDays(unlessSame(nextFuel));
+      setHistory(unlessSame(nextHistory));
       let nextDays = dayTargetsRef.current;
       if (dayRes.ok) nextDays = (dayRes.v ?? []) as DayTargetRow[];
-      setDayTargets(nextDays);
+      setDayTargets(unlessSame(nextDays));
       writeCache<CachedTargets>('nutritionTargets', clerkId, {
         targets: next, isCustom: nextIsCustom, fuelDays: nextFuel, history: nextHistory ?? undefined,
         dayTargets: nextDays,
@@ -2159,6 +2306,7 @@ export async function logSavedMeal(
     ({ error } = await supabase.from('meal_entries').insert(withoutColumns(rows, ORIGIN_COLS)));
   }
   if (!error) {
+    noteFoodLogged();
     track('meal_logged', {
       method: 'saved',
       item_count: rows.length,
@@ -2239,10 +2387,10 @@ export async function deleteMealEntry(
 
 /** Edit the logged snapshot, keeping a meal move in the same row update. */
 export async function updateLoggedEntry(
-  supabase: Supa, entry: LoggedEntry, item: ParsedMealItem, date: Date = getLogDate(),
+  supabase: Supa, entry: LoggedEntry, item: ParsedMealItem, date: Date = getLogDate(), moveDate = false,
 ): Promise<{ error?: string }> {
   return persistLoggedEntryEdit(supabase, entry, item, date,
-    (meal, day) => findOrCreateMeal(supabase, meal, day));
+    (meal, day) => findOrCreateMeal(supabase, meal, day), moveDate);
 }
 
 /** Rescale a logged entry to a new quantity, scaling grams + the macro snapshot
@@ -2331,6 +2479,7 @@ export async function logFood(
     position: count ?? 0,
   });
   if (!error) {
+    noteFoodLogged();
     track('meal_logged', { method: 'search', item_count: 1, kcal: r0(n.kcal), meal_type: mealType });
   }
   return { error: error?.message };
@@ -2459,6 +2608,7 @@ export async function logQuickAdd(
     if (createdMeal) await deleteMealIfEmpty(supabase, mealId);
     return { error: error.message };
   }
+  noteFoodLogged();
   track('meal_logged', {
     method: 'quick_add',
     item_count: 1,

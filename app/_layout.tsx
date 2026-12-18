@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { ClerkProvider } from '@clerk/clerk-expo';
-import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -13,12 +13,16 @@ import { InterTight_600SemiBold } from '@expo-google-fonts/inter-tight';
 import { Inter_400Regular, Inter_600SemiBold } from '@expo-google-fonts/inter';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { KeyboardInsetSync } from '@/hooks/keyboardCover';
 import { WorkoutProvider } from '@/hooks/useWorkout';
+import { SPLASH_NAVY } from '@/constants/theme';
 import { ThemeProvider, useTheme } from '@/hooks/useTheme';
 import { BasicInfoProvider } from '@/hooks/useBasicInfo';
 import { PreferencesProvider } from '@/hooks/usePreferences';
+import { tokenCache } from '@/lib/clerkToken';
 import { hydrateGuestStore } from '@/lib/guestStore';
 import { hydrateActiveWorkout } from '@/lib/activeWorkoutPersistence';
+import { workoutCardStore } from '@/lib/workoutCardStore';
 import { holdSplashForGate, SessionRefreshGate } from '@/components/SessionRefreshGate';
 import { FirstOpenUpdateGate } from '@/components/FirstOpenUpdateGate';
 import { ClerkSupabaseBridge } from '@/components/ClerkSupabaseBridge';
@@ -26,7 +30,11 @@ import { RevenueCatBridge } from '@/components/RevenueCatBridge';
 import { SyncProvider } from '@/components/SyncProvider';
 import { ToastProvider } from '@/components/ui/Toast';
 import { AnalyticsBridge } from '@/components/AnalyticsBridge';
+import { PushTaps } from '@/components/push/PushTaps';
+import { WorkoutGlance } from '@/components/workout/WorkoutGlance';
+import { FoodGlance } from '@/components/nutrition/FoodGlance';
 import { posthog } from '@/lib/analytics';
+import { ExerciseClipViewer } from '@/components/exercises/ExerciseClipViewer';
 import { PortalProvider } from '@/components/ui/Portal';
 import { SpotlightProvider } from '@/components/spotlight/SpotlightProvider';
 import { CoachSheetHost } from '@/components/ai/CoachSheetHost';
@@ -36,21 +44,6 @@ import { PostHogProvider } from 'posthog-react-native';
 // Must run at app boot, before any auth screen mounts.
 WebBrowser.maybeCompleteAuthSession();
 
-const tokenCache = {
-  async getToken(key: string) {
-    try {
-      return await SecureStore.getItemAsync(key);
-    } catch {
-      return null;
-    }
-  },
-  async saveToken(key: string, value: string) {
-    try {
-      await SecureStore.setItemAsync(key, value);
-    } catch {}
-  },
-};
-
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '';
 
 // SessionRefreshGate renders nothing until Clerk has loaded and any session
@@ -58,8 +51,25 @@ const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? '';
 // instead of a blank screen; the gate hides it when done.
 if (publishableKey) holdSplashForGate();
 
+/** What shows where no screen has drawn yet. Without it the bare window is
+ *  white: a bright flash between the launch screen and a dark first screen. */
+function useBackdrop(): string {
+  const { C, mode } = useTheme();
+  return mode === 'light' ? C.background : SPLASH_NAVY;
+}
+
+function Backdrop() {
+  const backgroundColor = useBackdrop();
+  return <View style={[StyleSheet.absoluteFill, { backgroundColor }]} pointerEvents="none" />;
+}
+
+// Swipe back from anywhere on the screen on iOS, not only the left edge (see
+// the note on the screens that use it below).
+const FULL_SWIPE = { fullScreenGestureEnabled: true } as const;
+
 function AppInner() {
   const { C } = useTheme();
+  const backdrop = useBackdrop();
   return (
     <ToastProvider>
       <BasicInfoProvider>
@@ -79,23 +89,44 @@ function AppInner() {
             <PortalProvider>
               <SpotlightProvider>
                 <AnalyticsBridge />
+                {/* The live workout card on the lock screen. */}
+                <WorkoutGlance />
+                {/* The food buttons on the phone's widgets. */}
+                <FoodGlance />
+                {/* Counts taps on our notifications, behind the paywall too. */}
+                <PushTaps />
                 <StatusBar style={C.statusBar} />
                 <Stack screenOptions={{ headerShown: false }}>
-                  <Stack.Screen name="index" options={{ headerShown: false }} />
+                  {/* Draws nothing while it decides where to go. */}
+                  <Stack.Screen name="index" options={{ headerShown: false, contentStyle: { backgroundColor: backdrop } }} />
                   <Stack.Screen name="(app)" options={{ headerShown: false }} />
                   <Stack.Screen name="(auth)" options={{ headerShown: false }} />
                   <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
                   <Stack.Screen name="upgrade" options={{ headerShown: false, animation: 'fade' }} />
-                  <Stack.Screen name="invite" options={{ headerShown: false, animation: 'fade' }} />
-                  <Stack.Screen name="refer" options={{ headerShown: false, animation: 'fade' }} />
-                  <Stack.Screen name="connect-ai" options={{ headerShown: false, animation: 'fade' }} />
+                  {/* FULL_SWIPE: since iOS 26 an iPhone goes back on a right
+                      swipe from anywhere on the screen, but react-native-screens
+                      turns that off and keeps only the left-edge swipe unless a
+                      screen asks for its own full-screen swipe. These pages ask.
+                      Not the live workout (its exercise pager is a sideways
+                      drag), onboarding or the paywall. */}
+                  <Stack.Screen name="invite" options={{ headerShown: false, animation: 'fade', ...FULL_SWIPE }} />
+                  <Stack.Screen name="refer" options={{ headerShown: false, animation: 'fade', ...FULL_SWIPE }} />
+                  <Stack.Screen name="connect-ai" options={{ headerShown: false, animation: 'fade', ...FULL_SWIPE }} />
+                  <Stack.Screen name="goal-plan" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="goal-plan-phase" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="goal-plan-pillar" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="health" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="food-photo" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  <Stack.Screen name="form-check" options={{ headerShown: false, ...FULL_SWIPE }} />
                   <Stack.Screen name="sso-callback" options={{ headerShown: false }} />
                   <Stack.Screen name="workout/[id]" options={{ headerShown: false, presentation: 'card', animation: 'slide_from_right' }} />
-                  <Stack.Screen name="workout/edit/[id]" options={{ headerShown: false, presentation: 'card', animation: 'slide_from_right' }} />
+                  <Stack.Screen name="workout/edit/[id]" options={{ headerShown: false, presentation: 'card', animation: 'slide_from_right', ...FULL_SWIPE }} />
                 </Stack>
                 {/* Every coach sheet draws here, so one closed (or left) while
                     Drona works keeps going and says when it is ready. */}
                 <CoachSheetHost />
+                {/* The big form-clip view, opened from any screen or from a chat reply. */}
+                <ExerciseClipViewer />
               </SpotlightProvider>
             </PortalProvider>
           </SyncProvider>
@@ -110,14 +141,16 @@ function AppContent() {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     // Hydrate local stores before rendering: the guest store (data routing) and
-    // the active-workout snapshot (so a crashed/killed session can be resumed on
-    // first paint).
-    Promise.all([hydrateGuestStore(), hydrateActiveWorkout()]).finally(() => setHydrated(true));
+    // the active-workout snapshot with its rest clock (so a crashed/killed session
+    // can be resumed on first paint).
+    Promise.all([hydrateGuestStore(), hydrateActiveWorkout(), workoutCardStore.hydrate()]).finally(() => setHydrated(true));
   }, []);
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <KeyboardInsetSync />
         <ThemeProvider>
+          <Backdrop />
           {hydrated ? <AppInner /> : null}
         </ThemeProvider>
       </SafeAreaProvider>
@@ -136,7 +169,7 @@ export default function RootLayout() {
 
   // A fresh store install first catches up to the newest update, before
   // Clerk or anything else starts (components/FirstOpenUpdateGate.tsx).
-  const tree = !publishableKey ? (
+  const app = !publishableKey ? (
     <AppContent />
   ) : (
     <FirstOpenUpdateGate>
@@ -151,6 +184,9 @@ export default function RootLayout() {
       </ClerkProvider>
     </FirstOpenUpdateGate>
   );
+  // The gates render nothing while they wait. The splash covers that on a cold
+  // start, but not after a reload into an update: the launch colour stays.
+  const tree = <View style={{ flex: 1, backgroundColor: SPLASH_NAVY }}>{app}</View>;
 
   // No PostHog key configured (local dev, CI) -> no provider, no network, no
   // session replay. `track()` is already a no-op in that case, so screens need

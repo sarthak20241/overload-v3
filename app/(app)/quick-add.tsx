@@ -15,10 +15,13 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, Pressable, ScrollView, StyleSheet, Switch, Platform,
 } from 'react-native';
+import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { router, useFocusEffect } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -29,12 +32,13 @@ import {
 } from '@/lib/dietData';
 import { haptics } from '@/lib/haptics';
 import type { MealType } from '@/lib/foods';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
-const MEALS: { type: MealType; label: string; icon: keyof typeof Feather.glyphMap }[] = [
+const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
   { type: 'lunch', label: 'Lunch', icon: 'sun' },
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'coffee' },
+  { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
 const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
 const round = (n: number) => Math.round(n);
@@ -61,6 +65,9 @@ const macroOf = (raw: string): number | null => {
 export default function QuickAddScreen() {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
+  // Android edge-to-edge never shrinks the window for the keyboard: pad the
+  // scroll and lift the focused field above it (see useKeyboardAwareScroll).
+  const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } = useKeyboardAwareScroll();
   const supabase = useSupabaseClient();
 
   const [meal, setMeal] = useState<MealType>(getLogMeal());
@@ -159,6 +166,7 @@ export default function QuickAddScreen() {
       <Text style={[s.macroLabel, { color }]}>{label}</Text>
       <View style={[s.macroInputWrap, { borderColor: C.border, backgroundColor: C.inputBg }]}>
         <TextInput
+          onFocus={scrollFocusedIntoView}
           value={value}
           onChangeText={(t) => set(sanitize(t, 6))}
           placeholder="—"
@@ -175,18 +183,28 @@ export default function QuickAddScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.navigate('/food-search')} />
       <View style={s.header}>
         {/* Reached from food-search; the (app) group is a Tabs navigator, so
             navigate() returns there (back() would pop to the Dashboard). */}
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.hBtn}>
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={s.hTitle}>Quick add</Text>
         <View style={s.hBtn} />
       </View>
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
 
+      <BackSwipeScroll onBack={() => router.navigate('/food-search')}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+        ref={scrollRef}
+        {...scrollProps}
+        contentContainerStyle={[
+          { paddingBottom: insets.bottom + 40 },
+          Platform.OS === 'android' && kbHeight > 0 && { paddingBottom: kbHeight + 120 },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
@@ -198,6 +216,7 @@ export default function QuickAddScreen() {
         {/* Title — optional. Blank logs as "Quick add". */}
         <Text style={s.eyebrow}>Title</Text>
         <TextInput
+          onFocus={scrollFocusedIntoView}
           style={[s.nameInput, { color: C.foreground, backgroundColor: C.inputBg, borderColor: C.border }]}
           value={name}
           onChangeText={setName}
@@ -212,6 +231,7 @@ export default function QuickAddScreen() {
         <Text style={s.eyebrow}>Calories</Text>
         <View style={[s.kcalWrap, { borderColor: kcalNum > 0 ? C.primaryBorder : C.border, backgroundColor: C.inputBg }]}>
           <TextInput
+          onFocus={scrollFocusedIntoView}
             ref={kcalRef}
             value={kcal}
             onChangeText={(t) => { setKcal(sanitize(t, 5)); setError(null); }}
@@ -257,10 +277,10 @@ export default function QuickAddScreen() {
               <Pressable
                 key={m.type}
                 onPress={() => { setMeal(m.type); setLogMeal(m.type); haptics.tick(); }}
-                style={[s.mealChip, { borderColor: active ? Colors.primary : C.border, backgroundColor: active ? Colors.primary : 'transparent' }]}
+                style={[s.mealChip, { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.primary : 'transparent' }]}
               >
-                <Feather name={m.icon} size={12} color={active ? Colors.primaryFg : C.textSecondary} />
-                <Text style={[s.mealChipTxt, { color: active ? Colors.primaryFg : C.textSecondary }]}>{m.label}</Text>
+                <Icon name={m.icon} size={12} color={active ? C.primaryFg : C.textSecondary} />
+                <Text style={[s.mealChipTxt, { color: active ? C.primaryFg : C.textSecondary }]}>{m.label}</Text>
               </Pressable>
             );
           })}
@@ -269,7 +289,7 @@ export default function QuickAddScreen() {
         {/* Keep it for next time */}
         <View style={[s.toggleRow, { borderColor: C.borderSubtle, backgroundColor: C.card }]}>
           <View style={[s.rowIcon, { backgroundColor: saveAsMeal ? C.primarySubtle : C.muted }]}>
-            <Feather name="bookmark" size={11} color={saveAsMeal ? C.accentText : C.textSecondary} />
+            <Icon name="bookmark" size={11} color={saveAsMeal ? C.accentText : C.textSecondary} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.rowTitle}>Save it as a meal</Text>
@@ -278,8 +298,8 @@ export default function QuickAddScreen() {
           <Switch
             value={saveAsMeal}
             onValueChange={(v) => { haptics.selection(); setSaveAsMeal(v); }}
-            trackColor={{ true: Colors.primary, false: C.border }}
-            thumbColor={Platform.OS === 'android' ? (saveAsMeal ? Colors.primaryFg : '#f4f4f5') : undefined}
+            trackColor={{ true: C.primary, false: C.border }}
+            thumbColor={Platform.OS === 'android' ? (saveAsMeal ? C.primaryFg : '#f4f4f5') : undefined}
             ios_backgroundColor={C.border}
             accessibilityLabel="Save it as a meal, so you can re-log it in one tap"
           />
@@ -293,6 +313,8 @@ export default function QuickAddScreen() {
           </Text>
         </Pressable>
       </ScrollView>
+      </BackSwipeScroll>
+      </PageSheet>
     </View>
   );
 }
@@ -336,7 +358,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
 
     error: { fontSize: FontSize.sm, paddingHorizontal: Spacing.xl, marginTop: Spacing.md, lineHeight: 18 },
 
-    cta: { height: 52, borderRadius: Radius.xl, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
-    ctaTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    cta: { height: 52, borderRadius: Radius.xl, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginHorizontal: Spacing.xl, marginTop: Spacing.xl },
+    ctaTxt: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

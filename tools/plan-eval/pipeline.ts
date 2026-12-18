@@ -160,7 +160,7 @@ export function buildOnboardingMessage(i: OnboardingIntake, catalog?: string[]):
 
 /** Mirrors buildInitialPrompt in components/ai/AICoachModal.tsx. */
 export function buildCoachMessage(i: CoachIntake): string {
-  return `Design a multi-day training plan for me. Goal: ${i.goal || 'general fitness'}. ${i.days}/week, ${i.sessionLength} sessions, ${i.level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme and add per-exercise notes for form, intent, or RIR cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
+  return `Design a multi-day training plan for me. Goal: ${i.goal || 'general fitness'}. ${i.days}/week, ${i.sessionLength} sessions, ${i.level} level. Use my training data to choose appropriate volume, exercise selection, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
 }
 
 export async function messageFor(c: EvalCase, width: CatalogWidth = 'library'): Promise<string> {
@@ -478,7 +478,8 @@ export async function runCompact(c: EvalCase, o: VariantOpts): Promise<RunResult
 export async function runFanout(c: EvalCase, o: VariantOpts): Promise<RunResult> {
   const model = o.model ?? DEFAULT_MODEL;
   const catalog = await catalogNames(o.catalog ?? 'full');
-  const { system } = buildSystemPrompt({ userContext: userContextFor(c), mode: 'chat' });
+  // The mode the server builds a fresh plan with: the short rules (prompt.ts buildRules).
+  const { system } = buildSystemPrompt({ userContext: userContextFor(c), mode: 'generate_plan' });
 
   const runStarted = Date.now();
   let firstTtft = 0;

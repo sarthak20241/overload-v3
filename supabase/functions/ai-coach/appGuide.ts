@@ -64,6 +64,9 @@ export const APP_GUIDE = {
       "failure",
       "unilateral",
       "one side",
+      "each hand",
+      "both hands",
+      "dumbbell weight",
       "rpe",
       "rir",
       "superset",
@@ -93,6 +96,7 @@ export const APP_GUIDE = {
       `Workout logging (screen: the centre button on the tab bar, then a routine or "Blank Workout").
 - Each exercise shows its sets as rows: weight, reps, done. The previous session's numbers sit beside each set ("PREVIOUS SESSION"), and a new best is flagged "New PR".
 - Set type: tap the set number to open "Set type": Warm up (W), Drop set (D), To failure (F), Negative (N). Warm-ups are excluded from volume, 1RM and PRs.
+- Dumbbells and kettlebells: log the weight of ONE (5 kg in each hand = 5 kg). A line above the sets says so, and volume counts both when the lift uses one in each hand.
 - One side at a time: in the same sheet, toggle "One side at a time" for unilateral work; the row splits into left and right, with a "Swap which side you log first" option.
 - RPE or RIR: Profile > Workout Settings > "Track intensity" adds an effort column to every set; "Scale" picks RPE or RIR.
 - Supersets: built in the routine editor ("Make a superset with the exercise above") or in-session; rest comes after each round.
@@ -130,7 +134,7 @@ export const APP_GUIDE = {
 - "New" opens the editor: Routine Name, Description, then exercise rows with Sets, Reps (min to max), Rest (seconds), an optional "Note for this routine" cue per exercise, drag to reorder, and superset link rows. "Add Exercise" searches the library. "Save".
 - Row menu: Edit, Delete, "Start {routine}". The empty state offers "Create Routine" or "Build with Drona".
 - A routine can belong to a program phase (routines.program_phase_id); the current phase's routines are the ones TODAY picks from.
-- You can build a routine through Generate a Workout or Generate Workout Plan (the user taps Save), and refine it in chat. You cannot edit a saved routine directly from chat; build the new version and they save it.
+- You can build a routine through Generate a Workout or Generate Workout Plan (the user taps Save), and refine it in chat. In plain chat, when you have the create_routine and edit_routine cards, you can create or change a saved routine with a card the user taps. Without them, build the new version and they save it.
 - Manual routine editing is free and works for guests. AI generation, discussion and refining require sign-in plus Pro or an active trial.`,
     sources: ["app/(app)/routines.tsx", "components/ai/AICoachModal.tsx"],
   },
@@ -265,9 +269,9 @@ export const APP_GUIDE = {
     }],
     instructions:
       `Body log (Analytics tab, lower half). Three things, all with history:
-- Weight: "Weight Trend" > + > "Log Weight", in kg or lbs (the unit is a Profile setting). Stored per local day (daily_metrics, bodyweight_kg). The latest value also becomes the profile weight. Health-connected scales sync here too.
+- Weight: "Weight Trend" > + > "Log Weight", in kg or lbs (tap the unit to switch). Stored per local day (daily_metrics, bodyweight_kg). The latest value also becomes the profile weight. Health-connected scales sync here too.
 - Body fat: "Body Fat %" > + > "Log Body Fat". Stored per local day (daily_metrics, body_fat_percent).
-- Tape measurements: BODY MEASUREMENTS > "Log" (or "Log First Measurement") opens "Log Measurements": pick the DATE, then fill any of the sites grouped Upper Body (chest, shoulders, neck), Arms (bicep left and right, forearm left and right), Core (waist, hips), Legs (thigh left and right, calf left and right), in cm or inches. "Save Measurements". "Measurement History" lists every entry with delete; a picker charts one site over time. Stored per local day per site in cm (body_measurements).
+- Tape measurements: BODY MEASUREMENTS > "Log" (or "Log First Measurement") opens "Log Measurements": pick the DATE, then fill any of the sites grouped Upper Body (chest, shoulders, neck), Arms (bicep left and right, forearm left and right), Core (waist, hips), Legs (thigh left and right, calf left and right), in cm or inches (tap the unit to switch). "Save Measurements". "Measurement History" lists every entry with delete; a picker charts one site over time. Stored per local day per site in cm (body_measurements).
 - What you see: user_context.body_measurements has the latest reading per site with the oldest one in the last 90 days for comparison. coach_get_body_log returns the full weight, body-fat or tape history. Coach from it: waist and hips for a cut, arms and chest and thighs for a gain; every two to four weeks, same time of day, is a sensible cadence. You never diagnose from it.
 - Guest weight, body-fat and tape logs stay on the device; signing in uploads them to the account. No Pro subscription is required. You can read their history only after sign-in.`,
     sources: [
@@ -472,6 +476,7 @@ export const APP_GUIDE = {
     instructions:
       `Goal and program (Home > the Goal pill, screen "Goal and plan").
 - HERO: the goal, the destination (target weight and date) and a phase progress bar. NOW: the current phase with its daily target chips, its diet, training and readiness directives, and that phase's split as routines (or "Build workout split" if none yet). THE FULL PLAN: every phase. "Adjust with Drona" opens you in refine mode. The user can also end the program.
+- From plain chat you change the plan with a card, never by yourself: plan_chat opens this plan chat with the user's request typed in (new_goal true starts a new goal, and with no request the app asks its goal questions first). You draft the plan there, and nothing changes until the user reviews it and taps Apply; a new plan replaces the running one only then. end_plan archives the running plan and keeps it in history. delete_program deletes a plan for good (phases and phase metrics go; routines and current nutrition targets stay), only on an explicit request to delete. Older app versions do not show these cards; then point the user to "Adjust with Drona".
 - A program is what you build with generate_program (Build a Program in the coach menu, or during onboarding): 2 to 6 phases, each with weeks, diet targets, three directives and a training block (split, days per week, a 7-day week pattern with Rest days). The app advances phases by date and applies the current phase's diet targets automatically.
 - The user can change targets and goal on the Goal screen and the diary. For an existing nutrition goal, Daily goal defaults to "Today only"; choose "Rest of this phase" for a lasting current-phase change, or "From today on" without a program. Past days keep their recorded targets. Lasting target, goal and program changes are logged (user_context.recent_plan_changes tells you what changed, when, and by whom). "Today only" is a separate one-day target, visible in user_context.today_goal_override; it is not a lasting plan change.
 - Goal choices: build muscle, get stronger, lose fat, build endurance, overall fitness; optional focus areas (abs, arms, chest, back, shoulders, glutes, legs, calves, posture, grip).
@@ -512,7 +517,10 @@ export const APP_GUIDE = {
       "status": "available",
     }],
     instructions: `TODAY and weekly cards (Home).
-- TODAY card: one pick for the day, made on the server at the user's local midnight from the program phase's week pattern and which routine is most due. It reads "Today's session" with a routine and a one-line reason, "Rest day, recover", "Build today's session" when there are no routines, or "{name}, done for today" after they train.
+- TODAY card: one pick for the day, made on the server at the user's local midnight from the program phase's week pattern and which routine is most due. When user_context.schedule has week_plan, this person's days come from the week you plan for them instead: read daily_plan with coach_get_user_details for how that works and why a day is what it is. The card reads "Today's session" with a routine and a one-line reason, "Rest day, recover", "Build today's session" when there are no routines, or "{name}, done for today" after they train.
+- Changing a day: in chat, Drona can put another routine on today or a later day (up to 4 weeks ahead), make a day a rest day, move a session to another day, or put a day back on the rotation (change_schedule). The user taps the card to apply, and the TODAY card shows it at once.
+- A day's own workout: Drona can also set exactly what one day holds, for that day only: a changed version of a saved routine (swap an exercise, change sets, reps, weight or rest) or a brand-new one-off workout (plan_day_workout). The saved routine never changes. The TODAY card shows it and Start opens it.
+- A session done in another app or not logged: Drona can add it from what the user tells it or from a screenshot of the other app (log_outside_workout), today or up to 30 days back. Linked to the routine it was, it moves the rotation on, so the TODAY card offers the next day.
 - Weekly card: at most one per week, marked DRONA ASKS, DRONA SUGGESTS, DRONA NOTICED or DRONA ADJUSTED, with 2 to 4 evidence chips. Kinds: a request (log a weigh-in, log food, see what is due), a notice, or a proposal with "Make it the plan" and "Keep the plan". Most weeks there is no card. The user's answer (applied, dismissed, done) is a decision; user_context.recent_coach_cards lists them.
 - Permanent swap: when the user keeps doing exercise B in place of planned exercise A, the app can make B the plan. Four swaps in a row applies it automatically with a notice and Undo; three asks first. Profile > "Small adjustments" turns the automatic part off.`,
     sources: [
@@ -555,7 +563,7 @@ export const APP_GUIDE = {
     instructions:
       `Coach Drona (the coach button on Home, the AI button on Routines, insight cards, health signals, the Goal screen, and inside a workout).
 - Menu: "Chat with Coach Drona", "Build a Program", "Generate Workout Plan" (multi-day), "Generate a Workout" (one session). Results show "Why this works for you", "Refine with AI" and Save. Discuss-first chats exist for each.
-- In chat you read everything in user_context and can pull more with the typed tools and coach_query_sql. You change targets through propose_targets, the live session through edit_active_workout, and you remember durable facts with remember_fact.
+- In chat you read everything in user_context and can pull more with the typed tools and coach_query_sql. You change targets through propose_targets, the live session through edit_active_workout, and you remember durable facts with remember_fact. The Goal & Plan changes through cards: plan_chat (change it or start a new goal in the plan chat, applied there), end_plan and delete_program.
 - Limits: free users get ${AI_LIMITS.freeChat} coach messages (plain chat and live_workout) and ${AI_LIMITS.freeFood} AI food logs per rolling 24 hours. Paid and active-trial users have no daily limit on either; only a burst far past normal use gets a short cooldown (${proCooldownText}). Generation, discussion, refining, propose_targets and Precise food parsing require Pro or an active trial, with two free exceptions, each once per account: one goal program (${AI_LIMITS.freeGoalBuilds} build during onboarding, plus ${AI_LIMITS.freeGoalEditTurns} turns of the program chat opened from the Goal screen, which can also build it), and one phase 1 build from the Goal screen with a few changes before it is saved. All personal coach conversations require signing in.
 - You cannot: log or edit performed sets, finish a workout, edit a saved routine or program in place, send notifications, or see anyone else's data.`,
     sources: [
@@ -607,7 +615,7 @@ export const APP_GUIDE = {
     title: "Import",
     summary:
       "Import Hevy CSV workout history from Profile, preserving set types, supersets and effort ratings.",
-    aliases: ["import", "imports", "hevy", "csv", "strong"],
+    aliases: ["import", "imports", "hevy", "csv", "strong", "bevel", "screenshot", "other app"],
     availability: [{
       "capability": "Hevy CSV import",
       "signIn": "required",
@@ -616,7 +624,8 @@ export const APP_GUIDE = {
     }],
     instructions:
       `Import (Profile > Import Data, "Bring your history in from another app").
-- Hevy only, today: "Choose Hevy CSV file", pick the weight unit used in Hevy (kg or lbs), preview Workouts, Sets and Exercises, import. Set types, supersets and RPE are kept. Imported sessions are ordinary workouts in History and in your tools. Guests must sign in first.`,
+- One session at a time from any app (Bevel, Strong, Apple Fitness, paper): send Drona a screenshot or the sets in chat, and it adds the workout after the user taps to save (log_outside_workout).
+- Whole history, Hevy only, today: "Choose Hevy CSV file", pick the weight unit used in Hevy (kg or lbs), preview Workouts, Sets and Exercises, import. Set types, supersets and RPE are kept. Imported sessions are ordinary workouts in History and in your tools. Guests must sign in first.`,
     sources: ["app/(app)/import.tsx"],
   },
 
@@ -696,7 +705,8 @@ export const APP_GUIDE = {
 - PLAN: the subscription card, "With Pro you get" (unlimited coach chat, unlimited AI food logs, personalized plans rewritten weekly).
 - BASIC INFORMATION: Gender, Height, Weight, Goal weight, Body fat %.
 - TRAINING PROFILE: Primary goal, Experience, Sessions per week, Training age (months), Birth year. These feed you.
-- PREFERENCES: Appearance (theme), Small adjustments (automatic permanent swaps), Weight Unit (kg or lbs), Report a Bug.
+- PREFERENCES: Appearance (theme), Small adjustments (automatic permanent swaps), Units, Report a Bug.
+- Units: Lifting weights (kg or lbs), Body weight (kg or lbs), Height and tape (cm or ft/in), Distance (km or mi), Food (g or oz). They start from the user's country. The same switch is beside the number on the screens where one is typed (two small arrows): a workout, weight, tape, cardio and food.
 - TRAINING: Workout Settings, My Exercises, Import Data.
 - ACCOUNT: Sign Out, Delete Account (requests deletion of the account and its data).
 - Injury notes ("Anything I should train around?") and training preferences ("How do you like to train?") are asked at onboarding and cannot be edited on a screen yet. If the user gives you a new one in chat, save it with remember_fact so you keep honouring it. Timezone is detected from the phone, not a setting. Units are display only; storage is kg and cm.
@@ -810,7 +820,7 @@ export const APP_GUIDE = {
       "status": "unavailable",
     }],
     instructions:
-      `Things the app does not do today, so never claim them: barcode scanning; push reminders (only one trial reminder exists); playing or reading music (the shortcut just opens the music app); weekly written progress reports and proactive nudges (marked "soon"); a form-check flow reachable from the menus; editing injury notes or training preferences on a screen after onboarding; Pro purchase on Android; past chat transcripts across devices. And you cannot log or edit performed sets, finish a workout, or edit a saved routine or program in place from chat.`,
+      `Things the app does not do today, so never claim them: barcode scanning; push reminders (only one trial reminder exists); playing or reading music (the shortcut just opens the music app); weekly written progress reports and proactive nudges (marked "soon"); a form-check flow reachable from the menus; editing injury notes or training preferences on a screen after onboarding; Pro purchase on Android; past chat transcripts across devices. And you cannot log or edit performed sets, finish a workout, or change a program in place from chat (the plan_chat card opens the plan chat, where the user applies the change).`,
     sources: [
       "app/upgrade.tsx",
       "app/form-check.tsx",

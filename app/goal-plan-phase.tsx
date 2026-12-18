@@ -8,15 +8,19 @@
  * phases; under the phase card the same three plan rows as the main screen
  * open the pillar screens for the phase being viewed.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { programInUnits } from '@/lib/programUnits';
 import { loadActiveProgram, peekActiveProgram, phaseFor, daysBetweenISO, todayLocalISO, type ActiveProgram } from '@/lib/programData';
 import { loadLiveReadings, peekLiveReadings, peekTodayVitals, prefetchPillars, sharedTodayVitals } from '@/lib/pillarData';
 import type { LiveReadings } from '@/lib/phaseMetricHeadline';
@@ -37,7 +41,10 @@ export default function GoalPlanPhaseScreen() {
 
   // Paint at once from the screen cache (the Goal screen filled it); the
   // focus load refreshes it behind. A skeleton only on a cold start.
-  const [program, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  // `stored` is the plan as saved (kg, km); the screen shows `program`, in the person's units.
+  const [stored, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  const units = useUnits();
+  const program = useMemo(() => programInUnits(stored, units), [stored, units]);
   const [loading, setLoading] = useState(() => peekActiveProgram(clerkId) === undefined);
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -105,14 +112,16 @@ export default function GoalPlanPhaseScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={styles.header}>
         <Pressable onPress={back} hitSlop={12} style={styles.navBtn} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="chevron-left" size={24} color={C.foreground} />
+          <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold }]}>{headerTitle}</Text>
         <View style={{ width: 44 }} />
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: S.sm, marginTop: 6 }}>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: S.xl, paddingTop: S.xs, paddingBottom: insets.bottom + S.xxl }}
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />}
@@ -137,6 +146,7 @@ export default function GoalPlanPhaseScreen() {
           </>
         )}
       </ScrollView>
+      </PageSheet>
     </View>
   );
 }

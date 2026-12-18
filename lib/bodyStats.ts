@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { stampLegacyUnits, type WeightUnit } from '@/lib/bodyLog';
+import { CM_PER_IN, stampLegacyUnits, type WeightUnit } from '@/lib/bodyLog';
 
 export interface WeightEntry {
   date: string;
@@ -106,10 +106,22 @@ export async function clearMeasurementEntries(): Promise<void> {
   await saveMeasurements({ entries: [], unit });
 }
 
-/** Save only the cm/in choice, keeping any device entries. */
-export async function saveMeasurementUnit(unit: 'cm' | 'in'): Promise<void> {
-  const current = await loadMeasurements();
-  await saveMeasurements({ ...current, unit });
+/**
+ * The device's entries read in `unit`. They stay stored in the unit they were
+ * typed in, so switching back and forth never rounds them away.
+ */
+export async function loadMeasurementsIn(unit: 'cm' | 'in'): Promise<MeasurementEntry[]> {
+  const { entries, unit: stored } = await loadMeasurements();
+  return entries.map((e) => measurementIn(e, stored === 'in' ? 'in' : 'cm', unit));
+}
+
+/** One entry's numbers from one unit to the other. */
+export function measurementIn(e: MeasurementEntry, from: 'cm' | 'in', to: 'cm' | 'in'): MeasurementEntry {
+  if (from === to) return e;
+  const convert = (v: number) => Math.round((to === 'in' ? v / CM_PER_IN : v * CM_PER_IN) * 10) / 10;
+  return Object.fromEntries(
+    Object.entries(e).map(([k, v]) => [k, typeof v === 'number' ? convert(v) : v]),
+  ) as unknown as MeasurementEntry;
 }
 
 export async function loadBasicInfo(): Promise<{ goalWeight?: number | null; weightUnit?: string }> {
@@ -121,9 +133,16 @@ export async function loadBasicInfo(): Promise<{ goalWeight?: number | null; wei
   }
 }
 
-export async function saveBasicInfo(info: { goalWeight?: number | null; weightUnit?: string }): Promise<void> {
-  try {
-    const existing = await loadBasicInfo();
-    await AsyncStorage.setItem(BASIC_KEY, JSON.stringify({ ...existing, ...info }));
-  } catch {}
+// One write at a time: each one reads the saved object first, so two at once
+// (onboarding saves the unit and the goal weight together) would lose one.
+let basicWrite: Promise<void> = Promise.resolve();
+
+export function saveBasicInfo(info: { goalWeight?: number | null; weightUnit?: string }): Promise<void> {
+  basicWrite = basicWrite.then(async () => {
+    try {
+      const existing = await loadBasicInfo();
+      await AsyncStorage.setItem(BASIC_KEY, JSON.stringify({ ...existing, ...info }));
+    } catch {}
+  });
+  return basicWrite;
 }

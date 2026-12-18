@@ -37,7 +37,7 @@ export function phaseBuildSeed(ph: Pick<ActiveProgramPhaseRow, 'name' | 'trainin
  * user (onboarding wrote both), not from the form's defaults.
  */
 export function phaseBuildPrompt(note: string): string {
-  return `Design my training split. ${note} Use my profile for my experience level and session length; if they are not set, keep sessions about 45-60 minutes. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme and per-exercise cues. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
+  return `Design my training split. ${note} Use my profile for my experience level and session length; if they are not set, keep sessions about 45-60 minutes. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
 }
 
 /**

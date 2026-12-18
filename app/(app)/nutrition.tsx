@@ -16,21 +16,31 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, FlatList, Pressable, TextInput, StyleSheet, useWindowDimensions, AppState, Keyboard,
+  View, Text, ScrollView, FlatList, Pressable, TextInput, StyleSheet, useWindowDimensions, AppState, Keyboard, Platform,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { useWidgetFuel } from '@/hooks/useWidgetFuel';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
-import { track } from '@/lib/analytics';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { LinearGradient } from 'expo-linear-gradient';
+import { getFlagVariant, track } from '@/lib/analytics';
+import * as Application from 'expo-application';
+import { answersPhotoMeal, FOOD_PHOTO_FLAG, photoButtonShows, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
+import { discardShots } from '@/lib/foodPhotoCapture';
+import { noteFoodLogged } from '@/lib/pushRegistration';
 import { announceReady } from '@/lib/readyNotice';
 import { readyInbox } from '@/lib/readyInbox';
 import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import {
   Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow,
+  colorWithAlpha,
 } from '@/constants/theme';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { FOOD_EXAMPLE, isGuideExample } from '@/lib/spotlight';
 import { MacroRing } from '@/components/ui/MacroRing';
 import { MacroBar } from '@/components/diet/MacroBar';
 import { ParsedMealCard, type ParseCardState } from '@/components/diet/ParsedMealCard';
@@ -38,9 +48,8 @@ import { MealWaitSheet } from '@/components/diet/MealWaitSheet';
 import { withBack, stepBack, boxAfterBack, cancelPlan, arrivalAfter, type CardBack } from '@/lib/foodCardBack';
 import { MealResultScreen } from '@/components/diet/MealResultScreen';
 import {
-  arrivalAction, showPlan, readyLine, readyAction, packReady, packAdding, unpackReady, readyStoreStep, settleRestoredKey, stepAmount, scaleLine, type ReadyKind,
+  arrivalAction, showPlan, readyLine, readyAction, packReady, packAdding, unpackReady, readyStoreStep, settleRestoredKey, stepFood, scaleLine, type ReadyKind,
 } from '@/lib/mealReady';
-import { isMeasurementUnit } from '@/lib/units';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { DayLoadFailed, DaySummaryLoading, MealRowsLoading } from '@/components/diet/DayLoading';
@@ -99,6 +108,10 @@ import { CopyMealSheet } from '@/components/diet/CopyMealSheet';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { learnPatterns, mealsToSuggest, copyableFromDay, withPreviousDay, type FoodSuggestion, type HistoryEntry } from '@/lib/foodPatterns';
 import { useFoodHistory, useDayMealLines, relogLines, lineAsItem } from '@/lib/foodPatternsData';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
+import { roundSlot } from '@/lib/foodBoxRow';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 /** The AI-logging flow state driving the bar + the ParsedMealCard above it.
  *  'review' holds a parsed-but-UNLOGGED meal: nothing is written until the user
@@ -153,7 +166,9 @@ type ParseFlow =
       // The tier that read this meal, for the result screen's chip.
       tier?: ParseSpeed;
     }
-  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null }
+  // `fromPhoto`: the meal waiting on this question was read from a photo, so
+  // its answer is never auto-logged (its portions are a read to check).
+  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean }
   // On an add (write) failure we keep the reviewed meal so Retry re-attempts the
   // WRITE, not the whole AI parse (which would burn an API call + could differ).
   // `clientId`/`logDate`: a "Just log it" send that failed in transport. Retry
@@ -162,6 +177,13 @@ type ParseFlow =
   | {
       status: 'error'; raw: string; message: string; meal?: ParsedMeal; mealType?: MealType;
       clientId?: string; logDate?: string;
+      /** A photo send that failed, kept for ONE re-send so a network blip
+       *  does not cost the user the capture and the note. In memory only:
+       *  an error with no meal is never stored (lib/mealReady). */
+      photo?: { images: PhotoShot[]; note: string; mealHint: MealType; day: Date };
+      /** This was an answer to a question about a photo meal. A Retry of it
+       *  is never auto-logged either. */
+      fromPhoto?: boolean;
       /** The reviewed card's `words`, kept so Retry rebuilds it whole. */
       words?: string;
       /** A suggestion's origin, kept so a retried Add is still reported as one. */
@@ -260,13 +282,13 @@ const UNDO_MS = 4000;
  *  still finds the rows pending instead of already deleted. */
 const COMMIT_MS = UNDO_MS + 400;
 
-interface MealDef { type: MealType; label: string; icon: keyof typeof Feather.glyphMap }
+interface MealDef { type: MealType; label: string; icon: IconName }
 
 const MEALS: MealDef[] = [
   { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
   { type: 'lunch', label: 'Lunch', icon: 'sun' },
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'coffee' },
+  { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
 
 /** Composer chip face per tier. Kept next to MEALS rather than inline so the
@@ -285,6 +307,7 @@ const sundayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(
 
 export default function NutritionScreen() {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
   // Which calendar day the diary is showing. Defaults to today; ‹ ›, the week
   // strip and the calendar move it, back or ahead up to latestLogDay(). Logging
@@ -442,6 +465,9 @@ export default function NutritionScreen() {
     }, 350);
     return () => clearTimeout(t);
   }, [focus, isSignedIn]));
+  // The widget's mic and camera buttons, where the widget cannot do it alone.
+  const [micStart, setMicStart] = useState(0);
+  const [micBusy, setMicBusy] = useState(false);
   const [flow, setFlow] = useState<ParseFlow>({ status: 'idle' });
   const [saveCard, setSaveCard] = useState<SaveCard | null>(null);
   // The send (its parse token) whose answer was a save card, read once by the
@@ -540,6 +566,15 @@ export default function NutritionScreen() {
   const [resultOpen, setResultOpen] = useState(false);
   // The food box hint's target (its readiness check sits below every sheet's state).
   const foodBoxTarget = useSpotlightTarget('food_box');
+  const foodSendTarget = useSpotlightTarget('food_send');
+  const mealLinesTarget = useSpotlightTarget('meal_lines');
+  const mealAddTarget = useSpotlightTarget('meal_add');
+  // The food guide put its example in the box ("Try it"). While the words
+  // stay the example, that meal is never saved (see onAdd).
+  const exampleFilledRef = useRef(false);
+  const exampleCardRef = useRef(false);
+  // No card left: whatever opens next (a usual food, a copy) is the user's own.
+  useEffect(() => { if (flow.status === 'idle') exampleCardRef.current = false; }, [flow.status]);
   const [resultDayOpen, setResultDayOpen] = useState(false);
   const waitOpenRef = useRef(false);
   waitOpenRef.current = waitOpen;
@@ -709,7 +744,11 @@ export default function NutritionScreen() {
         // behind 15 g. New results are fixed on arrival (toParsedItem); this is
         // the one way in that skips it, and - / + steps the stored amount.
         const items = back.meal.items.map((it) => ({ ...it, ...fixWeightLabel(it.quantity, it.serving_label, it.grams) }));
-        const fixed = { ...back, meal: { ...back.meal, items } };
+        // The food guide's example stays an example across a restart.
+        const { guideExample, ...rest } = back as typeof back & { guideExample?: boolean };
+        const fixed = { ...rest, meal: { ...back.meal, items } };
+        // The ref is set here, not in the updater (updaters stay pure).
+        if (flowRef.current.status === 'idle') exampleCardRef.current = guideExample === true;
         setFlow((f) => (f.status === 'idle' ? fixed : f));
       })
       .catch(() => {})
@@ -723,7 +762,7 @@ export default function NutritionScreen() {
     if (!readyKey) return;
     // The back chain stays in memory: a card back from a restart starts its
     // undo from there.
-    if (step.kind === 'save') AsyncStorage.setItem(readyKey, packReady({ ...step.flow, before: undefined })).catch(() => {});
+    if (step.kind === 'save') AsyncStorage.setItem(readyKey, packReady({ ...step.flow, before: undefined, ...(exampleCardRef.current ? { guideExample: true } : {}) })).catch(() => {});
     else if (step.kind === 'clear') AsyncStorage.removeItem(readyKey).catch(() => {});
   }, [flow, readyKey, restoredKey, adding]);
 
@@ -886,10 +925,30 @@ export default function NutritionScreen() {
   // sheet's state, so none is left out.
   const sheetUp = resultOpen || resultDayOpen || calendarOpen || !!editEntry || fuelOpen || goalOpen
     || waitOpen || speedSheetOpen || savedListOpen || copyMeal !== null;
-  // Not when a card sent the user here to type (focus=ai): the keyboard is coming up.
-  const hintReady = !!isSignedIn && focus !== 'ai' && flow.status === 'idle' && !sheetUp;
-  // The food guide: 1/2 the box, 2/2 the Quick / Precise chip.
+  // Not when a card or a widget sent the user here to type or talk (focus).
+  const hintReady = !!isSignedIn && !focus && !micBusy && flow.status === 'idle' && !sheetUp;
+  // The food guide (lib/spotlight): the box with an example ("Try it" fills
+  // it), then send. Later, alone: the Quick / Precise chip.
+  useSpotlightTour('food_log', hintReady, {
+    onAction: () => {
+      // Never over a draft: the user's own words stay, and the guide moves
+      // on to the send step with them.
+      if (text.trim()) return;
+      exampleFilledRef.current = true;
+      setText(FOOD_EXAMPLE);
+      track('food_guide_example', { step: 'filled' });
+    },
+  });
+  // Any send ends the food guide, on either step, while it is paused, or
+  // before it ever showed: the user has done what it teaches.
+  const foodLogDone = useSpotlightComplete('food_log');
   const foodGuideUsed = useSpotlightTour('food_box', hintReady);
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts).
+  useServerGuide('nutrition', hintReady);
+  // The Fuel days row on the goal sheet, the first time the sheet is open.
+  useSpotlightTour('fuel_days', !!isSignedIn && goalOpen && !fuelOpen);
+  // Shown or not: they opened Fuel days.
+  const fuelDaysUsed = useSpotlightComplete('fuel_days');
   const [relogBusy, setRelogBusy] = useState<string | null>(null);
   // The copy sheet's guard. State lags a render, so two quick taps could both
   // read "not busy" and copy twice; a ref is set before the first await.
@@ -1122,6 +1181,9 @@ export default function NutritionScreen() {
     ));
   }, [totalsDayIso, totals.kcal]);
 
+  // A log here shows on the phone's widgets at once, not at the next dashboard visit.
+  useWidgetFuel(totalsDayIso, totals, targetsOn, !!isSignedIn);
+
   // Step the diary a day back/forward; never past the last day a log can
   // land on (a few weeks ahead, for planning).
   const stepDay = useCallback((delta: number) => {
@@ -1176,14 +1238,28 @@ export default function NutritionScreen() {
     raw: string,
     retry?: { clientId: string; logDate: string },
     from?: { mealHint: MealType; day: Date },
+    /** Meal photos from app/food-photo (lib/foodPhoto). `raw` is then the
+     *  user's note and may be empty. A photo always starts a new card. */
+    photo?: { images: PhotoShot[]; retried?: boolean },
+    /** The food guide's example meal: reviewed, never auto-logged or saved. */
+    example?: boolean,
   ) => {
     const t = raw.trim();
-    if (!t || !supabase) return;
+    if ((!t && !photo) || !supabase) return;
+    // Only the guide's example, sent as filled, is an example. Any other
+    // send makes the card the user's own, a correction typed on the
+    // example's card too ("and a banana"): that meal is saved on Add.
+    // Line edits (- / +, a line's portion) keep it an example: the guide's
+    // own tip says to try them.
+    // A retry of the example's own failed read is still the example.
+    const isExample = !!example
+      || (exampleCardRef.current && flowRef.current.status === 'error' && isGuideExample(t));
     // "2 eggs for tomorrow": the message names its own day. Go there first, so
     // the diary on screen, the card's Add and a "Just log it" write all land on
     // it, and send the parser the food without the date. A retry keeps the day
     // it was first sent for and only needs the same words taken out.
-    const named = readLogDayPhrase(t);
+    // A photo's note is read whole: its day came with the hand-off.
+    const named = photo ? null : readLogDayPhrase(t);
     const sendText = named ? named.rest : t;
     const logDay = !retry && named ? named.date : (from?.day ?? viewDate);
     if (!retry && ymd(logDay) !== ymd(viewDate)) {
@@ -1191,7 +1267,9 @@ export default function NutritionScreen() {
       setViewDate(logDay);
     }
     // Only a day ("for tomorrow"): moving there was the whole ask.
-    if (!sendText) return;
+    if (!sendText && !photo) return;
+    // Set only once the send really starts (not on a call that stopped above).
+    exampleCardRef.current = isExample;
     setSavedReview(false);
     setCardMinimized(false);
     saveArrivedRef.current = null;
@@ -1201,8 +1279,17 @@ export default function NutritionScreen() {
     // A meal still under review is context for the next line: "make it a small
     // one" should correct THAT samosa, not log a second one. Captured before we
     // switch to 'analysing' (which drops the reviewed meal from flow).
-    const prevReview = flowRef.current.status === 'review' ? flowRef.current : null;
-    const pendingMeal = !retry && flowRef.current.status === 'declined' ? flowRef.current.pendingMeal : null;
+    // A photo starts a meal: the camera opens only with no card under review.
+    const prevReview = !photo && flowRef.current.status === 'review' ? flowRef.current : null;
+    const pendingMeal = !retry && !photo && flowRef.current.status === 'declined' ? flowRef.current.pendingMeal : null;
+    // An answer to a question about a photo meal, or the Retry of one that
+    // failed to send: still a photo meal, so never auto-logged
+    // (lib/foodPhoto answersPhotoMeal).
+    const flowNow = flowRef.current;
+    const fromPhotoAnswer = answersPhotoMeal(
+      { status: flowNow.status, fromPhoto: (flowNow.status === 'declined' || flowNow.status === 'error') && !!flowNow.fromPhoto },
+      !!pendingMeal,
+    );
     // A RETRY carries no context, deliberately. It re-sends one specific past
     // send, so the meal on screen is not what it is about: passing `pending`
     // here made the retry text arrive as a CORRECTION of an unrelated reviewed
@@ -1230,8 +1317,9 @@ export default function NutritionScreen() {
     // A retry is the exception and keeps its own identity: it was an auto send
     // when it was made, and re-sending it is not a new choice about the toggle.
     // It cleared `pending` above, so the two rules do not fight.
+    // Never for a photo: its portions are a read the user checks first.
     const auto = retry
-      ?? (!pending && autoLogRef.current
+      ?? (!pending && !photo && !fromPhotoAnswer && !isExample && autoLogRef.current
         ? { clientId: newAutoLogClientId(), logDate: ymd(logDay) }
         : null);
     if (auto) {
@@ -1271,15 +1359,21 @@ export default function NutritionScreen() {
     cancelledRef.current = false;
     /** A card this message left on screen remembers the card before it. */
     const stamp = (f: ParseFlow & { status: 'review' }): ParseFlow & { status: 'review' } => (back ? withBack(f, back) : f);
-    setFlow({ status: 'analysing', raw: t, auto: !!auto });
+    setFlow(photo
+      ? { status: 'analysing', raw: photoShownText(t), auto: false, statusLabel: 'Reading your photo' }
+      : { status: 'analysing', raw: t, auto: !!auto });
     // Every send gets the calm wait, a follow-up typed on the result screen
     // too: the sheet paints over the result (declared after it), and the
     // answer opens the result again (arrivalAction 'show').
     // The sheet lives in the app window, so the keyboard would sit over it.
     Keyboard.dismiss();
     setWaitOpen(true);
+    // A photo starts a new meal: earlier turns must not steer its read.
+    if (photo) turnsRef.current = [];
     const turns = retry ? [] : turnsRef.current.slice();
-    pushTurn('user', t);
+    // A photo's turn is replaced with the words its read made (below), so a
+    // follow-up reads what the card was built from.
+    pushTurn('user', photo ? photoTurnText(t) : t);
     // The card on screen is a better hint than the wall clock. "and a dosa"
     // added to a meal the user has placed in Dinner must join THAT meal, and
     // sending mealForNow() split the card in two whenever the clock disagreed:
@@ -1299,6 +1393,7 @@ export default function NutritionScreen() {
       // The food bar can draw a save card, so it asks for creates.
       canCreate: true,
       thread: thread?.send ?? null,
+      images: photo ? photo.images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) : null,
     };
     // Streaming is only worth it on a first-shot log: a correction needs the
     // full pipeline anyway, and parseMealStreaming falls back on its own, but
@@ -1316,15 +1411,19 @@ export default function NutritionScreen() {
       auto_log: !!auto,
       is_correction: !!pending,
       chars: t.length,
+      photos: photo?.images.length ?? 0,
     });
     // A Quick follow-up still says it is Quick. The correction itself runs the
     // full pipeline either way, but a fresh re-parse it triggers ("not from
     // saved meals") has to come back in the tier the user picked.
     const followUpSpeed = precise ? { speed: 'super' as const } : pending && tier === 'quick' ? { speed: 'fast' as const } : {};
-    const res = pending || tier !== 'quick'
+    const res = photo
+      // A photo is never streamed: its rows exist only after the read.
+      ? await parseMeal(supabase, { ...args, speed: precise ? 'super' : 'fast', tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
+      : pending || tier !== 'quick'
       // `tier` on every message, corrections too: the server routes a Precise
       // thread's later messages on it, while `speed` keeps a correction smart.
-      ? await parseMeal(supabase, { ...args, ...followUpSpeed, tier: tier === 'precise' ? 'precise' : 'quick' })
+      ? await parseMeal(supabase, { ...args, ...followUpSpeed, tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
       : await parseMealStreaming(supabase, args, (rows) => {
         // A stream that resolves after the user has moved on must not repaint
         // the card they are now looking at.
@@ -1363,7 +1462,14 @@ export default function NutritionScreen() {
     // retype. Keep the card and show the reply as a notice on it.
     if (res.kind === 'declined') {
       settleThread(res.cleared ? 'cleared' : 'unchanged');
-      pushTurn('drona', res.message);
+      // A photo with nothing to log leaves no turns: the next typed message
+      // must not carry a photo the server never logged. One that asks a
+      // question keeps the exchange, with the read's words as the user's turn.
+      if (photo && !res.pendingMeal) turnsRef.current = withoutPhotoTurn(turnsRef.current);
+      else {
+        if (photo && res.pendingMeal) turnsRef.current = withPhotoText(turnsRef.current, res.pendingMeal.text);
+        pushTurn('drona', res.message);
+      }
       // The shared rule (lib/foodBarCard.ts): a reply keeps the card; the user
       // removing the last line clears it. Keeping it would show the line they
       // just deleted under a message saying it is gone, which is also what the
@@ -1377,7 +1483,11 @@ export default function NutritionScreen() {
         setFlow(stamp({ ...prevReview, meal: { ...prevReview.meal, items: kept }, notice: res.message, proposal: res.proposal ?? null }));
         return;
       }
-      setFlow({ status: 'declined', raw: t, message: res.message, pendingMeal: res.pendingMeal });
+      setFlow({
+        status: 'declined', raw: photo ? photoShownText(t) : t, message: res.message, pendingMeal: res.pendingMeal,
+        // A second question keeps the photo origin, also after a Retry.
+        ...(staysPhotoMeal({ photo: !!photo, answersPhoto: fromPhotoAnswer, asksAgain: !!res.pendingMeal }) ? { fromPhoto: true } : {}),
+      });
       return;
     }
     // The free tier's daily logs ran out. This is a paywall, not a breakage:
@@ -1387,14 +1497,43 @@ export default function NutritionScreen() {
     if (res.kind === 'cap') {
       track('limit_reached', { feature: 'meal_parse', kind: res.scope, used: res.used ?? null, limit: res.limit ?? null });
       const capLine = capNotice(res);
-      pushTurn('drona', capLine);
+      // The photo was never read: its turn goes, so nothing later reads it.
+      if (photo) turnsRef.current = withoutPhotoTurn(turnsRef.current);
+      // A photo that was never read leaves no turns at all.
+      if (!photo) pushTurn('drona', capLine);
       if (prevReview) setFlow(stamp({ ...prevReview, notice: capLine, proposal: null }));
-      else setFlow({ status: 'declined', raw: t, message: capLine });
+      // An answer to a photo meal's question keeps that meal and its photo
+      // mark, so the same answer sent after an upgrade is still never
+      // auto-logged. Every other capped send is as before.
+      else setFlow({
+        status: 'declined', raw: photo ? photoShownText(t) : t, message: capLine,
+        ...(fromPhotoAnswer && pendingMeal ? { pendingMeal, fromPhoto: true } : {}),
+      });
       router.push({ pathname: '/upgrade', params: { context: capUpgradeContext(res) } });
       return;
     }
     if (res.kind === 'error') {
-      track('meal_parse_failed', { tier, duration_ms: Date.now() - parseStartedAt, auto_log: !!auto });
+      track('meal_parse_failed', {
+        tier, duration_ms: Date.now() - parseStartedAt, auto_log: !!auto, photo: !!photo,
+        ...(res.failure ? { reason: res.failure.reason, went_background: res.failure.wentBackground, retried: res.failure.retried } : {}),
+      });
+      // A photo that failed once is kept (in memory) for one Retry; a second
+      // failure is said plainly. Its turn goes either way (a Retry adds it).
+      if (photo) turnsRef.current = withoutPhotoTurn(turnsRef.current);
+      if (photo && !photo.retried) {
+        setFlow({
+          status: 'error', raw: photoShownText(t), message: 'I could not read that photo. Try it again.',
+          // The files are already deleted: keep only what a re-send uses.
+          photo: { images: photo.images.map((i) => ({ ...i, uri: '' })), note: t, mealHint: args.mealHint, day: logDay },
+        });
+        return;
+      }
+      if (photo) {
+        // The note goes back in the box, so typing the meal costs no retyping.
+        if (t) setText((cur) => cur.trim() ? cur : t);
+        setFlow({ status: 'declined', raw: photoShownText(t), message: 'I could not read that photo. Take it again, or type what you ate.' });
+        return;
+      }
       // Clear any standing proposal: it answered the previous message, and
       // leaving it up would attach "use these numbers" to an error the user
       // just got for something else entirely.
@@ -1402,6 +1541,7 @@ export default function NutritionScreen() {
       setFlow({
         status: 'error', raw: t, message: res.message,
         ...(auto ? { clientId: auto.clientId, logDate: auto.logDate } : {}),
+        ...(fromPhotoAnswer ? { fromPhoto: true } : {}),
       });
       return;
     }
@@ -1413,8 +1553,9 @@ export default function NutritionScreen() {
       const create = parseCoachFoodCreate(res.tool, res.input);
       if (!create) {
         const line = 'I could not put that one together. Give me the name and the calories and I will save it.';
+        if (photo) turnsRef.current = withoutPhotoTurn(turnsRef.current);
         if (prevReview) setFlow(stamp({ ...prevReview, notice: line, proposal: null }));
-        else setFlow({ status: 'declined', raw: t, message: line });
+        else setFlow({ status: 'declined', raw: photo ? photoShownText(t) : t, message: line });
         return;
       }
       track('drona_food_create_proposed', {
@@ -1445,6 +1586,10 @@ export default function NutritionScreen() {
       return;
     }
     settleThread('meal');
+    // A photo meal: the turn and the card's text become the words the photo
+    // read made, so "the rice was one cup" corrects them like typed food.
+    const photoText = photo ? res.photoText ?? null : null;
+    if (photoText) turnsRef.current = withPhotoText(turnsRef.current, photoText);
     pushTurn('drona', res.meal.drona_line);
     // "Just log it": the server already wrote these lines, so there is nothing
     // left to review and no card to show. The rows themselves are the receipt -
@@ -1465,6 +1610,7 @@ export default function NutritionScreen() {
       // The server wrote the diary itself, so none of the client writers
       // (logParsedMeal / logFood / logSavedMeal) run. Without this line the
       // whole "Just log it" mode is invisible in the meal_logged breakdown.
+      noteFoodLogged();
       track('meal_logged', {
         method: 'auto',
         item_count: res.meal.items.length,
@@ -1489,9 +1635,9 @@ export default function NutritionScreen() {
       track('meal_auto_log_skipped', { reason: res.autoLogSkipped, tier, item_count: res.meal.items.length });
     }
     const skippedNotice = auto && res.autoLogSkipped === 'implausible'
-      ? 'One of these numbers looked off to Drona, so he left it for you to check before it goes in.'
+      ? 'One of these numbers looked off to Drona AI, so it left the line for you to check before it goes in.'
       : auto && res.autoLogSkipped === 'write_error'
-      ? 'Drona could not write that to your diary. Check it and tap Add.'
+      ? 'Drona AI could not write that to your diary. Check it and tap Add.'
       : null;
     // The user's own section pick outranks a guess made from the follow-up
     // text alone; without a pick we take the server's.
@@ -1532,7 +1678,7 @@ export default function NutritionScreen() {
           const head = keptMealType ?? headOf(res.meal.items);
           return {
             status: 'review',
-            raw: res.meal.continued_pending && pendingMeal ? `${pendingMeal.text}; ${t}` : t,
+            raw: photoText ?? (res.meal.continued_pending && pendingMeal ? `${pendingMeal.text}; ${t}` : t),
             words,
             meal: { ...res.meal, meal_type: head },
             mealType: head,
@@ -1566,6 +1712,13 @@ export default function NutritionScreen() {
    *  are pure client state: nothing is written until Add, so a correction just
    *  patches the reviewed meal in place. */
   const [editIndex, setEditIndex] = useState<number | null>(null);
+  // The meal on the result screen: its lines, then Add. Waits while any
+  // sheet is over the result (the line editor, the day picker, save).
+  useSpotlightTour(
+    'meal_check',
+    !!isSignedIn && resultOpen && flow.status === 'review' && !adding
+      && editIndex === null && !resultDayOpen && !saveItems && !waitOpen,
+  );
   /** Index of the line a user-initiated web check is running on (I14). */
   /** The double-check in flight, or null.
    *
@@ -1762,11 +1915,11 @@ export default function NutritionScreen() {
     setFlow((f): ParseFlow => {
       if (f.status !== 'review' || !f.meal.items[i]) return f;
       const items = f.meal.items.map((it, idx) => (
-        idx === i ? scaleLine(it, stepAmount(it.quantity, isMeasurementUnit(it.serving_label), dir)) : it
+        idx === i ? scaleLine(it, stepFood(it.quantity, it.serving_label, foodUnit, dir)) : it
       ));
       return { ...f, meal: { ...f.meal, items } };
     });
-  }, []);
+  }, [foodUnit]);
 
   const onRemoveItem = useCallback((i: number) => {
     editCountRef.current += 1;
@@ -1819,9 +1972,15 @@ export default function NutritionScreen() {
     // Guest fallback: no JWT means parse_meal would 401, so route to the
     // manual picker exactly as the old bar did.
     if (!isSignedIn) { openSearch(mealForNow()); return; }
+    foodLogDone();
     setText('');
-    void runParse(t);
-  }, [text, isSignedIn, flow.status, runParse]);
+    // The guide's example, sent as it was filled: a card to look at, never
+    // a diary write (not even with "Just log it" on).
+    const example = exampleFilledRef.current && isGuideExample(t);
+    exampleFilledRef.current = false;
+    if (example) track('food_guide_example', { step: 'sent' });
+    void runParse(t, undefined, undefined, undefined, example);
+  }, [text, isSignedIn, flow.status, runParse, foodLogDone]);
 
   const onMealTypeChange = useCallback((m: MealType) => {
     editCountRef.current += 1;
@@ -1895,6 +2054,17 @@ export default function NutritionScreen() {
 
   const onAdd = useCallback(async () => {
     if (flow.status !== 'review' || !supabase || addingRef.current) return;
+    // The food guide's example: the user has seen the whole path, and this
+    // meal was never theirs. Close the card and say so; nothing is written.
+    if (exampleCardRef.current) {
+      exampleCardRef.current = false;
+      track('food_guide_example', { step: 'add_not_saved' });
+      haptics.success();
+      clearCard();
+      // Long enough to read: it explains why the diary did not change.
+      toast.success('That was an example, so I did not save it. Now log your own.', { durationMs: 4500 });
+      return;
+    }
     const review = flow;
     addingRef.current = true;
     setAdding(true);
@@ -1988,6 +2158,12 @@ export default function NutritionScreen() {
 
   const onRetry = useCallback(() => {
     if (flow.status !== 'error') return;
+    // A failed photo send, re-sent once with the same shots and note.
+    if (flow.photo) {
+      const kept = flow.photo;
+      void runParse(kept.note, undefined, { mealHint: kept.mealHint, day: kept.day }, { images: kept.images, retried: true });
+      return;
+    }
     // A write failure kept the meal → re-show the review card (tapping Add re-writes
     // it, to the current day). Only re-run the AI parse if the meal is gone.
     if (flow.meal && flow.mealType) {
@@ -2173,7 +2349,73 @@ export default function NutritionScreen() {
     const p = takePendingParse();
     if (!p) return;
     void runParse(p.text, undefined, { mealHint: p.meal, day: p.day });
-  }, [supabase, isSignedIn, parseInFlight, runParse]));
+  // `focus`: the widget's message opens this screen with the words it could not log.
+  }, [supabase, isSignedIn, parseInFlight, runParse, focus]));
+
+  // The food box's camera button (lib/foodPhoto photoButtonShows). The flag
+  // is read once; until it loads the button stays hidden.
+  const [photoFlag, setPhotoFlag] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void getFlagVariant(FOOD_PHOTO_FLAG, 'off').then((r) => { if (alive) setPhotoFlag(r.variant); });
+    return () => { alive = false; };
+  }, []);
+
+  // Meal photos the camera screen left (lib/foodPhoto). Same rules as the
+  // sentence above: taken once, and only while no parse is running here.
+  // Waits for the flag; a hand-off where photo logging is not allowed (a
+  // deep link on an older build) is dropped, never sent.
+  useFocusEffect(useCallback(() => {
+    if (!supabase || !isSignedIn || parseInFlight || photoFlag === null) return;
+    const p = takePendingPhoto(Date.now(), discardShots);
+    if (!p) return;
+    // The files were only for the camera screen's thumbnails: the send (and
+    // a Retry) use the base64 already in memory, so they go now.
+    discardShots(p.images);
+    if (!photoLoggingAllowed({ flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__ })) {
+      // Said, not dropped in silence. A card or reply already on screen stays.
+      setFlow((f) => (f.status === 'idle'
+        ? { status: 'declined', raw: photoShownText(p.note), message: "Meal photos aren't on in this version yet. Type what you ate and I'll log it." }
+        : f));
+      return;
+    }
+    void runParse(p.note, undefined, { mealHint: p.meal, day: p.day }, { images: p.images });
+  }, [supabase, isSignedIn, parseInFlight, runParse, photoFlag]));
+  const showPhoto = photoButtonShows({
+    flag: photoFlag,
+    os: Platform.OS,
+    version: Application.nativeApplicationVersion,
+    dev: __DEV__,
+    signedIn: !!isSignedIn,
+    // A failed Add keeps its meal for Retry: that is a card on screen too.
+    cardOnScreen: flow.status === 'review' || (flow.status === 'error' && !!flow.meal) || parseInFlight,
+  });
+  // The row's one round button: mic or send (lib/foodBoxRow).
+  const micAvailable = useMicAvailable();
+  // The words as they talk. Two controls share the row, so four lines hold less.
+  const draft = useMicDraft(text, setText, { tail: 110 });
+  const rowSlot = roundSlot({ hasText: text.trim().length > 0, micAvailable, micBusy });
+  const openPhoto = useCallback(() => {
+    track('meal_photo_opened', {});
+    Keyboard.dismiss();
+    router.push({ pathname: '/food-photo', params: { meal: mealForNow(), day: ymd(viewDate) } });
+  }, [viewDate]);
+  // From a widget: focus=mic starts the mic, focus=camera opens the meal camera,
+  // focus=said only brings this screen up (the words are waiting, see above).
+  // Where the mic or the camera is not there, the text box opens instead.
+  useFocusEffect(useCallback(() => {
+    if (focus !== 'mic' && focus !== 'camera' && focus !== 'said') return;
+    if (focus !== 'said' && !isSignedIn) return;
+    if (focus === 'camera' && photoFlag === null) return; // Still being read.
+    const t = setTimeout(() => {
+      if (focus === 'camera' && showPhoto) openPhoto();
+      else if (focus === 'mic' && rowSlot === 'mic') setMicStart((n) => n + 1);
+      else if (focus !== 'said') inputRef.current?.focus();
+      router.setParams({ focus: undefined });
+      // A cold start still reads the plan, and the mic comes with the plan.
+    }, focus === 'mic' && rowSlot !== 'mic' ? 3000 : 350);
+    return () => clearTimeout(t);
+  }, [focus, isSignedIn, photoFlag, showPhoto, openPhoto, rowSlot]));
 
   /** A send the server never took, re-sent under the SAME id and day. */
   const onRetryLost = useCallback((p: PendingAutoLog) => {
@@ -2228,9 +2470,12 @@ export default function NutritionScreen() {
     return { ...f, meal: { ...f.meal, items }, notice: null, proposal: null };
   });
   const dismissNotice = () => setFlow((f) => (f.status === 'review' ? { ...f, notice: null, proposal: null } : f));
-  const editWordsBlocked = parseInFlight || adding || flow.status === 'sent' || (flow.status === 'error' && (!!flow.clientId || !!flow.meal));
+  const editWordsBlocked = parseInFlight || adding || flow.status === 'sent' || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
   const editWords = () => {
     if (flow.status === 'idle') return;
+    // The example's words go back to the box: sent again unchanged, they are
+    // still the example (onSend checks the text).
+    if (exampleCardRef.current) exampleFilledRef.current = true;
     // A card a follow-up moved on: one step back. The card goes back to how
     // it was before that message, and only that message returns to the box.
     // Local edits made since that message go with it (lib/foodCardBack).
@@ -2268,6 +2513,17 @@ export default function NutritionScreen() {
   const closeWait = () => { track('meal_wait_closed', { status: flow.status }); setWaitOpen(false); };
   const closeResult = () => setResultOpen(false);
 
+  /** Save this meal for later. Not the food guide's example: it is never
+   *  kept, as a diary line or as a saved meal. */
+  const openSave = () => {
+    if (flow.status !== 'review') return;
+    if (exampleCardRef.current) {
+      track('food_guide_example', { step: 'save_not_saved' });
+      toast.info('This one is an example. Save your own meals here.', { durationMs: 4500 });
+      return;
+    }
+    setSaveItems(flow.meal.items);
+  };
   /** The inline card above the food box: a decline, an error, a "Just log
    *  it" send still settling, and a reviewed meal folded to its one-line
    *  strip while it waits (the meal itself opens full screen). */
@@ -2304,7 +2560,7 @@ export default function NutritionScreen() {
         onSwapItem={flow.status === 'review' && checkingIndex === null ? onSwapItem : undefined}
         saved={flow.status === 'review' && savedReview}
         onAdd={flow.status === 'review' ? onAdd : undefined}
-        onSave={flow.status === 'review' ? () => setSaveItems(flow.meal.items) : undefined}
+        onSave={flow.status === 'review' ? openSave : undefined}
         onRetry={flow.status === 'error' ? onRetry : undefined}
         onDismiss={onDismiss}
         // Editing the words starts this meal over: a send while a card is
@@ -2325,12 +2581,17 @@ export default function NutritionScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: C.background }]}>
+      <HeroWash height={460} />
+      {/* iOS has no swipe back on a tab route: this strip gives one. */}
+      <EdgeBackStrip onBack={() => router.back()} />
+      <BackSwipeScroll onBack={() => router.back()}>
       <ScrollView
+        keyboardDismissMode="on-drag"
         // The blurred day behind the open card is out of the screen-reader
         // tree too; the card and the food box (outside this list) stay in it.
         accessibilityElementsHidden={resultOpen}
         importantForAccessibility={resultOpen ? 'no-hide-descendants' : 'auto'}
-        contentContainerStyle={{ paddingTop: insets.top + Spacing.sm, paddingBottom: 150 }}
+        contentContainerStyle={{ paddingTop: insets.top + Spacing.sm, paddingBottom: 0 }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         onScroll={onDayScroll}
@@ -2341,29 +2602,29 @@ export default function NutritionScreen() {
         {/* Header — back + a day stepper (‹ Today ›, tap the label for the calendar) */}
         <View style={s.header}>
           <Pressable onPress={() => router.back()} hitSlop={12} style={s.back}>
-            <Feather name="chevron-left" size={22} color={C.foreground} />
+            <Icon name="chevron-left" size={22} color={C.foreground} />
           </Pressable>
           <View style={s.dayNavWrap} pointerEvents="box-none">
             <View style={s.dayNav}>
               <Pressable onPress={() => stepDay(-1)} hitSlop={8} style={s.dayArrow} accessibilityLabel="Previous day">
-                <Feather name="chevron-left" size={18} color={C.textSecondary} />
+                <Icon name="chevron-left" size={18} color={C.textSecondary} />
               </Pressable>
               <Pressable onPress={() => setCalendarOpen(true)} hitSlop={6} style={s.dayLabelBtn} accessibilityLabel="Pick a day">
                 <Text style={s.title}>{dayLabel(viewDate)}</Text>
-                <Feather name="calendar" size={13} color={C.textMuted} />
+                <Icon name="calendar" size={13} color={C.textMuted} />
               </Pressable>
               <Pressable onPress={() => stepDay(1)} disabled={atLatest} hitSlop={8} style={[s.dayArrow, { opacity: atLatest ? 0.3 : 1 }]} accessibilityLabel="Next day">
-                <Feather name="chevron-right" size={18} color={C.textSecondary} />
+                <Icon name="chevron-right" size={18} color={C.textSecondary} />
               </Pressable>
             </View>
           </View>
           <View style={{ flex: 1 }} />
           <Pressable onPress={() => setSavedListOpen(true)} hitSlop={10} style={s.headerBtn} accessibilityLabel="Saved meals">
-            <Feather name="bookmark" size={17} color={C.foreground} />
+            <Icon name="bookmark" size={17} color={C.foreground} />
           </Pressable>
           {streak > 0 && (
             <View style={[s.streak, { marginLeft: Spacing.md }]}>
-              <Feather name="zap" size={12} color={Colors.stat.streak} />
+              <Icon name="flame" size={FontSize.xl} color={C.foreground} />
               <Text style={s.streakTxt}>{streak}</Text>
             </View>
           )}
@@ -2426,9 +2687,25 @@ export default function NutritionScreen() {
                       ? `Go to ${dayLabel(d)}, ${round(kcal - goal)} calories over`
                       : `Go to ${dayLabel(d)}`}
                   >
-                    <Text style={[s.weekDayName, selected && { color: C.foreground }]}>
-                      {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
-                    </Text>
+                    {/* The picked day: its letter sits on the accent gradient. */}
+                    {selected ? (
+                      <LinearGradient
+                        colors={C.accentGradient as unknown as [string, string]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={s.weekDayChip}
+                      >
+                        <Text style={[s.weekDayName, s.weekDayNameSelected]}>
+                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                        </Text>
+                      </LinearGradient>
+                    ) : (
+                      <View style={s.weekDayChip}>
+                        <Text style={s.weekDayName}>
+                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                        </Text>
+                      </View>
+                    )}
                     <View style={s.weekDayRing}>
                       <Svg width={36} height={36} style={StyleSheet.absoluteFill}>
                         <Circle cx={18} cy={18} r={R} stroke={C.borderSubtle} strokeWidth={SW} fill="none" />
@@ -2456,8 +2733,17 @@ export default function NutritionScreen() {
                             />
                           </>
                         )}
+                        {/* Today: a dotted ring inside the calorie ring. */}
+                        {iso === todayIso && (
+                          <Circle
+                            cx={18} cy={18} r={12}
+                            stroke={C.foreground} strokeOpacity={0.7} strokeWidth={1.6} fill="none"
+                            strokeLinecap="round"
+                            strokeDasharray="0.01 3.1"
+                          />
+                        )}
                       </Svg>
-                      <View style={[s.weekDayNum, selected && s.weekDayNumSelected]}>
+                      <View style={s.weekDayNum}>
                         <Text style={[s.weekDayNumTxt, selected && s.weekDayNumTxtSelected]}>
                           {d.getDate()}
                         </Text>
@@ -2480,14 +2766,15 @@ export default function NutritionScreen() {
           }}
         >
           <Pressable onPress={() => setGoalOpen(true)} hitSlop={8} style={s.goalBtn} accessibilityLabel="Edit daily goal">
-            <Feather name="sliders" size={12} color={isCustom ? C.textDim : C.accentText} />
+            <Icon name="sliders" size={12} color={isCustom ? C.textDim : C.accentText} />
             <Text style={[s.goalBtnTxt, { color: isCustom ? C.textDim : C.accentText }]}>{isCustom ? 'Goal' : 'Set goal'}</Text>
           </Pressable>
           {dayFailed ? <DayLoadFailed onRetry={reload} /> : dayLoading ? <DaySummaryLoading /> : (
           <View style={s.summaryRow}>
             <MacroRing
-              value={eaten.kcal} target={targets.kcal} color={C.macro.calories} valueColor={C.macro.calories}
-              display="remaining" overshoot name="Calories" size={116} thickness={11} centerFontSize={26}
+              value={eaten.kcal} target={targets.kcal} color={C.foreground} valueColor={C.foreground}
+              trackColor={colorWithAlpha(C.foreground, 0.16)}
+              display="remaining" overshoot plain name="Calories" size={136} thickness={12} centerFontSize={30}
             />
             <View style={s.macroRailSide}>
               <Text style={s.kcalLine}>{calCaption(eaten.kcal, targets.kcal)}</Text>
@@ -2499,15 +2786,15 @@ export default function NutritionScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`${viewFuel.label ?? 'Fuel'} day, ${viewFuel.kcal} extra calories. Edit fuel days`}
                 >
-                  <Feather name="zap" size={10} color={C.accentText} />
+                  <Icon name="zap" size={10} color={C.accentText} />
                   <Text style={[s.fuelTagTxt, { color: C.accentText }]} numberOfLines={1}>
                     {`${viewFuel.label ?? 'Fuel'} day · +${viewFuel.kcal}`}
                   </Text>
                 </Pressable>
               )}
-              <MacroBar label="P" name="Protein" value={eaten.protein} target={targets.protein} color={C.macro.protein} delayMs={0} valueMinWidth={52} />
-              <MacroBar label="C" name="Carbs" value={eaten.carb} target={targets.carb} color={C.macro.carbs} delayMs={70} valueMinWidth={52} />
-              <MacroBar label="F" name="Fat" value={eaten.fat} target={targets.fat} color={C.macro.fat} delayMs={140} valueMinWidth={52} />
+              <MacroBar label="P" name="Protein" value={eaten.protein} target={targets.protein} color={C.foreground} delayMs={0} valueMinWidth={52} />
+              <MacroBar label="C" name="Carbs" value={eaten.carb} target={targets.carb} color={C.foreground} delayMs={70} valueMinWidth={52} />
+              <MacroBar label="F" name="Fat" value={eaten.fat} target={targets.fat} color={C.foreground} delayMs={140} valueMinWidth={52} />
             </View>
           </View>
           )}
@@ -2522,7 +2809,7 @@ export default function NutritionScreen() {
             the same stale-number bug wearing a coach's voice. */}
         {!dayUnknown && (
           <View style={s.drona}>
-            <View style={s.avatar}><DronaMark size={11} color={`${C.accentText}99`} state="static" /></View>
+            <View style={s.avatar}><DronaMark size={11} state="static" /></View>
             <Text style={s.dronaTxt}>{dronaLine}</Text>
           </View>
         )}
@@ -2531,15 +2818,18 @@ export default function NutritionScreen() {
             found by the reconcile). Visible, never silently re-sent: the user
             closed the app trusting it went through, so a miss has to be seen.
             Retry re-sends under the SAME id; the x forgets it. */}
+        {/* The dashboard's shape: the ring sits on the wash, and everything you
+            act on (the meals) sits on one dark sheet below it. */}
+        <View style={s.sheet}>
         {lostSends.map((p) => (
           <View key={p.client_id} style={s.lost}>
-            <Feather name="alert-circle" size={12} color={C.textSecondary} style={{ marginTop: 2 }} />
-            <Text style={s.lostTxt} numberOfLines={2}>{`Drona didn't get: '${p.text}'`}</Text>
-            <Pressable onPress={() => onRetryLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry sending this to Drona">
+            <Icon name="alert-circle" size={12} color={C.textSecondary} style={{ marginTop: 2 }} />
+            <Text style={s.lostTxt} numberOfLines={2}>{`Drona AI didn't get: '${p.text}'`}</Text>
+            <Pressable onPress={() => onRetryLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry sending this to Drona AI">
               <Text style={s.lostAction}>Retry</Text>
             </Pressable>
             <Pressable onPress={() => void onForgetLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Forget this one">
-              <Feather name="x" size={13} color={C.textMuted} />
+              <Icon name="x" size={13} color={C.textMuted} />
             </Pressable>
           </View>
         ))}
@@ -2558,7 +2848,7 @@ export default function NutritionScreen() {
           return (
             <View key={m.type} style={s.section}>
               <View style={s.sectionHead}>
-                <Feather name={m.icon} size={13} color={C.textDim} />
+                <Icon name={m.icon} size={16} color={C.textSecondary} />
                 <Text style={s.sectionLabel}>{m.label}</Text>
                 <View style={{ flex: 1 }} />
                 {entries.length > 0 && (
@@ -2575,7 +2865,7 @@ export default function NutritionScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`Copy ${prevLabel.toLowerCase() === 'yesterday' ? "yesterday's" : `${prevLabel}'s`} ${m.label.toLowerCase()}`}
                   >
-                    <Feather name="clipboard" size={13} color={C.textMuted} />
+                    <Icon name="clipboard" size={13} color={C.textMuted} />
                   </Pressable>
                 )}
               </View>
@@ -2617,7 +2907,7 @@ export default function NutritionScreen() {
                     {/* A line still saving has no row to delete yet, so it does not swipe. */}
                     <SwipeToRemove style={s.entrySwipe} disabled={!!e.pending} onRemove={() => onRemoveEntry(e)}>
                     <Pressable
-                      style={({ pressed }) => [s.entry, { backgroundColor: pressed ? C.muted : C.background }, e.pending && s.entryPending]}
+                      style={({ pressed }) => [s.entry, { backgroundColor: pressed ? C.washFill : 'transparent' }, e.pending && s.entryPending]}
                       onPress={e.pending ? undefined : () => setEditEntry(e)}
                       disabled={e.pending}
                       accessibilityRole="button"
@@ -2631,28 +2921,28 @@ export default function NutritionScreen() {
                     >
                       <View style={{ flex: 1 }}>
                         <Text style={s.entryName}>
-                          {e.food_name} <Text style={s.serving}>· {formatServing(e.quantity, e.serving_unit, e.grams_logged)}</Text>
+                          {e.food_name} <Text style={s.serving}>· {formatServing(e.quantity, e.serving_unit, foodUnit, e.grams_logged)}</Text>
                         </Text>
                         <View style={s.macros}>
                           <Text style={[s.macroNum, { color: C.foreground }]}>{round(e.kcal)} cal</Text>
-                          <Text style={[s.macroNum, { color: C.macro.protein }]}>{formatMacroGrams(e.protein_g)}g P</Text>
-                          <Text style={[s.macroNum, { color: C.macro.carbs }]}>{formatMacroGrams(e.carb_g)}g C</Text>
-                          <Text style={[s.macroNum, { color: C.macro.fat }]}>{formatMacroGrams(e.fat_g)}g F</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.protein_g)}g P</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.carb_g)}g C</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.fat_g)}g F</Text>
                         </View>
                       </View>
-                      <Feather name="chevron-right" size={14} color={C.textDim} />
+                      <Icon name="chevron-right" size={14} color={C.textDim} />
                     </Pressable>
                     </SwipeToRemove>
                     {dronaRef && (
                       <View style={s.dronaChip}>
-                        <DronaMark size={9} color={`${C.accentText}99`} state="static" />
-                        <Text style={s.dronaChipTxt}>Added by Drona</Text>
+                        <DronaMark size={9} state="static" />
+                        <Text style={s.dronaChipTxt}>Added by Drona AI</Text>
                         <Text style={s.dronaChipTxt}>·</Text>
                         <Pressable
                           onPress={() => { void onUndoRow(dronaRef); }}
                           hitSlop={8}
                           accessibilityRole="button"
-                          accessibilityLabel={`Undo ${e.food_name}, added by Drona`}
+                          accessibilityLabel={`Undo ${e.food_name}, added by Drona AI`}
                         >
                           <Text style={s.dronaChipUndo}>Undo</Text>
                         </Pressable>
@@ -2660,7 +2950,7 @@ export default function NutritionScreen() {
                     )}
                     {!dronaRef && relog && (
                       <View style={s.dronaChip}>
-                        <Feather name="check" size={10} color={C.textMuted} />
+                        <Icon name="check" size={10} color={C.textMuted} />
                         <Text style={s.dronaChipTxt}>{relog.label}</Text>
                         <Text style={s.dronaChipTxt}>·</Text>
                         <Pressable
@@ -2688,14 +2978,17 @@ export default function NutritionScreen() {
                 onEdit={(item) => onEditSuggestion(m.type, item)}
               />
 
-              <Pressable style={s.add} hitSlop={8} onPress={() => openSearch(m.type)}>
-                <Feather name="plus" size={14} color={C.textSecondary} />
-                <Text style={s.addTxt}>Add to {m.label.toLowerCase()}</Text>
+              {/* "Add": the card already says which meal. The screen reader still hears it. */}
+              <Pressable style={s.add} hitSlop={8} onPress={() => openSearch(m.type)} accessibilityRole="button" accessibilityLabel={`Add to ${m.label.toLowerCase()}`}>
+                <Icon name="plus" size={14} color={C.textSecondary} />
+                <Text style={s.addTxt}>Add</Text>
               </Pressable>
             </View>
           );
         })}
+        </View>
       </ScrollView>
+      </BackSwipeScroll>
 
       {/* Bottom logging bar. Signed-in: type free text, Drona parses it and logs
           in place (ParsedMealCard is the receipt + Undo, pinned above). Guest:
@@ -2705,6 +2998,12 @@ export default function NutritionScreen() {
         s.inputWrap,
         { bottom: kbHeight, paddingBottom: barPadBottom },
       ]}>
+        {/* No hard edge where the bar meets the screen's wash. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[colorWithAlpha(C.background, 0), C.background]}
+          style={{ position: 'absolute', left: 0, right: 0, top: -32, height: 32 }}
+        />
         {saveCard && (
           <View style={{ marginBottom: Spacing.sm }}>
             <FoodCreateCard
@@ -2731,7 +3030,7 @@ export default function NutritionScreen() {
                   onPress={() => { haptics.tap(); setWaitOpen(true); }}
                   style={s.waitStripMain}
                   accessibilityRole="button"
-                  accessibilityLabel="Drona is working on your meal. Show it."
+                  accessibilityLabel="Drona AI is working on your meal. Show it."
                 >
                   <OrbLoader size="small" />
                   <Text style={s.waitStripTxt} numberOfLines={1}>
@@ -2739,11 +3038,11 @@ export default function NutritionScreen() {
                       ? `${flow.statusLabel}...`
                       : flow.auto ? 'Adding it to your diary...' : 'Working out the macros...'}
                   </Text>
-                  <Feather name="chevron-up" size={15} color={C.textMuted} />
+                  <Icon name="chevron-up" size={15} color={C.textMuted} />
                 </Pressable>
                 {!flow.auto && (
                   <Pressable onPress={onDismiss} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel this meal">
-                    <Feather name="x" size={14} color={C.textMuted} />
+                    <Icon name="x" size={14} color={C.textMuted} />
                   </Pressable>
                 )}
               </View>
@@ -2757,20 +3056,24 @@ export default function NutritionScreen() {
 
         {isSignedIn ? (
           <View ref={foodBoxTarget} collapsable={false} style={s.input} onLayout={(e) => setInputRowH(e.nativeEvent.layout.height)}>
-            <Pressable onPress={() => openSearch(mealForNow())} hitSlop={8} style={s.iconBox}>
-              <Feather name="search" size={16} color={C.textSecondary} />
-            </Pressable>
+            {/* No search icon here: each meal's "Add to ..." row opens search.
+                The row keeps to three controls (lib/foodBoxRow). */}
+            {showPhoto && (
+              <Pressable onPress={openPhoto} hitSlop={8} style={s.iconBox} accessibilityRole="button" accessibilityLabel="Log a meal photo">
+                <Icon name="camera" size={16} color={C.textSecondary} />
+              </Pressable>
+            )}
             <TextInput
               ref={inputRef}
               style={s.inputText}
-              value={text}
-              onChangeText={setText}
+              value={draft.value}
+              onChangeText={draft.onChangeText}
               // "Just log it" changes what send DOES, and the placeholder is the
               // honest always-visible signal of that: send now commits.
-              placeholder={autoLog ? 'Tell Drona what you ate, it goes straight in' : 'Tell Drona what you ate'}
+              placeholder={autoLog ? 'Tell Drona AI what you ate, it goes straight in' : 'Tell Drona AI what you ate'}
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
-              onSubmitEditing={onSend}
+              onSubmitEditing={() => { if (!draft.drafting) onSend(); }}
               blurOnSubmit={false}
               // Wrap + grow for long entries (e.g. several metrics at once)
               // instead of scrolling off one clipped line. Submit via the arrow.
@@ -2796,29 +3099,44 @@ export default function NutritionScreen() {
               accessibilityLabel={`Logging mode: ${SPEED_CHIP[runningSpeed].label}`}
               style={s.iconBox}
             >
-              <Feather
+              <Icon
                 name={SPEED_CHIP[runningSpeed].icon}
                 size={14}
                 color={runningSpeed === 'quick' ? C.textSecondary : C.accentText}
               />
             </Pressable>
-            <Pressable
-              // Bright while empty, so a tap must do something: open the field.
-              onPress={() => (text.trim() ? onSend() : inputRef.current?.focus())}
-              hitSlop={8}
-              disabled={parseInFlight}
-              // Full strength while empty too: the send circle is what marks
-              // this bar as the place to log. Dimmed only while a parse runs.
-              style={[s.send, { opacity: parseInFlight ? 0.4 : 1 }]}
-              // Says what a tap does now: with nothing typed it only opens the field.
-              accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona'}
-            >
-              <Feather name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
-            </Pressable>
+            {/* One round button: the mic while the box is empty, send once
+                there is text (roundSlot). A clip in progress keeps the mic. */}
+            {rowSlot === 'mic' ? (
+              <MicButton
+                purpose="food"
+                disabled={parseInFlight}
+                fill={C.accentText}
+                onBusyChange={setMicBusy}
+                startKey={micStart}
+                onLive={draft.onLive}
+                onText={draft.onText}
+              />
+            ) : (
+              <Pressable
+                ref={foodSendTarget}
+                // Bright while empty, so a tap must do something: open the field.
+                onPress={() => (text.trim() ? onSend() : inputRef.current?.focus())}
+                hitSlop={8}
+                disabled={parseInFlight}
+                // Full strength while empty too: the send circle is what marks
+                // this bar as the place to log. Dimmed only while a parse runs.
+                style={[s.send, { opacity: parseInFlight ? 0.4 : 1 }]}
+                // Says what a tap does now: with nothing typed it only opens the field.
+                accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona AI'}
+              >
+                <Icon name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
+              </Pressable>
+            )}
           </View>
         ) : (
           <Pressable style={s.input} onPress={() => openSearch(mealForNow())}>
-            <Feather name="plus-circle" size={16} color={C.accentText} />
+            <Icon name="plus-circle" size={16} color={C.accentText} />
             <Text style={[s.inputText, { color: C.textDim }]}>Add what you ate</Text>
           </Pressable>
         )}
@@ -2862,7 +3180,7 @@ export default function NutritionScreen() {
           router.push({ pathname: '/goal-plan', params: { drona: 'calories', kcal: String(kcal) } } as any);
         }}
         // Guests have no profile to save fuel days to, so no door to the sheet.
-        onOpenFuelDays={isSignedIn ? () => { setGoalOpen(false); setFuelOpen(true); } : undefined}
+        onOpenFuelDays={isSignedIn ? () => { fuelDaysUsed(); setGoalOpen(false); setFuelOpen(true); } : undefined}
       />
 
       {/* Fuel days: more on the weekdays the user works hardest. */}
@@ -2906,9 +3224,11 @@ export default function NutritionScreen() {
         onStepAmount={onStepAmount}
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
-        onSave={() => { if (flow.status === 'review') setSaveItems(flow.meal.items); }}
+        onSave={openSave}
         onCorrect={(t) => { void runParse(t); }}
         onEditWords={editWordsBlocked ? undefined : editWords}
+        linesRef={mealLinesTarget}
+        addRef={mealAddTarget}
       />
       {/* After the result: portal order is paint order, so a follow-up
           typed on the result shows its wait card on top. */}
@@ -2997,39 +3317,46 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     dayNav: { flexDirection: 'row', alignItems: 'center', gap: 2 },
     dayArrow: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
     dayLabelBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 2, minWidth: 92, justifyContent: 'center' },
-    title: { fontSize: FontSize.xl, fontWeight: FontWeight.black, letterSpacing: LetterSpacing.tight, color: C.foreground },
-    streak: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: 'auto' },
-    streakTxt: { fontSize: FontSize.sm, color: C.textSecondary, fontVariant: ['tabular-nums'], fontWeight: FontWeight.semibold },
+    title: { fontSize: FontSize.xl, fontWeight: FontWeight.regular, color: C.foreground },
+    streak: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
+    // Same size, weight and colour as the day title, so the flame and number read as one unit beside it.
+    streakTxt: { fontSize: FontSize.xl, color: C.foreground, fontVariant: ['tabular-nums'], fontWeight: FontWeight.regular },
 
     weekList: { marginTop: Spacing.xs, flexGrow: 0 },
     weekStrip: { flexDirection: 'row', paddingHorizontal: Spacing.xl, gap: 4 },
     weekDay: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: 4 },
-    weekDayName: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, color: C.textMuted, letterSpacing: LetterSpacing.eyebrow },
+    weekDayName: { fontSize: FontSize.xs, fontWeight: FontWeight.regular, color: C.textMuted },
     weekDayRing: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
     // overflow:'hidden' is load-bearing on Android: without it the selected day's
     // background paints as a square even though borderRadius is set. iOS rounds
     // it either way. Verified on a Pixel emulator.
     weekDayNum: { width: 26, height: 26, borderRadius: 13, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-    weekDayNumSelected: { backgroundColor: C.foreground },
-    weekDayNumTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: C.textSecondary, fontVariant: ['tabular-nums'] },
-    weekDayNumTxtSelected: { color: C.background, fontWeight: FontWeight.bold },
+    weekDayNumTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.regular, color: C.textSecondary, fontVariant: ['tabular-nums'] },
+    weekDayNumTxtSelected: { color: C.foreground, fontWeight: FontWeight.medium },
+    // The letter's chip: same size on every day, so the strip never shifts.
+    weekDayChip: { minWidth: 22, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+    weekDayNameSelected: { color: C.accentFg, fontWeight: FontWeight.semibold },
 
-    summary: { marginHorizontal: Spacing.xl, marginTop: Spacing.sm, backgroundColor: C.card, borderRadius: Radius.lg, borderWidth: 1, borderColor: C.borderSubtle, padding: Spacing.lg, ...Shadow.card },
-    goalBtn: { position: 'absolute', top: Spacing.sm, right: Spacing.sm, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 6 },
-    goalBtnTxt: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase' },
-    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xxxl, marginTop: 0, paddingVertical: Spacing.xs },
+    // No box: the ring and the macro bars sit straight on the screen's hero
+    // surface, like the Today hero on the dashboard.
+    summary: { marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingTop: Spacing.xl, paddingBottom: Spacing.md },
+    goalBtn: { position: 'absolute', top: -Spacing.xs, right: 0, zIndex: 2, flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 6 },
+    goalBtnTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.regular },
+    summaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xxl, marginTop: 0, paddingVertical: Spacing.xs },
     macroRailSide: { flex: 1, gap: Spacing.md },
-    kcalLine: { fontSize: FontSize.xs, color: C.textMuted, fontVariant: ['tabular-nums'], marginBottom: 2 },
+    kcalLine: { fontSize: FontSize.sm, color: C.textSecondary, fontVariant: ['tabular-nums'], marginBottom: 2 },
     fuelTag: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: -Spacing.sm + 2, alignSelf: 'flex-start' },
-    fuelTagTxt: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
+    fuelTagTxt: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
 
     drona: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', paddingHorizontal: Spacing.xl, marginTop: Spacing.md },
     avatar: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.primarySubtle, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
     dronaTxt: { flex: 1, fontSize: FontSize.sm, lineHeight: 18, color: C.textSecondary },
 
-    section: { marginTop: Spacing.xl, paddingHorizontal: Spacing.xl },
+    sheet: { marginTop: Spacing.xl, paddingTop: Spacing.sm, paddingBottom: 150, minHeight: 560, backgroundColor: C.background, borderTopLeftRadius: 36, borderTopRightRadius: 36 },
+    // One card per meal, like the dashboard's tiles.
+    section: { marginTop: Spacing.md, marginHorizontal: Spacing.lg, paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg, paddingBottom: Spacing.sm, backgroundColor: C.card, borderRadius: Radius.xxl },
     sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: Spacing.xs },
-    sectionLabel: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.eyebrow, textTransform: 'uppercase', color: C.textDim },
+    sectionLabel: { fontSize: FontSize.base, fontWeight: FontWeight.regular, color: C.foreground },
     sectionSub: { fontSize: 11, color: C.textMuted, fontVariant: ['tabular-nums'] },
 
     // The card and its Drona chip share a wrapper so the chip's Undo can be a
@@ -3056,17 +3383,17 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     copyBtn: { marginLeft: Spacing.sm, padding: 2 },
     // Grey, not lime: four of these per day would spend the accent the food
     // box needs. textSecondary, not textMuted: muted misses 4.5:1 on light.
-    addTxt: { fontSize: FontSize.sm, color: C.textSecondary, fontWeight: FontWeight.medium },
+    addTxt: { fontSize: FontSize.sm, color: C.textSecondary, fontWeight: FontWeight.regular },
 
     // "Just log it". The chip is a receipt line under the row, muted except for
     // the Undo it exists to offer; the miss line sits where Drona's own line
     // does, in the same register, with its two actions on the right.
     dronaChip: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6 },
     dronaChipTxt: { fontSize: FontSize.xs, color: C.textMuted },
-    dronaChipUndo: { fontSize: FontSize.xs, color: C.accentText, fontWeight: FontWeight.semibold },
+    dronaChipUndo: { fontSize: FontSize.xs, color: C.accentText, fontWeight: FontWeight.medium },
     lost: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: Spacing.xl, marginTop: Spacing.sm },
     lostTxt: { flex: 1, fontSize: FontSize.sm, lineHeight: 18, color: C.textSecondary },
-    lostAction: { fontSize: FontSize.sm, lineHeight: 18, color: C.accentText, fontWeight: FontWeight.semibold },
+    lostAction: { fontSize: FontSize.sm, lineHeight: 18, color: C.accentText, fontWeight: FontWeight.medium },
 
     // A parse running with its sheet closed: one line, the card's look.
     waitStrip: {
@@ -3084,7 +3411,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     // The one lime-edged surface on the screen, so it is the first place the
     // eye lands. The edge carries that, not the fill: inputBg is lighter than
     // the card on dark but a grey field on light.
-    input: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: C.inputBg, borderWidth: 1, borderColor: C.primaryBorder, borderRadius: Radius.xxl, paddingHorizontal: Spacing.lg, paddingVertical: 12, ...Shadow.card },
+    input: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, backgroundColor: C.washCard, borderWidth: 1, borderColor: C.primaryBorder, borderRadius: Radius.xxl, paddingHorizontal: Spacing.lg, paddingVertical: 12, ...Shadow.card },
     // maxHeight caps growth (~4 lines) then scrolls; textAlignVertical top for Android multiline.
     // The row bottom-aligns (icons must hug the bottom as the field grows), so
     // at REST the centres drift: the 28pt send circle's centre sits higher than

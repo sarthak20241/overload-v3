@@ -8,6 +8,8 @@
  * Pure: no React, no storage. Covered by lib/goalIntake.test.ts.
  */
 import { GOAL_LABELS, type CoachGoal } from './fitnessGoals';
+import { paceBand, paceDurationText } from './paceBand';
+import type { Units } from './unitPrefs';
 
 export type IntakeGoal = CoachGoal | 'other';
 export type IntakeTimeline = '8w' | '12w' | '16w' | 'none';
@@ -35,7 +37,7 @@ export interface GoalIntakeAnswers {
   currentKg: number | null;
   /** How weights are shown: the user's own unit. Stored values stay kilograms. */
   unit: WeightUnit;
-  /** No weight to pace: a length in weeks, or Drona picks. */
+  /** No weight to pace: a length in weeks, or Drona AI picks. */
   timeline: IntakeTimeline | null;
   /**
    * A weight goal with a target: the pace, kilograms a week, from the pace
@@ -74,10 +76,10 @@ export const TIMELINE_LABELS: Record<IntakeTimeline, string> = {
   '8w': '8 weeks',
   '12w': '12 weeks',
   '16w': '16 weeks',
-  none: 'Let Drona pick',
+  none: 'Let Drona AI pick',
 };
 
-/** The weeks each choice stands for. 'none' has none: Drona picks. */
+/** The weeks each choice stands for. 'none' has none: Drona AI picks. */
 export const TIMELINE_WEEKS: Record<Exclude<IntakeTimeline, 'none'>, number> = {
   '8w': 8, '12w': 12, '16w': 16,
 };
@@ -194,16 +196,36 @@ export function paceDateText(a: GoalIntakeAnswers, today: Date): string | null {
   return d ? shortDate(d, today) : null;
 }
 
+/** "6 months" / "7 weeks": how long to the goal weight, for the pace card. */
+export function paceInText(a: GoalIntakeAnswers): string | null {
+  const w = paceWeeks(a);
+  if (w == null) return null;
+  return paceDurationText((Math.abs(a.targetKg! - a.currentKg!) / a.weeklyRateKg!) * 7);
+}
+
+/**
+ * The answers Drona is sent and the review step shows. `rateKg` is the pace
+ * the calorie floor allows (lib/paceFacts goalDateRate): the picked pace, a
+ * slower one, or null when the floor leaves none. With none, the answers
+ * carry no pace and timeline 'none', so Drona picks the weeks. A goal with
+ * no pace step, or no pace picked yet, is returned as it is.
+ */
+export function planIntakeAnswers(a: GoalIntakeAnswers, rateKg: number | null): GoalIntakeAnswers {
+  if (!usesPace(a) || a.weeklyRateKg == null) return a;
+  return rateKg == null ? { ...a, weeklyRateKg: null, timeline: 'none' } : { ...a, weeklyRateKg: rateKg };
+}
+
 /** The pace card's coach line, against the recommended pace (onboarding's words). */
 export function paceLine(rate: number, recommended: number): string {
-  if (rate < recommended - 0.05) return 'A gentler pace. Easier to hold on hard weeks.';
-  if (rate > recommended + 0.05) return 'Aggressive. Protein and sleep stop being optional.';
+  const band = paceBand(rate, recommended);
+  if (band === 'slow') return 'A gentler pace. Easier to hold on hard weeks.';
+  if (band === 'fast') return 'Aggressive. Protein and sleep stop being optional.';
   return 'The balanced pace most people can keep.';
 }
 
 /** The second line under a timeline choice (no weight to pace): the end date. */
 export function timelineDetail(t: IntakeTimeline, today: Date): string {
-  if (t === 'none') return 'Drona sets the weeks from your goal';
+  if (t === 'none') return 'Drona AI sets the weeks from your goal';
   return `by ${shortDate(addDays(today, TIMELINE_WEEKS[t] * 7), today)}`;
 }
 
@@ -215,17 +237,17 @@ function paceText(a: GoalIntakeAnswers, today: Date): string | null {
 }
 
 /** The text the target field asks for, per goal. */
-export function targetPrompt(goal: IntakeGoal | null): { question: string; placeholder: string } {
+export function targetPrompt(goal: IntakeGoal | null, units: Pick<Units, 'lift' | 'body' | 'distance'>): { question: string; placeholder: string } {
   switch (goal) {
     case 'fat_loss':
     case 'hypertrophy':
       return { question: 'What weight are you aiming for?', placeholder: '' };
     case 'strength':
-      return { question: 'Which lift, and what number?', placeholder: 'e.g. 100 kg bench, 140 kg squat' };
+      return { question: 'Which lift, and what number?', placeholder: units.lift === 'lbs' ? 'e.g. 225 lbs bench, 315 lbs squat' : 'e.g. 100 kg bench, 140 kg squat' };
     case 'endurance':
-      return { question: 'Is there a race or a time to beat?', placeholder: 'e.g. 5 km under 25 min' };
+      return { question: 'Is there a race or a time to beat?', placeholder: units.distance === 'mi' ? 'e.g. 3 miles under 25 min' : 'e.g. 5 km under 25 min' };
     default:
-      return { question: 'Is there a number to hit?', placeholder: 'e.g. 10 pull-ups, or 72 kg' };
+      return { question: 'Is there a number to hit?', placeholder: units.body === 'lbs' ? 'e.g. 10 pull-ups, or 160 lbs' : 'e.g. 10 pull-ups, or 72 kg' };
   }
 }
 
@@ -288,9 +310,10 @@ export function targetText(a: GoalIntakeAnswers): string {
 
 /** The review screen's rows: what was asked, what was answered. */
 export function reviewRows(a: GoalIntakeAnswers, today: Date = new Date()): { step: IntakeStep; label: string; value: string }[] {
-  const timeline = usesPace(a)
-    ? paceText(a, today) ?? ''
-    : a.timeline === 'none' ? 'Drona picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  // A pace goal with no pace (the calorie floor left none) falls to the
+  // timeline answer, which is then 'none': Drona picks the weeks.
+  const listed = a.timeline === 'none' ? 'Drona AI picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  const timeline = usesPace(a) ? paceText(a, today) ?? listed : listed;
   return [
     { step: 'goal', label: 'Goal', value: goalText(a) },
     { step: 'target', label: 'Target', value: targetText(a) },
@@ -420,7 +443,7 @@ export function dronaLead(step: IntakeStep, a: GoalIntakeAnswers): string | null
 /** The short line the chat shows for the answers (the full message is sent). */
 export function goalIntakeSummary(a: GoalIntakeAnswers): string {
   return reviewRows(a)
-    .filter((r) => r.value && !(r.step === 'constraints' && r.value === 'Nothing') && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && r.value === 'Drona picks'))
+    .filter((r) => r.value && !(r.step === 'constraints' && r.value === 'Nothing') && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && r.value === 'Drona AI picks'))
     .map((r) => (r.step === 'days' ? `${a.days} days a week` : r.value))
     .join(' · ');
 }

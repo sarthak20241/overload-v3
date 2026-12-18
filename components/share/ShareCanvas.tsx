@@ -6,7 +6,6 @@ const FONT_MEDIUM = 'SpaceGrotesk_500Medium';
 const FG = '#ffffff';
 const MUTED = '#8a8a93';
 const BG = '#0a0a0a';
-const LIME = '#c8ff00';
 
 interface Props {
   eyebrow: string;
@@ -53,7 +52,7 @@ export const ShareCanvas = forwardRef<View, Props>(function ShareCanvas(
         <View style={styles.footerRow}>
           <View style={styles.wordmark}>
             <Text style={styles.wordmarkText}>Overload</Text>
-            <View style={styles.limeDot} />
+            <View style={styles.wordmarkDot} />
           </View>
           <Text style={styles.footerDate}>{footer}</Text>
         </View>
@@ -165,11 +164,11 @@ const styles = StyleSheet.create({
     fontSize: 32,
     color: FG,
   },
-  limeDot: {
+  wordmarkDot: {
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: LIME,
+    backgroundColor: FG,
   },
   footerDate: {
     fontFamily: FONT_MEDIUM,

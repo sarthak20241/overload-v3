@@ -1,0 +1,9 @@
+# Serves exercise form clips from the R2 bucket. Deploy: npx wrangler deploy (from this folder).
+# Free plan: 100k requests a day; R2 has no download fee. The app caches each clip.
+name = "overload-exercise-clips"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[r2_buckets]]
+binding = "CLIPS"
+bucket_name = "overload-exercise-clips"

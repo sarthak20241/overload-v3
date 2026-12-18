@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@/lib/notifications": "./test-shims/notifications.ts",
+    "@/lib/quickOffer": "./quickOffer.ts",
+    "@react-native-async-storage/async-storage": "./test-shims/asyncStorage.ts"
+  }
+}

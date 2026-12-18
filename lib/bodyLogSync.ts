@@ -21,6 +21,7 @@ import {
   loadBasicInfo,
   loadBodyFatLog,
   loadMeasurements,
+  loadMeasurementsIn,
   loadWeightLog,
   type MeasurementEntry,
 } from './bodyStats';
@@ -59,7 +60,7 @@ function asBodyLogError(error: { code?: string | null; message?: string }): Erro
   });
 }
 
-function dailyMetricDb(supabase: SupabaseClient, userId: string, type: 'bodyweight_kg' | 'body_fat_percent'): DayValueDb {
+export function dailyMetricDb(supabase: SupabaseClient, userId: string, type: 'bodyweight_kg' | 'body_fat_percent'): DayValueDb {
   const unit = type === 'bodyweight_kg' ? 'kg' : 'percent';
   return {
     async upsert(rows, { keepExisting }) {
@@ -93,7 +94,7 @@ function dailyMetricDb(supabase: SupabaseClient, userId: string, type: 'bodyweig
   };
 }
 
-function measurementDb(supabase: SupabaseClient, userId: string): MeasurementDb {
+export function measurementDb(supabase: SupabaseClient, userId: string): MeasurementDb {
   return {
     async upsert(rows, { keepExisting }) {
       if (rows.length === 0) return;
@@ -151,7 +152,7 @@ export function measurementLog(supabase: SupabaseClient, userId: string, unit: L
     store: AsyncStorage,
     db: measurementDb(supabase, userId),
     legacy: {
-      load: async () => (await loadMeasurements()).entries as unknown as Record<string, unknown>[],
+      load: async () => (await loadMeasurementsIn(unit)) as unknown as Record<string, unknown>[],
       clear: clearMeasurementEntries,
     },
   });

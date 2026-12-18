@@ -7,13 +7,15 @@
  * instead of Supabase. Hidden tab route (like admin/research) — reached from
  * the Routines header book icon and Profile > My Exercises.
  */
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
+  FlatList,
   StyleSheet,
   BackHandler,
   Pressable,
@@ -23,7 +25,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import Animated from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -37,13 +41,19 @@ import { invalidateCustomExercisesCache } from '@/components/routines/ExercisePi
 import { EXERCISE_LIBRARY, MUSCLE_GROUPS, CATEGORIES, METRIC_TYPES, metricTypeOf, metricTypeDef, DEFAULT_METRIC_TYPE } from '@/lib/exercises';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
 import type { MetricType } from '@/lib/exercises';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { useToast } from '@/components/ui/Toast';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { SheetHandle } from '@/components/ui/SheetHandle';
+
+/** Most library tiles that play their loop at the same time. */
+const MAX_LIVE_CLIPS = 8;
 
 interface DbExercise {
   id: string;
@@ -97,7 +107,7 @@ export default function ExerciseLibraryScreen() {
     if (!editTarget) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [editTarget]);
@@ -160,23 +170,37 @@ export default function ExerciseLibraryScreen() {
 
   // Customs are the user's own rows (created_by set); keep newest-first.
   const customs = useMemo(() => rows.filter(r => r.created_by !== null), [rows]);
-  // The library section is sourced from the bundled EXERCISE_LIBRARY (not the
-  // server's global rows) so it ALWAYS shows offline — same as the exercise
-  // picker. Deduped against the user's customs by name; reads A→Z.
+  // The library section is the full catalog (the ~800 rows with created_by
+  // null) once the read above lands; the cache shows it offline after the
+  // first load. Before that, or for a guest, it is the bundled EXERCISE_LIBRARY
+  // (46 rows), so the screen never opens empty. Deduped against the user's
+  // customs and against itself by name (the catalog holds a few repeats); A→Z.
   const library = useMemo(() => {
-    const customNames = new Set(customs.map((c) => c.name.toLowerCase()));
-    return EXERCISE_LIBRARY
-      .filter((e) => !customNames.has(e.name.toLowerCase()))
-      .map((e, i) => ({
-        id: `lib-${i}`,
-        name: e.name,
-        muscle_group: e.muscle_group,
-        category: e.category,
-        created_by: null as string | null,
-        metric_type: metricTypeOf(e),
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [customs]);
+    const seen = new Set(customs.map((c) => c.name.toLowerCase()));
+    const catalog = rows.filter((r) => r.created_by === null);
+    const base: DbExercise[] = catalog.length > 0
+      ? catalog
+      : EXERCISE_LIBRARY.map((e, i) => ({
+          id: `lib-${i}`,
+          name: e.name,
+          muscle_group: e.muscle_group,
+          category: e.category,
+          created_by: null as string | null,
+          metric_type: metricTypeOf(e),
+        }));
+    // Of two rows with one name, keep the one with a clip (clips are keyed by
+    // catalog id), then the lower id, so the pick never depends on read order.
+    const withClip = (e: DbExercise) => (exerciseClipId({ id: e.id, name: e.name }) != null ? 0 : 1);
+    const ordered = [...base].sort((a, b) => withClip(a) - withClip(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const out: DbExercise[] = [];
+    for (const e of ordered) {
+      const k = e.name.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({ ...e, metric_type: metricTypeOf(e) });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }, [customs, rows]);
 
   const matches = useCallback((e: DbExercise) => {
     if (muscleFilter && e.muscle_group !== muscleFilter) return false;
@@ -191,6 +215,28 @@ export default function ExerciseLibraryScreen() {
 
   const filteredCustoms = useMemo(() => customs.filter(matches), [customs, matches]);
   const filteredLibrary = useMemo(() => library.filter(matches), [library, matches]);
+
+  // The list as one flat array for the FlatList: section labels, the empty
+  // card and the rows, in the order the screen always showed them.
+  type ListItem =
+    | { kind: 'label'; key: string; text: string; gap: boolean }
+    | { kind: 'emptyCustoms'; key: string }
+    | { kind: 'none'; key: string }
+    | { kind: 'row'; key: string; ex: DbExercise; custom: boolean };
+  const listItems = useMemo<ListItem[]>(() => {
+    const out: ListItem[] = [];
+    if (filteredCustoms.length > 0) {
+      out.push({ kind: 'label', key: 'label:own', text: `YOUR EXERCISES (${filteredCustoms.length})`, gap: false });
+      for (const ex of filteredCustoms) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: true });
+    }
+    if (customs.length === 0 && !search && !muscleFilter) out.push({ kind: 'emptyCustoms', key: 'empty-own' });
+    if (filteredLibrary.length > 0) {
+      out.push({ kind: 'label', key: 'label:lib', text: `LIBRARY (${filteredLibrary.length})`, gap: filteredCustoms.length > 0 });
+      for (const ex of filteredLibrary) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: false });
+    }
+    if (filteredCustoms.length === 0 && filteredLibrary.length === 0) out.push({ kind: 'none', key: 'none' });
+    return out;
+  }, [filteredCustoms, filteredLibrary, customs.length, search, muscleFilter]);
 
   const muscleOptions = useMemo(() => {
     const extras = [...new Set(customs.map(e => e.muscle_group))]
@@ -391,6 +437,19 @@ export default function ExerciseLibraryScreen() {
     void performDelete(target);
   };
 
+  // Which rows have a clip can grow when the R2 manifest loads.
+  useClipManifestVersion();
+  // Rows on screen play their clip (FlatList viewability); the rest show the still.
+  // Each playing tile is its own native player, so at most MAX_LIVE_CLIPS play
+  // at once (the top ones on screen): a tall phone shows ~14 rows, and a
+  // low-end Android struggles with that many decoders.
+  const [onScreen, setOnScreen] = useState<ReadonlySet<string>>(new Set());
+  const viewability = useRef({ itemVisiblePercentThreshold: 50 }).current;
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { key: string }[] }) => {
+    const rowKeys = viewableItems.map((v) => v.key).filter((k) => k.startsWith('row:'));
+    setOnScreen(new Set(rowKeys.slice(0, MAX_LIVE_CLIPS)));
+  }).current;
+
   const renderRow = (ex: DbExercise, isCustom: boolean) => (
     <TouchableOpacity
       key={ex.id}
@@ -398,6 +457,22 @@ export default function ExerciseLibraryScreen() {
       activeOpacity={isCustom ? 0.7 : 1}
       style={[styles.row, { borderColor: C.borderSubtle }]}
     >
+      {/* The form clip, playing while the row is on screen; a tap opens the big
+          view. An exercise with no clip gets a plain tile that opens it too. */}
+      <ExerciseClipThumb
+        exercise={{ id: ex.id, name: ex.name }}
+        subject={{ muscleGroup: ex.muscle_group, from: 'library' }}
+        size={44}
+        live={onScreen.has(`row:${ex.id}`)}
+        fallback={
+          // Same size as a clip tile, so every name starts on one line. A tap
+          // opens the big view with the YouTube and Google form links.
+          <View style={[styles.noClip, { backgroundColor: C.muted }]}>
+            <Icon name={metricTypeDef(ex.metric_type).icon} size={16} color={C.textMuted} />
+            <FormLinkMark />
+          </View>
+        }
+      />
       <View style={{ flex: 1 }}>
         <View style={styles.rowNameLine}>
           <Text style={[styles.rowName, { color: C.foreground }]}>{ex.name}</Text>
@@ -414,26 +489,29 @@ export default function ExerciseLibraryScreen() {
       {/* Form check entry point is switched off until the feature works end to
           end on device. The screen and lib/form/* stay in place; only the way in
           is removed, so re-enabling is putting this button back. */}
-      {isCustom && <Feather name="edit-2" size={14} color={C.textMuted} />}
+      {isCustom && <Icon name="edit-2" size={14} color={C.textMuted} />}
     </TouchableOpacity>
   );
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <HeroWash />
       {/* Header */}
+      {/* iOS has no swipe back on a tab route: this strip gives one. Off while the edit sheet is up. */}
+      <EdgeBackStrip onBack={() => router.back()} enabled={!editTarget} />
       <View style={styles.header}>
         <TouchableOpacity
           onPress={() => router.back()}
           style={[styles.backBtn, { backgroundColor: C.muted, borderColor: C.border }]}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Feather name="chevron-left" size={18} color={C.foreground} />
+          <Icon name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: C.foreground }]}>Exercise Library</Text>
           <Text style={[styles.subtitle, { color: C.mutedFg }]}>
             {customs.length > 0
-              ? `${customs.length} of your own, ${library.length} built in`
+              ? `${customs.length} of your own, ${library.length} in the library`
               : `${library.length} exercises ready to go`}
           </Text>
         </View>
@@ -442,7 +520,7 @@ export default function ExerciseLibraryScreen() {
       {/* Search */}
       <View style={{ paddingHorizontal: Spacing.xl, marginBottom: 10 }}>
         <View style={[styles.searchBox, { backgroundColor: C.inputBg, borderColor: C.border }]}>
-          <Feather name="search" size={14} color={C.textMuted} />
+          <Icon name="search" size={14} color={C.textMuted} />
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -452,12 +530,13 @@ export default function ExerciseLibraryScreen() {
           />
           {search.length > 0 && (
             <TouchableOpacity onPress={() => setSearch('')}>
-              <Feather name="x" size={14} color={C.textMuted} />
+              <Icon name="x" size={14} color={C.textMuted} />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.md, marginTop: 6 }}>
       {/* Muscle filter pills */}
       <View>
         <ScrollView
@@ -473,10 +552,10 @@ export default function ExerciseLibraryScreen() {
             style={[
               styles.filterPill,
               { borderColor: C.border },
-              !muscleFilter && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+              !muscleFilter && { backgroundColor: C.primary, borderColor: C.primary },
             ]}
           >
-            <Text style={[styles.filterPillText, { color: !muscleFilter ? Colors.primaryFg : C.mutedFg }]}>
+            <Text style={[styles.filterPillText, { color: !muscleFilter ? C.primaryFg : C.mutedFg }]}>
               All
             </Text>
           </TouchableOpacity>
@@ -487,10 +566,10 @@ export default function ExerciseLibraryScreen() {
               style={[
                 styles.filterPill,
                 { borderColor: C.border },
-                muscleFilter === mg && { backgroundColor: Colors.primary, borderColor: Colors.primary },
+                muscleFilter === mg && { backgroundColor: C.primary, borderColor: C.primary },
               ]}
             >
-              <Text style={[styles.filterPillText, { color: muscleFilter === mg ? Colors.primaryFg : C.mutedFg }]}>
+              <Text style={[styles.filterPillText, { color: muscleFilter === mg ? C.primaryFg : C.mutedFg }]}>
                 {mg}
               </Text>
             </TouchableOpacity>
@@ -498,48 +577,54 @@ export default function ExerciseLibraryScreen() {
         </ScrollView>
       </View>
 
-      {/* List */}
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 120 }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {loading ? (
-          <OrbLoader size="large" state="searching" style={{ marginTop: 40 }} />
-        ) : (
-          <>
-            {filteredCustoms.length > 0 && (
-              <>
-                <Text style={[styles.sectionLabel, { color: C.textDim }]}>
-                  YOUR EXERCISES ({filteredCustoms.length})
-                </Text>
-                {filteredCustoms.map(ex => renderRow(ex, true))}
-              </>
-            )}
-            {customs.length === 0 && !search && !muscleFilter && (
-              <View style={[styles.emptyCustomCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Feather name="edit-3" size={16} color={C.textMuted} />
-                <Text style={[styles.emptyCustomText, { color: C.textMuted }]}>
-                  Exercises you create show up here. Make one from the picker when building a routine or mid-workout.
-                </Text>
-              </View>
-            )}
-            {filteredLibrary.length > 0 && (
-              <>
-                <Text style={[styles.sectionLabel, { color: C.textDim, marginTop: filteredCustoms.length > 0 ? Spacing.xl : 0 }]}>
-                  LIBRARY ({filteredLibrary.length})
-                </Text>
-                {filteredLibrary.map(ex => renderRow(ex, false))}
-              </>
-            )}
-            {filteredCustoms.length === 0 && filteredLibrary.length === 0 && (
-              <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                <Text style={{ color: C.textMuted, fontSize: FontSize.sm }}>No exercises found</Text>
-              </View>
-            )}
-          </>
-        )}
-      </ScrollView>
+      {/* List: virtualized, so ~800 catalog rows never mount at once. */}
+      {loading ? (
+        <OrbLoader size="large" state="searching" style={{ marginTop: 40 }} />
+      ) : (
+        <BackSwipeScroll onBack={() => router.back()} enabled={!editTarget}>
+        <FlatList
+          keyboardDismissMode="on-drag"
+          data={listItems}
+          keyExtractor={(item) => item.key}
+          renderItem={({ item }) => {
+            switch (item.kind) {
+              case 'label':
+                return (
+                  <Text style={[styles.sectionLabel, { color: C.textDim, marginTop: item.gap ? Spacing.xl : 0 }]}>
+                    {item.text}
+                  </Text>
+                );
+              case 'emptyCustoms':
+                return (
+                  <View style={[styles.emptyCustomCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
+                    <Icon name="edit-3" size={16} color={C.textMuted} />
+                    <Text style={[styles.emptyCustomText, { color: C.textMuted }]}>
+                      Exercises you create show up here. Make one from the picker when building a routine or mid-workout.
+                    </Text>
+                  </View>
+                );
+              case 'none':
+                return (
+                  <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+                    <Text style={{ color: C.textMuted, fontSize: FontSize.sm }}>No exercises found</Text>
+                  </View>
+                );
+              default:
+                return renderRow(item.ex, item.custom);
+            }
+          }}
+          extraData={onScreen}
+          viewabilityConfig={viewability}
+          onViewableItemsChanged={onViewable}
+          initialNumToRender={14}
+          windowSize={7}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 120 }}
+          keyboardShouldPersistTaps="handled"
+        />
+        </BackSwipeScroll>
+      )}
+      </PageSheet>
 
       {/* ── Edit sheet (own exercises only) ── */}
       <Portal>
@@ -566,15 +651,16 @@ export default function ExerciseLibraryScreen() {
               ]}
             >
               <Pressable>
-                <View style={[styles.handle, { backgroundColor: C.handle }]} />
+                <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={closeEdit} />
                 <View style={styles.sheetHeader}>
                   <Text style={[styles.sheetTitle, { color: C.foreground }]}>Edit Exercise</Text>
                   <TouchableOpacity onPress={closeEdit} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
-                    <Feather name="x" size={15} color={C.foreground} />
+                    <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 </View>
 
                 <ScrollView
+                  keyboardDismissMode="on-drag"
                   style={{ flexGrow: 0 }}
                   contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg }}
                   keyboardShouldPersistTaps="handled"
@@ -610,11 +696,11 @@ export default function ExerciseLibraryScreen() {
                           key={cat}
                           onPress={() => setEditCategory(cat)}
                           style={[styles.chip, {
-                            backgroundColor: active ? Colors.primary : C.muted,
-                            borderColor: active ? Colors.primary : C.border,
+                            backgroundColor: active ? C.primary : C.muted,
+                            borderColor: active ? C.primary : C.border,
                           }]}
                         >
-                          <Text style={[styles.chipText, { color: active ? Colors.primaryFg : C.textMuted }]}>{cat}</Text>
+                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{cat}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -630,12 +716,12 @@ export default function ExerciseLibraryScreen() {
                           key={mt.value}
                           onPress={() => setEditType(mt.value)}
                           style={[styles.typeChip, {
-                            backgroundColor: active ? Colors.primary : C.muted,
-                            borderColor: active ? Colors.primary : C.border,
+                            backgroundColor: active ? C.primary : C.muted,
+                            borderColor: active ? C.primary : C.border,
                           }]}
                         >
-                          <MaterialCommunityIcons name={mt.icon as any} size={13} color={active ? Colors.primaryFg : C.textMuted} />
-                          <Text style={[styles.chipText, { color: active ? Colors.primaryFg : C.textMuted }]}>{mt.label}</Text>
+                          <Icon name={mt.icon} size={13} color={active ? C.primaryFg : C.textMuted} />
+                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{mt.label}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -646,16 +732,16 @@ export default function ExerciseLibraryScreen() {
                   <TouchableOpacity
                     onPress={handleSave}
                     disabled={!editName.trim() || saving}
-                    style={[styles.saveBtn, { backgroundColor: Colors.primary, opacity: editName.trim() && !saving ? 1 : 0.4 }]}
+                    style={[styles.saveBtn, { backgroundColor: C.accent, opacity: editName.trim() && !saving ? 1 : 0.4 }]}
                   >
-                    <Feather name="check" size={15} color={Colors.primaryFg} />
-                    <Text style={styles.saveBtnText}>Save Changes</Text>
+                    <Icon name="check" size={15} color={C.primaryFg} />
+                    <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Changes</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => askDelete(sheetTarget)}
-                    style={[styles.deleteBtn, { borderColor: 'rgba(239,68,68,0.3)', backgroundColor: 'rgba(239,68,68,0.08)' }]}
+                    style={[styles.deleteBtn, { borderColor: 'rgba(212,87,78,0.3)', backgroundColor: 'rgba(212,87,78,0.08)' }]}
                   >
-                    <Feather name="trash-2" size={14} color="#f87171" />
+                    <Icon name="trash-2" size={14} color={Colors.danger} />
                     <Text style={styles.deleteBtnText}>Delete Exercise</Text>
                   </TouchableOpacity>
                 </View>
@@ -669,7 +755,7 @@ export default function ExerciseLibraryScreen() {
       <ThemedAlert
         visible={deleteTarget !== null}
         icon="trash-2"
-        iconColor="#f87171"
+        iconColor={Colors.danger}
         title={`Delete “${deleteTarget?.name}”?`}
         message={
           deleteUsage
@@ -734,11 +820,12 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 10,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
+    letterSpacing: 0.6,
     marginBottom: 4,
     marginTop: Spacing.md,
   },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, gap: 10 },
+  noClip: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowNameLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rowName: { fontSize: FontSize.base, fontWeight: FontWeight.medium, flexShrink: 1 },
   rowMeta: { fontSize: FontSize.sm, marginTop: 2 },
@@ -768,7 +855,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  formLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 6 },
+  formLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 },
   formHint: { fontSize: FontSize.sm, marginTop: -2, marginBottom: 8 },
   typeChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radius.full, borderWidth: 1 },
   formInput: { height: 44, paddingHorizontal: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, fontSize: FontSize.base, fontWeight: FontWeight.semibold },
@@ -778,5 +865,5 @@ const styles = StyleSheet.create({
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 48, borderRadius: Radius.xl },
   saveBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: Colors.primaryFg },
   deleteBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 44, borderRadius: Radius.xl, borderWidth: 1 },
-  deleteBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: '#f87171' },
+  deleteBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: Colors.danger },
 });

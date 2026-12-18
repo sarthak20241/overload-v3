@@ -79,6 +79,12 @@ function detailOf(raw: unknown): string {
  * exactly this way when Clerk cannot hand over a token in time.
  */
 export async function coachInvokeErrorMessage(error: unknown): Promise<string> {
+  return (await coachInvokeError(error)).message;
+}
+
+/** The user's line AND the raw detail behind it, for a caller that decides
+ *  whether to send again (lib/netRetry reads the detail, never the line). */
+export async function coachInvokeError(error: unknown): Promise<{ message: string; detail: string }> {
   let detail = detailOf(error);
   const ctx = (error as any)?.context;
   if (ctx) {
@@ -93,7 +99,7 @@ export async function coachInvokeErrorMessage(error: unknown): Promise<string> {
         const cooldown = cooldownMessageFromBody(ctx.status, body);
         if (cooldown) {
           console.warn('[coach] cooldown:', JSON.stringify(body));
-          return cooldown;
+          return { message: cooldown, detail: `HTTP 429: cooldown` };
         }
         const inner = body?.error
           ? `${body.error}${body.debug ? ` (${body.debug})` : ''}`
@@ -110,7 +116,7 @@ export async function coachInvokeErrorMessage(error: unknown): Promise<string> {
       if (cause) detail = `${detail} (${cause})`;
     }
   }
-  return coachErrorMessage(detail);
+  return { message: coachErrorMessage(detail), detail };
 }
 
 /** A 402 the client should answer with the paywall rather than an error. */
@@ -159,6 +165,19 @@ export async function coachInvokeCapSignal(error: unknown): Promise<CoachCapSign
 }
 
 /**
+ * The request never got its answer to the phone: no network, DNS, TLS, a
+ * socket killed by a phone lock or a trip to the background, a timeout. iOS
+ * says "The network connection was lost." for the background case, which the
+ * older list missed, so those drops read as our server breaking.
+ */
+const TRANSPORT_RE =
+  /network error|network request failed|failed to fetch|offline|timed? ?out|timeout|econnrefused|enotfound|socket|abort|connection (was )?lost|network connection|connection reset|not connected to the internet/;
+
+export function isTransportFailure(detail: string): boolean {
+  return TRANSPORT_RE.test(detail.toLowerCase());
+}
+
+/**
  * Map any raw failure (string, Error, or unknown) to user-safe coach copy.
  * The raw detail is logged, never returned.
  */
@@ -170,11 +189,7 @@ export function coachErrorMessage(raw: unknown): string {
   const t = detail.toLowerCase();
 
   // Transport: no network, DNS, TLS, aborted socket, timeouts.
-  if (
-    /network error|network request failed|failed to fetch|offline|timed? ?out|timeout|econnrefused|enotfound|socket|abort/.test(t)
-  ) {
-    return OFFLINE;
-  }
+  if (isTransportFailure(t)) return OFFLINE;
 
   // Auth: expired Clerk token, missing JWT, RLS rejection.
   if (/http 401|http 403|\b401\b|\b403\b|unauthorized|not signed in|jwt|authentication/.test(t)) {

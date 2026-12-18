@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getXpForWorkout } from '@/lib/xp';
 import { resolveExerciseRow } from '@/lib/exerciseResolve';
+import { countedOnce, insertSetRows } from '@/lib/setRows';
 
 const KEY = (userId: string) => `pending_workouts_v1::${userId}`;
 const SCHEMA = 1 as const;
@@ -36,6 +37,8 @@ export interface PendingSet {
   reps_right?: number | null;
   rpe_right?: number | null;
   weight_kg_right?: number | null;
+  /** 2 = a dumbbell in each hand; weight_kg is ONE of them. Absent = 1 (lib/sets). */
+  weights_held?: number | null;
 }
 
 export interface PendingExercise {
@@ -69,6 +72,7 @@ export interface PendingWorkout {
   schema: typeof SCHEMA;
   /** uuid — the idempotency key, also written to workouts.client_id. */
   clientId: string;
+  importSource?: 'hevy';
   ownerId: string;
   name: string;
   notes: string | null;
@@ -213,7 +217,7 @@ function backoffMs(attempts: number): number {
 async function insertWorkoutOrRecover(
   supabase: SupabaseClient,
   entry: PendingWorkout,
-): Promise<string> {
+): Promise<{ id: string; finished: boolean }> {
   const { data, error } = await supabase
     .from('workouts')
     .insert({
@@ -227,16 +231,18 @@ async function insertWorkoutOrRecover(
     })
     .select('id')
     .single();
-  if (!error && data) return (data as any).id as string;
+  if (!error && data) return { id: data.id, finished: false };
   // 23505: this workout already landed on a prior attempt — recover its id by
   // client_id rather than inserting a duplicate.
   if (error?.code === '23505') {
-    const { data: existing } = await supabase
+    const { data: existing, error: lookupError } = await supabase
       .from('workouts')
-      .select('id')
+      .select('id, finished_at')
+      .eq('user_id', entry.ownerId)
       .eq('client_id', entry.clientId)
       .maybeSingle();
-    if (existing && (existing as any).id) return (existing as any).id as string;
+    if (lookupError) throw lookupError;
+    if (existing) return { id: existing.id, finished: existing.finished_at != null };
   }
   throw error ?? new Error('workout insert returned no row');
 }
@@ -266,7 +272,14 @@ export async function flushPendingWorkout(
   let serverWorkoutId = entry.serverWorkoutId;
 
   if (phase === 'queued') {
-    serverWorkoutId = await insertWorkoutOrRecover(supabase, entry);
+    const stored = await insertWorkoutOrRecover(supabase, entry);
+    // The user can pick the same file on the import screen or in chat.
+    // A finished import may already contain later edits. Leave it alone.
+    if (entry.importSource && stored.finished) {
+      removePendingWorkout(userId, entry.clientId);
+      return;
+    }
+    serverWorkoutId = stored.id;
     phase = 'workout_inserted';
     patchEntry(userId, entry.clientId, { serverWorkoutId, phase });
   }
@@ -330,14 +343,16 @@ export async function flushPendingWorkout(
               is_unilateral: s.is_unilateral ?? false,
               reps_right: s.reps_right ?? null,
               rpe_right: s.rpe_right ?? null,
-              weight_kg_right: s.weight_kg_right ?? null,
+              weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
               superset_group: ex.supersetGroup ?? null,
             }))
           : [],
       );
       if (rows.length > 0) {
-        const { error } = await supabase.from('workout_sets').insert(rows);
-        if (error) throw error;
+        await insertSetRows(supabase, rows, async (kg) => {
+          patchEntry(userId, entry.clientId, countedOnce(entry, kg));
+          await persist(userId);
+        });
       }
     }
     phase = 'sets_inserted';
@@ -351,21 +366,23 @@ export async function flushPendingWorkout(
     const finishedAtIso = new Date(
       Date.parse(entry.startedAtIso) + entry.durationSeconds * 1000,
     ).toISOString();
-    const { error } = await supabase
-      .from('workouts')
-      .update({
-        finished_at: finishedAtIso,
-        duration_seconds: entry.durationSeconds,
-        total_volume_kg: entry.totalVolumeKg,
-      })
-      .eq('id', serverWorkoutId);
+    const update = supabase.from('workouts').update({
+      finished_at: finishedAtIso,
+      duration_seconds: entry.durationSeconds,
+      total_volume_kg: entry.totalVolumeKg,
+    }).eq('id', serverWorkoutId);
+    const { data: finalized, error } = entry.importSource
+      ? await update.is('finished_at', null).select('id').maybeSingle()
+      : await update;
     if (error) throw error;
-    // XP is best-effort, matching the original inline save.
-    try {
-      const setCount = entry.exercises.reduce((n, e) => n + e.sets.length, 0);
-      await upsertXp(supabase, getXpForWorkout(setCount, entry.totalVolumeKg));
-    } catch {
-      // non-fatal
+    // Only the queue that finalized the row awards XP.
+    if (!entry.importSource || finalized) {
+      try {
+        const setCount = entry.exercises.reduce((n, e) => n + e.sets.length, 0);
+        await upsertXp(supabase, getXpForWorkout(setCount, entry.totalVolumeKg));
+      } catch {
+        // non-fatal
+      }
     }
     phase = 'workout_finalized';
     patchEntry(userId, entry.clientId, { phase });

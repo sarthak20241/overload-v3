@@ -17,6 +17,7 @@ function ctxWith(writes: Record<string, unknown> = {}, data: Record<string, unkn
     data: {
       workout: () => Promise.resolve({ id: W, name: "Push", started_at: "2026-11-09T12:30:00Z", workout_sets: [] }),
       searchExercises: () => Promise.resolve([]),
+      exerciseById: () => Promise.resolve(null),
       ...data,
     } as any,
     writes: {
@@ -57,6 +58,16 @@ Deno.test("log_workout: today ends now; another day starts 18:00 local; a given 
   assertEquals(calls[0][2], [{ exercise_id: BENCH, sets: [{ weight_kg: 80, reps: 6, rpe: 8, set_type: "normal" }] }]);
 });
 
+Deno.test("log_workout: a dumbbell in each hand is marked as two, a one-side set is not", async () => {
+  const calls: any[] = [];
+  const ctx = ctxWith({ logWorkout: (...a: any[]) => { calls.push(a); return Promise.resolve({ id: W }); } },
+    { exerciseById: () => Promise.resolve({ id: BENCH, name: "Hammer Curls", category: "Dumbbell" }) });
+  await tool("log_workout").run({ name: "Arms", exercises: [{ exercise_id: BENCH, sets: [
+    { weight_kg: 5, reps: 10 }, { weight_kg: 5, reps: 10, reps_right: 10, one_side_at_a_time: true },
+  ] }] }, ctx);
+  assertEquals(calls[0][2][0].sets.map((s: any) => s.weights_held), [2, undefined]);
+});
+
 Deno.test("log_workout: future, a set with nothing done, a repeated exercise: refused, nothing written", async () => {
   let wrote = 0;
   const ctx = ctxWith({ logWorkout: () => { wrote++; return Promise.resolve({ id: W }); } });
@@ -94,6 +105,40 @@ Deno.test("update_workout: a new start time keeps the day unless given; an empty
   assertEquals(calls[0][3], [{ exercise_id: BENCH, sets: [] }]);
   assertEquals(JSON.parse(r.text).xp_change, 7);
   assert((await tool("update_workout").run({ workout_id: W }, ctx)).isError, "nothing to change");
+});
+
+Deno.test("update_workout: an edited dumbbell set keeps the count it was saved with; a new exercise asks the lift", async () => {
+  for (const [saved, want] of [[[{ exercise_id: BENCH, weights_held: 1 }], undefined], [[{ exercise_id: BENCH, weights_held: 2 }], 2], [[], 2]] as const) {
+    const calls: any[] = [];
+    const ctx = ctxWith({ updateWorkout: (...a: any[]) => { calls.push(a); return Promise.resolve({ before: {} }); } }, {
+      workout: () => Promise.resolve({ id: W, name: "Arms", started_at: "2026-11-09T12:30:00Z", workout_sets: saved }),
+      exerciseById: () => Promise.resolve({ id: BENCH, name: "Hammer Curls", category: "Dumbbell" }),
+    });
+    await tool("update_workout").run({ workout_id: W, replace_exercises: [{ exercise_id: BENCH, sets: [{ weight_kg: 5, reps: 12 }] }] }, ctx);
+    assertEquals(calls[0][3][0].sets[0].weights_held, want);
+  }
+});
+
+Deno.test("update_workout: sets saved with different counts each keep their own", async () => {
+  const calls: any[] = [];
+  const ctx = ctxWith({ updateWorkout: (...a: any[]) => { calls.push(a); return Promise.resolve({ before: {} }); } }, {
+    workout: () => Promise.resolve({ id: W, name: "Arms", started_at: "2026-11-09T12:30:00Z", workout_sets: [
+      { exercise_id: BENCH, order: 1, weight_kg: 10, reps: 10, weights_held: 2 }, { exercise_id: BENCH, order: 0, weight_kg: 5, reps: 10, weights_held: 1 },
+    ] }),
+  });
+  const [a, b] = [{ weight_kg: 5, reps: 10 }, { weight_kg: 10, reps: 10 }];
+  const more = (s: any) => ({ ...s, reps: 12 });
+  for (const [sets, want] of [
+    [[a, b], [1, 2]],
+    [[b], [2]], // the first one removed
+    [[b, a], [2, 1]], // moved
+    [[more(a), more(b)], [1, 2]], // reps changed, same order
+    [[more(a), b, b], [1, 2, 1]], // one changed, one added
+  ] as const) {
+    calls.length = 0;
+    await tool("update_workout").run({ workout_id: W, replace_exercises: [{ exercise_id: BENCH, sets }] }, ctx);
+    assertEquals(calls[0][3][0].sets.map((x: any) => x.weights_held ?? 1), [...want]);
+  }
 });
 
 Deno.test("update_workout: another user's workout (not found) is refused before any write", async () => {

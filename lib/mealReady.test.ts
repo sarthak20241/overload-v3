@@ -1,6 +1,6 @@
 // Run with: deno test lib/mealReady.test.ts
 //
-// lib/mealReady.ts has no imports, so Deno can test it directly.
+// lib/mealReady.ts imports only lib/unitPrefs.ts, so Deno can test it directly.
 
 import { assertEquals } from "jsr:@std/assert@1";
 import {
@@ -18,6 +18,7 @@ import {
   addLabel,
   scaleLine,
   stepAmount,
+  stepFood,
   unpackReady,
 } from "./mealReady.ts";
 
@@ -58,7 +59,7 @@ Deno.test("the toast names the meal, or says meals for a whole day", () => {
   assertEquals(readyLine("review", ["snack", "snack"]), "Your snack is ready to check.");
   assertEquals(readyLine("review", ["breakfast", "lunch"]), "Your meals are ready to check.");
   assertEquals(readyLine("logged", ["dinner"]), "Your dinner is in your diary.");
-  assertEquals(readyLine("reply", []), "Drona has a question about your food.");
+  assertEquals(readyLine("reply", []), "Drona AI has a question about your food.");
   assertEquals(readyAction("review"), "Check");
   assertEquals(readyAction("error"), "Open");
 });
@@ -287,4 +288,30 @@ Deno.test("signing out and back in as the same account never clears the stored m
 Deno.test("an unchanged key keeps its restore", () => {
   assertEquals(settleRestoredKey("k", "k"), "k");
   assertEquals(settleRestoredKey("k", "k2"), null);
+});
+
+Deno.test("the food guide's example flag comes back with the waiting meal", () => {
+  // nutrition.tsx stores `guideExample: true` beside the flow, so the
+  // example is still never saved after a restart.
+  const flow = {
+    status: "review" as const, raw: "2 eggs, toast and a coffee", mealType: "breakfast",
+    meal: { items: [{ food_id: null, food_name: "eggs", quantity: 2, serving_label: "piece", grams: 100, kcal: 156, protein_g: 12, carb_g: 1, fat_g: 11, source: "ai" }] },
+    guideExample: true,
+  };
+  const back = unpackReady<typeof flow>(packReady(flow, 1_000), 2_000);
+  assertEquals(back?.guideExample, true);
+  const plain = unpackReady<typeof flow>(packReady({ ...flow, guideExample: undefined }, 1_000), 2_000);
+  assertEquals(plain?.guideExample, undefined);
+});
+
+Deno.test("a tap on + moves the amount the way the person reads it", () => {
+  assertEquals(stepFood(150, "g", "g", 1), 160);
+  assertEquals(stepFood(2, "roti", "oz", 1), 2.5);
+  // Ounces and cups move by a half. They moved by 5: 6 oz went to 10 oz.
+  assertEquals(stepFood(6, "oz", "oz", 1), 6.5);
+  assertEquals(stepFood(1, "cup", "oz", -1), 0.5);
+  // Stored in grams, read in ounces: 5.3 oz steps to 5.5 oz and stays grams.
+  assertEquals(stepFood(150, "g", "oz", 1), 155.66);
+  // 1.5 x "100 g", the same food: the count moves, not the label.
+  assertEquals(stepFood(1.5, "100 g", "oz", 1), 1.557);
 });

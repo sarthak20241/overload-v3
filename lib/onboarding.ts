@@ -33,6 +33,10 @@ import {
 import type { CoachGoal, ExperienceLevel } from '@/lib/types';
 import { missingGoalsColumn, primaryGoal, profileGoalFields, selectedGoals } from '@/lib/fitnessGoals';
 import { invalidateProfile } from '@/lib/profileReads';
+import { missingColumn } from '@/lib/missingColumn';
+import { sessionMinutesValue } from '@/lib/sessionLength';
+import { prefsColumnForSave, type TrainingPlace } from '@/lib/trainingPlace';
+import { CALORIE_FLOOR, KCAL_PER_KG } from '@/lib/paceFacts';
 
 // ─── Answers ─────────────────────────────────────────────────────────────────
 
@@ -43,6 +47,12 @@ export interface OnboardingAnswers {
   experience: ExperienceLevel | null;
   /** Target training sessions per week (2..6). */
   frequency: number | null;
+  /**
+   * The most minutes one workout may take (the "session" step). Optional for
+   * intakes saved by older app versions. Saved to user_profiles.session_minutes;
+   * every plan build is held to it.
+   */
+  sessionMinutes?: number | null;
   gender: 'M' | 'F' | 'O' | null;
   ageYears: number | null;
   heightCm: number | null;
@@ -55,7 +65,13 @@ export interface OnboardingAnswers {
   goalNote?: string | null;
   /** Optional free text: injuries / conditions the plan should train around. */
   healthNotes: string | null;
-  /** Optional free text: preferences for the routine (lifts, equipment, etc.). */
+  /**
+   * What they can train with (the "place" step, lib/trainingPlace.ts).
+   * Optional for intakes saved by older app versions. Saved as the first
+   * sentence of training_preferences.
+   */
+  place?: TrainingPlace | null;
+  /** Optional free text: preferences for the routine (lifts, yoga, walks, etc.). */
   routinePrefs: string | null;
 }
 
@@ -277,7 +293,7 @@ export function maintenanceTargets(a: OnboardingAnswers): DailyTargets | null {
 export function computeDailyTargets(a: OnboardingAnswers): DailyTargets | null {
   const bmr = bmrOf(a);
   if (bmr == null) return null;
-  const kcal = Math.max(1200, roundTo(bmr * activityFactor(a.frequency ?? 3) * goalAdjustment(a), 25));
+  const kcal = Math.max(CALORIE_FLOOR, roundTo(bmr * activityFactor(a.frequency ?? 3) * goalAdjustment(a), 25));
   return macroSplit(kcal, a);
 }
 
@@ -285,7 +301,8 @@ export function computeDailyTargets(a: OnboardingAnswers): DailyTargets | null {
 // Real energy-balance math instead of the coarse goal factor: the user picks a
 // weekly rate, we convert it to a daily calorie delta and a projected date.
 
-export const KCAL_PER_KG = 7700;
+// One copy of the kcal-per-kg rule, shared with the pace facts.
+export { KCAL_PER_KG };
 
 export interface PaceBounds {
   min: number;
@@ -305,7 +322,7 @@ export function paceBounds(direction: 'loss' | 'gain', weightKg: number): PaceBo
 
 /**
  * Daily targets for a chosen pace: maintenance minus (cut) or plus (build) the
- * daily calorie equivalent of the weekly rate. Never below the 1200 floor.
+ * daily calorie equivalent of the weekly rate. Never below CALORIE_FLOOR.
  * Null when body stats are missing or there is no weight direction.
  */
 export function paceAdjustedTargets(
@@ -318,7 +335,7 @@ export function paceAdjustedTargets(
   if (Math.abs(diff) < 1) return null; // holding steady: no pace to apply
   const dailyDelta = (weeklyRateKg * KCAL_PER_KG) / 7;
   const kcal = Math.max(
-    1200,
+    CALORIE_FLOOR,
     roundTo(diff < 0 ? maintenance - dailyDelta : maintenance + dailyDelta, 25),
   );
   return macroSplit(kcal, a);
@@ -378,6 +395,9 @@ export async function saveOnboardingProfile(
   if (answers.goalWeightKg && answers.goalWeightKg > 0) patch.goal_weight_kg = answers.goalWeightKg;
 
   if (opts.isGuest || !opts.clerkId) {
+    // A guest keeps their session time too (the signed-in row sets it below).
+    const guestMinutes = sessionMinutesValue(answers.sessionMinutes);
+    if (guestMinutes != null) patch.session_minutes = guestMinutes;
     if (Object.keys(patch).length > 0) updateGuestProfile(patch);
     return;
   }
@@ -395,26 +415,44 @@ export async function saveOnboardingProfile(
   // written when non-empty, so re-onboarding with a blank field never wipes an
   // earlier note. Guests skip these (their local store has no such fields).
   const injury = answers.healthNotes?.trim();
-  const prefs = answers.routinePrefs?.trim();
+  // A kit answer with an empty box must not wipe saved notes ("No jumping"):
+  // read them and swap only the equipment sentence. A failed read leaves
+  // the column not written at all (prefsColumnForSave): losing the kit
+  // line on the profile is better than losing their notes (this sign-up's own
+  // builds get the answer straight from the quiz either way).
+  const prefs = opts.clerkId
+    ? await prefsColumnForSave(answers.place, answers.routinePrefs, () =>
+        opts.client.from('user_profiles').select('training_preferences').eq('clerk_user_id', opts.clerkId!).maybeSingle(),
+      )
+    : null;
   // A goal in their own words lands in goal_detail, which Drona's memory and
   // context already read ("goal detail"), so it outlives the starter plan.
   // Like the notes above, guests lose it and a blank note keeps an old one.
   const goalNote = answers.goalNote?.trim();
   if (goalNote) row.goal_detail = goalNote.slice(0, 500);
   if (injury) row.injury_notes = injury.slice(0, 500);
-  if (prefs) row.training_preferences = prefs.slice(0, 500);
+  if (prefs) row.training_preferences = prefs;
+  const minutes = sessionMinutesValue(answers.sessionMinutes);
+  if (minutes != null) row.session_minutes = minutes;
   if (Object.keys(row).length === 1) return; // nothing beyond the id
   try {
-    const { error } = await withChangeSource(opts.client, 'onboarding')
-      .from('user_profiles')
-      .upsert(row, { onConflict: 'clerk_user_id' });
-    // A client may arrive before the migration/cache refresh. Preserve the
-    // rest of its intake and scalar primary goal during that short window.
-    if (missingGoalsColumn(error)) {
-      const { goals: _goals, ...legacyRow } = row;
-      await withChangeSource(opts.client, 'onboarding')
+    // A client may arrive before a migration/cache refresh (goals: 0150,
+    // session_minutes: 20261128120000). Drop only the column the database
+    // names and keep the rest of the intake; at most once per column.
+    let attempt: Record<string, unknown> = row;
+    for (let i = 0; i < 3; i++) {
+      const { error } = await withChangeSource(opts.client, 'onboarding')
         .from('user_profiles')
-        .upsert(legacyRow, { onConflict: 'clerk_user_id' });
+        .upsert(attempt, { onConflict: 'clerk_user_id' });
+      if (missingGoalsColumn(error) && 'goals' in attempt) {
+        const { goals: _goals, ...rest } = attempt;
+        attempt = rest;
+      } else if (missingColumn(error, ['session_minutes']) && 'session_minutes' in attempt) {
+        const { session_minutes: _minutes, ...rest } = attempt;
+        attempt = rest;
+      } else {
+        break;
+      }
     }
   } catch {
     /* best-effort; see docstring */

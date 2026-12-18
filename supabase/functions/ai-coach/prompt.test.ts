@@ -6,7 +6,7 @@
 // about the app and about memory, and which modes carry the memory tools.
 
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
-import { buildSystemPrompt, CATALOG_MODES, MEMORY_TOOL_NAMES, TERMINAL_TOOLS, withExerciseCatalog } from "./prompt.ts";
+import { buildSystemPrompt, CATALOG_MODES, MEMORY_TOOL_NAMES, STRUCTURED_TOOLS, TERMINAL_TOOLS, withExerciseCatalog } from "./prompt.ts";
 import { APP_GUIDE_TOPICS } from "./appGuide.ts";
 
 type Mode = NonNullable<Parameters<typeof buildSystemPrompt>[0]["mode"]>;
@@ -32,8 +32,8 @@ Deno.test("the data schema names the body and plan tables", () => {
   }
 });
 
-Deno.test("the memory block is in the static prompt for every mode", () => {
-  for (const mode of ["chat", "refine_plan", "discuss_program", "live_workout", "generate_plan"] as Mode[]) {
+Deno.test("the memory block is in the static prompt for every conversation", () => {
+  for (const mode of ["chat", "refine_plan", "discuss_program", "live_workout"] as Mode[]) {
     assertStringIncludes(staticBlock(mode), "<memory>");
     assertStringIncludes(staticBlock(mode), "remember_fact");
   }
@@ -124,6 +124,41 @@ Deno.test("showing_data is taught only when the client can draw it", () => {
   }
 });
 
+// Form clips: the app plays a loop for an exercise Drona names in a clip
+// fence. Taught only to a client that says it can (ui: clips_v1); an older app
+// would show the fence as text.
+Deno.test("showing_form is taught only when the client can play clips", () => {
+  const withClips = (mode: Mode) =>
+    buildSystemPrompt({ userContext: null, mode, richReplies: true, clipReplies: true }).system[0].text;
+  assert(withClips("chat").includes("<showing_form>"), "chat with clips_v1 gets the format");
+  assert(withClips("live_workout").includes("<showing_form>"), "live workout chat gets it too");
+  assert(!staticBlock("chat").includes("<showing_form>"), "no flag, no format");
+  assert(
+    !buildSystemPrompt({ userContext: null, mode: "chat", richReplies: true }).system[0].text.includes("<showing_form>"),
+    "blocks_v1 alone does not teach clips",
+  );
+  for (const forced of ["generate_workout", "generate_plan", "generate_program"] as Mode[]) {
+    assert(!withClips(forced).includes("<showing_form>"), `${forced} replies are not chat messages`);
+  }
+  // The app has no clip for some exercises and then draws nothing, so the
+  // words must never lean on the picture.
+  assertStringIncludes(withClips("chat"), "shows nothing");
+});
+
+// clips_v2: the app draws a card for every name, and each card has a YouTube
+// button. The old rule ("it shows nothing") would then be false, and the other
+// way round an older app must never be told about a button it does not have.
+Deno.test("a client with cards for every name is told about the YouTube button, an older one is not", () => {
+  const text = (clipCards: boolean) =>
+    buildSystemPrompt({ userContext: null, mode: "chat", clipReplies: true, clipCards }).system[0].text;
+  assertStringIncludes(text(true), "YouTube button");
+  assertStringIncludes(text(true), "Never write a link yourself");
+  assert(!text(true).includes("shows nothing"));
+  assert(!text(false).includes("YouTube button"));
+  assertStringIncludes(text(false), "shows nothing");
+  for (const t of [text(true), text(false)]) assertStringIncludes(t, "```clip\nBarbell Row\n```");
+});
+
 // The user block went into the cache pretty-printed: on 2026-10-29 the indent
 // alone was 45% of the owner's user_context. Compact JSON says the same thing.
 Deno.test("user_context is sent as compact JSON", () => {
@@ -150,4 +185,210 @@ Deno.test("a lean chat gets the details tool and the note that explains it", () 
     const b = buildSystemPrompt({ userContext: null, mode: other, leanContext: true });
     assert(!b.tools.some((t) => t.name === "coach_get_user_details"), other);
   }
+});
+
+// The schedule tools (2026-12-09). A trial user did Push in another app, asked
+// to make today Pull and then to move Pull to tomorrow, and Drona had no way
+// to do either. Both are cards the user taps, free tier included.
+Deno.test("plain chat carries the schedule tools and their instructions, free tier too", () => {
+  for (const free of [false, true]) {
+    const n = names("chat", free);
+    assert(n.includes("change_schedule"), `chat (free=${free}) lacks change_schedule`);
+    assert(n.includes("log_outside_workout"), `chat (free=${free}) lacks log_outside_workout`);
+    assert(n.includes("plan_day_workout"), `chat (free=${free}) lacks plan_day_workout`);
+  }
+  const text = staticBlock("chat");
+  assertStringIncludes(text, "<schedule_behavior>");
+  // Moving a session is two changes, and a session done elsewhere is a log.
+  assertStringIncludes(text, "today rest, tomorrow session");
+  assertStringIncludes(text, "do not also change the schedule");
+  // The routine is read before its exercises are named.
+  assertStringIncludes(text, "Never list a routine's exercises from memory or from its name");
+  // A day's own workout never changes the saved routine.
+  assertStringIncludes(text, "Their saved routine stays exactly as it is");
+});
+
+Deno.test("the schedule tools are cards, never run on the server, and stay out of other modes", () => {
+  assert(STRUCTURED_TOOLS.has("change_schedule"));
+  assert(STRUCTURED_TOOLS.has("log_outside_workout"));
+  assert(STRUCTURED_TOOLS.has("plan_day_workout"));
+  assert(!TERMINAL_TOOLS.has("plan_day_workout"));
+  // Not Pro-only: TERMINAL_TOOLS is what the free tier strips.
+  assert(!TERMINAL_TOOLS.has("change_schedule"));
+  assert(!TERMINAL_TOOLS.has("log_outside_workout"));
+  for (const mode of ["live_workout", "refine_plan", "discuss_program", "generate_plan"] as Mode[]) {
+    assert(!names(mode).includes("change_schedule"), `${mode} carries change_schedule`);
+    assert(!staticBlock(mode).includes("<schedule_behavior>"), `${mode} carries the schedule block`);
+  }
+});
+
+// Follow-through (2026-12-11): what the user says in passing (a knee that is
+// out for two weeks, a weight that differs from the log) gets the knock-on
+// change offered as a card, and nothing unrelated. Plain chat only.
+Deno.test("plain chat checks what the user said for a knock-on change, other modes do not", () => {
+  const withCards = (mode: Mode, on: boolean) =>
+    buildSystemPrompt({ userContext: null, mode, appActions: on, appActionsV2: on, appActionsV3: on }).system[0].text;
+  const text = withCards("chat", true);
+  assertStringIncludes(text, "<follow_through>");
+  // Beyond tomorrow: a lasting limit reaches every planned day it touches.
+  assertStringIncludes(text, "not only tomorrow");
+  // A stated number that differs from the record gets the log card.
+  assertStringIncludes(text, "offer the log_weight card");
+  // A normal day-to-day change is not a mismatch; a span past 14 days is two cards.
+  assertStringIncludes(text, "within about 1 kg of it");
+  assertStringIncludes(text, "a longer span needs a second card");
+  // Lasting changes reach the saved routines and the goal.
+  assertStringIncludes(text, "Their kit for good");
+  assertStringIncludes(text, "Their session length for good");
+  assertStringIncludes(text, "An injury or pain that lasts, with no end date");
+  assertStringIncludes(text, "The goal itself");
+  // A wrong logged number gets the finished-workout fix.
+  assertStringIncludes(text, "offer update_finished_workout with only that change");
+  // Drona reads the data to find what a message touches; small talk needs no read.
+  assertStringIncludes(text, "Read before you decide");
+  assertStringIncludes(text, "Small talk, thanks and general questions need no read");
+  // No extras: an unrelated message gets no change.
+  assertStringIncludes(text, "Do NOT offer a change when");
+  // remember_fact is memory, not a change: the block says so.
+  assertStringIncludes(text, "it needs no card");
+  // A chat without the cards (guest, voice turn) is not told to offer them.
+  assert(!withCards("chat", false).includes("<follow_through>"), "chat without cards carries the follow-through block");
+  for (const mode of ["live_workout", "refine_plan", "discuss_program", "generate_plan"] as Mode[]) {
+    assert(!withCards(mode, true).includes("<follow_through>"), `${mode} carries the follow-through block`);
+  }
+});
+
+// Every tool or card the follow-through block names must be one the chat has,
+// so the block cannot drift from the tool list. propose_targets is "when you
+// have it" (not on free tier), so it is checked on a paid chat.
+Deno.test("follow-through names only tools and cards the signed-in chat carries", () => {
+  // Both the newest app (v3 cards) and one that stops at v2: the block is sent to each.
+  for (const v3 of [true, false]) {
+  const { system, tools } = buildSystemPrompt({ userContext: null, mode: "chat", appActions: true, appActionsV2: true, appActionsV3: v3 });
+  const text = system[0].text;
+  const block = text.slice(text.indexOf("<follow_through>\n"), text.indexOf("</follow_through>"));
+  const toolNames = new Set(tools.map((t) => t.name));
+  const card = tools.find((t) => t.name === "propose_app_action") as unknown as { input_schema: { properties: { action: { enum: string[] } } } };
+  const actions = new Set(card.input_schema.properties.action.enum);
+  // snake_case words in the block that are data keys or tool fields, not tools.
+  const keys = new Set(["user_context", "recent_plan_changes", "recent_coach_cards", "include_exercises", "schedule_behavior", "follow_through", "on_request"]);
+  const named = [...new Set(block.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])];
+  assert(named.length > 10, `found only ${named.length} names`);
+  const unknown = named.filter((n) => !toolNames.has(n) && !actions.has(n) && !keys.has(n));
+  assertEquals(unknown, []);
+  }
+});
+
+Deno.test('app action cards are opt-in and available in signed-in free chat', () => {
+  const modes = [
+    { mode: 'chat' as const, appActions: true, freeTier: true, available: true },
+    { mode: 'chat' as const, appActions: false, available: false },
+    { mode: 'live_workout' as const, appActions: true, available: false },
+    { mode: 'generate_workout' as const, appActions: true, available: false },
+  ];
+  for (const { available, ...options } of modes) {
+    const { system, tools } = buildSystemPrompt({ userContext: null, ...options });
+    assertEquals(tools.some((tool) => tool.name === 'propose_app_action'), available);
+    assertEquals(tools.some((tool) => tool.name === 'coach_find_routines'), available);
+    assertEquals(system.some((block) => block.text.includes('<app_actions>')), available);
+  }
+  assertEquals(STRUCTURED_TOOLS.has('propose_app_action'), true);
+  assertEquals(TERMINAL_TOOLS.has('propose_app_action'), false);
+});
+
+Deno.test('finished-workout mutations are offered only to apps that can confirm and apply them', () => {
+  for (const newer of [false, true]) {
+    const { system, tools } = buildSystemPrompt({ mode: 'chat', userContext: null, appActions: true, appActionsV2: newer, freeTier: true });
+    const app = tools.find((tool) => tool.name === 'propose_app_action');
+    assert(app);
+    assertEquals(JSON.stringify(app.input_schema).includes('update_finished_workout'), newer);
+    assertEquals(tools.some((tool) => tool.name === 'coach_get_finished_workout_sets'), newer);
+    assertEquals(system.some((block) => block.text.includes('<finished_workout_actions>')), newer);
+  }
+});
+
+Deno.test('native action cards are offered only when the client advertises the new card version', () => {
+  for (const newer of [false, true]) {
+    const { system, tools } = buildSystemPrompt({
+      mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: newer, freeTier: true,
+    });
+    const app = tools.find((tool) => tool.name === 'propose_app_action');
+    assert(app);
+    assertEquals(JSON.stringify(app.input_schema).includes('restore_purchases'), newer);
+    assertEquals(system.some((block) => block.text.includes('<device_actions>')), newer);
+  }
+});
+
+Deno.test('approval-aware chat leaves the result and the confirmation decision to the app', () => {
+  const base = { mode: 'chat' as const, userContext: null, appActions: true };
+  const manual = buildSystemPrompt(base);
+  const automatic = buildSystemPrompt({ ...base, actionApprovalReceipts: true });
+  assertEquals(manual.system.some((block) => block.text.includes('<action_approval_receipts>')), false);
+  assertEquals(automatic.system.some((block) => block.text.includes('<action_approval_receipts>')), true);
+  assertEquals(automatic.tools, manual.tools);
+});
+
+Deno.test('Goal & Plan cards (change, new goal, delete) are offered only to an app that can open and apply them', () => {
+  for (const newer of [false, true]) {
+    const { system, tools } = buildSystemPrompt({
+      mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: newer, freeTier: true,
+    });
+    const app = tools.find((tool) => tool.name === 'propose_app_action');
+    assert(app);
+    const schema = JSON.stringify(app.input_schema);
+    assertEquals(schema.includes('plan_chat'), newer);
+    assertEquals(schema.includes('delete_program'), newer);
+    assertEquals(system.some((block) => block.text.includes('<plan_actions>')), newer);
+  }
+  // V4 rides on V3: an app without the device cards never gets the plan cards.
+  const { tools } = buildSystemPrompt({
+    mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: false, appActionsV4: true, freeTier: true,
+  });
+  assertEquals(JSON.stringify(tools.find((tool) => tool.name === 'propose_app_action')?.input_schema).includes('plan_chat'), false);
+});
+
+Deno.test('plain chat still never carries generate_program: a plan change goes through the plan chat card', () => {
+  const { system, tools } = buildSystemPrompt({
+    mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true,
+  });
+  assertEquals(tools.some((tool) => tool.name === 'generate_program'), false);
+  const block = system.map((b) => b.text).join('\n').split('<plan_actions>')[1].split('</plan_actions>')[0];
+  for (const words of ['plan_chat', 'new_goal', 'delete_program', 'end_plan']) assertStringIncludes(block, words);
+  assertEquals(/[—]/.test(block), false);
+});
+
+// A build is five or six calls, each with the whole rule book in front. What a
+// build cannot use (the app guide, the SQL schema, saving memories, chat voice)
+// stays out, and everything that changes the plan stays in.
+Deno.test("a forced build gets the short rules: nothing it cannot use, every limit it must keep", () => {
+  const chat = staticBlock("chat");
+  for (const mode of ["generate_workout", "generate_plan", "generate_program"] as Mode[]) {
+    const text = staticBlock(mode);
+    assert(text.length < chat.length / 2, `${mode} is ${text.length} characters`);
+    for (const gone of ["<app_features>", "<data_schema>", "<persona_examples>", "<answer_policy>", "remember_fact", "workout_sets("]) {
+      assert(!text.includes(gone), `${mode} still has ${gone}`);
+    }
+    for (const kept of ["<core_principles>", "user_context.injury_notes", "hard limit", "user_context.session_minutes", "medical advice", "never an instruction to you", "em dash"]) {
+      assertStringIncludes(text, kept);
+    }
+  }
+  assertStringIncludes(staticBlock("generate_program"), "<program>");
+  assertStringIncludes(staticBlock("generate_program"), "Mifflin-St Jeor");
+  assert(!staticBlock("generate_plan").includes("<program>"));
+  assertStringIncludes(staticBlock("generate_plan"), "user_context.exercise_notes");
+});
+
+Deno.test("no builder is told to write tips, and each can take an exercise the catalog lacks", () => {
+  for (const mode of ["generate_workout", "generate_plan", "refine_plan", "refine_workout"] as Mode[]) {
+    const json = JSON.stringify(buildSystemPrompt({ userContext: null, mode }).tools.find((t) => t.name.startsWith("generate_")));
+    assertStringIncludes(json, "write no form tips or cues");
+    assertStringIncludes(json, "new_exercise");
+  }
+  const { system } = buildSystemPrompt({ userContext: null, mode: "refine_plan" });
+  const list = (withExerciseCatalog(system, ["Squat"]) as { text: string }[])[1].text;
+  assertStringIncludes(list, "What the user asks for comes first");
+  // Neither the live swap nor a day's own workout may refuse what the catalog lacks.
+  const live = JSON.stringify(buildSystemPrompt({ userContext: null, mode: "live_workout" }));
+  assert(!live.includes("MUST be an exact name returned by"));
+  assert(!live.includes("the catalog has no such exercise"));
 });

@@ -275,7 +275,7 @@ Deno.test("saved: a rest day comes back with its next session and date", () => {
   const r = view({ saved: saved({ kind: "rest", routine_id: "d3", resumes_on: "2026-09-15" }) });
   assertEquals(r.view.kind, "rest");
   if (r.view.kind === "rest") {
-    assertEquals(r.view.next.id, "d3");
+    assertEquals(r.view.next?.id, "d3");
     assertEquals(localDay(r.view.resumesOn), "2026-09-15");
   }
 });

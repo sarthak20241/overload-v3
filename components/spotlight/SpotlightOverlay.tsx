@@ -67,6 +67,8 @@ interface Props {
   /** The frame changed and the hole is being measured again: no touch panels. */
   remeasuring?: boolean;
   onNext: () => void;
+  /** The tip's own button on a step with `action` ("Try it"). */
+  onAction: () => void;
   onEnd: (how: SpotlightEnd) => void;
 }
 
@@ -75,7 +77,7 @@ interface Shown { tour: SpotlightTour; index: number; hole: Hole }
 /** The overlay's size, and its top-left corner in window coordinates. */
 export interface OverlayFrame { w: number; h: number; ox: number; oy: number }
 
-export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEnd, remeasuring }: Props) {
+export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAction, onEnd, remeasuring }: Props) {
   const reduce = useReducedMotion();
   const { mode, C } = useTheme();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -173,11 +175,19 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEn
 
   // A hint ends once the user types in the lit box.
   const isHint = shown?.tour.kind === 'hint';
+  // A guide we sent from the server is tap-anywhere, and the screen does not
+  // know it: it never sits over a keyboard the screen opened under it. It
+  // steps aside and comes back when the keyboard closes. The app's own
+  // tap-anywhere tours (the intro) keep their old behaviour.
+  const isServer = !!shown?.tour.id.startsWith('server:');
   useEffect(() => {
-    if (!lit || !isHint) return;
-    const sub = Keyboard.addListener('keyboardDidShow', () => onEnd('used'));
+    if (!lit) return;
+    // The keyboard came up while the guide was opening.
+    if (isServer && Keyboard.isVisible()) { onEnd('interrupted'); return; }
+    if (!isHint && !isServer) return;
+    const sub = Keyboard.addListener('keyboardDidShow', () => onEnd(isHint ? 'used' : 'interrupted'));
     return () => sub.remove();
-  }, [lit, isHint, onEnd]);
+  }, [lit, isHint, isServer, onEnd]);
 
   const W = size?.w ?? 0;
   const H = size?.h ?? 0;
@@ -226,6 +236,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEn
   const press = (fn: () => void) => () => { haptics.tap(); fn(); };
   const finish = () => {
     if (!tip) return;
+    if (tip.step.action) return onAction();
     if (tip.last) { haptics.success(); onEnd('finished'); } else onNext();
   };
 
@@ -251,11 +262,11 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEn
           <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
             <Path path={sheet} color={shade} opacity={sheetOpacity} />
             {/* Soft lime glow on the edge, then the crisp edge on top. */}
-            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={Colors.primary} style="stroke" strokeWidth={6} opacity={edgeOpacity}>
+            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={C.primary} style="stroke" strokeWidth={6} opacity={edgeOpacity}>
               <BlurMask blur={10} style="outer" />
             </RoundedRect>
-            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={Colors.primary} style="stroke" strokeWidth={1.5} opacity={edgeOpacity} />
-            <RoundedRect x={ringX} y={ringY} width={ringW} height={ringH} r={ringR} color={Colors.primary} style="stroke" strokeWidth={1.5} opacity={ringOpacity} />
+            <RoundedRect x={x} y={y} width={w} height={h} r={r} color={C.primary} style="stroke" strokeWidth={1.5} opacity={edgeOpacity} />
+            <RoundedRect x={ringX} y={ringY} width={ringW} height={ringH} r={ringR} color={C.primary} style="stroke" strokeWidth={1.5} opacity={ringOpacity} />
           </Canvas>
 
           {/* Touch layer. */}
@@ -284,7 +295,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEn
                   ]}
                 />
                 <View style={styles.tipHead}>
-                  <View style={styles.dot} />
+                  <View style={[styles.dot, { backgroundColor: C.primary }]} />
                   <Text style={[styles.title, { color: C.foreground }]}>{tip.step.title}</Text>
                 </View>
                 <Text style={[styles.body, { color: C.mutedFg }]}>{tip.step.body}</Text>
@@ -298,7 +309,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEn
                         {tip.t.steps.map((_, k) => (
                           <View
                             key={k}
-                            style={[styles.stepDot, { backgroundColor: k === tip.i ? Colors.primary : C.border, width: k === tip.i ? 16 : 6 }]}
+                            style={[styles.stepDot, { backgroundColor: k === tip.i ? C.primary : C.border, width: k === tip.i ? 16 : 6 }]}
                           />
                         ))}
                       </View>
@@ -315,10 +326,10 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onEn
                       // Next on a non-last step, Got it on the last, for both kinds
                       // (a multi-step release hint must advance, not end).
                       onPress={press(finish)}
-                      style={({ pressed }) => [styles.cta, { opacity: pressed ? 0.85 : 1 }]}
+                      style={({ pressed }) => [[styles.cta, { backgroundColor: C.accent }], { opacity: pressed ? 0.85 : 1 }]}
                       accessibilityRole="button"
                     >
-                      <Text style={styles.ctaText}>{tip.controls.cta}</Text>
+                      <Text style={[styles.ctaText, { color: C.primaryFg }]}>{tip.controls.cta}</Text>
                     </Pressable>
                   </View>
                 </View>

@@ -2414,7 +2414,7 @@ function addUsage(a: ParseMealResult["usage"], b: ParseMealResult["usage"] | und
   a.cache_creation_input_tokens += b.cache_creation_input_tokens ?? 0;
   a.cache_read_input_tokens += b.cache_read_input_tokens ?? 0;
   a.web_search_requests += b.web_search_requests ?? 0;
-  if (b.tavily_credits) a.tavily_credits = (a.tavily_credits ?? 0) + b.tavily_credits;
+  if (b.exa_usd) a.exa_usd = (a.exa_usd ?? 0) + b.exa_usd;
 }
 
 /** Apply a checked plan: edits (each line worked out again on its own, in

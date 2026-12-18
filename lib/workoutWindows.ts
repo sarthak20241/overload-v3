@@ -19,6 +19,21 @@ export function olderWindow(nowMs: number = Date.now()): { sinceIso: string; bef
   };
 }
 
+/** Columns in History's grid: this week and the 52 before it. */
+export const GRID_WEEKS = 53;
+
+/**
+ * The part of History's year that the 90-day read does not have: from before
+ * the grid's first square (at most 370 days back, plus a day for a clock
+ * change) to the same one-day overlap as above.
+ */
+export function yearWindow(nowMs: number = Date.now()): { sinceIso: string; beforeIso: string } {
+  return {
+    sinceIso: new Date(nowMs - (GRID_WEEKS * 7 + 1) * DAY_MS).toISOString(),
+    beforeIso: olderWindow(nowMs).beforeIso,
+  };
+}
+
 /** Both halves as one list: each workout once (the shared read's copy wins), newest first. */
 export function mergeWorkoutWindows<W extends { id?: unknown; started_at?: string | null }>(
   recent: W[],

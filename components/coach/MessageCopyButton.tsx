@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
@@ -71,7 +71,7 @@ export function MessageCopyButton({
     >
       {/* Fixed box so swapping the glyph can never nudge the layout. */}
       <View style={s.glyph}>
-        <Feather
+        <Icon
           name={copied ? 'check' : 'copy'}
           size={12}
           color={copied ? C.accentText : C.textMuted}

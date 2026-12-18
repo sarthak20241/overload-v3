@@ -8,10 +8,11 @@
  * nutrition screen. Portal sheet, matching NutritionGoalSheet.
  */
 import { useEffect, useRef, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import { View, Text, TextInput, ScrollView, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -27,6 +28,7 @@ import {
   DAY_NAMES, FUEL_DEFAULT, FUEL_LABEL_MAX, FUEL_MAX, FUEL_MIN, FUEL_STEP, WEEK_ORDER,
   normalizeFuelDays, weekKcal, type FuelDay,
 } from '@/lib/fuelDays';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   open: boolean;
@@ -79,7 +81,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
     if (!open) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [open]);
@@ -200,7 +202,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
             maxHeight: (winH - kbHeight) * 0.9,
           }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
           <View style={s.header}>
             <View style={{ flex: 1 }}>
@@ -208,7 +210,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
               <Text style={[s.subtitle, { color: C.mutedFg }]}>Eat more on the days you work hardest</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
 
@@ -223,14 +225,14 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
                   style={[
                     s.dayPill,
                     on
-                      ? { backgroundColor: Colors.primary, borderColor: Colors.primary }
+                      ? { backgroundColor: C.primary, borderColor: C.primary }
                       : { backgroundColor: 'transparent', borderColor: C.border },
                   ]}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={`${DAY_NAMES[dow]} fuel day`}
                 >
-                  <Text style={[s.dayPillTxt, { color: on ? Colors.primaryFg : C.mutedFg }]}>
+                  <Text style={[s.dayPillTxt, { color: on ? C.primaryFg : C.mutedFg }]}>
                     {DAY_NAMES[dow].slice(0, 1)}
                   </Text>
                 </Pressable>
@@ -267,7 +269,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
                       style={[s.stepBtn, { backgroundColor: C.muted, opacity: d.kcal <= FUEL_MIN ? 0.4 : 1 }]}
                       accessibilityLabel={`Less on ${DAY_NAMES[dow]}`}
                     >
-                      <Feather name="minus" size={14} color={C.foreground} />
+                      <Icon name="minus" size={14} color={C.foreground} />
                     </TouchableOpacity>
                     <Text style={[s.amount, { color: C.accentText }]}>+{d.kcal}</Text>
                     <TouchableOpacity
@@ -276,7 +278,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
                       style={[s.stepBtn, { backgroundColor: C.muted, opacity: d.kcal >= FUEL_MAX ? 0.4 : 1 }]}
                       accessibilityLabel={`More on ${DAY_NAMES[dow]}`}
                     >
-                      <Feather name="plus" size={14} color={C.foreground} />
+                      <Icon name="plus" size={14} color={C.foreground} />
                     </TouchableOpacity>
                   </View>
                 </Animated.View>
@@ -298,8 +300,8 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
             </View>
           </ScrollView>
 
-          <Pressable onPress={onSave} disabled={busy} style={[s.saveBtn, { opacity: busy ? 0.5 : 1 }]}>
-            <Text style={s.saveTxt}>{busy ? 'Saving...' : 'Save fuel days'}</Text>
+          <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy ? 0.5 : 1 }]}>
+            <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save fuel days'}</Text>
           </Pressable>
         </Animated.View>
       </View>

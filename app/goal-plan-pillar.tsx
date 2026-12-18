@@ -14,15 +14,19 @@
  * labelled "last week", or the live fallback with no status word. Live
  * this-week progress lives only in the week visual.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { programInUnits } from '@/lib/programUnits';
 import { invalidateProgram, loadActiveProgram, peekActiveProgram, phaseFor, daysBetweenISO, todayLocalISO, type ActiveProgram, type ActiveProgramPhaseRow } from '@/lib/programData';
 import {
   formatMetricValue, heroOf, STATUS_LABEL, statusTone, type MetricKind, type MetricStatus, type PhaseMetricRow,
@@ -150,7 +154,10 @@ export default function GoalPlanPillarScreen() {
   const cachedProgram = peekActiveProgram(clerkId);
   const cachedPhase = phaseFor(cachedProgram ?? null, seqAsked);
   const cachedRoutineIds = cachedPhase?.routines.map((r) => r.id) ?? [];
-  const [program, setProgram] = useState<ActiveProgram | null>(() => cachedProgram ?? null);
+  // `stored` is the plan as saved (kg, km); the screen shows `program`, in the person's units.
+  const [stored, setProgram] = useState<ActiveProgram | null>(() => cachedProgram ?? null);
+  const units = useUnits();
+  const program = useMemo(() => programInUnits(stored, units), [stored, units]);
   const [week, setWeek] = useState<WeekSessions | null>(() => peekWeekSessions(clerkId) ?? null);
   const [routines, setRoutines] = useState<RoutineSummary[] | null>(() => peekRoutineSummaries(clerkId, cachedRoutineIds) ?? null);
   const [nights, setNights] = useState<Night[]>(() => peekLastNights(clerkId) ?? []);
@@ -254,7 +261,8 @@ export default function GoalPlanPillarScreen() {
     if (!supabase) return;
     const { data } = await supabase.from('routines').select('*, routine_exercises(*, exercises(*))').eq('id', routineId).maybeSingle();
     if (data) setDetailRoutine(data as RoutineRaw);
-    else router.push(`/workout/${routineId}` as any);
+    // No routine read: start it straight away, still counted as a program start.
+    else { markWorkoutSource('program'); router.push(`/workout/${routineId}` as any); }
   }, [supabase, router]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/goal-plan' as any));
@@ -313,12 +321,12 @@ export default function GoalPlanPillarScreen() {
                 <View
                   style={[
                     styles.dot,
-                    d.kind === 'done' ? { backgroundColor: Colors.primary }
-                      : d.kind === 'today' || d.kind === 'fuel' ? { borderWidth: 1.5, borderColor: Colors.primary }
+                    d.kind === 'done' ? { backgroundColor: C.primary }
+                      : d.kind === 'today' || d.kind === 'fuel' ? { borderWidth: 1.5, borderColor: C.primary }
                       : { backgroundColor: pal.card },
                   ]}
                 >
-                  {d.kind === 'done' && <Feather name="check" size={14} color={Colors.primaryFg} />}
+                  {d.kind === 'done' && <Icon name="check" size={14} color={C.primaryFg} />}
                 </View>
               )}
           </View>
@@ -403,7 +411,7 @@ export default function GoalPlanPillarScreen() {
             </Text>
           )}
         </Section>
-        <Stagger index={5}><CoachNote label="Drona's tip" text={ph.training_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.training_directive} /></Stagger>
       </>
     );
   };
@@ -486,17 +494,17 @@ export default function GoalPlanPillarScreen() {
                   accessibilityLabel={`${DAY_NAMES[dow]}, ${dayKcal.toLocaleString('en-US')} kcal${f ? ', fuel day' : ''}${isToday ? ', today' : ''}`}
                 >
                   <Text style={[styles.fuelLetter, { color: isToday ? C.foreground : pal.chevron }]}>{DAY_NAMES[dow].charAt(0)}</Text>
-                  <Text style={[styles.fuelKcal, { color: f ? Colors.primary : C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                  <Text style={[styles.fuelKcal, { color: f ? C.primary : C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
                     {dayKcal.toLocaleString('en-US')}
                   </Text>
-                  <View style={[styles.fuelDot, isToday ? { backgroundColor: f ? Colors.primary : pal.muted } : null]} />
+                  <View style={[styles.fuelDot, isToday ? { backgroundColor: f ? C.primary : pal.muted } : null]} />
                 </View>
               );
             })}
           </View>
           {legend && (
             <View style={styles.legend}>
-              <View style={[styles.legendDot, { backgroundColor: Colors.primary }]} />
+              <View style={[styles.legendDot, { backgroundColor: C.primary }]} />
               <Text style={[styles.legendText, { color: pal.muted }]}>{legend}</Text>
             </View>
           )}
@@ -507,7 +515,7 @@ export default function GoalPlanPillarScreen() {
             {others.map((m, i) => metricRow(m, i, others.length))}
           </Section>
         )}
-        <Stagger index={5}><CoachNote label="Drona's tip" text={ph.diet_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.diet_directive} /></Stagger>
       </>
     );
   };
@@ -588,7 +596,7 @@ export default function GoalPlanPillarScreen() {
                     <View key={n.day} style={styles.night} accessibilityLabel={`${DAY_NAMES_LONG[i]}, ${hrs == null ? 'no sleep recorded' : `${hrs.toFixed(1)} hours${met ? ', at target' : ''}`}`}>
                       <Text style={[styles.nightValue, { color: pal.muted }]}>{hrs == null ? '' : hrs.toFixed(1)}</Text>
                       <View style={{ height: BAR_AREA, justifyContent: 'flex-end' }}>
-                        <View style={[styles.bar, { height: barH, backgroundColor: met ? Colors.primary : pal.barOff }]} />
+                        <View style={[styles.bar, { height: barH, backgroundColor: met ? C.primary : pal.barOff }]} />
                       </View>
                       <Text style={[styles.dayLetter, { color: pal.label, marginTop: 6 }]}>{DAY_LETTERS[i]}</Text>
                     </View>
@@ -617,13 +625,14 @@ export default function GoalPlanPillarScreen() {
             {others.map((m, i) => metricRow(m, i, others.length))}
           </Section>
         )}
-        <Stagger index={5}><CoachNote label="Drona's tip" text={ph.readiness_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.readiness_directive} /></Stagger>
       </>
     );
   };
 
   return (
     <View style={[styles.root, { backgroundColor: pal.bg, paddingTop: insets.top }]}>
+      <HeroWash />
       {/* The Goal screen's nav: a thin back chevron and the centred title. */}
       <View style={styles.nav}>
         <Pressable onPress={back} hitSlop={12} style={styles.navBtn} accessibilityRole="button" accessibilityLabel="Back">
@@ -632,6 +641,7 @@ export default function GoalPlanPillarScreen() {
         <Text style={[styles.navTitle, { color: C.foreground }]} accessibilityRole="header">{TITLE[pillar]}</Text>
         <View style={styles.navBtn} />
       </View>
+      <PageSheet style={{ flex: 1, paddingTop: S.sm, marginTop: 6 }}>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: S.xl, paddingTop: 6, paddingBottom: program && phase ? footerSpace : insets.bottom + S.xxl }}
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); }} />}
@@ -663,8 +673,8 @@ export default function GoalPlanPillarScreen() {
         const ask = pillar === 'train' ? 'my training' : pillar === 'eat' ? 'my food targets' : 'my recovery plan';
         return (
           <FooterAction
-            label={build ? "Build this phase's workouts" : 'Adjust with Drona'}
-            accessibilityLabel={build ? "Build this phase's workouts" : `Adjust ${ask} with Drona`}
+            label={build ? "Build this phase's workouts" : 'Adjust with Drona AI'}
+            accessibilityLabel={build ? "Build this phase's workouts" : `Adjust ${ask} with Drona AI`}
             onPress={() => {
               if (build) { buildSplitFor(phase); return; }
               track('program_pillar_adjust', { pillar, seq: phase.seq });
@@ -676,6 +686,7 @@ export default function GoalPlanPillarScreen() {
           />
         );
       })()}
+      </PageSheet>
 
       {phase && (
         <FuelDaysSheet
@@ -746,7 +757,7 @@ const styles = StyleSheet.create({
   heroStatus: { fontSize: 12, lineHeight: 17, fontWeight: FontWeight.regular },
   section: { marginTop: 28 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  sectionLabel: { fontSize: 11, lineHeight: 14, letterSpacing: 0.8 },
+  sectionLabel: { fontSize: 11, lineHeight: 14, letterSpacing: 0.6 },
   sectionAction: { fontSize: 13, lineHeight: 17, fontWeight: FontWeight.semibold },
   // The day strip.
   week: { flexDirection: 'row', justifyContent: 'space-between' },

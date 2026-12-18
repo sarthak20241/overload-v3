@@ -123,8 +123,18 @@ jobs:
           deno test --allow-all supabase/functions/ai-coach/
           deno test --allow-all supabase/functions/_shared/
           deno test --allow-all supabase/functions/drona-cards/
+          deno test --allow-all supabase/functions/drona-push/
+          deno test --allow-all supabase/functions/drona-today/
           deno test --allow-all supabase/functions/revenuecat-webhook/
           deno test --allow-all supabase/functions/session-refresh/
+          deno test --allow-all supabase/functions/transcribe/
+          deno test --allow-all supabase/functions/speak/
+          deno test --allow-all lib/voiceInput.test.ts
+          deno test --allow-all lib/micEnd.test.ts
+          deno test --allow-all --unstable-sloppy-imports lib/liveWords.test.ts
+          deno test --allow-all --unstable-sloppy-imports lib/talkMode.test.ts
+          deno test --allow-all --unstable-sloppy-imports lib/speakerCore.test.ts
+          deno test --allow-all lib/readAloud.test.ts
           deno test --allow-all lib/sessionRefresh.test.ts
           # Pins ai-coach's claimsAction (the grader imports it): a change there can fail this.
           deno test --allow-all scripts/food-box-eval/grade.test.ts

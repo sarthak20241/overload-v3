@@ -1,16 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions, Easing as RNEasing } from 'react-native';
+import { useRenderCost } from '@/hooks/useRenderCost';
+import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   Easing,
   useSharedValue,
   useAnimatedStyle,
-  useReducedMotion,
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
-import { Colors, Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
+import { Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
@@ -18,9 +18,18 @@ import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { getGuestRoutines } from '@/lib/guestStore';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { mergePendingRoutines } from '@/lib/routineQueue';
-import { BottomNav, TAB_SWITCH_MS } from '@/components/ui/BottomNav';
+import { BottomNav } from '@/components/ui/BottomNav';
+import { TabScene, TAB_NAV_WAIT_MS } from '@/components/ui/TabScene';
+import { setTabTimingSink, TAB_ORDER } from '@/lib/tabShown';
+import { renderRound, takeRenderCosts } from '@/lib/renderCost';
+import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { ResumeWorkoutPrompt } from '@/components/workout/ResumeWorkoutPrompt';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
+import { PushSync } from '@/components/push/PushSync';
+import { UnitsSync } from '@/components/UnitsSync';
+import { ConnectOnLaunch } from '@/components/push/ConnectOnLaunch';
+import { WidgetGuideHost } from '@/components/widgets/WidgetGuide';
+import { ServerGuides } from '@/components/spotlight/ServerGuides';
 import { Portal } from '@/components/ui/Portal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -34,24 +43,83 @@ import { accessHasPlan, connectFirstNext } from '@/lib/paywallPlans';
 import { useSync } from '@/components/SyncProvider';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { isPurchasesAvailable } from '@/lib/revenuecat';
-import { isHardPaywallAccount, mustPay, storeRecentlyDown } from '@/lib/hardPaywall';
+import { appGateStep, drainMarksAccount, drainOnce, isHardPaywallAccount, mustPay, storeRecentlyDown } from '@/lib/hardPaywall';
 import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { afterSignup, opensOwedBuild, PHASE1_BUILD_PARAMS } from '@/lib/signupNext';
+import { markOwedBuildSent, markPhaseOwed, owedBuildSent, readPhaseOwed } from '@/lib/phaseOwed';
+import { onOpenStartSheet } from '@/lib/startSheet';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
-const ROUTINE_COLORS = Colors.routineColors;
-
-// Switching between the bottom-nav tabs: the new screen slides a little from
-// the side of the tab you tapped and fades in. The tab library animates with
-// RN's Animated, so this is RN's Easing, not Reanimated's. Only the main tabs
-// get it; the hidden screens (nutrition, food search, ...) keep their instant
-// switch.
-const TAB_SWITCH = {
-  animation: 'shift',
-  transitionSpec: {
-    animation: 'timing',
-    config: { duration: TAB_SWITCH_MS, easing: RNEasing.out(RNEasing.cubic) },
-  },
+// The five main tabs slide like pages, and the slide starts on the tap. Each
+// stays built and laid out while it is off screen, and its wrapper (TabScene)
+// slides it in on the tap itself: see lib/tabShown.ts. A fade run by the tab
+// library started only when the library's own render was done (up to a second
+// after the tap on a busy phone), and it started again on each render of this
+// layout, which hid the old tab at once and left a black frame.
+//
+// A transitionSpec is set only because the library keeps a screen laid out
+// (not `display: none`) when it has one. The scene is see-through: the scene
+// of the tab you leave stays on top until the library catches up, and
+// TabScene paints the fill. The hidden screens (nutrition, food search, ...)
+// keep the library's own instant switch.
+const TAB_SCENE = {
+  sceneStyleInterpolator: () => ({ sceneStyle: {} }),
+  transitionSpec: { animation: 'timing', config: { duration: 0 } },
+  sceneStyle: { backgroundColor: 'transparent' },
 } as const;
+const TAB_SCENE_BUILT = { ...TAB_SCENE, lazy: false } as const;
+const MAIN_TABS = new Set(TAB_ORDER);
+// How long a switch took on this phone: from the tap to the library giving
+// the tab focus, and to the JS thread being free after that.
+setTabTimingSink((timing) => {
+  const at = Date.now();
+  // A built tab slides first and switches after (BottomNav): `work_ms` is the
+  // switch alone, without that wait.
+  const wait = timing.built ? TAB_NAV_WAIT_MS : 0;
+  setTimeout(() => {
+    const settle_ms = timing.focus_ms + (Date.now() - at);
+    // Which screens rendered from the tap to here, and what each cost
+    // (lib/renderCost.ts): "history:1:412 layout:2:31".
+    const renders = takeRenderCosts();
+    const round = renderRound();
+    // The reads a tab starts when it gets focus land later: what they redraw
+    // in the next 1.5 s goes out as `after`.
+    setTimeout(() => track('tab_switch', {
+      ...timing,
+      settle_ms,
+      work_ms: Math.max(0, timing.focus_ms - wait),
+      renders,
+      // A newer tap began its own count: those renders are not this switch's.
+      after: renderRound() === round ? takeRenderCosts() : 'next_tap',
+    }), 1500);
+  }, 0);
+});
+const tabSceneLayout = ({ route, children }: { route: { name: string }; children: ReactElement }) =>
+  (MAIN_TABS.has(route.name) ? <TabScene name={route.name}>{children}</TabScene> : children);
+
+// Routines, History and Analytics are built ahead of their first visit, one at
+// a time, once the dashboard has been on screen for a moment. The first tap on
+// a tab then shows a finished screen instead of building it under the finger.
+// Each build is a transition, so a tap in the middle of one is answered first.
+const WARM_TABS = 3;
+const WARM_FIRST_MS = 1500;
+const WARM_NEXT_MS = 800;
+function TabWarmUp({ onWarm }: { onWarm: (count: number) => void }) {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const step = (count: number) => {
+      timer = setTimeout(() => {
+        startTransition(() => onWarm(count));
+        if (count < WARM_TABS) step(count + 1);
+      }, count === 1 ? WARM_FIRST_MS : WARM_NEXT_MS);
+    };
+    step(1);
+    return () => { if (timer) clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, []);
+  return null;
+}
 
 function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
@@ -162,7 +230,13 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
     };
   }, [visible, user?.id]);
 
+  // First time the sheet is open: light the Blank Workout button (lib/spotlight).
+  const blankTarget = useSpotlightTarget('blank_workout');
+  const blankTipUsed = useSpotlightTour('blank_workout', visible && render);
+  const blankTipDone = useSpotlightComplete('blank_workout');
+
   const startRoutine = (routine: Routine) => {
+    blankTipUsed();
     track('workout_start_selected', { kind: 'routine', exercise_count: (routine as any).routine_exercises?.length ?? 0 });
     markWorkoutSource('start_modal');
     onClose();
@@ -170,6 +244,8 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   };
 
   const startBlank = () => {
+    // Shown or not: they found the blank workout.
+    blankTipDone();
     track('workout_start_selected', { kind: 'blank' });
     markWorkoutSource('start_modal_blank');
     onClose();
@@ -188,7 +264,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
           ]}
         >
           <Pressable style={{ flex: 1 }}>
-            <View style={[styles.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={styles.modalHeader}>
               <View>
                 <Text style={[styles.modalTitle, { color: C.foreground }]}>Start Workout</Text>
@@ -199,18 +275,19 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                 style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}
                 hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
               >
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
             <View style={{ paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg }}>
               <TouchableOpacity
+                ref={blankTarget}
                 onPress={startBlank}
                 style={[styles.blankBtn, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}
                 activeOpacity={0.7}
               >
                 <View style={[styles.blankIcon, { backgroundColor: C.primaryMuted }]}>
-                  <Feather name="zap" size={18} color={C.accentText} />
+                  <Icon name="zap" size={18} color={C.accentText} />
                 </View>
                 <View>
                   <Text style={[styles.blankTitle, { color: C.accentText }]}>Blank Workout</Text>
@@ -237,15 +314,15 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                   <Text style={{ color: C.textMuted, fontSize: FontSize.base }}>No routines yet.</Text>
                 </View>
               ) : (
-                routines.map((routine, idx) => (
+                routines.map((routine) => (
                   <TouchableOpacity
                     key={routine.id}
                     onPress={() => startRoutine(routine)}
                     style={[styles.routineItem, { backgroundColor: C.muted, borderColor: C.border }]}
                     activeOpacity={0.7}
                   >
-                    <View style={[styles.routineDotWrap, { backgroundColor: `${ROUTINE_COLORS[idx % ROUTINE_COLORS.length]}20` }]}>
-                      <View style={[styles.routineDot, { backgroundColor: ROUTINE_COLORS[idx % ROUTINE_COLORS.length] }]} />
+                    <View style={[styles.routineDotWrap, { backgroundColor: C.card }]}>
+                      <Icon name="dumbbell" size={16} color={C.mutedFg} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.routineName, { color: C.foreground }]}>{routine.name}</Text>
@@ -253,7 +330,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                         {(routine as any).routine_exercises?.length || 0} exercises
                       </Text>
                     </View>
-                    <Feather name="play" size={14} color={C.textMuted} />
+                    <Icon name="play" size={14} color={C.textMuted} />
                   </TouchableOpacity>
                 ))
               )}
@@ -266,12 +343,39 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   );
 }
 
-export default function AppLayout() {
+// The tab bar, the start-workout sheet and the resume prompt. They follow the
+// path, so they live here and not in the layout: a tab switch redraws this
+// small part only.
+function WorkoutChrome() {
   const [modalOpen, setModalOpen] = useState(false);
+  useEffect(() => onOpenStartSheet(() => { track('start_workout_modal_opened'); setModalOpen(true); }), []);
+  const openModal = useCallback(() => { track('start_workout_modal_opened'); setModalOpen(true); }, []);
+  const closeModal = useCallback(() => setModalOpen(false), []);
+  const pathname = usePathname();
+  // The nutrition day view is a focused full screen with its own bottom input
+  // (Journable model). Hide the workout tab bar + workout overlays there so the
+  // input is reachable and the screen reads as its own destination.
+  const hideWorkoutChrome =
+    pathname === '/nutrition' || pathname === '/food-search' || pathname === '/food-detail'
+    || pathname === '/meal-builder' || pathname === '/quick-add';
+  if (hideWorkoutChrome) return null;
+  return (
+    <>
+      <BottomNav onOpenModal={openModal} />
+      <StartWorkoutModal visible={modalOpen} onClose={closeModal} />
+      <ResumeWorkoutPrompt />
+    </>
+  );
+}
+
+export default function AppLayout() {
+  useRenderCost('layout');
   const { isSignedIn, isLoaded, user } = useClerkUser();
   const { isGuest, isLoaded: guestLoaded } = useGuestMode();
   const { C } = useTheme();
-  const pathname = usePathname();
+  // No usePathname here: it changes on every tab switch, and reading it
+  // redrew this whole layout (and with it the tab library's options) on each
+  // one. The bar and the workout overlays read it themselves (WorkoutChrome).
   const router = useRouter();
   const { flushNow } = useSync();
 
@@ -288,10 +392,29 @@ export default function AppLayout() {
   // The latest access for code that runs inside long-lived effects.
   const coachAccessRef = useRef(coachAccess);
   coachAccessRef.current = coachAccess;
+  // The account signed in right now, for async work that outlives a render.
+  const currentUserIdRef = useRef<string | null>(user?.id ?? null);
+  currentUserIdRef.current = user?.id ?? null;
   // The account the drain was for: the exemption holds only for it, never
   // for another account signed in later on the same mounted layout.
   const [drainedFor, setDrainedFor] = useState<string | null>(null);
   const drainedSignup = !!drainedFor && drainedFor === (user?.id ?? null);
+  // A sign-up still being saved (profile, program: can take longer than the
+  // first-run check's 6 s cap on a slow network). Until it lands nobody knows
+  // this mount will route to phase 1, so the gate waits instead of flashing
+  // the paywall. `account` is null for a guest.
+  const [draining, setDraining] = useState<{ account: string | null } | null>(null);
+  const signupDraining = !!draining && draining.account === (user?.id ?? null);
+  // A save that hangs must not hold the spinner for ever. If it is still
+  // running after 20 s the gate decides anyway, and on a very slow network
+  // the paywall can show before phase 1 (the old flash, now bounded).
+  // Keyed on the account, so a joiner's onStart does not restart the 20 s.
+  const drainingKey = draining ? draining.account ?? 'guest' : null;
+  useEffect(() => {
+    if (!drainingKey) return;
+    const t = setTimeout(() => setDraining(null), 20_000);
+    return () => clearTimeout(t);
+  }, [drainingKey]);
   // The gate only decides on a fresh server answer. The hook paints the last
   // saved access first, and right after a purchase, restore or code that saved
   // value still says 'free': deciding on it would send a new Pro straight
@@ -323,6 +446,16 @@ export default function AppLayout() {
     return () => clearTimeout(t);
     // user?.id too: a new account restarts its own 8 s wait.
   }, [gateApplies, gateFresh, user?.id]);
+  // Sign-up's phase 1 build, still to be done (lib/phaseOwed.ts). Null while
+  // the phone's note is read.
+  const [phaseOwed, setPhaseOwed] = useState<boolean | null>(null);
+  useEffect(() => {
+    setPhaseOwed(null);
+    if (!user?.id) return;
+    let live = true;
+    void readPhaseOwed(user.id).then((v) => { if (live) setPhaseOwed(v); });
+    return () => { live = false; };
+  }, [user?.id]);
   // The per-request-auth client (stable identity): it fails loudly when no
   // Clerk token is available, so the check can't mistake an anon empty-rows
   // response for a brand-new account.
@@ -330,6 +463,15 @@ export default function AppLayout() {
   useEffect(() => {
     if (!isLoaded || !guestLoaded) return;
     if (!isSignedIn && !isGuest) return; // the auth redirect below handles this
+    // Signed in, but Clerk's user has not landed yet: wait. Draining now would
+    // save the intake with no account id and use up the stashed blob, and the
+    // just-signed-up mark below would be keyed to nobody. user?.id is in the
+    // deps, so this runs again the moment it arrives. Same 6 s cap as the
+    // check below, so a user that never lands cannot hold the spinner.
+    if (isSignedIn && !user?.id) {
+      const waitCap = setTimeout(() => setNeedsOnboarding((v) => (v === null ? false : v)), 6000);
+      return () => clearTimeout(waitCap);
+    }
     let cancelled = false;
     let settled = false;
     const settle = (value: boolean) => {
@@ -352,97 +494,137 @@ export default function AppLayout() {
     // continued as guest), save it under that identity before the onboarding
     // check - draining marks onboarding done, so the check then returns false
     // and they land straight on the dashboard with their plan.
-    drainPendingOnboarding(target)
-      .then(async (drained) => {
-        if (drained) {
-          const { dest, firstPhaseId } = drained;
-          if (!cancelled) setDrainedFor(target.clerkId);
-          void flushNow();
-          // The own-AI path decides on a FRESH access answer, read before the
-          // first-run spinner lifts: right after sign-in the saved answer is
-          // still loading, and a returning payer would be shown a sale. Three
-          // seconds at most; with no answer they get the paywall, which is
-          // closable for a payer.
-          if (drained.connectFirst && isSignedIn) {
-            await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
-            // One tick, so the hook's new state has rendered into the ref.
-            await new Promise((r) => setTimeout(r, 0));
-          }
-          // No early return when the effect re-ran during that wait: the blob
-          // is already cleared, so this is the only chance to send them on.
-          // settle() ignores a cancelled run by itself, and the router is stable.
-          settle(false);
-          // The short "Use my own AI" path: they came for the connector, so
-          // the paywall opens on that side. Its success screen leads on to the
-          // connector setup. Guests and web have nothing to buy here.
-          const connectNext = connectFirstNext({
-            connectFirst: drained.connectFirst,
-            isSignedIn: !!isSignedIn,
-            os: Platform.OS,
-            // A brand-new account has no plan, so it gets the paywall. An
-            // older payer who signs in skips the sale.
-            hasConnector: accessHasPlan(coachAccessRef.current, 'either'),
-          });
-          if (connectNext?.to === 'connect-ai') {
-            router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any);
-            return;
-          }
-          if (connectNext?.to === 'paywall') {
-            router.replace({ pathname: '/upgrade', params: connectNext.params } as any);
-            return;
-          }
-          // Sign-up's next step is phase 1's workouts, not the dashboard:
-          // the Goal screen opens the build at once, the user reads the
-          // draft, talks it through with Drona if they like, and taps Save.
-          // The onboarding paywall comes after that sheet closes (then=upgrade
-          // on mobile), so the first thing they see is their plan, not a price.
-          if (isSignedIn && firstPhaseId && dest !== '/(app)/routines') {
-            router.replace({
-              pathname: '/goal-plan',
-              params: {
-                build: 'phase',
-                auto: '1',
-                // The film tour plays on top while phase 1 builds.
-                tour: '1',
-                ...(Platform.OS === 'ios' || Platform.OS === 'android' ? { then: 'upgrade' } : {}),
-              },
-            } as any);
-            return;
-          }
-          // Paywall funnel (paywall-plan.md): a signed-in convert on iOS or
-          // Android gets the warm-up → reminder → paywall sequence right after
-          // their plan is saved; /upgrade routes to the reveal choice's
-          // destination when they finish or skip. Guests aren't sold to (no
-          // Clerk id for the RC webhook to attribute a purchase to).
-          if (isSignedIn && (Platform.OS === 'ios' || Platform.OS === 'android')) {
-            router.replace({
-              pathname: '/upgrade',
-              params: {
-                flow: 'onboarding',
-                ...(dest === '/(app)/routines' ? { dest: 'routines' } : {}),
-              },
-            });
-            return;
-          }
-          // Honor the reveal choice: "build my own routines" lands on the
-          // routines screen instead of the dashboard.
-          if (dest === '/(app)/routines') router.replace('/(app)/routines');
+    // What to do once the drain is done: route a fresh sign-up to the paywall
+    // (or phase 1), or run the first-run check. Part of the shared drain
+    // below, so anyone who joins it hears back only after the route.
+    const routeAfterDrain = async (drained: Awaited<ReturnType<typeof drainPendingOnboarding>>) => {
+      if (drained) {
+        const { dest, firstPhaseId } = drained;
+        // Always, even when this run was cancelled by a quick re-run right
+        // after sign-in (Clerk's user lands a beat later): the blob is gone
+        // now, so the re-run cannot set it, and without it the hard-paywall
+        // gate locks the new account on the Drona side and wins the race
+        // with the route chosen below. Keyed to this account only.
+        // A drain that finishes after another account signed in must not
+        // overwrite that account's mark.
+        if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
+        void flushNow();
+        // Both paths below decide on a FRESH access answer, read before the
+        // first-run spinner lifts: right after sign-in the saved answer is
+        // still loading, and a returning payer would be shown a sale. Three
+        // seconds at most; with no answer they get the paywall, which is
+        // closable for a payer.
+        if (isSignedIn && (drained.connectFirst || firstPhaseId)) {
+          await Promise.race([refreshCoachAccess(), new Promise((r) => setTimeout(r, 3000))]);
+          // One tick, so the hook's new state has rendered into the ref.
+          await new Promise((r) => setTimeout(r, 0));
+        }
+        // No early return when the effect re-ran during that wait: the blob
+        // is already cleared, so this is the only chance to send them on.
+        // settle() ignores a cancelled run by itself, and the router is stable.
+        settle(false);
+        // The short "Use my own AI" path: they came for the connector, so
+        // the paywall opens on that side. Its success screen leads on to the
+        // connector setup. Guests and web have nothing to buy here.
+        const connectNext = connectFirstNext({
+          connectFirst: drained.connectFirst,
+          isSignedIn: !!isSignedIn,
+          os: Platform.OS,
+          // A brand-new account has no plan, so it gets the paywall. An
+          // older payer who signs in skips the sale.
+          hasConnector: accessHasPlan(coachAccessRef.current, 'either'),
+        });
+        if (connectNext?.to === 'connect-ai') {
+          router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any);
           return;
         }
-        return resolveNeedsOnboarding(target).then(settle);
-      })
-      .catch(() => settle(false));
+        if (connectNext?.to === 'paywall') {
+          router.replace({ pathname: '/upgrade', params: connectNext.params } as any);
+          return;
+        }
+        // Sign-up's next step: the paywall, then phase 1's workouts
+        // (lib/signupNext.ts). The note makes this layout open the build once
+        // the paywall lets them through. A payer, or a build with no store,
+        // goes straight to it.
+        if (isSignedIn && firstPhaseId && dest !== '/(app)/routines') {
+          await markPhaseOwed(target.clerkId);
+          const next = afterSignup({
+            hasPro: accessHasPlan(coachAccessRef.current, 'pro'),
+            hasConnect: accessHasPlan(coachAccessRef.current, 'connect'),
+            canBuy: isPurchasesAvailable(),
+          });
+          if (next === 'paywall') router.replace({ pathname: '/upgrade', params: { flow: 'onboarding' } } as any);
+          else if (next === 'build') {
+            markOwedBuildSent(target.clerkId);
+            router.replace({ pathname: '/goal-plan', params: PHASE1_BUILD_PARAMS } as any);
+          }
+          return;
+        }
+        // Paywall funnel (paywall-plan.md): a signed-in convert on iOS or
+        // Android gets the warm-up → reminder → paywall sequence right after
+        // their plan is saved; /upgrade routes to the reveal choice's
+        // destination when they finish or skip. Guests aren't sold to (no
+        // Clerk id for the RC webhook to attribute a purchase to).
+        if (isSignedIn && (Platform.OS === 'ios' || Platform.OS === 'android')) {
+          router.replace({
+            pathname: '/upgrade',
+            params: {
+              flow: 'onboarding',
+              ...(dest === '/(app)/routines' ? { dest: 'routines' } : {}),
+            },
+          });
+          return;
+        }
+        // Honor the reveal choice: "build my own routines" lands on the
+        // routines screen instead of the dashboard.
+        if (dest === '/(app)/routines') router.replace('/(app)/routines');
+        return;
+      }
+      return resolveNeedsOnboarding(target).then(settle);
+    };
+    // One drain at a time per account: a re-run of this effect (or a fresh
+    // mount of this layout) while one is saving joins it. Draining twice would
+    // save the program twice; and a joiner that found the blob gone would let
+    // the gate decide before the first run routes to phase 1 (the paywall flash).
+    const { joined, result } = drainOnce(
+      target.clerkId,
+      (started) => drainPendingOnboarding(target, { onStart: started }).then(async (drained) => {
+        await routeAfterDrain(drained);
+        return drained;
+      }),
+      // Called once the drain finds a stashed sign-up (at once for a joiner
+      // that comes in after that).
+      () => setDraining((d) => (d && d.account === target.clerkId ? d : { account: target.clerkId })),
+    );
+    if (joined) {
+      // Its spinner comes from onStart above (only once a sign-up was found).
+      // `result` settles only after the first run has routed, so this
+      // finally cannot lift the spinner before phase 1 is on its way.
+      result
+        .then((drained) => {
+          // The first run routes; this one only marks the account and lifts its spinner.
+          if (drained) {
+            if (drainMarksAccount(target.clerkId, currentUserIdRef.current)) setDrainedFor(target.clerkId);
+            settle(false);
+            return;
+          }
+          return resolveNeedsOnboarding(target).then(settle);
+        })
+        .catch(() => settle(false))
+        .finally(() => setDraining((d) => (d && d.account === target.clerkId ? null : d)));
+      return () => {
+        cancelled = true;
+        clearTimeout(timeout);
+      };
+    }
+    result
+      .catch(() => settle(false))
+      .finally(() => setDraining((d) => (d && d.account === target.clerkId ? null : d)));
     return () => {
       cancelled = true;
       clearTimeout(timeout);
     };
   }, [isLoaded, guestLoaded, isSignedIn, isGuest, user?.id, onboardingCheckClient, flushNow, router]);
-  // The nutrition day view is a focused full screen with its own bottom input
-  // (Journable model). Hide the workout tab bar + workout overlays there so the
-  // input is reachable and the screen reads as its own destination.
-  const hideWorkoutChrome =
-    pathname === '/nutrition' || pathname === '/food-search' || pathname === '/food-detail'
-    || pathname === '/meal-builder' || pathname === '/quick-add';
 
   // Mirror health-hub data + recompute readiness on app-open / foreground.
   // No-op for guests and when no hub adapter exists. Called before the early
@@ -456,9 +638,16 @@ export default function AppLayout() {
   // returns below (rules of hooks).
   useForegroundProgramSync();
 
-  // "Reduce Motion" on the phone turns the tab slide off.
-  const reduceMotion = useReducedMotion();
-  const tabOptions = reduceMotion ? undefined : TAB_SWITCH;
+  // How many of Routines, History, Analytics are built ahead (TabWarmUp).
+  const [warmTabs, setWarmTabs] = useState(0);
+  const warmOptions = (nth: number) => (warmTabs >= nth ? TAB_SCENE_BUILT : TAB_SCENE);
+  // One options object per theme, not a new one per render: the tab library
+  // re-reads every screen's options when this changes.
+  const screenOptions = useMemo(() => ({
+    headerShown: false,
+    tabBarStyle: { display: 'none' as const },
+    sceneStyle: { backgroundColor: C.background },
+  }), [C.background]);
 
   // Wait for both auth and guest-flag reads on cold start; otherwise we may
   // briefly redirect a signed-in user (Clerk hasn't restored from SecureStore
@@ -500,40 +689,62 @@ export default function AppLayout() {
   // Hard paywall. A new account waits for its access read (a spinner, not a
   // flash of the dashboard); once read, not paying = the paywall. A failed
   // read stays 'unknown' and never locks.
-  if (gateApplies && !drainedSignup && !storeRecentlyDown()) {
-    if (!gateFresh && !accessWaitOver) {
-      return (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.background }}>
-          <OrbLoader size="small" color={C.textMuted} />
-        </View>
-      );
-    }
+  // A sign-up still saving waits too (lib/hardPaywall.ts appGateStep).
+  const gateStep = appGateStep({
+    gateApplies,
+    drainedSignup,
+    signupDraining,
+    storeDown: storeRecentlyDown(),
+    gateFresh,
+    accessWaitOver,
     // Past the 8 s wait with no fresh read, the access on hand is the saved
     // one, which right after a purchase still says 'free': treat it as
     // unknown so a payer is never locked out by a hung read.
-    if (mustPay({ createdAt: user?.createdAt, accessState: gateFresh ? coachAccess.state : 'unknown', purchasesAvailable: true, hasConnect: gateFresh && coachAccess.connect === true })) {
-      return <Redirect href={{ pathname: '/upgrade', params: { flow: 'locked' } } as any} />;
-    }
+    mustPay: mustPay({ createdAt: user?.createdAt, accessState: gateFresh ? coachAccess.state : 'unknown', purchasesAvailable: true, hasConnect: gateFresh && coachAccess.connect === true }),
+  });
+  // Phase 1's note not read yet (a moment at launch): hold too, or the
+  // dashboard would flash before the build opens.
+  const buildOwed = !drainedSignup && opensOwedBuild({
+    owed: phaseOwed,
+    sentThisLaunch: owedBuildSent(user?.id),
+    gateApplies,
+    hasPro: gateFresh && accessHasPlan(coachAccess, 'pro'),
+  });
+  if (gateStep === 'wait' || (!!user?.id && phaseOwed === null)) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.background }}>
+        <OrbLoader size="small" color={C.textMuted} />
+      </View>
+    );
+  }
+  if (gateStep === 'paywall') {
+    return <Redirect href={{ pathname: '/upgrade', params: { flow: 'locked' } } as any} />;
+  }
+  // Past the paywall with phase 1 still to be built: that comes before the
+  // app (lib/signupNext.ts). This mount's own sign-up routes itself.
+  if (buildOwed) {
+    return <Redirect href={{ pathname: '/goal-plan', params: PHASE1_BUILD_PARAMS } as any} />;
   }
 
   return (
     <>
-      {/* Mid-switch both screens are see-through, so the space behind them
-          and each scene's own fill must be the app background. Otherwise the
-          navigation library's light grey default flashes through. */}
+      {/* The main tabs' scenes are see-through (TAB_SCENE), so the space
+          behind them must be the app background. Otherwise the navigation
+          library's light grey default shows through. */}
       <View style={{ flex: 1, backgroundColor: C.background }}>
+        {/* Screens stay in the view tree when they are off screen. Taking a
+            tab out and putting it back cost a full layout and first draw on
+            every switch. */}
         <Tabs
-          screenOptions={{
-            headerShown: false,
-            tabBarStyle: { display: 'none' },
-            sceneStyle: { backgroundColor: C.background },
-          }}
+          detachInactiveScreens={false}
+          screenLayout={tabSceneLayout}
+          screenOptions={screenOptions}
         >
-          <Tabs.Screen name="index" options={tabOptions} />
-          <Tabs.Screen name="routines" options={tabOptions} />
-          <Tabs.Screen name="history" options={tabOptions} />
-          <Tabs.Screen name="analytics" options={tabOptions} />
-          <Tabs.Screen name="profile" options={tabOptions} />
+          <Tabs.Screen name="index" options={TAB_SCENE} />
+          <Tabs.Screen name="routines" options={warmOptions(1)} />
+          <Tabs.Screen name="history" options={warmOptions(2)} />
+          <Tabs.Screen name="analytics" options={warmOptions(3)} />
+          <Tabs.Screen name="profile" options={TAB_SCENE} />
           {/*
             Exercise Library management screen. Hidden from the bottom nav —
             reached via the Routines header book icon or Profile > My Exercises.
@@ -577,13 +788,17 @@ export default function AppLayout() {
           <Tabs.Screen name="admin/research" options={{ href: null }} />
         </Tabs>
       </View>
+      <TabWarmUp onWarm={setWarmTabs} />
 
-      {!hideWorkoutChrome && <BottomNav onOpenModal={() => { track('start_workout_modal_opened'); setModalOpen(true); }} />}
-      {!hideWorkoutChrome && (
-        <StartWorkoutModal visible={modalOpen} onClose={() => setModalOpen(false)} />
-      )}
-      {!hideWorkoutChrome && <ResumeWorkoutPrompt />}
+      <WorkoutChrome />
       <OfflineBanner />
+      {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
+      {isSignedIn && user?.id ? <UnitsSync key={user.id} userId={user.id} /> : null}
+      {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
+      {isSignedIn && user?.id ? <WidgetGuideHost /> : null}
+      {/* Keyed on the account: a switch starts a fresh load, and an old
+          account's late answer never lands. */}
+      {isSignedIn && user?.id ? <ServerGuides key={user.id} /> : null}
     </>
   );
 }
@@ -635,7 +850,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   routineDotWrap: { width: 40, height: 40, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
-  routineDot: { width: 12, height: 12, borderRadius: 6 },
   routineName: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   routineSub: { fontSize: FontSize.sm, marginTop: 2 },
 });

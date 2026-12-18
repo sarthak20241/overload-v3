@@ -1,0 +1,27 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.overload'
+version = '1.0.0'
+
+android {
+  namespace "com.overload.glance"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  // The font and the body pictures of the iPhone widgets: one copy for both phones.
+  sourceSets {
+    main {
+      assets.srcDirs += ['../../../targets/widget/Fonts', '../../../targets/widget/Assets.xcassets']
+    }
+  }
+}
+
+dependencies {
+  implementation "com.facebook.react:react-android"
+  // 1.17: ProgressStyle and promoted (Live Update) notifications.
+  implementation "androidx.core:core-ktx:1.17.0"
+}

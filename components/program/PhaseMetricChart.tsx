@@ -54,6 +54,7 @@ interface LineProps {
 }
 
 export function MetricLineChart({ width, points, weeks, endTarget, height = CHART_HEIGHT }: LineProps) {
+  const { C } = useTheme();
   const pal = useGoalPalette();
   const H = height;
   const x1 = width - X1_INSET;
@@ -93,8 +94,8 @@ export function MetricLineChart({ width, points, weeks, endTarget, height = CHAR
               edge shows. In user space from the line's top, so it fades the
               same however flat the line is. */}
           <LinearGradient id="metricFill" gradientUnits="userSpaceOnUse" x1="0" y1={String(fillTop)} x2="0" y2={String(fillTop + (H - fillTop) * 0.7)}>
-            <Stop offset="0" stopColor={Colors.primary} stopOpacity={0.06} />
-            <Stop offset="1" stopColor={Colors.primary} stopOpacity={0} />
+            <Stop offset="0" stopColor={C.primary} stopOpacity={0.06} />
+            <Stop offset="1" stopColor={C.primary} stopOpacity={0} />
           </LinearGradient>
         </Defs>
         {area && <Path d={area} fill="url(#metricFill)" />}
@@ -108,8 +109,8 @@ export function MetricLineChart({ width, points, weeks, endTarget, height = CHAR
             fill="none"
           />
         )}
-        {line && <Path d={line} stroke={Colors.primary} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />}
-        {last && <Circle cx={last.x} cy={last.y} r={4.5} fill={Colors.primary} />}
+        {line && <Path d={line} stroke={C.primary} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+        {last && <Circle cx={last.x} cy={last.y} r={4.5} fill={C.primary} />}
         <Circle cx={tx} cy={ty} r={5} fill={pal.bg} stroke={pal.ring} strokeWidth={1.25} />
       </Svg>
     </View>
@@ -145,8 +146,8 @@ export function MetricBarsChart({ width, values, weeks, curWeek, target, targetL
     const v = w < values.length ? values[w] : undefined;
     if (v != null && v > 0) {
       const h = Math.max(2, (bot - top) * v / mx);
-      const fill = w < curWeek - 1 ? Colors.primary : C.primaryBorder;
-      bars.push(<Rect key={`b${w}`} x={x} y={bot - h} width={bw} height={h} rx={4} fill={w < curWeek - 1 ? fill : Colors.primary} opacity={w < curWeek - 1 ? 1 : 0.45} />);
+      const fill = w < curWeek - 1 ? C.primary : C.primaryBorder;
+      bars.push(<Rect key={`b${w}`} x={x} y={bot - h} width={bw} height={h} rx={4} fill={w < curWeek - 1 ? fill : C.primary} opacity={w < curWeek - 1 ? 1 : 0.45} />);
     } else {
       bars.push(<Rect key={`b${w}`} x={x} y={bot - 6} width={bw} height={6} rx={3} fill={C.muted} />);
     }

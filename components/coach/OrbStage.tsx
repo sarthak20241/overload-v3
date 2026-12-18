@@ -81,7 +81,7 @@ export function OrbStage({ state, label, detail, size = 168, level = 0.3, paused
             brightness={size < 70 ? 1.8 : 1}
             color={signalOrbColor(mode)}
             paused={paused}
-            placeholder={<DronaMark size={Math.max(10, Math.round(size * 0.22))} color={C.accentText} state="static" />}
+            placeholder={<DronaMark size={Math.max(10, Math.round(size * 0.22))} state="static" />}
           />
         </View>
       </View>

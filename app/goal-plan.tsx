@@ -17,17 +17,23 @@
  * weight against the target when there is one, and the rows carry the plan
  * text only. Nothing here needs the metrics tables to exist.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '@/lib/analytics';
+import { readPlanChatParams } from '@/lib/coachAppAction';
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useTheme } from '@/hooks/useTheme';
 import { readCardHistory } from '@/lib/dronaCard';
 import { waitingCount } from '@/lib/dronaInbox';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { metricValueIn, programInUnits } from '@/lib/programUnits';
+import { weightIn } from '@/lib/unitPrefs';
 import { haptics } from '@/lib/haptics';
 import {
   loadActiveProgram,
@@ -45,7 +51,7 @@ import {
   phaseProgress,
 } from '@/lib/phaseMetrics';
 import { loadMetricSeries, type MetricSeries } from '@/lib/phaseMetricSeries';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { CHART_HEIGHT, MetricBarsChart, MetricLineChart } from '@/components/program/PhaseMetricChart';
 import { MetricLogSheet } from '@/components/program/MetricLogSheet';
 import { PlanRows } from '@/components/program/PlanRows';
@@ -62,6 +68,8 @@ import { Colors, Radius, FontWeight } from '@/constants/theme';
 import { OrbRefreshControl, RefreshOrb } from '@/components/ui/OrbRefresh';
 import { SignupTour } from '@/components/onboarding/SignupTour';
 import { phaseLineFor } from '@/lib/signupTour';
+import { clearPhaseOwed, markOwedBuildSent } from '@/lib/phaseOwed';
+import { isSignupBuildVisit, onSignupBuild, type SignupBuildState } from '@/lib/signupBuild';
 
 function fmtShortISO(iso: string): string {
   const [y, m, d] = iso.split('-').map((n) => parseInt(n, 10));
@@ -92,14 +100,23 @@ export default function GoalPlanScreen() {
   // phase 1. It fires once, after the program loads. &seq=N builds that phase
   // instead (the next-phase card). &auto=1 skips the plan form and builds at
   // once; a draft waiting for the phase opens first either way.
-  // &then=upgrade (sign-up only): when the sheet closes, carry on to the
-  // onboarding paywall that used to come straight after sign-up.
+  // &then=home (sign-up only, after the paywall): when the sheet closes, go on
+  // to the dashboard.
   // &tour=1 (sign-up only): the film tour plays on top while the build runs
   // underneath, so the wait for phase 1 is the tour (components/onboarding/SignupTour).
-  const { build: buildParam, seq: seqParam, auto: autoParam, then: thenParam, drona: dronaParam, kcal: kcalParam, tour: tourParam } =
-    useLocalSearchParams<{ build?: string; seq?: string; auto?: string; then?: string; drona?: string; kcal?: string; tour?: string }>();
+  // ?drona=chat&ask=...&fresh=1 arrives from Drona's plan chat card in plain
+  // chat (lib/coachAppAction.ts planChatRoute): the same program chat, the
+  // user's request typed and unsent; fresh starts a new goal.
+  const { build: buildParam, seq: seqParam, auto: autoParam, then: thenParam, drona: dronaParam, kcal: kcalParam, tour: tourParam, ask: askParam, fresh: freshParam } =
+    useLocalSearchParams<{ build?: string; seq?: string; auto?: string; then?: string; drona?: string; kcal?: string; tour?: string; ask?: string; fresh?: string }>();
   const [tourOn, setTourOn] = useState(tourParam === '1' && !tourPlayed);
-  // Read by the paywall hand-off below, which must not cut the tour short.
+  // Sign-up's visit, read once: the tour param is cleared when the tour ends.
+  // Its build sheet has no way into the coach menu (lib/signupBuild.ts).
+  const [signupVisit] = useState(() => isSignupBuildVisit({ then: thenParam, tour: tourParam }));
+  // Where the phase 1 build under the tour stands, for the tour's status line.
+  const [signupBuildState, setSignupBuildState] = useState<SignupBuildState>(null);
+  useEffect(() => (signupVisit ? onSignupBuild(setSignupBuildState) : undefined), [signupVisit]);
+  // Read by continueHome below, which must not cut the tour short.
   const tourOnRef = useRef(tourOn);
   tourOnRef.current = tourOn;
   const autoBuildFired = useRef(false);
@@ -107,6 +124,9 @@ export default function GoalPlanScreen() {
   // ?drona=calories&kcal=N arrives from the goal sheet's "Change my whole plan
   // with Drona": open the program chat once, the request typed and unsent.
   const [programDraft, setProgramDraft] = useState<string | undefined>(undefined);
+  // A new goal from Drona's card: the chat opens as a new program, not as a
+  // change to the running one (that one stays until the new one is applied).
+  const [programFresh, setProgramFresh] = useState(false);
   const dronaFired = useRef(false);
   const { C } = useTheme();
   const supabase = useSupabaseClient();
@@ -117,7 +137,10 @@ export default function GoalPlanScreen() {
 
   // Paint at once from the screen cache when another screen (or the last
   // visit) already read the program; the focus load refreshes it behind.
-  const [program, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  // `stored` is the plan as saved (kg, km); the screen shows `program`, in the person's units.
+  const [stored, setProgram] = useState<ActiveProgram | null>(() => peekActiveProgram(clerkId) ?? null);
+  const units = useUnits();
+  const program = useMemo(() => programInUnits(stored, units), [stored, units]);
   const [loading, setLoading] = useState(() => peekActiveProgram(clerkId) === undefined);
   const [refreshing, setRefreshing] = useState(false);
   const loadSeq = useRef(0);
@@ -143,15 +166,15 @@ export default function GoalPlanScreen() {
   // First-visit hint on the phase card. Never on the sign-up visit (the film
   // and the build own that one), so it shows the first time the user comes back.
   const phaseTarget = useSpotlightTarget('phase_card');
-  const phaseHintUsed = useSpotlightTour(
-    'goal_plan',
-    // A dashboard build handoff (build=phase) holds it only until that build
-    // has run; its coach sheet is covered by !coachOpen. The sign-up visit
-    // (film tour) never gets it.
-    !loading && !!program && !tourOn && tourParam !== '1'
-      && !(buildParam === 'phase' && !handoffDone)
-      && !coachOpen && !logOpen && !aboutOpen,
-  );
+  // A dashboard build handoff (build=phase) holds it only until that build
+  // has run; its coach sheet is covered by !coachOpen. The sign-up visit
+  // (film tour) never gets it.
+  const phaseHintReady = !loading && !!program && !tourOn && tourParam !== '1'
+    && !(buildParam === 'phase' && !handoffDone)
+    && !coachOpen && !logOpen && !aboutOpen;
+  const phaseHintUsed = useSpotlightTour('goal_plan', phaseHintReady);
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts).
+  useServerGuide('goal_plan', phaseHintReady);
   const [buildSeed, setBuildSeed] = useState<PhaseBuildSeed | null>(null);
   const [buildAuto, setBuildAuto] = useState(false);
   const [buildPhaseId, setBuildPhaseId] = useState<string | null>(null);
@@ -176,6 +199,8 @@ export default function GoalPlanScreen() {
       const [p, lv] = await Promise.all([loadActiveProgram(supabase, clerkId, { fresh }), loadLiveReadings(supabase, clerkId).catch(() => null)]);
       if (seq !== loadSeq.current) return;
       setProgram(p);
+      // No program any more (ended, or never saved): nothing left to build.
+      if (!p && signupVisit) void clearPhaseOwed(clerkId);
       if (lv) setLive(lv);
       setLoadFailed(false);
       // Warm Train, Eat and Recover for the phase the plan rows open, so a
@@ -286,6 +311,13 @@ export default function GoalPlanScreen() {
     setCoachOpen(true);
   }, []);
 
+  // Opened once per launch, whatever door led here. Marked on arrival, not
+  // when the build starts: a program that does not load, or a Back before it
+  // does, must not send the person from the dashboard straight back here.
+  useEffect(() => {
+    if (signupVisit) markOwedBuildSent(clerkId);
+  }, [signupVisit, clerkId]);
+
   // Open the build flow for the user the dashboard (or sign-up) sent here,
   // but only while that phase really has no split.
   useEffect(() => {
@@ -294,24 +326,45 @@ export default function GoalPlanScreen() {
     const phase = (Number.isFinite(want) ? program.phases.find((ph) => ph.seq === want) : null)
       ?? currentPhase ?? program.phases[0] ?? null;
     autoBuildFired.current = true;
+    if (signupVisit) {
+      track('phase1_build_opened', { already_built: !!phase && phase.routines.length > 0 });
+      if (phase && phase.routines.length > 0) void clearPhaseOwed(clerkId);
+    }
     // State too, not just the ref: the phase hint reads it, and a phase that
     // already has routines opens no coach, so nothing else would re-render.
     setHandoffDone(true);
     if (phase && phase.routines.length === 0) buildSplitFor(phase, autoParam === '1');
-    else if (thenParam === 'upgrade') continueToUpgrade();
+    else continueHome();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildParam, seqParam, autoParam, currentPhase, program, buildSplitFor]);
 
-  // Sign-up's build came first; the onboarding paywall follows it, once.
-  // While the tour plays it waits, and goes when the tour ends.
-  const upgradeFired = useRef(false);
-  const upgradeWaiting = useRef(false);
-  const continueToUpgrade = useCallback(() => {
-    if (thenParam !== 'upgrade' || upgradeFired.current) return;
-    if (tourOnRef.current) { upgradeWaiting.current = true; return; }
-    upgradeFired.current = true;
-    router.replace({ pathname: '/upgrade', params: { flow: 'onboarding' } } as any);
+  // Sign-up's last step (the paywall came first, lib/signupNext.ts): when the
+  // build sheet closes the person goes on to the dashboard, once. While the
+  // tour plays it waits, and goes when the tour ends.
+  const wentHome = useRef(false);
+  const homeWaiting = useRef(false);
+  const continueHome = useCallback(() => {
+    if (thenParam !== 'home' || wentHome.current) return;
+    if (tourOnRef.current) { homeWaiting.current = true; return; }
+    wentHome.current = true;
+    router.replace('/(app)');
   }, [thenParam, router]);
+
+  // Keyed on the card's params, not the once-only ref: a second card that
+  // lands on a Goal screen still mounted opens its own request.
+  const planChatHandled = useRef<string | null>(null);
+  useEffect(() => {
+    const chat = readPlanChatParams({ drona: dronaParam, ask: askParam, fresh: freshParam });
+    const key = chat && `${chat.fresh ? 1 : 0}|${chat.draft ?? ''}`;
+    if (!chat || key === planChatHandled.current || loading) return;
+    planChatHandled.current = key;
+    setProgramDraft(chat.draft);
+    setProgramFresh(chat.fresh);
+    setBuildSeed(null);
+    setBuildPhaseId(null);
+    track('program_chat_from_drona_card', { fresh: chat.fresh, has_request: !!chat.draft });
+    setCoachOpen(true);
+  }, [dronaParam, askParam, freshParam, loading]);
 
   useEffect(() => {
     if (dronaParam !== 'calories' || dronaFired.current || loading) return;
@@ -333,7 +386,7 @@ export default function GoalPlanScreen() {
   const confirmEnd = useCallback(() => {
     Alert.alert(
       'End this program?',
-      'Your daily goal stays exactly where it is now. Drona stops changing it, and the plan moves to your history.',
+      'Your daily goal stays exactly where it is now. Drona AI stops changing it, and the plan moves to your history.',
       [
         { text: 'Keep it', style: 'cancel' },
         {
@@ -365,7 +418,7 @@ export default function GoalPlanScreen() {
     Alert.alert('Goal & Plan', undefined, [
       // The objective lives here: the main screen shows only what the reference shows.
       ...(program?.objective?.trim() ? [{ text: 'About this goal', onPress: () => setAboutOpen(true) }] : []),
-      { text: dronaWaiting > 0 ? `From Drona · ${dronaWaiting} waiting` : 'From Drona', onPress: openFromDrona },
+      { text: dronaWaiting > 0 ? `From Drona AI · ${dronaWaiting} waiting` : 'From Drona AI', onPress: openFromDrona },
       ...(program ? [{ text: 'End this program', style: 'destructive' as const, onPress: confirmEnd }] : []),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
@@ -404,7 +457,8 @@ export default function GoalPlanScreen() {
   // ── The hero: the number the program is judged on ─────────────────────────
   const renderHero = () => {
     if (!program) return null;
-    const goalTarget = hero?.kind === 'bodyweight' ? program.target_weight_kg : null;
+    const targetWeight = program.target_weight_kg != null ? Math.round(weightIn(program.target_weight_kg, units.body) * 10) / 10 : null;
+    const goalTarget = hero?.kind === 'bodyweight' ? targetWeight : null;
     if (!hero) {
       // A program from before phase metrics: today's weight against the target.
       if (weightKg == null && program.target_weight_kg == null) return null;
@@ -414,15 +468,15 @@ export default function GoalPlanScreen() {
             <View style={{ flex: 1 }}>
               <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>Current weight</SectionLabel>
               <View style={styles.heroNumWrap}>
-                <Text style={[styles.heroNum, { color: C.foreground }]}>{weightKg == null ? '–' : formatMetricValue('bodyweight', weightKg)}</Text>
-                <Text style={[styles.heroUnit, { color: pal.muted }]}>kg</Text>
+                <Text style={[styles.heroNum, { color: C.foreground }]}>{weightKg == null ? '–' : formatMetricValue('bodyweight', weightIn(weightKg, units.body))}</Text>
+                <Text style={[styles.heroUnit, { color: pal.muted }]}>{units.body}</Text>
               </View>
               {weightKg == null && <Text style={[T.meta, { color: C.mutedFg, marginTop: S.xs }]}>Weigh in and your number shows here.</Text>}
             </View>
-            {program.target_weight_kg != null && (
+            {targetWeight != null && (
               <View style={styles.goalCol}>
                 <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>Goal</SectionLabel>
-                <Text style={[styles.goalValue, { color: C.foreground }]}>{goalText('bodyweight', program.target_weight_kg)} kg</Text>
+                <Text style={[styles.goalValue, { color: C.foreground }]}>{goalText('bodyweight', targetWeight)} {units.body}</Text>
               </View>
             )}
           </View>
@@ -455,11 +509,11 @@ export default function GoalPlanScreen() {
               {hero.kind === 'custom' && (
                 <Pressable
                   onPress={() => { haptics.tap(); setLogOpen(true); }}
-                  style={({ pressed }) => [styles.logBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+                  style={({ pressed }) => [styles.logBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
                   accessibilityRole="button"
                   accessibilityLabel={`Log ${heroCapsLabel(hero)}`}
                 >
-                  <Text style={[T.status, { color: Colors.primaryFg }]}>+ Log</Text>
+                  <Text style={[T.status, { color: C.primaryFg }]}>+ Log</Text>
                 </Pressable>
               )}
             </View>
@@ -476,7 +530,7 @@ export default function GoalPlanScreen() {
           {chart && chartKindOf(hero.kind) === 'line' && (chart.points.length > 0 || hero.current_value != null) && (
             <MetricLineChart
               width={chartWidth}
-              points={chart.points.length > 0 ? chart.points : [{ x: Math.max(0, daysIn / 7), y: hero.current_value! }]}
+              points={chart.points.length > 0 ? chart.points.map((p) => ({ x: p.x, y: metricValueIn(hero.kind, p.y, units) })) : [{ x: Math.max(0, daysIn / 7), y: hero.current_value! }]}
               weeks={totalWeeks}
               endTarget={goalTarget ?? hero.target_value}
               height={GOAL_CHART_HEIGHT}
@@ -530,7 +584,7 @@ export default function GoalPlanScreen() {
         {pct != null && (
           <>
             <View style={[styles.jobBar, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
-              <View style={[styles.jobFill, { width: `${Math.max(2, pct)}%`, backgroundColor: Colors.primary }]} />
+              <View style={[styles.jobFill, { width: `${Math.max(2, pct)}%`, backgroundColor: C.primary }]} />
             </View>
             <Text style={[styles.pctText, { color: pal.muted }]}>{pct}% of phase target</Text>
           </>
@@ -567,17 +621,19 @@ export default function GoalPlanScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: pal.bg, paddingTop: insets.top }]}>
+      <HeroWash />
       <View style={styles.header}>
         <Pressable onPress={back} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.headerBtn}>
           <ChevronLeftIcon size={28} strokeWidth={1.75} color={C.foreground} />
         </Pressable>
         <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold, fontSize: 17, lineHeight: 22 }]}>Goal & Plan</Text>
         <Pressable onPress={openMenu} hitSlop={12} accessibilityRole="button" accessibilityLabel="More" style={styles.headerBtn}>
-          <Feather name="more-horizontal" size={22} color={C.foreground} />
-          {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: Colors.primary }]} />}
+          <Icon name="more-horizontal" size={22} color={C.foreground} />
+          {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: C.primary }]} />}
         </Pressable>
       </View>
 
+      <PageSheet style={{ flex: 1, paddingTop: S.sm, marginTop: 6 }}>
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: S.xl, paddingTop: 6, paddingBottom: program ? FOOTER_H + footerBottom + S.lg : insets.bottom + S.xl }}
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(true); setFocusTick((t) => t + 1); }} />}
@@ -590,23 +646,23 @@ export default function GoalPlanScreen() {
         ) : !program ? (
           <View style={styles.empty}>
             <View style={[styles.emptyIconWrap, { backgroundColor: C.primarySubtle }]}>
-              <Feather name="target" size={24} color={C.accentText} />
+              <Icon name="target" size={24} color={C.accentText} />
             </View>
             <Text style={[T.cardTitle, { color: C.foreground, marginTop: S.xs }]}>No program yet</Text>
             <Text style={[T.body, { color: C.mutedFg, textAlign: 'center' }]}>
-              Tell Drona your goal and it will lay out a phased plan, week by week, and keep your targets in step with it.
+              Tell Drona AI your goal and it will lay out a phased plan, week by week, and keep your targets in step with it.
             </Text>
             <Pressable
               onPress={() => { haptics.tap(); setCoachOpen(true); }}
-              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+              style={({ pressed }) => [styles.primaryBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
               accessibilityRole="button"
-              accessibilityLabel="Build a program with Drona"
+              accessibilityLabel="Build a program with Drona AI"
             >
-              <Text style={[T.rowTitle, { color: Colors.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
+              <Text style={[T.rowTitle, { color: C.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
             </Pressable>
             {dronaWaiting > 0 && (
-              <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open From Drona">
-                <Text style={[T.meta, { color: C.mutedFg }]}>From Drona · {dronaWaiting} waiting</Text>
+              <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open From Drona AI">
+                <Text style={[T.meta, { color: C.mutedFg }]}>From Drona AI · {dronaWaiting} waiting</Text>
               </Pressable>
             )}
           </View>
@@ -631,7 +687,7 @@ export default function GoalPlanScreen() {
             {focus ? (
               <Stagger index={7}>
                 <View style={styles.focus}>
-                  <View style={{ marginTop: 0 }}><SparkleIcon size={18} color={Colors.primary} /></View>
+                  <View style={{ marginTop: 0 }}><SparkleIcon size={18} color={C.primary} /></View>
                   <View style={{ flex: 1 }}>
                     <SectionLabel style={styles.focusLabel}>This week's focus</SectionLabel>
                     <Text style={[styles.focusText, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{focus}</Text>
@@ -642,7 +698,7 @@ export default function GoalPlanScreen() {
 
             {!hasMetrics && (
               <Text style={[T.meta, { color: C.textDim, textAlign: 'center', marginTop: S.xl, fontSize: 12, lineHeight: 16 }]}>
-                This program was built before phase metrics. Rebuild it with Drona to get a hero number and weekly status.
+                This program was built before phase metrics. Rebuild it with Drona AI to get a hero number and weekly status.
               </Text>
             )}
           </>
@@ -652,14 +708,15 @@ export default function GoalPlanScreen() {
       {/* The one action, pinned above the home indicator (FooterAction). */}
       {!loading && program && (
         <FooterAction
-          label={unbuilt ? (draftWaiting ? 'Review and save workouts' : "Build this phase's workouts") : 'Adjust with Drona'}
-          accessibilityLabel={unbuilt ? (draftWaiting ? "Review and save this phase's workouts" : "Build this phase's workouts") : 'Adjust this program with Drona'}
+          label={unbuilt ? (draftWaiting ? 'Review and save workouts' : "Build this phase's workouts") : 'Adjust with Drona AI'}
+          accessibilityLabel={unbuilt ? (draftWaiting ? "Review and save this phase's workouts" : "Build this phase's workouts") : 'Adjust this program with Drona AI'}
           onPress={() => {
             if (unbuilt && currentPhase) buildSplitFor(currentPhase, true);
             else { setBuildSeed(null); setBuildPhaseId(null); setCoachOpen(true); }
           }}
         />
       )}
+      </PageSheet>
 
       <AboutGoalSheet
         visible={aboutOpen}
@@ -681,13 +738,14 @@ export default function GoalPlanScreen() {
         // The tour above it owns Android back until it ends.
         deferHardwareBack={tourOn}
         source="goal_plan"
-        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); load(); continueToUpgrade(); }}
+        onClose={() => { setCoachOpen(false); setBuildSeed(null); setBuildPhaseId(null); setBuildAuto(false); setProgramDraft(undefined); setProgramFresh(false); load(); continueHome(); }}
         initialScreen={buildSeed ? 'plan' : 'program'}
         planSeed={buildSeed ?? undefined}
         planAutoStart={buildAuto}
+        signupBuild={signupVisit && !!buildSeed}
         programDraft={programDraft}
         // An active program: Drona opens on changing it, naming the phase.
-        programExisting={program && currentPhase ? {
+        programExisting={program && currentPhase && !programFresh ? {
           title: program.title,
           phaseName: currentPhase.name,
           week: program.weekInPhase,
@@ -706,13 +764,16 @@ export default function GoalPlanScreen() {
         <SignupTour
           firstName={user?.firstName ?? null}
           phaseLine={phaseLineFor(tourPhase?.name, tourPhase?.duration_weeks)}
+          // Before the sheet reports, the build is on its way (it starts as
+          // soon as the program loads): say so from the first frame.
+          buildState={signupBuildState ?? (coachOpen || !handoffDone ? 'building' : null)}
           onDone={() => {
             tourOnRef.current = false;
             tourPlayed = true;
             setTourOn(false);
             // Once only: a remount with the same params must not replay it.
             router.setParams({ tour: undefined } as any);
-            if (upgradeWaiting.current) { upgradeWaiting.current = false; continueToUpgrade(); }
+            if (homeWaiting.current) { homeWaiting.current = false; continueHome(); }
           }}
         />
       )}

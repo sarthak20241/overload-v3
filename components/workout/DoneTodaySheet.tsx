@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { BodyHeatmap } from '@/components/ui/BodyHeatmap';
@@ -14,8 +14,11 @@ import { useTheme } from '@/hooks/useTheme';
 import { abbreviateNumber } from '@/lib/format';
 import { metricTypeOf } from '@/lib/exercises';
 import { setLabel } from '@/lib/setDisplay';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightIn } from '@/lib/unitPrefs';
 import { groupSetsByExercise, muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
 import { Spacing, Radius, FontSize, FontWeight, IconSize } from '@/constants/theme';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Opened from the TODAY card once the day's session is done: where it landed
 // on the body, what was actually done, and what comes next. Read-only except
@@ -57,6 +60,7 @@ function formatDuration(sec: number) {
 export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUpNextPress }: Props) {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
+  const units = useUnits();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { mounted, slideStyle } = useSheetSlide(visible, 320, 200);
 
@@ -79,7 +83,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
 
   const stats = [
     workout.duration_seconds ? formatDuration(workout.duration_seconds) : null,
-    workout.total_volume_kg ? `${abbreviateNumber(workout.total_volume_kg)} kg` : null,
+    workout.total_volume_kg ? `${abbreviateNumber(weightIn(workout.total_volume_kg, units.lift))} ${units.lift}` : null,
     doneSets > 0 ? `${doneSets} ${doneSets === 1 ? 'set' : 'sets'}` : null,
   ].filter(Boolean).join('  ·  ');
 
@@ -104,12 +108,12 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
             { backgroundColor: C.elevated, maxHeight: windowHeight * 0.88, paddingBottom: insets.bottom + Spacing.md },
           ]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
           <View style={s.header}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={s.eyebrowRow}>
-                <Feather name="check-circle" size={IconSize.xs} color={C.accentText} />
+                <Icon name="check-circle" size={IconSize.xs} color={C.accentText} />
                 <Text style={[s.eyebrow, { color: C.accentText }]}>DONE FOR TODAY</Text>
               </View>
               <Text style={[s.title, { color: C.foreground }]} numberOfLines={1}>
@@ -123,7 +127,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
               accessibilityRole="button"
               accessibilityLabel="Close"
             >
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
 
@@ -161,7 +165,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
                       ]}
                     >
                       <View style={s.exerciseHeader}>
-                        <Text style={[s.exerciseName, { color: C.foreground }]} numberOfLines={1}>{g.name}</Text>
+                        <Text style={[s.exerciseName, { color: C.foreground }]}>{g.name}</Text>
                         <Text style={[s.exerciseCount, { color: C.textDim }]}>
                           {g.sets.length} {g.sets.length === 1 ? 'set' : 'sets'}
                         </Text>
@@ -177,7 +181,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
                             ]}
                           >
                             <Text style={[s.setPillText, { color: C.textSecondary }]}>
-                              {setLabel(metricTypeOf({ metric_type: g.metricType as any }), set)}
+                              {setLabel(metricTypeOf({ metric_type: g.metricType as any }), set, units)}
                             </Text>
                           </View>
                         ))}
@@ -204,11 +208,11 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
               >
                 <View style={[s.upNextIcon, { backgroundColor: C.muted }]}>
                   {upNext.kind === 'new' ? (
-                    <DronaMark size={IconSize.sm} color={C.accentText} state="static" />
+                    <DronaMark size={IconSize.sm} state="static" />
                   ) : upNext.kind === 'rest' ? (
-                    <Feather name="moon" size={IconSize.sm} color={C.textMuted} />
+                    <Icon name="moon" size={IconSize.sm} color={C.textMuted} />
                   ) : (
-                    <Feather name="play" size={IconSize.sm} color={C.accentText} />
+                    <Icon name="play" size={IconSize.sm} color={C.accentText} />
                   )}
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -224,7 +228,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
                     <Text style={[s.upNextReason, { color: C.textMuted }]} numberOfLines={2}>{upNext.reason}</Text>
                   ) : null}
                 </View>
-                <Feather name="chevron-right" size={IconSize.md} color={C.textMuted} />
+                <Icon name="chevron-right" size={IconSize.md} color={C.textMuted} />
               </PressableScale>
             </View>
           ) : null}
@@ -240,12 +244,12 @@ const s = StyleSheet.create({
   handle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: Spacing.sm, marginBottom: Spacing.md },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.md, marginBottom: Spacing.lg },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  eyebrow: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1 },
+  eyebrow: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6 },
   title: { fontSize: FontSize.xl, fontWeight: FontWeight.semibold, marginTop: 4 },
   stats: { fontSize: FontSize.sm, marginTop: 3 },
   closeBtn: { width: 28, height: 28, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
   section: { marginBottom: Spacing.lg },
-  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1, marginBottom: Spacing.sm },
+  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginBottom: Spacing.sm },
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.md },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.md },
   upNext: {

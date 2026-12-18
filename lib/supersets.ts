@@ -110,3 +110,46 @@ export function groupWithPartners<T extends HasSupersetGroup>(
   const indexMap = items.map((_, oldI) => order.indexOf(oldI));
   return { items: normalizeSupersetGroups(next), indexMap };
 }
+
+// ─── Supersets (migration 0060) ──────────────────────────────────────────────
+// After a set is logged for exercise `fromIdx`, decide the next step within its
+// superset group (members share supersetGroup, kept contiguous in the array):
+//  - 'solo'      : not in a group of 2+ → normal one-exercise-at-a-time behaviour.
+//  - 'advance'   : a member is BEHIND this round → hop to it with NO rest (mid-round).
+//  - 'round'     : the round is complete → rest, then go to the next round's first
+//                  member (idx; restTarget = the group's pinned round rest).
+//  - 'groupDone' : every member has finished all its sets → normal rest, stay.
+// The "next to log" is always the in-rotation member with the fewest completed sets
+// (ties by array order), which also handles unequal target sets for free.
+export type SupersetStep =
+  | { kind: 'solo' }
+  | { kind: 'advance'; idx: number }
+  | { kind: 'round'; idx: number; restTarget: number }
+  | { kind: 'groupDone' };
+
+/** What the step reads of an exercise in the workout. */
+interface SupersetMember extends HasSupersetGroup {
+  sets: { completed: boolean }[];
+  targetSets?: number;
+  restSeconds?: number;
+}
+
+export function nextSupersetStep(exs: SupersetMember[], fromIdx: number, finished: boolean[]): SupersetStep {
+  const g = exs[fromIdx]?.supersetGroup;
+  if (g == null) return { kind: 'solo' };
+  const members = exs.map((e, i) => (e.supersetGroup === g ? i : -1)).filter((i) => i >= 0);
+  if (members.length < 2) return { kind: 'solo' };
+  const done = (i: number) => exs[i].sets.filter((s) => s.completed).length;
+  const target = (i: number) => exs[i].targetSets ?? 0;
+  // A member drops out of the rotation when it has hit its target OR the user has
+  // manually finished it — so finishing one member mid-superset can't wedge the hop.
+  const rotation = members.filter((i) => done(i) < target(i) && !finished[i]);
+  if (rotation.length === 0) return { kind: 'groupDone' };
+  const minDone = Math.min(...rotation.map(done));
+  if (minDone < done(fromIdx)) {
+    return { kind: 'advance', idx: rotation.find((i) => done(i) === minDone)! };
+  }
+  // Round-end rest = the just-logged (round-closing) member's rest, i.e. the rest set
+  // on the exercise you just finished the round on.
+  return { kind: 'round', idx: rotation[0], restTarget: exs[fromIdx].restSeconds ?? 0 };
+}

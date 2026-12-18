@@ -11,15 +11,17 @@ type Page = { data: ProfileRow[] | null; error: { message: string } | null; stat
 export interface ProfileReader {
   from(table: 'user_profiles'): {
     select(cols: 'clerk_user_id, timezone'): {
-      order(col: 'clerk_user_id', opts: { ascending: boolean }): {
-        range(from: number, to: number): PromiseLike<Page>;
+      eq(col: 'grant_pro_pending_app_open', pending: false): {
+        order(col: 'clerk_user_id', opts: { ascending: boolean }): {
+          range(from: number, to: number): PromiseLike<Page>;
+        };
       };
     };
   };
 }
 
 /**
- * Read every profile and give each one a local day. No timezone filter on the
+ * Read profiles eligible for proactive work. No timezone filter on the
  * read: a user with no saved zone is read in UTC (cronDays), not skipped.
  * PostgREST caps a read at 1000 rows, so this pages through, or users past
  * the first thousand silently never get a run.
@@ -33,6 +35,7 @@ export async function readCronDays(
   for (let from = 0; ; from += page) {
     const { data, error } = await retried(() =>
       db.from('user_profiles').select('clerk_user_id, timezone')
+        .eq('grant_pro_pending_app_open', false)
         .order('clerk_user_id', { ascending: true }).range(from, from + page - 1)
     );
     if (error) return { error: error.message };

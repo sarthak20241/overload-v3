@@ -6,7 +6,8 @@
 // (volume math); this module owns presentation, that one owns the kg total.
 
 import { MetricType, metricTypeDef, metricTypeOf } from '@/lib/exercises';
-import { formatWeight, formatDuration, formatDistanceKm } from '@/lib/format';
+import { formatDuration } from '@/lib/format';
+import { distanceNum, weightText, type Units } from '@/lib/unitPrefs';
 
 /** Fields any set-shaped object needs to render. Superset of VolumeSet. */
 export interface DisplaySet {
@@ -29,24 +30,24 @@ const hasWeightAxis = (axes: readonly string[]) =>
  * "12"). A unilateral set with differing per-side loads spells both sides out.
  * One source for history, the dashboard expanded rows, and anywhere a set reads back.
  */
-export function setLabel(metricType: MetricType, s: DisplaySet): string {
+export function setLabel(metricType: MetricType, s: DisplaySet, units: Units): string {
   const axes = metricTypeDef(metricType).axes;
   // Per-side weight (migration 0059): a unilateral set whose two sides used
   // different loads spells both out ("40kg×8 / 35kg×7"); equal weights stay compact.
   if (s.is_unilateral && hasWeightAxis(axes) && axes.includes('reps')
       && s.weight_kg_right != null && s.weight_kg_right !== s.weight_kg) {
     const pre = axes.includes('assist_weight') ? '-' : axes.includes('added_weight') ? '+' : '';
-    return `${pre}${formatWeight(s.weight_kg)}kg×${s.reps} / ${pre}${formatWeight(s.weight_kg_right)}kg×${s.reps_right ?? 0}`;
+    return `${pre}${weightText(s.weight_kg, units.lift)}×${s.reps} / ${pre}${weightText(s.weight_kg_right, units.lift)}×${s.reps_right ?? 0}`;
   }
   const parts = axes.map((a) =>
     // A unilateral set shows both sides on the reps axis (weight is shared).
     a === 'reps' ? (s.is_unilateral ? `${s.reps}/${s.reps_right ?? 0}` : `${s.reps}`)
     : a === 'duration' ? formatDuration(s.duration_seconds)
-    : a === 'distance' ? `${formatDistanceKm(s.distance_m)}km`
+    : a === 'distance' ? `${distanceNum(s.distance_m, units.distance)}${units.distance}`
     : a === 'resistance' ? `Lv ${s.resistance ?? 0}`
-    : a === 'assist_weight' ? `-${formatWeight(s.weight_kg)}kg`
-    : a === 'added_weight' ? `+${formatWeight(s.weight_kg)}kg`
-    : `${formatWeight(s.weight_kg)}kg`,
+    : a === 'assist_weight' ? `-${weightText(s.weight_kg, units.lift)}`
+    : a === 'added_weight' ? `+${weightText(s.weight_kg, units.lift)}`
+    : weightText(s.weight_kg, units.lift),
   );
   return hasWeightAxis(axes) && axes.includes('reps') ? parts.join(' × ') : parts.join(' · ');
 }
@@ -93,18 +94,18 @@ export function setBestValue(metricType: MetricType, sets: DisplaySet[]): number
 }
 
 /** Format a primary-axis magnitude (from setBestValue) with its unit: "80kg", "12 reps", "2:30", "5km". */
-export function formatPrimaryValue(metricType: MetricType, value: number): string {
+export function formatPrimaryValue(metricType: MetricType, value: number, units: Units): string {
   switch (primaryAxisOf(metricType)) {
-    case 'distance': return `${formatDistanceKm(value)}km`;
+    case 'distance': return `${distanceNum(value, units.distance)}${units.distance}`;
     case 'duration': return formatDuration(value);
-    case 'weight': return `${formatWeight(value)}kg`;
+    case 'weight': return weightText(value, units.lift);
     case 'reps': return `${value} reps`;
   }
 }
 
 /** Headline "best" stat for an exercise's completed sets, formatted (heaviest/longest/farthest/most). */
-export function setBestLabel(metricType: MetricType, sets: DisplaySet[]): string {
-  return formatPrimaryValue(metricType, setBestValue(metricType, sets));
+export function setBestLabel(metricType: MetricType, sets: DisplaySet[], units: Units): string {
+  return formatPrimaryValue(metricType, setBestValue(metricType, sets), units);
 }
 
 /** Toggle/label for the primary axis on charts and cards. */

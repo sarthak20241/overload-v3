@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { useTheme } from '@/hooks/useTheme';
@@ -13,6 +13,7 @@ import { captureAndShare } from '@/lib/share/captureAndShare';
 import { track } from '@/lib/analytics';
 import { Spacing, FontSize, FontWeight } from '@/constants/theme';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -72,7 +73,7 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
             },
           ]}
         >
-          <View style={[styles.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <View style={styles.sheetHeader}>
             <Text style={[styles.sheetTitle, { color: C.foreground }]}>Share</Text>
             <TouchableOpacity
@@ -81,7 +82,7 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
               accessibilityRole="button"
               accessibilityLabel="Close share sheet"
             >
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
 
@@ -125,7 +126,7 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
               <OrbLoader color="#0a0a0a" size="small" />
             ) : (
               <>
-                <Feather name="share" size={16} color="#0a0a0a" />
+                <Icon name="share" size={16} color="#0a0a0a" />
                 <Text style={styles.shareBtnText}>Share to Stories</Text>
               </>
             )}

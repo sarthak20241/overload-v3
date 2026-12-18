@@ -72,6 +72,8 @@ Deno.test("rest days follow the phase's pattern in the user's zone", () => {
   assertEquals(row.kind, "rest");
   assertEquals(row.routine_id, "Push B");
   assertEquals(row.resumes_on, "2026-09-17");
+  assertEquals(row.snapshot.kind, "rest");
+  assertEquals(row.snapshot.exercises, []);
 });
 
 Deno.test("the basis moves when a late-synced session from before today appears", () => {
@@ -85,6 +87,7 @@ Deno.test("no routines: build one", () => {
   const row = buildSuggestion({ routines: [], workouts: [], program: null, timeZone: IST, now: new Date("2026-09-14T03:00:00Z") })!;
   assertEquals(row.kind, "new");
   assertEquals(row.routine_id, null);
+  assertEquals(row.snapshot, { kind: "new", source: "none", name: null, reason: null, exercises: [] });
 });
 
 Deno.test("an unknown zone builds nothing", () => {
@@ -146,4 +149,93 @@ Deno.test("a freestyle session reads as the program day it trained", () => {
     now: new Date("2026-09-15T18:30:00Z"),
   })!;
   assertEquals(row.routine_id, "Push B");
+});
+
+// ── Days planned by hand (plannedDays.ts) ───────────────────────────────────
+// The case that asked for them (2026-12-08): Push was done in another app, so
+// the card kept offering Push, and "do Pull tomorrow instead" had no way in.
+
+Deno.test("a planned session replaces the rotation's pick for that day only", () => {
+  // Fresh split: the rotation says Push A. Drona set Pull A for today.
+  const at = new Date("2026-09-14T03:00:00Z"); // 08:30 IST on the 14th
+  const plain = buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at })!;
+  assertEquals(plain.routine_id, "Push A");
+  const planned = [{ day: "2026-09-14", kind: "session" as const, routine_id: "Pull A" }];
+  const row = buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned })!;
+  assertEquals(row.kind, "planned");
+  assertEquals(row.routine_id, "Pull A");
+  assertEquals(row.scheduled, true);
+  // The basis is the plain pick's: the phone cannot see the plan, and a basis
+  // it cannot match would make every open ask again.
+  assertEquals(row.basis, plain.basis);
+  // Another day's row changes nothing today.
+  const tomorrowOnly = [{ day: "2026-09-15", kind: "session" as const, routine_id: "Legs A" }];
+  assertEquals(buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: tomorrowOnly })!.routine_id, "Push A");
+});
+
+Deno.test("moving today's session to tomorrow: today rests, and names it for tomorrow", () => {
+  const at = new Date("2026-09-14T13:00:00Z"); // 18:30 IST
+  const planned = [
+    { day: "2026-09-14", kind: "rest" as const, routine_id: null },
+    { day: "2026-09-15", kind: "session" as const, routine_id: "Pull A" },
+  ];
+  const row = buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned })!;
+  assertEquals(row.kind, "rest");
+  assertEquals(row.routine_id, "Pull A");
+  assertEquals(row.resumes_on, "2026-09-15");
+});
+
+Deno.test("a skipped day names the rotation's next session, after any other planned rest", () => {
+  const at = new Date("2026-09-14T03:00:00Z");
+  const skipTwo = [
+    { day: "2026-09-14", kind: "rest" as const, routine_id: null },
+    { day: "2026-09-15", kind: "rest" as const, routine_id: null },
+  ];
+  const row = buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: skipTwo })!;
+  assertEquals(row.kind, "rest");
+  assertEquals(row.routine_id, "Push A"); // the rotation did not move: nothing was trained
+  assertEquals(row.resumes_on, "2026-09-16");
+});
+
+Deno.test("the day after a planned rest is the rotation's again, and a missed session stays due", () => {
+  // Rested on the 14th by plan; on the 15th the pick is the plain rule: still Push A.
+  const planned = [{ day: "2026-09-14", kind: "rest" as const, routine_id: null }];
+  const row = buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: new Date("2026-09-15T03:00:00Z"), planned })!;
+  assertEquals(row.kind, "planned");
+  assertEquals(row.routine_id, "Push A");
+});
+
+Deno.test("a planned routine that was deleted falls back to the rotation", () => {
+  const planned = [{ day: "2026-09-14", kind: "session" as const, routine_id: "Gone" }];
+  const row = buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: new Date("2026-09-14T03:00:00Z"), planned })!;
+  assertEquals(row.routine_id, "Push A");
+});
+
+Deno.test("a session done in another app and logged for yesterday moves the rotation on", () => {
+  // The Bevel case: Push A logged afterwards for the 13th, linked to its routine.
+  const row = buildSuggestion({
+    routines, workouts: [done("Push A", "2026-09-13T12:00:00Z")], program, timeZone: IST, now: new Date("2026-09-14T03:00:00Z"),
+  })!;
+  assertEquals(row.routine_id, "Pull A");
+});
+
+Deno.test("a one-off workout keeps the rotation's row; an edited routine names that routine", () => {
+  const at = new Date("2026-09-14T03:00:00Z");
+  const oneOff = [{ day: "2026-09-14", kind: "session" as const, routine_id: null, workout: { name: "Hotel gym", exercises: [] } }];
+  assertEquals(buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: oneOff })!.routine_id, "Push A");
+  const edited = [{ day: "2026-09-14", kind: "session" as const, routine_id: "Pull A", workout: { name: "Pull, lighter", exercises: [] } }];
+  assertEquals(buildSuggestion({ routines, workouts: [], program, timeZone: IST, now: at, planned: edited })!.routine_id, "Pull A");
+});
+
+Deno.test("snapshot preserves ordered exercise targets independently of routine edits", () => {
+  const slots = [
+    { order: 2, sets: 1, reps_min: 8, reps_max: 12, target_duration_seconds: 60, exercises: [{ name: "Bike", metric_type: "duration" }] },
+    { order: 1, sets: 3, reps_min: 8, reps_max: 10, exercises: [{ name: "Squat", metric_type: "weight_reps" }] },
+  ];
+  const input = [{ id: "new", name: "Legs", created_at: null, program_phase_id: null, routine_exercises: slots }];
+  const row = buildSuggestion({ routines: input, workouts: [], program: null, timeZone: IST, now: new Date("2026-09-14T03:00:00Z") })!;
+  slots[1].exercises[0].name = "Edited";
+  assertEquals(row.snapshot.source, "routine");
+  assertEquals(row.snapshot.exercises.map((s) => [s.name, s.sets, s.reps_min, s.reps_max, s.target_duration_seconds]),
+    [["Squat", 3, 8, 10, null], ["Bike", 1, null, null, 60]]);
 });

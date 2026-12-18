@@ -1,0 +1,406 @@
+/**
+ * How-to steps for the everyday exercises whose catalog row has none.
+ *
+ * Most catalog rows carry their own `instructions`, but the hand-made rows (the
+ * lifts people train most: squat, bench, deadlift) were added without any, so
+ * the exercise drawer had a clip and no words for them. The drawer uses the
+ * row's own steps first and these second, so filling a row in the database
+ * later simply wins. Kept in the app: no request, and they show offline.
+ *
+ * Keyed by name (lower case, "-" read as a space), so a custom exercise or one
+ * Drona wrote with the same name gets them too. Pure: no React Native.
+ */
+const STEPS: [names: string[], steps: string[]][] = [
+  // Legs
+  [['squat', 'back squat', 'barbell squat', 'barbell back squat', 'smith machine squats', 'smith machine squat'], [
+    'Set the bar across your upper back. Feet about shoulder width, toes turned out a little.',
+    'Breathe in, brace your middle, and sit down between your hips. Knees follow your toes.',
+    'Go as low as you can with your heels down and your back flat.',
+    'Push the floor away and stand tall. Breathe out near the top.',
+  ]],
+  [['goblet squat'], [
+    'Hold one dumbbell or kettlebell against your chest, elbows pointing down.',
+    'Sit down between your hips with your chest up and heels on the floor.',
+    'Pause for a moment at the bottom, then push through the whole foot to stand.',
+  ]],
+  [['hack squat'], [
+    'Put your back and shoulders flat on the pad, feet shoulder width on the platform.',
+    'Release the handles and lower slowly until your thighs are at least level.',
+    'Push through the whole foot. Stop just before your knees lock.',
+  ]],
+  [['bulgarian split squat', 'bulgarian squats', 'bulgarian squat'], [
+    'Stand a long step in front of a bench and rest the top of your back foot on it.',
+    'Lower straight down until your front thigh is about level. Keep the front heel down.',
+    'Drive through the front foot to stand. Finish all reps, then change legs.',
+  ]],
+  [['walking lunge', 'walking lunges'], [
+    'Stand tall, with a dumbbell in each hand if you use weight.',
+    'Take a long step and lower until the back knee almost touches the floor.',
+    'Push through the front heel and step straight into the next lunge.',
+  ]],
+  [['leg press'], [
+    'Sit with your hips and back flat on the pad, feet shoulder width on the platform.',
+    'Lower the weight until your knees are bent about 90 degrees. Keep your hips on the seat.',
+    'Push through the whole foot. Stop just before your knees lock.',
+  ]],
+  [['leg extension'], [
+    'Line your knees up with the machine\'s hinge. The pad sits just above your feet.',
+    'Straighten your legs and squeeze the front of your thighs for a second.',
+    'Lower slowly. Do not let the weight drop.',
+  ]],
+  [['leg curl'], [
+    'Line your knees up with the machine\'s hinge. The pad sits just above your heels.',
+    'Curl your heels toward you. Keep your hips still.',
+    'Squeeze for a second, then let the weight back slowly.',
+  ]],
+  [['calf raise', 'calf raises', 'single leg standing calf raise'], [
+    'Stand with the ball of your foot on a step and your heel hanging off. Hold something for balance.',
+    'Lower the heel until you feel a stretch.',
+    'Rise as high as you can, hold for a second, then lower slowly. Working one leg? Do both sides.',
+  ]],
+  [['seated calf raise'], [
+    'Sit with the pad on your lower thighs and the balls of your feet on the plate.',
+    'Let your heels sink until you feel a stretch.',
+    'Push up as high as you can, hold for a second, then lower slowly.',
+  ]],
+  [['calf raises on leg press', 'leg press calf raise'], [
+    'Put the balls of your feet on the low edge of the platform. Legs straight, knees soft.',
+    'Let your toes come toward you until your calves stretch.',
+    'Push through the balls of your feet, hold for a second, then go back slowly. Keep the safety stops on.',
+  ]],
+  [['hip thrust', 'barbell hip thrust'], [
+    'Sit with your upper back against a bench and the weight across your hips. Use a pad.',
+    'Feet flat, so your shins are upright at the top.',
+    'Drive your hips up until your body is level from shoulders to knees. Squeeze your glutes.',
+    'Keep your chin tucked and lower with control.',
+  ]],
+  [['glute bridge'], [
+    'Lie on your back with knees bent and feet flat, close to your hips.',
+    'Push through your heels and lift your hips until your body is straight from shoulders to knees.',
+    'Squeeze your glutes for a second, then lower slowly.',
+  ]],
+  [['cable kickback'], [
+    'Strap the cable to your ankle, face the machine, and hold it for balance.',
+    'Push the leg straight back with your glute. Keep your lower back still.',
+    'Pause, then bring the leg back slowly. Do both sides.',
+  ]],
+  // Hinge
+  [['deadlift', 'barbell deadlift', 'conventional deadlift'], [
+    'Stand with the bar over the middle of your feet. Grip it just outside your legs.',
+    'Bring your shins to the bar, lift your chest, and make your back flat.',
+    'Brace, then push the floor away. Keep the bar close to your legs.',
+    'Stand tall without leaning back. Send your hips back first to lower it.',
+  ]],
+  [['romanian deadlift', 'romanian dealift', 'rdl', 'barbell romanian deadlift'], [
+    'Stand tall with the bar at your thighs and your knees soft.',
+    'Push your hips back and slide the bar down your legs. Keep your back flat.',
+    'Stop when your hamstrings are fully stretched, often just below the knee.',
+    'Drive your hips forward to stand.',
+  ]],
+  [['good morning'], [
+    'Set a light bar across your upper back. Feet hip width, knees soft.',
+    'Push your hips back and lean forward with a flat back.',
+    'Stop when your hamstrings are stretched, then drive your hips forward to stand.',
+  ]],
+  [['hyperextension', 'back extension'], [
+    'Set the pad just below your hip bones, so you can bend at the hips.',
+    'Lower your upper body with a flat back.',
+    'Squeeze your glutes to come up until your body is straight. Do not lean back past that.',
+  ]],
+  [['one arm kettlebell swings', 'one arm kettlebell swing', 'kettlebell swing', 'kettlebell swings'], [
+    'Stand with the kettlebell a little in front of you and your feet wider than your hips.',
+    'Push your hips back, grip the handle, and pull it back between your legs.',
+    'Snap your hips forward so the bell floats to chest height. Your arm only guides it.',
+    'Let it fall back between your legs and go again. Using one arm? Do both sides.',
+  ]],
+  // Chest
+  [['bench press', 'barbell bench press', 'flat bench press'], [
+    'Lie with your eyes under the bar and your feet flat. Squeeze your shoulder blades together.',
+    'Grip a little wider than your shoulders and lift the bar out over your chest.',
+    'Lower it to the middle of your chest, elbows tucked a little.',
+    'Press up and slightly back until your arms are straight.',
+  ]],
+  [['close grip bench press'], [
+    'Lie on the bench and grip the bar about shoulder width, no closer.',
+    'Lower it to your lower chest with your elbows near your sides.',
+    'Press up by straightening your elbows.',
+  ]],
+  [['incline bench press', 'incline barbell press', 'incline barbell bench press'], [
+    'Set the bench to about 30 degrees. Squeeze your shoulder blades together, feet flat.',
+    'Lower the bar to your upper chest with control.',
+    'Press straight up until the bar is over your shoulders.',
+  ]],
+  [['incline dumbbell press', 'incline dumbbell bench press'], [
+    'Set the bench to about 30 degrees and start with the dumbbells over your shoulders.',
+    'Lower them to the sides of your upper chest, elbows tucked a little.',
+    'Press up and slightly in. Do not bang the dumbbells together.',
+  ]],
+  [['chest press', 'machine chest press', 'incline chest press (machine)', 'incline chest press'], [
+    'Set the seat so the handles line up with your chest.',
+    'Keep your shoulder blades back on the pad and press until your arms are almost straight.',
+    'Come back slowly until you feel a stretch across your chest.',
+  ]],
+  [['dumbbell fly', 'dumbbell flyes'], [
+    'Lie on a bench with the dumbbells over your chest, palms facing each other, elbows soft.',
+    'Open your arms wide until you feel a stretch. Keep the same bend in your elbows.',
+    'Bring the dumbbells back together, like hugging a big tree.',
+  ]],
+  [['cable fly', 'cable crossover'], [
+    'Stand between the cables with one foot forward and your elbows soft.',
+    'Bring your hands together in front of your chest in a wide arc.',
+    'Squeeze for a second, then open slowly until you feel a stretch.',
+  ]],
+  [['push up', 'push ups', 'pushup', 'pushups'], [
+    'Hands a little wider than your shoulders, body in one straight line.',
+    'Lower your chest close to the floor with your elbows angled back.',
+    'Push the floor away. Do not let your hips sag.',
+    'Too hard? Put your hands on a bench.',
+  ]],
+  [['chest dip', 'dips', 'dip'], [
+    'Hold the bars with straight arms and your shoulders down.',
+    'Lower until your upper arms are about level with the floor. Lean forward a little for more chest.',
+    'Push back up until your arms are straight.',
+  ]],
+  // Back
+  [['barbell row', 'bent over row', 'bent over barbell row'], [
+    'Push your hips back until your chest is leaning well forward. Back flat, knees soft.',
+    'Pull the bar to your lower ribs and squeeze your shoulder blades together.',
+    'Lower it until your arms are straight. Keep your body still.',
+  ]],
+  [['dumbbell row', 'one arm dumbbell row', 'single arm dumbbell row'], [
+    'Put one hand and knee on a bench, back flat, dumbbell in the other hand.',
+    'Pull your elbow toward your hip.',
+    'Lower slowly until your arm is straight. Do both sides.',
+  ]],
+  [['t bar row'], [
+    'Stand over the bar or lie on the pad, with a flat back.',
+    'Pull the handle to your chest and squeeze your shoulder blades together.',
+    'Lower slowly until your arms are straight.',
+  ]],
+  [['seated cable row', 'cable row', 'seated row', 'seated rowing'], [
+    'Sit tall with your feet on the plate and your knees soft.',
+    'Pull the handle to your belly. Keep your elbows close and your chest up.',
+    'Let your arms go straight again slowly. Do not rock back and forth.',
+  ]],
+  [['lat pulldown', 'lat pull down'], [
+    'Set the pad snug on your thighs and grip the bar wider than your shoulders.',
+    'Lean back a little and pull the bar to your upper chest. Lead with your elbows.',
+    'Let the bar rise slowly until your arms are straight.',
+  ]],
+  [['pull up', 'pull ups', 'pullup', 'pullups'], [
+    'Hang from the bar with straight arms, hands wider than your shoulders.',
+    'Pull your elbows down until your chin is over the bar.',
+    'Lower all the way with control. Do not swing.',
+    'Too hard? Use a band or the assisted machine.',
+  ]],
+  [['lat pullover', 'cable pullover', 'straight arm pulldown'], [
+    'Stand facing a high cable and hold the bar with your elbows soft.',
+    'Push your hips back a little and sweep the bar down to your thighs. Keep your arms long.',
+    'Let it rise slowly until you feel a stretch down your sides.',
+  ]],
+  [['face pull', 'face pulls'], [
+    'Set a rope at about face height and step back until it is tight.',
+    'Pull the rope toward your face. Elbows high, hands moving apart.',
+    'Squeeze the back of your shoulders, then let it back slowly.',
+  ]],
+  // Shoulders
+  [['overhead press', 'barbell overhead press', 'standing overhead press', 'military press'], [
+    'Hold the bar at your shoulders, hands just wider than them. Squeeze your glutes and your middle.',
+    'Press straight up. Move your head back a little to let the bar pass.',
+    'Finish with the bar over your head and your arms straight.',
+    'Lower it to your shoulders with control.',
+  ]],
+  [['push press'], [
+    'Hold the bar at the front of your shoulders with your feet hip width.',
+    'Dip a little by bending your knees.',
+    'Drive up hard with your legs and press the bar overhead in one move.',
+    'Lower it to your shoulders and reset.',
+  ]],
+  [['dumbbell shoulder press', 'seated dumbbell shoulder press', 'machine shoulder press', 'seated shoulder press (machine)', 'seated shoulder press'], [
+    'Sit with your back on the pad and your hands at shoulder height.',
+    'Press up until your arms are almost straight. Keep your ribs down.',
+    'Lower slowly until your hands are beside your shoulders again.',
+  ]],
+  [['arnold press'], [
+    'Start with the dumbbells in front of your shoulders, palms facing you.',
+    'Open your elbows out and turn your palms forward as you press up.',
+    'Lower the same way and finish with your palms facing you.',
+  ]],
+  [['lateral raise', 'dumbbell lateral raise', 'side lateral raise'], [
+    'Stand tall with a dumbbell in each hand, elbows soft.',
+    'Lift your arms out to the sides until they are about shoulder height.',
+    'Lower slowly. If you have to swing, go lighter.',
+  ]],
+  [['cable lateral raise'], [
+    'Stand side on to a low cable and hold the handle with the far hand.',
+    'Lift your arm out to the side until it is about shoulder height.',
+    'Lower slowly. Do both sides.',
+  ]],
+  [['front raise', 'dumbbell front raise'], [
+    'Stand tall with the weight in front of your thighs.',
+    'Lift it straight in front of you to shoulder height, elbows soft.',
+    'Lower slowly. Do not lean back.',
+  ]],
+  [['rear delt fly', 'reverse fly', 'rear delt raise'], [
+    'Push your hips back and lean forward with a flat back, arms hanging.',
+    'Open your arms out to the sides, leading with your elbows.',
+    'Squeeze the back of your shoulders, then lower slowly.',
+  ]],
+  // Arms
+  [['barbell curl', 'bicep curl', 'biceps curl', 'dumbbell curl', 'dumbbell bicep curl'], [
+    'Stand tall with your palms facing forward and your elbows at your sides.',
+    'Curl the weight up without moving your elbows forward.',
+    'Squeeze at the top, then lower slowly until your arms are straight.',
+  ]],
+  [['bicep curl (cable)', 'cable curl', 'cable bicep curl'], [
+    'Stand facing a low cable with your elbows at your sides.',
+    'Curl the handle up without moving your elbows.',
+    'Squeeze at the top, then lower slowly until your arms are straight.',
+  ]],
+  [['hammer curl', 'hammer curls'], [
+    'Hold the dumbbells with your palms facing each other, elbows at your sides.',
+    'Curl up and keep your palms facing in.',
+    'Lower slowly until your arms are straight.',
+  ]],
+  [['preacher curl'], [
+    'Rest the backs of your upper arms flat on the pad.',
+    'Curl the weight up until your forearms are almost upright.',
+    'Lower slowly until your arms are nearly straight. Do not let the weight drop.',
+  ]],
+  [['seated incline curl (dumbbell)', 'incline dumbbell curl', 'seated incline curl'], [
+    'Lie back on a bench set to about 60 degrees and let your arms hang straight down.',
+    'Curl the dumbbells up and keep your upper arms still.',
+    'Lower all the way until you feel a stretch.',
+  ]],
+  [['tricep pushdown', 'triceps pushdown', 'cable tricep pushdown'], [
+    'Stand close to a high cable with your elbows at your sides.',
+    'Push the handle down until your arms are straight.',
+    'Let it rise slowly. Your elbows stay where they are.',
+  ]],
+  [['overhead tricep extension', 'overhead triceps extension', 'tricep extension', 'triceps extension'], [
+    'Hold the weight over your head with straight arms, elbows pointing forward.',
+    'Bend your elbows and lower the weight behind your head until you feel a stretch.',
+    'Straighten your arms. Keep your upper arms still and your ribs down.',
+  ]],
+  [['skull crusher', 'skull crushers', 'skullcrusher', 'lying tricep extension'], [
+    'Lie on a bench with the weight over your shoulders, arms straight.',
+    'Bend only your elbows and lower the weight to just behind your head.',
+    'Straighten your arms. Keep your elbows pointing up.',
+  ]],
+  // Core
+  [['ab crunch', 'abs crunches', 'as crunches', 'crunch', 'crunches'], [
+    'Lie on your back with your knees bent and your feet flat.',
+    'Curl your shoulders off the floor, ribs toward your hips. Do not pull your neck.',
+    'Hold for a second, then lower slowly.',
+  ]],
+  [['cable crunch'], [
+    'Kneel under a high cable and hold the rope beside your head.',
+    'Curl down, ribs toward your hips. Your hips stay still.',
+    'Squeeze, then come up slowly.',
+  ]],
+  [['hanging leg raise', 'hanging leg raises', 'hanging raises'], [
+    'Hang from a bar with straight arms and your shoulders down.',
+    'Lift your legs and tip your hips up at the top. Bend your knees to make it easier.',
+    'Lower slowly so you do not swing.',
+  ]],
+  [['plank'], [
+    'Put your elbows under your shoulders and your body in one straight line.',
+    'Squeeze your glutes and your middle. Look at the floor.',
+    'Keep breathing. Stop when your hips start to sag.',
+  ]],
+  [['side bridge', 'side plank'], [
+    'Lie on your side with your elbow under your shoulder and your feet stacked.',
+    'Lift your hips until your body is one straight line.',
+    'Hold and keep breathing. Do both sides.',
+  ]],
+  [['side jackknife'], [
+    'Lie on your side with your legs stacked and your top hand behind your head.',
+    'Lift your top leg and bring your top elbow toward it.',
+    'Squeeze your side, then lower slowly. Do both sides.',
+  ]],
+  [['russian twist', 'russian twists'], [
+    'Sit with your knees bent and lean back until your middle has to work.',
+    'Turn your chest to one side, then to the other. Your whole upper body turns, not only your arms.',
+    'Go slowly. Lift your feet or hold a weight to make it harder.',
+  ]],
+  [['mountain climber', 'mountain climbers'], [
+    'Start in a push-up position with your hands under your shoulders.',
+    'Drive one knee toward your chest, then switch legs quickly.',
+    'Keep your hips level and keep breathing.',
+  ]],
+  [['iron cross'], [
+    'Stand with light dumbbells and your arms straight out to the sides.',
+    'Keep your arms long, with your shoulders down and your middle tight.',
+    'Move slowly. Stop when your arms drop below shoulder height.',
+  ]],
+  // Conditioning
+  [['burpee', 'burpees'], [
+    'From standing, put your hands on the floor and step or jump your feet back.',
+    'Lower your chest to the floor, then push back up.',
+    'Bring your feet to your hands and jump up with your arms overhead.',
+  ]],
+  [['jumping jacks', 'jumping jack'], [
+    'Stand tall with your arms at your sides.',
+    'Jump your feet apart and bring your arms over your head.',
+    'Jump back to the start. Land softly with your knees loose.',
+  ]],
+  [['jump rope', 'skipping rope'], [
+    'Keep your elbows near your sides and turn the rope with your wrists.',
+    'Jump just high enough to clear the rope.',
+    'Land softly on the balls of your feet.',
+  ]],
+  [['battle ropes', 'battle rope'], [
+    'Stand with your knees bent, back flat, one rope end in each hand.',
+    'Whip your arms up and down to send waves down the ropes.',
+    'Keep the waves going until the time is up. Keep breathing.',
+  ]],
+  [['hiit'], [
+    'Warm up for about five minutes.',
+    'Go hard for a short time, such as 20 to 40 seconds.',
+    'Go easy until you can breathe again, then repeat. Cool down at the end.',
+  ]],
+  [['assault bike', 'air bike'], [
+    'Set the seat so your knee is a little bent at the bottom of the pedal.',
+    'Push and pull the handles while you pedal.',
+    'Start steady. It gets hard fast.',
+  ]],
+  [['ski erg'], [
+    'Stand facing the machine with your hands high on the handles.',
+    'Brace your middle and pull down past your hips as you bend at the hips and knees.',
+    'Stand tall again and let your arms float back up.',
+  ]],
+  [['incline treadmill walk', 'incline walk'], [
+    'Start flat for a few minutes, then raise the incline.',
+    'Walk tall with your arms swinging. Try not to hold the rails.',
+    'Pick a speed you can hold for the whole time.',
+  ]],
+  [['outdoor run', 'running', 'run'], [
+    'Start with a few easy minutes.',
+    'Take short, quick steps and land softly under your body.',
+    'On easy days, go slow enough to talk. Walk for a few minutes at the end.',
+  ]],
+  [['outdoor walk', 'walking', 'walk'], [
+    'Walk tall with your shoulders loose and your arms swinging.',
+    'Pick a pace that warms you up but still lets you talk.',
+  ]],
+  [['swimming', 'swim'], [
+    'Start with a few easy lengths.',
+    'Keep your body long and flat in the water and breathe out under it.',
+    'Rest at the wall when your form gets messy.',
+  ]],
+];
+
+const key = (name: string): string =>
+  name.trim().toLowerCase().replace(/[-–]+/g, ' ').replace(/\s+/g, ' ');
+
+const BY_NAME = new Map<string, string[]>(
+  STEPS.flatMap(([names, steps]) => names.map((n) => [key(n), steps] as [string, string[]])),
+);
+
+/** Our own short steps for an exercise by name; empty when there are none. */
+export function everydaySteps(name: string | null | undefined): string[] {
+  return name ? BY_NAME.get(key(name)) ?? [] : [];
+}
+
+/** Every name with steps, for the test. */
+export const everydayStepNames = (): string[] => STEPS.flatMap(([names]) => names);

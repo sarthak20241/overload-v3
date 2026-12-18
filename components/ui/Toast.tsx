@@ -13,7 +13,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { SlideInDown, SlideOutUp, Easing } from 'react-native-reanimated';
-import { Feather } from '@expo/vector-icons';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -98,10 +98,10 @@ function ToastView({ config, onDismiss }: { config: ToastConfig; onDismiss: () =
   const type = config.type ?? 'info';
 
   const accent =
-    type === 'success' ? Colors.primary :
-    type === 'error' ? '#ef4444' :
+    type === 'success' ? C.primary :
+    type === 'error' ? Colors.danger :
     C.foreground;
-  const iconName: React.ComponentProps<typeof Feather>['name'] | null =
+  const iconName: IconName | null =
     type === 'success' ? 'check-circle' :
     type === 'error' ? 'alert-circle' :
     null;
@@ -129,7 +129,7 @@ function ToastView({ config, onDismiss }: { config: ToastConfig; onDismiss: () =
           {type === 'info' ? (
             <OrbLoader size="small" color={accent} />
           ) : iconName ? (
-            <Feather name={iconName} size={18} color={accent} />
+            <Icon name={iconName} size={18} color={accent} />
           ) : null}
         </View>
         <Text style={[styles.text, { color: C.foreground }]} numberOfLines={2}>{config.text}</Text>
@@ -139,7 +139,7 @@ function ToastView({ config, onDismiss }: { config: ToastConfig; onDismiss: () =
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={[styles.actionBtn, { backgroundColor: accent }]}
           >
-            <Text style={[styles.actionText, { color: type === 'error' ? '#fff' : Colors.primaryFg }]}>
+            <Text style={[styles.actionText, { color: type === 'error' ? '#fff' : C.primaryFg }]}>
               {config.action.label}
             </Text>
           </TouchableOpacity>

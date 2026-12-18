@@ -7,10 +7,11 @@
  * Portal sheet, matching the other diet sheets.
  */
 import { useEffect, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import { View, Text, TextInput, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -20,6 +21,7 @@ import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { haptics } from '@/lib/haptics';
 import { createSavedMeal, type ParsedMealItem } from '@/lib/dietData';
 import { useSupabaseClient } from '@/lib/supabase';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   open: boolean;
@@ -46,7 +48,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
     if (!open) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     // The food box keeps its keyboard up when the card's bookmark is tapped,
     // and no show event fires for a keyboard that is already open, so the
@@ -119,7 +121,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
           }]}
         >
           <Pressable style={{ flexShrink: 1 }}>
-            <View style={[s.handle, { backgroundColor: C.handle }]} />
+            <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
 
             <View style={s.header}>
               <View style={{ flex: 1 }}>
@@ -127,7 +129,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
                 <Text style={[s.subtitle, { color: C.mutedFg }]}>Re-log it in one tap later</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
@@ -150,9 +152,9 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
               {`${r0(total.kcal)} kcal · ${r0(total.p)} g protein · ${items.length} item${items.length === 1 ? '' : 's'}`}
             </Text>
 
-            <Pressable onPress={onSave} disabled={busy} style={[s.saveBtn, { opacity: busy ? 0.5 : 1 }]}>
-              <Feather name="bookmark" size={15} color={Colors.primaryFg} />
-              <Text style={s.saveTxt}>{busy ? 'Saving...' : 'Save meal'}</Text>
+            <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy ? 0.5 : 1 }]}>
+              <Icon name="bookmark" size={15} color={C.primaryFg} />
+              <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save meal'}</Text>
             </Pressable>
           </Pressable>
         </Animated.View>

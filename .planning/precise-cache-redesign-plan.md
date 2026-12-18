@@ -30,6 +30,9 @@ Branch `claude/precise-match-eval`. No production change.
 
 ## Built: Tavily + Jev web lookup (step 1 of the web plan)
 
+**Replaced 2026-12-12 by Exa** (`exa.ts`, `exaLookup.ts`): one search that also
+judges each page (Exa decisions, run on Jev). The notes below are history.
+
 - `ai-coach/tavily.ts`: search + extract client, never throws, retries once
   without optional params on a 400, 432/433 read as out of credits.
 - `ai-coach/tavilyLookup.ts`: search (India boost, label sites preferred) ->

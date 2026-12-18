@@ -15,10 +15,12 @@
  * change to the plan is Drona's job, through the "whole plan" link.
  */
 import { useEffect, useRef, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import { View, Text, TextInput, ScrollView, Pressable, TouchableOpacity, StyleSheet, BackHandler, Keyboard, Platform, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
+import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -35,6 +37,7 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { fuelDayText, type FuelDay } from '@/lib/fuelDays';
 import { goalDayFor } from '@/lib/logDay';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Field { key: keyof NutritionTargets; label: string; unit: string; color: (c: any) => string; min: number; max: number }
 const FIELDS: Field[] = [
@@ -81,6 +84,10 @@ interface Props {
 export function NutritionGoalSheet({
   open, initial, lasting, day, onClose, onSaved, fuelDays, onOpenFuelDays, firstGoal, onOpenDronaPlan,
 }: Props) {
+  // The Fuel days row is the last thing in the list, under the fold on most
+  // phones. Its guide (lib/spotlight fuel_days) scrolls it into view first.
+  const listRef = useRef<ScrollView>(null);
+  const fuelRowRef = useSpotlightTarget('fuel_days_row', undefined, () => listRef.current?.scrollToEnd({ animated: false }));
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
@@ -133,7 +140,7 @@ export function NutritionGoalSheet({
     if (!open) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [open]);
@@ -409,7 +416,7 @@ export function NutritionGoalSheet({
             maxHeight: (winH - kbHeight) * 0.9,
           }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={close} />
 
           <View style={s.header}>
             <View style={{ flex: 1 }}>
@@ -419,11 +426,11 @@ export function NutritionGoalSheet({
               </Text>
             </View>
             <TouchableOpacity onPress={close} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+          <ScrollView ref={listRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
             {FIELDS.map((f) => (
               <View key={f.key} style={[s.row, { borderColor: C.borderSubtle }]}>
                 <View style={[s.dot, { backgroundColor: f.color(C) }]} />
@@ -454,12 +461,13 @@ export function NutritionGoalSheet({
             {/* This is the ordinary day. Harder days get more on top. */}
             {onOpenFuelDays && (
               <Pressable
+                ref={fuelRowRef}
                 onPress={onOpenFuelDays}
                 style={[s.fuelRow, { borderColor: C.borderSubtle }]}
                 accessibilityRole="button"
                 accessibilityLabel="Fuel days"
               >
-                <Feather name="zap" size={13} color={C.accentText} />
+                <Icon name="zap" size={13} color={C.accentText} />
                 <View style={{ flex: 1 }}>
                   <Text style={[s.fuelTitle, { color: C.foreground }]}>Fuel days</Text>
                   <Text style={[s.fuelSub, { color: C.mutedFg }]} numberOfLines={1}>
@@ -468,7 +476,7 @@ export function NutritionGoalSheet({
                       : 'More food on long-run or leg days'}
                   </Text>
                 </View>
-                <Feather name="chevron-right" size={15} color={C.textMuted} />
+                <Icon name="chevron-right" size={15} color={C.textMuted} />
               </Pressable>
             )}
           </ScrollView>
@@ -506,9 +514,9 @@ export function NutritionGoalSheet({
                   }}
                   hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel="Change my whole plan with Drona"
+                  accessibilityLabel="Change my whole plan with Drona AI"
                 >
-                  <Text style={[s.dronaLink, { color: C.accentText }]}>Change my whole plan with Drona ›</Text>
+                  <Text style={[s.dronaLink, { color: C.accentText }]}>Change my whole plan with Drona AI ›</Text>
                 </Pressable>
               )}
             </View>
@@ -529,9 +537,9 @@ export function NutritionGoalSheet({
           <Pressable
             onPress={onSave}
             disabled={busy || !phaseReady}
-            style={[s.saveBtn, { opacity: busy || !phaseReady ? 0.5 : 1 }]}
+            style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy || !phaseReady ? 0.5 : 1 }]}
           >
-            <Text style={s.saveTxt}>{saveLabel}</Text>
+            <Text style={[s.saveTxt, { color: C.primaryFg }]}>{saveLabel}</Text>
           </Pressable>
         </Animated.View>
       </View>

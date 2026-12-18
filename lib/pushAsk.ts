@@ -1,0 +1,85 @@
+/**
+ * When the app asks for push permission, and where a tapped server push lands.
+ *
+ * The ask comes after a food log on the person's second logging day: they have
+ * seen what logging gives them, and the nudge Drona sends (a quiet food log)
+ * only means something to someone who logs. Never on first open. A short
+ * Drona note goes first (ASK_COPY) with ONE Continue button that always goes
+ * on to the phone's ask (App Review 5.1.1(iv): no "Not now" that closes it
+ * before the phone asks). Permission already granted (trial reminder, a kept Drona
+ * build) just saves the token.
+ *
+ * Pure: no imports. Unit-tested in lib/pushAsk.test.ts. The wiring is in
+ * lib/pushRegistration.ts.
+ */
+
+/** Food days kept for the ask; only "two or more" matters. */
+const KEEP_DAYS = 14;
+/** An ask that never reached the phone's prompt (the app closed under it) comes back this many days later. */
+export const REASK_AFTER_DAYS = 30;
+
+export type PushPerm = 'granted' | 'undetermined' | 'denied' | 'missing';
+export type AskDecision = 'sync' | 'ask' | 'wait' | 'never';
+
+export function noteFoodDay(days: string[], day: string): string[] {
+  const next = days.includes(day) ? days : [...days, day];
+  return [...next].sort().slice(-KEEP_DAYS);
+}
+
+export function askDecision(a: { days: string[]; askedAt: string | null; perm: PushPerm; now: string }): AskDecision {
+  if (a.perm === 'granted') return 'sync';
+  if (a.perm !== 'undetermined') return 'never';
+  if (new Set(a.days).size < 2) return 'wait';
+  if (a.askedAt && Date.parse(a.now) - Date.parse(a.askedAt) < REASK_AFTER_DAYS * 86_400_000) return 'wait';
+  return 'ask';
+}
+
+/**
+ * Ask for permission; on a yes, start saving the token at once. Every ask goes
+ * through this (lib/pushRegistration.ts requestPushPermission). The saver that
+ * runs on app open (PushSync) lives in app/(app)/_layout.tsx, and sign-up's
+ * plan screen and paywall sit outside that group, so a yes given there was
+ * lost for anyone who left before the dashboard. The ask never waits on the
+ * save, and a failed save is never an error: it is tried again on app open.
+ */
+export async function askThenSave(ask: () => Promise<boolean>, save: () => Promise<unknown>): Promise<boolean> {
+  const granted = await ask();
+  // Through a resolved promise so a save that throws at once is caught too.
+  if (granted) Promise.resolve().then(save).catch(() => {});
+  return granted;
+}
+
+/**
+ * The screen a tapped server push opens, or null when the push is not one of
+ * these. 'drona' is our own message (drona-push mode "send"): it names a
+ * screen, and an unknown one lands on home. 'connect' is the ChatGPT/Claude
+ * setup, for a Connect buyer who never finished it. 'widget_guide' is the phone's
+ * own reminder: PushSync opens the guide over home. 'workout' is the workout
+ * reminder: the dashboard opens today's session (its `today` param).
+ */
+export function pushRoute(data: Record<string, unknown>): '/nutrition' | '/connect-ai' | '/' | '/(app)?today=push' | null {
+  if (data.type === 'widget_guide') return '/';
+  if (data.type === 'food_lapse') return '/nutrition';
+  if (data.type === 'workout') return '/(app)?today=push';
+  if (data.type === 'drona') {
+    if (data.screen === 'nutrition') return '/nutrition';
+    if (data.screen === 'connect') return '/connect-ai';
+    return '/';
+  }
+  return null;
+}
+
+/**
+ * Whether a notification that arrives while the app is open is shown. Only
+ * our server pushes and the widget reminder (the ones pushRoute knows): a kept-sheet notice
+ * (lib/readyNotice.ts) is for when the app is away, so it stays hidden.
+ */
+export function showWhileOpen(data: Record<string, unknown>): boolean {
+  return pushRoute(data) !== null;
+}
+
+export const ASK_COPY = {
+  title: 'Mind if I check in?',
+  body: "A reminder on training days, a nudge when no food is logged, and some news. Never at night. You can change it in Profile.",
+  yes: 'Continue',
+} as const;

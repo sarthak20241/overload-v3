@@ -32,7 +32,7 @@ import { track } from '@/lib/analytics';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -217,9 +217,9 @@ function GateBody({
           onPress={onClose}
           style={[s.closeCircle, { backgroundColor: C.muted }]}
         >
-          <Feather name="x" size={16} color={C.foreground} />
+          <Icon name="x" size={16} color={C.foreground} />
         </TouchableOpacity>
-        <Text style={[s.title, { color: C.foreground }]}>Coach Drona</Text>
+        <Text style={[s.title, { color: C.foreground }]}>Drona AI</Text>
         <View style={{ width: 32 }} />
       </View>
 
@@ -240,16 +240,16 @@ function GateBody({
           // "Reconnecting…" spinner the user can't escape from.
           <View style={s.card}>
             <View style={[s.iconWrap, { backgroundColor: C.muted }]}>
-              <Feather name="wifi-off" size={28} color={C.foreground} />
+              <Icon name="wifi-off" size={28} color={C.foreground} />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Couldn't reach Coach Drona
+              Couldn't reach Drona AI
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
               Coach needs a connection. Check your network and try again.
             </Text>
             <TouchableOpacity
-              style={[s.primaryBtn, { backgroundColor: Colors.primary, opacity: retrying ? 0.6 : 1 }]}
+              style={[s.primaryBtn, { backgroundColor: C.accent, opacity: retrying ? 0.6 : 1 }]}
               disabled={retrying}
               onPress={async () => {
                 if (retrying) return;
@@ -262,9 +262,9 @@ function GateBody({
               }}
             >
               {retrying ? (
-                <OrbLoader color={Colors.primaryFg} />
+                <OrbLoader color={C.primaryFg} />
               ) : (
-                <Text style={[s.primaryBtnText, { color: Colors.primaryFg }]}>Retry</Text>
+                <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Retry</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -273,21 +273,21 @@ function GateBody({
         {screen === 'sign_in' && (
           <View style={s.card}>
             <View style={[s.iconWrap, { backgroundColor: C.muted }]}>
-              <Feather name="user" size={28} color={C.foreground} />
+              <Icon name="user" size={28} color={C.foreground} />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Sign in to meet Coach Drona
+              Sign in to meet Drona AI
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
-              Drona learns from your training history. Sign in to start a 7-day free trial.
+              Drona AI learns from your training history. Sign in to start a 7-day free trial.
             </Text>
             {onRequestSignIn ? (
               <>
                 <TouchableOpacity
-                  style={[s.primaryBtn, { backgroundColor: Colors.primary }]}
+                  style={[s.primaryBtn, { backgroundColor: C.accent }]}
                   onPress={onRequestSignIn}
                 >
-                  <Text style={[s.primaryBtnText, { color: Colors.primaryFg }]}>Sign in</Text>
+                  <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Sign in</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.secondaryLink} onPress={onClose}>
                   <Text style={[s.secondaryLinkText, { color: C.mutedFg }]}>Not now</Text>
@@ -297,10 +297,10 @@ function GateBody({
               // No auth screen reachable (e.g. Clerk unconfigured) — keep the
               // close affordance rather than a button that goes nowhere.
               <TouchableOpacity
-                style={[s.primaryBtn, { backgroundColor: Colors.primary }]}
+                style={[s.primaryBtn, { backgroundColor: C.accent }]}
                 onPress={onClose}
               >
-                <Text style={[s.primaryBtnText, { color: Colors.primaryFg }]}>Close</Text>
+                <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Close</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -309,10 +309,10 @@ function GateBody({
         {screen === 'start_trial' && (
           <View style={s.card}>
             <View style={[s.iconWrap, { backgroundColor: C.primarySubtle }]}>
-              <DronaMark size={28} color={C.accentText} state="idle" />
+              <DronaMark size={28} state="idle" />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Try Coach Drona free for 7 days
+              Try Drona AI free for 7 days
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
               Unlimited plan generation, workout templates, and one-on-one chat with the
@@ -322,15 +322,15 @@ function GateBody({
             <TouchableOpacity
               style={[
                 s.primaryBtn,
-                { backgroundColor: Colors.primary, opacity: starting ? 0.6 : 1 },
+                { backgroundColor: C.primary, opacity: starting ? 0.6 : 1 },
               ]}
               onPress={handleStartTrial}
               disabled={starting}
             >
               {starting ? (
-                <OrbLoader color={Colors.primaryFg} />
+                <OrbLoader color={C.primaryFg} />
               ) : (
-                <Text style={[s.primaryBtnText, { color: Colors.primaryFg }]}>
+                <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>
                   Start 7-day free trial
                 </Text>
               )}

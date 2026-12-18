@@ -7,12 +7,11 @@
 //   CONCURRENCY=4                 npx tsx tools/super-probe/run.ts
 //   KEEP=1                        npx tsx tools/super-probe/run.ts   # warm run
 //   RESTORE=<path>                npx tsx tools/super-probe/run.ts   # crash recovery
-//   WEB=tavily                    npx tsx tools/super-probe/run.ts   # Tavily + Jev lookup
+//   WEB=exa                       npx tsx tools/super-probe/run.ts   # Exa lookup
 //
-// WEB=tavily needs TAVILY_API_KEY and JEV_API_KEY in .env.local. Without the
-// Jev key the lookup still runs, on Tavily's own ranking, and says so.
+// WEB=exa needs EXA_API_KEY in .env.local.
 //
-// EVAL_VIA_CLI=1 WEB=tavily routes the Haiku calls through `claude -p` (the
+// EVAL_VIA_CLI=1 WEB=exa routes the Haiku calls through `claude -p` (the
 // subscription, not API credit). Accuracy is real; tokens, cost and latency are
 // the CLI's and NOT comparable, so quote cost only from an API run. The default
 // provider cannot go through the CLI: web_search is a server-side API tool.
@@ -75,8 +74,8 @@ function within(err: number | null, tol = TOL): boolean {
 }
 
 const VIA_CLI = env("EVAL_VIA_CLI") === "1";
-if (VIA_CLI && env("WEB") !== "tavily") {
-  console.error("EVAL_VIA_CLI=1 needs WEB=tavily: Anthropic's web_search only exists on the API.");
+if (VIA_CLI && env("WEB") !== "exa") {
+  console.error("EVAL_VIA_CLI=1 needs WEB=exa: Anthropic's web_search only exists on the API.");
   process.exit(1);
 }
 
@@ -102,8 +101,8 @@ const deps: ParseMealDeps = {
       .upsert({ ...row, last_verified_at: new Date().toISOString() }, { onConflict: "cache_key" });
   },
   log: () => {},
-  webLookup: env("WEB") === "tavily" ? "tavily" : "anthropic",
-  tavily: env("TAVILY_API_KEY") ? { apiKey: env("TAVILY_API_KEY"), timeoutMs: 20000 } : undefined,
+  webLookup: env("WEB") === "exa" ? "exa" : "anthropic",
+  exa: env("EXA_API_KEY") ? { apiKey: env("EXA_API_KEY"), timeoutMs: 20000 } : undefined,
   jev: env("JEV_API_KEY") ? { apiKey: env("JEV_API_KEY"), timeoutMs: 8000 } : undefined,
   searchCountry: "india",
   ...(VIA_CLI ? { fetchFn: makeClaudeCliFetch("claude-haiku-4-5") } : {}),
@@ -124,7 +123,7 @@ interface Result {
   cached: boolean;
   tokensIn: number;
   tokensOut: number;
-  credits: number;
+  exaUsd: number;
 }
 
 /** Find this case's cache row by token match on the key. Returns null rather
@@ -146,7 +145,7 @@ async function runOne(c: ProbeCase): Promise<Result> {
   const base: Omit<Result, "ok" | "reason"> = {
     c, name: "", per100: null, errKcal: null, errP: null,
     searches: 0, ms: 0, sources: 0, verified: null, cached: false,
-    tokensIn: 0, tokensOut: 0, credits: 0,
+    tokensIn: 0, tokensOut: 0, exaUsd: 0,
   };
   try {
     const r = await runParseMeal(deps, {
@@ -156,7 +155,7 @@ async function runOne(c: ProbeCase): Promise<Result> {
     const ms = Date.now() - t0;
     base.tokensIn = r.usage.input_tokens;
     base.tokensOut = r.usage.output_tokens;
-    base.credits = r.usage.tavily_credits ?? 0;
+    base.exaUsd = r.usage.exa_usd ?? 0;
     const item = r.parsed?.items?.[0];
     if (!item) {
       return { ...base, ms, searches: r.usage.web_search_requests ?? 0,
@@ -333,7 +332,7 @@ async function deleteOwnRows(cases: ProbeCase[]): Promise<number> {
       const truth = `[want ${r.c.kcal.lo}-${r.c.kcal.hi}kcal/${r.c.protein_g.lo}-${r.c.protein_g.hi}p]`;
       console.log(
         `${mark}  ${r.c.id.padEnd(32)} ${nums.padEnd(18)} ${truth.padEnd(34)} ` +
-        `${(r.ms / 1000).toFixed(1)}s srch=${r.searches} tv=${r.credits} in=${r.tokensIn} src=${r.sources} ` +
+        `${(r.ms / 1000).toFixed(1)}s srch=${r.searches} exa=$${r.exaUsd.toFixed(3)} in=${r.tokensIn} src=${r.sources} ` +
         `ver=${r.verified === null ? "-" : r.verified}` + (r.ok ? "" : `  <- ${r.reason}`)
       );
       results.push(r);
@@ -347,13 +346,13 @@ async function deleteOwnRows(cases: ProbeCase[]): Promise<number> {
   const signed = results.map((r) => r.errKcal).filter((e): e is number => e !== null);
 
   // Cost at list prices: Haiku 4.5 $1/M in, $5/M out (model_pricing, 0024),
-  // web_search $0.01 (0113), Tavily $0.008 a credit (0140). The Tavily free
-  // plan's 1,000 credits a month are ignored on purpose.
+  // web_search $0.01 (0113), Exa as its responses report it. Exa's free
+  // monthly credit is ignored on purpose.
   const sum = (f: (r: Result) => number) => results.reduce((a, r) => a + f(r), 0);
   const usd = sum((r) => r.tokensIn) / 1e6 + (sum((r) => r.tokensOut) * 5) / 1e6 +
-    sum((r) => r.searches) * 0.01 + sum((r) => r.credits) * 0.008;
+    sum((r) => r.searches) * 0.01 + sum((r) => r.exaUsd);
 
-  console.log(`\n──── SUPER ACCURACY (web: ${deps.webLookup}${deps.webLookup === "tavily" && !deps.jev ? ", NO JEV" : ""}) ────`);
+  console.log(`\n──── SUPER ACCURACY (web: ${deps.webLookup}) ────`);
   console.log(`cases                  ${results.length}`);
   console.log(`cost                   $${usd.toFixed(3)} total, $${(usd / (results.length || 1)).toFixed(4)} per case` +
     (VIA_CLI ? "  (CLI RUN: tokens are the CLI's, cost NOT comparable)" : ""));

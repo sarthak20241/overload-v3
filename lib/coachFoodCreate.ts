@@ -17,6 +17,8 @@
 
 import {
   createSavedMeal,
+  dateFromYmd,
+  logParsedMeal,
   logSavedMeal,
   type ParsedMealItem,
 } from '@/lib/dietData';
@@ -54,6 +56,8 @@ export interface CoachFoodCreate {
    *  single food; a meal marks estimates per line instead. */
   estimated: EstimatedField[];
   logNow: boolean;
+  logOnly?: boolean;
+  logDay?: string;
   mealType: MealType | null;
 }
 
@@ -105,7 +109,16 @@ export function parseCoachFoodCreate(
 
   const name = cleanName(input.name, isMeal ? 'Saved meal' : 'Quick add');
   const summary = typeof input.summary === 'string' ? input.summary.trim().slice(0, 300) : '';
-  const logNow = input.log_now === true;
+  const logOnly = input.log_only === true;
+  const logNow = input.log_now === true || logOnly;
+  const rawDay = input.log_date;
+  let logDay: string | undefined;
+  if (logNow && rawDay != null) {
+    if (typeof rawDay !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rawDay)) return null;
+    const day = new Date(`${rawDay}T00:00:00Z`);
+    if (!Number.isFinite(day.valueOf()) || day.toISOString().slice(0, 10) !== rawDay) return null;
+    logDay = rawDay;
+  }
   const mealType = readMealType(input.meal_type);
 
   let lines: CoachFoodLine[];
@@ -180,6 +193,8 @@ export function parseCoachFoodCreate(
     },
     estimated,
     logNow,
+    ...(logOnly ? { logOnly } : {}),
+    ...(logDay ? { logDay } : {}),
     mealType,
   };
 }
@@ -191,7 +206,7 @@ export function createActionLabel(c: CoachFoodCreate, fallbackMeal: MealType): s
   if (!c.logNow) return 'Save to My Meals';
   const meal = c.mealType ?? fallbackMeal;
   const pretty = meal === 'snack' ? 'Snacks' : meal.charAt(0).toUpperCase() + meal.slice(1);
-  return `Save and log to ${pretty}`;
+  return `${c.logOnly ? 'Log' : 'Save and log'} to ${pretty}`;
 }
 
 /** A create as the item shape createSavedMeal already speaks, so a Drona-made
@@ -243,6 +258,13 @@ export async function applyCoachFoodCreate(
   date?: Date,
 ): Promise<CoachFoodCreateResult> {
   const mealType = c.mealType ?? fallbackMeal;
+  const logDate = c.logDay ? dateFromYmd(c.logDay) : date;
+  if (c.logOnly) {
+    const logged = await logParsedMeal(supabase, {
+      items: toParsedItems(c, mealType), meal_type: mealType, drona_line: c.summary,
+    }, logDate);
+    return { savedMealId: null, logged: !logged.error, ...(logged.error ? { error: logged.error } : {}) };
+  }
   const saved = await createSavedMeal(supabase, {
     name: c.name,
     kind: 'meal',
@@ -266,7 +288,7 @@ export async function applyCoachFoodCreate(
       })), created_at: new Date().toISOString() },
     mealType,
     1,
-    date,
+    logDate,
     'drona_create',
   );
   if (logged.error) {

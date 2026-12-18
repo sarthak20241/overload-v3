@@ -13,7 +13,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { FontFamily, FontSize, IconSize, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -99,7 +99,7 @@ export function BuildMoment({
           return (
             <Animated.View key={line} entering={FadeInDown.duration(300)} style={b.row}>
               {done ? (
-                <Feather name="check" size={IconSize.sm} color={C.accentText} />
+                <Icon name="check" size={IconSize.sm} color={C.accentText} />
               ) : (
                 <View style={[b.pending, { borderColor: C.border }]} />
               )}

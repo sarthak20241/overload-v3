@@ -2,24 +2,30 @@
   "expo": {
     "name": "Overload",
     "slug": "overload-v3",
-    "version": "1.0.5",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "scheme": "overload",
-    "primaryColor": "#c8ff00",
+    "primaryColor": "#24386e",
     "assetBundlePatterns": [
       "**/*"
     ],
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0a0a0a"
+      "backgroundColor": "#0d1630"
     },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.overload.tracker",
+      "appleTeamId": "JSA76PM8YB",
       "usesAppleSignIn": true,
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.overload.tracker"
+        ]
+      },
       "icon": {
         "light": "./assets/icon.png",
         "dark": "./assets/icon.png",
@@ -29,16 +35,21 @@
         "usesNonExemptEncryption": false
       },
       "infoPlist": {
+        "NSMicrophoneUsageDescription": "Turns your voice into food logs and questions for Drona, using Apple or our AI. We don't keep the recording.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Overload uses your camera to check your lifting form. Everything is analysed on your phone and your video is never uploaded."
+        "NSSupportsLiveActivities": true,
+        "UIBackgroundModes": ["audio"],
+        "NSCameraUsageDescription": "Checks your lifting form and photographs meals you log. Form video stays on your phone. Meal photos are sent to our AI."
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0a0a0a"
+        "backgroundImage": "./assets/adaptive-background.png",
+        "backgroundColor": "#0d1630"
       },
       "package": "com.overload.tracker",
+      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
@@ -48,14 +59,15 @@
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_DISTANCE",
+        "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA"
       ],
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -75,15 +87,15 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "backgroundColor": "#0a0a0a",
+          "backgroundColor": "#0d1630",
           "resizeMode": "contain"
         }
       ],
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "Overload reads your steps, sleep, heart rate, bodyweight and workouts so Drona can gauge how recovered you are, count your cardio and coach you accordingly.",
-          "NSHealthUpdateUsageDescription": "Overload only reads from Apple Health to gauge your recovery. It never writes or changes your health data.",
+          "NSHealthShareUsageDescription": "Drona uses your steps, sleep, heart rate, bodyweight and workouts to judge your recovery and count your cardio.",
+          "NSHealthUpdateUsageDescription": "Overload only reads from Apple Health. It never writes or changes your health data.",
           "background": false
         }
       ],
@@ -102,20 +114,27 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false
+          "microphonePermission": "Turns your voice into food logs and questions for Drona, using Apple or our AI. We don't keep the recording.",
+          "recordAudioAndroid": true
         }
       ],
-      "./plugins/withoutApsEnvironment",
-      "./plugins/withMedia3Pin",
       [
-        "expo-image-picker",
+        "expo-speech-recognition",
         {
-          "photosPermission": "Overload needs your videos so it can check the form on a set you already filmed. The video is analysed on your phone and never uploaded."
+          "speechRecognitionPermission": "Shows your words on screen while you talk to log food or ask Drona. Apple may turn your voice into text.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts",
+            "com.google.android.as"
+          ]
         }
       ],
+      "./plugins/withMedia3Pin",
+      "./plugins/withOptionalPortrait",
+      "./plugins/withFreshLinks",
       "react-native-fast-tflite",
-      "expo-localization"
+      "expo-localization",
+      "@bacons/apple-targets"
     ],
     "experiments": {
       "typedRoutes": true

@@ -4,7 +4,7 @@
 // real failure must carry the store's reason into analytics.
 
 import { assertEquals } from 'jsr:@std/assert@1';
-import { describePurchaseError, isPaymentPending } from './purchaseErrors.ts';
+import { cancelProps, describePurchaseError, isPaymentPending } from './purchaseErrors.ts';
 
 Deno.test('a pending payment is recognised in every shape the bridges send', () => {
   assertEquals(isPaymentPending({ code: '20' }), true);
@@ -42,5 +42,38 @@ Deno.test('a bare Error still reports something', () => {
     readable: 'Error',
     underlying: null,
     message: 'boom',
+  });
+});
+
+Deno.test('a cancel says how long the store sheet was open and what the store sent', () => {
+  const props = cancelProps(
+    { userCancelled: true, code: '1', readableErrorCode: 'PurchaseCancelledError', underlyingErrorMessage: 'BillingResponse 1', message: 'Purchase was cancelled.' },
+    1_000,
+    4_400,
+    { priceString: '₹4,099.00', currencyCode: 'INR' },
+    7,
+  );
+  assertEquals(props, {
+    seconds_in_sheet: 3.4,
+    error_code: '1',
+    error_readable: 'PurchaseCancelledError',
+    error_underlying: 'BillingResponse 1',
+    error_message: 'Purchase was cancelled.',
+    price: '₹4,099.00',
+    currency: 'INR',
+    trial_days: 7,
+  });
+});
+
+Deno.test('a cancel with nothing to read still reports the time', () => {
+  assertEquals(cancelProps(undefined, 0, 12_000, undefined, 0), {
+    seconds_in_sheet: 12,
+    error_code: null,
+    error_readable: null,
+    error_underlying: null,
+    error_message: null,
+    price: null,
+    currency: null,
+    trial_days: 0,
   });
 });

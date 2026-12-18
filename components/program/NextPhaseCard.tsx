@@ -52,6 +52,8 @@ interface Props {
   onUpgrade: () => void;
   /** False while something else holds the screen: the ready popup waits. */
   popupAllowed: boolean;
+  /** The ready popup is up, or waits only for `popupAllowed`: other asks stand back. */
+  onPopupWaiting?: (waiting: boolean) => void;
 }
 
 // The ready popup shows once per phase; after that the phase waits in the bell.
@@ -69,7 +71,7 @@ function filePhaseInBell(phase: { id: string; seq: number; name: string }) {
   });
 }
 
-export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, getToken, onReview, onUpgrade, popupAllowed }: Props) {
+export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, getToken, onReview, onUpgrade, popupAllowed, onPopupWaiting }: Props) {
   const { C } = useTheme();
   const [draftIds, setDraftIds] = useState<Set<string> | null>(null);
   const [building, setBuilding] = useState(false);
@@ -172,6 +174,9 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
     if (shown && kind) track('next_phase_card_shown', { kind, phase_seq: action?.phase.seq ?? null });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, kind, targetId]);
+
+  const popupWaiting = action?.kind === 'review' && !!ready && ready.id === action.phase.id && !ready.popped;
+  useEffect(() => { onPopupWaiting?.(popupWaiting); }, [popupWaiting, onPopupWaiting]);
 
   if (!action) return null;
   const name = action.phase.name;
@@ -277,10 +282,10 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
         <View style={s.actions}>
           <Pressable
             onPress={() => { haptics.tap(); track('next_phase_card_tapped', { kind: action.kind, phase_seq: action.phase.seq }); onPress(); }}
-            style={({ pressed }) => [s.primary, { backgroundColor: Colors.primary, opacity: pressed ? 0.85 : 1 }]}
+            style={({ pressed }) => [s.primary, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
             accessibilityRole="button"
           >
-            <Text style={[s.primaryText, { color: Colors.primaryFg }]}>{cta}</Text>
+            <Text style={[s.primaryText, { color: C.primaryFg }]}>{cta}</Text>
           </Pressable>
           <Pressable onPress={later} hitSlop={8} accessibilityRole="button" accessibilityLabel="Not now">
             <Text style={[s.later, { color: C.mutedFg }]}>Not now</Text>

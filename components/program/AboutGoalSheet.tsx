@@ -9,12 +9,13 @@ import { useEffect } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { SectionLabel } from '@/components/program/finish';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 interface Props {
   visible: boolean;
@@ -48,14 +49,14 @@ export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
         <Animated.View
           style={[s.sheet, slideStyle, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md, maxHeight: winH * 0.7 }]}
         >
-          <View style={[s.handle, { backgroundColor: C.handle }]} />
+          <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <View style={s.header}>
             <View style={{ flex: 1 }}>
               <SectionLabel>About this goal</SectionLabel>
               <Text style={[s.title, { color: C.foreground }]}>{title}</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
-              <Feather name="x" size={15} color={C.foreground} />
+              <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
           <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: Spacing.sm }}>

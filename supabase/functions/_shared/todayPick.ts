@@ -5,16 +5,17 @@
  * for the phase they are in today. A routine outside that split (an old one,
  * a one-off) is never offered over the program's own days.
  *
- * Without a split (no program, or the phase's split not built yet), the pick
- * comes from what the person trains. Someone who trains (3+ sessions in the
- * last 14 days) is offered only the routines their sessions counted as in the
- * last 4 weeks; a blank workout counts as the routine it covers best. Otherwise,
- * or when no session matched a routine, any routine can win except one with
- * under 3 exercises or no known muscle. A real account was offered a never-done
- * one-exercise "Push" (dead hang) for 13 days while it trained Push / Pull /
- * Legs from blank workouts. With no split, "most due" is read from the muscles:
- * a routine counts as trained by any session that covered half of it, so
- * copies of one day share its date.
+ * Without a split (no program, or the phase's split not built yet), the pick is
+ * the workout that comes next in what the person really trains, read from their
+ * own sessions (ownPattern.ts): a saved routine when one is that day, else the
+ * day built from their last sessions of it ('history').
+ *
+ * Only when the sessions show nothing to follow (too few, or none for 3 weeks)
+ * does the older rule pick a routine: any of them except one with under 3
+ * exercises or no known muscle, or, for someone who trained 3+ times in the last
+ * 14 days, one their sessions counted as in the last 4 weeks. "Most due" is then
+ * read from the muscles: a routine counts as trained by any session that covered
+ * half of it, so copies of one day share its date.
  *
  * Inside the candidates the rule is "most due": the routine done longest ago,
  * never-done first. In a program split, ties go to day order, which is
@@ -38,16 +39,29 @@
  * that training day must pass before the next session is due. A missed day
  * never piles up: once the rest has passed, the session simply stays due.
  *
- * Pure: no imports, no React, no network. Unit-tested in todayPick.test.ts.
+ * Pure: no React, no network; its imports are pure too.
+ * Unit-tested in todayPick.test.ts, todayPickNoSplit.test.ts and ownPattern.test.ts.
  */
+import { familyOf, sessionKey, type HistorySplit } from './historySplit.ts';
+import { exerciseMuscle, muscleParent } from './muscles.ts';
+import { pickOwnDay, type PatternWhy } from './ownPattern.ts';
 
 /**
  * An embedded exercise row: all the pick reads is its muscle group. PostgREST
  * sends a to-one embed as one object; supabase-js without generated types
  * calls it a list, so both are read.
  */
-type PickExercise = { muscle_group?: string | null } | { muscle_group?: string | null }[] | null;
-const muscleGroupOf = (e: PickExercise | undefined) => (Array.isArray(e) ? e[0] : e)?.muscle_group;
+type PickExerciseRow = {
+  muscle_group?: string | null;
+  /** The exact muscle, read when muscle_group says nothing (muscles.ts). */
+  target_muscle?: string | null;
+  /** The rest is read only by the pattern pick (ownPattern.ts): the name tells exercises apart. */
+  name?: string | null;
+  category?: string | null;
+  metric_type?: string | null;
+};
+type PickExercise = PickExerciseRow | PickExerciseRow[] | null;
+const exerciseOf = (e: PickExercise | undefined) => (Array.isArray(e) ? e[0] : e);
 
 export interface PickRoutine {
   id: string;
@@ -55,13 +69,27 @@ export interface PickRoutine {
   created_at?: string | null;
   program_phase_id?: string | null;
   /** Its exercises, as `routine_exercises(exercises(...))` embeds them. Absent = muscles unknown. */
-  routine_exercises?: { exercises?: PickExercise }[] | null;
+  routine_exercises?: {
+    exercises?: PickExercise;
+    order?: number | null;
+    sets?: number | null;
+    reps_min?: number | null;
+    reps_max?: number | null;
+    target_duration_seconds?: number | null;
+    target_distance_m?: number | null;
+  }[] | null;
 }
 
 export interface PickSet {
   completed?: boolean | null;
   set_type?: string | null;
   exercises?: PickExercise;
+  // What the history pick copies into the day it builds. Absent = not read.
+  weight_kg?: number | string | null;
+  reps?: number | string | null;
+  duration_seconds?: number | null;
+  distance_m?: number | string | null;
+  order?: number | null;
 }
 
 export interface PickWorkout {
@@ -98,8 +126,12 @@ export type TodayPick<R extends PickRoutine> =
   | { kind: 'rest'; routine: null; fromProgram: true; next: R; resumesOn: Date }
   | { kind: 'complete'; routine: null; completedWorkout: PickWorkout; fromProgram: false }
   | { kind: 'new'; routine: null; fromProgram: false }
-  /** `scheduled`: a week pattern was applied, so this session is due on this very day. */
-  | { kind: 'planned'; routine: R; fromProgram: boolean; scheduled: boolean };
+  /** The day that comes next in what they train, when no saved routine is that
+   *  day: `split.days[0]`, built from their sessions, as a day's own workout. */
+  | { kind: 'history'; routine: null; fromProgram: false; split: HistorySplit; why: PatternWhy }
+  /** `scheduled`: a week pattern was applied, so this session is due on this very day.
+   *  `why`: picked from the person's own pattern (ownPattern.ts), and what says so. */
+  | { kind: 'planned'; routine: R; fromProgram: boolean; scheduled: boolean; why?: PatternWhy };
 
 export interface TodayPickInput<R extends PickRoutine> {
   routines: R[] | null | undefined;
@@ -142,49 +174,29 @@ export function currentPhaseId(program: PickProgram | null | undefined, now: Dat
 }
 
 // ── Muscles ─────────────────────────────────────────────────────────────────
-// Compared at the parent group, so a day of Lats and a day of Back are the same
-// work. Heads follow lib/exercises MUSCLE_GROUP_REFINEMENTS (Adductors, listed
-// under three legs groups, goes to the first). An unknown name is its own group.
-const PARENT_OF: Record<string, string> = {};
-for (const [parent, heads] of Object.entries({
-  chest: ['upper chest', 'mid chest', 'lower chest'],
-  back: ['lats', 'upper back', 'lower back', 'traps'],
-  shoulders: ['front delts', 'side delts', 'rear delts', 'neck'],
-  biceps: ['biceps long head', 'biceps short head', 'brachialis'],
-  triceps: ['triceps long head', 'triceps lateral head', 'triceps medial head'],
-  forearms: ['wrist flexors', 'wrist extensors', 'brachioradialis', 'grip'],
-  core: ['abs', 'lower abs', 'obliques'],
-  quads: ['outer quads', 'inner quads', 'hip flexors', 'adductors'],
-  glutes: ['glute max', 'glute medius'],
-  calves: ['gastrocnemius', 'soleus', 'tibialis'],
-})) {
-  PARENT_OF[parent] = parent;
-  for (const head of heads) PARENT_OF[head] ??= parent;
-}
+// Compared at the parent group (muscles.ts). A goal plan's own days read
+// muscle_group alone, as before; everything else also reads target_muscle,
+// since imported and custom exercises arrive as "Other".
+export { muscleParent };
+type ReadMuscle = (e: PickExercise | undefined) => string | null;
+const byGroup: ReadMuscle = (e) => muscleParent(exerciseOf(e)?.muscle_group);
+const byExercise: ReadMuscle = (e) => exerciseMuscle(exerciseOf(e));
 
-/** The parent group of a muscle, lower case. "Other" and blanks say nothing.
- *  Kept in step with lib/exercises by a test in todayPick.test.ts. */
-export function muscleParent(group: string | null | undefined): string | null {
-  const g = (group ?? '').trim().toLowerCase();
-  if (!g || g === 'other') return null;
-  return PARENT_OF[g] ?? g;
-}
-
-function routineMuscles(r: PickRoutine): Set<string> {
+function routineMuscles(r: PickRoutine, read: ReadMuscle): Set<string> {
   const out = new Set<string>();
   for (const re of r.routine_exercises ?? []) {
-    const p = muscleParent(muscleGroupOf(re?.exercises));
+    const p = read(re?.exercises);
     if (p) out.add(p);
   }
   return out;
 }
 
 /** What a session trained: its completed working sets. Warm-ups train nothing. */
-function workoutMuscles(w: PickWorkout): Set<string> {
+function workoutMuscles(w: PickWorkout, read: ReadMuscle): Set<string> {
   const out = new Set<string>();
   for (const s of w.sets ?? w.workout_sets ?? []) {
     if (!s || s.completed === false || s.set_type === 'warmup') continue;
-    const p = muscleParent(muscleGroupOf(s.exercises));
+    const p = read(s.exercises);
     if (p) out.add(p);
   }
   return out;
@@ -245,13 +257,20 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   if (completedWorkout) {
     return { kind: 'complete', routine: null, completedWorkout, fromProgram: false };
   }
-  if (routines.length === 0) return { kind: 'new', routine: null, fromProgram: false };
-
   const phase = currentPhase(input.program, now);
   const phaseRoutines = phase ? routines.filter((r) => r.program_phase_id === phase.id) : [];
   const fromProgram = phaseRoutines.length > 0;
 
-  const muscles = new Map(routines.map((r) => [r, routineMuscles(r)] as const));
+  // No goal plan to follow today: the next day of what they really train.
+  if (!fromProgram) {
+    const own = pickOwnDay(workouts, routines, now);
+    if (own && 'split' in own) return { kind: 'history', routine: null, fromProgram: false, split: own.split, why: own.why };
+    if (own) return { kind: 'planned', routine: own.routine, fromProgram: false, scheduled: false, why: own.why };
+    if (routines.length === 0) return { kind: 'new', routine: null, fromProgram: false };
+  }
+
+  const read = fromProgram ? byGroup : byExercise;
+  const muscles = new Map(routines.map((r) => [r, routineMuscles(r, read)] as const));
   const startedAt = (w: PickWorkout) => ms(w.started_at || w.created_at);
   const offerable = (r: R) => isOfferable(r, muscles.get(r)!);
   // Day order: a split's days by created_at; otherwise the list's own order
@@ -274,7 +293,14 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
     if (byId) return byId;
     const name = (w.name ?? '').trim().toLowerCase();
     if (!name) return undefined;
-    const named = pool.filter((r) => (r.name ?? '').trim().toLowerCase() === name);
+    let named = pool.filter((r) => (r.name ?? '').trim().toLowerCase() === name);
+    // "Push 1 + Cardio" and "mini Push 1" are Push 1 sessions too (historySplit
+    // sessionKey), when no routine has the exact name. Imported sessions carry
+    // names like these and muscle group "Other", so their muscles cannot match them.
+    if (named.length === 0) {
+      const key = sessionKey(name);
+      if (key) named = pool.filter((r) => sessionKey(r.name) === key);
+    }
     return fromProgram ? named[0] : named.find(offerable) ?? named[0];
   };
   const coverPool = fromProgram ? phaseRoutines : routines.filter(offerable);
@@ -283,7 +309,7 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   for (const w of [...workouts].sort((a, b) => startedAt(a) - startedAt(b))) {
     let day = sessionOf(w);
     if (!day) {
-      const trained = workoutMuscles(w);
+      const trained = workoutMuscles(w, read);
       day = coverPool
         .map((r) => ({ r, c: coverage(muscles.get(r)!, trained), back: coverage(trained, muscles.get(r)!) }))
         .filter((x) => x.c >= COVERS_DAY)
@@ -307,7 +333,7 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   let recentSessions = 0;
   for (const w of workouts) {
     const at = doneAt(w);
-    if (at >= since && at < startOfToday) for (const m of workoutMuscles(w)) lately.add(m);
+    if (at >= since && at < startOfToday) for (const m of workoutMuscles(w, read)) lately.add(m);
     if (at >= startOfToday - ACTIVE_DAYS * 86_400_000 && at < startOfToday) recentSessions += 1;
   }
 
@@ -336,7 +362,7 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
     let t = lastDone.get(r) ?? 0;
     if (!fromProgram && muscles.get(r)!.size > 0) {
       for (const w of workouts) {
-        if (startedAt(w) > t && coverage(muscles.get(r)!, workoutMuscles(w)) >= COVERS_DAY) t = startedAt(w);
+        if (startedAt(w) > t && coverage(muscles.get(r)!, workoutMuscles(w, read)) >= COVERS_DAY) t = startedAt(w);
       }
     }
     lastTrained.set(r, t);
@@ -347,8 +373,29 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   const trainedLately = (r: R) =>
     ((lastDone.get(r) ?? 0) >= since || coverage(muscles.get(r)!, lately) >= COVERS_DAY ? 1 : 0);
 
+  // Numbered days of one family ("Pull 1", "Pull 2") wait together: with no
+  // split, "Pull 1" is not due the day after "Pull 2". Muscles say the same
+  // when they are known; a routine saved from imported sessions (all "Other")
+  // has only its name to go by.
+  const familyLast = new Map<string, number>();
+  const familyKey = (r: R) => {
+    const k = sessionKey(r.name);
+    return k && familyOf(k) !== k ? familyOf(k) : null;
+  };
+  if (!fromProgram) {
+    for (const r of candidates) {
+      const f = familyKey(r);
+      if (f) familyLast.set(f, Math.max(familyLast.get(f) ?? 0, lastTrained.get(r) ?? 0));
+    }
+  }
+  const familyTrained = (r: R) => {
+    const f = fromProgram ? null : familyKey(r);
+    return f ? familyLast.get(f) ?? 0 : lastTrained.get(r) ?? 0;
+  };
+
   const pick = [...candidates].sort(
     (a, b) => trainedLately(a) - trainedLately(b)
+      || familyTrained(a) - familyTrained(b)
       || (lastTrained.get(a) ?? 0) - (lastTrained.get(b) ?? 0)
       || (fromProgram
         ? dayOrder(a, b)
@@ -471,7 +518,11 @@ export function latestWorkoutBeforeDay(workouts: PickWorkout[] | null | undefine
   return latest;
 }
 
-export type TodayView<R extends PickRoutine> = TodayPick<R> | { kind: 'preparing'; routine: null; fromProgram: false };
+export type TodayView<R extends PickRoutine> =
+  | TodayPick<R>
+  /** A rest day set by hand, before a day built from their sessions: a saved row can only name a routine. */
+  | { kind: 'rest'; routine: null; fromProgram: true; next: null; resumesOn: Date }
+  | { kind: 'preparing'; routine: null; fromProgram: false };
 
 /**
  * What the TODAY card shows, given the day's saved pick (if any).
@@ -497,22 +548,35 @@ export function resolveToday<R extends PickRoutine>(input: TodayPickInput<R> & {
   const basis = suggestionBasis(planKey(input.program, routines, now), latestWorkoutBeforeDay(input.workouts, now));
 
   if (local.kind === 'complete') return { view: local, basis, needsRequest: false };
-
   const saved = input.saved && input.saved.day === localISO(now) ? input.saved : null;
   const current = !!saved && (!input.dataReady || saved.basis === basis);
-  let mapped: TodayPick<R> | null = null;
+  let mapped: TodayView<R> | null = null;
   if (saved && current) {
     const routine = saved.routine_id ? routines.find((r) => r.id === saved.routine_id) : undefined;
     const phaseId = currentPhaseId(input.program, now);
-    if (saved.kind === 'new' && routines.length === 0) {
+    if (saved.kind === 'new' && routines.length === 0 && local.kind !== 'history') {
       mapped = { kind: 'new', routine: null, fromProgram: false };
+    } else if (saved.kind === 'new' && local.kind === 'history') {
+      // A day built from their sessions is the phone's to show: the row names
+      // a routine or none ('new'), and both are made from the same workouts.
+      mapped = local;
     } else if (saved.kind === 'planned' && routine) {
-      mapped = { kind: 'planned', routine, fromProgram: !!phaseId && routine.program_phase_id === phaseId, scheduled: saved.scheduled };
-    } else if (saved.kind === 'rest' && routine && saved.resumes_on) {
-      mapped = { kind: 'rest', routine: null, fromProgram: true, next: routine, resumesOn: atNoon(saved.resumes_on) };
+      const why = local.kind === 'planned' && local.routine.id === routine.id ? local.why : undefined;
+      mapped = {
+        kind: 'planned', routine, fromProgram: !!phaseId && routine.program_phase_id === phaseId, scheduled: saved.scheduled,
+        ...(why ? { why } : {}),
+      };
+    } else if (saved.kind === 'rest' && (routine || !saved.routine_id) && saved.resumes_on) {
+      const resumesOn = atNoon(saved.resumes_on);
+      mapped = routine
+        ? { kind: 'rest', routine: null, fromProgram: true, next: routine, resumesOn }
+        : { kind: 'rest', routine: null, fromProgram: true, next: null, resumesOn };
     }
   }
   if (mapped) return { view: mapped, basis, needsRequest: false };
+
+  // With no routines a saved row adds nothing to a day from their sessions.
+  if (local.kind === 'history') return { view: local, basis, needsRequest: input.dataReady && routines.length > 0 };
 
   const needsRequest = input.dataReady;
   if (input.requesting) return { view: { kind: 'preparing', routine: null, fromProgram: false }, basis, needsRequest };

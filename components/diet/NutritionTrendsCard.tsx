@@ -3,19 +3,27 @@
  * bars, each against that day's own goal range (lib/calorieBars.ts), plus
  * per-day macro averages. The period is selectable (7, 14 or 30 days, 14 by
  * default) and steps back to earlier periods. Self-contained (loads its own
- * history, reloads on focus) and renders nothing until a loaded period has a
- * logged day, so it can drop into Analytics with a single insert.
+ * history, reloads on focus), so it can drop into Analytics with a single
+ * insert. Renders nothing until the first load lands; with no food logged it
+ * shows a faded example (components/ui/SampleChart) and the way to the diary.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight, LetterSpacing, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
-import { loadNutritionRange, useNutritionTargets, ymd, type DayNutrition } from '@/lib/dietData';
-import { calorieBars, canStepBack, periodFor, PERIODS, RANGE_PCT, type PeriodDays } from '@/lib/calorieBars';
+import { hasLoggedFood, loadNutritionRange, useNutritionTargets, ymd, type DayNutrition } from '@/lib/dietData';
+import { calorieBars, canStepBack, periodFor, PERIODS, RANGE_PCT, type BarStatus, type CalorieBar, type PeriodDays } from '@/lib/calorieBars';
 import { CalorieBarChart } from '@/components/diet/CalorieBarChart';
+import { useViewChoice } from '@/lib/viewChoice';
+import { SampleChart } from '@/components/ui/SampleChart';
+import { sampleCalorieDays } from '@/lib/sampleCharts';
+
+// The grid view always shows this many days (17 weeks), one square per day.
+const GRID_DAYS = 119;
+const GRID_GAP = 3;
 
 const DEFAULT_DAYS: PeriodDays = 14;
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -38,14 +46,20 @@ export function NutritionTrendsCard() {
   const supabase = useSupabaseClient();
   const { width } = useWindowDimensions();
   const { targetsOn } = useNutritionTargets();
-  const [days, setDays] = useState<PeriodDays>(DEFAULT_DAYS);
+  const [pickedDays, setDays] = useState<PeriodDays>(DEFAULT_DAYS);
+  // Bars for a short period, or a grid of squares for the last 17 weeks. The pick is kept.
+  const [view, setView] = useViewChoice('nutrition-chart', ['bars', 'grid'] as const, 'bars');
+  const grid = view === 'grid';
+  const days: number = grid ? GRID_DAYS : pickedDays;
   // 0 ends today; 1 is the period just before it, and so on.
-  const [offset, setOffset] = useState(0);
+  const [pickedOffset, setOffset] = useState(0);
+  const offset = grid ? 0 : pickedOffset;
   // The loaded days and which period they are, so a period still loading is
   // drawn dimmed instead of under the new period's header.
   const [loaded, setLoaded] = useState<{ key: string; history: DayNutrition[] } | null>(null);
-  // Once any period has shown food, the card stays, so stepping back to a
-  // period with nothing logged never takes the controls away with it.
+  // Whether the user has ever logged food. Then the real card stays, with its
+  // controls, even for a period with nothing logged; only a user who never
+  // logged sees the example.
   const [everLogged, setEverLogged] = useState(false);
   // Bumped each time the screen comes into focus, so food logged elsewhere
   // shows on return. Starts at 0: the first focus does the first load.
@@ -61,23 +75,78 @@ export function NutritionTrendsCard() {
     let on = true;
     setFailed(null);
     const { start } = periodFor(new Date(), days, offset);
-    loadNutritionRange(supabase, start, days)
-      .then((h) => {
+    // strict: a failed read must not pass for "no food logged" and show the example.
+    loadNutritionRange(supabase, start, days, { strict: true })
+      .then(async (h) => {
+        // An empty period is not "never": ask once more before the example.
+        const ever = h.some((d) => d.kcal > 0) || everLogged || await hasLoggedFood(supabase);
         if (!on) return;
+        if (ever) setEverLogged(true);
         setLoaded({ key: `${days}:${offset}`, history: h });
-        if (h.some((d) => d.kcal > 0)) setEverLogged(true);
       })
       .catch(() => { if (on) setFailed(`${days}:${offset}`); });
     return () => { on = false; };
+    // everLogged only saves a read here; a change to it needs no reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabase, days, offset, focusTick]);
 
-  if (!everLogged || !loaded) return null;
+  if (!loaded) return null;
+
+  const chartWidth = width - Spacing.xl * 2 - Spacing.lg * 2;
+  // Each day against the goal it had: fuel days, one-day goals, past changes.
+  const goalFor = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return targetsOn(new Date(y, m - 1, d)).kcal;
+  };
+  const barColors = {
+    inRange: C.macro.calories,
+    over: C.foreground,
+    under: C.textDim,
+    band: tint(C.foreground, 0.12),
+    label: C.textMuted,
+    labelToday: C.foreground,
+    tooltipBg: tint(C.foreground, 0.12),
+    tooltipText: C.foreground,
+  };
+
+  if (!everLogged) {
+    // Around the user's own goal when they have one. No day counts as today:
+    // the example shows finished days.
+    const sample = sampleCalorieDays(new Date(), goalFor);
+    return (
+      <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+        <View style={s.header}>
+          <Icon name="pie-chart" size={12} color={C.textSecondary} />
+          <Text style={[s.label, { color: C.foreground }]}>Nutrition</Text>
+        </View>
+        <View style={{ marginTop: Spacing.md }}>
+          <SampleChart
+            hint="Log a meal to see your days against your calorie goal."
+            action={{ label: 'Log a meal', onPress: () => router.push('/nutrition' as any) }}
+          >
+            <CalorieBarChart
+              bars={calorieBars(sample.days, sample.goal, '').bars}
+              rangeLabel="an example"
+              width={chartWidth}
+              height={128}
+              colors={barColors}
+            />
+            <View style={s.legend}>
+              <Key color={C.macro.calories} label="In range" C={C} />
+              <Key color={C.foreground} label="Over" C={C} />
+              <Key color={C.textDim} label="Under" C={C} />
+            </View>
+          </SampleChart>
+        </View>
+      </View>
+    );
+  }
   const history = loaded.history;
   const stale = loaded.key !== key;
 
   const { start, end } = periodFor(new Date(), days, offset);
-  const rangeText = offset === 0 ? `Last ${days} days` : `${dayLabel(start)} – ${dayLabel(end)}`;
-  const backOk = canStepBack(days, offset);
+  const rangeText = grid ? 'Last 17 weeks' : offset === 0 ? `Last ${days} days` : `${dayLabel(start)} – ${dayLabel(end)}`;
+  const backOk = !grid && canStepBack(days, offset);
 
   const logged = history.filter((d) => d.kcal > 0);
   const todayIso = ymd(new Date());
@@ -86,22 +155,17 @@ export function NutritionTrendsCard() {
   const finished = logged.filter((d) => d.dayIso !== todayIso);
   const base = finished.length ? finished : logged;
   const avg = (sel: (d: DayNutrition) => number) => base.reduce((a, d) => a + sel(d), 0) / base.length;
-  // Each day against the goal it had: fuel days, one-day goals, past changes.
-  const goalFor = (iso: string) => {
-    const [y, m, d] = iso.split('-').map(Number);
-    return targetsOn(new Date(y, m - 1, d)).kcal;
-  };
   const { bars, summary } = calorieBars(history, goalFor, todayIso);
-  const chartWidth = width - Spacing.xl * 2 - Spacing.lg * 2;
   const pct = Math.round(RANGE_PCT * 100);
   const caption = !finished.length ? 'Today so far' : offset === 0 ? 'Daily averages, not counting today' : 'Daily averages';
 
   return (
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
       <View style={s.header}>
-        <Feather name="pie-chart" size={12} color={C.macro.calories} />
-        <Text style={[s.label, { color: C.macro.calories }]}>NUTRITION</Text>
+        <Icon name="pie-chart" size={12} color={C.textSecondary} />
+        <Text style={[s.label, { color: C.foreground }]}>Nutrition</Text>
         <View style={{ flex: 1 }} />
+        {!grid && (
         <TouchableOpacity
           onPress={() => backOk && setOffset((o) => o + 1)}
           disabled={!backOk}
@@ -109,9 +173,11 @@ export function NutritionTrendsCard() {
           accessibilityRole="button"
           accessibilityLabel={`Previous ${days} days`}
         >
-          <Feather name="chevron-left" size={14} color={backOk ? C.textMuted : C.borderSubtle} />
+          <Icon name="chevron-left" size={14} color={backOk ? C.textMuted : C.borderSubtle} />
         </TouchableOpacity>
+        )}
         <Text style={[s.range, { color: C.textDim }]}>{rangeText}</Text>
+        {!grid && (
         <TouchableOpacity
           onPress={() => offset > 0 && setOffset((o) => o - 1)}
           disabled={offset === 0}
@@ -119,23 +185,42 @@ export function NutritionTrendsCard() {
           accessibilityRole="button"
           accessibilityLabel={`Next ${days} days`}
         >
-          <Feather name="chevron-right" size={14} color={offset > 0 ? C.textMuted : C.borderSubtle} />
+          <Icon name="chevron-right" size={14} color={offset > 0 ? C.textMuted : C.borderSubtle} />
         </TouchableOpacity>
+        )}
       </View>
 
-      <View style={[s.segWrap, { backgroundColor: C.muted }]}>
-        {PERIODS.map((p) => (
-          <TouchableOpacity
-            key={p}
-            onPress={() => { setDays(p); setOffset(0); }}
-            style={[s.segPill, days === p && { backgroundColor: Colors.primary }]}
-            accessibilityRole="button"
-            accessibilityState={{ selected: days === p }}
-            accessibilityLabel={`${p} days`}
-          >
-            <Text style={[s.segText, { color: days === p ? Colors.primaryFg : C.textSecondary }]}>{p}D</Text>
-          </TouchableOpacity>
-        ))}
+      <View style={s.pickRow}>
+        {!grid ? (
+        <View style={[s.segWrap, { backgroundColor: C.muted }]}>
+          {PERIODS.map((p) => (
+            <TouchableOpacity
+              key={p}
+              onPress={() => { setDays(p); setOffset(0); }}
+              style={[s.segPill, pickedDays === p && { backgroundColor: C.primary }]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: pickedDays === p }}
+              accessibilityLabel={`${p} days`}
+            >
+              <Text style={[s.segText, { color: pickedDays === p ? C.primaryFg : C.textSecondary }]}>{p}D</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        ) : <View />}
+        <View style={[s.segWrap, { backgroundColor: C.muted }]}>
+          {(['bars', 'grid'] as const).map((v) => (
+            <TouchableOpacity
+              key={v}
+              onPress={() => setView(v)}
+              style={[s.segPill, s.viewPill, view === v && { backgroundColor: C.primary }]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: view === v }}
+              accessibilityLabel={v === 'bars' ? 'Bar chart' : 'Day grid'}
+            >
+              <Icon name={v === 'bars' ? 'bar-chart-2' : 'grid'} size={12} color={view === v ? C.primaryFg : C.textSecondary} />
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       {failed === key && (
@@ -173,41 +258,101 @@ export function NutritionTrendsCard() {
             </View>
           )}
 
+          {grid ? (
+            <>
+              <DayGrid
+                bars={bars}
+                width={chartWidth}
+                colorFor={(st) => (st === 'in' ? C.macro.calories : st === 'over' ? C.foreground : st === 'under' ? tint(C.foreground, 0.35) : C.muted)}
+                todayBorder={C.textSecondary}
+                labelColor={C.textDim}
+              />
+              <View style={s.legend}>
+                <Key color={C.macro.calories} label="In range" C={C} />
+                <Key color={C.foreground} label="Over" C={C} />
+                <Key color={tint(C.foreground, 0.35)} label="Under" C={C} />
+                <Key color={C.muted} label="Not logged" C={C} />
+              </View>
+            </>
+          ) : (
+            <>
           <View style={{ marginTop: Spacing.sm }}>
             <CalorieBarChart
               bars={bars}
               rangeLabel={offset === 0 ? `the last ${days} days` : `${dayLabel(start)} to ${dayLabel(end)}`}
               width={chartWidth}
               height={128}
-              colors={{
-                inRange: C.macro.calories,
-                over: C.warningText,
-                under: C.textDim,
-                band: tint(C.macro.calories, 0.22),
-                label: C.textMuted,
-                labelToday: C.foreground,
-                tooltipBg: tint(C.macro.calories, 0.12),
-                tooltipText: C.foreground,
-              }}
+              colors={barColors}
             />
           </View>
 
           <View style={s.legend}>
             <Key color={C.macro.calories} label="In range" C={C} />
-            <Key color={C.warningText} label="Over" C={C} />
+            <Key color={C.foreground} label="Over" C={C} />
             <Key color={C.textDim} label="Under" C={C} />
             {offset === 0 && <Key color={tint(C.macro.calories, 0.45)} label="Today" C={C} />}
             <Text style={[s.keyText, s.bandNote, { color: C.textDim }]}>Shaded: goal ±{pct}%</Text>
           </View>
+            </>
+          )}
 
           <Text style={[s.caption, { color: C.textDim, borderTopColor: C.borderSubtle }]}>{caption}</Text>
           <View style={s.macros}>
-            <Macro label="Protein" value={`${r0(avg((d) => d.protein_g))}g`} color={C.macro.protein} C={C} />
-            <Macro label="Carbs" value={`${r0(avg((d) => d.carb_g))}g`} color={C.macro.carbs} C={C} />
-            <Macro label="Fat" value={`${r0(avg((d) => d.fat_g))}g`} color={C.macro.fat} C={C} />
+            <Macro label="Protein" value={`${r0(avg((d) => d.protein_g))}g`} color={C.foreground} C={C} />
+            <Macro label="Carbs" value={`${r0(avg((d) => d.carb_g))}g`} color={C.foreground} C={C} />
+            <Macro label="Fat" value={`${r0(avg((d) => d.fat_g))}g`} color={C.foreground} C={C} />
           </View>
         </>
       )}
+      </View>
+    </View>
+  );
+}
+
+/** One square per day, a column per week (Sunday on top), newest on the right. */
+function DayGrid({ bars, width, colorFor, todayBorder, labelColor }: {
+  bars: CalorieBar[];
+  width: number;
+  colorFor: (status: BarStatus) => string;
+  todayBorder: string;
+  labelColor: string;
+}) {
+  if (!bars.length) return null;
+  const dateOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+  // Empty squares before the first day, so each row is one weekday.
+  const lead = dateOf(bars[0].dayIso).getDay();
+  const cells: (CalorieBar | null)[] = [...Array(lead).fill(null), ...bars];
+  const cols = Math.ceil(cells.length / 7);
+  const cell = Math.floor((width - GRID_GAP * (cols - 1)) / cols);
+  const weeks = Array.from({ length: cols }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+  return (
+    <View style={{ marginTop: Spacing.md }}>
+      <View style={{ flexDirection: 'row', gap: GRID_GAP, height: 14 }}>
+        {weeks.map((wk, w) => {
+          const first = wk.find((c): c is CalorieBar => !!c && dateOf(c.dayIso).getDate() === 1);
+          return (
+            <View key={w} style={{ width: cell }}>
+              {first && <Text numberOfLines={1} style={{ fontSize: 9, color: labelColor, width: 40 }}>{MONTH[dateOf(first.dayIso).getMonth()]}</Text>}
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', gap: GRID_GAP }}>
+        {weeks.map((wk, w) => (
+          <View key={w} style={{ gap: GRID_GAP }}>
+            {wk.map((c, i) => (
+              <View
+                key={i}
+                accessibilityLabel={c ? `${c.dayIso}, ${c.status === 'none' ? 'not logged' : `${Math.round(c.kcal)} kcal`}` : undefined}
+                style={[
+                  { width: cell, height: cell, borderRadius: 4 },
+                  c ? { backgroundColor: colorFor(c.status) } : null,
+                  c?.today ? { borderWidth: 1.5, borderColor: todayBorder } : null,
+                ]}
+              />
+            ))}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -225,7 +370,7 @@ function Key({ color, label, C }: { color: string; label: string; C: ReturnType<
 function Macro({ label, value, color, C }: { label: string; value: string; color: string; C: ReturnType<typeof useTheme>['C'] }) {
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Text style={{ fontSize: FontSize.lg, fontWeight: FontWeight.bold, color, fontVariant: ['tabular-nums'] }}>{value}</Text>
+      <Text style={{ fontSize: FontSize.lg, fontWeight: FontWeight.medium, color, fontVariant: ['tabular-nums'] }}>{value}</Text>
       <Text style={{ fontSize: 11, color: C.textMuted, marginTop: 1 }}>{label} avg</Text>
     </View>
   );
@@ -236,9 +381,11 @@ const s = StyleSheet.create({
   stale: { opacity: 0.4 },
   failed: { fontSize: FontSize.sm, marginTop: Spacing.sm },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  label: { fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: LetterSpacing.eyebrow },
+  label: { fontSize: 11, fontWeight: FontWeight.medium },
   range: { fontSize: 11, fontVariant: ['tabular-nums'] },
   // Same look as the Analytics screen's SegmentedToggle.
+  pickRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  viewPill: { paddingHorizontal: 10 },
   segWrap: { flexDirection: 'row', alignSelf: 'flex-start', borderRadius: Radius.md, padding: 3, marginTop: Spacing.sm },
   segPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.sm },
   segText: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },

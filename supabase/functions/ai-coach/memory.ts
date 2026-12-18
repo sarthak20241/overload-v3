@@ -20,6 +20,10 @@ export interface MemoryRow {
   key: string;
   value: string;
   updated_at: string;
+  /** lasting | for_now | event (migration 20261211120000); absent before it. */
+  kind?: string | null;
+  /** YYYY-MM-DD, the last day the note counts; null = no end. */
+  expires_on?: string | null;
 }
 
 export interface MemoryFact {
@@ -28,21 +32,62 @@ export interface MemoryFact {
   value: string;
   /** YYYY-MM-DD of the last time this fact was saved or updated. */
   noted: string;
+  /** Only when not lasting: for_now (true for some weeks) or event (one day or session). */
+  kind?: "for_now" | "event";
+  /** Only when the note has an end: the last day it counts. */
+  until?: string;
 }
 
 const day = (iso: string | null | undefined): string =>
   typeof iso === "string" && iso.length >= 10 ? iso.slice(0, 10) : "";
 
-export function memoryForContext(rows: MemoryRow[] | null | undefined): MemoryFact[] {
+/**
+ * The live notes for the prompt. A note past its last day is left out even
+ * before the nightly pass ends it. `today` is YYYY-MM-DD; without it nothing
+ * is left out by date.
+ */
+export function memoryForContext(rows: MemoryRow[] | null | undefined, today?: string): MemoryFact[] {
   if (!Array.isArray(rows)) return [];
   return rows
     .filter((r) => r && typeof r.key === "string" && typeof r.value === "string")
-    .map((r) => ({
-      category: String(r.category ?? "other"),
-      key: r.key,
-      value: r.value,
-      noted: day(r.updated_at),
-    }));
+    .filter((r) => !today || !r.expires_on || day(r.expires_on) >= today)
+    .map((r) => {
+      const fact: MemoryFact = {
+        category: String(r.category ?? "other"),
+        key: r.key,
+        value: r.value,
+        noted: day(r.updated_at),
+      };
+      if (r.kind === "for_now" || r.kind === "event") fact.kind = r.kind;
+      if (r.expires_on) fact.until = day(r.expires_on);
+      return fact;
+    });
+}
+
+const NOTE_CATEGORIES = new Set([
+  "preference", "constraint", "injury", "equipment", "schedule", "diet", "goal_context", "decision", "other",
+]);
+
+/**
+ * The optional parts of a remember_fact call, as coach_remember_fact's named
+ * arguments: what kind of note, its last day, and the note it makes wrong.
+ * Only the parts given and well formed are sent, so a plain save still matches
+ * the function as it was before migration 20261211120000.
+ */
+export function rememberExtras(input: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (input.kind === "lasting" || input.kind === "for_now" || input.kind === "event") out.p_kind = input.kind;
+  if (typeof input.ends_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(input.ends_on.trim())) {
+    out.p_expires_on = input.ends_on.trim();
+  }
+  const rkey = typeof input.replaces_key === "string" ? input.replaces_key.trim().replace(/\s+/g, " ").toLowerCase() : "";
+  if (rkey.length >= 1 && rkey.length <= 60) {
+    out.p_replaces_key = rkey;
+    if (typeof input.replaces_category === "string" && NOTE_CATEGORIES.has(input.replaces_category)) {
+      out.p_replaces_category = input.replaces_category;
+    }
+  }
+  return out;
 }
 
 // ── Plan changes ─────────────────────────────────────────────────────────────

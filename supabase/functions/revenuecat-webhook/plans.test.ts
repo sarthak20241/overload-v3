@@ -127,3 +127,21 @@ Deno.test("a late renewal never moves the expiry back", () => {
   // A plan change may bring an earlier date.
   assertEquals(connectWriteSkip({ connect_plan: "annual", connect_expires_at: FEB }, "monthly", "RENEWAL", JAN), null);
 });
+
+Deno.test("the 30-minute offer's products are Pro with no env entry (Apple and Play ids)", () => {
+  const none = buildProductMap(() => undefined);
+  assertEquals(productIdToPlan(none, "overload_monthly_quick"), { kind: "pro", tier: "monthly" });
+  assertEquals(productIdToPlan(none, "overload_monthly_quick:monthly"), { kind: "pro", tier: "monthly" });
+  assertEquals(productIdToPlan(none, "overload_annual_quick"), { kind: "pro", tier: "annual" });
+  assertEquals(productIdToPlan(none, "overload_annual_quick:annual"), { kind: "pro", tier: "annual" });
+  // Connect's offer is Connect, never Pro: it must not hand out Drona.
+  for (const [id, plan] of [["overload_connect_monthly_quick", "monthly"], ["overload_connect_monthly_quick:monthly", "monthly"],
+    ["overload_connect_annual_quick", "annual"], ["overload_connect_annual_quick:annual", "annual"]] as const) {
+    assertEquals(productIdToPlan(none, id), { kind: "connect", plan });
+  }
+  // Nothing else is built in: the regular ids still come from the env.
+  assertEquals(productIdToPlan(none, "overload_monthly"), null);
+  // An env entry for the same id wins.
+  const env = buildProductMap((k) => (k === "RC_PRODUCT_ANNUAL" ? "overload_monthly_quick" : undefined));
+  assertEquals(productIdToPlan(env, "overload_monthly_quick"), { kind: "pro", tier: "annual" });
+});

@@ -1,7 +1,9 @@
 import { View, Text, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { textInUnits } from '@/lib/unitPrefs';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { DronaMark } from '@/components/coach/DronaMark';
 import type { SavedDronaCard } from '@/lib/dronaCard';
@@ -30,6 +32,9 @@ interface Props {
 
 export function DronaCardView({ card, onAct, onDismiss, onUndo }: Props) {
   const { C } = useTheme();
+  // The server writes cards in kg.
+  const units = useUnits();
+  const say = (t: string) => textInUnits(t, units, 'body');
   const isNotice = card.kind === 'notice';
   // A notice about a change Drona already made: the way back is Undo.
   const undoable = isNotice && card.payload.action === 'undo_swap' && !!onUndo;
@@ -50,8 +55,8 @@ export function DronaCardView({ card, onAct, onDismiss, onUndo }: Props) {
         <Text style={[s.kicker, { color: C.textMuted }]}>{kickerFor(card, undoable)}</Text>
       </View>
 
-      <Text style={[s.title, { color: C.foreground }]}>{card.title}</Text>
-      <Text style={[s.body, { color: C.textSecondary }]}>{card.body}</Text>
+      <Text style={[s.title, { color: C.foreground }]}>{say(card.title)}</Text>
+      <Text style={[s.body, { color: C.textSecondary }]}>{say(card.body)}</Text>
 
       {card.evidence.length > 0 && (
         <View style={[s.facts, { backgroundColor: C.muted }]}>
@@ -59,7 +64,7 @@ export function DronaCardView({ card, onAct, onDismiss, onUndo }: Props) {
             <View key={e.label} style={s.factWrap}>
               {i > 0 && <View style={[s.factDivider, { backgroundColor: C.borderSubtle }]} />}
               <View style={s.fact}>
-                <Text style={[s.factValue, { color: C.foreground }]}>{e.value}</Text>
+                <Text style={[s.factValue, { color: C.foreground }]}>{say(e.value)}</Text>
                 <Text style={[s.factLabel, { color: C.textDim }]} numberOfLines={2}>{e.label}</Text>
               </View>
             </View>
@@ -126,7 +131,7 @@ const s = StyleSheet.create({
     gap: Spacing.sm,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
-  kicker: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 1 },
+  kicker: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.6 },
   title: { fontSize: FontSize.lg, lineHeight: 22, fontWeight: FontWeight.bold },
   body: { fontSize: FontSize.base, lineHeight: 21 },
   facts: {

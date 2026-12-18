@@ -29,6 +29,33 @@ export const AI_LIMITS = {
   legacyProFood: 40,
 } as const;
 
+// Voice input (transcribe function, migration 20261128120000). A clip is at
+// most a minute. At the dearer engine (gpt-transcribe, $0.0045 a minute) the
+// worst case a day is 25 x $0.0045 = $0.11 free and 200 x $0.0045 = $0.90
+// Pro; gemini-3.5-transcribe is $0.003 a minute paid, nothing on a free key. A spoken
+// food log or question runs 5-15 s, so real use is a fraction of that. The
+// burst stops a stuck button or a script, never a person. A clip the speech
+// engine refused is given back, at most 5 times a day per user (that number
+// is fixed in release_voice_slot, the same migration).
+export const VOICE_LIMITS = {
+  burst: 12,
+  burstWindowSeconds: 300,
+  freeDay: 25,
+  paidDay: 200,
+} as const;
+
+/** Talk mode's spoken replies (the speak function): one slot per sentence.
+ *  A spoken reply is 2 or 3 sentences of about 4 seconds each, at about
+ *  $0.0135 a minute on gemini-3.8-flash-tts (doubles on 2027-01-01). A full
+ *  paid day is about 150 replies, about $0.40. A failed voice falls back to
+ *  the phone's own, so a cap never stops a talk. */
+export const SPEAK_LIMITS = {
+  burst: 60,
+  burstWindowSeconds: 300,
+  freeDay: 90,
+  paidDay: 450,
+} as const;
+
 export interface CooldownRule {
   /** At most this many requests in any `burstWindowSeconds`. */
   burst: number;
@@ -47,3 +74,13 @@ export const PRO_COOLDOWN: { chat: CooldownRule; food: CooldownRule } = {
   chat: { burst: 20, burstWindowSeconds: 600, heavyAfter: 100, heavyGapSeconds: 600 },
   food: { burst: 20, burstWindowSeconds: 600, heavyAfter: 100, heavyGapSeconds: 300 },
 };
+
+/** Pictures Drona draws in chat (ai-coach formPicture.ts): about $0.07 each,
+ *  picture and check together, so a full paid day is about $0.50. Every try
+ *  counts, also one the check turns down: Google bills it either way. */
+export const FORM_PICTURE_LIMITS = {
+  burst: 3,
+  burstWindowSeconds: 600,
+  freeDay: 2,
+  paidDay: 8,
+} as const;

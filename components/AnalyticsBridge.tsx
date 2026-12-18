@@ -20,6 +20,10 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { screen, identifyUser, resetAnalytics, setUserProps, registerSuperProps, analyticsEnabled } from '@/lib/analytics';
 import { clearCache } from '@/lib/screenCache';
 import { loadProfileRow } from '@/lib/profileReads';
+import { captureInstallSourceOnce } from '@/lib/installSource';
+import { useCoachAccess } from '@/hooks/useCoachAccess';
+import { dropOfferNotice } from '@/lib/offerNotice';
+import { planPropsFromAccess } from '@/lib/planProps';
 
 /** Person props re-read from user_profiles at most this often on foreground. */
 const PROFILE_REFRESH_MS = 10 * 60 * 1000;
@@ -37,6 +41,16 @@ export function AnalyticsBridge() {
   const supabase = useSupabaseClient();
 
   const isGuestSession = useIsGuestSession();
+  // The real plan (expiry checked, every way Pro is given). This hook re-reads
+  // on purchase, restore and foreground (invalidateCoachAccess), so the effect
+  // below follows plan changes, not only sign-in.
+  const { access } = useCoachAccess();
+
+  // Paid, on a trial or on Connect, by any way (store, code, gift): the
+  // notification about a lower price has nothing left to say. Here because
+  // this is the one always-mounted reader of the plan.
+  const hasPlan = access.state === 'paid' || access.state === 'trialing' || access.connect === true;
+  useEffect(() => { if (hasPlan) void dropOfferNotice(); }, [hasPlan]);
 
   const lastScreen = useRef<string | null>(null);
   const identified = useRef<string | null>(null);
@@ -48,6 +62,11 @@ export function AnalyticsBridge() {
     if (!analyticsEnabled) return;
     registerSuperProps({ is_guest: isGuestSession });
   }, [isGuestSession]);
+
+  // Android: which store link brought this install (once per install).
+  useEffect(() => {
+    void captureInstallSourceOnce();
+  }, []);
 
   // Bumped on foreground (throttled) so tier, level and streak on the person
   // do not freeze at whatever they were on sign-in.
@@ -138,6 +157,24 @@ export function AnalyticsBridge() {
       cancelled = true;
     };
   }, [supabase, isSignedIn, user?.id, profileTick]);
+
+  // ── Plan: Pro / Connect / Free ───────────────────────────────────────────
+  // plan, plan_state, plan_ends_at, connect_plan (lib/planProps). PostHog
+  // cohorts split people on `plan`. Sent only when it changed, so a foreground
+  // re-read with the same answer is not another $set.
+  const lastPlanSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!analyticsEnabled || !isSignedIn || !user?.id) {
+      lastPlanSent.current = null;
+      return;
+    }
+    const props = planPropsFromAccess(access);
+    if (!props) return;
+    const key = `${user.id}|${JSON.stringify(props)}`;
+    if (key === lastPlanSent.current) return;
+    lastPlanSent.current = key;
+    setUserProps(props);
+  }, [access, isSignedIn, user?.id]);
 
   return null;
 }

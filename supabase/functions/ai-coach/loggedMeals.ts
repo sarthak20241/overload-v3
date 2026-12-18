@@ -70,7 +70,7 @@ function isRealDate(s: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
-function addDays(date: string, delta: number): string {
+export function addDays(date: string, delta: number): string {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
 }
@@ -164,6 +164,7 @@ export interface MealRowIn {
 export const LOGGED_STEP4_COLS = "origin, recipe";
 
 export interface LoggedItem {
+  id?: string;
   name: string;
   quantity: number;
   serving_unit: string;
@@ -268,6 +269,7 @@ export function shapeLoggedMeals(
           carb_g: r1(num(e.carb_g)),
           fat_g: r1(num(e.fat_g)),
         };
+        if (typeof e.id === "string") item.id = e.id;
         if (grams > 0) item.grams = r1(grams);
         if (full) {
           item.food_id = typeof e.food_id === "string" ? e.food_id : null;

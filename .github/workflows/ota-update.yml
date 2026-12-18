@@ -1,0 +1,228 @@
+name: OTA update
+
+# Publishes the app's JavaScript as an over-the-air update (EAS Update,
+# production channel) when app code lands on main, so nobody has to run
+# `eas update` from a laptop.
+#
+#   pull_request -> type check (npx tsc --noEmit -p tsconfig.app.json) and the
+#                   Android asset name test. Nothing is published.
+#   push to main -> type check, then publish, unless a guard below says no.
+#   Run workflow -> the same, for main as it is now (say, after a server
+#                   deploy that a push was held back for). With app_version
+#                   set (say 1.0.6), main is published for that older store
+#                   version instead, for phones that have not updated yet.
+#
+# Guards (scripts/ota/guard.mjs, tested by scripts/ota/guard.test.mjs):
+#   - No EXPO_TOKEN secret: the job says so and stops, green. Nothing published.
+#   - Native change since the oldest finished production store build of this
+#     app version (native files, or a direct dependency with native code):
+#     phones on that build lack it, so it fails. It does not see lockfile-only
+#     transitive bumps.
+#     runtimeVersion follows the app version, so an OTA reaches every phone on
+#     that version, and those phones lack anything native added since.
+#   - A server change (supabase/functions or migrations) since the last
+#     published update: pushes are held back, because merging never deploys
+#     them (see CLAUDE.md, deploy:yes). Deploy them, then Run workflow here.
+#     When the last update's commit cannot be read, the push is held back too.
+#     So the first update of a new app version is always a Run workflow.
+#   - A production key missing, or a dev-only switch set: fails. Keys come from
+#     the EAS "production" environment plus eas.json's production env. A
+#     variable stored as "secret" in EAS is not returned by env:pull, so keep
+#     EXPO_PUBLIC_* ones as plain or sensitive.
+#
+# Setup, once: expo.dev -> Account settings -> Access tokens -> Create, then
+# GitHub repo -> Settings -> Secrets and variables -> Actions -> New repository
+# secret named EXPO_TOKEN.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '**'
+      - '!supabase/**'
+      - '!admin/**'
+      - '!docs/**'
+      - '!workers/**'
+      - '!mcp-proxy/**'
+      - '!tools/**'
+      - '!**/*.md'
+  push:
+    branches: [main]
+    # .github/ and scripts/ are left out: merging this workflow, or a script
+    # change, publishes nothing.
+    paths:
+      - '**'
+      - '!supabase/**'
+      - '!admin/**'
+      - '!docs/**'
+      - '!workers/**'
+      - '!mcp-proxy/**'
+      - '!tools/**'
+      - '!scripts/**'
+      - '!.github/**'
+      - '!**/*.md'
+  workflow_dispatch:
+    inputs:
+      skip_native_check:
+        description: 'Publish even when the store build check cannot confirm every phone has the native code (owner decision only)'
+        type: boolean
+        default: false
+      app_version:
+        description: 'Publish main for an older store version instead (for example 1.0.6). Empty = the version in app.json. Needs skip_native_check (the version bump in app.json counts as a native change), so check native changes since that version yourself first: node scripts/ota/guard.mjs native <commit of its last update>.'
+        type: string
+        default: ''
+
+# One publish at a time, never cancelled half way.
+concurrency:
+  group: ota-update-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'main' }}
+  # A newer PR run replaces an old type check; a publish is never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  ota:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # EXPO_TOKEN is given only to the publish steps, never to npm ci, the tests
+    # or tsc, which run a PR's own code.
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Guard tests
+        run: node --test scripts/ota/guard.test.mjs
+
+      - name: Type check
+        run: npx tsc --noEmit -p tsconfig.app.json
+
+      # Two assets with one Android name stop the Play build, not an update, so
+      # this runs on pull requests only and never holds back a publish.
+      - uses: denoland/setup-deno@v2
+        if: github.event_name == 'pull_request'
+        with:
+          deno-version: v2.x
+
+      - name: Android asset names
+        if: github.event_name == 'pull_request'
+        run: deno test --allow-read lib/androidAssetNames.test.ts
+
+      - name: Token present?
+        id: token
+        if: env.PUBLISH == 'true'
+        env:
+          HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::notice title=OTA not published::No EXPO_TOKEN secret. Add one (see the top of this workflow) to publish."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Not main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: echo "::notice title=OTA not published::Run workflow publishes from main only."
+
+      # Run workflow with app_version: main's JavaScript goes to phones on that
+      # older store version. runtimeVersion follows app.json's version, so it is
+      # set here, for this run only (never committed). Only an older version.
+      # The native check below diffs commits, and app.json's own version bump
+      # since that store build is a change to app.json, so it always stops:
+      # such a run needs skip_native_check, and the person running it checks
+      # native changes since that version's last update by hand.
+      - name: Older store version
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'workflow_dispatch' && inputs.app_version != ''
+        env:
+          TARGET: ${{ inputs.app_version }}
+          SKIP_NATIVE: ${{ inputs.skip_native_check }}
+        run: |
+          set -euo pipefail
+          current=$(jq -r '.expo.version' app.json)
+          if ! printf '%s' "$TARGET" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error title=app_version::'$TARGET' is not a version like 1.0.6"; exit 1
+          fi
+          if [ "$(printf '%s\n%s\n' "$TARGET" "$current" | sort -V | head -n1)" != "$TARGET" ] || [ "$TARGET" = "$current" ]; then
+            echo "::error title=app_version::$TARGET is not older than app.json's $current"; exit 1
+          fi
+          jq --arg v "$TARGET" '.expo.version = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          if [ "${SKIP_NATIVE}" != "true" ]; then
+            echo "::error title=app_version::An older version needs skip_native_check: app.json's version bump always fails the native check."; exit 1
+          fi
+          echo "::warning title=Older store version::Publishing main for $TARGET (app.json says $current)."
+
+      - uses: expo/expo-github-action@v8
+        if: steps.token.outputs.ok == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Baseline: the commit of the oldest finished production build of this
+      # app version (iOS and Android; a build need not be submitted to count,
+      # which only makes this stricter). Until both platforms have one, every
+      # publish stops. Every phone on this version has at
+      # least that build's native code; anything native added since needs a
+      # new store build.
+      - name: Native check skipped by hand
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'workflow_dispatch' && inputs.skip_native_check
+        run: echo "::warning title=Native check skipped::Run by hand with skip_native_check; phones on older store builds may lack native code this update uses."
+
+      - name: No native change since the store builds of this version
+        if: steps.token.outputs.ok == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.skip_native_check)
+        run: |
+          version=$(jq -r '.expo.version' app.json)
+          eas build:list --status finished --build-profile production --app-version "$version" --platform all --limit 50 --json --non-interactive > builds.json
+          base=$(node scripts/ota/guard.mjs build-base builds.json "$version")
+          echo "Oldest $version store build is from $base"
+          node scripts/ota/guard.mjs native "$base"
+
+      # Pushes only: everything since the last published update must be free of
+      # server changes, so a held-back change stays held back. Run workflow is
+      # how a person publishes once the server is live.
+      - name: No server change since the last published update
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          # Any step that cannot name the last published commit fails the run.
+          # Never fall back to the previous push: it may be one that was held
+          # back, and its server change would then pass unseen.
+          # Only this app version's updates: ones for an older version go to
+          # the same branch, by hand, from other commits.
+          version=$(jq -r '.expo.version' app.json)
+          eas update:list --branch production --runtime-version "$version" --limit 1 --json --non-interactive > updates.json
+          # The list has no git commit; the update's own page does.
+          group=$(node scripts/ota/guard.mjs last-group updates.json)
+          eas update:view "$group" --json > update.json
+          last=$(node scripts/ota/guard.mjs last-published update.json)
+          echo "Comparing with $last (update group $group)"
+          node scripts/ota/guard.mjs server "$last" "$GITHUB_SHA"
+
+      - name: Production keys
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          eas env:pull --environment production --non-interactive
+          # eas.json's production build env (public keys) applies to builds
+          # only; give the update the same values. Read as data, never sourced.
+          jq -r '.build.production.env // {} | to_entries[] | select(.key | startswith("EXPO_PUBLIC_")) | select((.value | tostring | test("\n")) | not) | "\(.key)=\(.value)"' eas.json > .env.eas-json
+          cat .env.eas-json >> "$GITHUB_ENV"
+          node scripts/ota/guard.mjs env .env.local .env.eas-json
+
+      - name: Publish
+        if: steps.token.outputs.ok == 'true'
+        env:
+          MESSAGE: ${{ github.event.head_commit.message || format('Manual run on {0}{1}', github.sha, inputs.app_version != '' && format(' for {0}', inputs.app_version) || '') }}
+        run: |
+          eas update --channel production --environment production --non-interactive \
+            --message "$(printf '%s' "$MESSAGE" | head -n 1 | cut -c1-200)"

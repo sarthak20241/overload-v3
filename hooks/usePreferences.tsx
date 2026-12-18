@@ -58,6 +58,15 @@ export const REST_BETWEEN_SIDES_SECONDS = 20;
 
 const PREFS_KEY = 'overload_workout_prefs';
 
+/** The saved preferences, for code with no screen (lib/workoutAlone). */
+export async function readPreferences(): Promise<WorkoutPreferences> {
+  try {
+    return { ...DEFAULT_PREFERENCES, ...JSON.parse((await AsyncStorage.getItem(PREFS_KEY)) ?? '{}') };
+  } catch {
+    return DEFAULT_PREFERENCES;
+  }
+}
+
 interface PreferencesContextType {
   prefs: WorkoutPreferences;
   // False until the stored blob has been read; lets callers avoid persisting a

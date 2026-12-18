@@ -11,14 +11,16 @@
  * Portal-based, never RN <Modal> (Android edge-to-edge). No text inputs, only
  * steppers and chips, so the sheet never fights the keyboard.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useRouter } from 'expo-router';
 import { Colors, Spacing, Radius, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { useBasicInfo } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { METERS_PER_MILE } from '@/lib/unitPrefs';
 import { useWorkout } from '@/hooks/useWorkout';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -34,6 +36,8 @@ import {
   buildCardioLogEntry, cardioChoices, cardioDays, setCardioStart, usesDistance,
   DEFAULT_MINUTES, FALLBACK_CARDIO, MAX_MINUTES, MIN_MINUTES, type CardioExercise,
 } from '@/lib/cardioLog';
+import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 
 interface Props {
   visible: boolean;
@@ -45,8 +49,10 @@ interface Props {
 type Mode = 'start' | 'log';
 
 const MINUTE_STEP = 5;
-const KM_STEP = 0.5;
-const MAX_KM = 100;
+const KM_PER_MILE = METERS_PER_MILE / 1000;
+/** Half a km or half a mile, in the person's unit. */
+const DISTANCE_STEP = 0.5;
+const MAX_DISTANCE = 100;
 
 // The catalog's cardio list, kept for the app session: it changes only when a
 // migration adds a row, and the sheet should open with it already there.
@@ -66,7 +72,15 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
   const [picked, setPicked] = useState<CardioExercise | null>(null);
   const [mode, setMode] = useState<Mode>('start');
   const [minutes, setMinutes] = useState(DEFAULT_MINUTES);
-  const [km, setKm] = useState(0);
+  // In the person's unit (km or mi); saved in km.
+  const { units } = useBasicInfo();
+  const [distance, setDistance] = useState(0);
+  const shownUnit = useRef(units.distance);
+  useEffect(() => {
+    const from = shownUnit.current;
+    shownUnit.current = units.distance;
+    if (from !== units.distance) setDistance((d) => Math.round((from === 'mi' ? d * KM_PER_MILE : d / KM_PER_MILE) * 10) / 10);
+  }, [units.distance]);
   const [dayIso, setDayIso] = useState('');
   const [saving, setSaving] = useState(false);
   const days = useMemo(() => cardioDays(new Date()), [visible]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,7 +91,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
     setPicked(null);
     setMode('start');
     setMinutes(DEFAULT_MINUTES);
-    setKm(0);
+    setDistance(0);
     setDayIso(days[0].iso);
     setSaving(false);
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -115,7 +129,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
   const pick = (ex: CardioExercise) => {
     haptics.selection();
     setPicked(ex);
-    if (!usesDistance(ex)) setKm(0);
+    if (!usesDistance(ex)) setDistance(0);
   };
 
   const start = () => {
@@ -138,7 +152,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
         ownerId,
         exercise: picked,
         minutes,
-        distanceKm: km,
+        distanceKm: units.distance === 'mi' ? distance * KM_PER_MILE : distance,
         dayIso,
         now: new Date(),
       });
@@ -147,7 +161,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
         exercise: picked.name,
         metric_type: picked.metric_type,
         minutes,
-        has_distance: showDistance && km > 0,
+        has_distance: showDistance && distance > 0,
         days_ago: Math.max(0, days.findIndex((d) => d.iso === dayIso)),
       });
       // The card counts the queued entry, so nothing waits on the upload.
@@ -166,166 +180,169 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
     haptics.tick();
     setMinutes((m) => Math.min(MAX_MINUTES, Math.max(MIN_MINUTES, m + delta)));
   };
-  const stepKm = (delta: number) => {
+  const stepDistance = (delta: number) => {
     haptics.tick();
-    setKm((k) => Math.min(MAX_KM, Math.max(0, Math.round((k + delta) * 10) / 10)));
+    setDistance((d) => Math.min(MAX_DISTANCE, Math.max(0, Math.round((d + delta) * 10) / 10)));
   };
 
   return (
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={saving ? undefined : onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
-            style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
-          >
-            <Pressable>
-              <View style={[s.handle, { backgroundColor: C.handle }]} />
-              <View style={s.header}>
-                <Text style={[s.title, { color: C.foreground }]}>Cardio</Text>
-                <View style={{ flex: 1 }} />
-                {/* The card's cardio half opens this sheet, so the way to the
-                    goals themselves lives here (a cardio-only card has no other). */}
-                <TouchableOpacity
-                  onPress={() => { haptics.tap(); onClose(); router.push('/goal-plan'); }}
-                  disabled={saving}
-                  style={s.planLink}
-                  accessibilityRole="link"
-                  accessibilityLabel="See your plan"
-                >
-                  <Text style={[s.planLinkText, { color: C.textSecondary }]}>See your plan</Text>
-                  <Feather name="chevron-right" size={13} color={C.textSecondary} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={onClose} disabled={saving} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
-                  <Feather name="x" size={15} color={C.foreground} />
-                </TouchableOpacity>
-              </View>
+          <SheetSlide inMs={350} outMs={200}>
+            <View
+              style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
+            >
+              <Pressable>
+                <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
+                <View style={s.header}>
+                  <Text style={[s.title, { color: C.foreground }]}>Cardio</Text>
+                  <View style={{ flex: 1 }} />
+                  {/* The card's cardio half opens this sheet, so the way to the
+                      goals themselves lives here (a cardio-only card has no other). */}
+                  <TouchableOpacity
+                    onPress={() => { haptics.tap(); onClose(); router.push('/goal-plan'); }}
+                    disabled={saving}
+                    style={s.planLink}
+                    accessibilityRole="link"
+                    accessibilityLabel="See your plan"
+                  >
+                    <Text style={[s.planLinkText, { color: C.textSecondary }]}>See your plan</Text>
+                    <Icon name="chevron-right" size={13} color={C.textSecondary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={onClose} disabled={saving} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+                    <Icon name="x" size={15} color={C.foreground} />
+                  </TouchableOpacity>
+                </View>
 
-              <View style={[s.segment, { backgroundColor: C.muted }]}>
-                {(['start', 'log'] as const).map((m) => {
-                  const active = mode === m;
-                  return (
-                    <TouchableOpacity
-                      key={m}
-                      onPress={() => { haptics.selection(); setMode(m); }}
-                      disabled={saving}
-                      style={[s.segmentBtn, active && { backgroundColor: C.card }]}
-                      activeOpacity={0.8}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[s.segmentText, { color: active ? C.foreground : C.textMuted }]}>
-                        {m === 'start' ? 'Start now' : 'Already done'}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={[s.label, { color: C.textMuted }]}>
-                {mode === 'start' ? 'What are you doing?' : 'What did you do?'}
-              </Text>
-              <ScrollView style={s.chipScroll} contentContainerStyle={s.chipWrap} showsVerticalScrollIndicator={false}>
-                {choices.map((ex) => {
-                  const active = picked?.name === ex.name;
-                  return (
-                    <TouchableOpacity
-                      key={ex.name}
-                      onPress={() => pick(ex)}
-                      disabled={saving}
-                      style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
-                      activeOpacity={0.7}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                    >
-                      <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{ex.name}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {mode === 'log' && (
-                <>
-                  <View style={s.stepRow}>
-                    <Text style={[s.stepLabel, { color: C.textSecondary }]}>Time</Text>
-                    <View style={s.stepper}>
-                      <TouchableOpacity onPress={() => stepMinutes(-MINUTE_STEP)} disabled={saving || minutes <= MIN_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes less">
-                        <Feather name="minus" size={14} color={C.foreground} />
+                <View style={[s.segment, { backgroundColor: C.muted }]}>
+                  {(['start', 'log'] as const).map((m) => {
+                    const active = mode === m;
+                    return (
+                      <TouchableOpacity
+                        key={m}
+                        onPress={() => { haptics.selection(); setMode(m); }}
+                        disabled={saving}
+                        style={[s.segmentBtn, active && { backgroundColor: C.card }]}
+                        activeOpacity={0.8}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[s.segmentText, { color: active ? C.foreground : C.textMuted }]}>
+                          {m === 'start' ? 'Start now' : 'Already done'}
+                        </Text>
                       </TouchableOpacity>
-                      <Text style={[s.stepValue, { color: C.foreground }]}>{minutes} min</Text>
-                      <TouchableOpacity onPress={() => stepMinutes(MINUTE_STEP)} disabled={saving || minutes >= MAX_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes more">
-                        <Feather name="plus" size={14} color={C.foreground} />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
+                    );
+                  })}
+                </View>
 
-                  {showDistance && (
+                <Text style={[s.label, { color: C.textMuted }]}>
+                  {mode === 'start' ? 'What are you doing?' : 'What did you do?'}
+                </Text>
+                <ScrollView style={s.chipScroll} contentContainerStyle={s.chipWrap} showsVerticalScrollIndicator={false}>
+                  {choices.map((ex) => {
+                    const active = picked?.name === ex.name;
+                    return (
+                      <TouchableOpacity
+                        key={ex.name}
+                        onPress={() => pick(ex)}
+                        disabled={saving}
+                        style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                      >
+                        <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{ex.name}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                {mode === 'log' && (
+                  <>
                     <View style={s.stepRow}>
-                      <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
+                      <Text style={[s.stepLabel, { color: C.textSecondary }]}>Time</Text>
                       <View style={s.stepper}>
-                        <TouchableOpacity onPress={() => stepKm(-KM_STEP)} disabled={saving || km <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre less">
-                          <Feather name="minus" size={14} color={C.foreground} />
+                        <TouchableOpacity onPress={() => stepMinutes(-MINUTE_STEP)} disabled={saving || minutes <= MIN_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes less">
+                          <Icon name="minus" size={14} color={C.foreground} />
                         </TouchableOpacity>
-                        <Text style={[s.stepValue, { color: km > 0 ? C.foreground : C.textMuted }]}>{km > 0 ? `${km} km` : 'Skip'}</Text>
-                        <TouchableOpacity onPress={() => stepKm(KM_STEP)} disabled={saving || km >= MAX_KM} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="Half a kilometre more">
-                          <Feather name="plus" size={14} color={C.foreground} />
+                        <Text style={[s.stepValue, { color: C.foreground }]}>{minutes} min</Text>
+                        <TouchableOpacity onPress={() => stepMinutes(MINUTE_STEP)} disabled={saving || minutes >= MAX_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes more">
+                          <Icon name="plus" size={14} color={C.foreground} />
                         </TouchableOpacity>
                       </View>
                     </View>
-                  )}
 
-                  <Text style={[s.label, { color: C.textMuted }]}>When</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayRow}>
-                    {days.map((d) => {
-                      const active = dayIso === d.iso;
-                      return (
-                        <TouchableOpacity
-                          key={d.iso}
-                          onPress={() => { haptics.selection(); setDayIso(d.iso); }}
-                          disabled={saving}
-                          style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{d.label}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </>
-              )}
-
-              {mode === 'start' && (
-                <Text style={[s.hint, { color: C.textMuted }]}>
-                  {busyWorkout
-                    ? 'You have a workout going. Finish that one first.'
-                    : "Timed like any workout. Tap Finish when you're done."}
-                </Text>
-              )}
-
-              {(() => {
-                const disabled = !picked || saving || (mode === 'start' && busyWorkout);
-                const label = !picked
-                  ? 'Pick one above'
-                  : mode === 'start' ? `Start ${picked.name}` : 'Save session';
-                return (
-                  <TouchableOpacity
-                    onPress={mode === 'start' ? start : save}
-                    disabled={disabled}
-                    style={[s.saveBtn, { backgroundColor: disabled ? C.muted : Colors.primary }]}
-                    activeOpacity={0.85}
-                    accessibilityRole="button"
-                  >
-                    {saving ? (
-                      <OrbLoader color={Colors.primaryFg} />
-                    ) : (
-                      <Text style={[s.saveText, { color: disabled ? C.textMuted : Colors.primaryFg }]}>{label}</Text>
+                    {showDistance && (
+                      <View style={s.stepRow}>
+                        <View style={s.stepLabelRow}>
+                          <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
+                          <UnitSwitch kind="distance" surface="cardio_sheet" />
+                        </View>
+                        <View style={s.stepper}>
+                          <TouchableOpacity onPress={() => stepDistance(-DISTANCE_STEP)} disabled={saving || distance <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={`Half a ${units.distance === 'mi' ? 'mile' : 'kilometre'} less`}>
+                            <Icon name="minus" size={14} color={C.foreground} />
+                          </TouchableOpacity>
+                          <Text style={[s.stepValue, { color: distance > 0 ? C.foreground : C.textMuted }]}>{distance > 0 ? `${distance} ${units.distance}` : 'Skip'}</Text>
+                          <TouchableOpacity onPress={() => stepDistance(DISTANCE_STEP)} disabled={saving || distance >= MAX_DISTANCE} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={`Half a ${units.distance === 'mi' ? 'mile' : 'kilometre'} more`}>
+                            <Icon name="plus" size={14} color={C.foreground} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
                     )}
-                  </TouchableOpacity>
-                );
-              })()}
-            </Pressable>
-          </Animated.View>
+
+                    <Text style={[s.label, { color: C.textMuted }]}>When</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayRow}>
+                      {days.map((d) => {
+                        const active = dayIso === d.iso;
+                        return (
+                          <TouchableOpacity
+                            key={d.iso}
+                            onPress={() => { haptics.selection(); setDayIso(d.iso); }}
+                            disabled={saving}
+                            style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{d.label}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </>
+                )}
+
+                {mode === 'start' && (
+                  <Text style={[s.hint, { color: C.textMuted }]}>
+                    {busyWorkout
+                      ? 'You have a workout going. Finish that one first.'
+                      : "Timed like any workout. Tap Finish when you're done."}
+                  </Text>
+                )}
+
+                {(() => {
+                  const disabled = !picked || saving || (mode === 'start' && busyWorkout);
+                  const label = !picked
+                    ? 'Pick one above'
+                    : mode === 'start' ? `Start ${picked.name}` : 'Save session';
+                  return (
+                    <TouchableOpacity
+                      onPress={mode === 'start' ? start : save}
+                      disabled={disabled}
+                      style={[s.saveBtn, { backgroundColor: disabled ? C.muted : C.primary }]}
+                      activeOpacity={0.85}
+                      accessibilityRole="button"
+                    >
+                      {saving ? (
+                        <OrbLoader color={C.primaryFg} />
+                      ) : (
+                        <Text style={[s.saveText, { color: disabled ? C.textMuted : C.primaryFg }]}>{label}</Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })()}
+              </Pressable>
+            </View>
+          </SheetSlide>
         </Pressable>
       )}
     </Portal>
@@ -350,6 +367,7 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.full, borderWidth: 1 },
   chipText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md },
+  stepLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepLabel: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   stepBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

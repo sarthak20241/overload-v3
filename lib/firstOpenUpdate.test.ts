@@ -6,6 +6,7 @@
 
 import { assertEquals } from "jsr:@std/assert@1";
 import {
+  createLateReload,
   FIRST_OPEN_MAX_TRIES,
   FRESH_STATE,
   nextState,
@@ -110,6 +111,121 @@ Deno.test("a download that lands after the cap never reloads the open app", asyn
   assertEquals(await runFirstOpenUpdate(s), "timed_out");
   await sleep(200); // the download finishes now, with the app open
   assertEquals(calls, ["check", "fetch"]);
+});
+
+Deno.test("a download that lands after the cap is handed over, not reloaded", async () => {
+  const { calls, steps: s } = steps({ available: true, fetchMs: 120 });
+  let late = 0;
+  assertEquals(await runFirstOpenUpdate({ ...s, onLate: () => late++ }), "timed_out");
+  assertEquals(late, 0);
+  await sleep(200);
+  assertEquals([late, calls], [1, ["check", "fetch"]]);
+});
+
+Deno.test("a slow check still ends in the late hand-over", async () => {
+  // The cap passes during the check, before any download has started.
+  const { calls, steps: s } = steps({ available: true, checkMs: 120 });
+  let late = 0;
+  assertEquals(await runFirstOpenUpdate({ ...s, onLate: () => late++ }), "timed_out");
+  await sleep(200);
+  assertEquals([late, calls], [1, ["check", "fetch"]]);
+});
+
+Deno.test("nothing to hand over late: up to date, a failed download, a rollback, in time", async () => {
+  for (const o of [
+    { available: false, checkMs: 80 },
+    { available: true, isNew: false, fetchMs: 80 },
+    { available: true, isNew: false, rollBack: true, fetchMs: 80 },
+    { checkThrows: true, checkMs: 80 },
+    { available: true },
+  ]) {
+    const { steps: s } = steps(o);
+    let late = 0;
+    await runFirstOpenUpdate({ ...s, onLate: () => late++ });
+    await sleep(130);
+    assertEquals(late, 0, JSON.stringify(o));
+  }
+});
+
+function lateReload(saveMs = 0) {
+  const calls: string[] = [];
+  const late = createLateReload({
+    beforeReload: async () => {
+      await sleep(saveMs);
+      calls.push("save");
+    },
+    reload: async () => {
+      calls.push("reload");
+    },
+    report: (o) => calls.push(o),
+  });
+  return { calls, late };
+}
+
+Deno.test("late: lands while the welcome screen waits for a first tap -> reloads once", async () => {
+  const { calls, late } = lateReload();
+  late.openWindow();
+  late.landed();
+  late.landed();
+  await sleep(10);
+  assertEquals(calls, ["save", "reloading", "reload"]);
+});
+
+Deno.test("late: lands before the welcome screen is up -> reloads when it opens", async () => {
+  const { calls, late } = lateReload();
+  late.landed();
+  await sleep(5);
+  assertEquals(calls, []);
+  late.openWindow();
+  await sleep(10);
+  assertEquals(calls, ["save", "reloading", "reload"]);
+});
+
+Deno.test("late: after the first tap it never reloads, not even back on the welcome screen", async () => {
+  const { calls, late } = lateReload();
+  late.openWindow();
+  late.closeWindow();
+  late.landed();
+  late.openWindow();
+  await sleep(10);
+  assertEquals(calls, ["too_late"]);
+});
+
+Deno.test("late: a tap while the state is being saved wins over the reload", async () => {
+  const { calls, late } = lateReload(20);
+  late.openWindow();
+  late.landed();
+  late.closeWindow();
+  await sleep(40);
+  assertEquals(calls, ["save", "too_late"]);
+});
+
+Deno.test("late: never reloads in the background, waits for the return", async () => {
+  const { calls, late } = lateReload();
+  late.openWindow();
+  late.setActive(false);
+  late.landed();
+  await sleep(10);
+  assertEquals(calls, []);
+  late.setActive(true);
+  await sleep(10);
+  assertEquals(calls, ["save", "reloading", "reload"]);
+});
+
+Deno.test("late: a save or a reload that throws leaves the app as it is", async () => {
+  const calls: string[] = [];
+  for (const bad of ["save", "reload"]) {
+    const late = createLateReload({
+      beforeReload: () => bad === "save" ? Promise.reject(new Error("disk")) : Promise.resolve(),
+      reload: () => Promise.reject(new Error("native")),
+      report: (o) => calls.push(`${bad}:${o}`),
+    });
+    late.openWindow();
+    late.landed();
+    await sleep(5);
+  }
+  // With the state unsaved it stays put: reloading could loop on a bad update.
+  assertEquals(calls, ["save:failed", "reload:reloading", "reload:failed"]);
 });
 
 Deno.test("offline: the check throws, the app opens at once", async () => {

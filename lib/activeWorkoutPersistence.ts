@@ -37,7 +37,7 @@ export interface InputDraft {
    * the stopwatch's base (paused), so ▶ resumes from it rather than from zero.
    */
   stopwatchSeconds?: number;
-  /** Km as typed. */
+  /** As typed, in the capture's `inputUnits.distance` (km when absent). */
   distance?: string;
   /** Machine level as typed. */
   resistance?: string;
@@ -66,6 +66,8 @@ export interface ActiveWorkoutCapture {
    * logging it.
    */
   inputDrafts?: Record<string, InputDraft>;
+  /** The units the weight and distance texts here were typed in. Absent on older snapshots: kg and km. */
+  inputUnits?: { lift: 'kg' | 'lbs'; distance: 'km' | 'mi' };
   /**
    * The shared logger's live values for the open exercise. Duration rides
    * `stopwatchSeconds` above when the inline timer was used; `inputDuration` covers
@@ -91,6 +93,8 @@ export interface ActiveWorkoutSnapshot {
   ownerId: string | null;
   /** Which save path this session is on (guest store vs Supabase). */
   isGuestSession: boolean;
+  /** The day, when the session is a day's own workout from Drona (lib/dayWorkout). Optional: older snapshots lack it. */
+  dayWorkout?: string | null;
   /** The `[id]` route param the workout opened with ('new' or a routine id). */
   workoutScreenId: string;
   routineId: string | null;
@@ -109,6 +113,8 @@ export interface ActiveWorkoutSnapshot {
   isPaused: boolean;
   /** `pausedElapsedRef.current` — frozen elapsed seconds while paused. */
   pausedElapsedSeconds: number;
+  /** Names the session for its Lock Screen card. Optional: older snapshots lack it. */
+  sessionId?: string;
   /** Transient per-set capture state from the workout screen (see above). */
   capture?: ActiveWorkoutCapture | null;
   /** When this snapshot was written (epoch ms), for debugging/staleness. */
@@ -130,14 +136,27 @@ async function persist() {
 }
 
 /** Save (overwrite) the current active-workout snapshot. */
-export function persistActiveWorkout(snap: ActiveWorkoutSnapshot) {
+export function persistActiveWorkout(snap: ActiveWorkoutSnapshot): Promise<void> {
   _snapshot = snap;
-  void persist();
+  return persist();
+}
+
+/** The session's id; an older snapshot takes it from its start. */
+export function snapshotSessionId(snap: ActiveWorkoutSnapshot): string {
+  return snap.sessionId || `w-${snap.startTimeEpochMs}`;
+}
+
+const _onCleared = new Set<() => void>();
+/** Hear when a session ends, however it ended: saved, discarded, or thrown away at launch. */
+export function onActiveWorkoutCleared(cb: () => void): () => void {
+  _onCleared.add(cb);
+  return () => { _onCleared.delete(cb); };
 }
 
 /** Drop the snapshot — call when a workout is finished or cancelled. */
 export function clearActiveWorkout() {
   _snapshot = null;
+  _onCleared.forEach((cb) => cb());
   void persist();
 }
 

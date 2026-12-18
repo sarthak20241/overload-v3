@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
+  EQUIPMENT_RULE,
   MAX_NEW_NAME,
   MAX_NEW_PER_DAY,
   MAX_NEW_PER_PLAN,
@@ -174,7 +175,7 @@ Deno.test("a plan keeps at most MAX_NEW_PER_PLAN distinct invented exercises", (
   let n = 0;
   for (let d = 0; d < 6; d++) {
     lines.push(`DAY | D${d + 1} | x`, "SLOT | Bench Press");
-    for (let k = 0; k < 2; k++) lines.push(`NEW | Drill ${++n} | Hip Flexors | Bodyweight | duration`);
+    for (let k = 0; k < 6; k++) lines.push(`NEW | Drill ${++n} | Hip Flexors | Bodyweight | duration`);
   }
   // A repeat of an early invention on the last day must survive the cap.
   lines.push("NEW | Drill 1 | Hip Flexors | Bodyweight | duration");
@@ -290,4 +291,102 @@ Deno.test("an empty skeleton inside the budget is still retried", async () => {
   const r = await runGeneratePlan("Build me a plan.", { call, catalog: CATALOG, system: [], now: () => clock });
   assertEquals(r.plan !== null, true);
   assertEquals(labels.filter((l) => l.startsWith("skeleton")), ["skeleton", "skeleton_retry"]);
+});
+
+Deno.test("the skeleton is told equipment is a hard limit, and what a bare 'home' means", async () => {
+  let skeleton = "";
+  const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  const call: TextCaller = ({ label, messages }) => {
+    if (label === "skeleton") skeleton = String(messages[0].content);
+    if (label === "skeleton") return Promise.resolve({ text: SKELETON, usage });
+    if (label === "rationale") return Promise.resolve({ text: "Because.", usage });
+    return Promise.resolve({ text: "EX | Bench Press | 3 | 8-12 | 90", usage });
+  };
+  await runGeneratePlan("Build me a plan.", { call, catalog: CATALOG, system: [] });
+  assertEquals(skeleton.includes(EQUIPMENT_RULE), true);
+  assertEquals(/Equipment is a hard limit/.test(EQUIPMENT_RULE), true);
+  assertEquals(/home and say nothing about equipment: they have none/i.test(EQUIPMENT_RULE), true);
+  // Yoga is the user's call: only when their own words name it.
+  assertEquals(/Never add yoga/.test(EQUIPMENT_RULE), true);
+});
+
+// plan-kit-eval, 2026-12-04: a no-equipment plan invented 8 bodyweight moves,
+// the cap of 8 then dropped the yoga flow the user asked for, and the plan
+// shipped a "Yoga" day with nothing in it.
+Deno.test("a three-day bodyweight plan keeps its inventions and the yoga day they asked for", () => {
+  const lines: string[] = [];
+  let n = 0;
+  for (let d = 0; d < 3; d++) {
+    lines.push(`DAY | Full Body ${d + 1} | x`, "SLOT | Plank");
+    for (let k = 0; k < 3; k++) lines.push(`NEW | Floor Move ${++n} | Back | Bodyweight | bodyweight_reps`);
+  }
+  lines.push("DAY | Yoga | slow", "NEW | Slow Yoga Flow | Other | Bodyweight | duration");
+  const s = groundSkeleton(parseSkeleton(lines.join("\n"))!, CATALOG);
+  assertEquals(s.days[3].slots, ["Slow Yoga Flow"]);
+});
+
+Deno.test("a day the caps left with nothing is not shipped empty", () => {
+  const lines: string[] = [];
+  let n = 0;
+  for (let d = 0; d < 4; d++) {
+    lines.push(`DAY | D${d + 1} | x`);
+    for (let k = 0; k < MAX_NEW_PER_DAY; k++) lines.push(`NEW | Drill ${++n} | Hip Flexors | Bodyweight | duration`);
+  }
+  const s = groundSkeleton(parseSkeleton(lines.join("\n"))!, CATALOG);
+  assertEquals(s.days.every((d) => d.slots.length > 0), true);
+  assertEquals(s.days.flatMap((d) => d.slots).length, MAX_NEW_PER_PLAN);
+});
+
+// 2026-12-12: the app already shows how to do each exercise, so the build no
+// longer pays for a tip on every one of them.
+Deno.test("a build asks for no tips, and one written anyway is not kept", async () => {
+  const prompts: string[] = [];
+  const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  const call: TextCaller = ({ label, messages }) => {
+    prompts.push(`${label}::${String(messages[0].content)}`);
+    if (label === "skeleton") return Promise.resolve({ text: SKELETON, usage });
+    if (label === "rationale") return Promise.resolve({ text: "Because.", usage });
+    return Promise.resolve({ text: "EX | Bench Press | 4 | 5 | 180 | Top set heavy", usage });
+  };
+  const r = await runGeneratePlan("Build me a plan.", { call, catalog: CATALOG, system: [] });
+  const fill = prompts.find((p) => p.startsWith("fill:d1::"))!;
+  assertEquals(/coaching cue/i.test(fill), false);
+  assertEquals(r.plan!.workouts.flatMap((w) => w.exercises).some((e) => e.note !== undefined), false);
+  assertEquals(r.plan!.workouts[0].exercises[0].sets, 4);
+});
+
+Deno.test("the structure call puts the lifter's wishes before the catalog", async () => {
+  const prompts: string[] = [];
+  const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  const call: TextCaller = ({ label, messages }) => {
+    prompts.push(`${label}::${String(messages[0].content)}`);
+    return Promise.resolve({ text: label === "skeleton" ? SKELETON : "", usage });
+  };
+  await runGeneratePlan("Build me a plan.", { call, catalog: CATALOG, system: [] });
+  const skel = prompts.find((p) => p.startsWith("skeleton::"))!;
+  assertEquals(skel.includes("What the lifter asks for comes first, the catalog second."), true);
+  assertEquals(skel.includes("Prefer the catalog"), false);
+});
+
+Deno.test("a shortened list is what the model sees, and the full one still folds a NEW name back", async () => {
+  let seen = "";
+  const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  const call: TextCaller = ({ label, system }) => {
+    if (label === "skeleton") {
+      seen = JSON.stringify(system);
+      return Promise.resolve({ text: "DAY | A | b\nSLOT | Plank\nNEW | t bar row | Back | Barbell | weight_reps", usage });
+    }
+    return Promise.resolve({ text: "EX | Plank | 3 | 45s | 60", usage });
+  };
+  const r = await runGeneratePlan("Build me a plan.", { call, catalog: CATALOG, shown: ["Plank"], system: [] });
+  assertEquals(seen.includes("T-Bar Row"), false);
+  assertEquals(r.plan!.workouts[0].exercises.map((e) => e.name), ["Plank", "T-Bar Row"]);
+  assertEquals(r.plan!.workouts[0].exercises[1].new_exercise, undefined);
+});
+
+Deno.test("a singular or plural spelling folds to the catalog's own", () => {
+  const list = ["Incline Dumbbell Curls", "Bench Press", "Kettlebell Swing"];
+  const s = groundSkeleton(parseSkeleton("DAY | A | b\nNEW | Incline Dumbbell Curl | Biceps | Dumbbell | weight_reps\nSLOT | Kettlebell Swings\nSLOT | Bench Press")!, list);
+  assertEquals(s.days[0].slots, ["Incline Dumbbell Curls", "Kettlebell Swing", "Bench Press"]);
+  assertEquals(s.new_exercises, undefined);
 });

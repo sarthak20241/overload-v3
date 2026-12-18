@@ -2,15 +2,25 @@ import React, { createContext, useContext, useState, useRef, useEffect, useCallb
 import { AppState } from 'react-native';
 import type { ActiveWorkoutExercise } from '@/lib/types';
 import { track, consumeWorkoutSource } from '@/lib/analytics';
+import { consumeRecommendationStart, recordRecommendationVisit } from '@/lib/todayRecommendationHistory';
+import { supabase } from '@/lib/supabase';
+import { holdWorkoutPush } from '@/lib/pushPrefsApi';
+import { workoutCardStore } from '@/lib/workoutCardStore';
 import {
   persistActiveWorkout,
   clearActiveWorkout,
+  snapshotSessionId,
   type ActiveWorkoutSnapshot,
   type ActiveWorkoutCapture,
 } from '@/lib/activeWorkoutPersistence';
 
 /** Identity metadata stamped onto a persisted session, set at start time. */
-type WorkoutOwnerMeta = { ownerId: string | null; isGuestSession: boolean };
+type WorkoutOwnerMeta = {
+  ownerId: string | null;
+  isGuestSession: boolean;
+  /** Set when the session is a day's own workout from Drona (lib/dayWorkout): its day. */
+  dayWorkout?: string | null;
+};
 
 interface WorkoutContextType {
   isActive: boolean;
@@ -39,6 +49,12 @@ interface WorkoutContextType {
     meta?: WorkoutOwnerMeta,
   ) => void;
   finishWorkout: () => void;
+  /**
+   * True when the live session is a day's own workout from Drona. Read from the
+   * start meta, so it survives a crash resume (it rides the snapshot): finishing
+   * such a session never offers to update the saved routine.
+   */
+  isDayWorkout: () => boolean;
   /** Restore a persisted session after a crash / OS-kill / swipe-away. */
   hydrateFromSnapshot: (snap: ActiveWorkoutSnapshot) => void;
   /**
@@ -60,7 +76,13 @@ interface WorkoutContextType {
    * pre-edit snapshot. Cheap and idempotent — captureRef is already up to date the
    * moment setCaptureState runs; only the write was deferred.
    */
-  flushCapture: () => void;
+  flushCapture: () => Promise<void>;
+  /**
+   * The live session's clock and id, for the workout card on the Lock Screen.
+   * The id is the moment it started, so it is the same after a crash resume and
+   * a pause. `startMs` has the paused time taken out.
+   */
+  timerAnchor: () => { sessionId: string; startMs: number; pausedElapsed: number | null };
   updateExercises: (
     exercisesOrUpdater:
       | ActiveWorkoutExercise[]
@@ -86,9 +108,11 @@ const WorkoutContext = createContext<WorkoutContextType>({
   setCurrentIdx: () => {},
   startWorkout: () => {},
   finishWorkout: () => {},
+  isDayWorkout: () => false,
   hydrateFromSnapshot: () => {},
   setCaptureState: () => {},
-  flushCapture: () => {},
+  flushCapture: async () => {},
+  timerAnchor: () => ({ sessionId: '', startMs: 0, pausedElapsed: null }),
   updateExercises: () => {},
   pauseWorkout: () => {},
   resumeWorkout: () => {},
@@ -108,6 +132,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef(0);
   const pausedElapsedRef = useRef(0);
+  const sessionIdRef = useRef('');
   // Identity stamped at start, carried into every persisted snapshot. Lets the
   // resume flow tell whose session it is (guest vs a specific signed-in user).
   const metaRef = useRef<WorkoutOwnerMeta>({ ownerId: null, isGuestSession: false });
@@ -134,18 +159,21 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   // Write the pending capture immediately (see the interface doc). Guarded by
   // isActiveRef so a flush racing a finish/discard can't rewrite a snapshot that
   // was just cleared.
-  const flushCapture = useCallback(() => {
+  const flushCapture = useCallback(async () => {
     if (captureSaveRef.current) {
       clearTimeout(captureSaveRef.current);
       captureSaveRef.current = null;
     }
-    if (isActiveRef.current) persistActiveWorkout(buildSnapshotRef.current());
+    if (isActiveRef.current) await persistActiveWorkout(buildSnapshotRef.current());
   }, []);
 
   const startWorkout = useCallback((id: string, name: string, exs: ActiveWorkoutExercise[], meta?: WorkoutOwnerMeta) => {
     const now = Date.now();
     startTimeRef.current = now;
     pausedElapsedRef.current = 0;
+    sessionIdRef.current = `w-${now}`;
+    // An older session that was never resumed leaves no typed numbers or rest to this one.
+    workoutCardStore.clear();
     // Fresh session: don't inherit a prior session's half-set or its typed-but-unlogged
     // numbers. The screen clears its own copies in load(); this is the persisted side.
     captureRef.current = null;
@@ -162,14 +190,18 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     // Every entry point (routine card, today's pick, freestyle, resume from
     // history) funnels through here, so this is the one honest "a session
     // began" signal.
+    const source = consumeWorkoutSource();
+    const recommendation = consumeRecommendationStart(source, id, meta?.ownerId ?? null);
+    if (recommendation && !meta?.isGuestSession) void recordRecommendationVisit(supabase, recommendation, 'started');
     track('workout_started', {
       exercise_count: exs.length,
       is_guest: !!meta?.isGuestSession,
       from_routine: !!id,
       // Stamped by whichever surface pushed the workout route (today card,
       // routine card, start modal, program). 'unknown' when nothing did.
-      source: consumeWorkoutSource(),
+      source,
     });
+    if (!meta?.isGuestSession) holdWorkoutPush();
   }, []);
 
   // Rebuild the WorkoutContext from a persisted snapshot. Restoring the timer
@@ -188,7 +220,11 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     });
     startTimeRef.current = snap.startTimeEpochMs;
     pausedElapsedRef.current = snap.pausedElapsedSeconds;
-    metaRef.current = { ownerId: snap.ownerId, isGuestSession: snap.isGuestSession };
+    sessionIdRef.current = snapshotSessionId(snap);
+    // A set logged from the Lock Screen card writes a snapshot before the workout
+    // screen opens: keep the typed numbers in it.
+    captureRef.current = snap.capture ?? null;
+    metaRef.current = { ownerId: snap.ownerId, isGuestSession: snap.isGuestSession, dayWorkout: snap.dayWorkout ?? null };
     setRoutineId(snap.routineId);
     setRoutineName(snap.routineName);
     setExercises(snap.exercises);
@@ -251,6 +287,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     schema: 1,
     ownerId: metaRef.current.ownerId,
     isGuestSession: metaRef.current.isGuestSession,
+    dayWorkout: metaRef.current.dayWorkout ?? null,
     workoutScreenId: routineId ?? 'new',
     routineId,
     routineName,
@@ -261,14 +298,23 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     startTimeEpochMs: startTimeRef.current,
     isPaused,
     pausedElapsedSeconds: pausedElapsedRef.current,
+    sessionId: sessionIdRef.current,
     capture: captureRef.current,
     savedAt: Date.now(),
   }), [routineId, routineName, exercises, exerciseStarted, exerciseFinished, currentIdx, isPaused]);
 
   // Always keep a ref to the latest snapshot builder so the once-mounted
   // AppState listener can persist current state without re-subscribing.
+  const timerAnchor = useCallback(() => ({
+    sessionId: sessionIdRef.current,
+    startMs: startTimeRef.current,
+    pausedElapsed: isPausedRef.current ? pausedElapsedRef.current : null,
+  }), []);
+  const isDayWorkout = useCallback(() => !!metaRef.current.dayWorkout, []);
   const buildSnapshotRef = useRef(buildSnapshot);
   buildSnapshotRef.current = buildSnapshot;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
 
@@ -308,12 +354,12 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     isActive, isPaused, routineId, routineName, elapsed, exercises,
     exerciseStarted, exerciseFinished, setExerciseStarted, setExerciseFinished,
     currentIdx, setCurrentIdx,
-    startWorkout, finishWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, updateExercises,
+    startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,
   }), [
     isActive, isPaused, routineId, routineName, elapsed, exercises,
     exerciseStarted, exerciseFinished, currentIdx,
-    startWorkout, finishWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, updateExercises,
+    startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,
   ]);
 

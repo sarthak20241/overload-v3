@@ -38,8 +38,10 @@ import {
 } from 'react-native';
 import Animated, { SlideInDown, SlideOutDown, Easing, FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import { useUnits } from '@/hooks/useBasicInfo';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { Colors, Spacing, Radius, FontWeight, LetterSpacing } from '@/constants/theme';
 import { Portal } from '@/components/ui/Portal';
@@ -52,6 +54,7 @@ import { optionAt, swapLabel } from '@/lib/variantSwap';
 import { addLabel } from '@/lib/mealReady';
 import type { ParseSpeed } from '@/lib/parseSpeed';
 import { uncertain, provenance } from './ParsedMealCard';
+import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
   { value: 'breakfast', label: 'Breakfast' },
@@ -111,15 +114,19 @@ interface Props {
   onCorrect: (text: string) => void;
   /** Put the words back in the food box to change and send again. */
   onEditWords?: () => void;
+  /** Spotlight targets (lib/spotlight meal_check): the food lines, the Add button. */
+  linesRef?: React.RefObject<View | null>;
+  addRef?: React.RefObject<View | null>;
 }
 
 export function MealResultScreen(props: Props) {
   const {
     open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, saved, adding, checkingIndex, updating,
     onClose, onDiscard, onAdd, onMealTypeChange, onMoveGroup, onPickDay, onEditItem, onRemoveItem, onSwapItem,
-    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onEditWords,
+    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onEditWords, linesRef, addRef,
   } = props;
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
   const s = makeStyles(C);
   // A meal stored as waiting before Thorough was retired can still carry
   // 'thorough': no chip for it, rather than a lookup that finds nothing.
@@ -202,7 +209,7 @@ export function MealResultScreen(props: Props) {
           </Text>
           {it.verified && (
             <View style={s.verified} accessibilityLabel="Verified by two sources">
-              <Feather name="check" size={10} color={C.accentText} />
+              <Icon name="check" size={10} color={C.accentText} />
             </View>
           )}
           <Text style={s.itemKcal}>{r0(it.kcal)}<Text style={s.unit}> kcal</Text></Text>
@@ -220,7 +227,7 @@ export function MealResultScreen(props: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={`Less ${it.food_name}`}
               >
-                <Feather name="minus" size={12} color={C.textSecondary} />
+                <Icon name="minus" size={12} color={C.textSecondary} />
               </Pressable>
             )}
             <Pressable
@@ -228,10 +235,10 @@ export function MealResultScreen(props: Props) {
               disabled={frozen}
               style={({ pressed }) => [s.amountTxtBox, !stepper && s.amountPlain, pressed && s.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`Amount ${formatServing(it.quantity, it.serving_label, it.grams)}`}
+              accessibilityLabel={`Amount ${formatServing(it.quantity, it.serving_label, foodUnit, it.grams)}`}
               accessibilityHint="Opens the editor to change the amount or the unit"
             >
-              <Text style={s.amountTxt} numberOfLines={1}>{formatServing(it.quantity, it.serving_label, it.grams)}</Text>
+              <Text style={s.amountTxt} numberOfLines={1}>{formatServing(it.quantity, it.serving_label, foodUnit, it.grams)}</Text>
             </Pressable>
             {stepper && (
               <Pressable
@@ -242,7 +249,7 @@ export function MealResultScreen(props: Props) {
                 accessibilityRole="button"
                 accessibilityLabel={`More ${it.food_name}`}
               >
-                <Feather name="plus" size={12} color={C.textSecondary} />
+                <Icon name="plus" size={12} color={C.textSecondary} />
               </Pressable>
             )}
           </View>
@@ -262,7 +269,7 @@ export function MealResultScreen(props: Props) {
               accessibilityRole="button"
               accessibilityLabel={`Remove ${it.food_name}`}
             >
-              <Feather name="x" size={14} color={C.textMuted} />
+              <Icon name="x" size={14} color={C.textMuted} />
             </Pressable>
           )}
         </View>
@@ -308,7 +315,7 @@ export function MealResultScreen(props: Props) {
               </>
             ) : (
               <>
-                <Feather name="search" size={11} color={frozen ? C.textMuted : C.textSecondary} />
+                <Icon name="search" size={11} color={frozen ? C.textMuted : C.textSecondary} />
                 <Text style={[s.textActionTxt, frozen && { color: C.textMuted }]}>Double-check</Text>
               </>
             )}
@@ -344,6 +351,9 @@ export function MealResultScreen(props: Props) {
         exiting={SlideOutDown.duration(220)}
         style={[s.root, { paddingTop: insets.top }]}
       >
+        {/* A full-screen Portal page: iOS gives it no swipe back, so the
+            left-edge swipe does what the close button does. */}
+        <EdgeBackStrip onBack={onClose} />
         {/* 1. One header row */}
         <View style={s.header}>
           <Pressable
@@ -353,17 +363,17 @@ export function MealResultScreen(props: Props) {
             accessibilityLabel="Close"
             accessibilityHint="Keeps this meal waiting on Nutrition"
           >
-            <Feather name="chevron-down" size={22} color={C.foreground} />
+            <Icon name="chevron-down" size={22} color={C.foreground} />
           </Pressable>
           <View style={s.headMid}>
             <View style={s.orb}>
-              <OrbLoader size={28} color={C.accentText} state={orbState} accessibilityLabel={updating ?? 'Drona'} />
+              <OrbLoader size={28} color={C.accentText} state={orbState} accessibilityLabel={updating ?? 'Drona AI'} />
             </View>
             <Text style={s.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
           </View>
           {saved ? (
             <View style={s.iconBtn} accessibilityLabel="Saved for next time">
-              <Feather name="check" size={16} color={C.accentText} />
+              <Icon name="check" size={16} color={C.accentText} />
             </View>
           ) : (
             <Pressable
@@ -373,11 +383,12 @@ export function MealResultScreen(props: Props) {
               accessibilityRole="button"
               accessibilityLabel="Save this meal for next time"
             >
-              <Feather name="bookmark" size={16} color={C.textSecondary} />
+              <Icon name="bookmark" size={16} color={C.textSecondary} />
             </Pressable>
           )}
         </View>
 
+        <BackSwipeScroll onBack={onClose}>
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
@@ -397,14 +408,15 @@ export function MealResultScreen(props: Props) {
               accessibilityHint={onEditWords && !busy ? 'Puts your words back in the box to change and send again' : undefined}
             >
               <Text style={s.words} numberOfLines={2}>{words}</Text>
-              {!!onEditWords && !busy && <Feather name="corner-down-left" size={12} color={C.textMuted} />}
+              {!!onEditWords && !busy && <Icon name="corner-down-left" size={12} color={C.textMuted} />}
             </Pressable>
             {tierFace && (
               <View style={s.tier} accessibilityLabel={`Read with ${tierFace.label}`}>
-                <Feather name={tierFace.icon} size={11} color={tier === 'quick' ? C.textMuted : C.accentText} />
+                <Icon name={tierFace.icon} size={11} color={tier === 'quick' ? C.textMuted : C.accentText} />
                 <Text style={[s.tierTxt, tier !== 'quick' && { color: C.accentText }]}>{tierFace.label}</Text>
               </View>
             )}
+            <UnitSwitch kind="food" surface="meal_result" />
           </View>
 
           <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
@@ -446,7 +458,7 @@ export function MealResultScreen(props: Props) {
                   accessibilityRole="button"
                   accessibilityLabel="Dismiss"
                 >
-                  <Feather name="x" size={14} color={C.textMuted} style={{ marginTop: 2 }} />
+                  <Icon name="x" size={14} color={C.textMuted} style={{ marginTop: 2 }} />
                 </Pressable>
               </View>
               {!!proposalLabel && (
@@ -474,6 +486,7 @@ export function MealResultScreen(props: Props) {
 
           <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
             {/* 4. The foods */}
+            <View ref={linesRef} collapsable={false}>
             <View style={s.listHead}>
               <Text style={s.eyebrow}>Foods</Text>
               <Text style={s.listCount}>
@@ -494,7 +507,7 @@ export function MealResultScreen(props: Props) {
                       accessibilityHint="Move these lines to another meal"
                     >
                       <Text style={s.groupHeadTxt}>{mealLabel(sec)}</Text>
-                      <Feather name={picker === sec ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
+                      <Icon name={picker === sec ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
                     </Pressable>
                     {picker === sec && mealChips(sec, (to) => onMoveGroup(sec, to))}
                   </View>,
@@ -502,6 +515,7 @@ export function MealResultScreen(props: Props) {
                 ];
               })
               : items.map((it, i) => renderRow(it, i, i > 0))}
+            </View>
 
             {/* 5. Where it goes: one compact row */}
             <View style={s.placeRow}>
@@ -516,7 +530,7 @@ export function MealResultScreen(props: Props) {
                     accessibilityHint="Pick the meal this goes to"
                   >
                     <Text style={s.placeTxt}>{mealLabel(mealType)}</Text>
-                    <Feather name={picker === 'all' ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
+                    <Icon name={picker === 'all' ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
                   </Pressable>
                   <Text style={s.placeDot}>·</Text>
                 </>
@@ -529,12 +543,13 @@ export function MealResultScreen(props: Props) {
                 accessibilityHint="Pick another day for this meal"
               >
                 <Text style={s.placeTxt}>{dayLabel}</Text>
-                <Feather name="chevron-down" size={14} color={C.textMuted} />
+                <Icon name="chevron-down" size={14} color={C.textMuted} />
               </Pressable>
             </View>
             {!multi && picker === 'all' && mealChips(mealType, onMealTypeChange)}
           </View>
         </ScrollView>
+        </BackSwipeScroll>
 
         {/* 6. The footer: tell Drona, then the one decision */}
         <View style={[s.footer, { paddingBottom: kbHeight > 0 ? Spacing.sm : insets.bottom + Spacing.sm, marginBottom: kbHeight }]}>
@@ -545,7 +560,7 @@ export function MealResultScreen(props: Props) {
               style={s.fixInput}
               value={fix}
               onChangeText={setFix}
-              placeholder="Tell Drona what to change"
+              placeholder="Tell Drona AI what to change"
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
               onSubmitEditing={sendFix}
@@ -559,9 +574,9 @@ export function MealResultScreen(props: Props) {
               hitSlop={8}
               style={[s.fixSend, { opacity: !fix.trim() || busy ? 0.35 : 1 }]}
               accessibilityRole="button"
-              accessibilityLabel="Send the change to Drona"
+              accessibilityLabel="Send the change to Drona AI"
             >
-              <Feather name="arrow-up" size={14} color={C.background} />
+              <Icon name="arrow-up" size={14} color={C.background} />
             </Pressable>
           </View>
           {kbHeight === 0 && (
@@ -574,6 +589,7 @@ export function MealResultScreen(props: Props) {
                 <Text style={s.discardTxt}>Discard</Text>
               </Pressable>
               <Pressable
+                ref={addRef}
                 onPress={onAdd}
                 disabled={frozen}
                 style={({ pressed }) => [s.primary, { opacity: frozen ? 0.5 : pressed ? 0.85 : 1 }]}
@@ -717,9 +733,9 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     discardTxt: { fontSize: T.body, fontWeight: FontWeight.medium, color: C.textSecondary },
     // The one decision, and the one lime surface on the screen.
     primary: {
-      flex: 1, height: BUTTON_HEIGHT, borderRadius: Radius.lg, backgroundColor: Colors.primary,
+      flex: 1, height: BUTTON_HEIGHT, borderRadius: Radius.lg, backgroundColor: C.primary,
       alignItems: 'center', justifyContent: 'center',
     },
-    primaryText: { fontSize: T.body, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+    primaryText: { fontSize: T.body, fontWeight: FontWeight.bold, color: C.primaryFg },
   });
 }

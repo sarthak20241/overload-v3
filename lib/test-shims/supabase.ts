@@ -14,3 +14,6 @@ export function getFreshSupabaseAccessToken(): Promise<string | null> {
   tokens.freshAsked += 1;
   return Promise.resolve(tokens.fresh);
 }
+
+/** Read by lib/onboarding (the profile save) in lib/onboardingSave.test.ts. */
+export const isSupabaseConfigured = true;

@@ -7,7 +7,7 @@ import Animated, {
   interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, withTiming, Extrapolation, type SharedValue,
 } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 
@@ -89,7 +89,7 @@ function RemoveBackdrop({ width, threshold, translation }: {
       {/* A soft red tint, not a solid alarm: the bin carries the colour. */}
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: `${C.dangerText}2E` }, fill]} />
       <Animated.View style={[s.bin, bin]}>
-        <Feather name="trash-2" size={16} color={C.dangerText} />
+        <Icon name="trash-2" size={16} color={C.dangerText} />
       </Animated.View>
     </View>
   );

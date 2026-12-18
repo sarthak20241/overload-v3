@@ -1,0 +1,78 @@
+name: Day-change eval
+
+# Runs scripts/day-change-eval (Drona's proactive plan changes) on the Claude
+# subscription: EVAL_VIA_CLI=1 sends each model call through `claude -p`,
+# signed in with CLAUDE_CODE_OAUTH_TOKEN, so it uses no API credit. Read-only:
+# made-up user, made-up tool results, nothing written anywhere.
+#
+#   Actions -> Day-change eval -> Run workflow (repeat, only)
+#   A PR that changes this file runs it too, so it can be tried before merge.
+
+on:
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: 'Runs per case'
+        required: false
+        default: '3'
+      only:
+        description: 'Case ids, comma separated (empty = all)'
+        required: false
+        default: ''
+      max_hops:
+        description: 'Tool rounds per message (the server allows 8; empty runs 5 and 8 side by side)'
+        required: false
+        default: ''
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/day-change-eval.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: day-change-eval-${{ github.ref }}-${{ github.event.inputs.max_hops || 'both' }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    # Secrets are not given to fork PRs.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        max_hops: ${{ fromJSON(github.event.inputs.max_hops && format('[{0}]', github.event.inputs.max_hops) || '[5, 8]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Run the eval
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          EVAL_VIA_CLI: '1'
+          REPEAT: ${{ github.event.inputs.repeat || '3' }}
+          ONLY: ${{ github.event.inputs.only || '' }}
+          MAX_HOPS: ${{ matrix.max_hops }}
+          SHOW: '1'
+        run: |
+          set -o pipefail
+          npx -y tsx scripts/day-change-eval/run.mts 2>&1 | tee eval.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '```'
+            grep -E '^(PASS|MIX|FAIL)|runs pass|expected|tool calls|errored|^day-change' eval.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: day-change-eval-${{ matrix.max_hops }}-rounds
+          path: eval.txt

@@ -4,6 +4,9 @@ import Body from 'react-native-body-highlighter';
 import { ShareCanvas } from './ShareCanvas';
 import { RAMP_DARK, buildBodyData } from '@/components/ui/BodyHeatmap';
 import { recapCoachLine, formatDate } from '@/lib/share/shareCopy';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { abbreviateNumber } from '@/lib/format';
+import { weightIn } from '@/lib/unitPrefs';
 
 const UNTRAINED = '#2c2c31';
 const OUTLINE = 'rgba(255,255,255,0.16)';
@@ -28,12 +31,15 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
   { name, startedAt, durationSeconds, totalVolumeKg, setCount, exerciseCount, counts, gender, prCount = 0 },
   ref,
 ) {
+  const { lift } = useUnits();
   const data = useMemo(() => buildBodyData(counts, RAMP_DARK, UNTRAINED), [counts]);
   const hasMuscle = Object.values(counts).some((v) => v > 0);
   const libGender = gender === 'F' ? 'female' : 'male';
 
   const statRow = useMemo(() => {
-    const vol = totalVolumeKg >= 1000
+    const vol = lift === 'lbs'
+      ? `${abbreviateNumber(weightIn(totalVolumeKg, 'lbs'))} lbs`
+      : totalVolumeKg >= 1000
       ? `${(totalVolumeKg / 1000).toFixed(1)}t`
       : `${Math.round(totalVolumeKg)}kg`;
 
@@ -49,7 +55,7 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
 
     stats.push({ label: 'Time', value: `${Math.floor(durationSeconds / 60)}m` });
     return stats;
-  }, [totalVolumeKg, setCount, durationSeconds, prCount]);
+  }, [totalVolumeKg, setCount, durationSeconds, prCount, lift]);
 
   const d = typeof startedAt === 'string' ? new Date(startedAt) : startedAt;
   const subline = `${exerciseCount} exercise${exerciseCount !== 1 ? 's' : ''} · ${formatDate(d)}`;
@@ -87,8 +93,8 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
         </View>
       ) : (
         <View style={styles.bigStat}>
-          <Text style={styles.bigNumber}>{Math.round(totalVolumeKg)}</Text>
-          <Text style={styles.bigUnit}>kg</Text>
+          <Text style={styles.bigNumber}>{Math.round(weightIn(totalVolumeKg, lift))}</Text>
+          <Text style={styles.bigUnit}>{lift}</Text>
         </View>
       )}
     </ShareCanvas>

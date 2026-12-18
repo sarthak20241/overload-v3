@@ -10,6 +10,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { daysBetweenISO, loadMetricLogs, todayLocalISO, type ActiveProgram } from '@/lib/programData';
+import { SESSIONS_ONLY } from '@/lib/activityView';
 import { chartKindOf, type PhaseMetricRow } from '@/lib/phaseMetrics';
 import { MUSCLE_GROUP_REFINEMENTS } from '../supabase/functions/_shared/exerciseVocab';
 
@@ -118,7 +119,7 @@ export async function loadMetricSeries(
       case 'sessions_per_week': {
         const { data } = await supabase
           .from('workouts').select('started_at, finished_at')
-          .eq('user_id', clerkId).not('finished_at', 'is', null)
+          .eq('user_id', clerkId).not('finished_at', 'is', null).or(SESSIONS_ONLY)
           .gte('started_at', `${start}T00:00:00`);
         const weekly: (number | null)[] = Array.from({ length: weeksSoFar }, () => 0);
         for (const w of (data ?? []) as { started_at: string }[]) {

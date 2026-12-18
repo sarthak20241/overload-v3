@@ -1,4 +1,8 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { renderCounted } from '@/lib/renderCost';
+import { useRenderCost } from '@/hooks/useRenderCost';
+import { useGrowingCount } from '@/hooks/useGrowingCount';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
+import { sameJson } from '@/lib/sameJson';
 import {
   View,
   Text,
@@ -13,7 +17,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   FadeInDown,
   SlideInDown,
@@ -28,12 +32,15 @@ import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow, colorWithAlpha }
 import { track, trackError, markWorkoutSource } from '@/lib/analytics';
 import { haptics } from '@/lib/haptics';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { supabase, useSupabaseClient } from '@/lib/supabase';
-import { getGuestRoutines, addGuestRoutine, updateGuestRoutine, removeGuestRoutine, findGuestRoutine } from '@/lib/guestStore';
+import { getGuestRoutines, addGuestRoutine, updateGuestRoutine, removeGuestRoutine, findGuestRoutine, getGuestProfile } from '@/lib/guestStore';
 import { useIsGuestSession } from '@/lib/guestMode';
+import { MuscleThumb } from '@/components/ui/MuscleThumb';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { newClientId } from '@/lib/syncQueue';
 import { enqueueRoutine, applyRoutineToCache, mergePendingRoutines, type PendingRoutine } from '@/lib/routineQueue';
@@ -49,6 +56,9 @@ import {
   targetEditorText,
   targetsFromEditor,
 } from '@/lib/routineTargets';
+import { distanceTextIn, type DistanceUnit } from '@/lib/unitPrefs';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { ilikeExact } from '@/lib/planExercise';
 import { useSync } from '@/components/SyncProvider';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -70,8 +80,9 @@ import { invalidateUserProgram } from '@/lib/screenCache';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
+import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
-const ROUTINE_COLORS = Colors.routineColors;
 
 interface RoutineExerciseRaw {
   exercise_id: string;
@@ -134,8 +145,11 @@ interface EditorExercise {
   metricType?: MetricType;
   /** Target time per set as typed ("0:45" or "45"); '' = none. */
   targetDuration: string;
-  /** Target distance per set in km as typed; '' = none. */
+  /** Target distance per set as typed, in `distanceUnit`; '' = none. */
   targetDistance: string;
+  distanceUnit: DistanceUnit;
+  /** The saved target the field was filled from: untouched, it saves as itself. */
+  savedDistanceM?: number | null;
 }
 
 // A fresh, collision-proof row id (Date.now() can repeat within a .map(), so mix
@@ -157,6 +171,7 @@ function newExercise(): EditorExercise {
     supersetGroup: null,
     targetDuration: '',
     targetDistance: '',
+    distanceUnit: 'km',
   };
 }
 
@@ -208,7 +223,11 @@ function ExerciseTags({ exercises }: { exercises: string[] }) {
 }
 
 // ─── Routine Card ─────────────────────────────────────────────────────────────
-function RoutineCard({
+// Memoised on its data. The three callbacks are new functions on every render
+// of the screen, but each only names this routine and calls stable setters or
+// the router, so an older one does the same thing.
+const RoutineCard = memo(RoutineCardInner, (a, b) => a.routine === b.routine && a.colorIndex === b.colorIndex);
+function RoutineCardInner({
   routine,
   colorIndex,
   onPress,
@@ -221,8 +240,14 @@ function RoutineCard({
   onPlay: () => void;
   onMenu: () => void;
 }) {
+  renderCounted('RoutineCard');
   const { C } = useTheme();
-  const dotColor = ROUTINE_COLORS[colorIndex % ROUTINE_COLORS.length];
+  const { user } = useClerkUser();
+  const isGuestSession = useIsGuestSession();
+  // The body's silhouette, from the profile the Profile screen caches.
+  const gender = isGuestSession || !user?.id
+    ? getGuestProfile().gender ?? null
+    : readCache<{ profile: { gender?: string | null } | null }>('profile', user.id)?.profile?.gender ?? null;
   const exerciseNames = routine.routine_exercises
     .sort((a, b) => a.order - b.order)
     .map((re) => re.exercises?.name)
@@ -250,9 +275,10 @@ function RoutineCard({
         entering={FadeInDown.delay(colorIndex * 60).duration(350)}
         style={[styles.routineCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
       >
-        <View style={[styles.dotWrap, { backgroundColor: `${dotColor}18` }]}>
-          <View style={[styles.dot, { backgroundColor: dotColor }]} />
-        </View>
+        <MuscleThumb
+          groups={routine.routine_exercises.map((re) => re.exercises?.muscle_group)}
+          gender={gender}
+        />
         <View style={styles.routineContent}>
           <Text style={[styles.routineName, { color: C.foreground }]} numberOfLines={1}>
             {routine.name}
@@ -280,7 +306,7 @@ function RoutineCard({
             accessibilityRole="button"
             accessibilityLabel={`Start ${routine.name}`}
           >
-            <Feather name="play" size={14} color={C.accentText} />
+            <Icon name="play" size={14} color={C.accentText} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={(e) => { e.stopPropagation?.(); onMenu(); }}
@@ -289,7 +315,7 @@ function RoutineCard({
             accessibilityRole="button"
             accessibilityLabel={`${routine.name} options`}
           >
-            <Feather name="more-vertical" size={16} color={C.textMuted} />
+            <Icon name="more-vertical" size={16} color={C.textMuted} />
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -530,7 +556,7 @@ function ExerciseEditorCard({
           per-side border on this rounded overflow-hidden card reconfigures its Android
           drawable and (Fabric bug) stops the children painting — split a superset and
           the card went blank until relinked. A mounted/unmounted child is safe. */}
-      {grouped && <View pointerEvents="none" style={styles.groupAccent} />}
+      {grouped && <View pointerEvents="none" style={[styles.groupAccent, { backgroundColor: C.primary }]} />}
       {/* Header - always visible. The grip is the drag handle (hold to grab);
           the rest of the row still taps to expand / collapse. */}
       <View style={styles.editorHeader}>
@@ -543,7 +569,7 @@ function ExerciseEditorCard({
             accessibilityRole="button"
             accessibilityLabel={`Reorder ${exercise.name || 'exercise'}`}
           >
-            <Feather name="menu" size={16} color={isActive ? C.accentText : C.textDim} />
+            <Icon name="menu" size={16} color={isActive ? C.accentText : C.textDim} />
           </Pressable>
         ) : (
           <View style={styles.dragHandleSpacer} />
@@ -554,7 +580,7 @@ function ExerciseEditorCard({
           activeOpacity={0.7}
         >
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.editorExName, { color: exercise.name ? C.foreground : C.textMuted }]} numberOfLines={1}>
+            <Text style={[styles.editorExName, { color: exercise.name ? C.foreground : C.textMuted }]}>
               {exercise.name || 'Unnamed exercise'}
             </Text>
             <Text style={[styles.editorExSub, { color: C.textMuted }]}>
@@ -563,7 +589,7 @@ function ExerciseEditorCard({
                 .join(' · ')}
             </Text>
           </View>
-          <Feather
+          <Icon
             name={showBody ? 'chevron-up' : 'chevron-down'}
             size={14}
             color={C.textMuted}
@@ -575,7 +601,7 @@ function ExerciseEditorCard({
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={styles.editorRemoveBtn}
         >
-          <Feather name="x" size={13} color={C.textMuted} />
+          <Icon name="x" size={13} color={C.textMuted} />
         </TouchableOpacity>
       </View>
 
@@ -596,11 +622,10 @@ function ExerciseEditorCard({
             >
               <Text
                 style={[styles.editorInputText, { color: exercise.name ? C.foreground : C.textMuted, flex: 1 }]}
-                numberOfLines={1}
               >
                 {exercise.name || 'Select exercise...'}
               </Text>
-              <Feather name="chevron-down" size={14} color={C.textMuted} />
+              <Icon name="chevron-down" size={14} color={C.textMuted} />
             </TouchableOpacity>
           </View>
 
@@ -621,12 +646,13 @@ function ExerciseEditorCard({
                 its target takes the Reps slot (lib/routineTargets.ts). */}
             {takesDistanceTarget(exercise.metricType) && (
               <View style={{ flex: 1 }}>
-                <Text
-                  style={[styles.editorLabel, { color: distanceLabel(exercise.targetDistance).bad ? C.dangerText : C.textMuted }]}
-                  numberOfLines={1}
-                >
-                  {distanceLabel(exercise.targetDistance).text}
-                </Text>
+                <UnitSwitch
+                  kind="distance" surface="routine_editor" plain
+                  label={distanceLabel(exercise).text}
+                  // The gap below the label belongs to the row, so the arrows stay level with the word.
+                  style={{ justifyContent: 'flex-start', marginBottom: styles.editorLabel.marginBottom }}
+                  textStyle={[styles.editorLabel, { marginBottom: 0, color: distanceLabel(exercise).bad ? C.dangerText : C.textMuted }]}
+                />
                 <SheetTextInput
                   value={exercise.targetDistance}
                   onChangeText={(v) => onChange({ ...exercise, targetDistance: v })}
@@ -635,7 +661,7 @@ function ExerciseEditorCard({
                   placeholder="5"
                   placeholderTextColor={C.textMuted}
                   maxLength={6}
-                  accessibilityLabel="Target distance in kilometers"
+                  accessibilityLabel={`Target distance in ${exercise.distanceUnit === 'mi' ? 'miles' : 'kilometers'}`}
                   style={[styles.editorNumInput, { backgroundColor: C.card, borderColor: C.border, color: C.foreground }]}
                 />
               </View>
@@ -703,7 +729,7 @@ function ExerciseEditorCard({
 
           {stickyNote ? (
             <View style={styles.editorStickyNoteRow}>
-              <Feather name="bookmark" size={11} color={C.textMuted} style={styles.editorStickyNoteIcon} />
+              <Icon name="bookmark" size={11} color={C.textMuted} style={styles.editorStickyNoteIcon} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.editorStickyNoteLabel, { color: C.textMuted }]}>
                   Your note on this exercise, in every routine
@@ -747,6 +773,13 @@ function RoutineEditorSheet({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [exercises, setExercises] = useState<EditorExercise[]>([newExercise()]);
+  // Rows load in km; they read in the person's unit, also after a switch.
+  const { distance: distanceUnit } = useUnits();
+  useEffect(() => {
+    if (exercises.some((e) => e.distanceUnit !== distanceUnit)) {
+      setExercises((prev) => prev.map((e) => rowInUnit(e, distanceUnit)));
+    }
+  }, [exercises, distanceUnit]);
   const [errorMsg, setErrorMsg] = useState('');
   // Sub-frame double-tap guard — modal closes on save, so we don't need a
   // disabled-button render state; just block reentry.
@@ -941,7 +974,7 @@ function RoutineEditorSheet({
     // exercises (performSave deletes + reinserts), so showing the cached rows
     // protects against that data loss. The 'routines' cache nests
     // routine_exercises(*, exercises(*)).
-    await hydrateCache(user?.id);
+    await hydrateCache(user?.id, ['routines']);
     const cachedRows: any[] =
       readCache<any[]>('routines', user?.id)?.find((r) => r.id === routineId)?.routine_exercises ?? [];
     if (cachedRows.length > 0) setExercises(cachedRows.map(mapRow));
@@ -1141,6 +1174,10 @@ function RoutineEditorSheet({
           exiting={SlideOutDown.duration(250)}
           style={[StyleSheet.absoluteFill, styles.editorSafe, { backgroundColor: C.elevated, paddingTop: insets.top }]}
         >
+          {/* A full-screen Portal page: iOS gives it no swipe back, so the
+              left-edge swipe does what the close button does. Off while the
+              exercise picker is open over it. */}
+          <EdgeBackStrip onBack={handleClose} enabled={pickerTargetIdx === null} />
 
           <KeyboardAvoidingView
             style={{ flex: 1 }}
@@ -1152,17 +1189,17 @@ function RoutineEditorSheet({
                 onPress={handleClose}
                 style={[styles.sheetCloseBtn, { backgroundColor: C.glowBg }]}
               >
-                <Feather name="x" size={15} color={C.foreground} />
+                <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
               <Text style={[styles.sheetTitle, { color: C.foreground }]}>
                 {editingRoutine?.id ? 'Edit Routine' : 'New Routine'}
               </Text>
               <TouchableOpacity
                 onPress={handleSave}
-                style={styles.sheetSaveBtn}
+                style={[styles.sheetSaveBtn, { backgroundColor: C.accent }]}
               >
-                <Feather name="check" size={13} color={Colors.primaryFg} />
-                <Text style={styles.sheetSaveBtnText}>Save</Text>
+                <Icon name="check" size={13} color={C.primaryFg} />
+                <Text style={[styles.sheetSaveBtnText, { color: C.primaryFg }]}>Save</Text>
               </TouchableOpacity>
             </View>
 
@@ -1170,9 +1207,9 @@ function RoutineEditorSheet({
                 Portal-based ThemedAlert renders BEHIND it (invisible) — show the
                 reminder inline here instead so the user actually sees it. */}
             {errorMsg ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingVertical: 10, paddingHorizontal: 12, borderRadius: Radius.md, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.4)' }}>
-                <Feather name="alert-circle" size={14} color="#ef4444" />
-                <Text style={{ color: '#ef4444', fontSize: FontSize.sm, fontWeight: FontWeight.semibold, flex: 1 }}>{errorMsg}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: Spacing.xl, marginTop: Spacing.md, paddingVertical: 10, paddingHorizontal: 12, borderRadius: Radius.md, backgroundColor: 'rgba(212,87,78,0.12)', borderWidth: 1, borderColor: 'rgba(212,87,78,0.4)' }}>
+                <Icon name="alert-circle" size={14} color={Colors.danger} />
+                <Text style={{ color: Colors.danger, fontSize: FontSize.sm, fontWeight: FontWeight.semibold, flex: 1 }}>{errorMsg}</Text>
               </View>
             ) : null}
 
@@ -1237,13 +1274,13 @@ function RoutineEditorSheet({
                   {i > 0 && (
                     <TouchableOpacity
                       onPress={() => toggleSupersetLink(i)}
-                      style={[styles.linkRow, linkedAbove && { backgroundColor: colorWithAlpha(Colors.primary, 0.12) }]}
+                      style={[styles.linkRow, linkedAbove && { backgroundColor: colorWithAlpha(C.primary, 0.12) }]}
                       hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
                       accessibilityRole="button"
                       accessibilityLabel={linkedAbove ? 'Split this superset' : 'Make a superset with the exercise above'}
                     >
-                      <Feather name={linkedAbove ? 'link' : 'link-2'} size={11} color={linkedAbove ? Colors.primary : C.textMuted} />
-                      <Text style={[styles.linkRowText, { color: linkedAbove ? Colors.primary : C.textMuted }]}>
+                      <Icon name={linkedAbove ? 'link' : 'link-2'} size={11} color={linkedAbove ? C.primary : C.textMuted} />
+                      <Text style={[styles.linkRowText, { color: linkedAbove ? C.primary : C.textMuted }]}>
                         {linkedAbove ? 'Superset — tap to split' : 'Superset with above'}
                       </Text>
                     </TouchableOpacity>
@@ -1283,7 +1320,7 @@ function RoutineEditorSheet({
                   onPress={() => setExercises((prev) => [...prev, newExercise()])}
                   style={[styles.addExerciseBtn, { borderColor: C.border }]}
                 >
-                  <Feather name="plus" size={14} color={C.textMuted} />
+                  <Icon name="plus" size={14} color={C.textMuted} />
                   <Text style={[styles.addExerciseBtnText, { color: C.textMuted }]}>Add Exercise</Text>
                 </TouchableOpacity>
               }
@@ -1355,7 +1392,7 @@ function RoutineMenuModal({
             }]}
           >
             <Pressable>
-              <View style={[styles.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <Text style={[styles.menuTitle, { color: C.foreground }]} numberOfLines={1}>
                 {routineName}
               </Text>
@@ -1363,14 +1400,14 @@ function RoutineMenuModal({
                 onPress={() => { onClose(); onEdit(); }}
                 style={[styles.menuItem, { borderColor: C.border }]}
               >
-                <Feather name="edit-2" size={16} color={C.mutedFg} />
+                <Icon name="edit-2" size={16} color={C.mutedFg} />
                 <Text style={[styles.menuItemText, { color: C.foreground }]}>Edit</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setShowDeleteConfirm(true)}
                 style={[styles.menuItem, { borderColor: C.border }]}
               >
-                <Feather name="trash-2" size={16} color={C.dangerText} />
+                <Icon name="trash-2" size={16} color={C.dangerText} />
                 <Text style={[styles.menuItemText, { color: C.dangerText }]}>Delete</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1388,7 +1425,7 @@ function RoutineMenuModal({
       <ThemedAlert
         visible={showDeleteConfirm}
         icon="trash-2"
-        iconColor="#ef4444"
+        iconColor={Colors.danger}
         title="Delete Routine"
         message={`Are you sure you want to delete "${routineName}"? This cannot be undone.`}
         buttons={[
@@ -1407,11 +1444,11 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
   return (
     <View style={styles.emptyWrap}>
       <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
-        <Feather name="plus" size={24} color={C.textDim} />
+        <Icon name="plus" size={24} color={C.textDim} />
       </View>
       <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No routines yet</Text>
       <Text style={[styles.emptySub, { color: C.textDim }]}>
-        Tell Coach Drona your goal and he'll build your first one. Or make one yourself.
+        Tell Drona AI your goal and it will build your first one. Or make one yourself.
       </Text>
       <View style={styles.emptyBtnRow}>
         <TouchableOpacity
@@ -1424,8 +1461,8 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
           onPress={onAI}
           style={[styles.emptyBtnAI, { borderColor: C.primaryBorder, backgroundColor: C.primaryMuted }]}
         >
-          <DronaMark size={13} color={C.accentText} state="static" />
-          <Text style={[styles.emptyBtnAIText, { color: C.accentText }]}>Build with Drona</Text>
+          <DronaMark size={13} state="static" />
+          <Text style={[styles.emptyBtnAIText, { color: C.accentText }]}>Build with Drona AI</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -1447,25 +1484,33 @@ function timeLabel(text: string): { text: string; bad: boolean } {
   return t.includes(':') ? { text: 'Time', bad: false } : { text: `Time · ${formatDuration(secs)}`, bad: false };
 }
 
-/** The Km field's label: a distance past 1000 km saves nothing, so say so. */
-function distanceLabel(text: string): { text: string; bad: boolean } {
-  const t = text.trim();
-  if (!t) return { text: 'Km', bad: false };
-  const meters = parseEditorDistance(t);
-  if (!meters) return { text: 'Km as a number', bad: true };
-  return meters > MAX_TARGET_METERS ? { text: 'Km too far', bad: true } : { text: 'Km', bad: false };
+/** The distance field's label: a distance past 1000 km saves nothing, so say so. */
+function distanceLabel(ex: EditorExercise): { text: string; bad: boolean } {
+  const t = ex.targetDistance.trim();
+  const unit = ex.distanceUnit === 'mi' ? 'Miles' : 'Km';
+  if (!t) return { text: unit, bad: false };
+  const meters = parseEditorDistance(t, ex.distanceUnit);
+  if (!meters) return { text: `${unit} as a number`, bad: true };
+  return meters > MAX_TARGET_METERS ? { text: `${unit} too far`, bad: true } : { text: unit, bad: false };
+}
+
+/** The same distance, typed in the other unit (the unit switch, or a row just loaded in km). */
+function rowInUnit(ex: EditorExercise, unit: DistanceUnit): EditorExercise {
+  if (ex.distanceUnit === unit) return ex;
+  return { ...ex, distanceUnit: unit, targetDistance: distanceTextIn(ex.targetDistance, ex.distanceUnit, unit, [ex.savedDistanceM]) };
 }
 
 /** Editor text fields for a loaded routine row's time / distance target. */
-function editorTargets(re: unknown): { targetDuration: string; targetDistance: string } {
-  const text = targetEditorText(readRoutineTargets(re));
-  return { targetDuration: text.duration, targetDistance: text.distance };
+function editorTargets(re: unknown): Pick<EditorExercise, 'targetDuration' | 'targetDistance' | 'distanceUnit' | 'savedDistanceM'> {
+  const saved = readRoutineTargets(re);
+  const text = targetEditorText(saved, 'km');
+  return { targetDuration: text.duration, targetDistance: text.distance, distanceUnit: 'km', savedDistanceM: saved.target_distance_m };
 }
 
 /** "0:45" or "8-12 reps" for the collapsed card. A timed row without a target
  *  shows neither: its rep range is only the default, not a prescription. */
 function editorSlotTarget(ex: EditorExercise): string | null {
-  const target = slotTargetLabel(ex.metricType, savedTargets(ex));
+  const target = slotTargetLabel(ex.metricType, savedTargets(ex), ex.distanceUnit);
   if (target) return target;
   return usesReps(ex.metricType) ? `${ex.targetReps} reps` : null;
 }
@@ -1473,7 +1518,7 @@ function editorSlotTarget(ex: EditorExercise): string | null {
 /** The targets a row saves: only the axes its exercise logs, so a stretch
  *  swapped for a lift does not carry its old time along. */
 function savedTargets(ex: EditorExercise) {
-  return targetsFromEditor(ex.metricType, { duration: ex.targetDuration, distance: ex.targetDistance });
+  return targetsFromEditor(ex.metricType, { duration: ex.targetDuration, distance: ex.targetDistance }, ex.distanceUnit, ex.savedDistanceM);
 }
 
 function parseReps(reps: string): [number, number] {
@@ -1530,7 +1575,11 @@ async function findOrCreateExercise(ex: EditorExercise): Promise<string> {
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function RoutinesScreen() {
+function RoutinesScreen() {
+  useRenderCost('routines');
+  // From the hook: right on the first frame. SafeAreaView's own inset comes
+  // late, so the tab's first open drew the title under the clock.
+  const safeTop = useSafeAreaInsets().top;
   const router = useRouter();
   const { C } = useTheme();
   const { user, isLoaded: clerkLoaded } = useClerkUser();
@@ -1538,8 +1587,24 @@ export default function RoutinesScreen() {
   const supabase = useSupabaseClient();
   const { pendingCount, syncedTick } = useSync();
   const toast = useToast();
-  const [routines, setRoutines] = useState<RoutineRaw[]>([]);
-  const [loading, setLoading] = useState(true);
+  // The saved list, when it is already in memory (any open after the first
+  // screen has loaded it), is on the first frame: no spinner, no empty page.
+  const [routines, setRoutines] = useState<RoutineRaw[]>(() => {
+    const cached = readCache<RoutineRaw[]>('routines', user?.id);
+    return cached && user?.id ? (mergePendingRoutines(cached, user.id) as RoutineRaw[]) : [];
+  });
+  const [loading, setLoading] = useState(() => !readCache<RoutineRaw[]>('routines', user?.id));
+  // A read that brings back the list already on screen redraws nothing.
+  const routinesRef = useRef(routines);
+  routinesRef.current = routines;
+  const paintRoutines = (rows: RoutineRaw[]) => {
+    if (sameJson(rows, routinesRef.current)) return;
+    // Now, not at the next render: a second paint can come before it.
+    routinesRef.current = rows;
+    setRoutines(rows);
+  };
+  // The first cards come with the screen, the rest in steps (lib/growList.ts).
+  const shownRoutines = useGrowingCount(routines.length);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<{ id?: string; name: string; description: string } | null>(null);
   const [menuRoutine, setMenuRoutine] = useState<RoutineRaw | null>(null);
@@ -1556,11 +1621,12 @@ export default function RoutinesScreen() {
       return;
     }
     // Cache-first so routines are available to start a workout with no signal.
-    await hydrateCache(clerkId);
+    // 'profile' too: each card reads it for the small body it draws.
+    await hydrateCache(clerkId, ['routines', 'profile']);
     const cached = readCache<RoutineRaw[]>('routines', clerkId);
     // Merge not-yet-synced routine writes on top so an optimistic create/edit
     // shows immediately and survives offline.
-    if (cached) setRoutines(mergePendingRoutines(cached, clerkId) as RoutineRaw[]);
+    if (cached) paintRoutines(mergePendingRoutines(cached, clerkId) as RoutineRaw[]);
     // Clear the spinner after the cache read; the network revalidation below
     // runs in the background and must not hold the spinner (offline it hangs).
     setLoading(false);
@@ -1577,7 +1643,7 @@ export default function RoutinesScreen() {
       // result so the workout screen can start a still-pending routine offline.
       const merged = mergePendingRoutines(rows, clerkId) as RoutineRaw[];
       writeCache('routines', clerkId, merged);
-      setRoutines(merged);
+      paintRoutines(merged);
     } catch {
       // Offline — keep the cached routines instead of blanking the list.
     }
@@ -1661,7 +1727,8 @@ export default function RoutinesScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
+      <HeroWash />
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
@@ -1672,29 +1739,30 @@ export default function RoutinesScreen() {
             // typed-routes hasn't regenerated for /exercises yet — cast is
             // fine, route exists at runtime (same as /admin/research).
             onPress={() => router.push('/exercises' as any)}
-            style={[styles.libBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+            style={[styles.libBtn, { backgroundColor: C.washFill, borderColor: C.border }]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Feather name="book-open" size={14} color={C.foreground} />
+            <Icon name="book-open" size={14} color={C.foreground} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { setAiCoachSource('routines_header'); setAiCoachOpen(true); }}
             style={[styles.aiBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
           >
-            <DronaMark size={13} color={C.accentText} state="static" />
+            <DronaMark size={13} state="static" />
             <Text style={[styles.aiBtnText, { color: C.accentText }]}>AI</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={openCreate}
-            style={[styles.newBtn, { backgroundColor: C.muted, borderColor: C.border }]}
+            style={[styles.newBtn, { backgroundColor: C.washFill, borderColor: C.border }]}
           >
-            <Feather name="plus" size={14} color={C.foreground} />
+            <Icon name="plus" size={14} color={C.foreground} />
             <Text style={[styles.newBtnText, { color: C.foreground }]}>New</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {/* List */}
+      <PageSheet style={{ flex: 1, paddingTop: Spacing.sm }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -1714,7 +1782,7 @@ export default function RoutinesScreen() {
         ) : routines.length === 0 ? (
           <EmptyState onAdd={openCreate} onAI={() => { setAiCoachSource('routines_empty'); setAiCoachOpen(true); }} />
         ) : (
-          routines.map((routine, idx) => (
+          routines.slice(0, shownRoutines).map((routine, idx) => (
             <RoutineCard
               key={routine.id}
               routine={routine}
@@ -1726,6 +1794,8 @@ export default function RoutinesScreen() {
           ))
         )}
       </ScrollView>
+
+  </PageSheet>
 
       {/* Modals */}
       <RoutineDetailSheet
@@ -1790,8 +1860,7 @@ const styles = StyleSheet.create({
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   screenTitle: {
     fontSize: FontSize.xxl,
-    fontWeight: FontWeight.black,
-    letterSpacing: -0.5,
+    fontWeight: FontWeight.regular,
   },
   aiBtn: {
     flexDirection: 'row',
@@ -1802,7 +1871,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  aiBtnText: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
+  aiBtnText: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
   newBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1812,7 +1881,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  newBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  newBtnText: { fontSize: FontSize.sm, fontWeight: FontWeight.regular },
   libBtn: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -1842,7 +1911,7 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     padding: Spacing.lg,
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
   },
   dotWrap: {
     width: 42,
@@ -1857,7 +1926,7 @@ const styles = StyleSheet.create({
   routineContent: { flex: 1, gap: 3 },
   routineName: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
     letterSpacing: -0.2,
   },
   routineMuscles: { fontSize: FontSize.sm },
@@ -1927,7 +1996,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  emptyBtnOutlineText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  emptyBtnOutlineText: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
   emptyBtnAI: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1937,7 +2006,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     borderWidth: 1,
   },
-  emptyBtnAIText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  emptyBtnAIText: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
 
   // Modals
   backdrop: {
@@ -1962,7 +2031,7 @@ const styles = StyleSheet.create({
   // Menu
   menuTitle: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.md,
   },
@@ -1983,7 +2052,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     alignItems: 'center',
   },
-  menuCancelText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  menuCancelText: { fontSize: FontSize.base, fontWeight: FontWeight.regular },
 
   // ─── Routine Editor Sheet ──────────────────────────────────────────
   editorSafe: { flex: 1 },
@@ -2004,7 +2073,7 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: FontSize.lg,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   sheetSaveBtn: {
     flexDirection: 'row',
@@ -2017,7 +2086,7 @@ const styles = StyleSheet.create({
   },
   sheetSaveBtnText: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
     color: Colors.primaryFg,
   },
   // Pinned Name/Description/label above the reorderable list.
@@ -2035,14 +2104,14 @@ const styles = StyleSheet.create({
   // Spacing between exercise cards (the list renders items flush).
   cardWrap: { marginBottom: 8 },
   linkRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 4, paddingVertical: 3, paddingHorizontal: 10, borderRadius: Radius.full, marginBottom: 4 },
-  linkRowText: { fontSize: FontSize.xs, fontWeight: FontWeight.semibold },
+  linkRowText: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
   sheetInput: {
     paddingHorizontal: Spacing.lg,
     paddingVertical: 14,
     borderRadius: Radius.xl,
     borderWidth: 1,
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
 
   // Exercises section
@@ -2051,15 +2120,14 @@ const styles = StyleSheet.create({
   },
   exercisesLabel: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
+    fontWeight: FontWeight.regular,
+    letterSpacing: 0,
   },
 
   // Exercise Editor Card
   editorCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     overflow: 'hidden',
   },
   // Lime left strip marking a superset member. Absolute overlay (the card's
@@ -2098,7 +2166,7 @@ const styles = StyleSheet.create({
   },
   editorExName: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
   editorExSub: {
     fontSize: FontSize.xs,
@@ -2149,6 +2217,8 @@ const styles = StyleSheet.create({
   },
   editorRow3: {
     flexDirection: 'row',
+    // The unit label grows less than the plain ones with big text: the boxes stay in line.
+    alignItems: 'flex-end',
     gap: 8,
   },
   editorNumInput: {
@@ -2174,7 +2244,7 @@ const styles = StyleSheet.create({
   },
   editorRangeSep: {
     fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
 
   // Add Exercise Button
@@ -2194,3 +2264,8 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.medium,
   },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(RoutinesScreen);

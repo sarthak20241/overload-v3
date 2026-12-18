@@ -1,19 +1,31 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { renderCounted } from '@/lib/renderCost';
+import { useRenderCost } from '@/hooks/useRenderCost';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
+import { sameRows, toHistoryRow } from '@/lib/historyRows';
+import { GRID_WEEKS, mergeWorkoutWindows } from '@/lib/workoutWindows';
 import {
   View,
   Text,
   ScrollView,
+  FlatList,
   TouchableOpacity,
   StyleSheet,
   TextInput,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useFocusEffect } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+// The Mac's commit read these from hooks/useFocusEffect.ts, which was not
+// pushed with it; expo-router's own, as before, until that file lands.
+import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
+import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow, colorWithAlpha } from '@/constants/theme';
+import { useViewChoice } from '@/lib/viewChoice';
+import { Colors, Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { HeroWash } from '@/components/ui/HeroWash';
+import { PageSheet } from '@/components/ui/PageSheet';
+import { MuscleThumb } from '@/components/ui/MuscleThumb';
 import { track } from '@/lib/analytics';
 import { usePreferences, type IntensityScale } from '@/hooks/usePreferences';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -22,6 +34,8 @@ import { abbreviateNumber } from '@/lib/format';
 import { metricTypeOf } from '@/lib/exercises';
 import type { MetricType } from '@/lib/exercises';
 import { setLabel, setBestLabel } from '@/lib/setDisplay';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { weightIn, type WeightUnit } from '@/lib/unitPrefs';
 import { SetTypeBadge, setTypeOf } from '@/components/workout/SetTypeBadge';
 import { getXpForWorkout } from '@/lib/xp';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
@@ -32,18 +46,26 @@ import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { hydrateCache, readCache, writeCache, evictWorkoutFromCaches } from '@/lib/localCache';
-import { invalidateWorkouts, loadRecentWorkouts } from '@/lib/recentWorkouts';
+import { invalidateWorkouts, loadRecentWorkouts, loadYearWorkouts } from '@/lib/recentWorkouts';
+import { readPastWrites } from '@/lib/screenCache';
 import { getPendingWorkouts, removePendingWorkout } from '@/lib/syncQueue';
 import { pendingToHistoryRow } from '@/lib/pendingAdapters';
 import { earnedXp, importedFromLabel } from '@/lib/healthCardio';
+import {
+  activityKind, activityStats, activityWeek, averageLabel, formatDistance, formatPace, splitActivities, stepsAverage,
+  type ActivityKind, type StepsDay,
+} from '@/lib/activityView';
+import { loadStepsWeek, onStepsSynced, peekStepsWeek } from '@/lib/stepsWeek';
+import { shortSteps } from '@/lib/activityGoals';
 import { applyEditsToHistoryRows, getPendingEdit, removePendingEdit } from '@/lib/editQueue';
 import { useSync } from '@/components/SyncProvider';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { invalidateProfile } from '@/lib/profileReads';
 
-const ROUTINE_COLORS = Colors.routineColors;
 
 const WEEK_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WORKOUT_NOUN: [string, string] = ['workout', 'workouts'];
+const ACTIVITY_NOUN: [string, string] = ['activity', 'activities'];
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -122,9 +144,9 @@ function formatDateShort(iso: string) {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
-function formatVolume(kg?: number) {
+function formatVolume(kg: number | undefined, unit: WeightUnit) {
   if (!kg) return '—';
-  return `${abbreviateNumber(kg)} kg`;
+  return `${abbreviateNumber(weightIn(kg, unit))} ${unit}`;
 }
 
 function isSameDay(d1: Date, d2: Date) {
@@ -147,10 +169,13 @@ function MonthCalendar({
   onPrev,
   onNext,
   onToday,
+  noun = ['workout', 'workouts'],
 }: {
   year: number;
   month: number;
   workouts: WorkoutRaw[];
+  /** What a day's sessions are called in the count: workouts, or activities. */
+  noun?: [string, string];
   selectedDate: Date | null;
   onSelectDate: (date: Date | null) => void;
   onPrev: () => void;
@@ -188,14 +213,15 @@ function MonthCalendar({
   for (let i = firstDay - 1; i >= 0; i--) cells.push(-(prevMonthDays - i));
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
   // Add days from next month
-  const remaining = 42 - cells.length;
+  // Fill only the last week, so a month never ends with an empty row.
+  const remaining = (7 - (cells.length % 7)) % 7;
   for (let i = 1; i <= remaining; i++) cells.push(null);
 
   const isToday = (d: number) =>
     today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
 
   return (
-    <View style={[styles.calendarCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+    <View style={[styles.calendarCard, { backgroundColor: C.washCard, borderColor: C.borderSubtle }]}>
       {/* Month navigation */}
       <View style={styles.calHeader}>
         <TouchableOpacity
@@ -203,7 +229,7 @@ function MonthCalendar({
           style={[styles.calNavBtn, { backgroundColor: C.glowBg }]}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Feather name="chevron-left" size={16} color={C.mutedFg} />
+          <Icon name="chevron-left" size={16} color={C.mutedFg} />
         </TouchableOpacity>
 
         <View style={styles.calTitleWrap}>
@@ -211,7 +237,7 @@ function MonthCalendar({
             {MONTH_NAMES[month]} {year}
           </Text>
           <Text style={[styles.calMonthSub, { color: C.textMuted }]}>
-            {monthWorkoutCount} workout{monthWorkoutCount !== 1 ? 's' : ''}
+            {monthWorkoutCount} {monthWorkoutCount !== 1 ? noun[1] : noun[0]}
           </Text>
         </View>
 
@@ -229,7 +255,7 @@ function MonthCalendar({
             style={[styles.calNavBtn, { backgroundColor: C.glowBg }]}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <Feather name="chevron-right" size={16} color={C.mutedFg} />
+            <Icon name="chevron-right" size={16} color={C.mutedFg} />
           </TouchableOpacity>
         </View>
       </View>
@@ -267,16 +293,9 @@ function MonthCalendar({
             const todayDay = isToday(day);
             const isSelected = selectedDate && isSameDay(selectedDate, new Date(year, month, day));
 
-            // Intensity: brighter green for more workouts
-            const intensity = count >= 3 ? 1 : count >= 2 ? 0.8 : count >= 1 ? 0.6 : 0;
-
-            const bgColor = hasWorkout
-              ? colorWithAlpha(Colors.calendar.base, intensity)
-              : C.glowBg;
-
-            const textColor = hasWorkout
-              ? intensity >= 0.8 ? '#0a0a0a' : '#365314'
-              : C.textSecondary;
+            // A stronger green for more workouts, the same green as the grid.
+            const bgColor = hasWorkout ? C.heatDay[Math.min(count, 3) - 1] : C.glowBg;
+            const textColor = hasWorkout ? C.heatFg : C.textSecondary;
 
             return (
               <View key={col} style={styles.calDayCell}>
@@ -292,12 +311,6 @@ function MonthCalendar({
                   style={[
                     styles.calDaySquare,
                     { backgroundColor: bgColor },
-                    hasWorkout && {
-                      shadowColor: Colors.calendar.base,
-                      shadowOffset: { width: 0, height: 0 },
-                      shadowOpacity: intensity * 0.3,
-                      shadowRadius: 8,
-                    },
                     isSelected && {
                       borderWidth: 2,
                       borderColor: C.accentText,
@@ -324,7 +337,7 @@ function MonthCalendar({
                     <View
                       style={[
                         styles.multiDot,
-                        { backgroundColor: count >= 3 ? Colors.calendar.max : Colors.calendar.multi },
+                        { backgroundColor: C.heatFg },
                       ]}
                     />
                   )}
@@ -342,13 +355,173 @@ function MonthCalendar({
           <Text style={[styles.legendText, { color: C.textDim }]}>Rest</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: colorWithAlpha(Colors.calendar.base, 0.6) }]} />
+          <View style={[styles.legendSquare, { backgroundColor: C.heatDay[0] }]} />
           <Text style={[styles.legendText, { color: C.textDim }]}>Trained</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: Colors.calendar.max, borderRadius: 999 }]} />
+          <View style={[styles.legendSquare, { backgroundColor: C.heatDay[1], borderRadius: 999 }]} />
           <Text style={[styles.legendText, { color: C.textDim }]}>Multiple sessions</Text>
         </View>
+      </View>
+    </View>
+  );
+}
+
+// ─── Activity grid ────────────────────────────────────────────────────────────
+// The last year as one small square per day, a column per week (the way GitHub
+// draws contributions). A stronger green is a bigger day. It opens on this
+// week and scrolls back; a tap on a day filters the list to it.
+const GRID_CELL = 16;
+const GRID_GAP = 3;
+const GRID_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function dayKey(d: Date) {
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function ActivityGrid({
+  workouts,
+  selectedDate,
+  onSelectDate,
+  noun = ['workout', 'workouts'],
+}: {
+  workouts: WorkoutRaw[];
+  /** What the year's count is called: workouts, or activities. */
+  noun?: [string, string];
+  selectedDate: Date | null;
+  onSelectDate: (date: Date | null) => void;
+}) {
+  const { C } = useTheme();
+  const scrollRef = useRef<ScrollView>(null);
+
+  const { weeks, monthLabels, levels, total } = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    // The grid ends on the Saturday of this week and starts 53 Sundays back.
+    const start = new Date(today);
+    start.setDate(today.getDate() - today.getDay() - (GRID_WEEKS - 1) * 7);
+
+    const perDay: Record<string, { count: number; volume: number }> = {};
+    let inRange = 0;
+    workouts.forEach((w) => {
+      const d = new Date(w.started_at);
+      if (d < start) return;
+      inRange += 1;
+      const k = dayKey(d);
+      const cur = perDay[k] ?? { count: 0, volume: 0 };
+      perDay[k] = { count: cur.count + 1, volume: cur.volume + (w.total_volume_kg ?? 0) };
+    });
+
+    // Levels 1-4 from the day's volume against this person's usual day. A day
+    // with no volume (cardio, an imported session) still counts as a light day.
+    const volumes = Object.values(perDay).map((v) => v.volume).filter((v) => v > 0).sort((a, b) => a - b);
+    const median = volumes.length ? volumes[Math.floor(volumes.length / 2)] : 0;
+    const lv: Record<string, number> = {};
+    Object.entries(perDay).forEach(([k, v]) => {
+      if (v.count >= 2) lv[k] = 4;
+      else if (!median || v.volume <= 0) lv[k] = 2;
+      else if (v.volume < median * 0.6) lv[k] = 1;
+      else if (v.volume < median * 1.15) lv[k] = 2;
+      else if (v.volume < median * 1.6) lv[k] = 3;
+      else lv[k] = 4;
+    });
+
+    const wk: (Date | null)[][] = [];
+    const labels: (string | null)[] = [];
+    let lastMonth = -1;
+    for (let w = 0; w < GRID_WEEKS; w++) {
+      const col: (Date | null)[] = [];
+      for (let d = 0; d < 7; d++) {
+        const day = new Date(start);
+        day.setDate(start.getDate() + w * 7 + d);
+        col.push(day > today ? null : day);
+      }
+      wk.push(col);
+      const first = new Date(start);
+      first.setDate(start.getDate() + w * 7);
+      // Name a month on the first column that starts in it.
+      if (first.getMonth() !== lastMonth) {
+        labels.push(GRID_MONTHS[first.getMonth()]);
+        lastMonth = first.getMonth();
+      } else {
+        labels.push(null);
+      }
+    }
+    return { weeks: wk, monthLabels: labels, levels: lv, total: inRange };
+  }, [workouts]);
+
+  const today = new Date();
+  const levelColor = (level: number) =>
+    level === 0 ? C.washFill : C.heat[level - 1];
+
+  return (
+    <View style={[styles.calendarCard, { backgroundColor: C.washCard, borderColor: C.borderSubtle }]}>
+      <View style={styles.gridHeader}>
+        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>Last 12 months</Text>
+        <Text style={[styles.calMonthSub, { color: C.textMuted, marginTop: 0 }]}>
+          {total} {total !== 1 ? noun[1] : noun[0]}
+        </Text>
+      </View>
+
+      <View style={{ flexDirection: 'row' }}>
+        {/* Day names stay put while the weeks scroll. */}
+        <View style={styles.gridDayNames}>
+          {['', 'Mon', '', 'Wed', '', 'Fri', ''].map((l, i) => (
+            <Text key={i} style={[styles.gridDayName, { color: C.textDim }]}>{l}</Text>
+          ))}
+        </View>
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        >
+          <View>
+            <View style={styles.gridMonthRow}>
+              {monthLabels.map((l, i) => (
+                <View key={i} style={{ width: GRID_CELL + GRID_GAP }}>
+                  {l ? <Text numberOfLines={1} style={[styles.gridMonthLabel, { color: C.textDim }]}>{l}</Text> : null}
+                </View>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: GRID_GAP }}>
+              {weeks.map((col, w) => (
+                <View key={w} style={{ gap: GRID_GAP }}>
+                  {col.map((day, d) => {
+                    if (!day) return <View key={d} style={styles.gridCell} />;
+                    const level = levels[dayKey(day)] ?? 0;
+                    const isSelected = !!selectedDate && isSameDay(selectedDate, day);
+                    const isToday = isSameDay(today, day);
+                    return (
+                      <TouchableOpacity
+                        key={d}
+                        activeOpacity={0.6}
+                        hitSlop={{ top: 1, bottom: 1, left: 1, right: 1 }}
+                        onPress={() => onSelectDate(isSelected ? null : day)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${GRID_MONTHS[day.getMonth()]} ${day.getDate()}, ${level > 0 ? 'trained' : 'rest'}`}
+                        style={[
+                          styles.gridCell,
+                          { backgroundColor: levelColor(level) },
+                          isToday && !isSelected && { borderWidth: 1, borderColor: C.textMuted },
+                          isSelected && { borderWidth: 1.5, borderColor: C.foreground },
+                        ]}
+                      />
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+
+      <View style={styles.gridLegend}>
+        <Text style={[styles.legendText, { color: C.textDim }]}>Less</Text>
+        {[0, 1, 2, 3, 4].map((l) => (
+          <View key={l} style={[styles.gridLegendCell, { backgroundColor: levelColor(l) }]} />
+        ))}
+        <Text style={[styles.legendText, { color: C.textDim }]}>More</Text>
       </View>
     </View>
   );
@@ -373,22 +546,40 @@ function intensityLabel(
   return scale === 'rir' ? `${left}${right} RIR` : `@${left}${right}`;
 }
 
-function SessionCard({
+/** A row of History's list: a month title, or one session card. */
+type HistoryRow =
+  | { kind: 'month'; key: string; label: string; count: number }
+  | { kind: 'card'; key: string; workout: WorkoutRaw; last: boolean };
+const rowKey = (r: HistoryRow) => r.key;
+
+// Memoised on its data. The three callbacks are new functions on every render
+// of the screen, but each only names this workout and calls stable setters or
+// the router, so an older one does the same thing.
+const SessionCard = memo(SessionCardInner, (a, b) =>
+  a.workout === b.workout && a.gender === b.gender && a.openRowRef === b.openRowRef && a.activity === b.activity);
+
+function SessionCardInner({
   workout,
-  colorIndex,
+  activity = false,
+  gender,
   onDelete,
   onEdit,
   onShare,
   openRowRef,
 }: {
   workout: WorkoutRaw;
-  colorIndex: number;
+  /** A walk, run or ride (lib/activityView): an icon, distance and pace in place of the body and volume, and nothing to expand. */
+  activity?: boolean;
+  /** From the profile: which small body to draw. */
+  gender?: string | null;
   onDelete: () => void;
   onEdit: () => void;
   onShare: () => void;
   openRowRef: { current: SwipeableMethods | null };
 }) {
+  renderCounted('SessionCard');
   const { C } = useTheme();
+  const units = useUnits();
   const { prefs } = usePreferences();
   const intensityScale = prefs.intensityScale;
   const [expanded, setExpanded] = useState(false);
@@ -404,7 +595,6 @@ function SessionCard({
   // on tap-when-open via box-only pointer events; this JS guard is a
   // deterministic fallback that doesn't depend on that internal behaviour.)
   const isOpenRef = useRef(false);
-  const dotColor = ROUTINE_COLORS[colorIndex % ROUTINE_COLORS.length];
   const exerciseCount = workout.exercises?.length ?? 0;
   // If this card unmounts while it owns the shared open-row pointer (deleted or
   // filtered out by search), drop the dangling reference.
@@ -429,7 +619,7 @@ function SessionCard({
         accessibilityRole="button"
         accessibilityLabel="Edit workout"
       >
-        <Feather name="edit-2" size={14} color={C.mutedFg} />
+        <Icon name="edit-2" size={14} color={C.mutedFg} />
       </TouchableOpacity>
       <TouchableOpacity
         onPress={() => { swipeable.close(); onDelete(); }}
@@ -437,13 +627,13 @@ function SessionCard({
         accessibilityRole="button"
         accessibilityLabel="Delete workout"
       >
-        <Feather name="trash-2" size={14} color={C.dangerText} />
+        <Icon name="trash-2" size={14} color={C.dangerText} />
       </TouchableOpacity>
     </View>
   );
 
   return (
-    <View style={[styles.workoutCard, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
+    <View style={[styles.workoutCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <ReanimatedSwipeable
         ref={swipeRef}
         friction={2}
@@ -468,13 +658,14 @@ function SessionCard({
           activeOpacity={0.8}
           onPress={() => {
             if (isOpenRef.current) { swipeRef.current?.close(); return; }
+            if (activity) return;
             setExpanded((v) => !v);
           }}
-          style={[styles.workoutCardTop, { backgroundColor: C.card }]}
+          style={[styles.workoutCardTop, { backgroundColor: 'transparent' }]}
           accessibilityRole="button"
           accessibilityLabel={`${workout.name}, ${formatDateShort(workout.started_at)}${exerciseCount > 0 ? `, ${exerciseCount} exercise${exerciseCount !== 1 ? 's' : ''}` : ''}`}
-          accessibilityHint="Double tap to expand. Use the actions menu to edit or delete."
-          accessibilityState={{ expanded }}
+          accessibilityHint={activity ? 'Use the actions menu to edit or delete.' : 'Double tap to expand. Use the actions menu to edit or delete.'}
+          accessibilityState={activity ? undefined : { expanded }}
           // Screen-reader parity for the swipe actions — VoiceOver / TalkBack
           // expose these via the rotor, so editing / deleting never needs a swipe.
           accessibilityActions={[
@@ -486,10 +677,14 @@ function SessionCard({
             else if (e.nativeEvent.actionName === 'delete') onDelete();
           }}
         >
-          {/* Color dot */}
-          <View style={[styles.wDotWrap, { backgroundColor: `${dotColor}15` }]}>
-            <View style={[styles.wDot, { backgroundColor: dotColor }]} />
-          </View>
+          {/* The muscles this session trained, on a small body; an activity's kind as an icon. */}
+          {activity ? (
+            <View style={[styles.activityIcon, { backgroundColor: C.washFill }]}>
+              <Icon name={ACTIVITY_ICON[activityKind(workout)]} size={20} color={Colors.stat.steps} />
+            </View>
+          ) : (
+            <MuscleThumb groups={(workout.exercises ?? []).map((e) => e.muscle_group)} gender={gender} height={52} />
+          )}
 
           {/* Info */}
           <View style={styles.wInfo}>
@@ -498,12 +693,14 @@ function SessionCard({
             </Text>
             <Text style={[styles.wDate, { color: C.textMuted }]}>
               {formatDateShort(workout.started_at)}
+              {activity ? ` · ${formatClock(workout.started_at)}` : ''}
               {importedFromLabel(workout.source) ? ` · ${importedFromLabel(workout.source)}` : ''}
             </Text>
+            {activity ? <ActivityMeta workout={workout} /> : (
             <View style={styles.wMeta}>
               {workout.duration_seconds ? (
                 <View style={styles.wMetaItem}>
-                  <Feather name="clock" size={10} color={C.textSecondary} />
+                  <Icon name="clock" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
                     {formatDuration(workout.duration_seconds)}
                   </Text>
@@ -511,21 +708,22 @@ function SessionCard({
               ) : null}
               {workout.total_volume_kg ? (
                 <View style={styles.wMetaItem}>
-                  <Feather name="trending-up" size={10} color={C.textSecondary} />
+                  <Icon name="trending-up" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
-                    {formatVolume(workout.total_volume_kg)}
+                    {formatVolume(workout.total_volume_kg, units.lift)}
                   </Text>
                 </View>
               ) : null}
               {exerciseCount > 0 && (
                 <View style={styles.wMetaItem}>
-                  <Feather name="activity" size={10} color={C.textSecondary} />
+                  <Icon name="activity" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
                     {exerciseCount} exercise{exerciseCount !== 1 ? 's' : ''}
                   </Text>
                 </View>
               )}
             </View>
+            )}
           </View>
 
           {/* A discoverable tap-entry to the same Edit / Delete tray the
@@ -539,17 +737,19 @@ function SessionCard({
               accessibilityLabel="Edit or delete workout"
               style={styles.moreBtn}
             >
-              <Feather name="more-vertical" size={15} color={C.textMuted} />
+              <Icon name="more-vertical" size={15} color={C.textMuted} />
             </TouchableOpacity>
-            <Animated.View style={chevronStyle}>
-              <Feather name="chevron-down" size={14} color={C.textMuted} />
-            </Animated.View>
+            {activity ? null : (
+              <Animated.View style={chevronStyle}>
+                <Icon name="chevron-down" size={14} color={C.textMuted} />
+              </Animated.View>
+            )}
           </View>
         </TouchableOpacity>
       </ReanimatedSwipeable>
 
       {/* Expanded exercise details */}
-      {expanded && (
+      {expanded && !activity && (
         <Animated.View entering={FadeInDown.duration(160)} style={[styles.wExpandedSection, { borderTopColor: C.borderSubtle }]}>
           {workout.exercises && workout.exercises.length > 0 ? (
             workout.exercises.map((ex, i) => {
@@ -577,11 +777,11 @@ function SessionCard({
                 <View key={i}>
                   {firstInGroup ? (
                     <View style={styles.supersetLabelRow}>
-                      <Feather name="link" size={9} color={C.accentText} />
-                      <Text style={[styles.supersetLabelText, { color: C.accentText }]}>SUPERSET</Text>
+                      <Icon name="link" size={9} color={C.accentText} />
+                      <Text style={[styles.supersetLabelText, { color: C.accentText }]}>Superset</Text>
                     </View>
                   ) : null}
-                  <View style={[styles.exerciseRow, grouped ? { borderLeftWidth: 3, borderLeftColor: Colors.primary, paddingLeft: 10 } : null]}>
+                  <View style={[styles.exerciseRow, grouped ? { borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: 10 } : null]}>
                   <View style={styles.exerciseInfo}>
                     <Text style={[styles.exerciseName, { color: C.foreground }]}>{ex.name}</Text>
                     {/* Says why there are no pills, so a note-only row doesn't
@@ -599,7 +799,7 @@ function SessionCard({
                             <SetTypeBadge type={setTypeOf(set.set_type)} size={15} />
                           )}
                           <Text style={[styles.setPillText, { color: C.mutedFg }]}>
-                            {setLabel(mt, set)}
+                            {setLabel(mt, set, units)}
                           </Text>
                           {(() => {
                             const label = intensityLabel(set.rpe, set.rpe_right, !!set.is_unilateral, intensityScale);
@@ -616,7 +816,7 @@ function SessionCard({
                         the whole point is reading it back later. */}
                     {sessionNote ? (
                       <View style={styles.exerciseNoteRow}>
-                        <Feather name="message-square" size={10} color={C.textMuted} style={styles.exerciseNoteIcon} />
+                        <Icon name="message-square" size={10} color={C.textMuted} style={styles.exerciseNoteIcon} />
                         <Text style={[styles.exerciseNoteText, { color: C.mutedFg }]}>{sessionNote}</Text>
                       </View>
                     ) : null}
@@ -625,7 +825,7 @@ function SessionCard({
                       defined answer for an empty list. */}
                   {logged ? (
                     <View style={styles.exerciseBest}>
-                      <Text style={[styles.bestWeight, { color: C.accentText }]}>{setBestLabel(mt, completedSets)}</Text>
+                      <Text style={[styles.bestWeight, { color: C.accentText }]}>{setBestLabel(mt, completedSets, units)}</Text>
                       <Text style={[styles.bestLabel, { color: C.textMuted }]}>best</Text>
                     </View>
                   ) : null}
@@ -649,7 +849,7 @@ function SessionCard({
               onPress={onShare}
               style={[styles.shareRow, { borderTopColor: C.borderSubtle }]}
             >
-              <Feather name="share" size={13} color={C.textMuted} />
+              <Icon name="share" size={13} color={C.textMuted} />
               <Text style={[styles.shareText, { color: C.textMuted }]}>Share workout</Text>
             </TouchableOpacity>
           )}
@@ -657,6 +857,201 @@ function SessionCard({
       )}
     </View>
   );
+}
+
+
+// ─── Activity (walks, runs, rides) ────────────────────────────────────────────
+const ACTIVITY_ICON: Record<ActivityKind, 'footprints' | 'route' | 'bike' | 'activity' | 'navigation'> = {
+  walk: 'footprints',
+  hike: 'navigation',
+  run: 'route',
+  ride: 'bike',
+  swim: 'activity',
+  row: 'activity',
+  other: 'activity',
+};
+
+function formatClock(iso: string) {
+  return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+/** Time, distance and pace (or speed) of one activity. */
+function ActivityMeta({ workout }: { workout: WorkoutRaw }) {
+  const { C } = useTheme();
+  const units = useUnits();
+  const stats = activityStats(workout);
+  const pace = formatPace(activityKind(workout), stats, units.distance);
+  const parts: { icon: 'clock' | 'map-pin' | 'timer'; text: string }[] = [];
+  if (stats.seconds) parts.push({ icon: 'clock', text: formatDuration(stats.seconds) });
+  if (stats.distanceM != null) parts.push({ icon: 'map-pin', text: formatDistance(stats.distanceM, units.distance) });
+  if (pace) parts.push({ icon: 'timer', text: pace });
+  return (
+    <View style={styles.wMeta}>
+      {parts.map((p) => (
+        <View key={p.icon} style={styles.wMetaItem}>
+          <Icon name={p.icon} size={10} color={C.textSecondary} />
+          <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{p.text}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Under the year grid in the Activity view: this week's activities as three
+ * numbers, and the last 7 days of steps when the phone sends them
+ * (lib/stepsWeek). The steps are bars on a track in the grid's green, today
+ * the brightest, with the average as a dashed line. A tap on a day puts its
+ * count in the header; it opens on today.
+ */
+const STEP_BAR_H = 76;
+
+function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; clerkId: string | null }) {
+  const { C } = useTheme();
+  const units = useUnits();
+  const supabase = useSupabaseClient();
+  const [week, setWeek] = useState<StepsDay[] | null>(() => (clerkId ? peekStepsWeek(clerkId) ?? null : null));
+  // The day whose count the header shows; null = today (or the latest day with a count).
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!clerkId) return;
+    let live = true;
+    const read = (fresh?: boolean) => loadStepsWeek(supabase, clerkId, { fresh }).then((w) => { if (live && w) setWeek(w); });
+    read();
+    const off = onStepsSynced(() => read(true));
+    return () => { live = false; off(); };
+  }, [supabase, clerkId]);
+  const sum = activityWeek(activities);
+  const hasSteps = !!week && week.some((d) => d.steps != null);
+  const avg = hasSteps ? stepsAverage(week!) : null;
+  const top = hasSteps ? Math.max(1, avg?.steps ?? 0, ...week!.map((d) => d.steps ?? 0)) : 1;
+  // Opens on today, or on the latest day with a count when today has none yet
+  // (just after midnight, before the phone's first sync).
+  const latest = hasSteps ? [...week!].reverse().find((d) => d.steps != null) ?? week![week!.length - 1] : null;
+  const todayDay = hasSteps ? week![week!.length - 1] : null;
+  const shownDay = hasSteps
+    ? week!.find((d) => d.date === picked) ?? (todayDay!.steps != null ? todayDay : latest)
+    : null;
+  const shownIsToday = !!shownDay && shownDay.date === week![week!.length - 1].date;
+  const shownName = shownDay
+    ? shownIsToday ? 'Today' : DAY_NAMES[new Date(`${shownDay.date}T12:00:00`).getDay()]
+    : '';
+  const stats: { label: string; value: string }[] = [
+    { label: sum.count === 1 ? 'Activity' : 'Activities', value: String(sum.count) },
+    { label: 'Time', value: sum.seconds > 0 ? formatDuration(sum.seconds) : '0m' },
+    { label: 'Distance', value: sum.distanceM > 0 ? formatDistance(sum.distanceM, units.distance) : `0 ${units.distance}` },
+  ];
+  return (
+    <View style={[styles.calendarCard, styles.actWeek, { backgroundColor: C.washCard }]}>
+      <View style={styles.gridHeader}>
+        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>This week</Text>
+      </View>
+      <View style={styles.actStats}>
+        {stats.map((st) => (
+          <View key={st.label} style={[styles.actStat, { backgroundColor: C.washFill }]}>
+            <Text style={[styles.actStatValue, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {st.value}
+            </Text>
+            <Text style={[styles.actStatLabel, { color: C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {st.label}
+            </Text>
+          </View>
+        ))}
+      </View>
+
+      {hasSteps && (
+        <View style={styles.actSteps}>
+          <View style={styles.actStepsHead}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.actStatLabel, { color: C.textMuted }]}>
+                Steps · {shownName}
+              </Text>
+              <Text style={[styles.actStepsBig, { color: C.foreground }]} maxFontSizeMultiplier={1.3}>
+                {shownDay?.steps != null ? shownDay.steps.toLocaleString('en-US') : '–'}
+              </Text>
+            </View>
+            {avg != null && (
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[styles.actStatLabel, { color: C.textMuted }]}>{averageLabel(avg.days)}</Text>
+                <Text style={[styles.actStepsAvg, { color: C.textSecondary }]} maxFontSizeMultiplier={1.3}>
+                  {shortSteps(avg.steps)}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.actChart}>
+            {avg != null && (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.actAvgLine,
+                  { borderColor: C.textDim, bottom: 18 + Math.round((avg.steps / top) * STEP_BAR_H) },
+                ]}
+              />
+            )}
+            {week!.map((d, i) => {
+              const day = new Date(`${d.date}T12:00:00`);
+              const isToday = i === week!.length - 1;
+              const isShown = d.date === shownDay?.date;
+              const h = d.steps == null ? 0 : Math.max(6, Math.round((d.steps / top) * STEP_BAR_H));
+              return (
+                <TouchableOpacity
+                  key={d.date}
+                  style={styles.actBarCol}
+                  activeOpacity={0.7}
+                  onPress={() => setPicked(d.date)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${isToday ? 'Today' : DAY_NAMES[day.getDay()]}: ${d.steps != null ? `${d.steps} steps` : 'no steps'}`}
+                >
+                  <View style={[styles.actBarTrack, { backgroundColor: C.washFill }]}>
+                    {h > 0 && (
+                      <View
+                        style={{
+                          height: h,
+                          borderRadius: 7,
+                          backgroundColor: isShown ? C.heat[3] : C.heat[1],
+                        }}
+                      />
+                    )}
+                  </View>
+                  <Text
+                    style={[styles.actBarDay, { color: isShown ? C.foreground : C.textDim, fontWeight: isShown ? FontWeight.semibold : FontWeight.regular }]}
+                    maxFontSizeMultiplier={1.2}
+                  >
+                    {WEEK_LABELS[day.getDay()]}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * Has this person's phone sent steps in the last 7 days? Read once (shared
+ * with the dashboard through lib/stepsWeek) and again after a health sync
+ * that brought new readings.
+ */
+function useHasSteps(clerkId: string | null): boolean {
+  const supabase = useSupabaseClient();
+  const has = (w: StepsDay[] | null | undefined) => !!w && w.some((d) => d.steps != null);
+  const [value, setValue] = useState(() => (clerkId ? has(peekStepsWeek(clerkId)) : false));
+  useEffect(() => {
+    if (!clerkId) { setValue(false); return; }
+    let live = true;
+    const read = (fresh?: boolean) => loadStepsWeek(supabase, clerkId, { fresh }).then((w) => {
+      // A failed read keeps what is on screen.
+      if (live && w) setValue(has(w));
+    });
+    read();
+    const off = onStepsSynced(() => read(true));
+    return () => { live = false; off(); };
+  }, [supabase, clerkId]);
+  return value;
 }
 
 // ─── Month Group Header ───────────────────────────────────────────────────────
@@ -689,8 +1084,13 @@ function SkeletonCards() {
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
-export default function HistoryScreen() {
+function HistoryScreen() {
+  useRenderCost('history');
   const { C } = useTheme();
+  const units = useUnits();
+  // Read from the hook: it is right on the first frame. SafeAreaView's own
+  // inset comes one frame late, so a tab's first open drew the title under the clock.
+  const safeTop = useSafeAreaInsets().top;
   const router = useRouter();
   const { user, isLoaded: clerkLoaded } = useClerkUser();
   const isGuestSession = useIsGuestSession();
@@ -698,6 +1098,17 @@ export default function HistoryScreen() {
   const toast = useToast();
   const { pendingCount, syncedTick } = useSync();
   const [workouts, setWorkouts] = useState<WorkoutRaw[]>([]);
+  // A read that brings back the list already on screen redraws nothing. The
+  // focus read runs on every visit and paints twice (cache, then network);
+  // with the same rows that was two full redraws of the list per tab switch.
+  const workoutsRef = useRef(workouts);
+  workoutsRef.current = workouts;
+  const paintWorkouts = (rows: WorkoutRaw[]) => {
+    if (sameRows(rows, workoutsRef.current)) return;
+    // Now, not at the next render: a second paint can come before it.
+    workoutsRef.current = rows;
+    setWorkouts(rows);
+  };
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -708,11 +1119,18 @@ export default function HistoryScreen() {
   const today = new Date();
   const [calYear, setCalYear] = useState(today.getFullYear());
   const [calMonth, setCalMonth] = useState(today.getMonth());
+  const [calView, setCalView] = useViewChoice('history-days', ['grid', 'calendar'] as const, 'grid');
+  // Training sessions or activities (walks, runs, rides: lib/activityView).
+  // The pick is kept; with no activities at all the switch is hidden and the
+  // screen shows workouts.
+  const [kindPick, setKindPick] = useViewChoice('history-kind', ['workouts', 'activity'] as const, 'workouts');
 
-  const scrollRef = useRef<ScrollView>(null);
   // The single currently-open swipe row, so opening one closes any other.
   const openRowRef = useRef<SwipeableMethods | null>(null);
   const searchBarY = useRef(0);
+
+  // The last answer of the older-months read that was put in the cache.
+  const yearShaped = useRef<any[] | null>(null);
 
   // `network: false` repaints from the cache with the queue merged on (a local
   // save); `fresh` skips the shared read's freshness window (pull to refresh).
@@ -741,65 +1159,48 @@ export default function HistoryScreen() {
       ]) as WorkoutRaw[];
     };
 
-    await hydrateCache(clerkId);
+    await hydrateCache(clerkId, ['profile', 'historyWorkouts', 'historyYearWorkouts']);
     const cachedProfile = readCache<{ profile: { gender?: string | null } | null }>('profile', clerkId);
     if (cachedProfile?.profile?.gender) setProfileGender(cachedProfile.profile.gender);
-    const cached = readCache<WorkoutRaw[]>('historyWorkouts', clerkId);
+    // The last 90 days and the older months are two entries; the list is both.
+    const paintCached = () => paintWorkouts(withPending(mergeWorkoutWindows(
+      readCache<WorkoutRaw[]>('historyWorkouts', clerkId) ?? [],
+      readCache<WorkoutRaw[]>('historyYearWorkouts', clerkId) ?? [],
+    )));
     // Always merge pending on top, even with no cache yet (e.g. a fresh login
     // that never loaded History online), so a just-finished offline workout
     // shows immediately instead of waiting for connectivity.
-    setWorkouts(withPending(cached ?? []));
+    paintCached();
     // Clear the spinner now that we've painted from cache — the network
     // revalidation below runs in the background and must not hold the spinner
     // (offline it can hang, which left the screen spinning forever).
     setLoading(false);
     if (!network) return;
 
+    // The older months, read beside the 90 days and drawn when they land, so
+    // they never hold the list back. While the same answer is still fresh
+    // there is nothing to shape or store again. A delete made while a read runs
+    // reads again (readPastWrites), so the old answer never brings the row back.
+    const older = readPastWrites(`workouts:${clerkId}:year`, () => loadYearWorkouts(supabase, clerkId, { fresh }), (data) => {
+      if (data === yearShaped.current) return;
+      yearShaped.current = data;
+      writeCache('historyYearWorkouts', clerkId, data.map(toHistoryRow));
+      paintCached();
+    }).catch(() => { /* offline: keep what the cache has */ });
+
     try {
       // The 90-day read the dashboard and Analytics share (lib/recentWorkouts).
       // Its notes embed carries its own exercises(name) join: an exercise can be
       // in a workout for its note alone (no completed sets), and then there is
       // no workout_sets row to read the name from.
-      const data = await loadRecentWorkouts(supabase, clerkId, { fresh });
-      // Transform supabase data to include exercises grouping
-      const transformed = data.map((w: any) => {
-        // Per-exercise session notes, keyed by exercise so the grouping below
-        // can hang each one off its exercise. Most match an exercise that has
-        // sets; one written on an exercise with no completed sets has no set
-        // rows at all, and is appended as a sets-less entry after the grouping.
-        const noteByExercise: Record<string, { note: string; name?: string; metric_type?: MetricType; muscle_group?: string }> = {};
-        (w.workout_exercise_notes || []).forEach((n: any) => {
-          if (n?.exercise_id && typeof n.note === 'string') {
-            noteByExercise[n.exercise_id] = { note: n.note, name: n.exercises?.name, metric_type: n.exercises?.metric_type, muscle_group: n.exercises?.muscle_group };
-          }
-        });
-        const exerciseMap: Record<string, ExerciseDetail> = {};
-        (w.workout_sets || []).forEach((s: any) => {
-          const exId = s.exercise_id;
-          if (!exerciseMap[exId]) {
-            exerciseMap[exId] = { name: s.exercises?.name || 'Exercise', muscle_group: s.exercises?.muscle_group, metric_type: s.exercises?.metric_type, note: noteByExercise[exId]?.note ?? null, sets: [] };
-          }
-          exerciseMap[exId].sets.push({ weight_kg: s.weight_kg, reps: s.reps, completed: s.completed, duration_seconds: s.duration_seconds, distance_m: s.distance_m, resistance: s.resistance, set_type: s.set_type, rpe: s.rpe, is_unilateral: s.is_unilateral, reps_right: s.reps_right, rpe_right: s.rpe_right, weight_kg_right: s.weight_kg_right, superset_group: s.superset_group });
-        });
-        // Notes written on an exercise the user logged no sets for ("shoulders
-        // felt sore so I skipped this"). They have no set rows to group, so
-        // append them as sets-less entries; the row renders name + note only.
-        for (const [exId, n] of Object.entries(noteByExercise)) {
-          if (!exerciseMap[exId]) {
-            exerciseMap[exId] = { name: n.name || 'Exercise', muscle_group: n.muscle_group, metric_type: n.metric_type, note: n.note, sets: [] };
-          }
-        }
-        return {
-          ...w,
-          exercises: Object.values(exerciseMap),
-          workout_sets: (w.workout_sets || []).map((s: any) => ({ id: s.id })),
-        };
+      await readPastWrites(`workouts:${clerkId}`, () => loadRecentWorkouts(supabase, clerkId, { fresh }), (data) => {
+        writeCache('historyWorkouts', clerkId, data.map(toHistoryRow));
+        paintCached();
       });
-      writeCache('historyWorkouts', clerkId, transformed);
-      setWorkouts(withPending(transformed));
     } catch {
       // Offline / fetch failed — keep the cache-first + pending view; never blank.
     }
+    await older;
   }, [user?.id, isGuestSession]);
 
   // Re-pull on focus so an edit made on the edit screen (guest / pending /
@@ -816,6 +1217,15 @@ export default function HistoryScreen() {
       if (clerkLoaded) fetchWorkouts().finally(() => setLoading(false));
     }, [clerkLoaded, fetchWorkouts, syncedTick]),
   );
+  // The tab is built ahead of its first visit (app/(app)/_layout.tsx), when it
+  // has no focus yet. Paint the cache then, so the first visit opens on the
+  // list and not on the orb. No network: the focus read above does that.
+  const navigation = useNavigation();
+  useEffect(() => {
+    if (!clerkLoaded || navigation.isFocused()) return;
+    fetchWorkouts({ network: false }).finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once Clerk has settled
+  }, [clerkLoaded]);
 
   // A local save (the queue grew): merge it on with no read.
   const lastPending = useRef(pendingCount);
@@ -892,6 +1302,8 @@ export default function HistoryScreen() {
       // history/dashboard/analytics doesn't resurrect the deleted workout.
       evictWorkoutFromCaches(user?.id, id);
       invalidateWorkouts(user?.id);
+      // Again: a read that landed before the server delete may have painted it back.
+      setWorkouts((prev) => prev.filter((w) => w.id !== id));
       // After the row is gone, so a failed delete (rolled back above) never
       // counts. Retry re-enters this function but only reaches here once.
       track('history_workout_deleted', { backend: 'synced' });
@@ -938,9 +1350,21 @@ export default function HistoryScreen() {
   // Filter by search and selected date, then group by month.
   // Memoized so per-keystroke filtering doesn't reprocess the full list +
   // O(n) lookups inside the group reducer on every render.
+  const split = useMemo(() => splitActivities(workouts), [workouts]);
+  // The switch shows once there is a walk, run or ride, or when the phone
+  // sends steps: the Activity view holds the week's steps too.
+  const hasSteps = useHasSteps(isGuestSession ? null : user?.id ?? null);
+  const hasActivities = split.activities.length > 0 || hasSteps;
+  // Someone with only walks and runs (or steps) so far opens on them, not on an empty list.
+  const [kindTouched, setKindTouched] = useState(false);
+  const kind = !hasActivities
+    ? 'workouts'
+    : !kindTouched && split.workouts.length === 0 ? 'activity' : kindPick;
+  const isActivity = kind === 'activity';
+  const shown = isActivity ? split.activities : split.workouts;
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return workouts.filter((w) => {
+    return shown.filter((w) => {
       const matchSearch = !q ||
         w.name.toLowerCase().includes(q) ||
         w.exercises?.some(e => e.name.toLowerCase().includes(q));
@@ -950,7 +1374,7 @@ export default function HistoryScreen() {
 
       return matchSearch && matchDate;
     });
-  }, [workouts, search, selectedDate]);
+  }, [shown, search, selectedDate]);
 
   const grouped = useMemo(() => {
     const out: { key: string; label: string; items: WorkoutRaw[] }[] = [];
@@ -968,61 +1392,139 @@ export default function HistoryScreen() {
     }
     return out;
   }, [filtered]);
+  // One flat list of month titles and cards, for the FlatList below. Empty
+  // while loading or when nothing matches: the header says so then.
+  const rows = useMemo<HistoryRow[]>(() => {
+    if (loading) return [];
+    const out: HistoryRow[] = [];
+    for (const g of grouped) {
+      out.push({ kind: 'month', key: `m-${g.key}`, label: g.label, count: g.items.length });
+      g.items.forEach((w, i) => out.push({ kind: 'card', key: w.id, workout: w, last: i === g.items.length - 1 }));
+    }
+    return out;
+  }, [grouped, loading]);
 
   // Summary stats
   const totalVolume = useMemo(
-    () => workouts.reduce((s, w) => s + (w.total_volume_kg || 0), 0),
-    [workouts],
+    () => split.workouts.reduce((s, w) => s + (w.total_volume_kg || 0), 0),
+    [split],
   );
-  const totalWorkouts = workouts.length;
+  const totalWorkouts = split.workouts.length;
+  const totalDistance = useMemo(
+    () => split.activities.reduce((s, w) => s + (activityStats(w).distanceM ?? 0), 0),
+    [split],
+  );
+  const switchKind = useCallback((k: 'workouts' | 'activity') => {
+    if (k === kind) return;
+    track('history_view_switched', { view: k, activities: split.activities.length });
+    setSelectedDate(null);
+    setSearch('');
+    setKindTouched(true);
+    setKindPick(k);
+  }, [kind, split.activities.length, setKindPick]);
 
-  return (
-    <>
-    <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={[styles.screenTitle, { color: C.foreground }]}>History</Text>
-        <View style={styles.headerStats}>
-          <Text style={[styles.headerStat, { color: C.textMuted }]}>
-            {totalWorkouts} workouts
-          </Text>
-          <Text style={[styles.headerStat, { color: C.textMuted }]}>
-            {`${abbreviateNumber(totalVolume)} kg`}{' '}
-            total volume
-          </Text>
+  const listRef = useRef<FlatList<HistoryRow>>(null);
+  const goEdit = useCallback((id: string) => { track('history_workout_edit_opened'); router.push(`/workout/edit/${id}`); }, [router]);
+  const goShare = useCallback((w: WorkoutRaw) => { track('workout_share_opened', { source: 'history' }); setShareWorkout(w); }, []);
+  // The newest delete handler, so the row drawer below can stay the same function.
+  const deleteRef = useRef(handleDelete);
+  deleteRef.current = handleDelete;
+  const renderRow = useCallback(({ item }: { item: HistoryRow }) => {
+    if (item.kind === 'month') {
+      return (
+        <View style={{ backgroundColor: C.background }}>
+          <MonthGroupHeader label={item.label} count={item.count} />
         </View>
+      );
+    }
+    const w = item.workout;
+    return (
+      <View style={[styles.cardRow, { backgroundColor: C.background }, item.last && styles.cardRowLast]}>
+        <SessionCard
+          workout={w}
+          activity={isActivity}
+          gender={profileGender}
+          openRowRef={openRowRef}
+          onDelete={() => deleteRef.current(w.id)}
+          onEdit={() => goEdit(w.id)}
+          onShare={() => goShare(w)}
+        />
       </View>
+    );
+  }, [C.background, profileGender, goEdit, goShare, isActivity]);
 
-      <ScrollView
-        ref={scrollRef}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 100 }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        refreshControl={
-          <OrbRefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-          />
-        }
-      >
+  // Everything above the cards: kept as one element, so the search box keeps
+  // its focus and text across renders.
+  const listHeader = (
+    <>
         <RefreshOrb refreshing={refreshing} />
         {/* Calendar */}
+        {/* Workouts or Activity: walks, runs and rides apart from training. */}
+        {!loading && hasActivities && (
+          <View style={[styles.kindPick, { backgroundColor: C.washFill }]}>
+            {(['workouts', 'activity'] as const).map((k) => (
+              <TouchableOpacity
+                key={k}
+                onPress={() => switchKind(k)}
+                style={[styles.kindPickPill, kind === k && { backgroundColor: C.primary }]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: kind === k }}
+                accessibilityLabel={k === 'workouts' ? 'Workouts' : 'Activity: walks, runs and rides'}
+              >
+                <Icon name={k === 'workouts' ? 'dumbbell' : 'footprints'} size={13} color={kind === k ? C.primaryFg : C.textSecondary} />
+                <Text style={[styles.kindPickText, { color: kind === k ? C.primaryFg : C.textSecondary }]}>
+                  {k === 'workouts' ? 'Workouts' : 'Activity'}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
         {!loading && (
           <View style={styles.calWrap}>
-            <MonthCalendar
-              year={calYear}
-              month={calMonth}
-              workouts={workouts}
-              selectedDate={selectedDate}
-              onSelectDate={setSelectedDate}
-              onPrev={handlePrevMonth}
-              onNext={handleNextMonth}
-              onToday={handleToday}
-            />
+            {/* The person picks how to see their training days; the pick is kept. */}
+            <View style={[styles.viewPick, { backgroundColor: C.washFill }]}>
+              {(['grid', 'calendar'] as const).map((v) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() => setCalView(v)}
+                  style={[styles.viewPickPill, calView === v && { backgroundColor: C.primary }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: calView === v }}
+                  accessibilityLabel={v === 'grid' ? 'Year grid' : 'Month calendar'}
+                >
+                  <Icon name={v === 'grid' ? 'grid' : 'calendar'} size={12} color={calView === v ? C.primaryFg : C.textSecondary} />
+                  <Text style={[styles.viewPickText, { color: calView === v ? C.primaryFg : C.textSecondary }]}>
+                    {v === 'grid' ? 'Grid' : 'Calendar'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {calView === 'grid' ? (
+              <ActivityGrid
+                workouts={shown}
+                noun={isActivity ? ACTIVITY_NOUN : WORKOUT_NOUN}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+              />
+            ) : (
+              <MonthCalendar
+                year={calYear}
+                month={calMonth}
+                workouts={shown}
+                noun={isActivity ? ACTIVITY_NOUN : WORKOUT_NOUN}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                onPrev={handlePrevMonth}
+                onNext={handleNextMonth}
+                onToday={handleToday}
+              />
+            )}
           </View>
         )}
 
+        {/* The week and the steps sit under the grid: the grid is the screen's main picture. */}
+        {!loading && isActivity ? <ActivityWeekCard activities={split.activities} clerkId={user?.id ?? null} /> : null}
+        <PageSheet style={{ marginTop: Spacing.lg, paddingBottom: 0 }}>
         {/* Active date filter indicator */}
         {selectedDate && (
           <View style={styles.dateFilterWrap}>
@@ -1037,34 +1539,34 @@ export default function HistoryScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Clear date filter"
               >
-                <Feather name="x" size={10} color={Colors.primaryFg} />
+                <Icon name="x" size={10} color={C.primaryFg} />
               </TouchableOpacity>
             </View>
           </View>
         )}
 
         {/* Search */}
-        {workouts.length > 0 && (
+        {shown.length > 0 && (
           <View
             style={styles.searchWrap}
             onLayout={(e) => { searchBarY.current = e.nativeEvent.layout.y; }}
           >
-            <View style={[styles.searchBar, { backgroundColor: C.card, borderColor: C.borderLight }, Shadow.card]}>
-              <Feather name="search" size={14} color={C.textMuted} />
+            <View style={[styles.searchBar, { backgroundColor: C.card, borderColor: C.borderLight }]}>
+              <Icon name="search" size={14} color={C.textMuted} />
               <TextInput
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Search workouts..."
+                placeholder={isActivity ? 'Search activities...' : 'Search workouts...'}
                 placeholderTextColor={C.textMuted}
                 style={[styles.searchInput, { color: C.foreground }]}
                 returnKeyType="search"
                 onFocus={() => {
-                  scrollRef.current?.scrollTo({ y: Math.max(0, searchBarY.current - 8), animated: true });
+                  listRef.current?.scrollToOffset({ offset: Math.max(0, searchBarY.current - 8), animated: true });
                 }}
               />
               {search.length > 0 && (
                 <TouchableOpacity onPress={() => setSearch('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Feather name="x" size={13} color={C.textMuted} />
+                  <Icon name="x" size={13} color={C.textMuted} />
                 </TouchableOpacity>
               )}
             </View>
@@ -1074,23 +1576,25 @@ export default function HistoryScreen() {
         {/* Content */}
         {loading ? (
           <SkeletonCards />
-        ) : workouts.length === 0 ? (
+        ) : shown.length === 0 ? (
           <View style={styles.emptyWrap}>
             <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
-              <Feather name="clock" size={24} color={C.textDim} />
+              <Icon name="clock" size={24} color={C.textDim} />
             </View>
             <Text style={[styles.emptyTitle, { color: C.textMuted }]}>
-              No workouts logged yet
+              {isActivity ? 'No walks, runs or rides yet' : 'No workouts logged yet'}
             </Text>
             <Text style={[styles.emptySub, { color: C.textDim }]}>
-              Get your first session in and it'll show up here.
+              {isActivity
+                ? `Walks, runs and rides your phone or watch saves in ${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'} show up here.`
+                : "Get your first session in and it'll show up here."}
             </Text>
           </View>
         ) : filtered.length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={[styles.emptyTitle, { color: C.textMuted }]}>
               {selectedDate
-                ? `No workouts on ${MONTH_FULL[selectedDate.getMonth()]} ${selectedDate.getDate()}, ${selectedDate.getFullYear()}`
+                ? `No ${isActivity ? 'activities' : 'workouts'} on ${MONTH_FULL[selectedDate.getMonth()]} ${selectedDate.getDate()}, ${selectedDate.getFullYear()}`
                 : `No results for "${search}"`}
             </Text>
             {selectedDate && (
@@ -1099,37 +1603,77 @@ export default function HistoryScreen() {
               </TouchableOpacity>
             )}
           </View>
-        ) : (
-          grouped.map((group, gIdx) => (
-            <Animated.View
-              key={group.key}
-              entering={FadeInDown.delay(gIdx * 80).duration(350)}
-              style={styles.monthGroup}
-            >
-              <MonthGroupHeader label={group.label} count={group.items.length} />
-              <View style={styles.groupItems}>
-                {group.items.map((workout, wIdx) => (
-                  <SessionCard
-                    key={workout.id}
-                    workout={workout}
-                    colorIndex={wIdx}
-                    openRowRef={openRowRef}
-                    onDelete={() => handleDelete(workout.id)}
-                    onEdit={() => { track('history_workout_edit_opened'); router.push(`/workout/edit/${workout.id}`); }}
-                    onShare={() => { track('workout_share_opened', { source: 'history' }); setShareWorkout(workout); }}
-                  />
-                ))}
-              </View>
-            </Animated.View>
-          ))
-        )}
-      </ScrollView>
+        ) : null}
+        </PageSheet>
+    </>
+  );
+
+
+  return (
+    <>
+    <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
+      <HeroWash />
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={[styles.screenTitle, { color: C.foreground }]}>History</Text>
+        {/* Hidden while loading: "0 workouts" is not true then. It keeps its space. */}
+        <View style={[styles.headerStats, loading && { opacity: 0 }]}>
+          {isActivity ? (
+            <>
+              <Text style={[styles.headerStat, { color: C.textMuted }]}>
+                {split.activities.length} {split.activities.length === 1 ? 'activity' : 'activities'}
+              </Text>
+              <Text style={[styles.headerStat, { color: C.textMuted }]}>
+                {totalDistance > 0 ? `${formatDistance(totalDistance, units.distance)} total` : ' '}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.headerStat, { color: C.textMuted }]}>
+                {totalWorkouts} workouts
+              </Text>
+              <Text style={[styles.headerStat, { color: C.textMuted }]}>
+                {`${abbreviateNumber(weightIn(totalVolume, units.lift))} ${units.lift}`}{' '}
+                total volume
+              </Text>
+            </>
+          )}
+        </View>
+      </View>
+
+      <FlatList
+        ref={listRef}
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={renderRow}
+        ListHeaderComponent={listHeader}
+        ListFooterComponent={<View style={{ height: 100, backgroundColor: C.background }} />}
+        // The sheet reaches the screen foot also when the list is short.
+        ListFooterComponentStyle={{ flexGrow: 1, backgroundColor: C.background }}
+        contentContainerStyle={{ flexGrow: 1 }}
+        // Only the cards near the screen exist. The tab stays mounted when
+        // hidden, and every redraw anywhere in the app lays out each mounted
+        // card again: 42 cards there made every tab switch slower.
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        updateCellsBatchingPeriod={80}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <OrbRefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+          />
+        }
+      />
     </SafeAreaView>
 
     <ThemedAlert
       visible={!!deleteId}
       icon="trash-2"
-      iconColor="#ef4444"
+      iconColor={Colors.danger}
       title="Delete Workout"
       message="Are you sure? This cannot be undone."
       buttons={[
@@ -1185,8 +1729,7 @@ const styles = StyleSheet.create({
   },
   screenTitle: {
     fontSize: FontSize.xxl,
-    fontWeight: FontWeight.black,
-    letterSpacing: -0.5,
+    fontWeight: FontWeight.regular,
   },
   headerStats: {
     flexDirection: 'row',
@@ -1199,10 +1742,31 @@ const styles = StyleSheet.create({
   },
 
   // Calendar
+  viewPick: { flexDirection: 'row', alignSelf: 'flex-end', borderRadius: 999, padding: 3, marginBottom: Spacing.sm },
+  viewPickPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  viewPickText: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
   calWrap: { paddingHorizontal: Spacing.xl, marginBottom: Spacing.md },
+  kindPick: { flexDirection: 'row', marginHorizontal: Spacing.xl, marginBottom: Spacing.md, borderRadius: 999, padding: 3 },
+  kindPickPill: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 999 },
+  kindPickText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  activityIcon: { width: 44, height: 52, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  actWeek: { marginHorizontal: Spacing.xl, marginBottom: Spacing.md, gap: Spacing.md },
+  actStats: { flexDirection: 'row', gap: Spacing.sm },
+  actStat: { flex: 1, borderRadius: Radius.lg, paddingVertical: Spacing.md, paddingHorizontal: Spacing.sm, alignItems: 'center', gap: 2 },
+  actStatValue: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
+  actStatLabel: { fontSize: FontSize.xs },
+  actSteps: { gap: Spacing.md },
+  actStepsHead: { flexDirection: 'row', alignItems: 'flex-end' },
+  actStepsBig: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, marginTop: 2 },
+  actStepsAvg: { fontSize: FontSize.md, fontWeight: FontWeight.semibold, marginTop: 2 },
+  actChart: { flexDirection: 'row', justifyContent: 'space-between' },
+  actAvgLine: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1, borderStyle: 'dashed' },
+  actBarCol: { flex: 1, alignItems: 'center', gap: 6 },
+  actBarTrack: { width: 14, height: STEP_BAR_H, borderRadius: 7, justifyContent: 'flex-end', overflow: 'hidden' },
+  actBarDay: { fontSize: FontSize.xs, height: 12, lineHeight: 12 },
   calendarCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     padding: Spacing.lg,
     overflow: 'hidden',
   },
@@ -1231,11 +1795,19 @@ const styles = StyleSheet.create({
   },
   todayBtnText: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   calTitleWrap: { alignItems: 'center' },
-  calMonthTitle: { fontSize: FontSize.sm, fontWeight: FontWeight.bold },
+  calMonthTitle: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
   calMonthSub: { fontSize: FontSize.xs, marginTop: 2 },
+  gridHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: Spacing.md },
+  gridDayNames: { marginTop: 16, marginRight: 6, gap: GRID_GAP },
+  gridDayName: { height: GRID_CELL, fontSize: 9, lineHeight: GRID_CELL },
+  gridMonthRow: { flexDirection: 'row', height: 16 },
+  gridMonthLabel: { fontSize: 9, width: 40 },
+  gridCell: { width: GRID_CELL, height: GRID_CELL, borderRadius: 4 },
+  gridLegend: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: Spacing.md },
+  gridLegendCell: { width: 10, height: 10, borderRadius: 3 },
   calWeekRow: { flexDirection: 'row', gap: 4, marginBottom: 4 },
   calWeekCell: {
     flex: 1,
@@ -1244,7 +1816,7 @@ const styles = StyleSheet.create({
   },
   calWeekLabel: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
   calDayRow: { flexDirection: 'row', gap: 4, marginBottom: 4 },
   calDayCell: {
@@ -1293,7 +1865,7 @@ const styles = StyleSheet.create({
   },
   dateFilterText: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
   },
   dateFilterClose: {
     width: 20,
@@ -1328,7 +1900,7 @@ const styles = StyleSheet.create({
   skeletonCard: {
     height: 96,
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
   },
 
   // Empty
@@ -1355,7 +1927,7 @@ const styles = StyleSheet.create({
   },
   clearFilterText: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     marginTop: 8,
   },
 
@@ -1372,9 +1944,8 @@ const styles = StyleSheet.create({
   },
   groupLabel: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
+    fontWeight: FontWeight.regular,
+    letterSpacing: 0,
   },
   groupBadge: {
     paddingHorizontal: 8,
@@ -1390,11 +1961,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     gap: Spacing.md,
   },
+  // One card in the list: the old group's gap below it, the month's gap after the last.
+  cardRow: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md },
+  cardRowLast: { paddingBottom: Spacing.xxl },
 
   // Workout Card
   workoutCard: {
     borderRadius: Radius.xl,
-    borderWidth: 1,
+    borderWidth: 0,
     overflow: 'hidden',
   },
   workoutCardTop: {
@@ -1416,7 +1990,7 @@ const styles = StyleSheet.create({
   wInfo: { flex: 1, minWidth: 0 },
   wName: {
     fontSize: FontSize.sm,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   wDate: { fontSize: FontSize.xs, marginTop: 2 },
   wMeta: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md, marginTop: 8 },
@@ -1464,15 +2038,15 @@ const styles = StyleSheet.create({
   },
   supersetLabelText: {
     fontSize: 9,
-    fontWeight: FontWeight.bold,
-    letterSpacing: 1.2,
+    fontWeight: FontWeight.medium,
+    letterSpacing: 0,
   },
   exerciseInfo: {
     flex: 1,
   },
   exerciseName: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.semibold,
+    fontWeight: FontWeight.regular,
     marginBottom: 4,
   },
   setPills: {
@@ -1516,7 +2090,7 @@ const styles = StyleSheet.create({
   },
   bestWeight: {
     fontSize: FontSize.xs,
-    fontWeight: FontWeight.bold,
+    fontWeight: FontWeight.medium,
   },
   bestLabel: {
     fontSize: FontSize.xs,
@@ -1550,3 +2124,8 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.medium,
   },
 });
+
+// Memoised: the router redraws every tab screen on each switch (its route
+// wrapper re-renders when the focused path changes). The screen takes no
+// props that change, so that redraw is skipped; its own state still redraws it.
+export default memo(HistoryScreen);

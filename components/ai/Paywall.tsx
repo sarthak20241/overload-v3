@@ -31,7 +31,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet, Linking,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { track, setUserProps } from '@/lib/analytics';
@@ -48,6 +48,8 @@ import {
   PurchasesUnavailableError,
   PurchaseCancelledError,
   PurchasePendingError,
+  cancelProps,
+  freeTrialDays,
   describePurchaseError,
   PENDING_STILL_WAITING,
   STORE_ACCOUNT,
@@ -91,7 +93,7 @@ const PLAN_COPY: Record<ProPlanKey, { title: string; subtitle: string; badge?: s
   },
   founding_lifetime: {
     title: 'Founding Lifetime',
-    subtitle: 'One-time payment · Drona forever',
+    subtitle: 'One-time payment · Drona AI forever',
     badge: 'Limited',
   },
 };
@@ -186,6 +188,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
       }
       if (purchasingPlan || pendingOrder) return; // guard double-tap and a pending order
       setPurchasingPlan(plan);
+      let sheetOpenedAt = Date.now();
       try {
         // Belt-and-suspenders: guarantee the SDK is logged in as the Clerk
         // user BEFORE the transaction, so the purchase is attributed to the
@@ -194,6 +197,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
         // tier would never flip.
         if (user?.id) await ensureIdentity(user.id);
         track('purchase_started', { plan, source: 'coach_sheet' });
+        sheetOpenedAt = Date.now();
         await purchaseCoachPackage(pkg);
         // iOS confirmed the transaction; RC webhook will tell our backend
         // to flip the tier. Poll until we see it.
@@ -204,7 +208,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
           paywallResolved.current = true;
           track('purchase_completed', { plan, source: 'coach_sheet' });
           setUserProps({ tier: plan });
-          toast.success("You're in. Welcome to Coach Drona.");
+          toast.success("You're in. Welcome to Drona AI.");
           await onPurchased();
           onClose();
         } else {
@@ -216,7 +220,12 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
       } catch (e) {
         if (e instanceof PurchaseCancelledError) {
           // User backed out of the Apple sheet — no toast needed.
-          track('purchase_failed', { plan, reason: 'cancelled', source: 'coach_sheet' });
+          track('purchase_failed', {
+            plan,
+            reason: 'cancelled',
+            source: 'coach_sheet',
+            ...cancelProps(e.storeError, sheetOpenedAt, Date.now(), pkg.product, freeTrialDays(pkg)),
+          });
         } else if (e instanceof PurchasePendingError) {
           // Nothing failed: the store is waiting on the buyer's bank. Keep
           // waiting and poll well past the normal window.
@@ -235,7 +244,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
             // drop the cached access state here or the app keeps saying Free.
             invalidateCoachAccess();
             if (!mounted.current) return;
-            toast.success("You're in. Welcome to Coach Drona.");
+            toast.success("You're in. Welcome to Drona AI.");
             // This runs inside the catch, so a throw here would escape as an
             // unhandled rejection; the buyer is paid either way.
             try {
@@ -340,7 +349,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
           style={[s.closeCircle, { backgroundColor: C.muted }]}
           accessibilityLabel="Close paywall"
         >
-          <Feather name="x" size={16} color={C.foreground} />
+          <Icon name="x" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.title, { color: C.foreground }]}>Choose your plan</Text>
         <TouchableOpacity
@@ -363,7 +372,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[s.tagline, { color: C.mutedFg }]}>
-          Train with Coach Drona — direct, demanding, built for serious lifters.
+          Train with Drona AI — direct, demanding, built for serious lifters.
           One subscription unlocks chat, plan generation, and workout templates.
         </Text>
 
@@ -400,7 +409,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
                     s.planCard,
                     {
                       backgroundColor: highlight ? C.primarySubtle : C.card,
-                      borderColor: highlight ? Colors.primary : C.borderSubtle,
+                      borderColor: highlight ? C.primary : C.borderSubtle,
                       borderWidth: highlight ? 2 : 1,
                       opacity: !pkg ? 0.5 : 1,
                     },
@@ -411,12 +420,12 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
                     {copy.badge && (
                       <View style={[
                         s.badge,
-                        { backgroundColor: highlight ? Colors.primary : C.muted },
+                        { backgroundColor: highlight ? C.primary : C.muted },
                       ]}>
                         <Text
                           style={[
                             s.badgeText,
-                            { color: highlight ? Colors.primaryFg : C.foreground },
+                            { color: highlight ? C.primaryFg : C.foreground },
                           ]}
                         >
                           {copy.badge}
@@ -436,7 +445,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
                   <Text style={[s.planSub, { color: C.mutedFg }]}>{sub}</Text>
                   {isThisPurchasing && (
                     <View style={s.purchasingOverlay}>
-                      <OrbLoader color={Colors.primaryFg} />
+                      <OrbLoader color={C.primaryFg} />
                     </View>
                   )}
                 </TouchableOpacity>
@@ -445,7 +454,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
 
             {!purchasesUsable && (
               <View style={[s.expoGoNote, { backgroundColor: C.muted }]}>
-                <Feather name="info" size={14} color={C.mutedFg} />
+                <Icon name="info" size={14} color={C.mutedFg} />
                 <Text style={[s.expoGoText, { color: C.mutedFg }]}>
                   In-app purchases need the {STORE_NAME} version of Overload.
                   The buttons above will explain this when tapped.

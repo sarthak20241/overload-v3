@@ -151,7 +151,7 @@ export function FrequencyStory({
               ]}
             />
           ))}
-          <Animated.View style={[t.thumb, { backgroundColor: Colors.primary }, thumbStyle]} />
+          <Animated.View style={[t.thumb, { backgroundColor: C.primary }, thumbStyle]} />
         </View>
       </GestureDetector>
 

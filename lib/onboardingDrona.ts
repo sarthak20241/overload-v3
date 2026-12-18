@@ -18,6 +18,7 @@
  */
 import type { OnboardingAnswers } from '@/lib/onboarding';
 import { selectedGoals } from '@/lib/fitnessGoals';
+import { prefsWithPlace } from '@/lib/trainingPlace';
 
 // Generation can legitimately take 15-30 s (the build screen is elastic by
 // design and simply holds the thinking state). This cap only guards against
@@ -46,6 +47,8 @@ export interface AnonIntake {
   /** Optional free text; the edge sanitizes and length-caps it before use. */
   healthNotes: string | null;
   routinePrefs: string | null;
+  /** Most minutes one workout may take; the edge clamps it to 10-180. */
+  sessionMinutes: number | null;
 }
 
 export function buildAnonIntake(
@@ -71,7 +74,8 @@ export function buildAnonIntake(
     targets: extras.targets,
     goalNote: answers.goalNote?.trim() || null,
     healthNotes: answers.healthNotes,
-    routinePrefs: answers.routinePrefs,
+    routinePrefs: prefsWithPlace(answers.place, answers.routinePrefs),
+    sessionMinutes: answers.sessionMinutes ?? null,
   };
 }
 

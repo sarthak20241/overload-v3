@@ -20,6 +20,8 @@
  * to hook into. `captureScreens` stays false in the provider.
  */
 import PostHog from 'posthog-react-native';
+import * as Updates from 'expo-updates';
+import { otaSuperProps } from '@/lib/otaProps';
 
 const KEY = process.env.EXPO_PUBLIC_POSTHOG_KEY ?? '';
 const HOST = process.env.EXPO_PUBLIC_POSTHOG_HOST ?? 'https://us.i.posthog.com';
@@ -61,6 +63,13 @@ export const posthog = KEY
       // gym basement. Keep the session id stable across a cold start so the
       // funnel doesn't split a single visit into two.
       enablePersistSessionIdAcrossRestart: true,
+      // Batch size for uploads. @posthog/react-native-plugin passes it to the
+      // native SDK on iOS and Android (config.flushAt), which also batches
+      // replay frames by it, and a batch that is not full yet is lost when the
+      // app is killed. One simulator kill test each: ~12 s of video lost at the
+      // default of 20, ~7 s at 5. Events stay on the phone and arrive on the
+      // next launch either way. Cost: about 4x more, smaller uploads.
+      flushAt: 5,
     })
   : null;
 
@@ -70,6 +79,12 @@ export const posthog = KEY
  * `workout_completed` duplicates.
  */
 export type AnalyticsEvent =
+  // ── A bottom-tab switch: ms from the tap to the tab library's focus, and to
+  //    the JS thread being free again (lib/tabShown.ts) ──────────────────────
+  | 'tab_switch'
+  // ── Saved data read from disk at launch: ms for the first screen's part and
+  //    for all of it (lib/localCache.ts) ─────────────────────────────────────
+  | 'cache_hydrate'
   // ── Onboarding: the first funnel we care about ────────────────────────────
   | 'onboarding_started'
   | 'onboarding_step_viewed'
@@ -77,16 +92,31 @@ export type AnalyticsEvent =
   | 'onboarding_back'
   | 'onboarding_skipped'
   | 'onboarding_path_chosen'
+  // The session-length step's Custom card opened its minutes wheel (lib/sessionLength.ts).
+  | 'onboarding_session_custom_opened'
   | 'onboarding_plan_generated'
   | 'onboarding_plan_failed'
+  // The plan reveal's Drona button (lib/planEdit.ts): sheet opened, a change
+  // sent, and how it came back.
+  | 'onboarding_plan_edit_opened'
+  | 'onboarding_plan_edit_sent'
+  | 'onboarding_plan_edit_done'
+  | 'onboarding_plan_edit_sign_up'
   | 'onboarding_completed'
   | 'onboarding_pending_drained'
   // ── Auth ─────────────────────────────────────────────────────────────────
   | 'signup_started'
+  | 'signup_resumed'
   | 'signed_up'
   | 'signed_in'
+  // Where the person came from: Play install referrer (Android, once per
+  // install, lib/installSource.ts) and the onboarding question (both stores).
+  | 'install_attributed'
+  | 'acquisition_source_answered'
   | 'signed_out'
   | 'auth_failed'
+  // The sign-in screen opened, and on which tab (onboarding opens Register).
+  | 'auth_screen_opened'
   // Silent re-sign-in before Clerk's 7-day session end (SessionRefreshGate).
   | 'session_refreshed'
   | 'session_refresh_skipped'
@@ -94,6 +124,12 @@ export type AnalyticsEvent =
   // Fresh store install waiting on the splash for the newest update
   // (FirstOpenUpdateGate): outcome reloading / up_to_date / timed_out / failed.
   | 'first_open_update'
+  // The same update landing after that wait, on the welcome screen: outcome
+  // reloading / too_late (already tapped) / failed.
+  | 'first_open_update_late'
+  // The mic closed: who wrote the words (path: phone / server / none), and why
+  // the phone's own engine did not. Never the words (MicButton).
+  | 'voice_input'
   | 'account_deleted'
   | 'guest_mode_entered'
   | 'guest_converted'
@@ -109,13 +145,20 @@ export type AnalyticsEvent =
   | 'set_type_changed'
   | 'rest_started'
   | 'rest_skipped'
+  | 'workout_card_action'
+  | 'widget_opened'
+  | 'widget_food_used'
+  | 'widget_guide'
   | 'exercise_finished'
   | 'exercise_added'
   | 'exercise_removed'
   | 'exercise_selected'
   | 'custom_exercise_created'
   | 'exercise_note_saved'
+  | 'exercise_clip_opened'
+  | 'exercise_form_search_opened'
   | 'superset_created'
+  | 'exercise_reordered'
   | 'superset_broken'
   | 'workout_paused'
   | 'workout_resumed'
@@ -127,6 +170,8 @@ export type AnalyticsEvent =
   | 'workout_share_opened'
   | 'review_prompt_requested'
   | 'rate_app_opened'
+  | 'feedback_ask_shown'
+  | 'feedback_sent'
   | 'workout_edited'
   | 'workout_edit_failed'
   | 'workout_preference_changed'
@@ -149,6 +194,10 @@ export type AnalyticsEvent =
   // Swap an exercise in the Today session preview, for this session only.
   | 'today_swap_opened'
   | 'today_exercise_swapped'
+  // A built plan's exercise swapped before it is saved (Phase 1 workouts, lib/planSwap.ts).
+  | 'plan_swap_opened'
+  | 'plan_exercise_swapped'
+  | 'plan_swap_undone'
   | 'today_swap_undone'
   // Swap an exercise in a running workout, before its first logged set.
   | 'workout_exercise_swapped'
@@ -176,6 +225,8 @@ export type AnalyticsEvent =
   | 'readiness_card_tapped'
   // Dashboard cardio row: the sheet, a session started from it, one logged after the fact.
   | 'cardio_sheet_opened'
+  | 'steps_card_tapped'
+  | 'history_view_switched'
   | 'cardio_started'
   | 'cardio_logged'
   // ── Nutrition ────────────────────────────────────────────────────────────
@@ -183,6 +234,9 @@ export type AnalyticsEvent =
   | 'meal_undone'
   | 'meal_parse_started'
   | 'meal_parse_failed'
+  // Photo food logging (lib/foodPhoto): the camera opened, and photos sent.
+  | 'meal_photo_opened'
+  | 'meal_photo_sent'
   | 'meal_auto_log_skipped'
   | 'parse_proposal_accepted'
   | 'parse_proposal_edited'
@@ -204,6 +258,23 @@ export type AnalyticsEvent =
   // read we have on whether the cards are worth showing.
   | 'drona_food_create_proposed'
   | 'drona_food_create_applied'
+  // Drona's schedule card (change_schedule) and a session done elsewhere
+  // (log_outside_workout): proposed vs applied, the same read as the food cards.
+  | 'drona_schedule_proposed'
+  | 'drona_schedule_applied'
+  | 'drona_day_workout_proposed'
+  | 'drona_day_workout_applied'
+  | 'drona_outside_workout_proposed'
+  | 'drona_outside_workout_saved'
+  // The TODAY card took a new pick from Drona's schedule card.
+  | 'today_pick_announced'
+  // The TODAY card showed, or started, a day's own workout from Drona.
+  | 'today_day_workout_shown'
+  // No routines: TODAY offered a day from the person's own sessions (lib/historySplit),
+  // and the offer to save that split as routines was shown, taken or put off.
+  | 'history_split_offered'
+  | 'history_split_saved'
+  | 'history_split_dismissed'
   | 'ask_drona_tapped'
   | 'ask_drona_result'
   | 'saved_meal_saved'
@@ -214,6 +285,7 @@ export type AnalyticsEvent =
   | 'fuel_days_saved'
   | 'fuel_days_opened'
   | 'program_calories_from_goal_sheet'
+  | 'program_chat_from_drona_card'
   | 'nutrition_day_changed'
   // Suggestions from the user's own logging habits, and "copy yesterday's
   // meal". Shown vs logged is the read on whether the guesses are any good.
@@ -256,8 +328,14 @@ export type AnalyticsEvent =
   | 'coach_targets_applied'
   | 'coach_targets_dismissed'
   | 'coach_routines_saved'
+  // That save failed, or was still running after 15 s (lib/routineSave.ts).
+  | 'coach_routines_save_failed'
+  | 'coach_routines_save_stalled'
+  // Routines a failed save wrote could be neither removed nor unlinked.
+  | 'coach_routines_cleanup_failed'
   | 'coach_program_applied'
   | 'insight_tapped'
+  | 'today_tell_drona'
   | 'insight_dismissed'
   // ── Programs (Drona-managed goal plans) ──────────────────────────────────
   | 'program_viewed'
@@ -281,10 +359,18 @@ export type AnalyticsEvent =
   | 'signup_tour_shown'
   | 'signup_tour_scene'
   | 'signup_tour_done'
+  // The phase 1 build after the paywall opened (lib/signupNext.ts).
+  | 'phase1_build_opened'
+  // Sign-up's built phase 1: Back or the button opened Drona to change it (lib/signupBuild.ts).
+  | 'signup_plan_refine_opened'
   // Spotlight intro + first-visit hints (components/spotlight/).
   | 'spotlight_shown'
   | 'spotlight_done'
   | 'spotlight_missed'
+  // A guide we asked for from the server that this build cannot show.
+  | 'spotlight_server_invalid'
+  // The food guide's example meal: filled, sent, Add tapped (never saved).
+  | 'food_guide_example'
   // The dashboard's floating log-food button (components/home/HomeLogButton.tsx).
   | 'home_log_food_tapped'
   | 'program_phase_advanced'
@@ -303,6 +389,14 @@ export type AnalyticsEvent =
   | 'units_changed'
   | 'profile_field_changed'
   | 'notification_permission_result'
+  // Server push (lib/pushRegistration.ts): Drona's soft ask, its answer, a tapped push.
+  | 'push_ask_shown'
+  | 'push_ask_answered'
+  | 'push_opened'
+  // The notification switches and the offer of the workout reminder (components/push).
+  | 'push_prefs_changed'
+  | 'workout_reminder_ask_shown'
+  | 'workout_reminder_ask_answered'
   | 'offline_banner_shown'
   // ── Money ────────────────────────────────────────────────────────────────
   | 'limit_reached'
@@ -322,6 +416,13 @@ export type AnalyticsEvent =
   | 'milestone_upsell_shown'
   | 'milestone_upsell_snoozed'
   | 'paywall_viewed'
+  // The day 2 offer (lib/quickOffer.ts): its lower prices came on screen, they ran out on screen,
+  // its one notification was set for later, and that notification was turned on or off under More.
+  // `offer: 'day2'` on each; events with no `offer` are the old 30-minute one.
+  | 'quick_offer_shown'
+  | 'quick_offer_ended'
+  | 'quick_offer_notice_set'
+  | 'quick_offer_notice_switched'
   | 'paywall_dismissed'
   | 'paywall_step_advanced'
   | 'paywall_plan_selected'
@@ -333,6 +434,10 @@ export type AnalyticsEvent =
   | 'paywall_store_down'
   | 'paywall_success_cta'
   | 'paywall_more_opened'
+  | 'connect_nudge_tapped'
+  // We flagged the account by hand; the app opened the setup on launch.
+  | 'connect_opened_on_launch'
+  | 'connect_nudge_dismissed'
   | 'paywall_side_switched'
   | 'paywall_side_unavailable'
   | 'paywall_period_selected'
@@ -399,11 +504,27 @@ export function setUserProps(props: AnalyticsProps): void {
   } catch {}
 }
 
+/**
+ * Person properties that keep their FIRST value (where someone came from).
+ * Often called before sign-up. The client runs in personProfiles
+ * 'identified_only', where a raw `$set_once` capture from an anonymous visitor
+ * never reaches a person. setPersonProperties creates the profile first, and
+ * PostHog merges it into the account on identify.
+ */
+export function setUserPropsOnce(props: AnalyticsProps): void {
+  try {
+    const cleaned = clean(props);
+    if (cleaned) posthog?.setPersonProperties(undefined, cleaned, false);
+  } catch {}
+}
+
 /** Sign-out: forget the person so the next user on this phone is separate. */
 export function resetAnalytics(): void {
   try {
     posthog?.reset();
   } catch {}
+  // reset() wipes super properties; which OTA the phone runs is still true.
+  registerOtaProps();
 }
 
 /**
@@ -462,6 +583,32 @@ export function consumeWorkoutSource(): string {
 
 /** True when a real key is configured. Used by the provider to skip mounting. */
 export const analyticsEnabled = !!posthog;
+
+/**
+ * Which OTA update this phone runs (id, channel, runtime, publish time,
+ * embedded or downloaded) on every event: lib/otaProps.ts. $app_version and
+ * $app_build only name the store binary, which stays the same through OTAs.
+ * Registered once here, as soon as the client exists, and again after a
+ * sign-out reset. A reload into a newer OTA re-runs this module, so the
+ * values follow the bundle that is running.
+ */
+function registerOtaProps(): void {
+  if (!posthog) return;
+  try {
+    registerSuperProps(
+      otaSuperProps({
+        isEnabled: Updates.isEnabled,
+        updateId: Updates.updateId,
+        channel: Updates.channel,
+        runtimeVersion: Updates.runtimeVersion,
+        createdAt: Updates.createdAt,
+        isEmbeddedLaunch: Updates.isEmbeddedLaunch,
+      }),
+    );
+  } catch {}
+}
+
+registerOtaProps();
 
 // One network reload per app session at most: a user outside the experiment
 // must not pay a reload on every paywall open. A failed reload clears it, so

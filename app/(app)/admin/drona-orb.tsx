@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { OrbStage } from '@/components/coach/OrbStage';
@@ -30,7 +30,20 @@ type Tab = 'orb' | 'build' | 'today' | 'blocks';
 
 // An example reply (not anyone's data) using every drawn block, in the exact
 // format the server teaches Drona.
-const SAMPLE_REPLY = `Your bench has moved up this month. Here is every top set:
+const SAMPLE_REPLY = `Keep your shoulder blades pinned back and down, and lower the bar to your mid chest.
+
+\`\`\`clip
+Bench Press
+Dumbbell Bench Press
+\`\`\`
+
+A name with no clip draws nothing, and must not stop the clips above:
+
+\`\`\`clip
+Zercher Carry Deluxe
+\`\`\`
+
+Your bench has moved up this month. Here is every top set:
 
 | Date | Exercise | Top set | Reps |
 |------|----------|---------|------|
@@ -136,7 +149,7 @@ export default function DronaOrbPreview() {
     <SafeAreaView style={[styles.root, { backgroundColor: C.background }]} edges={['top']}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Go back" hitSlop={12}>
-          <Feather name="arrow-left" size={22} color={C.foreground} />
+          <Icon name="arrow-left" size={22} color={C.foreground} />
         </Pressable>
         <Text style={[styles.title, { color: C.foreground }]}>Drona orb preview</Text>
         <View style={{ width: 22 }} />

@@ -8,7 +8,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -19,6 +19,9 @@ import {
   chartKindOf, formatMetricValue, heroOf, metricLabel, STATUS_LABEL, statusTone, type PhaseMetricRow,
 } from '@/lib/phaseMetrics';
 import { loadMetricSeries, programWeeks, type MetricSeries } from '@/lib/phaseMetricSeries';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { metricInUnits, metricValueIn } from '@/lib/programUnits';
+import { textInUnits, weightIn } from '@/lib/unitPrefs';
 import { MetricBarsChart, MetricLineChart } from '@/components/program/PhaseMetricChart';
 
 interface Props {
@@ -36,6 +39,7 @@ export function GoalMetricsCard({ chartWidth }: Props) {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const clerkId = user?.id ?? null;
+  const units = useUnits();
   const [program, setProgram] = useState<ActiveProgram | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const viewedSent = useRef(false);
@@ -106,16 +110,17 @@ export function GoalMetricsCard({ chartWidth }: Props) {
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <Pressable style={s.head} onPress={() => router.push('/goal-plan' as any)} accessibilityRole="button" accessibilityLabel="Open Goal and Plan">
         <View style={[s.icon, { backgroundColor: C.primarySubtle }]}>
-          <Feather name="target" size={14} color={C.accentText} />
+          <Icon name="target" size={14} color={C.accentText} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: C.foreground }]}>Goal metrics</Text>
-          <Text style={[s.sub, { color: C.mutedFg }]} numberOfLines={1}>{program.title} · {phase.name}</Text>
+          <Text style={[s.sub, { color: C.mutedFg }]} numberOfLines={1}>{textInUnits(program.title, units, 'body')} · {phase.name}</Text>
         </View>
-        <Feather name="chevron-right" size={14} color={C.textMuted} />
+        <Icon name="chevron-right" size={14} color={C.textMuted} />
       </Pressable>
 
-      {items.map(({ metric, series }, i) => {
+      {items.map(({ metric: stored, series }, i) => {
+        const metric = metricInUnits(stored, units);
         const tone = statusTone(metric.status);
         const color = tone === 'ok' ? C.accentText : tone === 'warn' ? C.warningText : C.textDim;
         const cur = metric.current_value;
@@ -135,9 +140,9 @@ export function GoalMetricsCard({ chartWidth }: Props) {
               (series.points.length > 0 || cur != null) && (
                 <MetricLineChart
                   width={chartWidth}
-                  points={series.points.length > 0 ? series.points : [{ x: Math.max(0, daysIn / 7), y: cur! }]}
+                  points={series.points.length > 0 ? series.points.map((p) => ({ x: p.x, y: metricValueIn(metric.kind, p.y, units) })) : [{ x: Math.max(0, daysIn / 7), y: cur! }]}
                   weeks={weeks}
-                  endTarget={metric.kind === 'bodyweight' && program.target_weight_kg != null ? program.target_weight_kg : metric.target_value}
+                  endTarget={metric.kind === 'bodyweight' && program.target_weight_kg != null ? weightIn(program.target_weight_kg, units.body) : metric.target_value}
                 />
               )
             ) : (

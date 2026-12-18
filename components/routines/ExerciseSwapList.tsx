@@ -5,12 +5,19 @@
  *
  * Ranked by lib/exerciseSwaps: the exact muscle the plan chose first. Each
  * tier shows its best few rows; "Show more" opens the rest of that tier.
+ *
+ * Every row starts with its form clip, and the header shows the clip of the
+ * exercise being swapped out, so a person who does not know the names can pick
+ * by what the movement looks like. A tap on a clip opens it large and picks
+ * nothing; a tap on the rest of the row picks.
  */
 import { useMemo, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
+import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { rankSwaps, type SwapExercise, type SwapOption, type SwapTier } from '@/lib/exerciseSwaps';
 import { COMMON_EXERCISE_NAMES, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 
@@ -44,6 +51,25 @@ function describe(e: SwapExercise): string {
   return [muscle, move].filter(Boolean).join(' · ');
 }
 
+/** The tile for one exercise: its clip, or a mark that opens the form links. */
+function SwapTile({ exercise, live }: { exercise: SwapExercise; live: boolean }) {
+  const { C } = useTheme();
+  return (
+    <ExerciseClipThumb
+      exercise={exercise}
+      subject={{ muscleGroup: exercise.muscle_group, from: 'swap' }}
+      size={44}
+      live={live}
+      fallback={
+        <View style={[s.noClip, { backgroundColor: C.muted }]}>
+          <Icon name="dumbbell" size={16} color={C.textMuted} />
+          <FormLinkMark />
+        </View>
+      }
+    />
+  );
+}
+
 interface Props {
   /** The exercise in the slot now, with its tags where known. */
   from: SwapExercise;
@@ -56,9 +82,19 @@ interface Props {
   onPick: (row: SwapCatalogRow, tier: SwapTier) => void;
   onRestore?: () => void;
   onBack: () => void;
+  /** How long the swap lasts, under the title. Today: this session only. */
+  scopeNote?: string;
+  /** The back arrow's spoken name. */
+  backLabel?: string;
+  /** What to say when nothing is close. */
+  emptyNote?: string;
 }
 
-export function ExerciseSwapList({ from, original, exercises, doneIds, excludeIds, onPick, onRestore, onBack }: Props) {
+export function ExerciseSwapList({
+  from, original, exercises, doneIds, excludeIds, onPick, onRestore, onBack,
+  scopeNote = 'For this session only.', backLabel = 'Back to the session',
+  emptyNote = 'No close match for this one. Keep it, or change the routine in the Routines tab.',
+}: Props) {
   const { C } = useTheme();
   const [open, setOpen] = useState<Partial<Record<SwapTier, boolean>>>({});
 
@@ -79,18 +115,19 @@ export function ExerciseSwapList({ from, original, exercises, doneIds, excludeId
   return (
     <View style={{ flex: 1 }}>
       <View style={s.header}>
-        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityLabel="Back to the session">
-          <Feather name="chevron-left" size={16} color={C.foreground} />
+        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityLabel={backLabel}>
+          <Icon name="chevron-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: C.foreground }]} numberOfLines={1}>Swap {from.name}</Text>
+          <Text style={[s.title, { color: C.foreground }]}>Swap {from.name}</Text>
           <Text style={[s.subtitle, { color: C.mutedFg }]} numberOfLines={1}>
-            {label ? `${label}. For this session only.` : 'For this session only.'}
+            {label ? `${label}. ${scopeNote}` : scopeNote}
           </Text>
         </View>
+        <SwapTile exercise={from} live />
       </View>
 
-      <ScrollView
+      <ClipScrollView
         style={{ flexShrink: 1, flexGrow: 1 }}
         contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md }}
         showsVerticalScrollIndicator
@@ -101,8 +138,8 @@ export function ExerciseSwapList({ from, original, exercises, doneIds, excludeId
             style={[s.restoreRow, { borderColor: C.border, backgroundColor: C.muted }]}
             activeOpacity={0.8}
           >
-            <Feather name="rotate-ccw" size={13} color={C.accentText} />
-            <Text style={[s.restoreText, { color: C.foreground }]} numberOfLines={1}>
+            <Icon name="rotate-ccw" size={13} color={C.accentText} />
+            <Text style={[s.restoreText, { color: C.foreground }]}>
               Back to {original.name}
             </Text>
           </TouchableOpacity>
@@ -110,7 +147,7 @@ export function ExerciseSwapList({ from, original, exercises, doneIds, excludeId
 
         {tiers.length === 0 ? (
           <Text style={[s.empty, { color: C.mutedFg }]}>
-            No close match for this one. Keep it, or change the routine in the Routines tab.
+            {emptyNote}
           </Text>
         ) : null}
 
@@ -121,14 +158,19 @@ export function ExerciseSwapList({ from, original, exercises, doneIds, excludeId
             <View key={tier} style={s.tier}>
               <Text style={[s.tierLabel, { color: C.textMuted }]}>{TIER_LABEL[tier].toUpperCase()}</Text>
               {shown.map((o) => (
+                <ClipRow key={o.exercise.id} style={[s.row, { borderBottomColor: C.borderSubtle }]}>
+                  {(live) => (
+                <>
+                <SwapTile exercise={o.exercise} live={live} />
                 <TouchableOpacity
-                  key={o.exercise.id}
                   onPress={() => onPick(o.exercise, tier)}
-                  style={[s.row, { borderBottomColor: C.borderSubtle }]}
+                  style={s.rowPick}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Swap to ${o.exercise.name}${o.done ? ', done before' : ''}`}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={[s.rowName, { color: C.foreground }]} numberOfLines={1}>{o.exercise.name}</Text>
+                    <Text style={[s.rowName, { color: C.foreground }]}>{o.exercise.name}</Text>
                     <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={1}>
                       {[describe(o.exercise), o.exercise.category && o.exercise.category !== 'Other' && o.exercise.category !== 'Custom' ? o.exercise.category : '']
                         .filter(Boolean).join(' · ')}
@@ -139,8 +181,11 @@ export function ExerciseSwapList({ from, original, exercises, doneIds, excludeId
                       <Text style={[s.doneChipText, { color: C.accentText }]}>Done before</Text>
                     </View>
                   ) : null}
-                  <Feather name="shuffle" size={13} color={C.textMuted} />
+                  <Icon name="shuffle" size={13} color={C.textMuted} />
                 </TouchableOpacity>
+                </>
+                  )}
+                </ClipRow>
               ))}
               {more > 0 ? (
                 <TouchableOpacity onPress={() => setOpen((p) => ({ ...p, [tier]: true }))} style={s.moreBtn} hitSlop={6}>
@@ -150,7 +195,7 @@ export function ExerciseSwapList({ from, original, exercises, doneIds, excludeId
             </View>
           );
         })}
-      </ScrollView>
+      </ClipScrollView>
     </View>
   );
 }
@@ -206,15 +251,31 @@ const s = StyleSheet.create({
   tierLabel: {
     fontSize: FontSize.xs,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1.5,
+    letterSpacing: 0.6,
     marginBottom: 2,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 11,
+    gap: 12,
     borderBottomWidth: 1,
+  },
+  // The whole row but the clip picks: it keeps the row's full height to tap.
+  rowPick: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 64,
+    paddingVertical: 10,
+  },
+  noClip: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rowName: {
     fontSize: FontSize.base,

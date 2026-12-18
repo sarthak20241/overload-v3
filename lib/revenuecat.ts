@@ -29,6 +29,7 @@ import { isPaymentPending } from './purchaseErrors';
 // Plan slugs and the package -> plan rules live in lib/planKeys.ts (pure,
 // so they are unit-tested without the native module).
 import { packageToPlanKey, type PlanKey } from './planKeys';
+import { QUICK_OFFERING_ID, quickPlan, type QuickPlan } from './quickOffer';
 
 type RCPackage = {
   identifier: string;
@@ -82,6 +83,7 @@ export type RevenueCatOffering = {
 };
 
 export type RevenueCatCustomerInfo = {
+  managementURL?: string | null;
   entitlements: {
     // periodType is 'NORMAL' | 'INTRO' | 'TRIAL' per the real RC SDK; we
     // read it to distinguish a fresh trial purchase from an upgrade by an
@@ -156,10 +158,29 @@ export function ensureConfigured(): boolean {
   try {
     P.configure({ apiKey });
     configured = true;
-    return true;
   } catch (e) {
     console.warn('[revenuecat] configure failed:', e);
     return false;
+  }
+  enableAppleAdsToken(P);
+  return true;
+}
+
+/**
+ * Apple Ads: send Apple's AdServices token to RevenueCat, so a trial or a
+ * purchase shows which ad keyword brought the install. No tracking prompt
+ * needed (AdServices is not ATT). iOS only. Runs once per app launch, right
+ * after the first successful configure. Kept out of configure's try: a
+ * sync throw or a rejected promise only logs, and never makes the SDK read as
+ * "not ready" (a failure never blocks buying).
+ */
+function enableAppleAdsToken(P: any): void {
+  if (Platform.OS !== 'ios' || typeof P.enableAdServicesAttributionTokenCollection !== 'function') return;
+  const warn = (e: unknown) => console.warn('[revenuecat] Apple Ads token failed:', e);
+  try {
+    void Promise.resolve(P.enableAdServicesAttributionTokenCollection()).catch(warn);
+  } catch (e) {
+    warn(e);
   }
 }
 
@@ -171,14 +192,17 @@ export function ensureConfigured(): boolean {
  *
  * No-ops gracefully when the native module is missing (Expo Go).
  */
-export async function ensureIdentity(userId: string): Promise<void> {
+export async function ensureIdentity(userId: string, opts: { required?: boolean } = {}): Promise<void> {
   const P = loadPurchases();
-  if (!P || !userId) return;
-  if (!ensureConfigured()) return;
+  if (!P || !userId || !ensureConfigured()) {
+    if (opts.required) throw new Error('The store isn’t available for this account.');
+    return;
+  }
   try {
     await P.logIn(userId);
   } catch (e) {
     console.warn('[revenuecat] logIn failed:', e);
+    if (opts.required) throw new Error('The store couldn’t verify this account. Try again.');
   }
 }
 
@@ -255,6 +279,26 @@ export async function logOutRevenueCat(): Promise<void> {
 }
 
 /**
+ * Apple's answer per product: can this buyer get its intro price? RevenueCat
+ * INTRO_ELIGIBILITY_STATUS (0 unknown, 1 not eligible, 2 eligible, 3 none).
+ * Empty on failure or with no SDK, which reads as "unknown": the regular
+ * price shows (lib/paywallPlans.ts introForBuyer).
+ */
+export async function introEligibility(productIds: string[]): Promise<Record<string, number>> {
+  const P = loadPurchases();
+  if (!P || productIds.length === 0 || typeof P.checkTrialOrIntroductoryPriceEligibility !== 'function') return {};
+  try {
+    const res = await P.checkTrialOrIntroductoryPriceEligibility(productIds);
+    const out: Record<string, number> = {};
+    for (const [id, v] of Object.entries(res ?? {})) out[id] = Number((v as any)?.status ?? 0);
+    return out;
+  } catch (e) {
+    console.warn('[revenuecat] intro eligibility failed:', e);
+    return {};
+  }
+}
+
+/**
  * Quick "can we attempt a purchase?" check used by the UI to swap real
  * buttons for an Expo-Go-friendly message. Returns true only if the native
  * module loaded AND `Purchases.configure()` has been called (which the
@@ -283,13 +327,26 @@ export function isPurchasesAvailable(): boolean {
 export async function getCoachOfferings(): Promise<{
   byPlan: Partial<Record<PlanKey, RCPackage>>;
   raw: RevenueCatOffering | null;
+  /** The day 2 offer's packages (lib/quickOffer.ts), apart from the
+   *  regular ones. Empty when the offering is not set up. */
+  quick: Partial<Record<QuickPlan, RCPackage>>;
 } | null> {
   const P = loadPurchases();
   if (!P) return null;
   try {
     const offerings = await P.getOfferings();
-    const current: RevenueCatOffering | null = offerings?.current ?? null;
+    const allOfferings: Record<string, RevenueCatOffering> = (offerings?.all ?? {}) as any;
+    // The offer's offering is never a source of regular prices, even if it
+    // were made the current one by mistake: its lower prices would then be
+    // sold to everyone, with no clock.
+    const rawCurrent: RevenueCatOffering | null = offerings?.current ?? null;
+    const current = rawCurrent?.identifier === QUICK_OFFERING_ID ? null : rawCurrent;
     const byPlan: Partial<Record<PlanKey, RCPackage>> = {};
+    const quick: Partial<Record<QuickPlan, RCPackage>> = {};
+    for (const pkg of allOfferings[QUICK_OFFERING_ID]?.availablePackages ?? []) {
+      const plan = quickPlan(pkg);
+      if (plan && !quick[plan]) quick[plan] = pkg;
+    }
 
     // First, pull every plan we can find from the current offering. This is
     // the canonical source.
@@ -309,9 +366,9 @@ export async function getCoachOfferings(): Promise<{
     // We only borrow plans that the current offering didn't already
     // provide, so the current offering remains the source of truth for
     // overlapping packages (e.g. annual at a promo rate vs. standard).
-    const allOfferings: Record<string, RevenueCatOffering> = (offerings?.all ?? {}) as any;
     for (const offering of Object.values(allOfferings)) {
       if (current && offering.identifier === current.identifier) continue;
+      if (offering.identifier === QUICK_OFFERING_ID) continue;
       for (const pkg of offering.availablePackages ?? []) {
         const slug = packageToPlanKey(pkg);
         if (slug && !byPlan[slug]) byPlan[slug] = pkg;
@@ -324,7 +381,7 @@ export async function getCoachOfferings(): Promise<{
     // "Purchases unavailable" card instead of an empty offering set.
     if (Object.keys(byPlan).length === 0) return null;
 
-    return { byPlan, raw: current };
+    return { byPlan, raw: current, quick };
   } catch (e) {
     console.warn('[revenuecat] getOfferings failed:', e);
     return null;
@@ -358,7 +415,7 @@ export async function purchaseCoachPackage(
     return result?.customerInfo ?? result;
   } catch (e: any) {
     if (e?.userCancelled || e?.code === 'PURCHASE_CANCELLED') {
-      throw new PurchaseCancelledError();
+      throw new PurchaseCancelledError(e);
     }
     // The store accepted the purchase and is waiting on the buyer's bank.
     // Not a failure: callers show a waiting state and keep polling.
@@ -407,9 +464,14 @@ export class PurchasesUnavailableError extends Error {
 }
 
 export class PurchaseCancelledError extends Error {
-  constructor() {
+  /** The store's own error, kept so analytics can read its fields. */
+  // deno-lint-ignore no-explicit-any
+  storeError: any;
+  // deno-lint-ignore no-explicit-any
+  constructor(storeError?: any) {
     super('User cancelled');
     this.name = 'PurchaseCancelledError';
+    this.storeError = storeError;
   }
 }
 
@@ -425,4 +487,4 @@ export class PurchasePendingError extends Error {
   }
 }
 
-export { describePurchaseError, PENDING_STILL_WAITING, type PurchaseErrorInfo } from './purchaseErrors';
+export { cancelProps, describePurchaseError, PENDING_STILL_WAITING, type PurchaseErrorInfo } from './purchaseErrors';

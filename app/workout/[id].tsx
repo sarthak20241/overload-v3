@@ -1,3 +1,6 @@
+import { HeroWash } from '@/components/ui/HeroWash';
+import { keyboardCover } from '@/hooks/keyboardCover';
+import { PageSheet } from '@/components/ui/PageSheet';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, ScrollView, FlatList,
@@ -6,7 +9,7 @@ import {
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import Animated, {
   FadeIn, FadeOut, FadeInDown, ZoomIn, SlideInRight, SlideInLeft, Easing,
   useSharedValue, useAnimatedStyle, withTiming, withRepeat, withSpring, runOnJS,
@@ -24,10 +27,14 @@ import { getActiveWorkoutSnapshot, clearActiveWorkout, takeResumeCapture, type A
 import { findCatalogExerciseByName, resolveExerciseRow } from '@/lib/exerciseResolve';
 import { enqueueWorkout, newClientId, type PendingWorkout } from '@/lib/syncQueue';
 import { takeCardioStart } from '@/lib/cardioLog';
+import { clearDayWorkoutStart, peekDayWorkoutStart } from '@/lib/dayWorkout';
 import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, swapLiveSlot } from '@/lib/sessionSwaps';
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
 import { ExerciseSwapSheet } from '@/components/workout/ExerciseSwapSheet';
+import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
+import { ExercisePillStrip, type ExercisePillStripHandle } from '@/components/workout/ExercisePillStrip';
+import { moveExercise } from '@/lib/exerciseOrder';
 import { enqueueRoutine, applyRoutineToCache, type PendingRoutine } from '@/lib/routineQueue';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { getLocalPreviousPerformance, getLocalAllTimeBestWeight } from '@/lib/previousPerformance';
@@ -40,10 +47,13 @@ import {
   flushExerciseNotes,
   refreshExerciseNotesFromServer,
 } from '@/lib/exerciseNotes';
-import { useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import { useSync } from '@/components/SyncProvider';
 import type { ActiveWorkoutExercise, ActiveSet, SetType } from '@/lib/types';
-import { groupWithPartners, dissolveGroupAt, normalizeSupersetGroups } from '@/lib/supersets';
+import { groupWithPartners, dissolveGroupAt, nextSupersetStep, normalizeSupersetGroups } from '@/lib/supersets';
+import { widgetWorkoutDone, type CardAction } from '@/lib/glance';
+import { workoutCardStore } from '@/lib/workoutCardStore';
+import { dueSetKey, restAddedSeconds, startNextExercise } from '@/lib/workoutGlance';
 import { SetTypeBadge, countsAsWorkingSet } from '@/components/workout/SetTypeBadge';
 import { SetTypeSheet } from '@/components/workout/SetTypeSheet';
 import { SupersetSheet } from '@/components/workout/SupersetSheet';
@@ -61,7 +71,15 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { haptics } from '@/lib/haptics';
 import { askForReview, noteWorkoutSaved } from '@/lib/storeReview';
 import { hasSavedPr } from '@/lib/reviewPrompt';
-import { roundVolume, abbreviateNumber, formatWeight, formatDuration, parseDuration, formatDistanceKm, parseDistanceKm } from '@/lib/format';
+import { roundVolume, abbreviateNumber, formatDuration, parseDuration } from '@/lib/format';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
+import {
+  distanceNum, distanceTextIn, liftInput, liftTextIn, loadableKg, parseDistance, parseLift, stepLift, typedNumber, weightIn, weightNum, weightText,
+  type DistanceUnit, type WeightUnit,
+} from '@/lib/unitPrefs';
+import { fitNumber } from '@/lib/fitNumber';
+import { draftsInUnits, knownDistances, knownWeights, type InputUnits } from '@/lib/workoutUnits';
 import { metricTypeOf, metricTypeDef, usesReps } from '@/lib/exercises';
 import {
   nextSetInputs,
@@ -74,6 +92,7 @@ import {
   type RoutineTargets,
 } from '@/lib/routineTargets';
 import { setVolumeKg } from '@/lib/sets';
+import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
 import { ShareSheet } from '@/components/share/ShareSheet';
@@ -89,8 +108,18 @@ import {
 } from '@/lib/workoutCoachEdit';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { SheetHandle } from '@/components/ui/SheetHandle';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
+
+// Letters past which the exercise name drops one text size, so a long name is
+// still about two lines. It wraps in full at either size.
+const LONG_EXERCISE_NAME = 34;
+
+// The - and + beside an open value in the active set row, and the room both take.
+const MINI_STEP_W = 28;
+const MINI_STEP_GAP = 4;
+const MINI_STEPS_W = 2 * (MINI_STEP_W + MINI_STEP_GAP);
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -108,22 +137,6 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const keepInSavedWorkout = (e: ActiveWorkoutExercise): boolean =>
   e.sets.some((s) => s.completed) || !!e.sessionNote?.trim();
 
-// ─── Supersets (migration 0060) ──────────────────────────────────────────────
-// After a set is logged for exercise `fromIdx`, decide the next step within its
-// superset group (members share supersetGroup, kept contiguous in the array):
-//  - 'solo'      : not in a group of 2+ → normal one-exercise-at-a-time behaviour.
-//  - 'advance'   : a member is BEHIND this round → hop to it with NO rest (mid-round).
-//  - 'round'     : the round is complete → rest, then go to the next round's first
-//                  member (idx; restTarget = the group's pinned round rest).
-//  - 'groupDone' : every member has finished all its sets → normal rest, stay.
-// The "next to log" is always the in-rotation member with the fewest completed sets
-// (ties by array order), which also handles unequal target sets for free.
-type SupersetStep =
-  | { kind: 'solo' }
-  | { kind: 'advance'; idx: number }
-  | { kind: 'round'; idx: number; restTarget: number }
-  | { kind: 'groupDone' };
-
 /** The targets a session slot hands to a routine row: only the keys that are
  *  set, and only for the axes the exercise logs. */
 function sessionTargets(ex: ActiveWorkoutExercise): Partial<RoutineTargets> {
@@ -138,34 +151,14 @@ function sessionTargets(ex: ActiveWorkoutExercise): Partial<RoutineTargets> {
  * timed slot with a target, " × 8-12 reps" for a rep slot, and nothing for a
  * timed slot without one (its stored 8-12 reps is only the table default).
  */
-function headerTarget(ex: ActiveWorkoutExercise): string {
+function headerTarget(ex: ActiveWorkoutExercise, unit: DistanceUnit): string {
   const target = slotTargetLabel(ex.exercise.metric_type, {
     target_duration_seconds: ex.targetDurationSeconds ?? null,
     target_distance_m: ex.targetDistanceM ?? null,
-  });
+  }, unit);
   if (target) return ` × ${target}`;
   if (!usesReps(ex.exercise.metric_type)) return '';
   return ` × ${ex.repsMin === ex.repsMax ? ex.repsMin : `${ex.repsMin}-${ex.repsMax}`} reps`;
-}
-
-function nextSupersetStep(exs: ActiveWorkoutExercise[], fromIdx: number, finished: boolean[]): SupersetStep {
-  const g = exs[fromIdx]?.supersetGroup;
-  if (g == null) return { kind: 'solo' };
-  const members = exs.map((e, i) => (e.supersetGroup === g ? i : -1)).filter((i) => i >= 0);
-  if (members.length < 2) return { kind: 'solo' };
-  const done = (i: number) => exs[i].sets.filter((s) => s.completed).length;
-  const target = (i: number) => exs[i].targetSets ?? 0;
-  // A member drops out of the rotation when it has hit its target OR the user has
-  // manually finished it — so finishing one member mid-superset can't wedge the hop.
-  const rotation = members.filter((i) => done(i) < target(i) && !finished[i]);
-  if (rotation.length === 0) return { kind: 'groupDone' };
-  const minDone = Math.min(...rotation.map(done));
-  if (minDone < done(fromIdx)) {
-    return { kind: 'advance', idx: rotation.find((i) => done(i) === minDone)! };
-  }
-  // Round-end rest = the just-logged (round-closing) member's rest, i.e. the rest set
-  // on the exercise you just finished the round on.
-  return { kind: 'round', idx: rotation[0], restTarget: exs[fromIdx].restSeconds ?? 0 };
 }
 
 // The member the pager WILL hop to after the current set on `fromIdx` is logged —
@@ -277,7 +270,9 @@ export default function ActiveWorkoutScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width: winW, height: winH } = useWindowDimensions();
+  const { width: winW, height: winH, fontScale } = useWindowDimensions();
+  // One value column of the active set row, measured: all of them are the same width.
+  const [valueColW, setValueColW] = useState(0);
   const workout = useWorkout();
   const { user, isLoaded: clerkLoaded } = useClerkUser();
   // Guests (no Clerk session) hit Supabase as the anon role, where RLS rejects
@@ -321,7 +316,11 @@ export default function ActiveWorkoutScreen() {
   // the wrong exercise. Only edited values are banked — anything auto-seeded is
   // recomputed on arrival, which keeps late-resolving history in play.
   const inputDraftsRef = useRef<Record<string, InputDraft>>({});
-  // Phase A — non-weight/rep axes. inputDuration is "m:ss"; inputDistance is km.
+  // Weights are kept in kg and distances in metres; the boxes hold the number
+  // in the person's own unit. This is the unit that text is in right now.
+  const units = useUnits();
+  const inputUnitsRef = useRef<InputUnits>({ lift: units.lift, distance: units.distance });
+  // Phase A — non-weight/rep axes. inputDuration is "m:ss"; inputDistance is in units.distance.
   // Each is only rendered when the exercise's metric_type uses that axis.
   const [inputDuration, setInputDuration] = useState('0:00');
   const [inputDistance, setInputDistance] = useState('');
@@ -387,13 +386,14 @@ export default function ActiveWorkoutScreen() {
   const [showCancelAlert, setShowCancelAlert] = useState(false);
   const [showNoSetsAlert, setShowNoSetsAlert] = useState(false);
   const [showErrorAlert, setShowErrorAlert] = useState('');
+  const finishingRef = useRef(false);
   // Prompt shown when a second routine is requested mid-session (see
   // isSwitchAttempt). `reloadKey` bumps to re-run the load effect after the user
   // discards the current session, so the requested routine loads in place.
   const [showSwitchAlert, setShowSwitchAlert] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [finishSetCount, setFinishSetCount] = useState(0);
-  // Save Workout sheet (Phase B.5) — shown on every finish (routine + blank).
+  // Save Workout sheet for routine and blank workouts with logged sets.
   // Lets the user set the title, backdate the start, add notes, see a summary,
   // review with Coach, and (blank workouts only) save the session as a routine.
   const [showFinishSheet, setShowFinishSheet] = useState(false);
@@ -458,7 +458,7 @@ export default function ActiveWorkoutScreen() {
   const swElapsedRef = useRef(0);
   const exerciseStartTimeRef = useRef<number | null>(null);
   const lastSetTimeRef = useRef<number | null>(null);
-  const pillsScrollRef = useRef<ScrollView>(null);
+  const pillStripRef = useRef<ExercisePillStripHandle>(null);
   // A resume's transient capture (half-logged unilateral side + inline stopwatch),
   // applied by the restore effect once currentIdx settles on the resumed index — so
   // the index-change reset effect can't wipe it (it runs first; the restore effect,
@@ -494,6 +494,17 @@ export default function ActiveWorkoutScreen() {
     !loading && !!currentEx && !!exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] && !overlayOpen
       && loggedInWorkout === 0,
   );
+  // Before the exercise starts: the swap button (it works until the first
+  // logged set). The first-set hint above takes over once it starts.
+  // The header scrolls with the page: back to the top before it is measured.
+  const liveSwapTarget = useSpotlightTarget('live_swap', undefined, () => mainScrollRef.current?.scrollTo({ y: 0, animated: false }));
+  // Shown or not: someone who opens the swap list does not need the tip.
+  const swapHintUsed = useSpotlightComplete('workout_swap');
+  useSpotlightTour(
+    'workout_swap',
+    !loading && !!currentEx && swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx])
+      && !exerciseStarted[currentIdx] && !overlayOpen,
+  );
   // Once a set is logged in this exercise, light the set number (warm-up,
   // drop set, failure).
   const setTypeTarget = useSpotlightTarget('set_type');
@@ -502,6 +513,9 @@ export default function ActiveWorkoutScreen() {
     'set_types',
     !loading && !!currentEx && !!exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] && loggedHere >= 1 && !overlayOpen,
   );
+  // A guide we wrote on the server for this account (lib/spotlightServer.ts).
+  // A step whose control is not drawn yet (the set row before Start) is skipped.
+  useServerGuide('workout', !loading && !!currentEx && !overlayOpen);
   // Every logger input calls this, stamping the open exercise onto the edit
   // guard. Effects compare editedForExRef against their own exercise's id.
   const markEdited = () => { editedForExRef.current = currentEx?.exercise.id ?? null; };
@@ -626,7 +640,7 @@ export default function ActiveWorkoutScreen() {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvt, (e) => {
-      setKbHeight(e.endCoordinates?.height ?? 0);
+      setKbHeight(keyboardCover(e));
       // Wait a tick so the padding from setKbHeight is laid out, then bring
       // the focused input above the keyboard.
       const target = kbScrollTargetRef.current;
@@ -757,7 +771,13 @@ export default function ActiveWorkoutScreen() {
       inputDraftsRef.current = {};
       editedForExRef.current = null;
       resumePendingRef.current = null;
-      if (id === 'new') {
+      // Today's own workout from Drona, handed over by the TODAY preview
+      // (lib/dayWorkout): built like a routine below, the saved routine untouched.
+      // Used up here, whatever happens next: a load that fails, or a later plain
+      // start of the same routine, must not pick it up.
+      const dayStart = peekDayWorkoutStart(id ?? '');
+      clearDayWorkoutStart();
+      if (id === 'new' && !dayStart) {
         // "Start cardio" from the dashboard hands over one exercise (one-shot,
         // lib/cardioLog). A fallback row without an id resolves like a library
         // add: temp id now, the real row in the background.
@@ -782,10 +802,10 @@ export default function ActiveWorkoutScreen() {
         return;
       }
       try {
-        let routine: any = null;
-        if (isGuestSession) {
+        let routine: any = dayStart;
+        if (!routine && isGuestSession) {
           routine = findGuestRoutine(id!);
-        } else {
+        } else if (!routine) {
           // Starting a workout must not wait on (or hang on) the network. If the
           // routine is cached (the Routines tab / Start modal cache it), use it
           // immediately — its structure rarely changes mid-session. Only hit the
@@ -854,7 +874,10 @@ export default function ActiveWorkoutScreen() {
             return {
               exercise: re.exercises,
               sets: Array.from({ length: re.sets }, (_, i) => ({
-                weight_kg: prev?.[i]?.weight_kg ?? 0,
+                // A weight Drona set for today's own workout leads; else last time's.
+                weight_kg: typeof re.target_weight_kg === 'number' && re.target_weight_kg > 0
+                  ? loadableKg(re.target_weight_kg, inputUnitsRef.current.lift)
+                  : prev?.[i]?.weight_kg ?? 0,
                 reps: prev?.[i]?.reps ?? re.reps_min,
                 completed: false,
               })),
@@ -876,11 +899,29 @@ export default function ActiveWorkoutScreen() {
           });
 
         // startWorkout seeds the started/finished flags (all false) in context.
-        workout.startWorkout(routine.id, routine.name, activeExs, { ownerId: user?.id ?? null, isGuestSession });
+        // A day's own workout carries its day in the session meta, which rides
+        // the crash snapshot, so a resumed session still never offers to update
+        // the saved routine (workout.isDayWorkout at finish).
+        workout.startWorkout(routine.id, routine.name, activeExs, {
+          ownerId: user?.id ?? null,
+          isGuestSession,
+          dayWorkout: dayStart ? dayStart.day_workout : null,
+        });
         clearSessionSwaps();
+        if (dayStart) {
+          // Exercises the device did not know start on temp ids; find or make
+          // their rows by name, as a library add does.
+          for (const ex of activeExs) {
+            const exId = ex.exercise?.id;
+            if (typeof exId === 'string' && exId.startsWith('temp-')) {
+              const { id: _drop, ...def } = ex.exercise as any;
+              void reconcileExerciseRow(def as ExerciseDef, exId);
+            }
+          }
+        }
 
         if (activeExs.length > 0 && activeExs[0].previousSets?.[0]) {
-          setInputWeight(String(activeExs[0].previousSets[0].weight_kg));
+          seedWeight(activeExs[0].previousSets[0].weight_kg);
           setInputReps(String(activeExs[0].previousSets[0].reps));
         }
       } catch {
@@ -1080,6 +1121,21 @@ export default function ActiveWorkoutScreen() {
   }, [currentIdx, resetStopwatch, restOverrideTarget, stopRestTimer, restGroupId, exercises,
       inputWeight, inputReps, inputDuration, inputDistance, inputResistance, swRunning]);
 
+  // kg -> lbs or km -> mi while numbers sit in the boxes: turn those numbers
+  // into the new unit, so the switch never changes what is about to be logged.
+  // Declared before the restore and prefill effects: they write in the new unit.
+  useEffect(() => {
+    const was = inputUnitsRef.current;
+    const now = { lift: units.lift, distance: units.distance };
+    if (was.lift === now.lift && was.distance === now.distance) return;
+    inputUnitsRef.current = now;
+    setInputWeight((t) => liftTextIn(t, was.lift, now.lift, [...knownWeights(currentEx), pendingFirst?.weight_kg]));
+    setInputDistance((t) => distanceTextIn(t, was.distance, now.distance, knownDistances(currentEx)));
+    inputDraftsRef.current = draftsInUnits(inputDraftsRef.current, was, now, exercises);
+    // Only the units: the rest is read as it stands when the unit changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [units.lift, units.distance]);
+
   // Apply a resume's transient capture once currentIdx settles on the resumed
   // index. Declared AFTER the index-change reset effect so, on the commit where the
   // index lands, this runs last and wins: the reset effect clears pendingFirst /
@@ -1102,8 +1158,15 @@ export default function ActiveWorkoutScreen() {
     // Typed-but-not-logged weight/reps. Merged rather than assigned so a draft
     // banked since this mount (possible when the snapshot's index lagged the live
     // one, leaving the capture pending until the user navigated here) isn't dropped.
+    // The unit may have changed since they were typed (Profile, or a switch on
+    // another screen while the workout was minimized). Older captures are metric.
+    const was = cap.inputUnits ?? { lift: 'kg' as const, distance: 'km' as const };
+    const now = inputUnitsRef.current;
     if (cap.inputDrafts) {
-      inputDraftsRef.current = { ...inputDraftsRef.current, ...cap.inputDrafts };
+      inputDraftsRef.current = {
+        ...inputDraftsRef.current,
+        ...draftsInUnits(cap.inputDrafts, was, now, exercises),
+      };
     }
     // The live inputs are only worth handing back when the open exercise is the one
     // they were typed for: an auto-seeded value recomputes on arrival anyway, and a
@@ -1114,13 +1177,13 @@ export default function ActiveWorkoutScreen() {
     // the value we just restored.
     if (cap.editedForExId && cap.editedForExId === currentEx?.exercise.id) {
       editedForExRef.current = cap.editedForExId;
-      if (cap.inputWeight != null) setInputWeight(cap.inputWeight);
+      if (cap.inputWeight != null) setInputWeight(liftTextIn(cap.inputWeight, was.lift, now.lift, knownWeights(currentEx)));
       if (cap.inputReps != null) setInputReps(cap.inputReps);
       // Duration only when the stopwatch wasn't in play — the branch above already
       // set the field from stopwatchSeconds, which is the more authoritative of the
       // two (a running timer leaves the mm:ss text stale until it's paused).
       if (!cap.stopwatchSeconds && cap.inputDuration != null) setInputDuration(cap.inputDuration);
-      if (cap.inputDistance != null) setInputDistance(cap.inputDistance);
+      if (cap.inputDistance != null) setInputDistance(distanceTextIn(cap.inputDistance, was.distance, now.distance, knownDistances(currentEx)));
       if (cap.inputResistance != null) setInputResistance(cap.inputResistance);
     }
     // currentEx is read above but deliberately not a dependency: this fires on the
@@ -1151,6 +1214,7 @@ export default function ActiveWorkoutScreen() {
       // the id comparison fails and the typed value is dropped.
       // Copied, not aliased: the ref keeps mutating.
       inputDrafts: { ...inputDraftsRef.current },
+      inputUnits: { ...inputUnitsRef.current },
       inputWeight,
       inputReps,
       // The non-weight axes ride along for the same reason: they're the same shared
@@ -1164,7 +1228,8 @@ export default function ActiveWorkoutScreen() {
       editedForExId: editedForExRef.current,
     });
   }, [setCaptureState, pendingFirst, sideEntering, firstSide, activeUnilateral, swElapsed,
-      inputWeight, inputReps, inputDuration, inputDistance, inputResistance, currentIdx, exercises]);
+      inputWeight, inputReps, inputDuration, inputDistance, inputResistance, currentIdx, exercises,
+      units.lift, units.distance]);
 
   // A success buzz the moment a rest period crosses its target (rest done).
   const restDoneFiredRef = useRef(false);
@@ -1280,6 +1345,7 @@ export default function ActiveWorkoutScreen() {
   // shows 50s"), else the routine target (lib/routineTargets nextSetInputs).
   // The stopwatch is left alone: pressing ▶ still times the hold from zero,
   // and logging without it records the value as typed.
+  const seedWeight = (kg: number) => setInputWeight(liftInput(kg, inputUnitsRef.current.lift));
   const seedTargetInputs = (ex: ActiveWorkoutExercise) => {
     const next = nextSetInputs({
       metricType: ex.exercise.metric_type,
@@ -1288,7 +1354,7 @@ export default function ActiveWorkoutScreen() {
       sets: ex.sets,
     });
     if (next.durationSeconds) setInputDuration(formatDuration(next.durationSeconds));
-    if (next.distanceM) setInputDistance(formatDistanceKm(next.distanceM));
+    if (next.distanceM) setInputDistance(distanceNum(next.distanceM, inputUnitsRef.current.distance));
   };
 
   // Seed the shared inputs for whichever exercise is now open — on arrival
@@ -1328,16 +1394,16 @@ export default function ActiveWorkoutScreen() {
       .filter(s => s.completed && s.set_type !== 'warmup').length;
     const prev = currentEx.previousSets;
     if (prev && prev[completedCount]) {
-      setInputWeight(String(prev[completedCount].weight_kg));
+      seedWeight(prev[completedCount].weight_kg);
       setInputReps(String(prev[completedCount].reps));
     } else if (completedCount > 0) {
       const last = currentEx.sets.filter(s => s.completed).pop();
       if (last) {
-        setInputWeight(String(last.weight_kg));
+        seedWeight(last.weight_kg);
         setInputReps(String(last.reps));
       }
     } else if (prev && prev[0]) {
-      setInputWeight(String(prev[0].weight_kg));
+      seedWeight(prev[0].weight_kg);
       setInputReps(String(prev[0].reps));
     } else {
       setInputWeight('0');
@@ -1379,7 +1445,7 @@ export default function ActiveWorkoutScreen() {
       .filter(s => s.completed && s.set_type !== 'warmup').length ?? 0;
     const previousSet = currentEx?.previousSets?.[nextSetIndex];
     if (previousSet && editedForExRef.current !== currentEx?.exercise.id) {
-      setInputWeight(String(previousSet.weight_kg));
+      seedWeight(previousSet.weight_kg);
       setInputReps(String(previousSet.reps));
     }
     // Supersets: starting one member starts the whole group — you train them back to
@@ -1396,7 +1462,8 @@ export default function ActiveWorkoutScreen() {
   };
 
   // Log a set
-  const handleLogSet = () => {
+  // `cardReps`: the reps chosen on the Lock Screen card, which win over the field.
+  const handleLogSet = (cardReps?: number) => {
     if (!currentEx) return;
     const axes = metricTypeDef(metricTypeOf(currentEx.exercise)).axes;
     const usesWeight = axes.some(a => a === 'weight' || a === 'added_weight' || a === 'assist_weight');
@@ -1404,8 +1471,9 @@ export default function ActiveWorkoutScreen() {
     const usesDuration = axes.includes('duration');
     const usesDistance = axes.includes('distance');
     const usesResistance = axes.includes('resistance');
-    const weight = usesWeight ? (parseFloat(inputWeight) || 0) : 0;
-    const reps = usesReps ? (parseFloat(inputReps) || 0) : 0;
+    const weight = usesWeight ? parseLift(inputWeight, inputUnitsRef.current.lift, knownWeights(currentEx)) : 0;
+    const reps = usesReps ? (cardReps ?? typedNumber(inputReps)) : 0;
+    if (cardReps != null) setInputReps(String(cardReps));
 
     // All-time weight PR: this set beats the best weight ever logged for this
     // exercise (all cached history + earlier sets today). allTimeBestWeight is
@@ -1444,7 +1512,7 @@ export default function ActiveWorkoutScreen() {
     if (enteringFirstSide) {
       setPendingFirst({ side: sideEntering, weight_kg: weight, reps, rpe: sessionRpe });
       setSideEntering(sideEntering === 'left' ? 'right' : 'left');
-      if (usesWeight) setInputWeight(String(weight));
+      if (usesWeight) seedWeight(weight);
       setInputReps(String(reps));
       if (prefs.restBetweenSides) startRestTimer(REST_BETWEEN_SIDES_SECONDS);
       return;
@@ -1473,14 +1541,15 @@ export default function ActiveWorkoutScreen() {
       reps: leftReps,
       completed: true,
       duration_seconds: usesDuration ? durationSecs : null,
-      distance_m: usesDistance ? parseDistanceKm(inputDistance) : null,
-      resistance: usesResistance ? (parseFloat(inputResistance) || 0) : null,
+      distance_m: usesDistance ? parseDistance(inputDistance, inputUnitsRef.current.distance, knownDistances(currentEx)) : null,
+      resistance: usesResistance ? typedNumber(inputResistance) : null,
       set_type: activeSetType,
       rpe: leftRpe,
       is_unilateral: activeUnilateral,
       reps_right: activeUnilateral ? rightReps : null,
       rpe_right: activeUnilateral ? rightRpe : null,
       weight_kg_right: activeUnilateral ? rightW : null,
+      weights_held: activeUnilateral ? 1 : weightsHeld(currentEx.exercise),
     };
 
     // Find first incomplete set or add new
@@ -1569,7 +1638,7 @@ export default function ActiveWorkoutScreen() {
     const nextIdx = ex.sets.filter(s => s.completed && s.set_type !== 'warmup').length;
     const prev = currentEx.previousSets;
     if (prev && prev[nextIdx]) {
-      setInputWeight(String(prev[nextIdx].weight_kg));
+      seedWeight(prev[nextIdx].weight_kg);
       setInputReps(String(prev[nextIdx].reps));
     }
     // Per-set type + intensity reset to defaults for the next set.
@@ -1606,6 +1675,82 @@ export default function ActiveWorkoutScreen() {
     track('rest_skipped', { rest_elapsed_seconds: restTimer });
     stopRestTimer();
   };
+
+  // ── The live workout card (Lock Screen + Dynamic Island) ───────────────────
+  // This screen holds the typed numbers and the rest clock, so it tells the card
+  // (lib/workoutCardStore -> components/workout/WorkoutGlance) and, while it is
+  // open, does the card's button presses with its own handlers.
+  useEffect(() => {
+    if (!currentEx) { workoutCardStore.setLogger(null); return; }
+    workoutCardStore.setLogger({
+      setKey: dueSetKey({ exercises, started: exerciseStarted, finished: exerciseFinished, currentIdx }),
+      inputs: { weight: inputWeight, reps: inputReps, unit: inputUnitsRef.current.lift },
+      screenOnly: activeUnilateral || pendingFirst != null,
+      warmup: activeSetType === 'warmup',
+    });
+  }, [currentEx, exercises, exerciseStarted, exerciseFinished, currentIdx, inputWeight, inputReps, activeUnilateral, pendingFirst, activeSetType, units.lift]);
+
+  // A rest that was still running when the workout was minimized goes on.
+  // Declared before the effect below, which would otherwise clear it first.
+  useEffect(() => {
+    const rest = workoutCardStore.rest();
+    if (!rest || rest.startMs + rest.seconds * 1000 <= Date.now()) return;
+    lastSetTimeRef.current = rest.startMs;
+    const tick = () => { if (lastSetTimeRef.current) setRestTimer(Math.floor((Date.now() - lastSetTimeRef.current) / 1000)); };
+    tick();
+    setRestGroupTarget(rest.seconds);
+    setRestGroupId(rest.group);
+    setIsResting(true);
+    if (restTimerRef.current) clearInterval(restTimerRef.current);
+    restTimerRef.current = setInterval(tick, 1000);
+  }, []);
+  const firstRestPublish = useRef(true);
+  useEffect(() => {
+    if (firstRestPublish.current) { firstRestPublish.current = false; return; }
+    const seconds = restOverrideTarget ?? restGroupTarget ?? (currentEx?.restSeconds ?? 0);
+    const startMs = lastSetTimeRef.current;
+    workoutCardStore.setRest(isResting && startMs != null && seconds > 0 ? { startMs, seconds, group: restGroupId } : null);
+    // `exercises`: a set logged during a rest starts a new one with the same target.
+  }, [isResting, restOverrideTarget, restGroupTarget, restGroupId, currentEx?.restSeconds, exercises, workout.isPaused]);
+
+  const handleCardAction = (a: CardAction) => {
+    switch (a.kind) {
+      case 'log':
+        if (!exerciseStarted[currentIdx]) handleStartExercise();
+        handleLogSet(a.value);
+        break;
+      case 'reps':
+        markEdited();
+        setInputReps(String(a.value));
+        break;
+      case 'restAdd': {
+        if (!isResting) break;
+        const seconds = restOverrideTarget ?? restGroupTarget ?? (currentEx?.restSeconds ?? 0);
+        const target = restAddedSeconds({ startMs: lastSetTimeRef.current ?? a.at * 1000, seconds }, a.value, a.at * 1000);
+        if (restOverrideTarget != null) setRestOverrideTarget(target);
+        else setRestGroupTarget(target); // pinned for this rest only
+        break;
+      }
+      case 'next': {
+        const next = startNextExercise({ exercises, started: exerciseStarted, finished: exerciseFinished, currentIdx });
+        if (!next) break;
+        stopRestTimer();
+        setExerciseStarted(next.started);
+        setExerciseFinished(next.finished);
+        setCurrentIdx(next.currentIdx);
+        startExerciseTimer();
+        break;
+      }
+    }
+  };
+  const cardActionRef = useRef(handleCardAction);
+  cardActionRef.current = handleCardAction;
+  const isThisWorkout = workout.isActive && workout.routineId === id;
+  useEffect(() => {
+    if (!isThisWorkout) return;
+    workoutCardStore.setHandler((a) => cardActionRef.current(a));
+    return () => workoutCardStore.setHandler(null);
+  }, [isThisWorkout]);
 
   // Delete a set
   const handleDeleteSet = (setIdx: number) => {
@@ -1886,10 +2031,6 @@ export default function ActiveWorkoutScreen() {
     const updated = exercises.filter((_, i) => i !== currentIdx);
     const newStarted = exerciseStarted.filter((_, i) => i !== currentIdx);
     const newFinished = exerciseFinished.filter((_, i) => i !== currentIdx);
-    // Keep the measured pill frames index-aligned with the exercise list so the
-    // reveal logic can't read a stale frame after a removal.
-    pillLayoutsRef.current.splice(currentIdx, 1);
-    pillLayoutsRef.current.length = updated.length;
     // Removing a member can leave a superset with one member — normalize dissolves it.
     workout.updateExercises(normalizeSupersetGroups(updated));
     setExerciseStarted(newStarted);
@@ -1922,7 +2063,6 @@ export default function ActiveWorkoutScreen() {
     const items = exercises.slice();
     const started = exerciseStarted.slice();
     const finished = exerciseFinished.slice();
-    const pills = pillLayoutsRef.current.slice();
     const pendingReconcile: { def: ExerciseDef; tempId: string }[] = [];
     // The pager must keep pointing at the same exercise when inserts and
     // removals shift the list under it.
@@ -1938,7 +2078,6 @@ export default function ActiveWorkoutScreen() {
         items.splice(step.index, 1);
         started.splice(step.index, 1);
         finished.splice(step.index, 1);
-        pills.splice(step.index, 1);
         if (step.index < nextIdx) nextIdx -= 1;
         else if (step.index === nextIdx) currentReplaced = true;
         applied += 1;
@@ -2008,13 +2147,11 @@ export default function ActiveWorkoutScreen() {
         items[step.index] = newEx;
         started[step.index] = false;
         finished[step.index] = false;
-        delete pills[step.index];
         if (step.index === nextIdx) currentReplaced = true;
       } else {
         items.splice(step.index, 0, newEx);
         started.splice(step.index, 0, false);
         finished.splice(step.index, 0, false);
-        pills.splice(step.index, 0, undefined as never);
         if (step.index <= nextIdx) nextIdx += 1;
       }
       pendingReconcile.push({ def, tempId });
@@ -2041,8 +2178,6 @@ export default function ActiveWorkoutScreen() {
       // open exercise. Same clear as the index-change reset path does.
       editedForExRef.current = null;
     }
-    pillLayoutsRef.current = pills;
-    pillLayoutsRef.current.length = items.length;
     // A removal can leave a superset holding one member; normalize dissolves it.
     workout.updateExercises(normalizeSupersetGroups(items));
     setExerciseStarted(started);
@@ -2097,11 +2232,6 @@ export default function ActiveWorkoutScreen() {
       mid_workout: !!exerciseStarted[currentIdx],
     });
     const map = res.indexMap;
-    const remap = <V,>(arr: V[]): V[] => {
-      const out = arr.slice();
-      map.forEach((ni, oi) => { out[ni] = arr[oi]; });
-      return out;
-    };
     const newIdx = map[currentIdx];
     const gAfter = res.items[newIdx]?.supersetGroup ?? null;
     // If ANY member of the new group is already being trained, start them all — you
@@ -2109,38 +2239,62 @@ export default function ActiveWorkoutScreen() {
     // members. (Any-member, not just the open one: picking a started exercise from
     // an unstarted one would otherwise leave the group half-started and the auto-hop
     // would land on the Start gate mid-round.)
-    let newStarted = remap(exerciseStarted);
-    if (gAfter != null) {
+    commitReorder(res.items, map, (newStarted) => {
+      if (gAfter == null) return newStarted;
       const anyStarted = res.items.some((e, i) => e.supersetGroup === gAfter && newStarted[i]);
-      if (anyStarted) {
-        newStarted = newStarted.map((st, i) => (res.items[i]?.supersetGroup === gAfter ? true : st));
-        // The open exercise may have just flipped live — bring up its sub-timer the
-        // way handleStartExercise would.
-        if (!exerciseStarted[currentIdx]) startExerciseTimer();
-      }
-    }
-    const newFinished = remap(exerciseFinished);
-    // Keep the measured pill frames index-aligned with the reordered list.
-    pillLayoutsRef.current = remap(pillLayoutsRef.current);
-    pillLayoutsRef.current.length = res.items.length;
+      if (!anyStarted) return newStarted;
+      // The open exercise may have just flipped live — bring up its sub-timer the
+      // way handleStartExercise would.
+      if (!exerciseStarted[currentIdx]) startExerciseTimer();
+      return newStarted.map((st, i) => (res.items[i]?.supersetGroup === gAfter ? true : st));
+    });
     clearGroupRest();
-    workout.updateExercises(res.items);
-    setExerciseStarted(newStarted);
-    setExerciseFinished(newFinished);
+  };
+  // Commit a new exercise order. `map` is old index -> new index; the started /
+  // finished flags follow their exercise, and the OPEN exercise stays open.
+  const commitReorder = (
+    items: ActiveWorkoutExercise[],
+    map: number[],
+    adjustStarted?: (started: boolean[]) => boolean[],
+  ) => {
+    const remap = <V,>(arr: V[]): V[] => {
+      const out = arr.slice();
+      map.forEach((ni, oi) => { out[ni] = arr[oi]; });
+      return out;
+    };
+    const newIdx = map[currentIdx];
+    const newStarted = remap(exerciseStarted);
+    workout.updateExercises(items);
+    setExerciseStarted(adjustStarted ? adjustStarted(newStarted) : newStarted);
+    setExerciseFinished(remap(exerciseFinished));
     if (newIdx !== currentIdx) {
       // Same exercise, new position. Move the pager WITHOUT letting the index-keyed
       // effects treat it as navigation: prevIdxRef gates the reset effect (stopwatch,
       // half-logged side), skipPrefillRef gates the input-prefill effect (typed
-      // weight/reps). Drop the remapped pill frame so the pill's remount re-measures
-      // and re-reveals against its true post-reorder position, and move the strip in
-      // the same beat so the reordered pager doesn't paint one frame at the old
-      // offset and then teleport (the currentIdx sync effect re-asserts the value).
+      // weight/reps). Move the strip in the same beat so the reordered pager doesn't
+      // paint one frame at the old offset and then teleport (the currentIdx sync
+      // effect re-asserts the value).
       prevIdxRef.current = newIdx;
       skipPrefillRef.current = true;
-      delete pillLayoutsRef.current[newIdx];
       scrollX.value = -newIdx * winW;
       setCurrentIdx(newIdx);
     }
+  };
+  // Pill row drag: hold a pill to unlock reorder mode, then drag it (see
+  // ExercisePillStrip). The rules for supersets live in lib/exerciseOrder.
+  const [pillReorderMode, setPillReorderMode] = useState(false);
+  const handleMoveExercise = (from: number, to: number) => {
+    const res = moveExercise(exercises, from, to);
+    if (res.items === exercises) return;
+    track('exercise_reordered', {
+      exercise_count: exercises.length,
+      moved_open_exercise: from === currentIdx,
+      superset_changed: res.groupsChanged,
+      mid_workout: exerciseStarted.some(Boolean),
+    });
+    commitReorder(res.items, res.indexMap);
+    // A pinned round rest belongs to the old superset shape.
+    if (res.groupsChanged) clearGroupRest();
   };
   const breakSuperset = () => {
     if (currentEx?.supersetGroup == null) return;
@@ -2195,16 +2349,27 @@ export default function ActiveWorkoutScreen() {
     leaveWorkout();
   };
 
-  const confirmCancel = () => {
-    haptics.warning();
-    setShowCancelAlert(false);
+  const finishWithoutSaving = (reason: 'cancelled' | 'no_sets') => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
     track('workout_discarded', {
-      reason: 'cancelled',
+      reason,
       duration_seconds: workout.elapsed,
       exercise_count: workout.exercises.length,
     });
     workout.finishWorkout();
     leaveWorkout();
+  };
+
+  const confirmCancel = () => {
+    haptics.warning();
+    setShowCancelAlert(false);
+    finishWithoutSaving('cancelled');
+  };
+
+  const confirmFinishWithoutSaving = () => {
+    setShowNoSetsAlert(false);
+    finishWithoutSaving('no_sets');
   };
 
   // Switch guard (see isSwitchAttempt): the user tapped "start" on a different
@@ -2263,28 +2428,18 @@ export default function ActiveWorkoutScreen() {
     // left up by the set logger.
     Keyboard.dismiss();
     const count = exercises.flatMap(e => e.sets.filter(s => s.completed)).length;
-    // A session with nothing logged is normally not worth saving. Notes are the
-    // exception, and for the same reason keepInSavedWorkout keeps a note-only
-    // exercise: the user typed it, so they mean to read it back. "Everything
-    // hurt, logged nothing" is a real session and blocking it would throw the
-    // notes away at the last step.
     const hasNotes = exercises.some(e => !!e.sessionNote?.trim());
-    // The finish INTENT. blocked_no_sets is a real funnel drop: they tapped
-    // finish with nothing logged and got sent back.
     track('workout_finish_opened', {
       set_count: count,
       has_notes: hasNotes,
-      blocked_no_sets: count === 0 && !hasNotes,
       elapsed_seconds: workout.elapsed,
     });
-    if (count === 0 && !hasNotes) {
+    if (count === 0) {
       setShowNoSetsAlert(true);
       return;
     }
     setFinishSetCount(count);
-    // Phase B.5 — the Save Workout sheet now shows for every finish (routine or
-    // blank). Title defaults to the routine name (or a smart name for blanks);
-    // start defaults to when the session began (editable for backdating).
+    // Default to the routine or suggested name and the session's start time.
     setFinishStartedAt(new Date(Date.now() - workout.elapsed * 1000));
     setFinishName(workout.routineId === 'new' ? suggestWorkoutName() : workout.routineName);
     setFinishNotes('');
@@ -2743,7 +2898,6 @@ export default function ActiveWorkoutScreen() {
     });
   };
 
-  const finishingRef = useRef(false);
   const confirmFinish = async (opts?: { name?: string; notes?: string; routineNameToSave?: string; startedAtIso?: string }) => {
     // Synchronous re-entry guard: setSaving is async, so a fast double-tap on
     // the confirm alert's Finish button (which has no disabled state during its
@@ -2839,6 +2993,8 @@ export default function ActiveWorkoutScreen() {
           ?.profile?.gender ?? null,
       };
 
+      widgetWorkoutDone(pendingRecapRef.current);
+
       // The activation event. Fired once per saved session, from the one place
       // both the guest and signed-in save paths pass through, using the recap
       // numbers so the event can never disagree with what the user just saw.
@@ -2886,12 +3042,12 @@ export default function ActiveWorkoutScreen() {
                 resistance: s.resistance ?? null,
                 set_type: s.set_type ?? 'normal', rpe: s.rpe ?? null,
                 is_unilateral: s.is_unilateral ?? false, reps_right: s.reps_right ?? null, rpe_right: s.rpe_right ?? null,
-                weight_kg_right: s.weight_kg_right ?? null,
+                weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
               })),
             })),
         });
         // Built before finishWorkout() clears the active session.
-        const guestOffer = buildGuestRoutineSyncOffer();
+        const guestOffer = workout.isDayWorkout() ? null : buildGuestRoutineSyncOffer();
         workout.finishWorkout();
         finishToast();
         if (guestOffer) {
@@ -2944,7 +3100,7 @@ export default function ActiveWorkoutScreen() {
               is_unilateral: s.is_unilateral ?? false,
               reps_right: s.reps_right ?? null,
               rpe_right: s.rpe_right ?? null,
-              weight_kg_right: s.weight_kg_right ?? null,
+              weight_kg_right: s.weight_kg_right ?? null, weights_held: s.weights_held ?? 1,
             })),
         }));
 
@@ -2982,7 +3138,7 @@ export default function ActiveWorkoutScreen() {
       // on the workout row anyway; the two writes are independent.
       let syncOffer: RoutineSyncOffer | null = null;
       try {
-        syncOffer = await buildDbRoutineSyncOffer();
+        syncOffer = workout.isDayWorkout() ? null : await buildDbRoutineSyncOffer();
       } catch {
         syncOffer = null;
       }
@@ -3011,6 +3167,8 @@ export default function ActiveWorkoutScreen() {
   const totalVolume = roundVolume(exercises
     .flatMap(e => e.sets.filter(s => s.completed).map(s => setVolumeKg(s)))
     .reduce((a, b) => a + b, 0));
+  // One decimal in kg; in lbs the number is twice as long, so whole.
+  const shownVolume = units.lift === 'kg' ? totalVolume : Math.round(weightIn(totalVolume, units.lift));
   const finishedCount = exerciseFinished.filter(Boolean).length;
 
   // Rest timer: `restTimer` counts up since the last logged set. We present it
@@ -3050,31 +3208,16 @@ export default function ActiveWorkoutScreen() {
   // current index changes (swipe, arrows, or a pill tap) we scroll the strip
   // just enough to bring the active pill fully into view with a little margin —
   // a minimal reveal rather than always re-centring, so stepping through
-  // exercises one at a time doesn't make the whole row crawl sideways. Pill
-  // widths vary with the exercise name, so we measure each pill's frame on
-  // layout and scroll in content coordinates, tracking the live scroll offset.
-  const pillLayoutsRef = useRef<{ x: number; width: number }[]>([]);
-  const pillScrollXRef = useRef(0);
+  // exercises one at a time doesn't make the whole row crawl sideways. The
+  // measuring and the scroll live in ExercisePillStrip.
   // Index whose reveal has already been issued, so the currentIdx effect skips a
   // redundant scroll for a swipe that pre-revealed its target alongside the page
   // snap (see the gesture's onEnd).
   const lastRevealedPillRef = useRef(currentIdx);
   const revealActivePill = useCallback((idx: number) => {
     lastRevealedPillRef.current = idx;
-    const frame = pillLayoutsRef.current[idx];
-    const scroller = pillsScrollRef.current;
-    if (!frame || !scroller) return;
-    const margin = 48; // breathing room so a sliver of the neighbour stays visible
-    const off = pillScrollXRef.current;
-    const left = frame.x;
-    const right = frame.x + frame.width;
-    // Already comfortably on-screen — leave the strip where the user left it.
-    if (left >= off + margin && right <= off + winW - margin) return;
-    // Otherwise scroll the minimum needed to clear the near edge. ScrollView
-    // clamps the upper bound; we only guard the lower bound.
-    const target = left < off + margin ? left - margin : right - winW + margin;
-    scroller.scrollTo({ x: Math.max(0, target), animated: true });
-  }, [winW]);
+    pillStripRef.current?.reveal(idx);
+  }, []);
   // Reveal on index change for arrow / pill-tap navigation. Swipes pre-reveal in
   // the gesture's onEnd (coupled with the page snap) and set lastRevealedPillRef,
   // so this skips them. On first mount it no-ops (ref seeded to currentIdx); the
@@ -3091,6 +3234,8 @@ export default function ActiveWorkoutScreen() {
     });
   }, [setCurrentIdx]);
 
+  // Where a touch on the exercise name began (see the name's onPress).
+  const nameTouch = useRef({ x: 0, y: 0 });
   const pagerPan = useMemo(() => Gesture.Pan()
     // On iOS a recognizer cancels touches in native children by default. Keep
     // number inputs/buttons responsive even if a tap contains a little drift.
@@ -3173,14 +3318,17 @@ export default function ActiveWorkoutScreen() {
 
     // Phase A — the set table is driven by the exercise's measurement type.
     const axes = metricTypeDef(metricTypeOf(currentEx.exercise)).axes;
+    const handHint = handWeightHint(currentEx.exercise);
     const axisHeader = (a: MetricAxis): string =>
-      a === 'weight' ? 'KG'
-      : a === 'added_weight' ? '+KG'
-      : a === 'assist_weight' ? '−KG'
+      a === 'weight' ? units.lift.toUpperCase()
+      : a === 'added_weight' ? `+${units.lift.toUpperCase()}`
+      : a === 'assist_weight' ? `−${units.lift.toUpperCase()}`
       : a === 'reps' ? 'REPS'
       : a === 'duration' ? 'TIME'
       : a === 'resistance' ? 'LEVEL'
-      : 'KM';
+      : units.distance.toUpperCase();
+    const axisUnit = (a: MetricAxis): 'lift' | 'distance' | null =>
+      a === 'weight' || a === 'added_weight' || a === 'assist_weight' ? 'lift' : a === 'distance' ? 'distance' : null;
     // A unilateral set reads as left/right per cell: reps "8/7", and weight "40/35"
     // only when the two sides used different loads (else the shared weight).
     const uniWeightDiffers = (s: ActiveSet) =>
@@ -3188,9 +3336,9 @@ export default function ActiveWorkoutScreen() {
     const axisDoneValue = (a: MetricAxis, s: ActiveSet): string =>
       a === 'reps' ? (s.is_unilateral ? `${s.reps}/${s.reps_right ?? 0}` : String(s.reps))
       : a === 'duration' ? formatDuration(s.duration_seconds)
-      : a === 'distance' ? formatDistanceKm(s.distance_m)
+      : a === 'distance' ? distanceNum(s.distance_m, units.distance)
       : a === 'resistance' ? String(s.resistance ?? 0)
-      : uniWeightDiffers(s) ? `${formatWeight(s.weight_kg)}/${formatWeight(s.weight_kg_right as number)}` : formatWeight(s.weight_kg);
+      : uniWeightDiffers(s) ? `${weightNum(s.weight_kg, units.lift)}/${weightNum(s.weight_kg_right as number, units.lift)}` : weightNum(s.weight_kg, units.lift);
 
     // One input cell per axis in the active row. Weight-ish axes share the
     // inputWeight/editField='weight' state (a type never uses two of them);
@@ -3218,11 +3366,11 @@ export default function ActiveWorkoutScreen() {
               // typing it — mark it, or the bank skips a hold started the usual way
               // (press ▶, never touch the field) and navigating away loses it.
               onPress={() => { haptics.tick(); markEdited(); if (swRunning) { pauseStopwatch(); } else { startStopwatch(); } }}
-              style={[styles.swBtn, { backgroundColor: swRunning ? C.muted : Colors.primary }]}
+              style={[styles.swBtn, { backgroundColor: swRunning ? C.muted : C.primary }]}
               hitSlop={6}
               accessibilityLabel={swRunning ? 'Pause timer' : 'Start timer'}
             >
-              <Feather name={swRunning ? 'pause' : 'play'} size={13} color={swRunning ? C.foreground : Colors.primaryFg} />
+              <Icon name={swRunning ? 'pause' : 'play'} size={13} color={swRunning ? C.foreground : C.primaryFg} />
             </TouchableOpacity>
             {swRunning ? (
               <Text style={[styles.swTime, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatDuration(swElapsed)}</Text>
@@ -3256,8 +3404,8 @@ export default function ActiveWorkoutScreen() {
             value: inputWeight,
             onChangeText: (value: string) => { markEdited(); setInputWeight(value); },
             keyboardType: 'decimal-pad' as const,
-            dec: () => { markEdited(); setInputWeight(String(Math.max(0, (parseFloat(inputWeight) || 0) - 2.5))); },
-            inc: () => { markEdited(); setInputWeight(String((parseFloat(inputWeight) || 0) + 2.5)); },
+            dec: () => { markEdited(); setInputWeight(stepLift(inputWeight, units.lift, -1)); },
+            inc: () => { markEdited(); setInputWeight(stepLift(inputWeight, units.lift, 1)); },
           }
         : a === 'reps'
         ? {
@@ -3265,8 +3413,8 @@ export default function ActiveWorkoutScreen() {
             value: inputReps,
             onChangeText: (value: string) => { markEdited(); setInputReps(value); },
             keyboardType: 'decimal-pad' as const,
-            dec: () => { markEdited(); setInputReps(String(Math.max(0, (parseFloat(inputReps) || 0) - 1))); },
-            inc: () => { markEdited(); setInputReps(String((parseFloat(inputReps) || 0) + 1)); },
+            dec: () => { markEdited(); setInputReps(String(Math.max(0, typedNumber(inputReps) - 1))); },
+            inc: () => { markEdited(); setInputReps(String(typedNumber(inputReps) + 1)); },
           }
         : a === 'duration'
         ? {
@@ -3281,19 +3429,26 @@ export default function ActiveWorkoutScreen() {
             value: inputDistance,
             onChangeText: (value: string) => { markEdited(); setInputDistance(value); },
             keyboardType: 'decimal-pad' as const,
-            dec: () => { markEdited(); setInputDistance(String(Math.max(0, Math.round(((parseFloat(inputDistance) || 0) - 0.5) * 100) / 100))); },
-            inc: () => { markEdited(); setInputDistance(String(Math.round(((parseFloat(inputDistance) || 0) + 0.5) * 100) / 100)); },
+            dec: () => { markEdited(); setInputDistance(String(Math.max(0, Math.round((typedNumber(inputDistance) - 0.5) * 100) / 100))); },
+            inc: () => { markEdited(); setInputDistance(String(Math.round((typedNumber(inputDistance) + 0.5) * 100) / 100)); },
           }
         : {
             value: inputResistance,
             onChangeText: (value: string) => { markEdited(); setInputResistance(value); },
             keyboardType: 'number-pad' as const,
-            dec: () => { markEdited(); setInputResistance(String(Math.max(0, (parseFloat(inputResistance) || 0) - 1))); },
-            inc: () => { markEdited(); setInputResistance(String((parseFloat(inputResistance) || 0) + 1)); },
+            dec: () => { markEdited(); setInputResistance(String(Math.max(0, typedNumber(inputResistance) - 1))); },
+            inc: () => { markEdited(); setInputResistance(String(typedNumber(inputResistance) + 1)); },
           };
 
       return (
-        <View key={a} style={cellStyle}>
+        <View
+          key={a}
+          style={cellStyle}
+          onLayout={interactive ? (e) => {
+            const w = Math.round(e.nativeEvent.layout.width);
+            setValueColW((p) => (p === w ? p : w));
+          } : undefined}
+        >
           {open && (
             <TouchableOpacity onPress={() => { haptics.tick(); cfg.dec(); }} style={[styles.miniStep, { backgroundColor: C.muted }]} hitSlop={6}>
               <Text style={[styles.miniStepText, { color: C.mutedFg }]}>−</Text>
@@ -3306,7 +3461,8 @@ export default function ActiveWorkoutScreen() {
             accessibilityLabel={`${axisHeader(a)} value`}
             placeholder={a === 'duration' ? '0:00' : '0'}
             placeholderTextColor={C.textMuted}
-            style={inputStyle}
+            // "132.3" does not fit between - and + at full size (lib/fitNumber.ts).
+            style={[inputStyle, { fontSize: fitNumber(cfg.value, valueColW - (open ? MINI_STEPS_W : 0), FontSize.xl, fontScale) }]}
             selectTextOnFocus
             onFocus={() => { setEditField(field); kbScrollTargetRef.current = 'logger'; }}
             onBlur={() => { setEditField((p) => (p === field ? null : p)); kbScrollTargetRef.current = null; }}
@@ -3320,24 +3476,96 @@ export default function ActiveWorkoutScreen() {
       );
     };
 
+    const details = { muscleGroup: currentEx.exercise.muscle_group, cue: currentEx.coachNote, from: 'workout' as const };
+
     return (
           <>
             {/* Exercise Header */}
             <View style={styles.exerciseHeader}>
+              {/* The form clip's still; a tap opens the loop over the workout.
+                  With no clip, a plain tile opens the form links. */}
+              <ExerciseClipThumb
+                exercise={currentEx.exercise}
+                subject={details}
+                size={52}
+                // Only the centred page plays; its neighbours show the still.
+                live={interactive}
+                style={{ marginRight: Spacing.md }}
+                fallback={
+                  // No clip (custom, or an exercise Drona made up): a plain
+                  // tile that opens the YouTube and Google form links.
+                  <View style={[styles.noClipTile, { backgroundColor: C.muted }]}>
+                    <Icon name="play-circle" size={16} color={C.textMuted} />
+                    <FormLinkMark />
+                  </View>
+                }
+              />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.muscleLabel, { color: C.textDim }]}>
-                  {currentEx.exercise.muscle_group || 'Exercise'}
-                </Text>
-                <Text style={[styles.exerciseName, { color: C.foreground }]} numberOfLines={1}>
-                  {currentEx.exercise.name}
-                </Text>
+                {/* The buttons share this short line, so the name below has the
+                    whole width and wraps in full: a name is never cut here. */}
+                <View style={styles.exerciseTopRow}>
+                  <Text style={[styles.muscleLabel, { color: C.textDim }]} numberOfLines={1}>
+                    {currentEx.exercise.muscle_group || 'Exercise'}
+                  </Text>
+                  {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
+                    <TouchableOpacity
+                      // Only the page on screen: every exercise page draws this header.
+                      ref={interactive ? liveSwapTarget : undefined}
+                      onPress={() => { swapHintUsed(); haptics.selection(); setShowSwapSheet(true); }}
+                      style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Swap ${currentEx.exercise.name}`}
+                    >
+                      <Icon name="shuffle" size={12} color={currentEx.swappedFrom ? C.accentText : C.textDim} />
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity
+                    onPress={removeExercise}
+                    style={[styles.removeBtn, { backgroundColor: C.muted }]}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${currentEx.exercise.name}`}
+                  >
+                    <Icon name="trash-2" size={12} color={C.textDim} />
+                  </TouchableOpacity>
+                </View>
+                {/* The name opens the same drawer as the tile: the clip, the
+                    coach's tip, the steps. None of that text is on this page. */}
+                <Pressable
+                  // The pager leaves touches alive during a swipe (cancelsTouchesInView
+                  // is off), so a swipe or a scroll that starts on the name is not a tap.
+                  onPressIn={(e) => { nameTouch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; }}
+                  onPress={(e) => {
+                    const { pageX, pageY } = e.nativeEvent;
+                    if (Math.abs(pageX - nameTouch.current.x) > 12 || Math.abs(pageY - nameTouch.current.y) > 12) return;
+                    haptics.selection();
+                    openExerciseDetails(currentEx.exercise, details);
+                  }}
+                  hitSlop={{ top: 2, bottom: 6 }}
+                  style={({ pressed }) => [styles.exerciseNameRow, { opacity: pressed ? 0.6 : 1 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={currentEx.exercise.name}
+                  accessibilityHint="Opens how to do it and the coach's tip"
+                >
+                  <Text
+                    style={[
+                      styles.exerciseName,
+                      currentEx.exercise.name.length > LONG_EXERCISE_NAME && styles.exerciseNameLong,
+                      { color: C.foreground },
+                    ]}
+                  >
+                    {currentEx.exercise.name}
+                  </Text>
+                  <Icon name="chevron-right" size={16} color={C.textMuted} />
+                </Pressable>
                 {currentEx.swappedFrom ? (
-                  <Text style={[styles.exerciseMeta, { color: C.accentText }]} numberOfLines={1}>
+                  <Text style={[styles.exerciseMeta, { color: C.accentText }]}>
                     Swapped from {currentEx.swappedFrom.exercise.name}
                   </Text>
                 ) : null}
                 <Text style={[styles.exerciseMeta, { color: C.textMuted }]}>
-                  {currentEx.targetSets} sets{headerTarget(currentEx)}{currentEx.restSeconds > 0 ? ` · ${currentEx.restSeconds}s rest` : ''}
+                  {currentEx.targetSets} sets{headerTarget(currentEx, units.distance)}{currentEx.restSeconds > 0 ? ` · ${currentEx.restSeconds}s rest` : ''}
                 </Text>
                 {(() => {
                   // Supersets: name the group + the members so the back-to-back flow is
@@ -3351,8 +3579,8 @@ export default function ActiveWorkoutScreen() {
                   const nextName = nextIdx != null ? exercises[nextIdx]?.exercise.name : null;
                   return (
                     <View style={styles.supersetBanner}>
-                      <Feather name="repeat" size={11} color={C.accentText} />
-                      <Text style={[styles.supersetBannerText, { color: C.accentText }]} numberOfLines={1}>
+                      <Icon name="repeat" size={11} color={C.accentText} />
+                      <Text style={[styles.supersetBannerText, { color: C.accentText }]} numberOfLines={3}>
                         Superset · {members.map(m => m.exercise.name).join(' + ')}
                         {nextName ? <Text style={styles.supersetNext}>{`   ·   up next: ${nextName}`}</Text> : null}
                       </Text>
@@ -3377,7 +3605,7 @@ export default function ActiveWorkoutScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={grouped ? 'Edit superset' : 'Make a superset'}
                       >
-                        <Feather name="link-2" size={10} color={grouped ? C.textMuted : C.accentText} />
+                        <Icon name="link-2" size={10} color={grouped ? C.textMuted : C.accentText} />
                         <Text style={[styles.supersetActionText, { color: grouped ? C.textMuted : C.accentText }]}>
                           {grouped ? 'Edit superset' : 'Superset'}
                         </Text>
@@ -3385,32 +3613,7 @@ export default function ActiveWorkoutScreen() {
                     </View>
                   );
                 })()}
-                {currentEx.coachNote ? (
-                  <Text style={[styles.coachCue, { color: C.accentText }]} numberOfLines={3}>
-                    {currentEx.coachNote}
-                  </Text>
-                ) : null}
               </View>
-              {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
-                <TouchableOpacity
-                  onPress={() => { haptics.selection(); setShowSwapSheet(true); }}
-                  style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Swap ${currentEx.exercise.name}`}
-                >
-                  <Feather name="shuffle" size={13} color={currentEx.swappedFrom ? C.accentText : C.textDim} />
-                </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity
-                onPress={removeExercise}
-                style={[styles.removeBtn, { backgroundColor: C.muted }]}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${currentEx.exercise.name}`}
-              >
-                <Feather name="trash-2" size={13} color={C.textDim} />
-              </TouchableOpacity>
             </View>
 
             {/* The per-exercise "elapsed" card was retired here: workout-elapsed
@@ -3436,7 +3639,7 @@ export default function ActiveWorkoutScreen() {
                     <View key={i} style={[styles.prevRow, { borderTopColor: C.border, backgroundColor: C.elevated }]}>
                       <Text style={[styles.prevCell, { color: C.textMuted, flex: 1 }]}>{i + 1}</Text>
                       <Text style={[styles.prevCellBold, { color: C.foreground, flex: 1, textAlign: 'center' }]}>
-                        {s.weight_kg} <Text style={{ color: C.textDim }}>kg</Text>
+                        {weightNum(s.weight_kg, units.lift)} <Text style={{ color: C.textDim }}>{units.lift}</Text>
                       </Text>
                       <Text style={[styles.prevCellBold, { color: C.foreground, flex: 1, textAlign: 'right' }]}>
                         {s.reps}
@@ -3458,10 +3661,10 @@ export default function ActiveWorkoutScreen() {
                   <Animated.View
                     entering={ZoomIn.duration(260)}
                     exiting={FadeOut.duration(200)}
-                    style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, backgroundColor: Colors.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: Radius.full, marginBottom: 10 }}
+                    style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, backgroundColor: C.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: Radius.full, marginBottom: 10 }}
                   >
-                    <Feather name="award" size={13} color={Colors.primaryFg} />
-                    <Text style={{ fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: Colors.primaryFg }}>New PR</Text>
+                    <Icon name="award" size={13} color={C.primaryFg} />
+                    <Text style={{ fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: C.primaryFg }}>New PR</Text>
                   </Animated.View>
                 )}
                 <View style={styles.setHeadRow}>
@@ -3469,11 +3672,25 @@ export default function ActiveWorkoutScreen() {
                   {showIntensity && (
                     <Text style={[styles.setHeadCell, styles.colRpe, { color: C.textDim }]}>{rpeScale === 'rir' ? 'RIR' : 'RPE'}</Text>
                   )}
-                  {axes.map((a) => (
-                    <Text key={a} style={[styles.setHeadCell, styles.colVal, { color: C.textDim }]}>{axisHeader(a)}</Text>
-                  ))}
+                  {axes.map((a) => {
+                    const unit = axisUnit(a);
+                    // The unit above the numbers is the switch: kg to lbs, km to mi.
+                    return unit ? (
+                      <UnitSwitch
+                        key={a} kind={unit} surface="workout" plain label={axisHeader(a)}
+                        style={styles.colVal} textStyle={[styles.setHeadCell, { color: C.textDim }]}
+                      />
+                    ) : (
+                      <Text key={a} style={[styles.setHeadCell, styles.colVal, { color: C.textDim }]}>{axisHeader(a)}</Text>
+                    );
+                  })}
                   <View style={styles.colCheck} />
                 </View>
+
+                {/* Dumbbells: people ask if 5 kg in each hand is 5 or 10. It is 5. */}
+                {!isFinished && axes.includes('weight') && handHint && (
+                  <Text style={[styles.handHint, { color: C.textMuted }]}>{handHint}</Text>
+                )}
 
                 {/* Done sets — settled history, receded. The set marker is the
                     type badge (tap to retype); warmups etc. read as W/D/F. */}
@@ -3493,10 +3710,10 @@ export default function ActiveWorkoutScreen() {
                       <Text key={a} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[styles.doneVal, styles.colVal, { color: C.textSecondary }]}>{axisDoneValue(a, s)}</Text>
                     ))}
                     {isFinished ? (
-                      <View style={styles.colCheck}><Feather name="check" size={14} color={C.accentText} /></View>
+                      <View style={styles.colCheck}><Icon name="check" size={14} color={C.accentText} /></View>
                     ) : (
                       <TouchableOpacity onPress={() => handleDeleteSet(realIdx)} style={styles.colCheck} hitSlop={6} accessibilityLabel={`Delete set ${i + 1}`}>
-                        <Feather name="x" size={12} color={Colors.danger} />
+                        <Icon name="x" size={12} color={Colors.danger} />
                       </TouchableOpacity>
                     )}
                   </Animated.View>
@@ -3515,14 +3732,14 @@ export default function ActiveWorkoutScreen() {
                           hitSlop={8}
                           accessibilityLabel="Swap which side you log first"
                         >
-                          <Feather name="repeat" size={12} color={C.accentText} />
+                          <Icon name="repeat" size={12} color={C.accentText} />
                           <Text style={[styles.sideHintText, { color: C.accentText }]}>
                             {sideEntering === 'left' ? 'Left side first' : 'Right side first'} · tap to swap
                           </Text>
                         </TouchableOpacity>
                       ) : (
                         <View style={styles.sideHint}>
-                          <Feather name="corner-down-right" size={12} color={C.accentText} />
+                          <Icon name="corner-down-right" size={12} color={C.accentText} />
                           <Text style={[styles.sideHintText, { color: C.accentText }]}>
                             Now {sideEntering} side · carried over, edit if different
                           </Text>
@@ -3546,7 +3763,7 @@ export default function ActiveWorkoutScreen() {
                         accessibilityLabel="Set type"
                       >
                         <SetTypeBadge type={activeSetType} num={countsAsWorkingSet(activeSetType) ? completedWorking + 1 : undefined} numColor={C.accentText} />
-                        <Feather name="chevron-down" size={9} color={C.textMuted} style={{ marginTop: 1 }} />
+                        <Icon name="chevron-down" size={9} color={C.textMuted} style={{ marginTop: 1 }} />
                       </TouchableOpacity>
 
                       {/* Intensity (RPE / RIR) — a tappable value that opens the picker. */}
@@ -3565,8 +3782,8 @@ export default function ActiveWorkoutScreen() {
                           until tapped; tapping focuses it (keypad) and reveals its −/+. */}
                       {axes.map((a) => renderAxisInput(a))}
 
-                      <TouchableOpacity onPress={() => { Keyboard.dismiss(); handleLogSet(); setEditField(null); }} style={[styles.colCheck, styles.commitBtn]} accessibilityLabel={`Log set ${doneCount + 1}`}>
-                        <Feather name="check" size={18} color={Colors.primaryFg} />
+                      <TouchableOpacity onPress={() => { Keyboard.dismiss(); handleLogSet(); setEditField(null); }} style={[styles.colCheck, [styles.commitBtn, { backgroundColor: C.primary }]]} accessibilityLabel={`Log set ${doneCount + 1}`}>
+                        <Icon name="check" size={18} color={C.primaryFg} />
                       </TouchableOpacity>
                     </View>
 
@@ -3578,7 +3795,7 @@ export default function ActiveWorkoutScreen() {
                         style={styles.resetTimerBtn}
                         accessibilityLabel="Reset timer"
                       >
-                        <Feather name="rotate-ccw" size={13} color={C.textMuted} />
+                        <Icon name="rotate-ccw" size={13} color={C.textMuted} />
                         <Text style={[styles.resetTimerText, { color: C.textMuted }]}>Reset timer</Text>
                       </TouchableOpacity>
                     )}
@@ -3591,7 +3808,7 @@ export default function ActiveWorkoutScreen() {
                         const usesWeightAxis = axes.some(a => a === 'weight' || a === 'added_weight' || a === 'assist_weight');
                         const usesRepsAxis = axes.includes('reps');
                         const prev = prevSets && prevSets[doneCount];
-                        if (prev && usesWeightAxis && usesRepsAxis) return `Last time: ${formatWeight(prev.weight_kg)} × ${prev.reps}`;
+                        if (prev && usesWeightAxis && usesRepsAxis) return `Last time: ${weightText(prev.weight_kg, units.lift, ' ')} × ${prev.reps}`;
                         if (prev && usesRepsAxis && !usesWeightAxis) return `Last time: ${prev.reps} reps`;
                         if (prevSets && prevSets.length > 0) return 'Past your last session. Keep going.';
                         return usesWeightAxis ? 'First time on this one. Find a weight you own.' : 'First time on this one. Set your baseline.';
@@ -3611,9 +3828,9 @@ export default function ActiveWorkoutScreen() {
             {/* Start Exercise Button (when not started) */}
             {!isStarted && !isFinished && (
               <View style={styles.startArea}>
-                <TouchableOpacity onPress={handleStartExercise} style={styles.startBtn}>
-                  <Feather name="play" size={18} color={Colors.primaryFg} />
-                  <Text style={styles.startBtnText}>Start Exercise</Text>
+                <TouchableOpacity onPress={handleStartExercise} style={[styles.startBtn, { backgroundColor: C.accent }]}>
+                  <Icon name="play" size={18} color={C.primaryFg} />
+                  <Text style={[styles.startBtnText, { color: C.primaryFg }]}>Start Exercise</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -3622,11 +3839,11 @@ export default function ActiveWorkoutScreen() {
             {isFinished && (
               <View style={styles.finishedBadge}>
                 <View style={[styles.finishedIcon, { backgroundColor: C.primarySubtle, borderWidth: 1, borderColor: C.primaryBorder }]}>
-                  <Feather name="check" size={28} color={C.accentText} />
+                  <Icon name="check" size={28} color={C.accentText} />
                 </View>
                 <Text style={[styles.finishedText, { color: C.foreground }]}>Done</Text>
                 <Text style={[styles.finishedSub, { color: C.textMuted }]}>
-                  {currentEx.sets.filter(s => s.completed).length} sets · {abbreviateNumber(currentEx.sets.filter(s => s.completed).reduce((a, s) => a + setVolumeKg(s), 0))} kg total volume
+                  {currentEx.sets.filter(s => s.completed).length} sets · {abbreviateNumber(weightIn(currentEx.sets.filter(s => s.completed).reduce((a, s) => a + setVolumeKg(s), 0), units.lift))} {units.lift} total volume
                 </Text>
                 <TouchableOpacity
                   onPress={() => {
@@ -3704,8 +3921,8 @@ export default function ActiveWorkoutScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={`Save ${n.a11y}`}
                       >
-                        <Feather name="check" size={13} color={Colors.primary} />
-                        <Text style={[styles.stickyNoteDoneText, { color: Colors.primary }]}>Done</Text>
+                        <Icon name="check" size={13} color={C.primary} />
+                        <Text style={[styles.stickyNoteDoneText, { color: C.primary }]}>Done</Text>
                       </TouchableOpacity>
                     </View>
                     <TextInput
@@ -3734,7 +3951,7 @@ export default function ActiveWorkoutScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={hasNote ? `Edit ${n.a11y}` : `Add ${n.a11y}`}
                 >
-                  <Feather name={hasNote ? n.icon : 'plus'} size={10} color={C.textMuted} />
+                  <Icon name={hasNote ? n.icon : 'plus'} size={10} color={C.textMuted} />
                   <Text
                     numberOfLines={1}
                     style={[styles.stickyNoteText, { color: hasNote ? C.mutedFg : C.textMuted }]}
@@ -3758,7 +3975,7 @@ export default function ActiveWorkoutScreen() {
       style={styles.settingsLink}
       accessibilityLabel="Workout settings"
     >
-      <Feather name="sliders" size={13} color={C.textMuted} />
+      <Icon name="sliders" size={13} color={C.textMuted} />
       <Text style={[styles.settingsLinkText, { color: C.textMuted }]}>Workout settings</Text>
     </TouchableOpacity>
   );
@@ -3772,7 +3989,15 @@ export default function ActiveWorkoutScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: C.background }]}>
+    <View
+      style={[styles.container, { backgroundColor: C.background }]}
+      // A touch anywhere but the pill row ends reorder mode. The touch still
+      // does its own job (the row's onTouchStart runs first and marks its own).
+      // The handler is always set: a prop that comes and goes with the mode
+      // changes the native view under a finger that is already down.
+      onTouchStart={() => { const inRow = pillStripRef.current?.touchedInside(); if (pillReorderMode && !inRow) setPillReorderMode(false); }}
+    >
+      <HeroWash />
       {/* TOP BAR */}
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
         <View style={styles.topCluster}>
@@ -3786,7 +4011,7 @@ export default function ActiveWorkoutScreen() {
             accessibilityRole="button"
             accessibilityLabel="Minimize workout"
           >
-            <Feather name="chevron-down" size={16} color={C.mutedFg} />
+            <Icon name="chevron-down" size={16} color={C.mutedFg} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={handleCancel}
@@ -3795,7 +4020,7 @@ export default function ActiveWorkoutScreen() {
             accessibilityRole="button"
             accessibilityLabel="Cancel workout"
           >
-            <Feather name="x" size={14} color={Colors.danger} />
+            <Icon name="x" size={14} color={Colors.danger} />
           </TouchableOpacity>
         </View>
 
@@ -3804,7 +4029,7 @@ export default function ActiveWorkoutScreen() {
             {workout.routineName}
           </Text>
           <View style={styles.timerRow}>
-            <Feather name="clock" size={11} color={workout.isPaused ? Colors.paused : C.textDim} />
+            <Icon name="clock" size={11} color={workout.isPaused ? Colors.paused : C.textDim} />
             <Text style={[styles.timerText, { color: workout.isPaused ? Colors.paused : C.textMuted }]}>{fmt(workout.elapsed)}</Text>
             {workout.isPaused && (
               <View style={styles.pausedBadge}>
@@ -3826,21 +4051,21 @@ export default function ActiveWorkoutScreen() {
               accessibilityRole="button"
               accessibilityLabel="Open your music app"
             >
-              <Feather name="music" size={13} color={C.mutedFg} />
+              <Icon name="music" size={13} color={C.mutedFg} />
             </TouchableOpacity>
           )}
           <TouchableOpacity
             onPress={handleFinishWorkout}
             disabled={saving}
             hitSlop={6}
-            style={[styles.finishBtn, saving && { opacity: 0.6 }]}
+            style={[[styles.finishBtn, { backgroundColor: C.accent }], saving && { opacity: 0.6 }]}
           >
             {saving ? (
-              <OrbLoader size="small" color={Colors.primaryFg} />
+              <OrbLoader size="small" color={C.primaryFg} />
             ) : (
               <>
-                <Feather name="check" size={12} color={Colors.primaryFg} />
-                <Text style={styles.finishBtnText}>Finish</Text>
+                <Icon name="check" size={12} color={C.primaryFg} />
+                <Text style={[styles.finishBtnText, { color: C.primaryFg }]}>Finish</Text>
               </>
             )}
           </TouchableOpacity>
@@ -3849,99 +4074,39 @@ export default function ActiveWorkoutScreen() {
 
       {/* EXERCISE NAV PILLS */}
       {exercises.length > 0 && (
-        <ScrollView
-          ref={pillsScrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.pillsContainer}
-          style={styles.pillsScroll}
-          onScroll={(e) => { pillScrollXRef.current = e.nativeEvent.contentOffset.x; }}
-          scrollEventThrottle={16}
-        >
-          {exercises.map((ex, i) => {
-            const isCurrent = i === currentIdx;
-            const isDone = exerciseFinished[i];
-            return (
-              <TouchableOpacity
-                key={`${ex.exercise.id}-${i}`}
-                onPress={() => goTo(i)}
-                hitSlop={{ top: 8, bottom: 8, left: 0, right: 0 }}
-                onLayout={(e) => {
-                  const firstMeasure = pillLayoutsRef.current[i] === undefined;
-                  pillLayoutsRef.current[i] = { x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width };
-                  // Only the first measurement reveals; later index changes go
-                  // through the effect / onEnd. This stops a width change (e.g.
-                  // the done-check icon appearing) from yanking the strip back
-                  // against a manual scroll.
-                  if (firstMeasure && i === currentIdx) revealActivePill(i);
-                }}
-                style={[
-                  styles.pill,
-                  {
-                    backgroundColor: isCurrent
-                      ? Colors.primary
-                      : isDone
-                        ? C.primarySubtle
-                        : C.muted,
-                    // Superset members share a lime outline so the group reads as a
-                    // bracket at the nav level too (restrained: alpha'd, not filled).
-                    borderColor: isCurrent
-                      ? Colors.primary
-                      : ex.supersetGroup != null
-                        ? colorWithAlpha(Colors.primary, 0.55)
-                        : isDone
-                          ? C.primaryBorder
-                          : C.border,
-                  },
-                ]}
-              >
-                {isDone && <Feather name="check" size={10} color={C.accentText} style={{ marginRight: 4 }} />}
-                <Text
-                  style={[
-                    styles.pillText,
-                    {
-                      color: isCurrent
-                        ? Colors.primaryFg
-                        : isDone
-                          ? C.accentText
-                          : C.textMuted,
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {ex.exercise.name.length > 16 ? ex.exercise.name.slice(0, 14) + '…' : ex.exercise.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-          <TouchableOpacity
-            onPress={() => { Keyboard.dismiss(); setShowAddExercise(true); }}
-            style={[styles.addPill, { borderColor: C.border }]}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Add exercise"
-          >
-            <Feather name="plus" size={13} color={C.textMuted} />
-          </TouchableOpacity>
-        </ScrollView>
+        <ExercisePillStrip
+          ref={pillStripRef}
+          exercises={exercises}
+          currentIdx={currentIdx}
+          finished={exerciseFinished}
+          reorderMode={pillReorderMode}
+          onReorderModeChange={setPillReorderMode}
+          onSelect={goTo}
+          onMove={handleMoveExercise}
+          onAdd={() => { Keyboard.dismiss(); setShowAddExercise(true); }}
+        />
       )}
 
+      {/* The sheet: the same page shape as the main tabs. The top bar and the
+          exercise pills sit on the sky; the work itself sits on the sheet. */}
+      <PageSheet style={styles.workSheet}>
       {/* MAIN CONTENT — horizontal exercise pager (see renderExerciseBody) */}
       {exercises.length === 0 ? (
         <ScrollView
+          keyboardDismissMode="on-drag"
           style={styles.mainScroll}
           contentContainerStyle={styles.mainContent}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.emptyState}>
             <View style={[styles.emptyIcon, { backgroundColor: C.muted }]}>
-              <Feather name="target" size={28} color={C.textDim} />
+              <Icon name="target" size={28} color={C.textDim} />
             </View>
             <Text style={[styles.emptyTitle, { color: C.foreground }]}>No exercises yet</Text>
             <Text style={[styles.emptySub, { color: C.textMuted }]}>Pick your first move and let's get to work.</Text>
-            <TouchableOpacity onPress={() => setShowAddExercise(true)} style={styles.addExerciseBtn}>
-              <Feather name="plus" size={15} color={Colors.primaryFg} />
-              <Text style={styles.addExerciseBtnText}>Add Exercise</Text>
+            <TouchableOpacity onPress={() => setShowAddExercise(true)} style={[styles.addExerciseBtn, { backgroundColor: C.accent }]}>
+              <Icon name="plus" size={15} color={C.primaryFg} />
+              <Text style={[styles.addExerciseBtnText, { color: C.primaryFg }]}>Add Exercise</Text>
             </TouchableOpacity>
             {renderSettingsLink()}
           </View>
@@ -3987,11 +4152,13 @@ export default function ActiveWorkoutScreen() {
         </GestureDetector>
       )}
 
+      </PageSheet>
+
       {/* BOTTOM PROGRESS BAR — sits above nav bar */}
       {exercises.length > 0 && (
         <View
           onLayout={(e) => setBottomBarH(e.nativeEvent.layout.height)}
-          style={[styles.bottomBar, { paddingBottom: 8, marginBottom: insets.bottom, backgroundColor: C.background, borderTopColor: C.borderSubtle }]}
+          style={[styles.bottomBar, { paddingBottom: 8 + insets.bottom, backgroundColor: C.background, borderTopColor: C.borderSubtle }]}
         >
           <TouchableOpacity
             onPress={() => goTo(currentIdx - 1)}
@@ -3999,21 +4166,21 @@ export default function ActiveWorkoutScreen() {
             hitSlop={4}
             style={[styles.navArrow, { backgroundColor: C.muted }, currentIdx === 0 && { opacity: 0.2 }]}
           >
-            <Feather name="chevron-left" size={18} color={C.mutedFg} />
+            <Icon name="chevron-left" size={18} color={C.mutedFg} />
           </TouchableOpacity>
 
           {isResting && exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] ? (
             /* RESTING — the bottom bar morphs into a slim rest strip. Same row,
                nav arrows still flank it, no tall card stealing the screen. */
             <View style={styles.restStrip}>
-              <Feather name="clock" size={14} color={restDone ? Colors.primary : C.accentText} />
-              <Animated.Text style={[styles.restStripTime, { color: restDone ? Colors.primary : C.foreground }, restPulseStyle]}>{restDisplay}</Animated.Text>
+              <Icon name="clock" size={14} color={restDone ? C.primary : C.accentText} />
+              <Animated.Text style={[styles.restStripTime, { color: restDone ? C.primary : C.foreground }, restPulseStyle]}>{restDisplay}</Animated.Text>
               <View style={[styles.restStripTrack, { backgroundColor: C.muted }]}>
-                <View style={{ flex: restPct, backgroundColor: restDone ? Colors.primary : C.accentText }} />
+                <View style={{ flex: restPct, backgroundColor: restDone ? C.primary : C.accentText }} />
                 <View style={{ flex: 100 - restPct }} />
               </View>
               <TouchableOpacity onPress={handleSkipRest} hitSlop={8}>
-                <Text style={[styles.restStripSkip, { color: restDone ? Colors.primary : C.textMuted }]}>
+                <Text style={[styles.restStripSkip, { color: restDone ? C.primary : C.textMuted }]}>
                   {restDone ? 'Done' : 'Skip'}
                 </Text>
               </TouchableOpacity>
@@ -4032,7 +4199,7 @@ export default function ActiveWorkoutScreen() {
               </View>
               <View style={styles.bottomStatItem}>
                 <Text style={[styles.bottomStatValue, { color: C.foreground }]}>
-                  {totalVolume}<Text style={[styles.bottomStatUnit, { color: C.textDim }]}>kg</Text>
+                  {shownVolume}<Text style={[styles.bottomStatUnit, { color: C.textDim }]}>{units.lift}</Text>
                 </Text>
                 <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>Vol</Text>
               </View>
@@ -4045,7 +4212,7 @@ export default function ActiveWorkoutScreen() {
             hitSlop={4}
             style={[styles.navArrow, { backgroundColor: C.muted }, currentIdx >= exercises.length - 1 && { opacity: 0.2 }]}
           >
-            <Feather name="chevron-right" size={18} color={C.mutedFg} />
+            <Icon name="chevron-right" size={18} color={C.mutedFg} />
           </TouchableOpacity>
         </View>
       )}
@@ -4199,7 +4366,7 @@ export default function ActiveWorkoutScreen() {
             ]}
           >
             <Pressable style={{ flexShrink: 1 }}>
-              <View style={[styles.handle, { backgroundColor: C.handle }]} />
+              <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={() => setShowFinishSheet(false)} />
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: C.foreground }]}>Finish Workout</Text>
                 <TouchableOpacity
@@ -4209,11 +4376,12 @@ export default function ActiveWorkoutScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Close finish workout"
                 >
-                  <Feather name="x" size={15} color={C.foreground} />
+                  <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
               <ScrollView
+                keyboardDismissMode="on-drag"
                 style={{ flexGrow: 0, flexShrink: 1 }}
                 contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg }}
                 showsVerticalScrollIndicator={false}
@@ -4225,7 +4393,7 @@ export default function ActiveWorkoutScreen() {
                   {[
                     { label: 'Sets', value: String(finishSetCount) },
                     { label: 'Duration', value: `${Math.floor(workout.elapsed / 60)}m` },
-                    { label: 'Volume', value: `${totalVolume}kg` },
+                    { label: 'Volume', value: `${shownVolume}${units.lift}` },
                   ].map((s) => (
                     <View key={s.label} style={[styles.finishStatCard, { backgroundColor: C.muted }]}>
                       <Text style={[styles.finishStatValue, { color: C.foreground }]}>{s.value}</Text>
@@ -4287,8 +4455,8 @@ export default function ActiveWorkoutScreen() {
                     },
                   ]}
                 >
-                  <View style={[styles.routineToggleIcon, { backgroundColor: saveAsRoutine ? Colors.primary : C.elevated }]}>
-                    <Feather name="repeat" size={14} color={saveAsRoutine ? Colors.primaryFg : C.textMuted} />
+                  <View style={[styles.routineToggleIcon, { backgroundColor: saveAsRoutine ? C.primary : C.elevated }]}>
+                    <Icon name="repeat" size={14} color={saveAsRoutine ? C.primaryFg : C.textMuted} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.routineToggleTitle, { color: C.foreground }]}>Save as routine</Text>
@@ -4300,12 +4468,12 @@ export default function ActiveWorkoutScreen() {
                     style={[
                       styles.routineCheckbox,
                       {
-                        borderColor: saveAsRoutine ? Colors.primary : C.border,
-                        backgroundColor: saveAsRoutine ? Colors.primary : 'transparent',
+                        borderColor: saveAsRoutine ? C.primary : C.border,
+                        backgroundColor: saveAsRoutine ? C.primary : 'transparent',
                       },
                     ]}
                   >
-                    {saveAsRoutine && <Feather name="check" size={12} color={Colors.primaryFg} />}
+                    {saveAsRoutine && <Icon name="check" size={12} color={C.primaryFg} />}
                   </View>
                 </TouchableOpacity>
 
@@ -4337,15 +4505,15 @@ export default function ActiveWorkoutScreen() {
                   disabled={!finishName.trim() || saving}
                   style={[
                     styles.formSaveBtn,
-                    { backgroundColor: Colors.primary, opacity: finishName.trim() && !saving ? 1 : 0.4 },
+                    { backgroundColor: C.accent, opacity: finishName.trim() && !saving ? 1 : 0.4 },
                   ]}
                 >
                   {saving ? (
-                    <OrbLoader size="small" color={Colors.primaryFg} />
+                    <OrbLoader size="small" color={C.primaryFg} />
                   ) : (
                     <>
-                      <Feather name="check" size={15} color={Colors.primaryFg} />
-                      <Text style={styles.formSaveBtnText}>
+                      <Icon name="check" size={15} color={C.primaryFg} />
+                      <Text style={[styles.formSaveBtnText, { color: C.primaryFg }]}>
                         {saveAsRoutine ? 'Save Workout & Routine' : 'Save Workout'}
                       </Text>
                     </>
@@ -4372,7 +4540,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={showCancelAlert}
         icon="alert-triangle"
-        iconColor="#f97316"
+        iconColor={C.foreground}
         title="Cancel Workout?"
         message="Your progress won't be saved if you cancel now."
         buttons={[
@@ -4385,10 +4553,13 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={showNoSetsAlert}
         icon="info"
-        iconColor="#3b82f6"
+        iconColor={C.foreground}
         title="No Sets Logged"
-        message="Log at least one set before finishing."
-        buttons={[{ text: 'OK', style: 'primary', onPress: () => setShowNoSetsAlert(false) }]}
+        message="This workout won’t be saved."
+        buttons={[
+          { text: 'Keep Going', onPress: () => setShowNoSetsAlert(false) },
+          { text: 'Finish Workout', style: 'primary', onPress: confirmFinishWithoutSaving },
+        ]}
         onClose={() => setShowNoSetsAlert(false)}
       />
 
@@ -4399,7 +4570,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={showSwitchAlert}
         icon="alert-triangle"
-        iconColor="#f97316"
+        iconColor={C.foreground}
         title="Finish this one first?"
         message={`You're still in the middle of ${
           workout.routineName ? `“${workout.routineName}”` : 'a workout'
@@ -4418,7 +4589,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={!!routineSync}
         icon="refresh-cw"
-        iconColor={Colors.primary}
+        iconColor={C.primary}
         title="Update Routine?"
         message={routineSync ? buildRoutineSyncMessage(routineSync) : ''}
         buttons={[
@@ -4453,7 +4624,7 @@ export default function ActiveWorkoutScreen() {
       <ThemedAlert
         visible={!!showErrorAlert}
         icon="alert-circle"
-        iconColor="#ef4444"
+        iconColor={Colors.danger}
         title="Error"
         message={showErrorAlert}
         buttons={[{
@@ -4476,18 +4647,18 @@ export default function ActiveWorkoutScreen() {
           there are exercises, else above the nav. */}
       <TouchableOpacity
         onPress={openCoach}
-        accessibilityLabel="Ask Coach Drona about this workout"
+        accessibilityLabel="Ask Drona AI about this workout"
         activeOpacity={0.85}
         style={[
           styles.coachFab,
           {
             bottom: insets.bottom + (exercises.length > 0 ? bottomBarH + 12 : 24),
-            backgroundColor: Colors.primary,
+            backgroundColor: C.primary,
           },
         ]}
       >
-        <DronaMark size={15} color={Colors.primaryFg} state="static" />
-        <Text style={styles.coachFabText}>Coach</Text>
+        <DronaMark size={15} color={C.primaryFg} state="static" />
+        <Text style={[styles.coachFabText, { color: C.primaryFg }]}>Coach</Text>
       </TouchableOpacity>
 
       {/* In-workout AI coach — reuses the full Coach Drona sheet (access gate,
@@ -4548,7 +4719,7 @@ const styles = StyleSheet.create({
     fontWeight: FontWeight.semibold,
     color: Colors.paused,
     textTransform: 'uppercase',
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
   finishBtn: {
     flexDirection: 'row',
@@ -4560,10 +4731,6 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
   },
   finishBtnText: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, color: Colors.primaryFg },
-  // Pills
-  pillsScroll: { flexGrow: 0 },
-  pillsContainer: { paddingHorizontal: Spacing.xl, paddingVertical: Spacing.sm, gap: 8 },
-
   // Floating Coach button — absolute, bottom-right, always present (independent
   // of the exercise list, so it shows on blank workouts too). Distinct elevated
   // pill so it reads as the AI assistant, not another lime action button.
@@ -4579,26 +4746,9 @@ const styles = StyleSheet.create({
     ...Shadow.elevated,
   },
   coachFabText: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: Colors.primaryFg },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  pillText: { fontSize: 11, fontWeight: FontWeight.semibold },
-  addPill: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-  },
 
   // Main
+  workSheet: { flex: 1, paddingTop: 8, marginTop: 6 },
   mainScroll: { flex: 1 },
   mainContent: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.lg, paddingBottom: 180 },
   pager: { flex: 1, overflow: 'hidden' },
@@ -4624,14 +4774,14 @@ const styles = StyleSheet.create({
   settingsLinkText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
 
   // Exercise header
+  noClipTile: { width: 52, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   exerciseHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: Spacing.xl },
-  muscleLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 4 },
-  exerciseName: { fontSize: FontSize.xxl, fontWeight: FontWeight.black, letterSpacing: -0.5 },
+  muscleLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, flex: 1 },
+  exerciseTopRow: { flexDirection: 'row', alignItems: 'center', minHeight: 28, marginBottom: 2 },
+  exerciseNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  exerciseName: { fontSize: FontSize.xxl, lineHeight: 26, fontWeight: FontWeight.black, letterSpacing: -0.5, flexShrink: 1 },
+  exerciseNameLong: { fontSize: FontSize.xl, lineHeight: 22, letterSpacing: -0.3 },
   exerciseMeta: { fontSize: 11, marginTop: 4 },
-  // Phase 2.5: AI Coach's per-exercise cue surfaced on the active workout
-  // card so the user remembers the intent ("RIR 2", "Hams-focused", etc.)
-  // while they're doing the set.
-  coachCue: { fontSize: 12, fontStyle: 'italic', marginTop: 6, lineHeight: 16 },
   supersetBanner: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 5 },
   supersetBannerText: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.3, flexShrink: 1 },
   // The "up next" tail on the superset banner — same lime, lighter weight so the
@@ -4641,7 +4791,7 @@ const styles = StyleSheet.create({
   supersetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 7 },
   supersetActionChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 9, borderRadius: Radius.full, borderWidth: 1 },
   supersetActionText: { fontSize: 11, fontWeight: FontWeight.semibold },
-  removeBtn: { width: 32, height: 32, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginLeft: Spacing.md },
+  removeBtn: { width: 28, height: 28, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center', marginLeft: Spacing.sm },
 
   // Timers
   timersRow: {
@@ -4655,7 +4805,7 @@ const styles = StyleSheet.create({
   },
   timerBlock: { alignItems: 'flex-start' },
   timerValue: { fontSize: FontSize.lg, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
-  timerLabel: { fontSize: 9, fontWeight: FontWeight.medium, textTransform: 'uppercase', letterSpacing: 2, marginTop: 2 },
+  timerLabel: { fontSize: 9, fontWeight: FontWeight.medium, textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 2 },
 
   // Rest timer card
   restCard: {
@@ -4666,7 +4816,7 @@ const styles = StyleSheet.create({
   },
   restCardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   restCardLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 3 },
-  restCardLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1.5 },
+  restCardLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },
   restCardValue: { fontSize: FontSize.xxxl, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
   skipRestBtn: {
     flexDirection: 'row',
@@ -4694,10 +4844,10 @@ const styles = StyleSheet.create({
 
   // Previous session
   prevSection: { marginBottom: Spacing.xl },
-  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 10 },
+  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
   prevTable: { borderRadius: Radius.xl, overflow: 'hidden', borderWidth: 1 },
   prevHeader: { flexDirection: 'row', paddingHorizontal: Spacing.lg, paddingVertical: 8 },
-  prevHeaderText: { fontSize: 9, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 1 },
+  prevHeaderText: { fontSize: 9, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },
   prevRow: { flexDirection: 'row', paddingHorizontal: Spacing.lg, paddingVertical: 12, borderTopWidth: 1 },
   prevCell: { fontSize: FontSize.xs, fontWeight: FontWeight.medium },
   prevCellBold: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
@@ -4722,7 +4872,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: Radius.lg,
-    backgroundColor: 'rgba(239,68,68,0.1)',
+    backgroundColor: 'rgba(212,87,78,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: 'auto',
@@ -4738,7 +4888,7 @@ const styles = StyleSheet.create({
   },
   inputRow: { flexDirection: 'row', gap: 0 },
   inputGroup: { flex: 1 },
-  inputLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 2, marginBottom: 8 },
+  inputLabel: { fontSize: 10, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 },
   inputControls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   inputDivider: { width: 1, alignSelf: 'stretch', marginHorizontal: 16, marginTop: 20 },
   inputStepBtn: { width: 36, height: 44, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },
@@ -4813,7 +4963,7 @@ const styles = StyleSheet.create({
   stickyNoteEditorLabel: {
     fontSize: 10,
     fontWeight: FontWeight.semibold,
-    letterSpacing: 1,
+    letterSpacing: 0.6,
   },
   stickyNoteDone: {
     flexDirection: 'row',
@@ -4850,7 +5000,7 @@ const styles = StyleSheet.create({
   // Unified set table (header · done rows · active row) — one shared grid.
   setTable: { marginBottom: Spacing.xl },
   setHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6, paddingBottom: 8 },
-  setHeadCell: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 1.5, textAlign: 'center' },
+  setHeadCell: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, textAlign: 'center' },
   colSet: { width: 30, textAlign: 'center', alignItems: 'center', justifyContent: 'center' },
   colVal: { flex: 1, alignItems: 'center', minWidth: 0 },
   colCheck: { width: 44, alignItems: 'center', justifyContent: 'center' },
@@ -4863,10 +5013,10 @@ const styles = StyleSheet.create({
   setRowDone: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth },
   doneVal: { fontSize: FontSize.base, fontVariant: ['tabular-nums'], textAlign: 'center' },
   setRowActive: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 6, borderRadius: Radius.lg, marginTop: 14 },
-  activeCellRow: { flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0 },
+  activeCellRow: { flexDirection: 'row', alignItems: 'center', gap: MINI_STEP_GAP, minWidth: 0 },
   activeInputPlain: { flex: 1, alignSelf: 'stretch', height: 44, textAlign: 'center', fontSize: FontSize.xl, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'] },
   activeInput: { flex: 1, height: 44, minWidth: 36, textAlign: 'center', fontSize: FontSize.xl, fontWeight: FontWeight.black, borderRadius: Radius.sm, fontVariant: ['tabular-nums'] },
-  miniStep: { width: 28, height: 30, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
+  miniStep: { width: MINI_STEP_W, height: 30, borderRadius: Radius.sm, alignItems: 'center', justifyContent: 'center' },
   miniStepText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   // Inline duration stopwatch cell.
   swCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minWidth: 0 },
@@ -4877,6 +5027,7 @@ const styles = StyleSheet.create({
   resetTimerBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, marginTop: 10 },
   resetTimerText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   sideHint: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, paddingVertical: 4, marginBottom: 2 },
+  handHint: { fontSize: FontSize.xs, textAlign: 'center', paddingVertical: 4 },
   sideHintText: { fontSize: FontSize.xs, fontWeight: FontWeight.bold, letterSpacing: 0.3 },
   lastTime: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 12 },
   bottomStatItem: { alignItems: 'center' },
@@ -4902,7 +5053,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: FontWeight.semibold,
     textTransform: 'uppercase',
-    letterSpacing: 1.5,
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
   formInput: {

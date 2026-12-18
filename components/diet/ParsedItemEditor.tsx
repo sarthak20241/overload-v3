@@ -21,19 +21,23 @@
  * (migration 0084) so the card stops calling it "Drona's estimate".
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View, Text, Pressable, TextInput, ScrollView, Modal, StyleSheet,
   Keyboard, Platform, useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
+import { useUnits } from '@/hooks/useBasicInfo';
+import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { Spacing, Radius, FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { loadFoodForEdit, macroKcal, type ParsedMealItem, type Per100Macros } from '@/lib/dietData';
 import { haptics } from '@/lib/haptics';
 import { useSupabaseClient } from '@/lib/supabase';
 import type { FoodServing, MealType } from '@/lib/foods';
 import { isMassUnit, isMeasurementUnit, massToGrams } from '@/lib/units';
+import { foodAmountIn, gramsText, servingLabelIn, type FoodUnit } from '@/lib/unitPrefs';
 import { fromPortion, toPortion, sizeForUnitChange, scaleServingNutrition } from '@/lib/servingSize';
 import { numbersTyped } from '@/lib/loggedEntryEdit';
 
@@ -64,14 +68,22 @@ const numOr = (s: string, fallback: number) => {
 // Three decimals: a gram amount in kg or lb (130 g = 0.065 kg) must survive.
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
 
-/** Grams a unit converts to on its own. Only mass and ml/l: a cup of rice is
+/** Grams a unit converts to on its own. Only mass, ml/l and fl oz: a cup of rice is
  *  not 237 g, so every other unit scales from the line's own grams instead. */
 function gramsOf(total: number, unit: string): number | null {
   const u = unit.trim().toLowerCase();
   if (isMassUnit(u)) return massToGrams(total, u);
   if (u === 'ml') return total;
   if (u === 'l') return total * 1000;
+  if (u === 'fl oz') return total * 29.5735;
   return null;
+}
+
+/** The two boxes in the person's food unit: 150 g -> 5.3 oz. A named portion
+ *  ("2 slice") reads the same in both. */
+function portionIn(amount: number, unit: string, food: FoodUnit): { amount: number; unit: string } {
+  const a = foodAmountIn(amount, unit, food);
+  return { amount: a.quantity, unit: a.label };
 }
 
 /** What the numbers are scaled FROM: the line as it opened, or as a serving
@@ -81,6 +93,8 @@ interface Base { total: number; grams: number; kcal: number; protein: number; ca
 
 export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, onDelete, preserveSnapshot = false }: Props) {
   const { C } = useTheme();
+  const { food: foodUnit } = useUnits();
+  const foodUnitRef = useRef(foodUnit);
   const s = makeStyles(C);
   const supabase = useSupabaseClient();
 
@@ -89,6 +103,9 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
   const [per100, setPer100] = useState<Per100Macros | null>(null);
   const [unit, setUnit] = useState('');
   const committedUnit = useRef('');
+  // What the two boxes say for the line as stored, in the person's unit. A 150 g
+  // line opens as 5.3 oz; saved untouched it must stay 150 g, not 5.3 oz.
+  const untouched = useRef({ amount: '', unit: '' });
   const derivedFromCatalog = useRef(false);
   const [amount, setAmount] = useState('1');
   const [grams, setGrams] = useState(0);
@@ -114,7 +131,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
     if (!item) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(e.endCoordinates?.height ?? 0));
+    const showSub = Keyboard.addListener(showEvt, (e) => setKbHeight(keyboardCover(e)));
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     return () => { showSub.remove(); hideSub.remove(); };
   }, [item]);
@@ -124,10 +141,12 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
   useEffect(() => {
     if (!item) return;
     setName(item.food_name);
-    const p = toPortion(item.quantity, item.serving_label, isMeasurementUnit);
+    const was = toPortion(item.quantity, item.serving_label, isMeasurementUnit);
+    const p = portionIn(was.amount, was.unit, foodUnitRef.current);
     setAmount(fmt(p.amount));
     setUnit(p.unit);
     committedUnit.current = p.unit;
+    untouched.current = { amount: fmt(p.amount), unit: p.unit };
     setGrams(item.grams);
     base.current = {
       total: p.amount, grams: item.grams,
@@ -150,6 +169,31 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
     });
     return () => { alive = false; };
   }, [item, supabase]);
+
+  // The g / oz switch was tapped with the sheet open: the same food, read in
+  // the other unit. Nothing about the amount eaten moves.
+  useEffect(() => {
+    if (foodUnitRef.current === foodUnit) return;
+    foodUnitRef.current = foodUnit;
+    if (!item) return;
+    const now = numOr(amount, 0);
+    const typed = unit.trim();
+    const asOpened = amount === untouched.current.amount && typed === untouched.current.unit;
+    // From the stored line or the real grams, not from the rounded box: 100 g
+    // reads 3.5 oz, and 3.5 oz worked back would read 99 g.
+    const was = toPortion(item.quantity, item.serving_label, isMeasurementUnit);
+    const p = asOpened ? portionIn(was.amount, was.unit, foodUnit)
+      : isMassUnit(typed.toLowerCase()) && now > 0 && grams > 0
+        ? (foodUnit === 'g' ? { amount: r0(grams), unit: 'g' } : portionIn(grams, 'g', 'oz'))
+      : portionIn(now, typed, foodUnit);
+    if (p.unit === typed) return;
+    const k = now > 0 ? p.amount / now : 1;
+    base.current = { ...base.current, total: base.current.total * k };
+    setAmount(fmt(p.amount));
+    setUnit(p.unit);
+    committedUnit.current = p.unit;
+    if (asOpened) untouched.current = { amount: fmt(p.amount), unit: p.unit };
+  }, [foodUnit, item, amount, unit, grams]);
 
   const amountNum = useMemo(() => numOr(amount, 0), [amount]);
 
@@ -213,9 +257,14 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
     return nextAmount;
   }
 
+  const servingPortion = (sv: FoodServing) => {
+    const p = toPortion(1, sv.label, isMeasurementUnit);
+    return portionIn(p.amount, p.unit, foodUnit);
+  };
+
   /** Pick a catalog serving: one of it, at its real grams. */
   function applyServing(sv: FoodServing) {
-    const p = toPortion(1, sv.label, isMeasurementUnit);
+    const p = servingPortion(sv);
     setAmount(fmt(p.amount));
     setUnit(p.unit);
     committedUnit.current = p.unit;
@@ -241,7 +290,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
   }
 
   const servingOn = (sv: FoodServing) => {
-    const p = toPortion(1, sv.label, isMeasurementUnit);
+    const p = servingPortion(sv);
     return p.amount === amountNum && p.unit.toLowerCase() === unit.trim().toLowerCase();
   };
 
@@ -249,8 +298,8 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
   const aboutLine = useMemo(() => {
     const u = unit.trim();
     if (!(amountNum > 0) || !u || gramsOf(1, u) !== null || !(grams > 0)) return '';
-    return `About ${r0(grams)} g`;
-  }, [amountNum, unit, grams]);
+    return `About ${gramsText(grams, foodUnit)}`;
+  }, [amountNum, unit, grams, foodUnit]);
 
   const touch = (setter: (v: string) => void) => (v: string) => {
     setMacrosTouched(true);
@@ -266,10 +315,10 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
   function save() {
     if (!item || !canSave) return;
     const finalAmount = commitUnit();
-    const stored = fromPortion(
-      { amount: finalAmount, unit: unit.trim() || 'serving' },
-      item, isMeasurementUnit,
-    );
+    const asOpened = fmt(finalAmount) === untouched.current.amount && unit.trim() === untouched.current.unit;
+    const stored = asOpened
+      ? { quantity: item.quantity, serving_label: item.serving_label }
+      : fromPortion({ amount: finalAmount, unit: unit.trim() || 'serving' }, item, isMeasurementUnit);
     const changed =
       macrosTouched ||
       stored.serving_label !== item.serving_label ||
@@ -349,7 +398,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
               style={s.nameInput} placeholderTextColor={C.textDim}
               accessibilityLabel="Food name"
             />
-            <Feather name="edit-2" size={13} color={C.textMuted} />
+            <Icon name="edit-2" size={13} color={C.textMuted} />
           </View>
 
           <Text style={s.eyebrow}>Meal</Text>
@@ -386,10 +435,10 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
                       onPress={() => applyServing(sv)}
                       hitSlop={4}
                       style={[s.chip, on ? s.chipOn : s.chipOff]}
-                      accessibilityLabel={`Serving ${sv.label}, ${r0(sv.grams)} grams`}
+                      accessibilityLabel={`Serving ${servingLabelIn(sv.label, foodUnit)}, ${gramsText(sv.grams, foodUnit)}`}
                     >
                       <Text style={[s.chipTxt, { color: on ? C.background : C.textSecondary }]}>
-                        {sv.label}
+                        {servingLabelIn(sv.label, foodUnit)}
                       </Text>
                     </Pressable>
                   );
@@ -408,9 +457,12 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
               />
             </View>
             <View style={s.unitCol}>
-              <Text style={s.eyebrow}>Unit</Text>
+              <View style={s.unitHead}>
+                <Text style={s.eyebrow}>Unit</Text>
+                <UnitSwitch kind="food" surface="food_editor" plain style={s.unitSwitch} textStyle={s.unitSwitchTxt} />
+              </View>
               <TextInput
-                value={unit} onChangeText={setUnit} onBlur={() => { commitUnit(); }} placeholder="g, slice"
+                value={unit} onChangeText={setUnit} onBlur={() => { commitUnit(); }} placeholder={`${foodUnit}, slice`}
                 autoCapitalize="none" autoCorrect={false}
                 style={s.input} placeholderTextColor={C.textDim} accessibilityLabel="Unit"
               />
@@ -510,6 +562,9 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     field: { flex: 1, marginBottom: Spacing.sm },
     amountCol: { flex: 2, marginBottom: Spacing.sm },
     unitCol: { flex: 3, marginBottom: Spacing.sm },
+    unitHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+    unitSwitch: { marginBottom: 4 },
+    unitSwitchTxt: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, color: C.textSecondary },
     totalTxt: {
       fontSize: FontSize.sm, color: C.textSecondary, fontVariant: ['tabular-nums'],
       marginTop: -2, marginBottom: Spacing.sm,

@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Icon } from '@/components/ui/Icon';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Spacing, FontSize, FontWeight, Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
@@ -85,7 +85,7 @@ export function InsightsStrip({
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <DronaMark size={14} color={C.accentText} state="static" />
+        <DronaMark size={14} state="static" />
         <Text style={[styles.headerText, { color: C.accentText }]}>Coach noticed</Text>
         {visible.length > 1 && (
           <View style={[styles.countPill, { backgroundColor: C.primaryMuted }]}>
@@ -131,16 +131,14 @@ export function InsightsStrip({
 
 const styles = StyleSheet.create({
   wrap: {
-    marginBottom: Spacing.xl,
+    marginBottom: Spacing.xxl,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: Spacing.xl,
-    // sm (not md): the header hugs its cards so the first card's title line
-    // clears the tab bar when the strip is the last thing above the fold.
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   headerText: {
     fontSize: FontSize.base,

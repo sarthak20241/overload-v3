@@ -272,3 +272,17 @@ Deno.test('after a menu pick hands over, the opener can still hide the sheet it 
   // Still busy: kept, not dropped.
   assertEquals(store.get(chat)?.busy, true);
 });
+
+Deno.test('leaving for a native screen preserves an idle chat until it resumes', () => {
+  const { store, events } = setup();
+  let closed = 0;
+  const onClose = () => { closed += 1; };
+  const id = store.open({ initialScreen: 'chat' }, onClose);
+  assertEquals(store.suspend(id), true);
+  store.release(id, onClose);
+  assertEquals(store.get(id)?.visible, false);
+  assertEquals(store.show(id), true);
+  assertEquals(store.get(id)?.visible, true);
+  assertEquals(closed, 1);
+  assertEquals(events.length, 0);
+});
