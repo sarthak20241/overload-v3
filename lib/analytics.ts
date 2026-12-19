@@ -393,6 +393,9 @@ export type AnalyticsEvent =
   | 'push_ask_shown'
   | 'push_ask_answered'
   | 'push_opened'
+  // A phone that said yes: saved for this account, or why not (step token | save, detail).
+  | 'push_token_saved'
+  | 'push_token_failed'
   // The notification switches and the offer of the workout reminder (components/push).
   | 'push_prefs_changed'
   | 'workout_reminder_ask_shown'

@@ -50,6 +50,32 @@ export async function askThenSave(ask: () => Promise<boolean>, save: () => Promi
 }
 
 /**
+ * Why a phone that said yes is not in push_tokens. The save never throws and
+ * never shows an error, so without this a lost phone is silent (on Android a
+ * third of the yeses never arrived). `step`: 'token' = the phone gave no push
+ * token, 'save' = the server did not take it.
+ */
+export type TokenFail = { step: 'token' | 'save'; detail: string };
+/** The same reason is reported again after this long: the save is tried on every return to the app. */
+export const REPORT_AGAIN_MS = 24 * 60 * 60 * 1000;
+const DETAIL_MAX = 120;
+
+/** null: not a failure (no permission yet, or a build with no notifications). Never carries the token. */
+export function tokenFail(step: TokenFail['step'], why: unknown): TokenFail | null {
+  const raw = why instanceof Error ? why.message : typeof why === 'string' ? why : 'unknown';
+  if (raw === 'no_permission' || raw === 'no_module') return null;
+  const detail = raw.replace(/Expo(nent)?PushToken\[[^\]]*\]/g, '[token]').replace(/\s+/g, ' ').trim().slice(0, DETAIL_MAX);
+  return { step, detail: detail || 'unknown' };
+}
+
+export const tokenFailKey = (f: TokenFail): string => `${f.step}:${f.detail}`;
+
+/** Whether this failure goes to analytics: a new reason, or the last one a day ago. */
+export function reportTokenFail(last: { key: string; at: number } | null, fail: TokenFail, now: number): boolean {
+  return !last || last.key !== tokenFailKey(fail) || now - last.at >= REPORT_AGAIN_MS;
+}
+
+/**
  * The screen a tapped server push opens, or null when the push is not one of
  * these. 'drona' is our own message (drona-push mode "send"): it names a
  * screen, and an unknown one lands on home. 'connect' is the ChatGPT/Claude

@@ -4,7 +4,7 @@
 // on a second day), and where a tapped push lands.
 
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { ASK_COPY, askDecision, askThenSave, noteFoodDay, pushRoute, REASK_AFTER_DAYS, showWhileOpen } from "./pushAsk.ts";
+import { ASK_COPY, askDecision, askThenSave, noteFoodDay, pushRoute, REASK_AFTER_DAYS, REPORT_AGAIN_MS, reportTokenFail, showWhileOpen, tokenFail, tokenFailKey } from "./pushAsk.ts";
 
 const NOW = "2026-11-20T10:00:00Z";
 
@@ -125,4 +125,36 @@ Deno.test("open app: our server pushes show, kept-sheet notices and unknown data
   assert(showWhileOpen({ type: "food_lapse" }));
   assertFalse(showWhileOpen({ coachSession: 3, route: "/nutrition" }));
   assertFalse(showWhileOpen({}));
+});
+
+// A yes with no saved phone was silent: on Android a third of the yeses never
+// reached push_tokens, and nothing said why.
+Deno.test("a failed phone save is reported once per reason, and again a day later", () => {
+  const t0 = Date.parse(NOW);
+  const fail = { step: "token", detail: "SERVICE_NOT_AVAILABLE" } as const;
+  assert(reportTokenFail(null, fail, t0));
+  const last = { key: tokenFailKey(fail), at: t0 };
+  assertFalse(reportTokenFail(last, fail, t0 + 60_000)); // every return to the app tries again: no flood
+  assert(reportTokenFail(last, { step: "save", detail: "refused" }, t0 + 60_000)); // a new reason
+  assert(reportTokenFail(last, fail, t0 + REPORT_AGAIN_MS));
+});
+
+Deno.test("no permission or no module is not a failure to report", () => {
+  assertEquals(tokenFail("token", "no_permission"), null);
+  assertEquals(tokenFail("token", "no_module"), null);
+  assertEquals(tokenFail("token", new Error("Fetching the token failed: SERVICE_NOT_AVAILABLE")), { step: "token", detail: "Fetching the token failed: SERVICE_NOT_AVAILABLE" });
+  assertEquals(tokenFail("save", "refused"), { step: "save", detail: "refused" });
+});
+
+Deno.test("the reason never carries a token, and stays short", () => {
+  const f = tokenFail("save", `bad ExponentPushToken[abcDEF123456] ${"x".repeat(300)}`)!;
+  assertFalse(f.detail.includes("abcDEF123456"));
+  assert(f.detail.length <= 120);
+});
+
+Deno.test("the phone is saved from the app's root, so an account the paywall stops tries again", async () => {
+  // PushSync lives in (app), which a locked account never reaches: a save that
+  // failed at the paywall's ask was never tried again.
+  assert(/syncPushToken\(/.test(await Deno.readTextFile("components/push/PushTaps.tsx")));
+  assert(/<PushTaps/.test(await Deno.readTextFile("app/_layout.tsx")));
 });

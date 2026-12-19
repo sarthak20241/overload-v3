@@ -3,8 +3,14 @@
  * server (push_sends.opened_at, which the "they do not use it" pause reads).
  * At the app's root, not in the tabs: someone the paywall stops never reaches
  * the tabs, and their taps were lost. Opening the screen is PushSync's work.
+ *
+ * It also saves this phone's push token for the signed-in account, on mount
+ * and on each return to the app, only when permission is already granted (it
+ * never asks). Here for the same reason: a save that failed at the paywall's
+ * ask was never tried again for an account that had not paid yet.
  */
 import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { track } from '@/lib/analytics';
@@ -12,14 +18,25 @@ import { watchNotificationTaps } from '@/lib/notifications';
 import { pushRoute } from '@/lib/pushAsk';
 import { tappedPush } from '@/lib/pushPrefs';
 import { notePushOpened } from '@/lib/pushPrefsApi';
+import { syncPushToken } from '@/lib/pushRegistration';
 
 /** The last tap counted: iOS and Android can name the tap that started the app more than once. */
 const KEY = 'push.lastTap.v1';
 
 export function PushTaps() {
-  const { isSignedIn } = useClerkUser();
+  const { isSignedIn, user } = useClerkUser();
+  const userId = isSignedIn ? user?.id ?? null : null;
   const last = useRef<string | null>(null);
   const [tap, setTap] = useState<{ id: string; data: Record<string, unknown> } | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    void syncPushToken({ userId });
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void syncPushToken({ userId });
+    });
+    return () => sub.remove();
+  }, [userId]);
 
   useEffect(() => watchNotificationTaps((id, data) => {
     if (pushRoute(data) === null || last.current === id) return;

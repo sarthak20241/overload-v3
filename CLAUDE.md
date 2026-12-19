@@ -144,7 +144,7 @@ deno test --allow-all supabase/functions/drona-push/ # server push run: claim be
 # drona_push_cron_secret. One copy per person per campaign; dry_run first.
 # curl -X POST https://<ref>.supabase.co/functions/v1/drona-push -H "x-cron-secret: $SECRET" -H 'Content-Type: application/json' \
 #   -d '{"mode":"send","campaign":"nov-checkin","title":"Drona here","body":"...","user_ids":["user_..."],"screen":"nutrition","dry_run":true}'
-deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition
+deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition; a yes that is not saved says why (push_token_failed, once per reason a day), and the save is tried again from the app's root
 deno test --allow-all lib/pushPrefs.test.ts # notification switches: the workout reminder is on until switched off, when the dashboard asks for permission, the time it suggests, which server row a tapped push came from
 deno test --allow-all supabase/functions/_shared/workoutPush.test.ts # workout reminder (drona-push): never after training or on a day they do not train, 2 for a first session, a 30 day pause after 3 unused; on a weekend with one session left in their week it says so
 deno test --allow-all supabase/functions/_shared/foodDayPush.test.ts # evening food message (drona-push): 20:00 their time when today has no food, three quiet evenings at most
