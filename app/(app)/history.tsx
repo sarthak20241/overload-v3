@@ -116,6 +116,7 @@ interface WorkoutRaw {
   notes?: string;
   /** The warm-up that was finished first; none = skipped or not offered. */
   warmup?: string | null;
+  warmup_moves?: string[] | null;
 }
 
 function formatDuration(sec: number) {
@@ -742,10 +743,10 @@ function SessionCardInner({
               {importedFromLabel(workout.source) ? ` · ${importedFromLabel(workout.source)}` : ''}
             </Text>
             {/* An activity card does not open, so its warm-up shows here. */}
-            {activity && warmupLabel(workout.warmup) ? (
+            {activity && warmupLabel(workout.warmup, workout.warmup_moves) ? (
               <View style={styles.wMetaItem}>
                 <Icon name="check" size={10} color={C.textSecondary} />
-                <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{warmupLabel(workout.warmup)}</Text>
+                <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{warmupLabel(workout.warmup, workout.warmup_moves)}</Text>
               </View>
             ) : null}
             {activity ? <ActivityMeta workout={workout} /> : (
@@ -890,10 +891,10 @@ function SessionCardInner({
               {workout.notes || 'No exercise details available.'}
             </Text>
           )}
-          {warmupLabel(workout.warmup) ? (
+          {warmupLabel(workout.warmup, workout.warmup_moves) ? (
             <View style={styles.warmupRow}>
               <Icon name="check" size={12} color={C.textMuted} />
-              <Text style={[styles.noExercises, { color: C.mutedFg }]}>{warmupLabel(workout.warmup)}</Text>
+              <Text style={[styles.noExercises, { color: C.mutedFg }]}>{warmupLabel(workout.warmup, workout.warmup_moves)}</Text>
             </View>
           ) : null}
           {workout.notes && workout.exercises && workout.exercises.length > 0 && (

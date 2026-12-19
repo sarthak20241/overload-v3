@@ -5,7 +5,8 @@
  * It is not an exercise. It lives beside the workout's exercise list, never in
  * it, so nothing that reads exercises or sets (volume, PRs, the set count, XP,
  * previous performance, the weekly cardio goal, the Lock Screen card) can see
- * it. A finished one is saved as one word on the workout (`workouts.warmup`);
+ * it. A finished one is saved as one word on the workout (`workouts.warmup`),
+ * with the names of the moves when only some were done (`warmup_moves`);
  * a skipped one saves nothing.
  *
  * How to do each move: lib/exerciseSteps.ts, found by the move's name. What a
@@ -124,6 +125,41 @@ export interface WarmupState {
   kind: WarmupKind;
   moves: WarmupMove[];
   status: 'open' | 'off' | 'done' | 'skipped';
+  /** Names of the moves ticked one by one. Absent = none (older snapshots lack it). */
+  ticked?: string[];
+}
+
+/** Ticks one move, or takes the tick off. The last tick finishes the warm-up. */
+export function tickMove(w: WarmupState, name: string, on = !w.ticked?.includes(name)): WarmupState {
+  const ticked = w.moves.map((m) => m.name).filter((n) => (n === name ? on : w.ticked?.includes(n)));
+  return { ...w, ticked, status: ticked.length === w.moves.length ? 'done' : w.status };
+}
+
+/** One part of the timer: a moment to get in place, or the move itself. */
+export interface TimerStep {
+  move: WarmupMove;
+  kind: 'ready' | 'go';
+  seconds: number;
+  /** Only for a hold that is done once on each side. */
+  side?: 'First side' | 'Other side';
+  /** The move is over when this part ends. */
+  last: boolean;
+}
+
+/** The moves as the timer runs them: 5 s to get in place, and 3 s to change sides in a hold. */
+export function timerSteps(moves: readonly WarmupMove[]): TimerStep[] {
+  return moves.flatMap((move): TimerStep[] => {
+    if (!/sec each side/.test(move.dose)) {
+      return [{ move, kind: 'ready', seconds: 5, last: false }, { move, kind: 'go', seconds: move.seconds, last: true }];
+    }
+    const seconds = move.seconds / 2;
+    return [
+      { move, kind: 'ready', seconds: 5, side: 'First side', last: false },
+      { move, kind: 'go', seconds, side: 'First side', last: false },
+      { move, kind: 'ready', seconds: 3, side: 'Other side', last: false },
+      { move, kind: 'go', seconds, side: 'Other side', last: true },
+    ];
+  });
 }
 
 /**
@@ -145,9 +181,15 @@ export function newWarmup(
 export const warmupToSave = (w: WarmupState | null | undefined): WarmupKind | null =>
   w?.status === 'done' ? w.kind : null;
 
-/** History's line for a saved one; null for a workout without it. */
-export const warmupLabel = (saved: unknown): string | null =>
-  saved === 'yoga' ? 'Yoga warm-up done' : saved === 'moves' ? 'Warm-up done' : null;
+/** The moves that were done, when it was only some of them. null = all, or no warm-up. */
+export const warmupMovesToSave = (w: WarmupState | null | undefined): string[] | null =>
+  w?.status === 'done' && w.ticked?.length && w.ticked.length < w.moves.length ? w.ticked : null;
+
+/** History's line for a saved one, with the moves when only some were done; null for a workout without it. */
+export const warmupLabel = (saved: unknown, moves?: readonly string[] | null): string | null => {
+  const name = saved === 'yoga' ? 'Yoga warm-up' : saved === 'moves' ? 'Warm-up' : null;
+  return name && (moves?.length ? `${name}: ${moves.join(', ')}` : `${name} done`);
+};
 
 /** Skipped this many workouts in a row: stop opening with it. */
 export const SKIPS_TO_STOP = 3;

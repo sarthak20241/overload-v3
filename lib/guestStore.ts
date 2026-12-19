@@ -74,6 +74,7 @@ export interface GuestWorkout {
   notes?: string;
   /** The warm-up that was done (lib/warmup). Absent = none. */
   warmup?: 'moves' | 'yoga' | null;
+  warmup_moves?: string[] | null;
   workout_sets: { id: string }[];
   exercises?: GuestWorkoutExercise[];
 }

@@ -35,7 +35,7 @@ interface WorkoutContextType {
   exercises: ActiveWorkoutExercise[];
   /** The warm-up at the top of the session, or null for one without (lib/warmup). */
   warmup: WarmupState | null;
-  setWarmupStatus: (status: WarmupState['status']) => void;
+  setWarmup: (warmup: WarmupState) => void;
   // Per-exercise "started" / "finished" flags, parallel to `exercises`. These
   // live in the context (not the workout screen) so they survive the screen
   // unmounting when the user switches tabs mid-session — otherwise completed
@@ -108,7 +108,7 @@ const WorkoutContext = createContext<WorkoutContextType>({
   elapsed: 0,
   exercises: [],
   warmup: null,
-  setWarmupStatus: () => {},
+  setWarmup: () => {},
   exerciseStarted: [],
   exerciseFinished: [],
   setExerciseStarted: () => {},
@@ -136,7 +136,6 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   const [elapsed, setElapsed] = useState(0);
   const [exercises, setExercises] = useState<ActiveWorkoutExercise[]>([]);
   const [warmup, setWarmup] = useState<WarmupState | null>(null);
-  const setWarmupStatus = useCallback((status: WarmupState['status']) => setWarmup((w) => (w ? { ...w, status } : w)), []);
   const [exerciseStarted, setExerciseStarted] = useState<boolean[]>([]);
   const [exerciseFinished, setExerciseFinished] = useState<boolean[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -368,13 +367,13 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   }, [isActive, isPaused]);
 
   const value = useMemo(() => ({
-    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmupStatus,
+    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmup,
     exerciseStarted, exerciseFinished, setExerciseStarted, setExerciseFinished,
     currentIdx, setCurrentIdx,
     startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,
   }), [
-    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmupStatus,
+    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmup,
     exerciseStarted, exerciseFinished, currentIdx,
     startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,

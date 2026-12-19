@@ -84,6 +84,8 @@ export interface PendingWorkout {
   linkedRoutineId: string | null;
   /** The warm-up that was done (workouts.warmup). Absent or null = none. */
   warmup?: WarmupKind | null;
+  /** The moves done, when only some were (workouts.warmup_moves). */
+  warmupMoves?: string[] | null;
   exercises: PendingExercise[];
   // --- flush progress / idempotency ---
   phase: PendingPhase;
@@ -222,7 +224,7 @@ async function insertWorkoutOrRecover(
   supabase: SupabaseClient,
   entry: PendingWorkout,
 ): Promise<{ id: string; finished: boolean }> {
-  const insert = (extra: { warmup?: string }) => supabase
+  const insert = (extra: { warmup?: string; warmup_moves?: string[] }) => supabase
     .from('workouts')
     .insert({
       // user_id omitted — default auth.jwt()->>'sub' fills it server-side.
@@ -236,8 +238,10 @@ async function insertWorkoutOrRecover(
     })
     .select('id')
     .single();
-  let { data, error } = await insert(entry.warmup ? { warmup: entry.warmup } : {});
-  // A database before 20261219150000: the workout matters, the warm-up note does not.
+  const warmup = entry.warmup ? { warmup: entry.warmup } : {};
+  let { data, error } = await insert(entry.warmupMoves ? { ...warmup, warmup_moves: entry.warmupMoves } : warmup);
+  // A database before 20261220100000, then before 20261219150000: the workout matters, the warm-up note does not.
+  if (error && missingColumn(error, ['warmup_moves'])) ({ data, error } = await insert(warmup));
   if (error && missingColumn(error, ['warmup'])) ({ data, error } = await insert({}));
   if (!error && data) return { id: data.id, finished: false };
   // 23505: this workout already landed on a prior attempt — recover its id by

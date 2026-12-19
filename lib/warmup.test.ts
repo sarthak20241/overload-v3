@@ -1,8 +1,7 @@
 // deno test --allow-all lib/warmup.test.ts
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
-  countSkip, newWarmup, pickWarmup, SKIPS_TO_STOP, WARMUP_MOVES, warmupLabel, warmupMinutes, warmupToSave, YOGA_FLOW, YOGA_POSES,
-} from './warmup.ts';
+  countSkip, newWarmup, pickWarmup, SKIPS_TO_STOP, WARMUP_MOVES, warmupLabel, warmupMinutes, warmupToSave, YOGA_FLOW, YOGA_POSES, tickMove, timerSteps, warmupMovesToSave } from './warmup.ts';
 import { everydaySteps } from './exerciseSteps.ts';
 
 const names = (groups: (string | null | undefined)[]) => pickWarmup(groups).map((m) => m.name);
@@ -72,4 +71,32 @@ Deno.test('three skips in a row turn it off, and the count starts again', () => 
     skips = r.skips;
   }
   assertEquals(countSkip(skips), { skips: 0, stop: true });
+});
+
+Deno.test('moves ticked one by one: some are saved by name, the last one finishes it', () => {
+  let w = newWarmup([], { on: true, yoga: true })!;
+  w = tickMove(w, 'Cobra Pose');
+  w = tickMove(w, 'Cat-Cow');
+  assertEquals([w.status, w.ticked], ['open', ['Cat-Cow', 'Cobra Pose']]);
+  assertEquals(warmupMovesToSave(w), null); // still running
+  const some = { ...w, status: 'done' as const };
+  assertEquals([warmupToSave(some), warmupMovesToSave(some)], ['yoga', ['Cat-Cow', 'Cobra Pose']]);
+  assertEquals(warmupLabel('yoga', warmupMovesToSave(some)), 'Yoga warm-up: Cat-Cow, Cobra Pose');
+  assertEquals(tickMove(w, 'Cat-Cow').ticked, ['Cobra Pose']);
+  assertEquals(tickMove(w, 'Cat-Cow', true).ticked, w.ticked); // the timer never takes a tick off
+  for (const m of YOGA_FLOW) w = tickMove(w, m.name, true);
+  assertEquals([w.status, warmupToSave(w), warmupMovesToSave(w)], ['done', 'yoga', null]);
+  assertEquals(warmupMovesToSave({ ...newWarmup([], { on: true, yoga: false })!, status: 'done' }), null); // Done with no ticks = all
+});
+
+Deno.test('the timer runs every move for its full time, and a hold once on each side', () => {
+  const steps = timerSteps(YOGA_FLOW);
+  assertEquals(steps.filter((x) => x.kind === 'go').reduce((n, x) => n + x.seconds, 0), 300);
+  assertEquals(steps.filter((x) => x.last).map((x) => x.move.name), YOGA_FLOW.map((m) => m.name));
+  assertEquals(
+    steps.filter((x) => x.move.name === 'Low Lunge').map((x) => [x.kind, x.seconds, x.side, x.last]),
+    [['ready', 5, 'First side', false], ['go', 30, 'First side', false], ['ready', 3, 'Other side', false], ['go', 30, 'Other side', true]],
+  );
+  // Counted moves change sides by themselves: one countdown.
+  assertEquals(timerSteps(WARMUP_MOVES.filter((m) => m.name === 'Bird Dog')).map((x) => x.kind), ['ready', 'go']);
 });

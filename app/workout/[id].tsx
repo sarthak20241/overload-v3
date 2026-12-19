@@ -100,7 +100,7 @@ import { RecapShareCard } from '@/components/share/RecapShareCard';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
 import { WarmupBlock } from '@/components/workout/WarmupBlock';
-import { newWarmup, warmupToSave } from '@/lib/warmup';
+import { newWarmup, tickMove, warmupMovesToSave, warmupToSave, type WarmupState } from '@/lib/warmup';
 import { warmupDone, warmupSkipped, warmupStoreRead, yogaOnToday } from '@/lib/warmupStore';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { buildWorkoutCoachContext, type WorkoutCoachContext } from '@/lib/workoutCoach';
@@ -945,10 +945,17 @@ export default function ActiveWorkoutScreen() {
   }, [id, clerkLoaded, reloadKey]);
 
   // ── The warm-up block (lib/warmup) ─────────────────────────────────────────
-  const { warmup, setWarmupStatus } = workout;
+  const { warmup, setWarmup } = workout;
+  const finishWarmup = (done: WarmupState) => {
+    haptics.success();
+    track('warmup_done', { kind: done.kind, moves: warmupMovesToSave(done)?.length ?? done.moves.length });
+    setWarmup({ ...done, status: 'done' });
+  };
   const skipWarmup = async (how: 'button' | 'started') => {
     if (!warmup) return;
-    setWarmupStatus('skipped');
+    // Some moves were ticked: those were done, so it is no skip.
+    if (warmup.ticked?.length) { finishWarmup(warmup); return; }
+    setWarmup({ ...warmup, status: 'skipped' });
     const stop = await warmupSkipped(user?.id);
     track('warmup_skipped', { kind: warmup.kind, how, turned_off: stop });
     if (!stop) return;
@@ -965,16 +972,18 @@ export default function ActiveWorkoutScreen() {
   const renderWarmup = () => (warmup && !anyStarted ? (
     <WarmupBlock
       warmup={warmup}
-      onDone={() => {
-        haptics.success();
-        track('warmup_done', { kind: warmup.kind });
-        setWarmupStatus('done');
+      cue={prefs.restEndCue}
+      onDone={() => finishWarmup(warmup)}
+      onTick={(name, on) => {
+        const next = tickMove(warmup, name, on);
+        if (next.status === 'done') finishWarmup(next);
+        else { haptics.selection(); setWarmup(next); }
       }}
       onSkip={() => { haptics.selection(); void skipWarmup('button'); }}
       onOpen={() => {
         // Asked for again: workouts open with it from now on too.
         if (warmup.status === 'off') setPreference('warmupBlock', true);
-        setWarmupStatus('open');
+        setWarmup({ ...warmup, status: 'open' });
       }}
     />
   ) : null);
@@ -3072,6 +3081,7 @@ export default function ActiveWorkoutScreen() {
           routine_id: linkedRoutineId,
           notes: workoutNotes ?? undefined,
           warmup: warmupToSave(warmup),
+          warmup_moves: warmupMovesToSave(warmup),
           workout_sets: allCompleted.map((_, i) => ({ id: `gs-${Date.now()}-${i}` })),
           exercises: exercises
             .filter(keepInSavedWorkout)
@@ -3164,6 +3174,7 @@ export default function ActiveWorkoutScreen() {
         totalVolumeKg: vol,
         linkedRoutineId,
         warmup: warmupToSave(warmup),
+        warmupMoves: warmupMovesToSave(warmup),
         exercises: pendingExercises,
         phase: 'queued',
         serverWorkoutId: null,
