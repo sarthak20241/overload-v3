@@ -52,10 +52,10 @@ import { getPendingWorkouts, removePendingWorkout } from '@/lib/syncQueue';
 import { pendingToHistoryRow } from '@/lib/pendingAdapters';
 import { earnedXp, importedFromLabel } from '@/lib/healthCardio';
 import {
-  activityKind, activityStats, activityWeek, averageLabel, formatDistance, formatPace, splitActivities, stepsAverage,
-  type ActivityKind, type StepsDay,
+  activityItems, activityKind, activityStats, activityWeek, averageLabel, daysLogged, formatDistance, formatPace,
+  localDay, splitActivities, stepsAverage, stepsLevel, type ActivityKind, type StepsByDay, type StepsDay,
 } from '@/lib/activityView';
-import { loadStepsWeek, onStepsSynced, peekStepsWeek } from '@/lib/stepsWeek';
+import { loadStepsWeek, loadStepsYear, onStepsSynced, peekStepsWeek, peekStepsYear } from '@/lib/stepsWeek';
 import { shortSteps } from '@/lib/activityGoals';
 import { applyEditsToHistoryRows, getPendingEdit, removePendingEdit } from '@/lib/editQueue';
 import { useSync } from '@/components/SyncProvider';
@@ -170,12 +170,15 @@ function MonthCalendar({
   onNext,
   onToday,
   noun = ['workout', 'workouts'],
+  steps,
 }: {
   year: number;
   month: number;
   workouts: WorkoutRaw[];
   /** What a day's sessions are called in the count: workouts, or activities. */
   noun?: [string, string];
+  /** The Activity view's steps: a day with steps is green too, and the count is of days. */
+  steps?: StepsByDay;
   selectedDate: Date | null;
   onSelectDate: (date: Date | null) => void;
   onPrev: () => void;
@@ -205,6 +208,15 @@ function MonthCalendar({
     const d = new Date(w.started_at);
     return d.getFullYear() === year && d.getMonth() === month;
   }).length;
+
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const monthStepDays = steps
+    ? daysLogged(
+        workouts.filter((w) => localDay(new Date(w.started_at)).startsWith(monthKey)),
+        new Map([...steps].filter(([d]) => d.startsWith(monthKey))),
+        new Date(year, month, 1),
+      )
+    : 0;
 
   // Build calendar cells
   const cells: (number | null)[] = [];
@@ -237,7 +249,9 @@ function MonthCalendar({
             {MONTH_NAMES[month]} {year}
           </Text>
           <Text style={[styles.calMonthSub, { color: C.textMuted }]}>
-            {monthWorkoutCount} {monthWorkoutCount !== 1 ? noun[1] : noun[0]}
+            {steps
+              ? `${monthStepDays} ${monthStepDays !== 1 ? 'days' : 'day'} logged`
+              : `${monthWorkoutCount} ${monthWorkoutCount !== 1 ? noun[1] : noun[0]}`}
           </Text>
         </View>
 
@@ -289,12 +303,16 @@ function MonthCalendar({
 
             const key = `${year}-${month}-${day}`;
             const count = workoutCounts[key] || 0;
-            const hasWorkout = count > 0;
+            const daySteps = steps?.get(`${monthKey}-${String(day).padStart(2, '0')}`);
+            // Steps: under 5k, from 5k, from 10k, as the legend says.
+            const stepShade = daySteps ? (daySteps < 5000 ? 1 : daySteps < 10000 ? 2 : 3) : 0;
+            const shade = Math.max(Math.min(count, 3), stepShade);
+            const hasWorkout = shade > 0;
             const todayDay = isToday(day);
             const isSelected = selectedDate && isSameDay(selectedDate, new Date(year, month, day));
 
             // A stronger green for more workouts, the same green as the grid.
-            const bgColor = hasWorkout ? C.heatDay[Math.min(count, 3) - 1] : C.glowBg;
+            const bgColor = hasWorkout ? C.heatDay[shade - 1] : C.glowBg;
             const textColor = hasWorkout ? C.heatFg : C.textSecondary;
 
             return (
@@ -350,18 +368,29 @@ function MonthCalendar({
 
       {/* Legend */}
       <View style={[styles.calLegend, { borderTopColor: C.borderSubtle }]}>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: C.glowBg }]} />
-          <Text style={[styles.legendText, { color: C.textDim }]}>Rest</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: C.heatDay[0] }]} />
-          <Text style={[styles.legendText, { color: C.textDim }]}>Trained</Text>
-        </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendSquare, { backgroundColor: C.heatDay[1], borderRadius: 999 }]} />
-          <Text style={[styles.legendText, { color: C.textDim }]}>Multiple sessions</Text>
-        </View>
+        {steps ? (
+          ['Under 5k', '5k to 10k', '10k+ steps'].map((l, i) => (
+            <View key={l} style={styles.legendItem}>
+              <View style={[styles.legendSquare, { backgroundColor: C.heatDay[i] }]} />
+              <Text style={[styles.legendText, { color: C.textDim }]}>{l}</Text>
+            </View>
+          ))
+        ) : (
+          <>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendSquare, { backgroundColor: C.glowBg }]} />
+              <Text style={[styles.legendText, { color: C.textDim }]}>Rest</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendSquare, { backgroundColor: C.heatDay[0] }]} />
+              <Text style={[styles.legendText, { color: C.textDim }]}>Trained</Text>
+            </View>
+            <View style={styles.legendItem}>
+              <View style={[styles.legendSquare, { backgroundColor: C.heatDay[1], borderRadius: 999 }]} />
+              <Text style={[styles.legendText, { color: C.textDim }]}>Multiple sessions</Text>
+            </View>
+          </>
+        )}
       </View>
     </View>
   );
@@ -384,17 +413,20 @@ function ActivityGrid({
   selectedDate,
   onSelectDate,
   noun = ['workout', 'workouts'],
+  steps,
 }: {
   workouts: WorkoutRaw[];
   /** What the year's count is called: workouts, or activities. */
   noun?: [string, string];
+  /** The Activity view's steps: they colour a day too, and the count is of days. */
+  steps?: StepsByDay;
   selectedDate: Date | null;
   onSelectDate: (date: Date | null) => void;
 }) {
   const { C } = useTheme();
   const scrollRef = useRef<ScrollView>(null);
 
-  const { weeks, monthLabels, levels, total } = useMemo(() => {
+  const { weeks, monthLabels, levels, total, logged } = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     // The grid ends on the Saturday of this week and starts 53 Sundays back.
@@ -426,6 +458,12 @@ function ActivityGrid({
       else lv[k] = 4;
     });
 
+    // The stronger of the two: a walk saved by the watch, or the day's steps.
+    steps?.forEach((n, date) => {
+      const k = dayKey(new Date(`${date}T12:00:00`));
+      lv[k] = Math.max(lv[k] ?? 0, stepsLevel(n));
+    });
+
     const wk: (Date | null)[][] = [];
     const labels: (string | null)[] = [];
     let lastMonth = -1;
@@ -447,8 +485,8 @@ function ActivityGrid({
         labels.push(null);
       }
     }
-    return { weeks: wk, monthLabels: labels, levels: lv, total: inRange };
-  }, [workouts]);
+    return { weeks: wk, monthLabels: labels, levels: lv, total: inRange, logged: steps ? daysLogged(workouts, steps, start) : 0 };
+  }, [workouts, steps]);
 
   const today = new Date();
   const levelColor = (level: number) =>
@@ -459,7 +497,9 @@ function ActivityGrid({
       <View style={styles.gridHeader}>
         <Text style={[styles.calMonthTitle, { color: C.foreground }]}>Last 12 months</Text>
         <Text style={[styles.calMonthSub, { color: C.textMuted, marginTop: 0 }]}>
-          {total} {total !== 1 ? noun[1] : noun[0]}
+          {steps
+            ? `${logged} ${logged !== 1 ? 'days' : 'day'} logged`
+            : `${total} ${total !== 1 ? noun[1] : noun[0]}`}
         </Text>
       </View>
 
@@ -492,6 +532,7 @@ function ActivityGrid({
                     const level = levels[dayKey(day)] ?? 0;
                     const isSelected = !!selectedDate && isSameDay(selectedDate, day);
                     const isToday = isSameDay(today, day);
+                    const daySteps = steps?.get(localDay(day));
                     return (
                       <TouchableOpacity
                         key={d}
@@ -499,7 +540,7 @@ function ActivityGrid({
                         hitSlop={{ top: 1, bottom: 1, left: 1, right: 1 }}
                         onPress={() => onSelectDate(isSelected ? null : day)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${GRID_MONTHS[day.getMonth()]} ${day.getDate()}, ${level > 0 ? 'trained' : 'rest'}`}
+                        accessibilityLabel={`${GRID_MONTHS[day.getMonth()]} ${day.getDate()}, ${daySteps ? `${daySteps} steps` : level > 0 ? (steps ? 'activity' : 'trained') : steps ? 'no steps' : 'rest'}`}
                         style={[
                           styles.gridCell,
                           { backgroundColor: levelColor(level) },
@@ -549,7 +590,8 @@ function intensityLabel(
 /** A row of History's list: a month title, or one session card. */
 type HistoryRow =
   | { kind: 'month'; key: string; label: string; count: number }
-  | { kind: 'card'; key: string; workout: WorkoutRaw; last: boolean };
+  | { kind: 'card'; key: string; workout: WorkoutRaw; last: boolean }
+  | { kind: 'steps'; key: string; date: string; steps: number; last: boolean };
 const rowKey = (r: HistoryRow) => r.key;
 
 // Memoised on its data. The three callbacks are new functions on every render
@@ -1031,27 +1073,50 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
   );
 }
 
+const NO_STEPS: StepsByDay = new Map();
+
 /**
- * Has this person's phone sent steps in the last 7 days? Read once (shared
- * with the dashboard through lib/stepsWeek) and again after a health sync
- * that brought new readings.
+ * Every day with steps in the last year: the Activity view's grid and list.
+ * Read again after a health sync (or a count typed by hand) that brought
+ * something new. Empty for a guest and until the first read lands.
  */
-function useHasSteps(clerkId: string | null): boolean {
+function useStepsYear(clerkId: string | null): StepsByDay {
   const supabase = useSupabaseClient();
-  const has = (w: StepsDay[] | null | undefined) => !!w && w.some((d) => d.steps != null);
-  const [value, setValue] = useState(() => (clerkId ? has(peekStepsWeek(clerkId)) : false));
+  const [value, setValue] = useState<StepsByDay>(() => (clerkId ? peekStepsYear(clerkId) : undefined) ?? NO_STEPS);
   useEffect(() => {
-    if (!clerkId) { setValue(false); return; }
+    setValue((clerkId ? peekStepsYear(clerkId) : undefined) ?? NO_STEPS);
+    if (!clerkId) return;
     let live = true;
-    const read = (fresh?: boolean) => loadStepsWeek(supabase, clerkId, { fresh }).then((w) => {
+    const read = (fresh?: boolean) => loadStepsYear(supabase, clerkId, { fresh }).then((y) => {
       // A failed read keeps what is on screen.
-      if (live && w) setValue(has(w));
+      if (live && y) setValue(y);
     });
     read();
     const off = onStepsSynced(() => read(true));
     return () => { live = false; off(); };
   }, [supabase, clerkId]);
   return value;
+}
+
+/** One past day's steps in the Activity list. */
+function StepsRowCard({ date, steps }: { date: string; steps: number }) {
+  const { C } = useTheme();
+  return (
+    <View
+      style={[styles.stepsRow, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
+      accessible
+      accessibilityLabel={`${formatDateShort(`${date}T12:00:00`)}: ${steps} steps`}
+    >
+      <Icon name="footprints" size={14} color={C.textMuted} />
+      <Text style={[styles.stepsRowDay, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+        {formatDateShort(`${date}T12:00:00`)}
+      </Text>
+      <Text style={[styles.stepsRowValue, { color: C.foreground }]} maxFontSizeMultiplier={1.4}>
+        {steps.toLocaleString('en-US')}
+        <Text style={[styles.stepsRowUnit, { color: C.textMuted }]}> steps</Text>
+      </Text>
+    </View>
+  );
 }
 
 // ─── Month Group Header ───────────────────────────────────────────────────────
@@ -1351,9 +1416,10 @@ function HistoryScreen() {
   // Memoized so per-keystroke filtering doesn't reprocess the full list +
   // O(n) lookups inside the group reducer on every render.
   const split = useMemo(() => splitActivities(workouts), [workouts]);
-  // The switch shows once there is a walk, run or ride, or when the phone
-  // sends steps: the Activity view holds the week's steps too.
-  const hasSteps = useHasSteps(isGuestSession ? null : user?.id ?? null);
+  // The switch shows once there is a walk, run or ride, or any day with steps:
+  // the Activity view holds the past days' steps too.
+  const stepsYear = useStepsYear(isGuestSession ? null : user?.id ?? null);
+  const hasSteps = stepsYear.size > 0;
   const hasActivities = split.activities.length > 0 || hasSteps;
   // Someone with only walks and runs (or steps) so far opens on them, not on an empty list.
   const [kindTouched, setKindTouched] = useState(false);
@@ -1392,17 +1458,46 @@ function HistoryScreen() {
     }
     return out;
   }, [filtered]);
+  // The Activity view with steps: each past day's steps stand in the list with
+  // the walks, runs and rides. A search is for activities, so it leaves them out.
+  const stepItems = useMemo(() => {
+    if (!isActivity || !hasSteps) return null;
+    const day = selectedDate ? localDay(selectedDate) : null;
+    const steps = search.trim()
+      ? new Map<string, number>()
+      : day ? new Map([...stepsYear].filter(([d]) => d === day)) : stepsYear;
+    return activityItems(filtered, steps);
+  }, [isActivity, hasSteps, stepsYear, filtered, selectedDate, search]);
   // One flat list of month titles and cards, for the FlatList below. Empty
   // while loading or when nothing matches: the header says so then.
   const rows = useMemo<HistoryRow[]>(() => {
     if (loading) return [];
     const out: HistoryRow[] = [];
+    if (stepItems) {
+      const months = new Map<string, typeof stepItems>();
+      for (const it of stepItems) {
+        const m = it.date.slice(0, 7);
+        const list = months.get(m);
+        if (list) list.push(it); else months.set(m, [it]);
+      }
+      for (const [m, items] of months) {
+        const label = `${MONTH_NAMES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
+        out.push({ kind: 'month', key: `m-${m}`, label, count: items.length });
+        items.forEach((it, i) => {
+          const last = i === items.length - 1;
+          out.push(it.kind === 'steps'
+            ? { kind: 'steps', key: `s-${it.date}`, date: it.date, steps: it.steps, last }
+            : { kind: 'card', key: it.workout.id, workout: it.workout, last });
+        });
+      }
+      return out;
+    }
     for (const g of grouped) {
       out.push({ kind: 'month', key: `m-${g.key}`, label: g.label, count: g.items.length });
       g.items.forEach((w, i) => out.push({ kind: 'card', key: w.id, workout: w, last: i === g.items.length - 1 }));
     }
     return out;
-  }, [grouped, loading]);
+  }, [grouped, stepItems, loading]);
 
   // Summary stats
   const totalVolume = useMemo(
@@ -1434,6 +1529,13 @@ function HistoryScreen() {
       return (
         <View style={{ backgroundColor: C.background }}>
           <MonthGroupHeader label={item.label} count={item.count} />
+        </View>
+      );
+    }
+    if (item.kind === 'steps') {
+      return (
+        <View style={[styles.cardRow, styles.stepsRowWrap, { backgroundColor: C.background }, item.last && styles.cardRowLast]}>
+          <StepsRowCard date={item.date} steps={item.steps} />
         </View>
       );
     }
@@ -1503,6 +1605,7 @@ function HistoryScreen() {
               <ActivityGrid
                 workouts={shown}
                 noun={isActivity ? ACTIVITY_NOUN : WORKOUT_NOUN}
+                steps={isActivity && hasSteps ? stepsYear : undefined}
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
               />
@@ -1512,6 +1615,7 @@ function HistoryScreen() {
                 month={calMonth}
                 workouts={shown}
                 noun={isActivity ? ACTIVITY_NOUN : WORKOUT_NOUN}
+                steps={isActivity && hasSteps ? stepsYear : undefined}
                 selectedDate={selectedDate}
                 onSelectDate={setSelectedDate}
                 onPrev={handlePrevMonth}
@@ -1576,7 +1680,7 @@ function HistoryScreen() {
         {/* Content */}
         {loading ? (
           <SkeletonCards />
-        ) : shown.length === 0 ? (
+        ) : shown.length === 0 && !stepItems ? (
           <View style={styles.emptyWrap}>
             <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
               <Icon name="clock" size={24} color={C.textDim} />
@@ -1590,11 +1694,11 @@ function HistoryScreen() {
                 : "Get your first session in and it'll show up here."}
             </Text>
           </View>
-        ) : filtered.length === 0 ? (
+        ) : (stepItems ?? filtered).length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={[styles.emptyTitle, { color: C.textMuted }]}>
               {selectedDate
-                ? `No ${isActivity ? 'activities' : 'workouts'} on ${MONTH_FULL[selectedDate.getMonth()]} ${selectedDate.getDate()}, ${selectedDate.getFullYear()}`
+                ? `No ${stepItems ? 'activities or steps' : isActivity ? 'activities' : 'workouts'} on ${MONTH_FULL[selectedDate.getMonth()]} ${selectedDate.getDate()}, ${selectedDate.getFullYear()}`
                 : `No results for "${search}"`}
             </Text>
             {selectedDate && (
@@ -1621,7 +1725,9 @@ function HistoryScreen() {
           {isActivity ? (
             <>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
-                {split.activities.length} {split.activities.length === 1 ? 'activity' : 'activities'}
+                {hasSteps && split.activities.length === 0
+                  ? `${stepsYear.size} ${stepsYear.size === 1 ? 'day' : 'days'} with steps`
+                  : `${split.activities.length} ${split.activities.length === 1 ? 'activity' : 'activities'}`}
               </Text>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
                 {totalDistance > 0 ? `${formatDistance(totalDistance, units.distance)} total` : ' '}
@@ -1963,6 +2069,11 @@ const styles = StyleSheet.create({
   },
   // One card in the list: the old group's gap below it, the month's gap after the last.
   cardRow: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.md },
+  stepsRowWrap: { paddingBottom: Spacing.sm },
+  stepsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: Spacing.md, paddingVertical: Spacing.md },
+  stepsRowDay: { flex: 1, fontSize: FontSize.sm },
+  stepsRowValue: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  stepsRowUnit: { fontSize: FontSize.xs, fontWeight: FontWeight.regular },
   cardRowLast: { paddingBottom: Spacing.xxl },
 
   // Workout Card
