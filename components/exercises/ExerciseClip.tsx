@@ -139,6 +139,29 @@ export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false
   clipId: string; live?: boolean; hd?: boolean; slow?: boolean; markSize?: number;
 }) {
   const settled = useSettled(live);
+  const poster = exerciseClipPoster(clipId);
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
+      {/* No fade: Android fades a picture in over 300 ms, and the tile is bare until then. */}
+      {poster != null ? (
+        <Image source={poster} style={t.fill} resizeMode="contain" fadeDuration={0} />
+      ) : (
+        // No bundled poster (an R2-only clip): the film mark, so the stage is
+        // never blank. The clip covers it once it has a picture.
+        <View style={t.noPoster}>
+          <Icon name="film" size={markSize} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
+        </View>
+      )}
+      {Video && settled ? <MovingClip clipId={clipId} hd={hd} slow={slow} /> : null}
+    </View>
+  );
+}
+
+/**
+ * Picks the clip's source and plays it. Its own component, so a row that only
+ * shows its still (most of a long list) has none of these hooks.
+ */
+function MovingClip({ clipId, hd, slow }: { clipId: string; hd: boolean; slow: boolean }) {
   const reduced = useReduceMotionLive();
   useClipManifestVersion();
   const sources = exerciseClipSources(clipId, hd);
@@ -150,30 +173,16 @@ export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false
   const [at, setAt] = useState(0);
   useEffect(() => { setAt(0); }, [sourcesKey]);
   const source = sources[at];
-  const poster = exerciseClipPoster(clipId);
   // Stable, so the player's statusChange listener is not re-added every render.
   const nextSource = useCallback(() => setAt((i) => i + 1), []);
-  const playing = !!(Video && source && !reduced && settled);
+  if (!source || reduced) return null;
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
-      {/* No fade: Android fades a picture in over 300 ms, and the tile is bare until then. */}
-      {poster != null ? <Image source={poster} style={t.fill} resizeMode="contain" fadeDuration={0} /> : null}
-      {/* No bundled poster (an R2-only clip): the film mark, so the stage is
-          never blank while no clip plays. */}
-      {!playing && poster == null ? (
-        <View style={t.noPoster}>
-          <Icon name="film" size={markSize} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
-        </View>
-      ) : null}
-      {playing ? (
-        <Player
-          key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
-          source={source!}
-          slow={slow}
-          onError={nextSource}
-        />
-      ) : null}
-    </View>
+    <Player
+      key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
+      source={source}
+      slow={slow}
+      onError={nextSource}
+    />
   );
 }
 
