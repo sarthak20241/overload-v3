@@ -5,6 +5,7 @@
  * RN <Modal>, per the project's Android edge-to-edge rule), sliding like the
  * other sheets.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -26,6 +27,7 @@ interface Props {
 
 export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
   const { mounted, slideStyle } = useSheetSlide(visible);

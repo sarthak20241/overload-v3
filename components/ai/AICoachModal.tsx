@@ -5,6 +5,7 @@
  * 3. Generate a Workout
  * Matches Figma design exactly.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import React, { useState, useRef, useEffect, useCallback, useMemo, createContext, useContext, useId } from 'react';
 import { BlurView } from 'expo-blur';
 import { keyboardCover } from '@/hooks/keyboardCover';
@@ -5675,6 +5676,9 @@ export function CoachSheet({
   source,
 }: AICoachModalProps & { sessionId: number; kept: boolean }) {
   const { C } = useTheme();
+  // Here, not in AICoachModal: the ready banner shows a kept sheet again with
+  // no opener (coachSessions.show).
+  useBodyPause(visible);
   const { user } = useClerkUser();
   const supabase = useSupabaseClient();
   const toast = useToast();

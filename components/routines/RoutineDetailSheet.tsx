@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
   View,
@@ -96,6 +97,7 @@ function routineSlotLabel(re: RoutineExerciseRaw, unit: DistanceUnit): string {
 
 export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap }: Props) {
   const { C } = useTheme();
+  useBodyPause(!!routine);
   const units = useUnits();
   const insets = useSafeAreaInsets();
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);

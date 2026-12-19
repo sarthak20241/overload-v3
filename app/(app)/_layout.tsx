@@ -1,4 +1,5 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
@@ -145,19 +146,39 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   // sometimes the Animated.View measured before the Modal was fully laid out,
   // leaving the sheet stuck at ~50% height with its X button clipped offscreen.
   // A manual shared-value translation is deterministic and immune to that race.
+  //
+  // Build first, slide second. The slide runs on a clock. When it started one
+  // frame after the sheet appeared, the phone was still putting the sheet's
+  // rows on screen, and the first part of the slide was lost: about 5 pictures
+  // of 29 on Android (2026-12-19). So a new sheet starts its slide from its
+  // own first layout (`onSheetLayout`), two frames later.
+  const slideRaf = useRef<number | null>(null);
+  const waitsForLayout = useRef(false);
+  const slideIn = useCallback(() => {
+    translateY.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) });
+  }, [translateY]);
+  const onSheetLayout = useCallback(() => {
+    if (!waitsForLayout.current) return;
+    waitsForLayout.current = false;
+    slideRaf.current = requestAnimationFrame(() => {
+      slideRaf.current = requestAnimationFrame(() => { slideRaf.current = null; slideIn(); });
+    });
+  }, [slideIn]);
+  // The spinning body behind the sheet stands still while it is up.
+  useBodyPause(visible || render);
   useEffect(() => {
     let rafId: number | null = null;
     if (visible) {
-      setRender(true);
       translateY.value = sheetHeight;
-      // Defer one frame so the Modal's native window is on screen before the slide.
-      rafId = requestAnimationFrame(() => {
-        translateY.value = withTiming(0, {
-          duration: 320,
-          easing: Easing.out(Easing.cubic),
-        });
-      });
+      if (render) {
+        // Opened again before the close ended: the sheet is on screen already.
+        rafId = requestAnimationFrame(slideIn);
+      } else {
+        waitsForLayout.current = true;
+        setRender(true);
+      }
     } else if (render) {
+      waitsForLayout.current = false;
       translateY.value = withTiming(
         sheetHeight,
         { duration: 200, easing: Easing.in(Easing.cubic) },
@@ -171,6 +192,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
     // animation has already started, making the sheet appear to bounce.
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (slideRaf.current !== null) { cancelAnimationFrame(slideRaf.current); slideRaf.current = null; }
     };
   }, [visible, sheetHeight]);
 
@@ -257,6 +279,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
       {render && (
       <Pressable style={[styles.modalBackdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
         <Animated.View
+          onLayout={onSheetLayout}
           style={[
             styles.modalSheet,
             { backgroundColor: C.elevated, borderColor: C.border, height: sheetHeight },

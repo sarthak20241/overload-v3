@@ -16,6 +16,7 @@
  * Decorative, so never load-bearing: until the clip is ready, and under Reduce
  * Motion, the first frame shows as a still through the same shader.
  */
+import { bodyPaused } from '@/hooks/useBodyPause';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useDerivedValue, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -141,7 +142,8 @@ function HologramPlayer({ glow, body }: { glow: HologramGlow; body: HologramBody
   // that broke Skia's store and closed the app at random.
   const off = useSharedValue(false);
   const hold = useContext(HologramHold);
-  const paused = useDerivedValue(() => off.value || (hold ? hold.value : false), [hold]);
+  // Also while a drawer is up over the dashboard (hooks/useBodyPause).
+  const paused = useDerivedValue(() => off.value || bodyPaused.value || (hold ? hold.value : false), [hold]);
   // The tabs stay alive when hidden. Stop the picture when the screen is not
   // in front, so a hidden body does not use the processor. It also stops from
   // the tap that leaves the dashboard, and starts again only once the slide

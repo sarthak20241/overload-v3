@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { View, Text, Pressable, StyleSheet, BackHandler, AccessibilityInfo, findNodeHandle } from 'react-native';
 import Animated, {
   Easing, FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useSharedValue, withSequence, withTiming,
@@ -60,6 +61,7 @@ const MEASURE_TIMEOUT_MS = 250;
 
 export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker, primaryLabel, secondary, flyToBell = true }: Props) {
   const { C } = useTheme();
+  useBodyPause(true); // mounted only while it shows
   // The server writes cards in kg.
   const units = useUnits();
   const say = (t: string) => textInUnits(t, units, 'body');
