@@ -56,6 +56,7 @@ EVAL_VIA_CLI=1 npx tsx scripts/program-activity-eval/run.mts
 # at home / gym), and has yoga only when their words name it. Runs the program and
 # phase 1 build with today's code against the live catalog. API credit. ONLY=id REPEAT=2 SHOW=1
 # wish-* cases: exercises and styles the catalog lacks (Jefferson curl, steel mace, L-sit, Pilates) must be in the plan.
+# sports-* cases: a sport they name is an optional cardio choice for the week in the phase note, never a fixed day; nobody gets one they did not name.
 ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 
 # Lean chat context: does Drona fetch a held-back section (routines, volume,
@@ -148,6 +149,8 @@ deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a foo
 deno test --allow-all lib/pushPrefs.test.ts # notification switches: the workout reminder is on until switched off, when the dashboard asks for permission, the time it suggests, which server row a tapped push came from
 deno test --allow-all supabase/functions/_shared/workoutPush.test.ts # workout reminder (drona-push): never after training or on a day they do not train, 2 for a first session, a 30 day pause after 3 unused; on a weekend with one session left in their week it says so
 deno test --allow-all supabase/functions/_shared/foodDayPush.test.ts # evening food message (drona-push): 20:00 their time when today has no food, three quiet evenings at most
+deno test --allow-all supabase/functions/_shared/cardioPush.test.ts # open cardio goal (drona-push): once a week, Saturday or Sunday 16:00 to 19:00 their time, one or two sessions left, never "missed"; follows the workout reminder's switch, list and limits
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/tennis_yoga_rows.check.ts # catalog rows Tennis (Cardio) and Yoga Flow (not Cardio) on PGlite (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts # push_prefs + push_blocks on PGlite: switches, access, one a day and four a week, who is due (not in CI)
 # Who can have the workout reminder: private.runtime_config push_workout_people = 'all' or account ids with commas. No row = nobody.
 deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too

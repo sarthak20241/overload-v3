@@ -2180,7 +2180,7 @@ async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]>
   try {
     const { data, error } = await admin
       .from("exercises")
-      .select("name, category")
+      .select("name, category, metric_type")
       .is("created_by", null)
       .limit(2000);
     if (error || !data) throw new Error(error?.message ?? "no data");

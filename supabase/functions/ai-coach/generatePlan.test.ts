@@ -308,6 +308,9 @@ Deno.test("the skeleton is told equipment is a hard limit, and what a bare 'home
   assertEquals(/home and say nothing about equipment: they have none/i.test(EQUIPMENT_RULE), true);
   // Yoga is the user's call: only when their own words name it.
   assertEquals(/Never add yoga/.test(EQUIPMENT_RULE), true);
+  // A sport is the week's optional cardio, not a day of the split; nobody gets one they did not name.
+  assertEquals(/belongs to the week/.test(EQUIPMENT_RULE), true);
+  assertEquals(/Never add a sport they did not name/.test(EQUIPMENT_RULE), true);
 });
 
 // plan-kit-eval, 2026-12-04: a no-equipment plan invented 8 bodyweight moves,

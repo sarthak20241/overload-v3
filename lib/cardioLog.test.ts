@@ -6,7 +6,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   buildCardioLogEntry, cardioChoices, cardioDays, cardioStartedAt, queuedCardioRows,
-  takeCardioStart, setCardioStart, CARDIO_START_TTL_MS, type CardioExercise,
+  takeCardioStart, setCardioStart, CARDIO_START_TTL_MS, usesDistance, type CardioExercise,
 } from "./cardioLog.ts";
 import { countCardioSessions, isCardioSet } from "./activityGoals.ts";
 
@@ -97,8 +97,12 @@ Deno.test("choices: timed Cardio only, Burpee and lifts left out, popular first,
     { id: "4", name: "Outdoor Run", category: "Bodyweight", muscle_group: "Cardio", metric_type: "distance_duration" },
     { id: "5", name: "outdoor run", category: "Bodyweight", muscle_group: "Cardio", metric_type: "distance_duration" },
     { id: "6", name: "Assault Bike", category: "Machine", muscle_group: "Cardio", metric_type: "resistance_duration" },
+    // Rows of 20261219180000: tennis can be logged as cardio, yoga cannot.
+    { id: "7", name: "Tennis", category: "Other", muscle_group: "Cardio", metric_type: "duration" },
+    { id: "8", name: "Yoga Flow", category: "Other", muscle_group: "Other", metric_type: "duration" },
   ]);
-  assertEquals(choices.map((c) => c.name), ["Outdoor Run", "Assault Bike", "Swimming"]);
+  assertEquals(choices.map((c) => c.name), ["Outdoor Run", "Assault Bike", "Swimming", "Tennis"]);
+  assertEquals(usesDistance(choices[3]), false);
 });
 
 Deno.test("the start hand-off is taken once", () => {
