@@ -4,7 +4,11 @@
  * state, so all coach surfaces share a single component at different sizes.
  *
  * States:
- *  - idle:     the ring's light turns slowly, the halo breathes
+ *  - idle:     the ring stands still with a soft halo. It used to turn and
+ *              breathe, but a Skia picture that changes is drawn again on the
+ *              main thread and Android then draws the whole window again: two
+ *              idle rings kept the dashboard's main thread about 85% busy at
+ *              rest (trace on a OnePlus, 2026-12-19). Do not add a loop here.
  *  - thinking: the light turns fast, a bright arc chases round the ring
  *  - answer:   one-shot release: pop + halo flash + a thin ring expands out
  *  - rest:     muted gray ring, no halo (rest day / signed-out surfaces)
@@ -81,12 +85,10 @@ export function DronaMark({
   const traceOpacity = useSharedValue(0);
   const ringProg = useSharedValue(0);
   const ringOpacity = useSharedValue(0);
-  // On a main tab, the loops run only while that tab is on show and its slide
-  // is over (useTabLive). The dashboard's rings used to turn while it was
-  // hidden, and restart under the slide back in.
+  // On a main tab, the thinking loop runs only while that tab is on show and
+  // its slide is over (useTabLive). A one-shot (answer) never replays on a switch.
   const live = useTabLive();
-  // Only the looping states wait; a one-shot (answer) never replays on a switch.
-  const held = (state === 'idle' || state === 'thinking') && !live;
+  const held = state === 'thinking' && !live;
 
   useEffect(() => {
     cancelAnimation(glow);
@@ -106,14 +108,7 @@ export function DronaMark({
     if (state === 'idle') {
       ringFade.value = withTiming(1, { duration: 220 });
       traceOpacity.value = withTiming(0, { duration: 150 });
-      glow.value = withRepeat(
-        withSequence(
-          withTiming(0.5, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.22, { duration: 1700, easing: Easing.inOut(Easing.sin) }),
-        ),
-        -1,
-      );
-      turn(9000);
+      glow.value = withTiming(0.36, { duration: 220 });
     } else if (state === 'thinking') {
       ringFade.value = withTiming(0.35, { duration: 220 });
       traceOpacity.value = withTiming(1, { duration: 150 });

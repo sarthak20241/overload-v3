@@ -1,7 +1,7 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { useBodyPause } from '@/hooks/useBodyPause';
 import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, FlatList, useWindowDimensions } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import Animated, {
@@ -122,6 +122,10 @@ function TabWarmUp({ onWarm }: { onWarm: (count: number) => void }) {
   return null;
 }
 
+/** Rows the Start Workout sheet shows during its slide (about one screen). */
+const SHEET_FIRST_ROWS = 8;
+const NO_ROUTINES: Routine[] = [];
+
 function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
   const workout = useWorkout();
@@ -154,9 +158,23 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   // own first layout (`onSheetLayout`), two frames later.
   const slideRaf = useRef<number | null>(null);
   const waitsForLayout = useRef(false);
+  // The list is short until the slide is over (`slid`). A person with 84
+  // routines got all 84 rows in the slide's first frame: 168 icons drawn in
+  // one frame held the phone for 0.2 to 0.4 s (trace on a OnePlus,
+  // 2026-12-19). Now 8 rows come with the sheet, and the rest after the slide,
+  // only as far as the list is scrolled (FlatList).
+  const [slid, setSlid] = useState(false);
   const slideIn = useCallback(() => {
-    translateY.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) });
+    translateY.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) }, (finished) => {
+      if (finished) runOnJS(setSlid)(true);
+    });
   }, [translateY]);
+  // Short again for the next open, but only once the sheet is gone: a list that
+  // is scrolled down would jump if it got short during the slide.
+  const closed = useCallback(() => {
+    setRender(false);
+    setSlid(false);
+  }, []);
   const onSheetLayout = useCallback(() => {
     if (!waitsForLayout.current) return;
     waitsForLayout.current = false;
@@ -183,7 +201,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
         sheetHeight,
         { duration: 200, easing: Easing.in(Easing.cubic) },
         (finished) => {
-          if (finished) runOnJS(setRender)(false);
+          if (finished) runOnJS(closed)();
         }
       );
     }
@@ -325,39 +343,41 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
               <View style={[styles.divLine, { backgroundColor: C.border }]} />
             </View>
 
-            <ScrollView
+            <FlatList
               style={{ flex: 1 }}
               contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 40 + insets.bottom, gap: 8 }}
               showsVerticalScrollIndicator={false}
-            >
-              {loading ? (
+              data={loading ? NO_ROUTINES : slid ? routines : routines.slice(0, SHEET_FIRST_ROWS)}
+              keyExtractor={(routine) => String(routine.id)}
+              initialNumToRender={SHEET_FIRST_ROWS}
+              maxToRenderPerBatch={8}
+              windowSize={5}
+              ListEmptyComponent={loading ? (
                 <OrbLoader size="large" state="searching" style={{ marginTop: 24 }} />
-              ) : routines.length === 0 ? (
+              ) : (
                 <View style={{ alignItems: 'center', paddingVertical: 24 }}>
                   <Text style={{ color: C.textMuted, fontSize: FontSize.base }}>No routines yet.</Text>
                 </View>
-              ) : (
-                routines.map((routine) => (
-                  <TouchableOpacity
-                    key={routine.id}
-                    onPress={() => startRoutine(routine)}
-                    style={[styles.routineItem, { backgroundColor: C.muted, borderColor: C.border }]}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.routineDotWrap, { backgroundColor: C.card }]}>
-                      <Icon name="dumbbell" size={16} color={C.mutedFg} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.routineName, { color: C.foreground }]}>{routine.name}</Text>
-                      <Text style={[styles.routineSub, { color: C.mutedFg }]}>
-                        {(routine as any).routine_exercises?.length || 0} exercises
-                      </Text>
-                    </View>
-                    <Icon name="play" size={14} color={C.textMuted} />
-                  </TouchableOpacity>
-                ))
               )}
-            </ScrollView>
+              renderItem={({ item: routine }) => (
+                <TouchableOpacity
+                  onPress={() => startRoutine(routine)}
+                  style={[styles.routineItem, { backgroundColor: C.muted, borderColor: C.border }]}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.routineDotWrap, { backgroundColor: C.card }]}>
+                    <Icon name="dumbbell" size={16} color={C.mutedFg} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.routineName, { color: C.foreground }]}>{routine.name}</Text>
+                    <Text style={[styles.routineSub, { color: C.mutedFg }]}>
+                      {(routine as any).routine_exercises?.length || 0} exercises
+                    </Text>
+                  </View>
+                  <Icon name="play" size={14} color={C.textMuted} />
+                </TouchableOpacity>
+              )}
+            />
           </Pressable>
         </Animated.View>
       </Pressable>
