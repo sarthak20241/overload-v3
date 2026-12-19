@@ -3,28 +3,47 @@ import type { LoggedEntry, ParsedMealItem } from './dietData';
 import { deleteMealIfEmpty } from './mealCleanup';
 import { missingColumn, withoutColumns } from './missingColumn';
 
+/** Why an edit cannot be saved as typed, or null. */
+export function editProblem(item: ParsedMealItem): string | null {
+  return !item.food_name.trim() || !(item.quantity > 0) || !Number.isFinite(item.quantity) || !item.serving_label.trim() ||
+      [item.kcal, item.protein_g, item.carb_g, item.fat_g, item.grams].some(n => !Number.isFinite(n) || n < 0)
+    ? 'Enter a valid portion and nutrition values.' : null;
+}
+
+const numbersChanged = (entry: LoggedEntry, item: ParsedMealItem): boolean =>
+  item.grams !== (entry.grams_logged ?? 0) || item.kcal !== entry.kcal ||
+  item.protein_g !== entry.protein_g || item.carb_g !== entry.carb_g || item.fat_g !== entry.fat_g;
+
+/** How the line reads after the edit: what the row update below writes. */
+export function editedLook(entry: LoggedEntry, item: ParsedMealItem) {
+  return {
+    food_name: item.food_name.trim(), quantity: item.quantity, serving_unit: item.serving_label,
+    grams_logged: item.grams > 0 ? item.grams : null,
+    kcal: item.kcal, protein_g: item.protein_g, carb_g: item.carb_g, fat_g: item.fat_g,
+    meal_type: item.meal_type,
+    ...(numbersChanged(entry, item) ? { source: 'manual' as const } : {}),
+  };
+}
+
 /** Save the edited snapshot and meal assignment in one row update. */
 export async function persistLoggedEntryEdit(
   supabase: SupabaseClient,
   entry: LoggedEntry,
   item: ParsedMealItem,
   date: Date,
-  findMeal: (meal: ParsedMealItem['meal_type'], date: Date) => Promise<{ id?: string; error?: string }>,
+  findMeal: (meal: ParsedMealItem['meal_type'], date: Date) => Promise<{ id?: string; error?: string; cause?: unknown }>,
   moveDate = false,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; cause?: unknown }> {
   const name = item.food_name.trim();
-  if (!name || !(item.quantity > 0) || !Number.isFinite(item.quantity) || !item.serving_label.trim() ||
-      [item.kcal, item.protein_g, item.carb_g, item.fat_g, item.grams].some(n => !Number.isFinite(n) || n < 0)) {
-    return { error: 'Enter a valid portion and nutrition values.' };
-  }
+  const problem = editProblem(item);
+  if (problem) return { error: problem };
   let mealId = entry.meal_id;
   if (moveDate || item.meal_type !== entry.meal_type) {
     const m = await findMeal(item.meal_type, date);
-    if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
+    if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal', cause: m.cause };
     mealId = m.id;
   }
-  const nutritionChanged = item.grams !== (entry.grams_logged ?? 0) || item.kcal !== entry.kcal ||
-    item.protein_g !== entry.protein_g || item.carb_g !== entry.carb_g || item.fat_g !== entry.fat_g;
+  const nutritionChanged = numbersChanged(entry, item);
   const typed = numbersTyped(entry, item);
   const update: Record<string, unknown> = {
     meal_id: mealId, quantity: item.quantity, serving_unit: item.serving_label,
@@ -46,7 +65,7 @@ export async function persistLoggedEntryEdit(
     ({ data, error } = await supabase.from('meal_entries').update(withoutColumns([update], ['origin', 'copied_from'])[0])
       .eq('id', entry.id).select('id').single());
   }
-  if (error || !data) return { error: error?.message ?? 'This food could not be updated. Try again.' };
+  if (error || !data) return { error: error?.message ?? 'This food could not be updated. Try again.', cause: error };
   if (mealId !== entry.meal_id) await deleteMealIfEmpty(supabase, entry.meal_id);
   return {};
 }

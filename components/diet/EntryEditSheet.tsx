@@ -2,25 +2,25 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { ParsedItemEditor } from './ParsedItemEditor';
-import { deleteMealEntry, updateLoggedEntry, type LoggedEntry, type ParsedMealItem } from '@/lib/dietData';
+import { deleteMealEntry, editEntry, type LoggedEntry, type ParsedMealItem } from '@/lib/dietData';
 import { useSupabaseClient } from '@/lib/supabase';
 import { fixWeightLabel } from '@/lib/servingSize';
 import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
+import { useToast } from '@/components/ui/Toast';
 
 interface Props {
   entry: LoggedEntry | null;
   date: Date;
   onClose: () => void;
-  onSaved: () => void;
 }
 
-export function EntryEditSheet({ entry, date, onClose, onSaved }: Props) {
+export function EntryEditSheet({ entry, date, onClose }: Props) {
   const supabase = useSupabaseClient();
-  const [busy, setBusy] = useState(false);
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setBusy(false); setError(null); }, [entry]);
-  // Stable identity keeps the draft intact through pending or failed saves.
+  useEffect(() => { setError(null); }, [entry]);
+  // Stable identity keeps the draft intact when the diary behind it is read again.
   // A line saved as 15 x "100 g" behind 15 g opens as 15 g, the way the diary
   // row reads it; saving it rewrites only the amount, the numbers stay.
   const item = useMemo<ParsedMealItem | null>(() => entry ? {
@@ -32,28 +32,36 @@ export function EntryEditSheet({ entry, date, onClose, onSaved }: Props) {
     confidence: 'high', meal_type: entry.meal_type,
   } : null, [entry]);
 
-  const mutate = async (patch?: ParsedMealItem) => {
-    if (!entry || busy) return;
-    if (!supabase) { setError('Reconnect before saving this food.'); return; }
-    setBusy(true);
-    setError(null);
-    try {
-      const result = patch ? await updateLoggedEntry(supabase, entry, patch, date)
-        : await deleteMealEntry(supabase, entry);
-      if (result.error) { setError(result.error); haptics.warning(); return; }
-      track(patch ? 'meal_entry_updated' : 'meal_entry_deleted', patch ? {
-        rescaled: patch.quantity !== item?.quantity, moved: patch.meal_type !== entry.meal_type,
-        from_meal: entry.meal_type, to_meal: patch.meal_type,
-      } : { meal_type: entry.meal_type, kcal: Math.round(entry.kcal) });
-      Keyboard.dismiss();
-      haptics.success();
-      onSaved();
-    } catch {
-      setError('Could not save this food. Your edits are still here — try again.');
-      haptics.warning();
-    } finally { setBusy(false); }
+  const done = () => {
+    Keyboard.dismiss();
+    haptics.success();
+    onClose();
   };
 
-  return <ParsedItemEditor item={item} onCancel={onClose} onSave={patch => { void mutate(patch); }}
-    onDelete={() => { void mutate(); }} busy={busy} error={error} preserveSnapshot />;
+  // Both show in the diary at the tap; the database hears of them behind.
+  const save = (patch: ParsedMealItem) => {
+    if (!entry) return;
+    const { error: problem } = editEntry(entry, patch, date);
+    if (problem) { setError(problem); haptics.warning(); return; }
+    track('meal_entry_updated', {
+      rescaled: patch.quantity !== item?.quantity, moved: patch.meal_type !== entry.meal_type,
+      from_meal: entry.meal_type, to_meal: patch.meal_type,
+    });
+    done();
+  };
+
+  const remove = () => {
+    if (!entry) return;
+    if (!supabase) { setError('Reconnect before deleting this food.'); haptics.warning(); return; }
+    track('meal_entry_deleted', { meal_type: entry.meal_type, kcal: Math.round(entry.kcal) });
+    void deleteMealEntry(supabase, entry).then(({ error: failed }) => {
+      if (!failed) return;
+      haptics.warning();
+      toast.error(`${entry.food_name} is still in your diary. Please delete it again.`);
+    });
+    done();
+  };
+
+  return <ParsedItemEditor item={item} onCancel={onClose} onSave={save}
+    onDelete={remove} busy={false} error={error} preserveSnapshot />;
 }

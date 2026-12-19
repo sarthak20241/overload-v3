@@ -43,7 +43,7 @@ import { getFlagVariant, track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import {
-  searchCatalog, recentFoods, loadYourFoods, logFood, getLogMeal, setLogMeal, getLogDate, setQuickAddSeed, ymd,
+  searchCatalog, recentFoods, loadYourFoods, logFood, foodOutbox, getLogMeal, setLogMeal, getLogDate, setQuickAddSeed, ymd,
   listSavedMeals, logSavedMeal, setBuilderMeal,
   type PickerFood, type SavedMeal,
 } from '@/lib/dietData';
@@ -307,7 +307,7 @@ export default function FoodSearchScreen() {
     try {
       const ds = defaultServing(food);
       // One of the user's own foods logs again at last time's portion.
-      const { error } = await logFood(supabase, {
+      const { error, ids } = await logFood(supabase, {
         mealType: meal,
         food: { ...food, servings: food.servings.length ? food.servings : [ds] },
         servingLabel: food.yours?.servingLabel ?? ds.label,
@@ -318,9 +318,11 @@ export default function FoodSearchScreen() {
       setToast(`Added to ${labelOf(meal)}`);
       if (toastTimer.current) clearTimeout(toastTimer.current);
       toastTimer.current = setTimeout(() => setToast(null), 1600);
-      const r = await recentFoods(supabase, 20);
-      setRecents(r);
-      refreshYourFoods();
+      // Both lists come from the diary, so they wait for the save. The row does not.
+      void foodOutbox.settled(ids ?? [], 10_000)
+        .then(() => recentFoods(supabase, 20))
+        .then((r) => { setRecents(r); refreshYourFoods(); })
+        .catch(() => {});
     } catch {
       haptics.warning();
     } finally {

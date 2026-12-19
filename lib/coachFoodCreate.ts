@@ -260,7 +260,7 @@ export async function applyCoachFoodCreate(
   const mealType = c.mealType ?? fallbackMeal;
   const logDate = c.logDay ? dateFromYmd(c.logDay) : date;
   if (c.logOnly) {
-    const logged = await logParsedMeal(supabase, {
+    const logged = logParsedMeal(supabase, {
       items: toParsedItems(c, mealType), meal_type: mealType, drona_line: c.summary,
     }, logDate);
     return { savedMealId: null, logged: !logged.error, ...(logged.error ? { error: logged.error } : {}) };

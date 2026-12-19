@@ -14,11 +14,11 @@
  */
 import type { FoodThreadSend } from './foodThread';
 import { FOOD_PHOTO_CAPABILITY, type PhotoScale } from './foodPhoto';
-import { persistLoggedEntryEdit } from './loggedEntryEdit';
+import { editedLook, editProblem, persistLoggedEntryEdit } from './loggedEntryEdit';
 import { COPIED_FROM, isFoodOrigin, ORIGIN_COLS, originColumns, parseRecipe, type CopiedFrom, type FoodOrigin, type RecipePart } from './foodOrigin';
 import { missingColumn, withoutColumns } from './missingColumn';
 import { sourceBeforeOrigin } from './recipeLine';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { unlessSame } from '@/lib/sameJson';
 import { useFocusEffect } from 'expo-router';
 import { FunctionRegion } from '@supabase/supabase-js';
@@ -43,10 +43,9 @@ import { invalidateUserProgram } from '@/lib/screenCache';
 import { invalidateProfile, loadDayGoals, loadProfileRow, loadTargetHistory } from '@/lib/profileReads';
 import { dayReadRange, dayTotalsFromMeals, entriesNewestFirst, itemsInPositionOrder } from '@/lib/foodReads';
 import { buildYourFoods, type YourFood, type YourFoodEntry, type YourFoodMark } from '@/lib/yourFoods';
-import {
-  pendingRows, prunePending, settlePending as settleGroup, settledKeys, withPending, r0, r1,
-  type PendingGroup, type PendingSource,
-} from '@/lib/pendingEntries';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { FoodOutbox, isRefused, LINE_GONE, overlayDay, type OutboxEdit, type OutboxItem, type OutboxRow } from '@/lib/foodOutbox';
+import { newClientId } from '@/lib/syncQueue';
 import {
   type MealType, type FoodDef, type FoodServing,
   nutrientsForAmount, resolveBaseAmount, foodCategoryOf, searchFoods,
@@ -75,6 +74,9 @@ export const setLogDate = (d: Date) => { _logDate = d; };
 export const getLogDate = (): Date => _logDate;
 
 const num = (v: unknown) => (v == null ? 0 : Number(v));
+/** How a line's numbers are rounded, on screen and in the database alike. */
+const r0 = (n: number) => Math.round(n);
+const r1 = (n: number) => Math.round(n * 10) / 10;
 
 export interface LoggedEntry {
   id: string;
@@ -87,8 +89,8 @@ export interface LoggedEntry {
   quantity: number;
   grams_logged: number | null;  // to rescale macros on a quantity edit
   kcal: number; protein_g: number; carb_g: number; fat_g: number;
-  /** Drawn the moment it was added, before its save landed (lib/pendingEntries).
-   *  Its id is not a row yet, so it cannot be edited or undone. */
+  /** Logged here and still on its way to the database (lib/foodOutbox). It is
+   *  a normal line to the person: never draw it differently. Its meal_id is ''. */
   pending?: boolean;
 }
 export interface DayTotals { kcal: number; protein_g: number; carb_g: number; fat_g: number }
@@ -106,16 +108,6 @@ export interface DayData {
    *  tells "still loading" from "gave up". Cleared by the next success. */
   failedDayIso: string | null;
   reload: () => void;
-  /** Show `lines` under `mealType` on this day now, before their save lands.
-   *  Returns the group id the save reports back with. */
-  addPending: (lines: PendingSource[], mealType: MealType) => string;
-  /** The save landed with these row ids: the lines stay until a read shows them. */
-  settlePending: (groupId: string, realIds: string[]) => void;
-  /** The save failed: take the lines back off the screen. */
-  dropPending: (groupId: string) => void;
-  /** The React key for a row: the id it was first drawn with. A line added
-   *  here keeps one key from the tap, through the save, to the read. */
-  rowKey: (id: string) => string;
 }
 
 const emptyByMeal = (): Record<MealType, LoggedEntry[]> =>
@@ -152,17 +144,19 @@ function loggedAtFor(date: Date): string {
  *  Centralises the find-or-create every log path needs, and stamps a new row's
  *  logged_at so it lands on `date` rather than always today. */
 async function findOrCreateMeal(
-  supabase: Supa, mealType: MealType, date: Date,
-): Promise<{ id?: string; created?: boolean; error?: string }> {
+  supabase: Supa, mealType: MealType, date: Date, loggedAt: string = loggedAtFor(date),
+): Promise<{ id?: string; created?: boolean; error?: string; cause?: unknown }> {
   const { start, end } = dayRange(date);
-  const { data: existing } = await supabase
+  const { data: existing, error: findError } = await supabase
     .from('meals').select('id').eq('meal_type', mealType)
     .gte('logged_at', start).lte('logged_at', end).limit(1);
+  // Not knowing is not "there is none": creating one now could make a second.
+  if (findError) return { error: findError.message, cause: findError };
   const found = (existing?.[0] as any)?.id as string | undefined;
   if (found) return { id: found, created: false };
   const { data: created, error } = await supabase
-    .from('meals').insert({ meal_type: mealType, logged_at: loggedAtFor(date) }).select('id').single();
-  if (error || !created) return { error: error?.message ?? 'Could not create the meal' };
+    .from('meals').insert({ meal_type: mealType, logged_at: loggedAt }).select('id').single();
+  if (error || !created) return { error: error?.message ?? 'Could not create the meal', cause: error };
   return { id: (created as any).id, created: true };
 }
 
@@ -242,19 +236,154 @@ export function onDiaryChanged(cb: () => void): () => void {
 }
 export const diaryChanged = () => diaryListeners.forEach((cb) => cb());
 
-/** One day's totals, straight from the database. Null when the read failed. */
+// ── Logged food on its way to the database (lib/foodOutbox) ─────────────────
+
+let _outboxDb: Supa | null = null;
+type OnFoodLost = (names: string[], what: 'food' | 'change') => void;
+let _onFoodLost: OnFoodLost = () => {};
+const OUTBOX_KEY = (userId: string) => `overload.foodOutbox.${userId}`;
+
+/** Write one section of the diary: find or make its meal row, add the lines.
+ *  Safe to run again after a lost answer: the lines bring their own ids. */
+async function saveOutboxItem(item: OutboxItem, lines: OutboxRow[]): Promise<void> {
+  const supabase = _outboxDb;
+  if (!supabase) throw new Error('Not connected');
+  const m = await findOrCreateMeal(supabase, item.mealType as MealType, dateFromYmd(item.dayIso), item.loggedAt);
+  if (m.error || !m.id) throw m.cause ?? new Error(m.error ?? 'Could not create the meal');
+  const mealId = m.id;
+  item.mealId = mealId;
+  const { count, error: countError } = await supabase
+    .from('meal_entries').select('id', { count: 'exact', head: true }).eq('meal_id', mealId);
+  if (countError) throw countError;
+  const rows: Record<string, unknown>[] = lines.map((r, i) => ({ ...r, meal_id: mealId, position: (count ?? 0) + i }));
+  let { error } = await supabase.from('meal_entries').insert(rows);
+  if (error && missingColumn(error, ORIGIN_COLS)) {
+    // The database predates migration 20261107120000: save without the
+    // columns. Nothing records an origin until the migration lands.
+    ({ error } = await supabase.from('meal_entries').insert(withoutColumns(sourceBeforeOrigin(rows), ORIGIN_COLS)));
+  }
+  if (!error) return;
+  if ((error as { code?: string }).code === '23505') {
+    // An id is taken: an earlier try landed and only its answer was lost.
+    const { data, error: readError } = await supabase
+      .from('meal_entries').select('meal_id').in('id', lines.map((r) => r.id)).limit(1);
+    if (readError) throw readError;
+    const there = (data?.[0] as { meal_id?: string } | undefined)?.meal_id;
+    if (there) { item.mealId = there; return; }
+  }
+  // Refused for good: don't leave the empty meal row behind.
+  if (m.created && isRefused(error)) await deleteMealIfEmpty(supabase, mealId);
+  throw error;
+}
+
+interface EditPayload { entry: LoggedEntry; item: ParsedMealItem; dayIso: string }
+
+/** Write one change of a logged line. Reads where the line sits now, so it is
+ *  right after an earlier change moved it, and safe to run again. */
+async function saveOutboxEdit(edit: OutboxEdit): Promise<void> {
+  const supabase = _outboxDb;
+  if (!supabase) throw new Error('Not connected');
+  const { entry, item, dayIso } = edit.payload as EditPayload;
+  const { data, error } = await supabase
+    .from('meal_entries').select('meal_id, meals!inner(meal_type)').eq('id', entry.id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw Object.assign(new Error('The line is not in the diary'), { code: LINE_GONE });
+  const meal = (Array.isArray(data.meals) ? data.meals[0] : data.meals) as { meal_type: MealType };
+  const res = await persistLoggedEntryEdit(supabase, { ...entry, meal_id: data.meal_id, meal_type: meal.meal_type },
+    item, dateFromYmd(dayIso), (type, day) => findOrCreateMeal(supabase, type, day));
+  if (res.error) throw res.cause ?? new Error(res.error);
+  // An earlier try moved it and its answer was lost: the old meal may be empty.
+  if (entry.meal_id && entry.meal_id !== data.meal_id) await deleteMealIfEmpty(supabase, entry.meal_id);
+}
+
+/** Delete lines by id, and each meal row left without any. */
+async function deleteRows(supabase: Supa, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { data, error } = await supabase.from('meal_entries').select('meal_id').in('id', ids);
+  if (error) throw error;
+  const meals = new Set((data ?? []).map((e: any) => String(e.meal_id)));
+  if (meals.size === 0) return;
+  const { error: deleteError } = await supabase.from('meal_entries').delete().in('id', ids);
+  if (deleteError) throw deleteError;
+  // An empty meal row still counts as a logged day for the streak.
+  for (const mealId of meals) await deleteMealIfEmpty(supabase, mealId);
+}
+
+export const foodOutbox = new FoodOutbox({
+  load: (userId) => AsyncStorage.getItem(OUTBOX_KEY(userId)),
+  store: (userId, json) => json ? AsyncStorage.setItem(OUTBOX_KEY(userId), json) : AsyncStorage.removeItem(OUTBOX_KEY(userId)),
+  save: saveOutboxItem,
+  saveEdit: saveOutboxEdit,
+  remove: async (ids) => {
+    if (!_outboxDb) throw new Error('Not connected');
+    await deleteRows(_outboxDb, ids);
+  },
+  cleanup: async (mealId) => { if (_outboxDb) await deleteMealIfEmpty(_outboxDb, mealId); },
+  lost: (item, error) => {
+    const names = item.rows.filter((r) => !item.gone.includes(r.id)).map((r) => String(r.food_name));
+    track('food_save_lost', { item_count: names.length, meal_type: item.mealType, code: String((error as { code?: unknown } | null)?.code ?? '') });
+    _onFoodLost(names, 'food');
+  },
+  lostEdit: (edit, error) => {
+    const { entry } = edit.payload as EditPayload;
+    track('food_save_lost', { item_count: 1, meal_type: entry.meal_type, code: String((error as { code?: unknown } | null)?.code ?? ''), change: true });
+    _onFoodLost([entry.food_name], 'change');
+  },
+  drained: diaryChanged,
+  newId: newClientId,
+});
+
+/** The app's root hands over the client and the account (FoodOutboxHost). */
+export function hostFoodOutbox(supabase: Supa | null, userId: string | null, onLost: OnFoodLost): void {
+  _outboxDb = supabase;
+  _onFoodLost = onLost;
+  void foodOutbox.setUser(supabase ? userId : null);
+}
+
+/** Log lines to one meal of one day. They are in the diary from this moment;
+ *  the write runs behind and is tried again until it lands. */
+function logRows(mealType: MealType, date: Date, rows: Record<string, unknown>[]): { ref?: LoggedSectionRef; error?: string } {
+  const entryIds = foodOutbox.add({ dayIso: ymd(date), loggedAt: loggedAtFor(date), mealType }, rows);
+  return entryIds ? { ref: { mealType, mealId: '', entryIds, createdMeal: false } } : { error: 'Sign in to log food' };
+}
+
+/** `byMeal`, read from the database at `at`, plus the food it may not hold yet. */
+function withOutbox(byMeal: Record<MealType, LoggedEntry[]>, dayIso: string, at: number): Record<MealType, LoggedEntry[]> {
+  return overlayDay(byMeal, foodOutbox, dayIso, at, ({ item, row }) => ({
+    id: row.id, meal_id: item.savedAt == null ? '' : item.mealId ?? '', meal_type: item.mealType as MealType,
+    food_id: (row.food_id as string | null) ?? null, source: row.source as LoggedEntry['source'],
+    food_name: String(row.food_name), serving_unit: String(row.serving_unit), quantity: num(row.quantity),
+    grams_logged: row.grams_logged == null ? null : num(row.grams_logged),
+    kcal: num(row.kcal), protein_g: num(row.protein_g), carb_g: num(row.carb_g), fat_g: num(row.fat_g),
+    ...(item.savedAt == null ? { pending: true } : {}),
+  }));
+}
+
+/** When the read behind a cached day started, on the outbox clock. A day from
+ *  the phone's disk has none: it is older than anything logged since. */
+const _readAt = new WeakMap<object, number>();
+
+/** One day's totals, from the database plus what is still on its way there.
+ *  Null when the read failed. */
 export async function readDayTotals(supabase: Supa, date: Date): Promise<DayTotals | null> {
+  const at = foodOutbox.readStarts();
   const res = await fetchDayRange(supabase, date, date);
   if (!res.ok) return null;
   const t: DayTotals = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0 };
-  for (const e of Object.values(res.byDay.get(ymd(date)) ?? emptyByMeal()).flat()) {
+  for (const e of Object.values(withOutbox(res.byDay.get(ymd(date)) ?? emptyByMeal(), ymd(date), at)).flat()) {
     t.kcal += e.kcal; t.protein_g += e.protein_g; t.carb_g += e.carb_g; t.fat_g += e.fat_g;
   }
   return t;
 }
 
-/** Grouped entries + totals for a single calendar day (dayIso = YYYY-MM-DD). */
-export function useDayNutrition(dayIso: string): DayData {
+/** How long a screen that is not in view waits before it takes in a change. */
+const BEHIND_MS = 1500;
+
+/** Grouped entries + totals for a single calendar day (dayIso = YYYY-MM-DD).
+ *  `behind`: for a screen that stays mounted under others (the dashboard).
+ *  While it is out of view it takes changes in a moment late, so a tap on the
+ *  food screen never waits for a draw nobody sees. */
+export function useDayNutrition(dayIso: string, behind = false): DayData {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const isToday = dayIso === ymd(new Date());
@@ -276,49 +405,39 @@ export function useDayNutrition(dayIso: string): DayData {
   const [loading, setLoading] = useState(!seed);
   const [failedDayIso, setFailedDayIso] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [readAt, setReadAt] = useState(() => (seed ? _readAt.get(seed) ?? 0 : 0));
   // Every byMeal write goes through here so totalsDayIso can never drift from it.
   // A refresh that reads the same diary keeps the old object: no redraw of the
   // screen that shows it (the dashboard refreshes this on every visit).
   const setByMealForDay = useCallback((next: Record<MealType, LoggedEntry[]>, forDay: string) => {
+    const at = _readAt.get(next) ?? 0;
     setByMeal(unlessSame(next));
+    // Only when it matters, so a refresh that reads the same diary still
+    // redraws nothing: a line saved since the last read is now in this one.
+    setReadAt((cur) => (at > cur ? (foodOutbox.savedSince(cur) ? at : cur) : at));
     setTotalsDayIso(forDay);
     setFailedDayIso(null);
   }, []);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  useEffect(() => onDiaryChanged(reload), [reload]);
+  const inView = useRef(true);
+  const lateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lateWork = useRef(new Set<() => void>());
+  const soon = useCallback((cb: () => void) => {
+    if (!behind || inView.current) { cb(); return; }
+    lateWork.current.add(cb);
+    if (lateTimer.current) clearTimeout(lateTimer.current);
+    lateTimer.current = setTimeout(() => {
+      const work = [...lateWork.current];
+      lateWork.current.clear();
+      for (const w of work) w();
+    }, BEHIND_MS);
+  }, [behind]);
+  useEffect(() => () => { if (lateTimer.current) clearTimeout(lateTimer.current); }, []);
+  useEffect(() => onDiaryChanged(() => soon(reload)), [reload, soon]);
 
-  // Lines added from this screen whose save has not been read back yet. Kept
-  // out of every cache: only a read of the database ever goes to disk.
-  const [pending, setPending] = useState<PendingGroup<LoggedEntry>[]>([]);
-  const pendingSeq = useRef(0);
-  // The groups as last rendered, plus any added since, so settlePending reads
-  // them outside the state updater (updaters stay pure).
-  const pendingRef = useRef(pending);
-  pendingRef.current = pending;
-  const addPending = useCallback((lines: PendingSource[], mealType: MealType) => {
-    const id = `${Date.now().toString(36)}-${++pendingSeq.current}`;
-    const entries: LoggedEntry[] = pendingRows(id, lines, mealType)
-      .map((e) => ({ ...e, meal_type: mealType, source: e.source as LoggedEntry['source'] }));
-    const group = { id, dayIso, entries, realIds: null };
-    // Into the ref now too: a save that lands before the next render must
-    // still find its group, or its rows lose their keys.
-    pendingRef.current = [...pendingRef.current, group];
-    setPending((cur) => [...cur, group]);
-    return id;
-  }, [dayIso]);
-  // Real id -> the pending id that row was drawn with. Never cleared: a few
-  // strings per add, and an Undo or a later read must still find the key.
-  const rowKeys = useRef(new Map<string, string>());
-  const settlePending = useCallback((groupId: string, realIds: string[]) => {
-    for (const [real, key] of settledKeys(pendingRef.current, groupId, realIds)) {
-      if (!rowKeys.current.has(real)) rowKeys.current.set(real, key);
-    }
-    setPending((cur) => settleGroup(cur, groupId, realIds));
-  }, []);
-  const rowKey = useCallback((id: string) => rowKeys.current.get(id) ?? id, []);
-  const dropPending = useCallback((groupId: string) => {
-    setPending((cur) => cur.filter((g) => g.id !== groupId));
-  }, []);
+  // Food logged here, from any screen, that this read may not hold yet.
+  const subscribeOutbox = useCallback((cb: () => void) => foodOutbox.subscribe(() => soon(cb)), [soon]);
+  const outboxVersion = useSyncExternalStore(subscribeOutbox, foodOutbox.snapshot);
 
   useEffect(() => {
     let cancelled = false;
@@ -353,8 +472,10 @@ export function useDayNutrition(dayIso: string): DayData {
       const uid = user?.id;
       const todayIsoNow = ymd(new Date());
       const range = dayReadRange(dayIso, todayIsoNow, (iso) => !uid || _dayCache.has(`${uid}:${iso}`));
+      const at = foodOutbox.readStarts();
       const res = await fetchDayRange(supabase, dateFromYmd(range.first), dateFromYmd(range.last));
       if (cancelled) return;
+      if (res.ok) for (const day of res.byDay.values()) _readAt.set(day, at);
       if (res.ok && uid) {
         for (const iso of range.filled) {
           const other = res.byDay.get(iso);
@@ -373,7 +494,6 @@ export function useDayNutrition(dayIso: string): DayData {
         _dayCache.set(key, grouped);
       }
       setByMealForDay(grouped, dayIso);
-      setPending((cur) => prunePending(cur, grouped, dayIso));
       setLoading(false);
     })().catch(fail);
     return () => { cancelled = true; };
@@ -385,8 +505,10 @@ export function useDayNutrition(dayIso: string): DayData {
   const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
-      if (firstFocus.current) { firstFocus.current = false; return; }
-      reload();
+      inView.current = true;
+      if (firstFocus.current) firstFocus.current = false;
+      else reload();
+      return () => { inView.current = false; };
     }, [reload]),
   );
 
@@ -396,8 +518,9 @@ export function useDayNutrition(dayIso: string): DayData {
   const fromMemory = !isToday && totalsDayIso !== dayIso ? _dayCache.get(key) : undefined;
   const shownDayIso = fromMemory ? dayIso : totalsDayIso;
   const shownByMeal = useMemo(
-    () => withPending(fromMemory ?? byMeal, shownDayIso, pending),
-    [fromMemory, byMeal, shownDayIso, pending],
+    () => withOutbox(fromMemory ?? byMeal, shownDayIso, fromMemory ? _readAt.get(fromMemory) ?? 0 : readAt),
+    // outboxVersion: the outbox is a store, read inside withOutbox.
+    [fromMemory, byMeal, shownDayIso, readAt, outboxVersion],
   );
 
   const totals = useMemo<DayTotals>(() => {
@@ -413,7 +536,6 @@ export function useDayNutrition(dayIso: string): DayData {
   return {
     byMeal: shownByMeal, totals, totalsDayIso: shownDayIso,
     loading: fromMemory ? false : loading, failedDayIso, reload,
-    addPending, settlePending, dropPending, rowKey,
   };
 }
 
@@ -471,7 +593,7 @@ export function usePrefetchWeek(weekStartIso: string, ready: boolean) {
 /** Today's diary — the dashboard + default diet view. Thin wrapper so existing
  *  callers don't change; ymd(new Date()) is a stable string per render. */
 export function useTodayNutrition(): DayData {
-  return useDayNutrition(ymd(new Date()));
+  return useDayNutrition(ymd(new Date()), true);
 }
 
 export interface DayNutrition { dayIso: string; kcal: number; protein_g: number; carb_g: number; fat_g: number }
@@ -1602,15 +1724,12 @@ export function sectionsOf(meal: ParsedMeal): MealType[] {
   return sectionsOfItems(meal.items, meal.meal_type);
 }
 
-/** Write a parsed meal to the day's log, one section at a time: group the
- *  lines by their meal_type, find-or-create each section's meal row, then
- *  batch-insert that group's lines with the parser's FINAL macros and
- *  logged_via='ai'. Returns ids for Undo, or { error }.
- *
- *  Sections are written in sequence and a failure part-way undoes what
- *  already landed, so the day never ends up with breakfast logged and lunch
- *  missing from a message that named both. */
-export async function logParsedMeal(
+/** Log a parsed meal, one section at a time, with the parser's FINAL macros.
+ *  The lines are in the diary when this returns (lib/foodOutbox saves them
+ *  behind it), and the ref's ids already work for Undo. */
+/** Answers in the same tick, no promise: the caller's own screen changes (close
+ *  the card, add the Undo) then land in ONE draw with the new lines. */
+export function logParsedMeal(
   supabase: Supa,
   meal: ParsedMeal,
   date: Date = getLogDate(),
@@ -1620,15 +1739,12 @@ export async function logParsedMeal(
    *  day before) re-log earlier lines; those carry `relog` and keep their
    *  original labels. */
   via: 'ai' | 'search' | 'drona_search' | 'pattern' | 'copy_day' = 'ai',
-): Promise<{ ref?: LoggedParseRef; error?: string }> {
+): { ref?: LoggedParseRef; error?: string } {
   const done: LoggedSectionRef[] = [];
   for (const section of sectionsOf(meal)) {
     const lines = meal.items.filter((it) => (it.meal_type ?? meal.meal_type) === section);
-    const r = await logSection(supabase, section, lines, date);
-    if (r.error || !r.ref) {
-      await undoParsedMeal(supabase, { sections: done });
-      return { error: r.error ?? 'Could not add that' };
-    }
+    const r = logSection(section, lines, date);
+    if (!r.ref) return { error: r.error ?? 'Could not add that' };
     done.push(r.ref);
   }
   noteFoodLogged();
@@ -1642,23 +1758,8 @@ export async function logParsedMeal(
   return { ref: { sections: done } };
 }
 
-async function logSection(
-  supabase: Supa,
-  mealType: MealType,
-  items: ParsedMealItem[],
-  date: Date,
-): Promise<{ ref?: LoggedSectionRef; error?: string }> {
-  const m = await findOrCreateMeal(supabase, mealType, date);
-  if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
-  const mealId = m.id;
-  const createdMeal = !!m.created;
-
-  const { count } = await supabase
-    .from('meal_entries').select('id', { count: 'exact', head: true }).eq('meal_id', mealId);
-  const base = count ?? 0;
-
-  const rows = items.map((it, idx) => ({
-    meal_id: mealId,
+function logSection(mealType: MealType, items: ParsedMealItem[], date: Date) {
+  return logRows(mealType, date, items.map((it) => ({
     food_id: it.food_id,
     food_name: it.food_name,
     quantity: it.quantity,
@@ -1671,7 +1772,6 @@ async function logSection(
     // they stay null (meal_entries snapshot columns are nullable as of 0069).
     fiber_g: it.fiber_g == null ? null : r1(it.fiber_g),
     sugar_g: null, sat_fat_g: null, sodium_mg: null,
-    position: base + idx,
     // A re-logged line keeps its original label and tier (see `relog` and
     // relogColumns). Every row names `tier`, null when unknown, so the bulk
     // insert's columns agree; the BEFORE INSERT stamp trigger only skips a
@@ -1681,60 +1781,28 @@ async function logSection(
     // later tell a real label/web hit from a pure estimate (migration 0076).
     source: it.source,
     ...originColumns(it),
-  }));
-
-  let { data: inserted, error } = await supabase
-    .from('meal_entries').insert(rows).select('id, position');
-  if (error && missingColumn(error, ORIGIN_COLS)) {
-    // The database predates migration 20261107120000: save without the
-    // columns. Nothing records an origin until the migration lands.
-    ({ data: inserted, error } = await supabase
-      .from('meal_entries').insert(withoutColumns(sourceBeforeOrigin(rows), ORIGIN_COLS)).select('id, position'));
-  }
-  if (error) {
-    // If we created an empty meal and the entries failed, don't leave the
-    // orphan meal behind.
-    if (createdMeal) await deleteMealIfEmpty(supabase, mealId);
-    return { error: error.message };
-  }
-  // In the order the lines were given: the screen pairs these with its
-  // pending rows one by one (settlePending), and RETURNING promises no order.
-  const entryIds = [...(inserted ?? [])]
-    .sort((a: any, b: any) => a.position - b.position)
-    .map((r: any) => String(r.id));
-  return { ref: { mealType, mealId, entryIds, createdMeal } };
+  })));
 }
 
-/** Undo an AI-logged meal: delete the inserted entries in every section it
- *  wrote, and each meal row too once it is empty. Returns the first failed
- *  entry delete, so a caller can keep its Undo on screen; callers that only
- *  roll back may ignore it, as before. */
+/** Undo a logged meal: its lines go from every section it wrote, and each meal
+ *  row too once it is empty. An error means they are still in the diary. */
 export async function undoParsedMeal(supabase: Supa, ref: LoggedParseRef): Promise<{ error?: string }> {
-  let failed: string | undefined;
-  for (const s of ref.sections) {
-    if (s.entryIds.length > 0) {
-      const { error } = await supabase.from('meal_entries').delete().in('id', s.entryIds);
-      // The lines are still there, so the meal is not empty: skip the cleanup.
-      if (error) { failed = failed ?? error.message; continue; }
-    }
-    // Any meal row left empty goes, not only one this add created: two adds
-    // into one meal undone in turn would otherwise strand an empty row (the
-    // first add created it, the last undo did not). An empty meal still
-    // counts as a logged day for the streak. Same rule as deleteMealEntry.
-    await deleteMealIfEmpty(supabase, s.mealId);
-  }
-  return failed ? { error: failed } : {};
+  return undoEntries(supabase, ref.sections.flatMap((s) => s.entryIds));
 }
 
-/** Take rows off the diary by id alone (a widget's Undo holds nothing more). */
+/** Take lines off the diary by id. Those still waiting in the outbox need no
+ *  internet for it; the rest leave the screen now and come back on an error. */
 export async function undoEntries(supabase: Supa, ids: string[]): Promise<{ error?: string }> {
-  const { data, error } = await supabase.from('meal_entries').select('id, meal_id').in('id', ids);
-  if (error) return { error: error.message };
-  const byMeal = new Map<string, string[]>();
-  for (const e of (data ?? []) as { id: string; meal_id: string }[]) byMeal.set(e.meal_id, [...(byMeal.get(e.meal_id) ?? []), e.id]);
-  return undoParsedMeal(supabase, {
-    sections: [...byMeal].map(([mealId, entryIds]) => ({ mealType: 'snack', mealId, entryIds, createdMeal: false })),
-  });
+  const saved = foodOutbox.takeOff(ids);
+  if (saved.length === 0) return {};
+  foodOutbox.deleted(saved);
+  try {
+    await deleteRows(supabase, saved);
+  } catch (e) {
+    foodOutbox.putBack(saved);
+    return { error: (e as { message?: string } | null)?.message ?? 'Could not remove that' };
+  }
+  return {};
 }
 
 // ── Daily targets (the lifter framing: protein ring + calorie band) ─────────
@@ -2267,59 +2335,43 @@ export async function logSavedMeal(
    *  so it is both a create and a log and deserves to be tellable from either. */
   source: 'search_tab' | 'saved_sheet' | 'builder' | 'drona_create' = 'search_tab',
 ): Promise<{ error?: string }> {
-  const m = await findOrCreateMeal(supabase, mealType, date);
-  if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
-  const mealId = m.id;
-  const createdMeal = !!m.created;
-  const { count } = await supabase
-    .from('meal_entries').select('id', { count: 'exact', head: true }).eq('meal_id', mealId);
-  const base = count ?? 0;
-
   let rows: Record<string, unknown>[];
   if (saved.kind === 'recipe') {
     // Fraction of the whole batch eaten = servings / recipe yield.
     const f = saved.servings > 0 ? servings / saved.servings : servings;
     rows = [{
-      meal_id: mealId, food_id: null, food_name: saved.name,
+      food_id: null, food_name: saved.name,
       quantity: servings, serving_unit: saved.serving_label ?? 'serving', grams_logged: null,
       kcal: r0(saved.kcal * f), protein_g: r1(saved.protein_g * f), carb_g: r1(saved.carb_g * f), fat_g: r1(saved.fat_g * f),
       fiber_g: null, sugar_g: null, sat_fat_g: null, sodium_mg: null,
-      position: base, logged_via: 'manual',
+      logged_via: 'manual',
       // A saved recipe's total: saved on purpose, not typed. No proof of
       // where its numbers came from.
       origin: 'unknown', copied_from: 'saved_meal',
     }];
   } else {
-    rows = saved.items.map((it, i) => ({
-      meal_id: mealId, food_id: it.food_id, food_name: it.food_name,
+    rows = saved.items.map((it) => ({
+      food_id: it.food_id, food_name: it.food_name,
       quantity: r1(it.quantity * servings), serving_unit: it.serving_unit,
       grams_logged: num(it.grams_logged) > 0 ? r1(num(it.grams_logged) * servings) : null,
       kcal: r0(it.kcal * servings), protein_g: r1(it.protein_g * servings), carb_g: r1(it.carb_g * servings), fat_g: r1(it.fat_g * servings),
       fiber_g: it.fiber_g == null ? null : r1(it.fiber_g * servings), sugar_g: null, sat_fat_g: null, sodium_mg: null,
-      position: base + i, logged_via: 'manual',
+      logged_via: 'manual',
       origin: it.origin ?? 'unknown', copied_from: 'saved_meal',
     }));
   }
-  let { error } = await supabase.from('meal_entries').insert(rows);
-  if (error && missingColumn(error, ORIGIN_COLS)) {
-    ({ error } = await supabase.from('meal_entries').insert(withoutColumns(rows, ORIGIN_COLS)));
-  }
-  if (!error) {
-    noteFoodLogged();
-    track('meal_logged', {
-      method: 'saved',
-      item_count: rows.length,
-      kcal: Math.round(saved.kcal * (saved.kind === 'recipe' && saved.servings > 0 ? servings / saved.servings : servings)),
-      meal_type: mealType,
-      saved_kind: saved.kind,
-      source,
-      is_saved: !!saved.id,
-    });
-  }
-  if (error) {
-    if (createdMeal) await deleteMealIfEmpty(supabase, mealId);
-    return { error: error.message };
-  }
+  const { error } = logRows(mealType, date, rows);
+  if (error) return { error };
+  noteFoodLogged();
+  track('meal_logged', {
+    method: 'saved',
+    item_count: rows.length,
+    kcal: Math.round(saved.kcal * (saved.kind === 'recipe' && saved.servings > 0 ? servings / saved.servings : servings)),
+    meal_type: mealType,
+    saved_kind: saved.kind,
+    source,
+    is_saved: !!saved.id,
+  });
   return {};
 }
 
@@ -2378,17 +2430,32 @@ export async function deleteMealEntry(
   supabase: Supa,
   entry: { id: string; meal_id: string },
 ): Promise<{ error?: string }> {
-  const { error } = await supabase.from('meal_entries').delete().eq('id', entry.id);
-  if (error) return { error: error.message };
-  await deleteMealIfEmpty(supabase, entry.meal_id);
-  return {};
+  return undoEntries(supabase, [entry.id]);
 }
+
+/** Change a logged line. The diary shows it from this moment; the write runs
+ *  behind and is tried again until it lands (lib/foodOutbox). */
+export function editEntry(entry: LoggedEntry, item: ParsedMealItem, date: Date): { error?: string } {
+  const problem = editProblem(item);
+  if (problem) return { error: problem };
+  const payload: EditPayload = { entry, item, dayIso: ymd(date) };
+  return foodOutbox.edit(entry.id, editedLook(entry, item), payload) ? {} : { error: 'Reconnect before saving this food.' };
+}
+
+/** How long an edit waits for its line to reach the database. */
+const EDIT_WAIT_MS = 8_000;
 
 /** Edit the logged snapshot, keeping a meal move in the same row update. */
 export async function updateLoggedEntry(
   supabase: Supa, entry: LoggedEntry, item: ParsedMealItem, date: Date = getLogDate(), moveDate = false,
 ): Promise<{ error?: string }> {
-  return persistLoggedEntryEdit(supabase, entry, item, date,
+  // Logged a moment ago and still on its way: the edit needs the row itself.
+  if (!(await foodOutbox.settled([entry.id], EDIT_WAIT_MS))) {
+    return { error: 'You seem to be offline. This food is logged. Try the change again when you are back online.' };
+  }
+  const row = entry.meal_id ? entry : { ...entry, meal_id: foodOutbox.mealIdOf(entry.id) ?? '' };
+  if (!row.meal_id) return { error: 'This food could not be updated. Try again.' };
+  return persistLoggedEntryEdit(supabase, row, item, date,
     (meal, day) => findOrCreateMeal(supabase, meal, day), moveDate);
 }
 
@@ -2446,12 +2513,8 @@ export async function moveEntry(
 export async function logFood(
   supabase: Supa,
   args: { mealType: MealType; food: PickerFood; servingLabel: string; quantity: number; date?: Date },
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; ids?: string[] }> {
   const { mealType, food, servingLabel, quantity } = args;
-  const m = await findOrCreateMeal(supabase, mealType, args.date ?? getLogDate());
-  if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
-  const mealId = m.id;
-
   const grams = resolveBaseAmount(food, servingLabel, quantity) ?? 100 * quantity;
   const n = nutrientsForAmount(food, grams);
   // Extended nutrients scale per-100 -> grams while PRESERVING null: an unknown
@@ -2462,11 +2525,7 @@ export async function logFood(
     const v = per100 * (grams / 100);
     return round0 ? r0(v) : r1(v);
   };
-  const { count } = await supabase
-    .from('meal_entries').select('id', { count: 'exact', head: true }).eq('meal_id', mealId);
-
-  const { error } = await supabase.from('meal_entries').insert({
-    meal_id: mealId,
+  const { ref, error } = logRows(mealType, args.date ?? getLogDate(), [{
     food_id: food.id ?? null,
     food_name: food.name,
     quantity,
@@ -2475,13 +2534,12 @@ export async function logFood(
     kcal: r0(n.kcal), protein_g: r1(n.protein_g), carb_g: r1(n.carb_g), fat_g: r1(n.fat_g),
     fiber_g: scaleExt(food.fiber_g), sugar_g: scaleExt(food.sugar_g),
     sat_fat_g: scaleExt(food.sat_fat_g), sodium_mg: scaleExt(food.sodium_mg, true),
-    position: count ?? 0,
-  });
+  }]);
   if (!error) {
     noteFoodLogged();
     track('meal_logged', { method: 'search', item_count: 1, kcal: r0(n.kcal), meal_type: mealType });
   }
-  return { error: error?.message };
+  return { error, ids: ref?.entryIds };
 }
 
 // ── Quick add (calories you know, no catalog match) ──────────────────────────
@@ -2572,21 +2630,12 @@ export async function logQuickAdd(
   const kcal = num(draft.kcal);
   if (!(kcal > 0)) return { error: 'Enter the calories first' };
 
-  const m = await findOrCreateMeal(supabase, mealType, args.date ?? getLogDate());
-  if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
-  const mealId = m.id;
-  const createdMeal = !!m.created;
-
-  const { count } = await supabase
-    .from('meal_entries').select('id', { count: 'exact', head: true }).eq('meal_id', mealId);
-
   // Core macros are NOT NULL on meal_entries (0069: kcal/protein/carb/fat are
   // "always known" and the day-total trigger sums them), so a macro the user
   // left blank is written as 0. The null in the draft is the UI's business —
   // it drives the "macros add up to" hint — and stops at this boundary.
   const macro = (v: number | null) => r1(Math.max(num(v), 0));
-  const row = {
-    meal_id: mealId,
+  const { error } = logRows(mealType, args.date ?? getLogDate(), [{
     food_id: null,
     food_name: quickAddName(draft),
     quantity: 1,
@@ -2595,18 +2644,10 @@ export async function logQuickAdd(
     kcal: r0(kcal),
     protein_g: macro(draft.protein_g), carb_g: macro(draft.carb_g), fat_g: macro(draft.fat_g),
     fiber_g: null, sugar_g: null, sat_fat_g: null, sodium_mg: null,
-    position: count ?? 0,
     logged_via: 'manual',
     origin: 'user_typed', // the numbers were typed in the quick-add boxes
-  };
-  let { error } = await supabase.from('meal_entries').insert(row);
-  if (error && missingColumn(error, ['origin'])) {
-    ({ error } = await supabase.from('meal_entries').insert(withoutColumns([row], ['origin'])[0]));
-  }
-  if (error) {
-    if (createdMeal) await deleteMealIfEmpty(supabase, mealId);
-    return { error: error.message };
-  }
+  }]);
+  if (error) return { error };
   noteFoodLogged();
   track('meal_logged', {
     method: 'quick_add',

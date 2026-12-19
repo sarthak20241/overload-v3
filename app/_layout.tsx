@@ -33,6 +33,7 @@ import { AnalyticsBridge } from '@/components/AnalyticsBridge';
 import { PushTaps } from '@/components/push/PushTaps';
 import { WorkoutGlance } from '@/components/workout/WorkoutGlance';
 import { FoodGlance } from '@/components/nutrition/FoodGlance';
+import { FoodOutboxHost } from '@/components/nutrition/FoodOutboxHost';
 import { posthog } from '@/lib/analytics';
 import { ExerciseClipViewer } from '@/components/exercises/ExerciseClipViewer';
 import { PortalProvider } from '@/components/ui/Portal';
@@ -93,6 +94,8 @@ function AppInner() {
                 <WorkoutGlance />
                 {/* The food buttons on the phone's widgets. */}
                 <FoodGlance />
+                {/* Sends logged food to the database, and tries again until it is in. */}
+                <FoodOutboxHost />
                 {/* Counts taps on our notifications, behind the paywall too. */}
                 <PushTaps />
                 <StatusBar style={C.statusBar} />
