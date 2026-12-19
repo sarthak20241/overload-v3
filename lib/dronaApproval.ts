@@ -51,9 +51,8 @@ export function dronaAppActionApproval(action: CoachAppAction): DronaApprovalRul
       return { minimum: 'smart_accept', request: LOG, subject: /\b(?:sleep|slept)\b/i,
         alternativeNumbers: [action.minutes, action.minutes / 60] };
     case 'log_steps':
-      // "Add 10k steps" names 10, "log 10,000 steps" names 10000.
-      return { minimum: 'smart_accept', request: LOG, subject: /\bsteps?\b/i,
-        alternativeNumbers: [action.steps, action.steps / 1000] };
+      // "Add 10k steps" and "log 10,000 steps" both name 10000; "log 10 steps" does not.
+      return { minimum: 'smart_accept', request: LOG, subject: /\bsteps?\b/i, numbers: [action.steps] };
     case 'log_saved_meal':
       return { ...DRONA_AUTO_RULES.food, minimum: 'smart_accept' };
     case 'set_theme':
@@ -108,6 +107,8 @@ export function mayAutoApplyDronaAction(
   if (!mentionsSubject || (rule.exactValue && !lowerRequest.includes(rule.exactValue.toLowerCase()))) return false;
   const numbers = new Set((request.match(/\d+(?:,\d{3})*(?:\.\d+)?/g) ?? [])
     .map((value) => Number(value.replace(/,/g, ''))));
+  // "10k" also names 10000 (the bare 10 stays in the set too).
+  for (const m of request.matchAll(/(\d+(?:\.\d+)?)\s*k\b/gi)) numbers.add(Math.round(Number(m[1]) * 1000));
   if (rule.numbers?.some((value) => !numbers.has(value))) return false;
   return !rule.alternativeNumbers || rule.alternativeNumbers.some((value) => numbers.has(value));
 }

@@ -70,6 +70,8 @@ Deno.test('Smart Accept saves a plain steps request in thousands or in full', ()
   assertEquals(mayAutoApplyDronaAction('smart_accept', 'Add 10k steps for today pls', log), true);
   assertEquals(mayAutoApplyDronaAction('smart_accept', 'Log 10,000 steps', log), true);
   assertEquals(mayAutoApplyDronaAction('smart_accept', 'Log 8000 steps', log), false);
+  assertEquals(mayAutoApplyDronaAction('smart_accept', 'Log 10 steps', log), false);
+  assertEquals(mayAutoApplyDronaAction('smart_accept', 'Log 7.5k steps', dronaAppActionApproval({ kind: 'log_steps', day, steps: 7500 })), true);
   assertEquals(mayAutoApplyDronaAction('smart_accept', 'I walked 10k steps today', log), false);
   assertEquals(mayAutoApplyDronaAction('always_ask', 'Add 10k steps', log), false);
 });
