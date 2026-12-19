@@ -8,6 +8,13 @@
 /** A row this close to the edge already plays, so it moves as it comes in. */
 export const CLIP_WINDOW_EDGE = 40;
 
+/**
+ * A row must stay live this long before its player starts; its still shows
+ * until then. Longer than the slide of any drawer (350 ms), so no player is
+ * made while one moves, and rows that fly past in a fast scroll never make one.
+ */
+export const CLIP_SETTLE_MS = 400;
+
 export interface RowBox {
   top: number;
   height: number;
