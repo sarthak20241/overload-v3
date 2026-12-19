@@ -1,6 +1,7 @@
 /**
- * Counts every tap on one of our notifications, once: in PostHog and on the
- * server (push_sends.opened_at, which the "they do not use it" pause reads).
+ * Two jobs, both at the app's root. First, it counts every tap on one of our
+ * notifications, once: in PostHog and on the server (push_sends.opened_at,
+ * which the "they do not use it" pause reads).
  * At the app's root, not in the tabs: someone the paywall stops never reaches
  * the tabs, and their taps were lost. Opening the screen is PushSync's work.
  *

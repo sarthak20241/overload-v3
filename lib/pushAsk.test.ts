@@ -71,9 +71,8 @@ Deno.test("ask copy: coach voice, short, no dashes, no numbers", () => {
 });
 
 // A yes to the OS prompt saves the token at once, wherever the ask is. The
-// saver that runs on app open (PushSync) lives in app/(app)/_layout.tsx, and
-// sign-up's plan screen and paywall sit outside that group: a yes there was
-// never saved for anyone who left before the dashboard.
+// saver that runs on app open (PushTaps) tries only on mount and on a return to
+// the app: a yes on sign-up's plan screen or the paywall must not wait for that.
 Deno.test("a yes saves the token at once; a no saves nothing", async () => {
   let saves = 0;
   assertEquals(await askThenSave(async () => true, async () => { saves++; }), true);
@@ -159,8 +158,8 @@ Deno.test("the reason never carries a token, and stays short", () => {
 });
 
 Deno.test("the phone is saved from the app's root, so an account the paywall stops tries again", async () => {
-  // PushSync lives in (app), which a locked account never reaches: a save that
-  // failed at the paywall's ask was never tried again.
+  // The saver used to live in PushSync, in (app), which a locked account never
+  // reaches: a save that failed at the paywall's ask was never tried again.
   assert(/syncPushToken\(/.test(await Deno.readTextFile("components/push/PushTaps.tsx")));
   assert(/<PushTaps/.test(await Deno.readTextFile("app/_layout.tsx")));
 });

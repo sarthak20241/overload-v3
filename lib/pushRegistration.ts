@@ -56,7 +56,7 @@ async function noteTokenFail(fail: TokenFail | null): Promise<void> {
 /**
  * Save the token when permission is already granted. Never asks. A save for
  * the same account inside RESAVE_MS is skipped before the native token call.
- * `userId` (from PushSync) catches a phone that changed account without the
+ * `userId` (from PushTaps) catches a phone that changed account without the
  * sign-out path; callers without it (a food log) only refresh.
  */
 export async function syncPushToken(opts: { force?: boolean; userId?: string } = {}): Promise<boolean> {

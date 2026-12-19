@@ -37,10 +37,10 @@ export function askDecision(a: { days: string[]; askedAt: string | null; perm: P
 /**
  * Ask for permission; on a yes, start saving the token at once. Every ask goes
  * through this (lib/pushRegistration.ts requestPushPermission). The saver that
- * runs on app open (PushSync) lives in app/(app)/_layout.tsx, and sign-up's
- * plan screen and paywall sit outside that group, so a yes given there was
- * lost for anyone who left before the dashboard. The ask never waits on the
- * save, and a failed save is never an error: it is tried again on app open.
+ * runs on app open (PushTaps, at the app's root) only tries on mount and on a
+ * return to the app, so a yes given on sign-up's plan screen or the paywall
+ * would wait for the next open. The ask never waits on the save, and a failed
+ * save is never an error: it is tried again on app open.
  */
 export async function askThenSave(ask: () => Promise<boolean>, save: () => Promise<unknown>): Promise<boolean> {
   const granted = await ask();
