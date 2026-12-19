@@ -35,6 +35,8 @@ export interface AppActionTarget {
   bodyValue?: number;
   routine?: Awaited<ReturnType<typeof previewCoachRoutine>>;
   exercise?: Awaited<ReturnType<typeof previewExerciseChange>>;
+  /** Never applied on its own (Smart or Auto Accept): the person must see the card first. */
+  needsReview?: boolean;
 }
 
 /** Resolve names from real rows before the user sees a confirm card. The signed-in
@@ -103,6 +105,8 @@ export async function loadAppActionTarget(
       return {
         id: action.day,
         label: `Replaces ${formatStepsFull(before)}${fromPhone ? ' from your phone, kept over later syncs' : ''}`,
+        // Replacing what the phone sent locks it against later syncs: always ask.
+        needsReview: fromPhone,
       };
     }
     case 'delete_body_log': {
