@@ -2930,5 +2930,59 @@
    "T0": "10",
    "T1": "158"
   }
+ },
+ "f7fc00c6-640f-5e8b-a7ba-4adff8fc09a4": {
+  "name": "Ankle Rocks",
+  "src": "gen/pairs/y10.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "184"
+  }
+ },
+ "7d0f97f3-218c-581b-b719-9e7ba24b003f": {
+  "name": "Leg Swings",
+  "src": "gen/pairs/y10.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "84",
+   "T1": "146"
+  }
+ },
+ "317ff527-5be0-501e-9fb3-cb84c368d875": {
+  "name": "Inchworm",
+  "src": "gen/pairs/y11.mp4",
+  "style": "gen",
+  "side": "L",
+  "live": [
+   "2",
+   "232",
+   "pingpong",
+   "5"
+  ]
+ },
+ "db91b3e9-ea22-55c5-857e-9fef4fb06691": {
+  "name": "Arm Circles",
+  "src": "gen/pairs/y12.mp4",
+  "style": "gen",
+  "side": "R",
+  "live": [
+   "190",
+   "225",
+   "cycle",
+   "2"
+  ]
+ },
+ "e31ffcf3-e43b-5b91-8ecf-d76dd5e55bab": {
+  "name": "Scapular Push-up",
+  "src": "gen/pairs/y13.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "60"
+  }
  }
 }

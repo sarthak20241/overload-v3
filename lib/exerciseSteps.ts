@@ -410,9 +410,9 @@ const STEPS: [names: string[], steps: string[]][] = [
     'Rock back and repeat, then change sides.',
   ]],
   [['leg swings', 'leg swing'], [
-    'Stand side on to a wall and rest one hand on it.',
-    'Swing the outside leg forward and back like a pendulum. Start small.',
-    'Keep your body tall and still. Turn around and do the other leg.',
+    'Stand on one leg with your hands on your hips, or hold a wall for balance.',
+    'Swing the other leg forward and back like a pendulum. Start small.',
+    'Keep your body tall and still. Then do the other leg.',
   ]],
   [['bodyweight squat', 'bodyweight squats', 'air squat'], [
     'Stand with your feet about shoulder width, toes turned out a little.',

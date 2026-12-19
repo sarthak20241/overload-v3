@@ -10,6 +10,7 @@
 # Pair recipe: {"style":"gen","src":"gen/pairs/p<n>.mp4","side":"L"|"R","env":{"T1":...}} (pairloop.py; one Google
 #   Flow video shows two exercises side by side, each going one way from its start to its end picture. One half is
 #   cut out and played forward and back, so the loop has no seam. How to make one: GENERATED-CLIPS.md).
+#   "live": [T0,T1,"pingpong"|"cycle",seconds] beside "side" = cutlive.py: the floor light changes, or one closed circle.
 # Dark recipe: {"style":"dark","src":"raw/<n>.mp4","start":s,"end":s,"env":{"CY"|"SIDE"|"BAND":...}}
 #   (darkloop.py loops inside one steady shot; CY/SIDE/BAND move the square crop off reel icons/text).
 # A run with no ids skips every clip whose renders/<size>/<id>.mp4 already exists, so after a recipe
@@ -34,6 +35,7 @@ def job(item):
     if 'vf' in r:
         cmd=['ffmpeg','-v','error','-y','-nostdin','-i',src,'-filter_complex',f"[0:v]trim=start={r['start']}:end={r['end']},setpts=PTS-STARTPTS,{r['vf']},scale={size}:{size}:flags=lanczos,setsar=1[v]",'-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',crf,'-pix_fmt','yuv420p','-movflags','+faststart',dst]
     elif r['src'].endswith('.gif'): cmd=[PY,f'{T}/gifloop.py',src,dst,size]
+    elif r.get('live'): cmd=[PY,f'{T}/cutlive.py',src,r['side'],dst,size,*r['live']]
     elif r.get('side'): cmd=[PY,f'{T}/pairloop.py',src,r['side'],dst,size]
     elif r['style']=='gen': cmd=[PY,f'{T}/genloop.py',src,dst,size]
     elif r['style']=='white': cmd=[PY,f'{T}/loop.py',src,dst,size]

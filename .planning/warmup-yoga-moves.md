@@ -3,14 +3,10 @@
 The final list in the app (`lib/warmup.ts`). The how-to steps are in `lib/exerciseSteps.ts`.
 Each line says what a right animation must show. Use it as the brief and as the check.
 
-`gen-bundled.mjs` allows 880 clip files (2 a clip). Now 868 are used: there is room for 6 more clips.
-The list still needs 5: the rows with "no".
+`gen-bundled.mjs` allows 880 clip files (2 a clip). Now 878 are used: there is room for 1 more clip.
+Every move and pose below has its clip.
 
 All clips: one person, no kit, plain floor, full body in the frame, a clean loop (the last frame meets the first).
-
-## Order to make them
-
-Ankle Rocks, Leg Swings, Inchworm, Arm Circles, Scapular Push-up. All yoga poses have a clip.
 
 ## Warm-up moves
 
@@ -18,14 +14,14 @@ Ankle Rocks, Leg Swings, Inchworm, Arm Circles, Scapular Push-up. All yoga poses
 |---|---|---|
 | March in Place | yes | Side or 3/4 view. One knee lifts to hip height while the other foot stays flat. The opposite arm swings. Body tall, no lean back. |
 | Jumping Jacks | yes | Front view. Feet jump wide as the arms go overhead, then both come in together. Knees soft on landing. |
-| Arm Circles | no | Front or 3/4 view. Straight arms out at shoulder height. Circles start small and grow. Shoulders stay down, body still. |
+| Arm Circles | yes | Front or 3/4 view. Straight arms out at shoulder height. Circles start small and grow. Shoulders stay down, body still. |
 | Arm Swings | yes | Front view. Straight arms open wide at chest height, then cross in front of the chest. The top arm changes each time. |
-| Ankle Rocks | no | Side view. Half kneel, front foot flat. The front knee moves forward past the toes and back. The front heel never lifts. |
-| Leg Swings | no | Side view. One hand on a wall. One straight leg swings forward and back from the hip. Body tall, lower back does not arch. |
+| Ankle Rocks | yes | Side view. Half kneel, front foot flat. The front knee moves forward past the toes and back. The front heel never lifts. |
+| Leg Swings | yes | Side view. Hands on the hips (or one on a wall). One straight leg swings forward and back from the hip. Body tall, lower back does not arch. |
 | Bodyweight Squat | yes | Side or 3/4 view. Hips go back and down to about knee height. Heels down, chest up, knees follow the toes. |
-| Inchworm | no | Side view. Fold down, walk the hands out to a high plank, then walk the feet up to the hands with small steps and stand up. Hips do not sag. |
+| Inchworm | yes | Side view. Fold down, walk the hands out to a high plank, then walk the feet up to the hands with small steps and stand up. Hips do not sag. |
 | World's Greatest Stretch | yes | 3/4 view. Long lunge, both hands inside the front foot. The arm on the front leg's side turns up to the ceiling and the eyes follow it. Back knee off the floor. |
-| Scapular Push-up | no | Side view. High plank with straight elbows all the time. Only the shoulder blades move: chest sinks a little, then pushes away. It is not a push-up. |
+| Scapular Push-up | yes | Side view. High plank with straight elbows all the time. Only the shoulder blades move: chest sinks a little, then pushes away. It is not a push-up. |
 | Bird Dog | yes | Side view. On hands and knees. The opposite arm and leg reach out until level with the back. Hips stay level. Then the other pair. |
 | Side Lunge | yes | Front view. Feet wide. One knee bends and the hips sit back over that foot, the other leg stays straight, feet flat. |
 | Kneeling Back Rotation | yes | Side view. On hands and knees. One arm opens to the ceiling and the eyes follow. Hips stay still. |

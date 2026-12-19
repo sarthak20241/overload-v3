@@ -73,12 +73,12 @@ Deno.test('the yoga flows take turns, and one day has one flow', () => {
   assertEquals(first(new Date(2026, 11, 20, 0, 5)), first(new Date(2026, 11, 20, 23, 55)));
 });
 
-Deno.test('every pose is in a flow, and every pose has a clip', () => {
+Deno.test('every pose is in a flow, and every move and pose has a clip', () => {
   const used = new Set(YOGA_FLOWS.flat().map((m) => m.name));
   assertEquals(YOGA_POSES.filter((p) => !used.has(p)), []);
   assert(Object.keys(CLIP_INFO).length > 400, 'no clip names read: did gen-bundled.mjs change its format?');
   const index = new Map(Object.entries(CLIP_INFO).map(([id, [name]]) => [normClipName(name), id]));
-  assertEquals(YOGA_POSES.filter((name) => !findClipId({ name }, () => false, index)), []);
+  assertEquals([...WARMUP_MOVES.map((m) => m.name), ...YOGA_POSES].filter((name) => !findClipId({ name }, () => false, index)), []);
 });
 
 Deno.test('every warm-up move comes up in some session', () => {
