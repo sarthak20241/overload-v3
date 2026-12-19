@@ -16,7 +16,7 @@ Deno.test('yoga, when they name it', () => {
 });
 
 Deno.test('yoga, when they say no to it', () => {
-  for (const t of ['no yoga please', "I don't like yoga", 'I really don’t enjoy yoga', 'not a fan of yoga', 'yoga hurts my wrists', 'hate yoga']) {
+  for (const t of ['no yoga please', "I don't like yoga", 'I really don’t enjoy yoga', 'not a fan of yoga', 'yoga hurts my wrists', 'hate yoga', "yoga isn't for me"]) {
     assertEquals(yoga(t), false, t);
   }
   // One clear no wins over an older yes.
@@ -31,6 +31,9 @@ Deno.test('sports, in the order they are offered', () => {
   assertEquals(cardio('no running but swimming is fine'), ['swim']);
   assertEquals(cardio('carb cycling, table tennis, I run out of time'), []);
   assertEquals(cardio('running hurts my knee'), []);
+  assertEquals(cardio('no running or swimming'), []);
+  assertEquals(cardio('cycling is not my thing'), []);
+  assertEquals(cardio('running is not a problem'), ['run']);
 });
 
 Deno.test('the rest-day line', () => {

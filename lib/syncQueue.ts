@@ -17,6 +17,7 @@ import { getXpForWorkout } from '@/lib/xp';
 import { resolveExerciseRow } from '@/lib/exerciseResolve';
 import { countedOnce, insertSetRows } from '@/lib/setRows';
 import { missingColumn } from '@/lib/missingColumn';
+import type { WarmupKind } from '@/lib/warmup';
 
 const KEY = (userId: string) => `pending_workouts_v1::${userId}`;
 const SCHEMA = 1 as const;
@@ -82,7 +83,7 @@ export interface PendingWorkout {
   totalVolumeKg: number;
   linkedRoutineId: string | null;
   /** The warm-up that was done (workouts.warmup). Absent or null = none. */
-  warmup?: import('@/lib/warmup').WarmupKind | null;
+  warmup?: WarmupKind | null;
   exercises: PendingExercise[];
   // --- flush progress / idempotency ---
   phase: PendingPhase;

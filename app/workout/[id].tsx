@@ -951,7 +951,8 @@ export default function ActiveWorkoutScreen() {
     setPreference('warmupBlock', false);
     toast.info('No more warm-ups. Turn them on in Workout settings.');
   };
-  // The first exercise is never held up: starting one is the same as Skip.
+  // The first exercise is never held up: starting one is the same as Skip. It counts
+  // toward the 3 on purpose: a block that is always passed by is one nobody wants.
   const anyStarted = exerciseStarted.some(Boolean);
   useEffect(() => {
     if (anyStarted && warmup?.status === 'open') skipWarmup('started');

@@ -25,13 +25,15 @@ const CARDIO: [re: RegExp, noun: string][] = [
 
 const NO = /\b(?:no|not|never|don'?t|do not|doesn'?t|can'?t|cannot|won'?t|hate|hates|dislike|avoid|without|quit|stopped|skip)\b/g;
 const PAIN = /\b(?:hurts?|pain\w*|injur\w*|sore|worse)\b/;
+/** The no that comes after the sport: "cycling is not my thing", "yoga isn't for me". */
+const NO_AFTER = /^\s+(?:is|are|was)(?:n't|\s+not|\s+never)\s+(?:really\s+)?(?:my|for me|fun|something|an option|possible|allowed)\b/;
 const LIKES = /\b(?:i|but|love|loves|like|likes|enjoy|enjoys|play|plays|want|wants|do|does)\b/;
 /** "no equipment" says no to the kit, not to the sport after it. */
 const NO_KIT = /\b(?:no|without|zero|not any)\s+(?:gym\s+)?(?:equipment|kit|gym|weights?|dumbbells?|machines?)\b/g;
 
 /** Is the match in this part of a sentence something the person does not want? */
-function refused(part: string, at: number): boolean {
-  if (PAIN.test(part)) return true;
+function refused(part: string, at: number, end: number): boolean {
+  if (PAIN.test(part) || NO_AFTER.test(part.slice(end))) return true;
   const before = part.slice(0, at);
   const last = [...before.matchAll(NO)].pop();
   if (!last) return false;
@@ -52,7 +54,7 @@ function named(texts: readonly (string | null | undefined)[], patterns: readonly
         let saidNo = false;
         for (const [re, noun] of patterns) {
           for (const m of part.matchAll(re)) {
-            const bad = refused(part, m.index!) || (carried && !LIKES.test(part));
+            const bad = refused(part, m.index!, m.index! + m[0].length) || (carried && !LIKES.test(part));
             (bad ? no : yes).add(noun);
             if (bad) saidNo = true;
           }
