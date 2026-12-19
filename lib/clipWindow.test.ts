@@ -29,9 +29,18 @@ Deno.test('a week of 30 rows plays about a screen of them, never all', () => {
 });
 
 Deno.test('a clip waits until every drawer has finished its slide', () => {
-  // The slowest slide in the app: useSheetSlide(visible, 350, ...) in the exercise picker.
-  const picker = Deno.readTextFileSync(new URL('../components/routines/ExercisePickerSheet.tsx', import.meta.url));
-  const slide = Number(picker.match(/useSheetSlide\(visible, (\d+)/)?.[1]);
-  assert(slide > 0, 'the picker names its slide time');
-  assert(CLIP_SETTLE_MS > slide);
+  const slides: [string, number][] = [];
+  const walk = (dir: URL) => {
+    for (const e of Deno.readDirSync(dir)) {
+      if (e.isDirectory) walk(new URL(`${e.name}/`, dir));
+      else if (e.name.endsWith('.tsx')) {
+        const text = Deno.readTextFileSync(new URL(encodeURIComponent(e.name), dir));
+        for (const m of text.matchAll(/useSheetSlide\([^,)]+, (\d+)/g)) slides.push([e.name, Number(m[1])]);
+      }
+    }
+  };
+  walk(new URL('../app/', import.meta.url));
+  walk(new URL('../components/', import.meta.url));
+  assert(slides.length > 0, 'found the drawers');
+  assertEquals(slides.filter(([, ms]) => ms >= CLIP_SETTLE_MS), []);
 });

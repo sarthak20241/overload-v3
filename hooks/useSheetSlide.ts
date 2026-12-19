@@ -55,12 +55,12 @@ export function useSheetSlide(visible: boolean, inDuration = 320, outDuration = 
     visibleRef.current = visible;
     if (visible) {
       // Two steps: the sheet first, and the slide only once it is there. A
-      // slide started before a heavy sheet was drawn (the exercise picker) had
+      // slide started before a heavy sheet was drawn had
       // run out by the time it showed, so the sheet jumped up (video from a
       // user's Android phone, 2026-12-19).
       if (!mounted) { setMounted(true); return; }
       translateY.value = withTiming(0, { duration: inDuration, easing: Easing.out(Easing.cubic) });
-    } else {
+    } else if (mounted) {
       translateY.value = withTiming(height, { duration: outDuration }, (finished) => {
         if (finished) runOnJS(unmountIfClosed)();
       });

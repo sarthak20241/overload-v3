@@ -3,8 +3,9 @@ import { Animated, useWindowDimensions, type LayoutChangeEvent } from 'react-nat
 import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
 
 /**
- * The slide of a bottom sheet with no keyboard in it, moved by React Native's
- * native driver. On Android a Reanimated slide (components/ui/SheetSlide)
+ * The slide of a bottom sheet, moved by React Native's native driver. A sheet
+ * that lifts above the keyboard puts its marginBottom on the inner View.
+ * On Android a Reanimated slide (components/ui/SheetSlide)
  * waits while React puts other work on screen, so a sheet with much to draw
  * stands still or jumps (trace on a OnePlus, 2026-12-20).
  *
