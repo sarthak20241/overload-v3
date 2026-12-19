@@ -37,7 +37,8 @@ import { BuildSplitPrompt } from '@/components/program/BuildSplitPrompt';
 import { NextPhaseCard } from '@/components/program/NextPhaseCard';
 import { StartGuideCard } from '@/components/home/StartGuideCard';
 import { HomeLogButton, HOME_LOG_BUTTON_ROOM } from '@/components/home/HomeLogButton';
-import { useServerGuide, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightTarget, useSpotlightTour, useTourUp } from '@/components/spotlight/SpotlightProvider';
+import { useResumeAsking } from '@/components/workout/ResumeWorkoutPrompt';
 import { dashboardIntroReady } from '@/lib/spotlight';
 import { START_GUIDE_ENABLED, type StartStepId } from '@/lib/startGuide';
 import { readPhaseDraft } from '@/lib/phaseDraft';
@@ -1373,7 +1374,11 @@ function DashboardScreen() {
 
   // Waiting to show; it shows only while the dashboard is in front (WhenFocused
   // where it is drawn, and the guides ask only while it is in front).
+  // The dashboard guide is up: it shows once in a lifetime, so every popup here
+  // waits until it ends.
+  const introUp = useTourUp('intro');
   const popupShowing = !!popupCard
+    && !introUp
     && popupCard.status === 'pending'
     && !popupCard.deferred_at
     && !splitPromptShowing
@@ -1386,7 +1391,8 @@ function DashboardScreen() {
   const userLevel = getLevelInfo(userXP).level;
   const levelColor = tierDisplayColor(userLevel, C.foreground);
 
-  // The spotlight intro: today's workout, log food, Goal. Once per new account,
+  // The one guide of the dashboard: today's workout, log food, Goal, Recovery,
+  // the play button (its target is in BottomNav). Once per new account,
   // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
   // Its guide measures it at the top of the page: when the page is scrolled
   // the sheet covers it, and a measure does not see the push that pins it.
@@ -1395,6 +1401,7 @@ function DashboardScreen() {
   });
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
+  const resumeAsking = useResumeAsking();
   const introReady = dashboardIntroReady({
     canLog: showLogButton,
     todayPreparing: todaySuggestion.kind === 'preparing',
@@ -1403,12 +1410,10 @@ function DashboardScreen() {
     coachOpen: aiCoachOpen,
     doneSheetOpen,
     workoutMinimized: workoutActive,
-  }) && !feedbackOpen && !reminderAskOpen;
+    introUp,
+  }) && !feedbackOpen && !reminderAskOpen && !detailRoutine && !resumeAsking && (introUp || !phasePopup);
   useSpotlightTour('intro', introReady);
-  // On later visits, one at a time (lib/spotlight): the tab bar's Start
-  // button (its target is in BottomNav), then the Fuel and Readiness tiles.
-  // Not while the session preview sheet is up (it has its own guide), nor
-  // over a minimized workout (its bar covers the Start button's job).
+  // Not while the session preview sheet is up (it has its own guide).
   // Before the tiles are measured, the dashboard scrolls so the whole stats
   // grid is in view: to the top when the grid fits there (most phones), else
   // far enough down (a small screen, or extra cards above the grid). A
@@ -1580,12 +1585,9 @@ function DashboardScreen() {
   }, []);
   const fuelTarget = useSpotlightTarget('fuel_tile', undefined, showStatsGrid);
   const readinessTarget = useSpotlightTarget('readiness_tile', undefined, showStatsGrid);
-  const guidesReady = introReady && !workoutActive && !detailRoutine;
   // A guide we wrote on the server for this account (lib/spotlightServer.ts):
   // never over the session preview sheet, which has its own guide.
-  useServerGuide('home', introReady && !detailRoutine);
-  useSpotlightTour('start_workout', guidesReady);
-  useSpotlightTour('fuel_readiness', guidesReady);
+  useServerGuide('home', introReady);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
@@ -1815,7 +1817,7 @@ function DashboardScreen() {
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={!feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -2232,7 +2234,7 @@ function DashboardScreen() {
       {/* "Your program is ready, now let's build week one" */}
       <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused && !feedbackOpen && !reminderAskOpen}
+        ready={splitState != null && screenFocused && !introUp && !feedbackOpen && !reminderAskOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
         // Connect has no Drona in the app, so he offers no build there.

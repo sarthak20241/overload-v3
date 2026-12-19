@@ -7,6 +7,7 @@ import {
   accountAgeDays,
   canStart,
   countsAsSeen,
+  coveredBy,
   dashboardIntroReady,
   dataLoaded,
   FOOD_EXAMPLE,
@@ -17,7 +18,6 @@ import {
   nextStep,
   onScreen,
   parseSeen,
-  seenAfterEnd,
   SPOTLIGHT_BODY_MAX,
   SPOTLIGHT_FROM_MS,
   SPOTLIGHT_TITLE_MAX,
@@ -25,6 +25,7 @@ import {
   tipControls,
   tipSide,
   toOverlay,
+  toSend,
   TOURS,
 } from "./spotlight.ts";
 
@@ -81,15 +82,20 @@ Deno.test("account age in days", () => {
   assertEquals(accountAgeDays(5_000, 1_000), 0, "a clock behind the server reads as brand new");
 });
 
-Deno.test("the intro is three dashboard stops; the old hints are one stop each", () => {
+Deno.test("the dashboard has one guide, in the owner's order; the old hints are one stop each", () => {
   assertEquals(TOURS.intro.kind, "intro");
-  // Owner, 2026-12-01: Fuel and Readiness belong in the first dashboard
-  // guide, not a separate one later. Top to bottom, the log button last.
-  assertEquals(TOURS.intro.steps.map((s) => s.target), ["today_card", "goal_button", "fuel_tile", "readiness_tile", "log_food"]);
-  // Finishing (or skipping) the intro also uses up the separate Fuel and
-  // Readiness guide, which only accounts that never got this intro need.
-  assertEquals(seenAfterEnd(TOURS.intro).sort(), ["fuel_readiness", "intro"]);
-  assertEquals(seenAfterEnd(TOURS.food_log), ["food_log"]);
+  // Owner, 2026-12-20: today, log food, goal, recovery, and last the play button.
+  assertEquals(TOURS.intro.steps.map((s) => s.target), ["today_card", "log_food", "goal_button", "readiness_tile", "start_button"]);
+  const last = TOURS.intro.steps[4];
+  assertEquals(last.title, "Want to go your own way?");
+  assert(/blank/i.test(last.body) && /learn/i.test(last.body) && /suggest/i.test(last.body), "start blank; Drona learns and suggests");
+  // No second guide on the dashboard, ever.
+  const home = ["today_card", "log_food", "goal_button", "fuel_tile", "readiness_tile", "start_button"];
+  assertEquals(Object.values(TOURS).filter((t) => t.steps.some((s) => home.includes(s.target))).map((t) => t.id), ["intro"]);
+  // Its last stop says what the Blank Workout tip says: read to the end, that tip is not needed.
+  assertEquals(coveredBy(TOURS.intro, "finished"), ["blank_workout"]);
+  assertEquals(coveredBy(TOURS.intro, "skipped"), [], "skipped: they were not told");
+  assertEquals(coveredBy(TOURS.food_log, "finished"), []);
   for (const id of ["workout_set", "goal_plan", "set_types", "food_box"] as const) {
     assertEquals(TOURS[id].kind, "hint");
     assertEquals(TOURS[id].steps.length, 1);
@@ -119,25 +125,20 @@ Deno.test("only the guide's own example is an example: it is never saved", () =>
   assert(!isGuideExample(null));
 });
 
-Deno.test("workouts: start, blank, and both swaps each have a guide on the real control", () => {
-  assertEquals(TOURS.start_workout.steps.map((s) => s.target), ["start_button"]);
+Deno.test("workouts: blank and both swaps each have a guide on the real control", () => {
   assertEquals(TOURS.blank_workout.steps.map((s) => s.target), ["blank_workout"]);
   assertEquals(TOURS.today_swap.steps.map((s) => s.target), ["preview_swap", "preview_start"]);
   assertEquals(TOURS.workout_swap.steps.map((s) => s.target), ["live_swap"]);
-  for (const id of ["start_workout", "blank_workout", "today_swap", "workout_swap"] as const) {
+  for (const id of ["blank_workout", "today_swap", "workout_swap"] as const) {
     assertEquals(TOURS[id].kind, "hint", "the lit control stays live");
   }
 });
 
-Deno.test("fuel and readiness: two dashboard tiles, then fuel days on the goal sheet", () => {
-  assertEquals(TOURS.fuel_readiness.steps.map((s) => s.target), ["fuel_tile", "readiness_tile"]);
-  // Taps anywhere move on, so a tap on a tile does not leave the dashboard.
-  assertEquals(TOURS.fuel_readiness.kind, "intro");
-  assertEquals(TOURS.fuel_readiness.after, "start_workout", "one dashboard lesson per visit");
+Deno.test("fuel days has its guide on the goal sheet", () => {
   assertEquals(TOURS.fuel_days.steps.map((s) => s.target), ["fuel_days_row"]);
 });
 
-const GUIDES = ["food_log", "meal_check", "start_workout", "blank_workout", "today_swap", "workout_swap", "fuel_readiness", "fuel_days"] as const;
+const GUIDES = ["food_log", "meal_check", "blank_workout", "today_swap", "workout_swap", "fuel_days"] as const;
 
 Deno.test("the new guides go to old accounts once (owner, 2026-11-29) and to new ones", () => {
   const on = Date.parse(`${GUIDE_RELEASE}T00:00:00Z`);
@@ -165,7 +166,6 @@ Deno.test("a guide with `after` waits for it on old accounts too", () => {
   const old = { active: null, createdAtMs: on - 400 * DAY, nowMs: on + DAY };
   assert(!canStart(TOURS.meal_check, { seen: new Set(), ...old }), "the box guide comes first");
   assert(canStart(TOURS.meal_check, { seen: new Set(["food_log"]), ...old }));
-  assert(!canStart(TOURS.fuel_readiness, { seen: new Set(), ...old }));
 });
 
 Deno.test("a plain release tour still skips accounts made after it", () => {
@@ -224,12 +224,28 @@ Deno.test("the stored list reads defensively", () => {
   assertEquals(parseSeen(null).size, 0);
 });
 
-Deno.test("a tour cut short by something else comes back; a real end does not", () => {
+Deno.test("a guide from the server that was cut short comes back; a real end does not", () => {
   assert(!countsAsSeen("interrupted"), "a popup took the screen");
   assert(!countsAsSeen("left"), "left without answering it: show it again next visit");
   for (const how of ["finished", "skipped", "used", "outside"] as const) {
     assert(countsAsSeen(how), how);
   }
+});
+
+Deno.test("seen once shown: a paused guide may go on to its next step, and its follow-up waits", () => {
+  const seen = new Set(["food_log"]);
+  const paused = new Set(["food_log"]);
+  assert(canStart(TOURS.food_log, { seen, paused, active: null, ...fresh, nowMs: Date.parse(`${GUIDE_RELEASE}T00:00:00Z`) }), "still owes its send step");
+  assert(!canStart(TOURS.food_log, { seen, active: null, ...fresh }), "not paused: never again");
+  assert(!canStart(TOURS.food_box, { seen, paused, active: null, ...fresh }), "the follow-up waits for the send step");
+  assert(canStart(TOURS.food_box, { seen, active: null, ...fresh }));
+});
+
+Deno.test("once in the life of the account: the phone sends what the account does not have", () => {
+  assertEquals(toSend([], new Set(["intro", "food_log"])), ["intro", "food_log"]);
+  assertEquals(toSend(["intro"], new Set(["intro", "food_log"])), ["food_log"]);
+  assertEquals(toSend(["intro"], new Set()), [], "a new phone has nothing to add");
+  assertEquals(toSend([], new Set(["server:a", "start_workout"])), [], "only the app's guides of today");
 });
 
 Deno.test("a tour waits for the seen list and the account date, then tries again", () => {
@@ -267,6 +283,7 @@ Deno.test("the dashboard intro waits for popups and sheets, not for a minimized 
   assert(!dashboardIntroReady({ ...clear, coachOpen: true }), "the coach sheet");
   assert(!dashboardIntroReady({ ...clear, doneSheetOpen: true }), "the done sheet");
   assert(!dashboardIntroReady({ ...clear, todayPreparing: true }), "today's card still loading");
+  assert(dashboardIntroReady({ ...clear, todayPreparing: true, introUp: true }), "a refresh of today's card never closes it");
   assert(!dashboardIntroReady({ ...clear, canLog: false }), "a guest");
 });
 

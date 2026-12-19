@@ -4,12 +4,18 @@
  *
  * Onboarding tours, for accounts made on or after SPOTLIGHT_FROM, for their
  * first 14 days (existing users never get them), each shown once:
- *  - the intro: three stops on the dashboard the first time the user lands
- *    there (today's workout, log food, Goal). A tap anywhere moves on.
+ *  - the intro: the ONE guide of the dashboard (owner, 2026-12-20: never a
+ *    second one there). Five stops the first time the user lands there. A tap
+ *    anywhere moves on, and the dashboard's popups wait until it ends.
  *  - hints: one stop, the first time the user reaches that screen for real
  *    (the first set of a workout, the food box, the Goal screen's phase). The
  *    lit control stays live, so the user does the real thing. Hints do not
  *    wait for the intro (it may never get a clear dashboard).
+ *
+ * Once in the life of the account: a guide is seen the moment it shows, and
+ * that is saved on the account (user_profiles.guides_seen), so a new sign-in,
+ * a reinstall or a second phone never shows it again. Until the account's list
+ * is read, no guide starts.
  *
  * Release tours ("what's new"), for an OTA that adds or moves something: one
  * or more stops on the screen where it lives, shown once to accounts made
@@ -26,8 +32,8 @@
  * a tour with `release` and `newAccounts` goes to accounts from before the
  * release once, inside its window, AND to newer accounts under the beginner
  * rules (their first 14 days only; like every hint, no wait for the intro).
- * They teach the food example (box, send, card, Add), starting a workout,
- * the blank workout, both swaps, and fuel and readiness.
+ * They teach the food example (box, send, card, Add), the blank workout,
+ * both swaps, and fuel days.
  *
  * Pure on purpose (no imports) so `deno test` reaches it.
  *
@@ -38,8 +44,7 @@
 export type OnboardingTourId = 'intro' | 'workout_set' | 'food_box' | 'goal_plan' | 'set_types';
 /** One per "what's new" tour, and the guides that go to everyone (GUIDE_RELEASE). */
 export type ReleaseTourId =
-  | 'food_log' | 'meal_check' | 'start_workout' | 'blank_workout' | 'today_swap' | 'workout_swap'
-  | 'fuel_readiness' | 'fuel_days';
+  | 'food_log' | 'meal_check' | 'blank_workout' | 'today_swap' | 'workout_swap' | 'fuel_days';
 export type SpotlightTourId = OnboardingTourId | ReleaseTourId;
 /** A guide we wrote on the server (lib/spotlightServer.ts): `server:<request id>`. */
 export type ServerTourId = `server:${string}`;
@@ -88,9 +93,8 @@ export interface SpotlightTour {
    */
   newAccounts?: boolean;
   /**
-   * Other tours this one teaches too: ending it (finished or skipped) marks
-   * them seen as well. The dashboard intro covers Fuel and Readiness, whose
-   * own tour is left for accounts that never got this intro.
+   * Other tours this one teaches too: reading it to the end marks them seen
+   * as well. Skipping it does not: they were not taught.
    */
   covers?: SpotlightTourId[];
 }
@@ -118,10 +122,6 @@ const DAY_MS = 86_400_000;
  */
 export const GUIDE_RELEASE = '2026-11-30';
 const FOR_ALL = { release: { on: GUIDE_RELEASE }, newAccounts: true } as const;
-
-/** The dashboard's Fuel and Readiness stops (in the intro and their own tour). */
-const FUEL_STEP: SpotlightStep = { target: 'fuel_tile', shape: 'card', title: 'Fuel', body: 'Calories left today. Eat close to it and training goes better.' };
-const READINESS_STEP: SpotlightStep = { target: 'readiness_tile', shape: 'card', title: 'Readiness', body: 'How recovered you are today. Low score? Train lighter.' };
 
 /** The meal the food guide puts in the box. */
 export const FOOD_EXAMPLE = '2 eggs, toast and a coffee';
@@ -158,14 +158,6 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
       { target: 'meal_add', shape: 'pill', title: 'Add it to your diary', body: 'Nothing is saved until you tap Add.' },
     ],
   },
-  start_workout: {
-    id: 'start_workout',
-    kind: 'hint',
-    ...FOR_ALL,
-    steps: [
-      { target: 'start_button', shape: 'circle', title: 'Start any workout', body: 'Tap here to pick a routine or start a blank workout.' },
-    ],
-  },
   // In the Start Workout sheet.
   blank_workout: {
     id: 'blank_workout',
@@ -195,21 +187,6 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
       { target: 'live_swap', shape: 'circle', title: 'Swap this exercise', body: 'Tap here for another one. It works until your first set.' },
     ],
   },
-  // The two dashboard tiles, for accounts that never got the dashboard
-  // intro (it holds the same two stops and covers this one). 'intro' touch:
-  // a tap anywhere moves on, so a tap on a tile does not leave the
-  // dashboard. After the Start tip, so the dashboard teaches one thing per
-  // visit.
-  fuel_readiness: {
-    id: 'fuel_readiness',
-    kind: 'intro',
-    after: 'start_workout',
-    ...FOR_ALL,
-    steps: [
-      FUEL_STEP,
-      READINESS_STEP,
-    ],
-  },
   // The Fuel days row on the Nutrition goal sheet.
   fuel_days: {
     id: 'fuel_days',
@@ -226,16 +203,16 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
     id: 'intro',
     kind: 'intro',
     steps: [
-      // Top to bottom (owner, 2026-12-01: Fuel and Readiness belong here,
-      // not in a second dashboard guide later). The log button floats at the
-      // bottom, so it comes last.
+      // The order is the owner's (2026-12-20): what to do today, then food,
+      // the goal, recovery, and last the play button with its promise.
       { target: 'today_card', shape: 'card', title: 'Today’s workout', body: 'Your plan for today, always up top. Tap it to start.' },
-      { target: 'goal_button', shape: 'pill', title: 'Your goal and plan', body: 'The road to your goal, one phase at a time.' },
-      FUEL_STEP,
-      READINESS_STEP,
       { target: 'log_food', shape: 'circle', title: 'Log what you eat', body: 'Just say it. I work out the calories and protein.' },
+      { target: 'goal_button', shape: 'pill', title: 'Your goal and plan', body: 'The road to your goal, one phase at a time.' },
+      { target: 'readiness_tile', shape: 'card', title: 'Recovery', body: 'How recovered you are today. Low score? Train lighter.' },
+      { target: 'start_button', shape: 'circle', title: 'Want to go your own way?', body: 'Start blank. I learn how you train and suggest what comes next.' },
     ],
-    covers: ['fuel_readiness'],
+    // Its last stop says what the Blank Workout tip says.
+    covers: ['blank_workout'],
   },
   workout_set: {
     id: 'workout_set',
@@ -291,6 +268,11 @@ export function canStart(
   tour: SpotlightTour,
   o: {
     seen: ReadonlySet<string>;
+    /**
+     * Guides that stopped after a step the user did and still owe the next
+     * one. They are seen (they showed), but may go on; a follow-up waits.
+     */
+    paused?: ReadonlySet<string>;
     active: AnyTourId | null;
     createdAtMs: number | null | undefined;
     nowMs: number;
@@ -304,9 +286,9 @@ export function canStart(
 ): boolean {
   if (o.active) return false;
   if (o.forced) return true;
-  if (o.seen.has(tour.id)) return false;
+  if (o.seen.has(tour.id) && !o.paused?.has(tour.id)) return false;
   // A follow-up waits until the tour before it has ended, for every account.
-  if (tour.after && !o.seen.has(tour.after)) return false;
+  if (tour.after && (!o.seen.has(tour.after) || o.paused?.has(tour.after))) return false;
 
   if (tour.release) {
     if (o.demo) return true;
@@ -336,7 +318,8 @@ export function canStart(
 }
 
 /**
- * Whether a screen may try its tour yet: this account's seen list is read and
+ * Whether a screen may try its tour yet: this account's seen list is read
+ * (from the phone AND the server, so a new phone never repeats a guide) and
  * the account's date is known (the dev demo needs no date). Screens re-try
  * when this turns true, so a slow cold start never loses the intro.
  */
@@ -406,10 +389,10 @@ export function tipSide(hole: Rect, screenH: number): 'above' | 'below' {
 export type SpotlightEnd = 'finished' | 'skipped' | 'used' | 'used_step' | 'outside' | 'left' | 'interrupted';
 
 /**
- * Whether an end uses the tour up. Only the user's own answer does: Next to
- * the end, Skip, Got it, a tap on the dark area, or using the lit control
- * (a screen whose lit control opens another screen reports 'used' first).
- * A tour cut short by a popup, or left behind, shows again next visit.
+ * Whether an end answers a guide we asked for from the server
+ * (guide_requests): Next to the end, Skip, Got it, a tap on the dark area, or
+ * using the lit control. One cut short by a popup, or left behind, shows again
+ * next visit. The app's own guides do not use this: they are seen once shown.
  */
 export function countsAsSeen(how: SpotlightEnd): boolean {
   return how !== 'interrupted' && how !== 'left' && how !== 'used_step';
@@ -431,9 +414,9 @@ export function tipControls(tour: SpotlightTour, index: number): { progress: str
   };
 }
 
-/** Every tour an ended tour uses up: itself and the ones it covers. */
-export function seenAfterEnd(tour: SpotlightTour): AnyTourId[] {
-  return [tour.id, ...(tour.covers ?? [])];
+/** Tours this end uses up besides the tour itself: the ones it covers, once read to the end. */
+export function coveredBy(tour: SpotlightTour, how: SpotlightEnd): SpotlightTourId[] {
+  return how === 'finished' ? [...(tour.covers ?? [])] : [];
 }
 
 /** The step after `index`, or 'done' past the last. */
@@ -441,7 +424,12 @@ export function nextStep(index: number, count: number): number | 'done' {
   return index + 1 >= count ? 'done' : index + 1;
 }
 
-/** Where the seen tours are kept, per account. */
+/** Ids seen on this phone that the account does not have yet: to be sent. */
+export function toSend(account: readonly string[], phone: ReadonlySet<string>): SpotlightTourId[] {
+  return [...phone].filter((id): id is SpotlightTourId => isBuiltIn(id) && !account.includes(id));
+}
+
+/** Where the seen tours are kept on the phone, per account. */
 export function seenKey(userId: string): string {
   return `overload.spotlight.v1.${userId}`;
 }
@@ -487,6 +475,11 @@ export function dashboardIntroReady(s: {
   doneSheetOpen: boolean;
   /** A workout running in the mini bar. Allowed (see above). */
   workoutMinimized: boolean;
+  /**
+   * The intro is up right now. A refresh of today's card must not close it:
+   * it shows only once, so it would be lost.
+   */
+  introUp?: boolean;
 }): boolean {
-  return s.canLog && !s.todayPreparing && !s.popup && !s.buildPrompt && !s.coachOpen && !s.doneSheetOpen;
+  return s.canLog && (!s.todayPreparing || !!s.introUp) && !s.popup && !s.buildPrompt && !s.coachOpen && !s.doneSheetOpen;
 }
