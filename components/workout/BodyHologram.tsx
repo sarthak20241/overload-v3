@@ -16,9 +16,9 @@
  * Decorative, so never load-bearing: until the clip is ready, and under Reduce
  * Motion, the first frame shows as a still through the same shader.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, AppState, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { useDerivedValue, useReducedMotion, useSharedValue } from 'react-native-reanimated';
+import { useDerivedValue, useReducedMotion, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { Canvas, Fill, ImageShader, Shader, Skia, useAnimatedImageValue, useImage } from '@shopify/react-native-skia';
 import { useIsFocused } from '@react-navigation/native';
 import { useTheme } from '@/hooks/useTheme';
@@ -88,6 +88,14 @@ const CLIPS: Record<HologramBody, { clip: number; still: number }> = {
 };
 
 /**
+ * A screen can hold the body still: it gives a shared true/false here, and the
+ * clip stops while it is true. The dashboard does this during a scroll. Each
+ * new frame of the clip is unpacked on the UI thread, the same thread that
+ * moves the scroll, so a turning body cost the scroll about one frame in four.
+ */
+export const HologramHold = createContext<SharedValue<boolean> | null>(null);
+
+/**
  * Fills its parent (give the parent the 17:22 portrait shape of a clip cell).
  * `glow`: how strong each area is lit (hologramGlow); leave it out for a plain body.
  */
@@ -131,7 +139,9 @@ function HologramPlayer({ glow, body }: { glow: HologramGlow; body: HologramBody
   // plain memory and frees the old one itself. Video frames live on the
   // graphics card, and JavaScript's cleaner freed them on the wrong thread:
   // that broke Skia's store and closed the app at random.
-  const paused = useSharedValue(false);
+  const off = useSharedValue(false);
+  const hold = useContext(HologramHold);
+  const paused = useDerivedValue(() => off.value || (hold ? hold.value : false), [hold]);
   // The tabs stay alive when hidden. Stop the picture when the screen is not
   // in front, so a hidden body does not use the processor. It also stops from
   // the tap that leaves the dashboard, and starts again only once the slide
@@ -139,8 +149,8 @@ function HologramPlayer({ glow, body }: { glow: HologramGlow; body: HologramBody
   // frames of the slide itself.
   const focused = useIsFocused();
   const live = useTabLive();
-  useEffect(() => { paused.value = reduced || !focused || !live; }, [reduced, focused, live, paused]);
-  const moving = useAnimatedImageValue(clip, paused);
+  useEffect(() => { off.value = reduced || !focused || !live; }, [reduced, focused, live, off]);
+  const moving = useAnimatedImageValue(clip, paused as SharedValue<boolean>);
   const poster = useImage(still);
   const frame = useDerivedValue(() => (reduced ? poster : moving.value ?? poster), [poster, reduced]);
   const [box, setBox] = useState({ width: 0, height: 0 });

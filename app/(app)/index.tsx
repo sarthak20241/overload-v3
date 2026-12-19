@@ -4,6 +4,7 @@ import { useMicDraft } from '@/components/voice/useMicDraft';
 import { useState, useEffect, useMemo, useCallback, useRef, memo, type ReactNode } from 'react';
 import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform, useWindowDimensions,
+  Animated as RNAnimated, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
@@ -13,7 +14,7 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
 import { countsPair } from '@/lib/sets';
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, useAnimatedScrollHandler, interpolate, Extrapolation, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
 import { useTabLive } from '@/components/ui/TabScene';
 import { useIsFocused } from '@react-navigation/native';
 import { unlessSame } from '@/lib/sameJson';
@@ -51,6 +52,8 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
+import { HologramHold } from '@/components/workout/BodyHologram';
+import { bodyHeld, HERO_SETTLE_MS } from '@/lib/heroScroll';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { DronaCardPopup } from '@/components/coach/DronaCardPopup';
 import { useToast } from '@/components/ui/Toast';
@@ -1403,7 +1406,11 @@ function DashboardScreen() {
 
   // The spotlight intro: today's workout, log food, Goal. Once per new account,
   // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
-  const todayTarget = useSpotlightTarget('today_card');
+  // Its guide measures it at the top of the page: when the page is scrolled
+  // the sheet covers it, and a measure does not see the push that pins it.
+  const todayTarget = useSpotlightTarget('today_card', undefined, () => {
+    dashScrollRef.current?.scrollTo({ y: 0, animated: false });
+  });
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
   const introReady = dashboardIntroReady({
@@ -1428,8 +1435,51 @@ function DashboardScreen() {
   // The top of the page (greeting, today's session) stays where it is while the
   // black sheet rises over it. It dims a little as it is covered. A pull down
   // (below 0) moves the page as before.
-  const dashY = useSharedValue(0);
-  const onDashScroll = useAnimatedScrollHandler((e) => { dashY.value = e.contentOffset.y; });
+  // The push that holds it in place is React Native's own Animated with the
+  // native driver, not Reanimated: on Android that one moves the view in the
+  // same frame as the scroll. Reanimated 4 moved it one frame late there, so
+  // the top part shook during a scroll.
+  const dashYAnim = useRef(new RNAnimated.Value(0)).current;
+  // The same offset for plain reads (no redraw).
+  const dashY = useRef(0);
+  // The spinning body stands still during a scroll and while the sheet is up
+  // (lib/heroScroll): its frames are unpacked on the thread that scrolls.
+  const bodyHold = useSharedValue(false);
+  const dashMoving = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const syncBodyHold = useCallback(() => {
+    const held = bodyHeld(dashY.current, dashMoving.current);
+    if (bodyHold.value !== held) bodyHold.value = held;
+  }, [bodyHold]);
+  // Moving from the first touch of a drag, and for a short time after each
+  // scroll step. So the end of a glide needs no event of its own (Android does
+  // not always send one), and a finger that rests on the page lets go too.
+  const markDashMoving = useCallback(() => {
+    clearTimeout(settleTimer.current);
+    dashMoving.current = true;
+    settleTimer.current = setTimeout(() => {
+      dashMoving.current = false;
+      syncBodyHold();
+    }, HERO_SETTLE_MS);
+  }, [syncBodyHold]);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  const onDashScroll = useMemo(() => RNAnimated.event(
+    [{ nativeEvent: { contentOffset: { y: dashYAnim } } }],
+    {
+      useNativeDriver: true,
+      listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        dashY.current = e.nativeEvent.contentOffset.y;
+        markDashMoving();
+        syncBodyHold();
+      },
+    },
+  ), [dashYAnim, markDashMoving, syncBodyHold]);
+  // Down with the scroll (so it stays in place), never up with a pull. It dims
+  // a little as the sheet covers it.
+  const heroPin = useMemo(() => ({
+    transform: [{ translateY: dashYAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolateLeft: 'clamp' }) }],
+    opacity: dashYAnim.interpolate({ inputRange: [0, 420], outputRange: [1, 0.25], extrapolate: 'clamp' }),
+  }), [dashYAnim]);
   // The "Tell Drona" box sits in the pinned top part, low on the screen, so a
   // scroll can't bring it above the keyboard (the pin holds it in place). While
   // it has focus and the keyboard would cover it, the top part rides up by just
@@ -1459,10 +1509,7 @@ function DashboardScreen() {
     });
     return () => { showSub.remove(); hideSub.remove(); tellLift.value = 0; };
   }, [tellLift]);
-  const heroPin = useAnimatedStyle(() => ({
-    transform: [{ translateY: Math.max(0, dashY.value) - tellLift.value }],
-    opacity: interpolate(dashY.value, [0, 420], [1, 0.25], Extrapolation.CLAMP),
-  }));
+  const heroLift = useAnimatedStyle(() => ({ transform: [{ translateY: -tellLift.value }] }));
   const dashViewH = useRef(0);
   const recommendationFocused = useIsFocused();
   const { height: windowHeight } = useWindowDimensions();
@@ -1472,14 +1519,14 @@ function DashboardScreen() {
     !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
     !detailRoutine && !workoutActive && !phasePopup;
   const measureRecommendation = useCallback(() => {
-    if (!recommendationVisit || !canRecordImpression || AppState.currentState !== 'active' || dashY.value > 24) return;
+    if (!recommendationVisit || !canRecordImpression || AppState.currentState !== 'active' || dashY.current > 24) return;
     recommendationCardRef.current?.measureInWindow((_x, y, width, height) => {
-      if (screenFocusedRef.current && AppState.currentState === 'active' && dashY.value <= 24 &&
+      if (screenFocusedRef.current && AppState.currentState === 'active' && dashY.current <= 24 &&
           width > 0 && height > 0 && y >= 0 && y + height <= windowHeight) {
         void recordRecommendationVisit(supabase, recommendationVisit, 'seen');
       }
     });
-  }, [recommendationVisit, canRecordImpression, dashY, windowHeight, supabase]);
+  }, [recommendationVisit, canRecordImpression, windowHeight, supabase]);
   useEffect(() => {
     if (!canRecordImpression || !recommendationVisit) return;
     const timer = setTimeout(measureRecommendation, 350);
@@ -1602,10 +1649,11 @@ function DashboardScreen() {
       {/* The scroll area keeps the sheet's round top corners, so the sheet is
           never cut flat under the greeting row. */}
       <View style={styles.scrollClip}>
-      <Animated.ScrollView
+      <RNAnimated.ScrollView
         ref={dashScrollRef}
         onScroll={onDashScroll}
         scrollEventThrottle={16}
+        onScrollBeginDrag={() => { markDashMoving(); syncBodyHold(); }}
         onLayout={(e) => { dashViewH.current = e.nativeEvent.layout.height; }}
         showsVerticalScrollIndicator={false}
         // No bottom padding here: the room under the last card lives inside the
@@ -1614,7 +1662,9 @@ function DashboardScreen() {
         refreshControl={<OrbRefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         <RefreshOrb refreshing={refreshing} />
-        <Animated.View style={heroPin}>
+        <RNAnimated.View style={heroPin}>
+        <Animated.View style={heroLift}>
+        <HologramHold.Provider value={bodyHold}>
         {/* Today's suggestion (Element 2) — the coach's pick for today is the
             PRIMARY action, so it leads above the coach card (lead with the
             directive). Lime outline marks it as the primary action. */}
@@ -1662,7 +1712,12 @@ function DashboardScreen() {
                 style={[styles.tellInput, { color: C.foreground }]}
                 returnKeyType="send"
                 onSubmitEditing={sendTell}
-                onFocus={() => { tellFocusedRef.current = true; }}
+                onFocus={() => {
+                  tellFocusedRef.current = true;
+                  // Back to the top first: the keyboard lift measures the box,
+                  // and a measure does not see the push that pins a scrolled page.
+                  if (dashY.current > 0) dashScrollRef.current?.scrollTo({ y: 0, animated: false });
+                }}
                 onBlur={() => {
                   tellFocusedRef.current = false;
                   tellLift.value = withTiming(0, { duration: 180 });
@@ -1696,7 +1751,9 @@ function DashboardScreen() {
           </View>
         </View>
 
+        </HologramHold.Provider>
         </Animated.View>
+        </RNAnimated.View>
 
         {/* The sheet: everything below today's session sits on the screen
             colour, with round top corners, and rises over the hero. */}
@@ -2080,7 +2137,7 @@ function DashboardScreen() {
           </Animated.View>
         </View>
         </View>
-      </Animated.ScrollView>
+      </RNAnimated.ScrollView>
       </View>
 
       {/* Log food from home: opens Drona's food box on Nutrition. Out of the
