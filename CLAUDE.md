@@ -504,7 +504,7 @@ Many Android phones (Realme, Redmi, Galaxy A) are 360 px wide, and many people s
 - Do not write down a column width as a fact. Take it from `useWindowDimensions()` or let flex do it.
 - A label in a tight place (a tile, a button in a shared row) gets a `maxFontSizeMultiplier`. Text that people read (tips, steps, chat) wraps and grows freely.
 - An icon at the end of text that can wrap goes inside the `<Text>`, after a no-break space.
-- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard. Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
+- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard, or `useNativeSheet` when it has much to draw (video clips, long lists: keep them out until `slid`). Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
 
 ### Units
 
