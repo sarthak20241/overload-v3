@@ -80,6 +80,9 @@ export const RETRY_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
 /** A line the database refuses is refused the next time too. A few tries rule
  *  out a race (its meal row deleted between the find and the insert). */
 export const REFUSED_TRIES = 3;
+/** Some other no from the database (access, a missing column): it may pass, so
+ *  it gets far more tries, but it never holds up the food behind it. */
+export const BLOCKED_TRIES = 20;
 /** Saved lines kept in memory for screens that have not read them back. */
 const KEEP_SAVED = 60;
 
@@ -88,6 +91,13 @@ const KEEP_SAVED = 60;
 export function isRefused(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
   return typeof code === 'string' && /^2[23]/.test(code) && code.length === 5;
+}
+
+/** The database answered with a no that is about this write, not about the
+ *  connection, the sign-in (PGRST3xx) or a busy server. */
+export function isBlocked(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^(42...|P0...|PGRST[12]\d\d)$/.test(code);
 }
 
 /** One try. A request lost on a dead connection must not hold up the rest. */
@@ -327,9 +337,10 @@ export class FoodOutbox {
       } catch (err) {
         if (this.user !== user) continue;
         job.attempts += 1;
-        if (isRefused(err) || (err as { code?: unknown } | null)?.code === LINE_GONE) {
+        const refused = isRefused(err) || (err as { code?: unknown } | null)?.code === LINE_GONE;
+        if (refused || isBlocked(err)) {
           if (item) parked.add(item.id); else parkedRows.add(edit!.rowId);
-          if (job.attempts >= REFUSED_TRIES) { if (item) this.giveUp(item, err); else this.giveUpEdit(edit!, err); }
+          if (job.attempts >= (refused ? REFUSED_TRIES : BLOCKED_TRIES)) { if (item) this.giveUp(item, err); else this.giveUpEdit(edit!, err); }
           this.persist();
           continue;
         }

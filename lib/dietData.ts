@@ -2453,7 +2453,12 @@ export async function updateLoggedEntry(
   if (!(await foodOutbox.settled([entry.id], EDIT_WAIT_MS))) {
     return { error: 'You seem to be offline. This food is logged. Try the change again when you are back online.' };
   }
-  const row = entry.meal_id ? entry : { ...entry, meal_id: foodOutbox.mealIdOf(entry.id) ?? '' };
+  let mealId = entry.meal_id || foodOutbox.mealIdOf(entry.id) || '';
+  if (!mealId) {
+    const { data } = await supabase.from('meal_entries').select('meal_id').eq('id', entry.id).maybeSingle();
+    mealId = (data as { meal_id?: string } | null)?.meal_id ?? '';
+  }
+  const row = { ...entry, meal_id: mealId };
   if (!row.meal_id) return { error: 'This food could not be updated. Try again.' };
   return persistLoggedEntryEdit(supabase, row, item, date,
     (meal, day) => findOrCreateMeal(supabase, meal, day), moveDate);

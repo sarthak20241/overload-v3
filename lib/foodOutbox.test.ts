@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStrictEquals } from "jsr:@std/assert@1";
 import { FakeTime } from "jsr:@std/testing@1/time";
-import { FoodOutbox, isRefused, LINE_GONE, overlayDay, type OutboxItem } from "./foodOutbox.ts";
+import { BLOCKED_TRIES, FoodOutbox, isBlocked, isRefused, LINE_GONE, overlayDay, type OutboxItem } from "./foodOutbox.ts";
 
 const DAY = "2026-12-20";
 const LUNCH = { dayIso: DAY, loggedAt: "2026-12-20T08:00:00.000Z", mealType: "lunch" };
@@ -10,7 +10,7 @@ const food = (food_name: string, kcal = 100) => ({ food_name, kcal });
 function world() {
   const w = {
     db: new Map<string, string>(), disk: new Map<string, string>(), saves: 0, drained: 0, cleaned: [] as string[],
-    lost: [] as string[][], lostEdits: [] as string[], mode: "ok" as "ok" | "offline" | "answer_lost" | "refuse",
+    lost: [] as string[][], lostEdits: [] as string[], mode: "ok" as "ok" | "offline" | "answer_lost" | "refuse" | "blocked",
     hold: null as Promise<void> | null, ids: 0,
   };
   const make = () => new FoodOutbox({
@@ -22,6 +22,7 @@ function world() {
       if (w.hold) await w.hold;
       if (w.mode === "offline") throw new TypeError("Network request failed");
       if (w.mode === "refuse" && rows.some((r) => r.food_name === "bad")) throw { code: "23514", message: "check" };
+      if (w.mode === "blocked" && rows.some((r) => r.food_name === "bad")) throw { code: "42501", message: "rls" };
       item.mealId = "m1";
       if (rows.some((r) => w.db.has(r.id))) return; // 23505: an earlier try landed
       for (const r of rows) w.db.set(r.id, String(r.food_name));
@@ -206,6 +207,28 @@ Deno.test("refused food leaves the diary and is told; the food behind it goes in
   assertEquals([...w.db.values()], ["dal"]);
   assertEquals(w.lost, [["bad"]]);
   assertEquals(names(box), ["dal"]);
+});
+
+Deno.test("food the database will not let in never holds up the food behind it, and is told in the end", async () => {
+  using time = new FakeTime();
+  const { w, make } = world();
+  const box = make();
+  await box.setUser("u");
+  w.mode = "blocked";
+  box.add(LUNCH, [food("bad")]);
+  box.add(LUNCH, [food("rice")]);
+  await pass(time, 5_000);
+  assertEquals([...w.db.values()], ["rice"]);
+  assertEquals(names(box), ["bad", "rice"]); // It may still pass, so it stays.
+  assertEquals(w.lost, []);
+  await pass(time, BLOCKED_TRIES * 61_000);
+  assertEquals(w.lost, [["bad"]]);
+  assertEquals(names(box), ["rice"]);
+});
+
+Deno.test("a no about the write is told apart from the connection, the sign-in and a busy server", () => {
+  for (const code of ["42501", "42703", "P0001", "PGRST204"]) assert(isBlocked({ code }), code);
+  for (const code of ["PGRST301", "PGRST002", "57014", "53300", "", undefined]) assert(!isBlocked({ code }), String(code));
 });
 
 Deno.test("only the data itself is refused; a sign-in or a network error is tried again", () => {
