@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useRef, useEffect, useCallback, useMemo, ReactNode, Dispatch, SetStateAction } from 'react';
 import { AppState } from 'react-native';
 import type { ActiveWorkoutExercise } from '@/lib/types';
+import type { WarmupState } from '@/lib/warmup';
 import { track, consumeWorkoutSource } from '@/lib/analytics';
 import { consumeRecommendationStart, recordRecommendationVisit } from '@/lib/todayRecommendationHistory';
 import { supabase } from '@/lib/supabase';
@@ -22,6 +23,9 @@ type WorkoutOwnerMeta = {
   dayWorkout?: string | null;
 };
 
+/** What a new session starts with, beside its exercises. */
+type StartMeta = WorkoutOwnerMeta & { warmup?: WarmupState | null };
+
 interface WorkoutContextType {
   isActive: boolean;
   isPaused: boolean;
@@ -29,6 +33,9 @@ interface WorkoutContextType {
   routineName: string;
   elapsed: number;
   exercises: ActiveWorkoutExercise[];
+  /** The warm-up at the top of the session, or null for one without (lib/warmup). */
+  warmup: WarmupState | null;
+  setWarmup: (warmup: WarmupState) => void;
   // Per-exercise "started" / "finished" flags, parallel to `exercises`. These
   // live in the context (not the workout screen) so they survive the screen
   // unmounting when the user switches tabs mid-session — otherwise completed
@@ -46,7 +53,7 @@ interface WorkoutContextType {
     routineId: string,
     routineName: string,
     exercises: ActiveWorkoutExercise[],
-    meta?: WorkoutOwnerMeta,
+    meta?: StartMeta,
   ) => void;
   finishWorkout: () => void;
   /**
@@ -100,6 +107,8 @@ const WorkoutContext = createContext<WorkoutContextType>({
   routineName: '',
   elapsed: 0,
   exercises: [],
+  warmup: null,
+  setWarmup: () => {},
   exerciseStarted: [],
   exerciseFinished: [],
   setExerciseStarted: () => {},
@@ -126,6 +135,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   const [routineName, setRoutineName] = useState('');
   const [elapsed, setElapsed] = useState(0);
   const [exercises, setExercises] = useState<ActiveWorkoutExercise[]>([]);
+  const [warmup, setWarmup] = useState<WarmupState | null>(null);
   const [exerciseStarted, setExerciseStarted] = useState<boolean[]>([]);
   const [exerciseFinished, setExerciseFinished] = useState<boolean[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -167,7 +177,9 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     if (isActiveRef.current) await persistActiveWorkout(buildSnapshotRef.current());
   }, []);
 
-  const startWorkout = useCallback((id: string, name: string, exs: ActiveWorkoutExercise[], meta?: WorkoutOwnerMeta) => {
+  const startWorkout = useCallback((id: string, name: string, exs: ActiveWorkoutExercise[], startMeta?: StartMeta) => {
+    const { warmup: startWarmup, ...owner } = startMeta ?? { ownerId: null, isGuestSession: false };
+    const meta: WorkoutOwnerMeta = owner;
     const now = Date.now();
     startTimeRef.current = now;
     pausedElapsedRef.current = 0;
@@ -177,10 +189,11 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     // Fresh session: don't inherit a prior session's half-set or its typed-but-unlogged
     // numbers. The screen clears its own copies in load(); this is the persisted side.
     captureRef.current = null;
-    metaRef.current = meta ?? { ownerId: null, isGuestSession: false };
+    metaRef.current = meta;
     setRoutineId(id);
     setRoutineName(name);
     setExercises(exs);
+    setWarmup(startWarmup ?? null);
     setExerciseStarted(exs.map(() => false));
     setExerciseFinished(exs.map(() => false));
     setCurrentIdx(0);
@@ -228,6 +241,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     setRoutineId(snap.routineId);
     setRoutineName(snap.routineName);
     setExercises(snap.exercises);
+    setWarmup(snap.warmup ?? null);
     setExerciseStarted(snap.exerciseStarted);
     setExerciseFinished(snap.exerciseFinished);
     setCurrentIdx(snap.currentIdx);
@@ -245,6 +259,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     setRoutineName('');
     setElapsed(0);
     setExercises([]);
+    setWarmup(null);
     setExerciseStarted([]);
     setExerciseFinished([]);
     setCurrentIdx(0);
@@ -291,6 +306,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     workoutScreenId: routineId ?? 'new',
     routineId,
     routineName,
+    warmup,
     exercises,
     exerciseStarted,
     exerciseFinished,
@@ -301,7 +317,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
     sessionId: sessionIdRef.current,
     capture: captureRef.current,
     savedAt: Date.now(),
-  }), [routineId, routineName, exercises, exerciseStarted, exerciseFinished, currentIdx, isPaused]);
+  }), [routineId, routineName, warmup, exercises, exerciseStarted, exerciseFinished, currentIdx, isPaused]);
 
   // Always keep a ref to the latest snapshot builder so the once-mounted
   // AppState listener can persist current state without re-subscribing.
@@ -351,13 +367,13 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   }, [isActive, isPaused]);
 
   const value = useMemo(() => ({
-    isActive, isPaused, routineId, routineName, elapsed, exercises,
+    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmup,
     exerciseStarted, exerciseFinished, setExerciseStarted, setExerciseFinished,
     currentIdx, setCurrentIdx,
     startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,
   }), [
-    isActive, isPaused, routineId, routineName, elapsed, exercises,
+    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmup,
     exerciseStarted, exerciseFinished, currentIdx,
     startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,

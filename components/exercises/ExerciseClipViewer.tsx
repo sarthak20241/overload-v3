@@ -202,7 +202,8 @@ export function ExerciseClipViewer() {
   // start-up and again on each open once it is 12 h old. A no-op while
   // CLIP_BASE_URL is empty. Mounted once at the root, so this is the one caller.
   useEffect(() => { loadClipManifest(); }, [openKey]);
-  const progress = useProgress(openKey, { id: subject?.exerciseId ?? clipId, name: subject?.name });
+  // A warm-up move is never logged, so it has no line to show.
+  const progress = useProgress(subject?.from === 'warmup' ? null : openKey, { id: subject?.exerciseId ?? clipId, name: subject?.name });
 
   useEffect(() => {
     if (!subject) return;

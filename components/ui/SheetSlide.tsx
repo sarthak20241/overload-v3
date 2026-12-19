@@ -19,6 +19,7 @@
  * there is nothing to pin, and the sheet inside stays on the bottom edge.
  *
  * A sheet that lifts itself above the keyboard uses hooks/useSheetSlide.
+ * A sheet with much to draw uses hooks/useNativeSheet, which never waits for React.
  */
 import type { ReactNode } from 'react';
 import { StyleSheet } from 'react-native';

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View, Text, StyleSheet, Pressable, useWindowDimensions } from 'react-native';
 import { openStartSheet } from '@/lib/startSheet';
 import { heroLayout, oneLineWithTick, splitTodayTitle, todayTitleSize, TITLE_LETTER_SPACING, TITLE_MAX_LINES } from '@/lib/todayTitle';
@@ -43,6 +43,8 @@ interface Props {
   /** Today's session came from the person's own sessions (no routines yet):
    *  a quiet line under Start offers to save that split as routines. */
   saveSplit?: { days: number; onPress: () => void } | null;
+  /** One small line under the name (components/workout/TodayLines), on a session day or a rest day. */
+  line?: ReactNode;
 }
 
 /** The offer to save the split from history as routines: one quiet line, like the custom start above it. */
@@ -91,7 +93,7 @@ function CustomStart() {
   );
 }
 
-export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit }: Props) {
+export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, line }: Props) {
   const { C } = useTheme();
   // A tap on the coaching line opens it in full; a second tap folds it back.
   // The tap stays on the line, so it does not also open the session.
@@ -188,6 +190,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit }: 
         <View style={s.heroText}>
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
           <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize('Rest day', column, fontScale)]} allowFontScaling={false}>Rest day</Text>
+          {line}
           {reason ? (
             <Text
               style={[s.heroReason, { color: C.textSecondary }]}
@@ -252,6 +255,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit }: 
           {parts.main}
         </Text>
         {parts.note ? <Text style={[s.heroNote, { color: C.textSecondary }]} numberOfLines={2}>{parts.note}</Text> : null}
+        {isNew ? null : line}
         {!isNew && exCount > 0 ? (
           <Text style={[s.heroMeta, { color: C.textSecondary }]}>{exCount} exercises</Text>
         ) : null}

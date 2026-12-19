@@ -1252,7 +1252,6 @@ export default function OnboardingScreen() {
             <QuestionStep
               stepKey="source"
               question="How did you find Overload?"
-              sub="One tap. It tells us what is working."
               compact
               footer={
                 <PrimaryCta
@@ -1387,7 +1386,6 @@ export default function OnboardingScreen() {
               stepKey="health"
               question="Anything I should train around?"
               sub="Injuries, pain or past surgeries. We plan around them."
-              caption="Optional. Leave it blank if there is nothing."
               keyboardTaps
               footer={
                 <PrimaryCta
@@ -1433,7 +1431,6 @@ export default function OnboardingScreen() {
               stepKey="prefs"
               question="How do you like to train?"
               sub="Moves you like or skip. Yoga, walks or runs you want in the plan."
-              caption="Optional. Leave it blank and we will pick what works best."
               keyboardTaps
               footer={
                 <PrimaryCta
@@ -1740,8 +1737,7 @@ export default function OnboardingScreen() {
             <QuestionStep
               stepKey="plan"
               question={revealTitle}
-              // The numbers are in the plan's icon row; this line only frames them.
-              sub="Here is the whole road, start to finish."
+              sub="Change it any time with Drona AI."
               keyboardTaps
               scrollRef={planScrollRef}
               footer={(
@@ -1819,7 +1815,7 @@ export default function OnboardingScreen() {
                     )}
                     {!isSignedIn && (
                       <Text style={[s.fuelSkipped, { color: C.textMuted }]}>
-                        Guest targets live on this screen only. Sign in and they follow you to the nutrition tab.
+                        Sign in to keep these targets.
                       </Text>
                     )}
                   </>

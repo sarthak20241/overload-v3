@@ -163,6 +163,7 @@ deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Ico
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
 deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event; a tab settles (its body and Drona ring may move) only after its slide
 deno test --allow-all lib/startSheetList.test.ts # Start Workout sheet: the saved list and the network list show in one order (oldest first), so no row jumps
+deno test --allow-all lib/sheetSpring.test.ts # a drawer moved by the native driver: a spring with no bounce moves in every picture at 60, 90 and 120 Hz (a timing has only 60 steps a second)
 deno test --allow-all lib/sameJson.test.ts # unlessSame: a refresh that reads the same data keeps the old value, so the screen does not redraw
 deno test --allow-all lib/keyboardCover.test.ts # keyboard lift: on Android RN's keyboard height leaves out the nav bar (edge-to-edge), so lifts add it back; iOS unchanged
 deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen: render time summed per screen, list rows counted; sent with tab_switch as `renders` and `after`
@@ -217,6 +218,8 @@ deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: To
 deno test --allow-all supabase/functions/_shared/handWeights.test.ts lib/sets.test.ts # dumbbells: people log the weight of ONE; which lifts hold two, and volume counts both (workout_sets.weights_held, 1 on every older set)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/weights_held.check.ts # weights_held on PGlite: old sets keep their volume, a pair counts twice in every SQL total (not in CI)
 deno test --allow-all --no-check --unstable-sloppy-imports lib/setRows.test.ts # saving sets on a database that has no weights_held column yet
+deno test --allow-all lib/warmup.test.ts # the warm-up that opens a workout: which moves a session gets, the 5 min yoga flow, off after 3 skipped in a row, moves ticked one by one (workouts.warmup_moves when only some), the timer that runs them. Never an exercise: it sits beside the exercise list (workouts.warmup), so no total sees it. Moves and what a clip must show: .planning/warmup-yoga-moves.md
+deno test --allow-all lib/yogaOffer.test.ts lib/namedActivities.test.ts # TODAY card's one small line: a yoga warm-up for who names yoga (kept on after 3 days of taps, gone when ignored for 3 weeks), a sport on a rest day while the week's cardio goal is open
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
 deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)
@@ -503,7 +506,7 @@ Many Android phones (Realme, Redmi, Galaxy A) are 360 px wide, and many people s
 - Do not write down a column width as a fact. Take it from `useWindowDimensions()` or let flex do it.
 - A label in a tight place (a tile, a button in a shared row) gets a `maxFontSizeMultiplier`. Text that people read (tips, steps, chat) wraps and grows freely.
 - An icon at the end of text that can wrap goes inside the `<Text>`, after a no-break space.
-- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard. Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
+- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard, or `useNativeSheet` when it has much to draw (video clips, long lists: keep them out until `slid`). Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
 
 ### Units
 

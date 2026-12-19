@@ -1,0 +1,50 @@
+# Warm-up moves and yoga poses
+
+The final list in the app (`lib/warmup.ts`). The how-to steps are in `lib/exerciseSteps.ts`.
+Each line says what a right animation must show. Use it as the brief and as the check.
+
+One OTA has room for about 30 more clips. This list needs 21 new ones.
+
+All clips: one person, no kit, plain floor, full body in the frame, a clean loop (the last frame meets the first).
+
+## Order to make them
+
+1. The seven poses of the 5 min flow: Cat-Cow, Thread the Needle, Downward-Facing Dog, Low Lunge, Cobra Pose, Standing Forward Fold, Mountain Pose.
+2. The warm-up moves with no clip.
+3. The five other yoga poses. The app has steps for them, but no screen shows them yet.
+
+## Warm-up moves
+
+| Move | Clip today | A right animation must show |
+|---|---|---|
+| March in Place | no | Side or 3/4 view. One knee lifts to hip height while the other foot stays flat. The opposite arm swings. Body tall, no lean back. |
+| Jumping Jacks | yes | Front view. Feet jump wide as the arms go overhead, then both come in together. Knees soft on landing. |
+| Arm Circles | no | Front or 3/4 view. Straight arms out at shoulder height. Circles start small and grow. Shoulders stay down, body still. |
+| Arm Swings | no | Front view. Straight arms open wide at chest height, then cross in front of the chest. The top arm changes each time. |
+| Ankle Rocks | no | Side view. Half kneel, front foot flat. The front knee moves forward past the toes and back. The front heel never lifts. |
+| Leg Swings | no | Side view. One hand on a wall. One straight leg swings forward and back from the hip. Body tall, lower back does not arch. |
+| Bodyweight Squat | yes | Side or 3/4 view. Hips go back and down to about knee height. Heels down, chest up, knees follow the toes. |
+| Inchworm | no | Side view. Fold down, walk the hands out to a high plank, then walk the feet up to the hands with small steps and stand up. Hips do not sag. |
+| World's Greatest Stretch | no | 3/4 view. Long lunge, both hands inside the front foot. The arm on the front leg's side turns up to the ceiling and the eyes follow it. Back knee off the floor. |
+| Scapular Push-up | no | Side view. High plank with straight elbows all the time. Only the shoulder blades move: chest sinks a little, then pushes away. It is not a push-up. |
+| Bird Dog | no | Side view. On hands and knees. The opposite arm and leg reach out until level with the back. Hips stay level. Then the other pair. |
+| Glute Bridge | yes | Side view. On the back, knees bent. Hips rise until shoulders, hips and knees make one line, then lower slowly. |
+
+## Yoga poses
+
+A hold is not a still picture: show the way into the pose, two slow breaths, and the way out.
+
+| Pose | In the flow | A right animation must show |
+|---|---|---|
+| Cat-Cow | 1 | Side view. Hands under shoulders, knees under hips. The back rounds up with the head down, then the belly drops with the chest up. Arms stay straight. |
+| Thread the Needle | 2 | 3/4 view. From hands and knees, one arm slides under the chest, palm up, until that shoulder and the side of the head rest on the floor. Hips stay above the knees. |
+| Downward-Facing Dog | 3 | Side view. Hips are the top point of an upside-down V. Back long, arms straight, head between the arms. Knees may bend, heels may stay off the floor. |
+| Low Lunge | 4 | Side view. Front knee above the ankle. Back knee and the top of the back foot on the floor. Hips sink forward, chest up. |
+| Cobra Pose | 5 | Side view. On the belly, hands under the shoulders, elbows bent and close. The chest lifts while the hips and legs stay on the floor. |
+| Standing Forward Fold | 6 | Side view. Fold from the hips with soft knees. Head and arms hang. The back does not need to be flat. |
+| Mountain Pose | 7 | Front view. Stand tall, feet under the hips. Arms rise overhead on the breath in and lower on the breath out. |
+| Child's Pose | no | Side view. Hips sit back on the heels, chest on the thighs, forehead on the floor, arms long in front. |
+| Warrior II | no | Front view. Wide stance, front knee bent above the ankle, back leg straight. Arms level, eyes over the front hand. Body upright. |
+| Triangle Pose | no | Front view. Both legs straight and wide. The body tips to the side over the front leg. Lower hand on the shin, top arm straight up. No roll forward. |
+| Chair Pose | no | Side view. Feet together, hips back and down as if to a chair, arms up beside the ears. Heels down, knees behind or over the toes. |
+| Seated Twist | no | 3/4 view. Seated, legs crossed. One hand on the opposite knee, the other on the floor behind. The body turns with a tall back. Both hips stay on the floor. |
