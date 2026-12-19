@@ -946,6 +946,9 @@ export default function ActiveWorkoutScreen() {
 
   // ── The warm-up block (lib/warmup) ─────────────────────────────────────────
   const { warmup, setWarmup } = workout;
+  // Two quick ticks can land before the screen draws again: the second builds on the first.
+  const warmupNow = useRef(warmup);
+  warmupNow.current = warmup;
   const finishWarmup = (done: WarmupState) => {
     haptics.success();
     track('warmup_done', { kind: done.kind, moves: warmupMovesToSave(done)?.length ?? done.moves.length });
@@ -975,7 +978,8 @@ export default function ActiveWorkoutScreen() {
       cue={prefs.restEndCue}
       onDone={() => finishWarmup(warmup)}
       onTick={(name, on) => {
-        const next = tickMove(warmup, name, on);
+        const next = tickMove(warmupNow.current ?? warmup, name, on);
+        warmupNow.current = next;
         if (next.status === 'done') finishWarmup(next);
         else { haptics.selection(); setWarmup(next); }
       }}
