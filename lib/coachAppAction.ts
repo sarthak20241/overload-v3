@@ -263,7 +263,7 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
     case 'log_sleep':
       return { title: 'Log sleep', detail: `${action.minutes} min · Woke ${action.day}${action.quality == null ? '' : ` · Quality ${action.quality}/5`}`, button: 'Save sleep' };
     case 'log_steps':
-      return { title: 'Log steps', detail: `${formatStepsFull(action.steps)} steps · ${action.day}`, button: 'Save steps' };
+      return { title: 'Log steps', detail: `${formatStepsFull(action.steps)} steps · ${action.day}${target ? ` · ${target}` : ''}`, button: 'Save steps' };
     case 'set_day_targets':
       return { title: 'Set nutrition targets for one day', detail: `${action.day} · ${action.kcal} kcal · ${action.protein} g protein · ${action.carb} g carbs · ${action.fat} g fat`, button: 'Save day targets' };
     case 'clear_day_targets':

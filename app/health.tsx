@@ -220,9 +220,12 @@ export default function HealthScreen() {
       .catch(() => {})
       .finally(() => setRecentSleepReady(true));
     loadReadinessHistory(supabase, userId).then(setHistory).catch(() => {});
+    // A failed read still shows the row (as "no count yet"): typing a count is
+    // the way out, and a hidden row would be a quiet dead end.
     loadStepsToday(supabase, userId)
-      .then((t) => { setStepsToday(t); setStepsReady(true); })
-      .catch(() => {});
+      .then(setStepsToday)
+      .catch(() => {})
+      .finally(() => setStepsReady(true));
     loadMetricSeries(supabase, userId).then(setSeries).catch(() => {});
 
     // The hero gates the spinner. On a transient failure keep the last-known

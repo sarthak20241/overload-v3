@@ -95,3 +95,8 @@ Deno.test('Drona steps card: a whole count for today or an earlier day', () => {
     title: 'Log steps', detail: `10,500 steps · ${today}`, button: 'Save steps',
   });
 });
+
+Deno.test('Drona steps card names the count it replaces', () => {
+  assertEquals(describeCoachAppAction({ kind: 'log_steps', steps: 8000, day: today }, 'Replaces 10,501 from your phone, kept over later syncs').detail,
+    `8,000 steps · ${today} · Replaces 10,501 from your phone, kept over later syncs`);
+});

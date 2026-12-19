@@ -22,6 +22,7 @@ import { endActiveProgram, invalidateProgram } from './programData';
 import { invalidate, invalidateUserProgram } from './screenCache';
 import { logSleepForToday } from './sleepLog';
 import { logStepsForDay } from './stepsLog';
+import { formatStepsFull } from './stepsEntry';
 
 export interface AppActionTarget {
   id: string;
@@ -89,6 +90,20 @@ export async function loadAppActionTarget(
     case 'edit_food_entry': {
       const diary = await previewDiaryEdit(db, userId, action);
       return { id: action.id, label: diary.label, diary };
+    }
+    case 'log_steps': {
+      // A count already there for that day: the card says it is replaced, and
+      // when the phone sent it, that later syncs leave the typed one alone.
+      const { data, error } = await db.from('daily_metrics').select('value, source')
+        .eq('user_id', userId).eq('metric_type', 'steps').eq('metric_date', action.day).maybeSingle();
+      if (error) throw error;
+      const before = Number((data as { value?: unknown } | null)?.value);
+      if (!data || !Number.isFinite(before) || before <= 0) return null;
+      const fromPhone = (data as { source?: unknown }).source !== 'manual';
+      return {
+        id: action.day,
+        label: `Replaces ${formatStepsFull(before)}${fromPhone ? ' from your phone, kept over later syncs' : ''}`,
+      };
     }
     case 'delete_body_log': {
       const request = bodyRowQuery(db, userId, action);
