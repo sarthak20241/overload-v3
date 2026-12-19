@@ -1,9 +1,10 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { oldestFirst } from '@/lib/startSheetList';
+import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
 import { unlessSame } from '@/lib/sameJson';
 import { useBodyPause } from '@/hooks/useBodyPause';
 import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, FlatList, useWindowDimensions, Animated, Easing } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, FlatList, useWindowDimensions, Animated } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
@@ -143,6 +144,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   // and waits while React puts other work on screen. The sheet then stood still
   // for 34 to 72 ms in the middle of its slide, with the main thread free
   // (trace on a OnePlus, 2026-12-20). The native driver moves the view itself.
+  // A spring, not a timing: lib/sheetSpring says why.
   const translateY = useRef(new Animated.Value(sheetHeight)).current;
 
   // Replaces the Reanimated `entering={SlideInDown}` + `onShow={() => setShown(true)}`
@@ -182,9 +184,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
     if (rows) showRows(rows);
   }, [showRows]);
   const slideIn = useCallback(() => {
-    Animated.timing(translateY, {
-      toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-    }).start(({ finished }) => { if (finished) onSlid(); });
+    Animated.spring(translateY, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start(({ finished }) => { if (finished) onSlid(); });
   }, [translateY, onSlid]);
   // Short again for the next open, but only once the sheet is gone: a list that
   // is scrolled down would jump if it got short during the slide.
@@ -216,9 +216,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
       }
     } else if (render) {
       waitsForLayout.current = false;
-      Animated.timing(translateY, {
-        toValue: sheetHeight, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true,
-      }).start(({ finished }) => { if (finished) closed(); });
+      Animated.spring(translateY, { toValue: sheetHeight, ...SHEET_OUT, useNativeDriver: true }).start(({ finished }) => { if (finished) closed(); });
     }
     // Cancel the queued rAF if visible toggles before it fires — otherwise a
     // fast open→close→open could trigger an entry animation after the exit
