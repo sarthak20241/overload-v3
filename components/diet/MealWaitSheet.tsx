@@ -38,6 +38,9 @@ interface Props {
   statusLabel?: string | null;
   /** Foods named so far (Quick tier streams them before the numbers). */
   rows?: StreamedItem[] | null;
+  /** Auto is running: a food named with no number yet is a brand whose label
+   *  Drona is looking up, and the card says so. */
+  auto?: boolean;
   /** "Just log it" is on: send already committed, so the line says adding. */
   autoLogging?: boolean;
   onClose: () => void;
@@ -49,7 +52,7 @@ interface Props {
  *  enough that the words under it stay the point. */
 const ORB = 96;
 
-export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onClose, onCancel }: Props) {
+export function MealWaitSheet({ open, words, statusLabel, rows, auto, autoLogging, onClose, onCancel }: Props) {
   const { C } = useTheme();
   const { food: foodUnit } = useUnits();
 
@@ -62,13 +65,15 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
   if (!open) return <Portal>{null}</Portal>;
 
   const named = rows?.length ? rows : null;
+  const lookingUp = !!auto && !!named?.some((r) => r.est_kcal == null);
   const line = statusLabel
     ? `${statusLabel}.`
+    : lookingUp && !autoLogging ? 'Checking the label.'
     : autoLogging ? 'Adding it to your diary.'
     : named ? 'Putting numbers on it.' : 'Working out the macros.';
   // Looking things up (the log, saved meals) is the orb's searching shape;
   // working the food out is its working shape. Same rule as the inline card.
-  const orbState = statusLabel && /^(Checking|Looking)/.test(statusLabel) ? 'searching' : 'working';
+  const orbState = lookingUp || (statusLabel && /^(Checking|Looking)/.test(statusLabel)) ? 'searching' : 'working';
 
   return (
     <Portal>
@@ -130,7 +135,7 @@ export function MealWaitSheet({ open, words, statusLabel, rows, autoLogging, onC
                     <Text style={[s.rowServing, { color: C.textMuted }]}>{'  '}{formatServing(r.quantity, r.unit, foodUnit)}</Text>
                   </Text>
                   <Text style={[s.rowKcal, { color: C.textMuted }]}>
-                    {r.est_kcal != null ? `~${Math.round(r.est_kcal)} kcal` : '··· kcal'}
+                    {r.est_kcal != null ? `~${Math.round(r.est_kcal)} kcal` : auto ? 'Checking label' : '··· kcal'}
                   </Text>
                 </Animated.View>
               ))}

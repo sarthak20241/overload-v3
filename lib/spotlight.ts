@@ -253,7 +253,7 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
     // 2026-11-18). The box itself is taught by food_log, which comes first.
     after: 'food_log',
     steps: [
-      { target: 'log_mode', shape: 'circle', title: 'Quick or Precise', body: 'Quick is a fast estimate. Precise reads labels on packaged food.' },
+      { target: 'log_mode', shape: 'pill', title: 'Quick or Precise', body: 'Quick is a fast estimate. Precise reads labels on packaged food.' },
     ],
   },
   goal_plan: {

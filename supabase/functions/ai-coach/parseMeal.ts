@@ -357,8 +357,11 @@ export type ParseTier = "fast" | "thorough" | "precise";
  * reports it, so the logged tier and the tier that ran cannot drift apart.
  */
 export function resolveParseTier(mode: ParseMealInput["mode"], hasPrevious: boolean): ParseTier {
-  if (hasPrevious && mode === "fast") return "thorough";
-  if (mode === "fast") return "fast";
+  // Auto is Quick's one call, then a lookup for the branded lines only. The
+  // parse is "fast" and each looked-up line says "precise" in numbers_tier, so
+  // a guess beside it never reads as a checked number.
+  if (hasPrevious && (mode === "fast" || mode === "auto")) return "thorough";
+  if (mode === "fast" || mode === "auto") return "fast";
   if (mode === "super") return "precise";
   return "thorough";
 }
@@ -1055,8 +1058,11 @@ export interface ParseMealInput {
    *  block in runParseMeal). "super": the precise cache, then a web lookup inside
    *  the resolve fan-out, then the full pipeline on verified numbers.
    *  Quick follow-ups use the full pipeline; Precise retains its sources on
-   *  food additions/replacements in that pipeline. */
-  mode?: "fast" | "super" | null;
+   *  food additions/replacements in that pipeline.
+   *  "auto": Quick's call, then each line takes its own path: a plain food
+   *  checks memory and the precise cache before its estimate, a branded one is
+   *  looked up as Precise does (autoLines). Follow-ups as in Quick. */
+  mode?: "fast" | "super" | "auto" | null;
   /** Set only when a parsed-but-unlogged meal is on screen. */
   previousText?: string | null;
   /** Everything the user wrote for the card on screen, oldest first ("3 pooris
@@ -2660,6 +2666,93 @@ const FAST_EXTRACT_TOOL = (() => {
   return t;
 })();
 export const FAST_EXTRACT_TOOL_FOR_TEST = FAST_EXTRACT_TOOL;
+
+/** Auto: does this line take the Precise path? The brand the Quick call
+ *  already returns is the whole test. Not label_applies: that is false for a
+ *  packaged food that was cooked (Maggi), which still has a brand. */
+export function isBrandedLine(it: { brand?: string | null }): boolean {
+  return !!it.brand?.trim();
+}
+
+/** Auto: a branded line as it is looked up. The Quick call adds a preparation
+ *  nobody wrote ("maggi" comes back "cooked"), and the lookup then finds a
+ *  cooked dish while the weight is the dry pack's: 122 kcal for a 300 kcal
+ *  packet. The label is for the pack, so only a preparation in the user's own
+ *  words stays. Plain foods keep theirs: "cooked" is what makes rice 130. */
+export function asOnThePack<T extends { prep?: string | null }>(it: T, userWords: string): T {
+  const prep = it.prep?.trim().toLowerCase();
+  return !prep || userWords.toLowerCase().includes(prep) ? it : { ...it, prep: null };
+}
+
+/** Auto: are the row and the call's own weight for the line about the same form
+ *  of the food? A dry pack (384 kcal per 100 g) at a cooked bowl's 300 g made
+ *  one packet of Maggi 1152 kcal, and a raw dal row does the same to a katori.
+ *  Both sides give kcal per gram, so a big gap says the forms differ. */
+export function sameForm(cand: Pick<CandidateFood, "kcal">, est: { kcal: number; total_g: number } | null | undefined): boolean {
+  if (!est || !(est.total_g > 0) || !(est.kcal > 0) || !(cand.kcal > 0)) return true;
+  const ratio = cand.kcal / (est.kcal * 100 / est.total_g);
+  return ratio <= 1.75 && ratio >= 1 / 1.75;
+}
+
+/** Auto: is the line's weight in the user's words, not the model's guess? */
+const weighed = (it: ExtractedItem): boolean => !!it.typedGrams || MASS_UNITS.has(it.unit.trim().toLowerCase());
+
+/** Auto: a confirmed row (cache, web, our own) at the amount the user said, or
+ *  null when there is no weight to scale it by. A typed weight first, then the
+ *  row's own serving, then the Quick call's weight for the line. No decide
+ *  call. The caller runs the usual guards, so food_name is the user's words. */
+export function rowQuickItem(cand: CandidateFood, it: ExtractedItem): ParsedItem | null {
+  if (!cand.food_id) return null;
+  const qty = it.quantity > 0 ? it.quantity : 1;
+  const mass = MASS_UNITS.has(it.unit.trim().toLowerCase());
+  const per1 = mass || it.typedGrams ? null : gramsPerUnit(it.unit, cand);
+  const measured = mass ? qty : it.typedGrams ? it.typedGrams : per1 ? per1.grams * qty : null;
+  // The pack's own serving when its label does not name the user's unit ("1
+  // serving (146 g)" for a burger), but only when the call's own weight for the
+  // line agrees. "3 crackers" of a 14.4 g serving do not, and keep the estimate.
+  const est = it.est?.total_g ?? 0;
+  const printed = measured === null && est > 0
+    ? cand.servings.find((sv) => sv.grams > 0 && !isBasisServing(sv) && Math.abs(sv.grams * qty - est) <= est * 0.35)
+    : undefined;
+  const grams = measured ?? (printed ? printed.grams * qty : est || null);
+  if (!grams || !(grams > 0) || grams > 5000) return null;
+  const f = grams / 100;
+  return {
+    food_id: cand.food_id,
+    food_name: withPrep(foodLabel(it), it.prep),
+    quantity: qty,
+    serving_label: per1 ? per1.label : it.unit,
+    grams: round1(grams),
+    kcal: round1(cand.kcal * f),
+    protein_g: round1(cand.protein_g * f),
+    carb_g: round1(cand.carb_g * f),
+    fat_g: round1(cand.fat_g * f),
+    fiber_g: cand.fiber_g === null ? null : round1(cand.fiber_g * f),
+    source: cand.source,
+    assumption: null,
+    confidence: measured !== null && cand.verified !== false ? "high" : "medium",
+  };
+}
+
+/** Auto: the finished lines back in the order the user said them. `slots` has
+ *  null where decide was asked; its lines go to the food they stand for, and
+ *  one that fits none is kept at the end rather than lost. */
+export function mergeAutoLines(
+  slots: Array<ParsedItem | null>,
+  asked: Array<{ idx: number; resolved: ResolvedItem }>,
+  decided: ParsedItem[],
+): ParsedItem[] {
+  const out = new Map<number, ParsedItem[]>();
+  const spare: ParsedItem[] = [];
+  const said = (it: ParsedItem) => [it.said_name, it.food_name].filter((x): x is string => !!x);
+  for (const it of decided) {
+    const fits = asked.filter((a) => said(it).some((n) => wordsOverlap(n, a.resolved.name)));
+    const home = fits.find((a) => !out.has(a.idx)) ?? fits[0] ?? asked.find((a) => !out.has(a.idx));
+    if (home) out.set(home.idx, [...(out.get(home.idx) ?? []), it]);
+    else spare.push(it);
+  }
+  return [...slots.flatMap((s, idx) => (s ? [s] : out.get(idx) ?? [])), ...spare];
+}
 
 /** How many foods one message may log.
  *
@@ -7088,6 +7181,7 @@ async function runParseMealCore(
   // report the tier this gate actually chose.
   const tier = resolveParseTier(input.mode, hasPrevious);
   const fastMode = tier === "fast";
+  const autoMode = fastMode && input.mode === "auto";
   const superMode = tier === "precise";
   // Region rules (FOOD_REGION_RULES): Precise only. The region read started
   // when the deps were made, so this rarely waits. A failed read is no region.
@@ -7937,11 +8031,18 @@ async function runParseMealCore(
         });
         return toResolve.map(() => null);
       }
+      // Auto: a branded line takes only checked numbers from memory. An old
+      // Quick guess for "Yoga Bar" must not stop the lookup that would fix it.
+      const checkedFoods = autoMode && toResolve.some(isBrandedLine)
+        ? buildMemory([...aliases, ...loaded.entries], "precise", undefined, undefined, trustMode === "on")
+        : foods;
       // The remembered foods a line may match: on a correction, never the food
       // the user just swapped that line away from (rejectedFood).
       const memoryFoodsFor = (it: ExtractedItem, idx: number) => {
         const gone = correctsPrevious ? rejectedFood(it, prevItems) : null;
-        const pool = usual[idx] ? anyTier : foods;
+        // "My usual" asks for the logged food itself, so it wins over Auto's
+        // checked-numbers rule for a brand.
+        const pool = usual[idx] ? anyTier : autoMode && isBrandedLine(it) ? checkedFoods : foods;
         const usable = withoutRejected(pool, gone, (f) => f.name, prevItems);
         if (usable.length !== pool.length) {
           steps.push({ iter: 1, tool: "rejected_food", input: { item: it.name, rejected: gone, from: "memory" }, result: { dropped: pool.length - usable.length } });
@@ -7987,16 +8088,21 @@ async function runParseMealCore(
   if (fastMode) {
     deps.onProgress?.({
       kind: "items",
-      items: toResolve.map((r) => ({
-        // est carries line TOTALS now, so the shimmer numbers need no scaling.
-        name: foodLabel(r),
-        quantity: r.quantity,
-        unit: r.unit,
-        est_kcal: r.est ? round1(r.est.kcal) : null,
-        est_protein_g: r.est ? round1(r.est.protein_g) : null,
-        est_carb_g: r.est ? round1(r.est.carb_g) : null,
-        est_fat_g: r.est ? round1(r.est.fat_g) : null,
-      })),
+      items: toResolve.map((r) => {
+        // Auto: a branded line has no number yet. The guess is not shown, or
+        // the user would watch it change when the label lands.
+        const est = autoMode && isBrandedLine(r) && !statedFor(r) ? null : r.est;
+        return {
+          // est carries line TOTALS now, so the shimmer numbers need no scaling.
+          name: foodLabel(r),
+          quantity: r.quantity,
+          unit: r.unit,
+          est_kcal: est ? round1(est.kcal) : null,
+          est_protein_g: est ? round1(est.protein_g) : null,
+          est_carb_g: est ? round1(est.carb_g) : null,
+          est_fat_g: est ? round1(est.fat_g) : null,
+        };
+      }),
     });
   }
 
@@ -8024,109 +8130,109 @@ async function runParseMealCore(
   // painted above from these same estimates, so the fill below cannot move a
   // number the user has already seen. fastNoCatalog.test.ts counts every
   // lookup to keep it that way. Thorough and Precise are untouched.
-  if (fastMode) {
-    T.resolve_ms = 0;
-    const tPost0 = Date.now();
-    const fastItems: ParsedItem[] = toResolve.map((r, idx) => {
-      // The user's own numbers first: over the memory, over the estimate.
-      const statedLine = (() => {
-        const st = statedFor(r);
-        return st ? statedQuickItem(st, r) : null;
-      })();
-      if (statedLine) {
-        toolCalls.push("user_stated");
-        steps.push({ iter: 2, tool: "fast_fill", input: { item: r.name, unit: r.unit }, result: { used: "stated" } });
-        return statedLine;
-      }
-      // Only a served match (`food`) fills a Quick line. A 0.6 to 0.7 `maybe`
-      // needs decide to judge it, and Quick has no decide, so it is ignored
-      // here and the line keeps its estimate.
-      const remembered = memory[idx]?.food
-        ? memoryQuickItem(memory[idx]!.food!, { ...r, name: memoryLineName(r), est: r.est ?? null }, memTimeZone)
-        : null;
-      if (remembered) {
-        toolCalls.push("user_memory_match");
-        steps.push({ iter: 2, tool: "fast_fill", input: { item: r.name, unit: r.unit }, result: { used: "memory" } });
-        // The same guard an estimate gets: remembered numbers at a mistyped
-        // amount ("2000g" peanut butter) still log, but visibly unsure.
-        const odd = implausibleLine(remembered);
-        if (!odd) return remembered;
-        deps.log?.(`[parse_meal] remembered line implausible for "${r.name}": ${odd}`);
-        return { ...remembered, confidence: "low" as const };
-      }
-      // Per-item verdict in the trace. The harness prints fast_fill lines, and
-      // "fallback" is the one worth seeing: a line with no usable estimate.
-      steps.push({
-        iter: 2,
-        tool: "fast_fill",
-        input: { item: r.name, unit: r.unit },
-        result: { used: r.est ? "estimate" : "fallback" },
-      });
-      if (!r.est) {
-        // All five est_ fields or nothing (see rawEst), so this is a model
-        // reply missing numbers. Visibly low-confidence rather than dropped.
-        return fallbackFromResolved({ ...r, candidates: [] }, new Map());
-      }
-      // The model's own line totals, sanity-checked before anyone sees them.
-      // Atwater is scale-free, so it works unchanged on totals: when stated
-      // kcal and macros disagree by more than 30% (the shipped checkAtwater
-      // tolerance) the macros win - three constrained numbers against one
-      // free one.
-      const { protein_g, carb_g, fat_g, total_g } = r.est;
-      const atwater = 4 * protein_g + 4 * carb_g + 9 * fat_g;
-      const kcal = (atwater > 0 && Math.abs(r.est.kcal - atwater) > 0.3 * Math.max(r.est.kcal, atwater))
-        ? atwater
-        : r.est.kcal;
-      const item: ParsedItem = {
-        food_id: null,
-        // Brand included: an estimate has no row name to display, so this IS
-        // the display, and "multigrain bar" for a Yogabar loses the product
-        // identity the user typed.
-        food_name: foodLabel(r),
-        quantity: r.quantity > 0 ? r.quantity : 1,
-        serving_label: r.unit,
-        // Display only. A wrong gram guess mislabels the line instead of
-        // corrupting the calories. But when the user TYPED the weight ("500 ml
-        // milk", "40 gm oats") there is nothing to guess: est_total_g drifted
-        // to 515 for "500 ml" once no catalog row pinned it, so the stated
-        // amount wins. MASS_UNITS covers every spelling gramsPerUnit accepts.
-        grams: round1(Math.min(
-          MASS_UNITS.has(r.unit.trim().toLowerCase()) && r.quantity > 0 ? r.quantity : total_g,
-          5000,
-        )),
-        kcal: round1(kcal),
-        protein_g: round1(protein_g),
-        carb_g: round1(carb_g),
-        fat_g: round1(fat_g),
-        fiber_g: null,
-        source: "estimate" as const,
-        // No note. The card already labels an estimate line "Drona's
-        // estimate", and the old notes ("No close match in the catalog...")
-        // would now claim a search that never ran.
-        assumption: null,
-        confidence: "medium" as const,
-      };
-      // An absurd line still logs - visibly low-confidence - so the user sees
-      // their food rather than a silent drop.
-      const bad = implausibleLine(item);
-      if (!bad) return item;
-      deps.log?.(`[parse_meal] fast estimate implausible for "${r.name}": ${bad}`);
-      return { ...item, confidence: "low" as const };
+  // Auto shares this fill for every line it does not look up.
+  const quickLine = (r: ExtractedItem, idx: number): ParsedItem => {
+    // The user's own numbers first: over the memory, over the estimate.
+    const statedLine = (() => {
+      const st = statedFor(r);
+      return st ? statedQuickItem(st, r) : null;
+    })();
+    if (statedLine) {
+      toolCalls.push("user_stated");
+      steps.push({ iter: 2, tool: "fast_fill", input: { item: r.name, unit: r.unit }, result: { used: "stated" } });
+      return statedLine;
+    }
+    // Only a served match (`food`) fills a Quick line. A 0.6 to 0.7 `maybe`
+    // needs decide to judge it, and Quick has no decide, so it is ignored
+    // here and the line keeps its estimate.
+    const remembered = memory[idx]?.food
+      ? memoryQuickItem(memory[idx]!.food!, { ...r, name: memoryLineName(r), est: r.est ?? null }, memTimeZone)
+      : null;
+    if (remembered) {
+      toolCalls.push("user_memory_match");
+      steps.push({ iter: 2, tool: "fast_fill", input: { item: r.name, unit: r.unit }, result: { used: "memory" } });
+      // The same guard an estimate gets: remembered numbers at a mistyped
+      // amount ("2000g" peanut butter) still log, but visibly unsure.
+      const odd = implausibleLine(remembered);
+      if (!odd) return remembered;
+      deps.log?.(`[parse_meal] remembered line implausible for "${r.name}": ${odd}`);
+      return { ...remembered, confidence: "low" as const };
+    }
+    // Per-item verdict in the trace. The harness prints fast_fill lines, and
+    // "fallback" is the one worth seeing: a line with no usable estimate.
+    steps.push({
+      iter: 2,
+      tool: "fast_fill",
+      input: { item: r.name, unit: r.unit },
+      result: { used: r.est ? "estimate" : "fallback" },
     });
-
+    if (!r.est) {
+      // All five est_ fields or nothing (see rawEst), so this is a model
+      // reply missing numbers. Visibly low-confidence rather than dropped.
+      return fallbackFromResolved({ ...r, candidates: [] }, new Map());
+    }
+    // The model's own line totals, sanity-checked before anyone sees them.
+    // Atwater is scale-free, so it works unchanged on totals: when stated
+    // kcal and macros disagree by more than 30% (the shipped checkAtwater
+    // tolerance) the macros win - three constrained numbers against one
+    // free one.
+    const { protein_g, carb_g, fat_g, total_g } = r.est;
+    const atwater = 4 * protein_g + 4 * carb_g + 9 * fat_g;
+    const kcal = (atwater > 0 && Math.abs(r.est.kcal - atwater) > 0.3 * Math.max(r.est.kcal, atwater))
+      ? atwater
+      : r.est.kcal;
+    const item: ParsedItem = {
+      food_id: null,
+      // Brand included: an estimate has no row name to display, so this IS
+      // the display, and "multigrain bar" for a Yogabar loses the product
+      // identity the user typed.
+      food_name: foodLabel(r),
+      quantity: r.quantity > 0 ? r.quantity : 1,
+      serving_label: r.unit,
+      // Display only. A wrong gram guess mislabels the line instead of
+      // corrupting the calories. But when the user TYPED the weight ("500 ml
+      // milk", "40 gm oats") there is nothing to guess: est_total_g drifted
+      // to 515 for "500 ml" once no catalog row pinned it, so the stated
+      // amount wins. MASS_UNITS covers every spelling gramsPerUnit accepts.
+      grams: round1(Math.min(
+        MASS_UNITS.has(r.unit.trim().toLowerCase()) && r.quantity > 0 ? r.quantity : total_g,
+        5000,
+      )),
+      kcal: round1(kcal),
+      protein_g: round1(protein_g),
+      carb_g: round1(carb_g),
+      fat_g: round1(fat_g),
+      fiber_g: null,
+      source: "estimate" as const,
+      // No note. The card already labels an estimate line "Drona's
+      // estimate", and the old notes ("No close match in the catalog...")
+      // would now claim a search that never ran.
+      assumption: null,
+      confidence: "medium" as const,
+    };
+    // An absurd line still logs - visibly low-confidence - so the user sees
+    // their food rather than a silent drop.
+    const bad = implausibleLine(item);
+    if (!bad) return item;
+    deps.log?.(`[parse_meal] fast estimate implausible for "${r.name}": ${bad}`);
+    return { ...item, confidence: "low" as const };
+  };
+  /** The card from finished lines, one per extracted food and in its order. */
+  const finishQuick = (lines: ParsedItem[]): ParseMealResult => {
+    const tPost0 = Date.now();
     const fastDefault = mealFromText ?? input.mealHint ?? mealForHour(input.localHour);
     const items = assignItemMeals(
-      // fastItems is toResolve.map, one line per item in order; checked anyway
+      // Quick's lines are toResolve.map, one per item in order; checked anyway
       // so a later change to that cannot put a brand on another food.
-      checkAtwater(fastItems.length === toResolve.length
-        ? fastItems.map((it, idx) => (it.brand !== undefined ? it : { ...it, brand: toResolve[idx].brand ?? null }))
-        : fastItems),
+      checkAtwater(lines.length === toResolve.length
+        ? lines.map((it, idx) => (it.brand !== undefined ? it : { ...it, brand: toResolve[idx].brand ?? null }))
+        : lines),
       extItems,
       { explicit: mealFromText, fallback: input.mealHint ?? mealForHour(input.localHour) },
     );
     T.post_ms = Date.now() - tPost0;
-    T.decide_ms = 0;
-    steps.push({ iter: 9, tool: "__timing", input: { ...T, fast: true } });
+    T.decide_ms ??= 0;
+    steps.push({ iter: 9, tool: "__timing", input: { ...T, fast: true, ...(autoMode ? { auto: true } : {}) } });
     // The meal-level field is the FIRST line's section: deterministic, and
     // for a single-meal message identical to the default it used to be.
     const fastMeal = items[0]?.meal_type ?? fastDefault;
@@ -8147,8 +8253,105 @@ async function runParseMealCore(
     };
   }
 
+  if (fastMode && !autoMode) {
+    T.resolve_ms = 0;
+    return finishQuick(toResolve.map(quickLine));
+  }
+
   const sharedIdx = new Set(statedOut.mealFoods ? pickByFoods(toResolve.map((it) => [foodLabel(it)]), statedOut.mealFoods) : []);
-  let resolved: ResolvedItem[] = await Promise.all(
+  // ── AUTO: each line down its own path, all at once ────────────────────────
+  // Plain: the user's numbers, memory, the precise cache, then the estimate.
+  // Branded: the user's numbers, memory (checked only), then what Precise does
+  // (cache, our own rows, web, catalog). A confirmed row needs no decide call.
+  // Only a branded line left with unconfirmed rows goes on to decide below.
+  const autoSlots: Array<ParsedItem | null> = [];
+  const autoAsked: Array<{ idx: number; resolved: ResolvedItem }> = [];
+  if (autoMode) {
+    const userWords = [input.text, input.pendingMeal?.text, photoIn?.note, ...(photoIn?.read ?? [])].filter(Boolean).join(" ");
+    const autoLine = async (said: ExtractedItem, idx: number): Promise<void> => {
+      const branded = isBrandedLine(said);
+      const item = branded ? asOnThePack(said, userWords) : said;
+      const trace = (used: string) =>
+        steps.push({ iter: 1, tool: "auto_line", input: { item: item.name, path: branded ? "branded" : "plain" }, result: { used } });
+      const quick = (used: string) => {
+        trace(used);
+        autoSlots[idx] = quickLine(item, idx);
+      };
+      if (statedFor(item)) return quick("stated");
+      if (memory[idx]?.food) return quick("memory");
+      // Their own total is the answer (honourStatedTotals sets it), so nothing
+      // is looked up for it, the same as Precise.
+      if (userLineTotal(item) || sharedIdx.has(idx)) return quick("user_total");
+      let found: ResolvedItem;
+      if (branded) {
+        found = await resolveOneItem(
+          deps, item, steps, toolCalls, stapleNames,
+          (it, onRenamed, onNoLabel) =>
+            superLookupOne(deps, it, accumulate, () => { anthropicCalls++; }, (st) => steps.push(st), onRenamed, onNoLabel),
+        );
+      } else {
+        const row = await deps.preciseCacheGet?.(itemCacheKey(item)).catch(() => null);
+        if (!row) return quick("estimate");
+        toolCalls.push("precise_cache_hit");
+        found = { ...item, candidates: [synthesizeVolumeAnchors(cacheRowToCandidate(row))], resolvedIdentity: true };
+      }
+      const cand = found.candidates[0];
+      if (!cand) return quick("estimate");
+      // The row and the weight describe different forms. A plain food keeps its
+      // estimate; a branded one goes to decide, which picks the amount for the
+      // row as it does in Precise. A weight the user typed needs no guess.
+      const agrees = sameForm(cand, item.est);
+      const formsDiffer = !agrees && !(branded && weighed(item));
+      if (formsDiffer && !branded) return quick("estimate_form_differs");
+      if (!found.resolvedIdentity || formsDiffer) {
+        trace(formsDiffer ? "decide_form_differs" : "decide");
+        autoSlots[idx] = null;
+        autoAsked.push({ idx, resolved: found });
+        return;
+      }
+      const row = { ...found, candidates: [perOneServings(cand)] };
+      const line = rowQuickItem(row.candidates[0], item);
+      if (!line) return quick("estimate");
+      // The same guards, in the same order, as a code-filled Precise line.
+      const [done] = stripEphemeralIds(
+        stampBrands(stampSaidNames(
+          flagPrepMismatch(
+            checkAtwater(reconcileQuantity(await verifyItems(deps, [line], per100ForItems([row])), servingsForItems([row]))),
+            prepForItems([row]),
+          ),
+          [row],
+        ), [row]),
+        verifiedForItems([row]),
+        undefined,
+        sitesForItems([row]),
+      );
+      const id = cand.food_id ?? "";
+      trace(id.startsWith(`${EPHEMERAL_ID_PREFIX}web_`) ? "web" : id.startsWith(`${EPHEMERAL_ID_PREFIX}pc_`) ? "cache" : "our_sources");
+      // At a typed weight the row stands, but a number far from the call's own
+      // is shown as unsure: a page read per pack and not per 100 ml halved
+      // Amul Gold milk (71 kcal for 200 ml) in 2 of 11 eval reads, 2026-12-19.
+      const odd = implausibleLine(done) || !agrees;
+      autoSlots[idx] = { ...done, numbers_tier: "precise", ...(odd ? { confidence: "low" as const } : {}) };
+    };
+    await Promise.all(toResolve.map((it, idx) =>
+      autoLine(it, idx).catch((e) => {
+        // One failed lookup never costs the meal: that line is an estimate.
+        deps.log?.(`[parse_meal] auto lookup failed for "${it.name}": ${String(e).slice(0, 120)}`);
+        steps.push({ iter: 1, tool: "auto_line", input: { item: it.name }, result: { used: "estimate", error: String(e).slice(0, 120) } });
+        autoSlots[idx] = quickLine(it, idx);
+      })
+    ));
+    autoAsked.sort((x, y) => x.idx - y.idx);
+    T.resolve_ms = Date.now() - tResolve0;
+    if (autoAsked.length === 0) return finishQuick(autoSlots as ParsedItem[]);
+  }
+  /** Decide gave nothing for Auto's last lines: they ship as estimates. */
+  const autoWithoutDecide = (why: string): ParseMealResult => {
+    steps.push({ iter: 2, tool: "auto_decide_failed", input: { foods: autoAsked.length }, result: { why } });
+    return finishQuick(toResolve.map((it, idx) => autoSlots[idx] ?? quickLine(it, idx)));
+  };
+
+  let resolved: ResolvedItem[] = autoMode ? autoAsked.map((a) => a.resolved) : await Promise.all(
     toResolve.map(async (item, idx) => {
       // The user's own numbers first. A full panel answers with no lookup; a
       // partial one keeps theirs and lets the tier fill only what is missing.
@@ -8385,7 +8588,8 @@ async function runParseMealCore(
   }
 
 
-  const skipMode = deps.skipDecideMode ?? "off";
+  // Auto already filled every line code can fill.
+  const skipMode = autoMode ? "off" : deps.skipDecideMode ?? "off";
   const codeFill = (skipMode !== "off" && !correctsPrevious)
     ? codeFillItems(resolved, candidatePer100)
     : null;
@@ -8486,7 +8690,9 @@ async function runParseMealCore(
     // The same clamped text extract saw. Decide reads this to place quantities
     // and sections against the user's own words, so feeding it a shorter cut
     // than extract got would make the two stages disagree about what was said.
-    user_text: input.pendingMeal ? continuationText(userText.text, input.pendingMeal) : userText.text,
+    // Auto asks about its unconfirmed branded lines alone, so decide reads only
+    // those: the whole message would have it log the other foods again.
+    user_text: autoMode ? resolved.map((r) => eatenLabel({ ...r, name: foodLabel(r) })).join(", ") : input.pendingMeal ? continuationText(userText.text, input.pendingMeal) : userText.text,
     // A correction's own words rarely say what the food is ("why are u taking
     // boiled chana, when I said navaratri chana"). What the user wrote for the
     // meal before does ("3 pooris and chana navratri vaale in lunch"), and the
@@ -8513,8 +8719,13 @@ async function runParseMealCore(
     tools: withToolCache([LOG_MEAL_TOOL]),
     tool_choice: { type: "tool", name: PARSE_TERMINAL_TOOL },
     messages: [{ role: "user", content: JSON.stringify(decidePayload) }],
-  }, "decide");
+  }, "decide").catch((e) => {
+    if (autoMode) return null;
+    throw e;
+  });
+  if (!result) return autoWithoutDecide("error");
   if (!result.ok) {
+    if (autoMode) return autoWithoutDecide(`status_${result.status}`);
     throw new Error(`anthropic_${result.status}: ${result.body.slice(0, 300)}`);
   }
   anthropicCalls++;
@@ -8523,6 +8734,7 @@ async function runParseMealCore(
   const blocks: Array<Record<string, any>> = result.data.content ?? [];
   const terminal = blocks.find((b) => b.type === "tool_use" && b.name === PARSE_TERMINAL_TOOL);
   if (!terminal) {
+    if (autoMode) return autoWithoutDecide("no_answer");
     // Forced tool_choice makes this near-impossible; fail soft as a decline.
     return declineResult(
       "I could not pull any food out of that. Give me the foods and amounts and I will log them.",
@@ -8560,7 +8772,7 @@ async function runParseMealCore(
     });
   }
   let items = await verifyItems(deps, picked, candidatePer100);
-  if (hits.length > 0) {
+  if (hits.length > 0 || autoMode) {
     const before = items;
     items = dropUnextracted(items, resolved, prevItems);
     if (items.length !== before.length) {
@@ -8733,6 +8945,12 @@ async function runParseMealCore(
   // strip them, not just this one. The verification map goes in with them,
   // because the id it keys on is what this call is about to erase.
   items = stripEphemeralIds(items, verifiedForItems(resolved), memoryByFood, sitesForItems(resolved));
+  if (autoMode) {
+    const decided = items.map((it) => ({ ...it, numbers_tier: it.numbers_tier ?? (it.source === "estimate" ? "fast" as const : "precise" as const) }));
+    const merged = mergeAutoLines(autoSlots, autoAsked, decided);
+    T.decide_ms = Date.now() - tDecide0;
+    return finishQuick(merged);
+  }
   if (items.length === 0) {
     return declineResult(
       "I could not pull any food out of that. Give me the foods and amounts and I will log them.",

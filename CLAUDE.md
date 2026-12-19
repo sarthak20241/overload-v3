@@ -23,6 +23,11 @@ EVAL_VIA_CLI=1 npx tsx scripts/parse-meal-eval/run.ts
 # THOROUGH_MATCH_MODE=on (or shadow) to run Jev's row check (needs JEV_API_KEY).
 # Brand not in our catalog (generic or other-brand rows): CASE_SET=branded-oats.
 
+# Auto (secret FOOD_AUTO: unset = nobody, on = everyone, or account ids with commas): Quick's one call, then
+# only the branded foods are looked up. Same 8 messages in each mode: AUTO_MODE=on, or FAST_MODE=on, or EVAL_PRECISE=1.
+# EVAL_LIVE_SOURCES=1 = Jev, Exa (bills Exa credit) and the Precise cache, read only. API credit. DEBUG_STEPS=1 shows each line's path.
+CASE_SET=auto EVAL_LIVE_SOURCES=1 AUTO_MODE=on npx tsx scripts/parse-meal-eval/run.ts
+
 # Saved-food match (Jev only, no model calls): is a food she logged before served?
 # ONLY=too-yum,doctors-banana-caramel REPEAT=3 to see how steady a score is.
 # ASK=prod CAND_BRAND=brackets runs the app's own matchMemory end to end (score,
@@ -165,6 +170,7 @@ deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coac
 deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and routine cards: front or back view from the muscles trained
 deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name and the real column width, so no word is cut in two on a 320 to 430 px phone or with big text
 deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)
+deno test --allow-all lib/heroScroll.test.ts # dashboard scroll: the spinning body stands still during a scroll and while the sheet is up (its frames are unpacked on the thread that scrolls); the top part is pinned with React Native's own Animated, which moves it in the scroll's own frame on Android
 deno test --allow-all lib/androidAssetNames.test.ts # no two bundled assets share an Android resource name (Android drops the extension, so m-map.jpg + m-map.webp stop the release build)
 deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big exercise view: the best set of each session, warm-ups left out, reps or seconds when there is no weight
 deno test --allow-all lib/tiers.test.ts
@@ -297,7 +303,7 @@ deno test --allow-all --unstable-sloppy-imports lib/coachSchedule.test.ts # Dron
 deno test --allow-all --unstable-sloppy-imports lib/dayWorkout.test.ts # a day's own workout from Drona (plan_day_workout): a changed routine or a one-off for one day, saved routine untouched; the routine shape TODAY and Start read; the one-shot start hand-off
 deno test --allow-all lib/coachWorkoutLog.test.ts # a workout from another app or a screenshot (log_outside_workout): sets cleaned, 30 days back, linked to its routine so the rotation moves on
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/planned_days.check.ts # planned_days on PGlite: own reads only, the function writes, a deleted routine or account takes its days (not in CI)
-deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/parseSpeed.test.ts # food log mode: Quick / Precise, a stored Thorough reads as Quick
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/parseSpeed.test.ts # food log mode: Quick / Auto / Precise, what each message tells the server, Auto is the default (Quick where it is not on). Auto shows only with the PostHog flag food-auto = on (dev builds always); deploy ai-coach before the flag, an older server runs "auto" as Thorough
 deno test --allow-all lib/sheetText.test.ts     # text boxes in Portal sheets: late owner values never put old text back (Android letter drops)
 deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest update before onboarding, 5 s cap; a later one reloads only the untouched welcome screen, never after the first tap
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
@@ -354,6 +360,7 @@ deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts # the exer
 deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session time limit: "20 minutes" in free text or profile, every built session trimmed to it
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it
 deno test --allow-all supabase/functions/ai-coach/regionRules.test.ts # FOOD_REGION_RULES: each region gets only its block, no rule lost, off = today
+deno test --allow-all supabase/functions/ai-coach/autoMode.test.ts # Auto food mode (FOOD_AUTO): a plain food never reaches the catalog or web, a branded one is looked up alone, a failed lookup is an estimate, each line has its own numbers_tier
 deno test --allow-all supabase/functions/ai-coach/typedWeight.test.ts # "2 slices (~50 g)": the typed weight sets the line's grams in every tier; no label chain on the user's own data
 deno test --allow-all --node-modules-dir=none supabase/functions/mcp/ # ChatGPT/Claude connector: sign-in token, every query filtered to the user, read + food write tools
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/mcp_food_writes.check.ts # connector food writes on PGlite: one meal per day, no double log, delete only connector lines (not in CI)

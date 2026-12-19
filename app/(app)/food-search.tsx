@@ -57,7 +57,8 @@ import { roundSlot } from '@/lib/foodBoxRow';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { useMicDraft } from '@/components/voice/useMicDraft';
 import { DronaMark } from '@/components/coach/DronaMark';
-import { getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
+import { getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, parseSpeedChoices, DEFAULT_PARSE_SPEED, PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
+import { useAutoMode } from '@/hooks/useAutoMode';
 import { getAutoLog } from '@/lib/autoLog';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -80,11 +81,6 @@ const MEALS: { type: MealType; label: string; icon: IconName }[] = [
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
   { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
-/** The Drona row's mode switch. Same icons as the food box's chip. */
-const SPEEDS: { key: ParseSpeed; icon: 'zap' | 'award' }[] = [
-  { key: 'quick', icon: 'zap' },
-  { key: 'precise', icon: 'award' },
-];
 const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
 const round = (n: number) => Math.round(n);
 
@@ -104,11 +100,12 @@ export default function FoodSearchScreen() {
   // The tier and "Just log it" the Drona row will run with, read the same way
   // Nutrition reads them (stored pick, degraded by live entitlement), so the
   // row never names a mode the parse then does not use.
-  const [pickedSpeed, setPickedSpeed] = useState<ParseSpeed>('quick');
+  const [pickedSpeed, setPickedSpeed] = useState<ParseSpeed>(DEFAULT_PARSE_SPEED);
   const [autoLog, setAutoLogOn] = useState(false);
   const { access: coachAccess } = useCoachAccess();
   const canUsePrecise = coachAccess.state === 'paid' || coachAccess.state === 'trialing';
-  const runningSpeed = effectiveParseSpeed(pickedSpeed, canUsePrecise);
+  const canUseAuto = useAutoMode(!!isSignedIn);
+  const runningSpeed = effectiveParseSpeed(pickedSpeed, canUsePrecise, canUseAuto);
 
   // Re-sync the target meal from the store + clear the stale query each time this
   // retained Tabs screen is reopened (focus fires reliably even when router params
@@ -562,18 +559,19 @@ export default function FoodSearchScreen() {
             )}
           </View>
           {dronaOffer ? (
-            // Quick / Precise, right under the words they apply to, with the
-            // picked mode's one line beside it.
-            <View style={s.aiFoot}>
+            // The modes, right under the words they apply to, with the picked
+            // mode's one line beside it. Three modes fill a narrow phone, so
+            // with Auto the line goes under them.
+            <View style={[s.aiFoot, canUseAuto && s.aiFootTall]}>
               <View style={[s.modeTrack, { borderColor: C.border }]} accessibilityRole="radiogroup">
-                {SPEEDS.map((m) => {
-                  const locked = m.key === 'precise' && !canUsePrecise;
-                  const on = m.key === runningSpeed;
-                  const copy = PARSE_SPEED_COPY[m.key];
+                {parseSpeedChoices(canUseAuto).map((key) => {
+                  const locked = key === 'precise' && !canUsePrecise;
+                  const on = key === runningSpeed;
+                  const copy = PARSE_SPEED_COPY[key];
                   return (
                     <Pressable
-                      key={m.key}
-                      onPress={() => pickSpeed(m.key)}
+                      key={key}
+                      onPress={() => pickSpeed(key)}
                       hitSlop={{ top: 8, bottom: 8 }}
                       style={[s.modeSeg, on && { backgroundColor: C.muted }]}
                       accessibilityRole={locked ? 'button' : 'radio'}
@@ -581,14 +579,13 @@ export default function FoodSearchScreen() {
                       accessibilityLabel={locked ? `${copy.title}. ${copy.sub} Overload Pro.` : `${copy.title}. ${copy.sub}`}
                       accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
                     >
-                      <Icon name={locked ? 'lock' : m.icon} size={11} color={on ? C.accentText : C.textMuted} />
-                      <Text style={[s.modeTxt, { color: on ? C.foreground : C.textMuted }]}>{copy.title}</Text>
-                      {locked && <Text style={[s.modePro, { color: C.accentText }]}>PRO</Text>}
+                      <Text maxFontSizeMultiplier={1.3} style={[s.modeTxt, { color: on ? C.foreground : C.textMuted }]}>{copy.title}</Text>
+                      {locked && <Text maxFontSizeMultiplier={1.3} style={[s.modePro, { color: C.accentText }]}>PRO</Text>}
                     </Pressable>
                   );
                 })}
               </View>
-              <Text style={[s.aiSub, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
+              <Text style={[s.aiSub, !canUseAuto && { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
                 {autoLog ? 'Goes straight into your diary.' : PARSE_SPEED_COPY[runningSpeed].sub}
               </Text>
             </View>
@@ -819,6 +816,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     aiSendWide: { paddingLeft: 12, paddingRight: 10 },
     aiSendTxt: { fontSize: 13, fontWeight: FontWeight.bold },
     aiFoot: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    aiFootTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
     aiSub: { fontSize: FontSize.sm, lineHeight: 17, color: C.textMuted, marginHorizontal: 4 },
     snap: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radius.xl, paddingHorizontal: Spacing.md, paddingVertical: 10 },
     snapIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },

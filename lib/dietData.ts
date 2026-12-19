@@ -1259,7 +1259,7 @@ export async function parseMealStreaming(
         // `mode` dispatches the handler; `speed` picks the tier inside it. They
         // are separate fields on purpose - folding the tier into `mode` is what
         // made streaming unreachable, since `mode` is always 'parse_meal' here.
-        speed: 'fast',
+        speed: args.speed === 'auto' ? 'auto' : 'fast',
         stream: true,
         // This build can draw a save card in the food bar. Builds without this
         // flag get a create served as a log, because they have nothing to draw
@@ -1439,15 +1439,14 @@ type ParseMealArgs = {
     canCreate?: boolean;
     /** Pipeline tier. Omitted means smart, which is what every existing caller
      *  wants and what the server assumes when the field is absent. 'super' is
-     *  Precise. 'fast' is passed only on a Quick FOLLOW-UP: the correction
-     *  itself still runs the full pipeline, but a fresh re-parse it triggers
-     *  ("not from saved meals") must come back in the user's tier. */
-    speed?: 'super' | 'fast';
+     *  Precise, 'auto' is Auto. What a message says: lib/parseSpeed messageSpeed.
+     *  The stream reads it too: 'auto' streams as Auto, anything else as Quick. */
+    speed?: 'super' | 'fast' | 'auto';
     /** The mode the user picked in the food box, sent on EVERY message, first
      *  or correction. `speed` cannot carry it: a Precise correction sends no
      *  speed on purpose (it stays on the smart pipeline). The server routes a
      *  Precise thread's later messages on this (FOOD_AGENT_LATER, step 2). */
-    tier?: 'precise' | 'quick';
+    tier?: 'precise' | 'quick' | 'auto';
     /** The food box thread this message belongs to (lib/foodThread.ts). The
      *  server keeps a durable copy under it when FOOD_THREADS is on or shadow,
      *  and ignores it otherwise. */
