@@ -14,7 +14,8 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
 import { countsPair } from '@/lib/sets';
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing, cancelAnimation, runOnJS } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useTabLive } from '@/components/ui/TabScene';
 import { useIsFocused } from '@react-navigation/native';
 import { unlessSame } from '@/lib/sameJson';
@@ -53,7 +54,7 @@ import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/li
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
 import { HologramHold } from '@/components/workout/BodyHologram';
-import { bodyHeld, HERO_SETTLE_MS } from '@/lib/heroScroll';
+import { bodyHeld, HERO_SETTLE_MS, HERO_TOUCH_MS } from '@/lib/heroScroll';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { DronaCardPopup } from '@/components/coach/DronaCardPopup';
 import { useToast } from '@/components/ui/Toast';
@@ -1454,15 +1455,30 @@ function DashboardScreen() {
   // Moving from the first touch of a drag, and for a short time after each
   // scroll step. So the end of a glide needs no event of its own (Android does
   // not always send one), and a finger that rests on the page lets go too.
-  const markDashMoving = useCallback(() => {
+  const markDashMoving = useCallback((ms: number = HERO_SETTLE_MS) => {
     clearTimeout(settleTimer.current);
     dashMoving.current = true;
     settleTimer.current = setTimeout(() => {
       dashMoving.current = false;
       syncBodyHold();
-    }, HERO_SETTLE_MS);
+    }, ms);
   }, [syncBodyHold]);
   useEffect(() => () => clearTimeout(settleTimer.current), []);
+  // A finger on the page stops the body at once, on the thread that scrolls.
+  // The scroll events above come through JavaScript, which is busy just after
+  // the app opens: by that road the stop came some frames late, and the start
+  // of every scroll from the top stuttered. The gesture fails at once, so it
+  // never takes a touch from the page.
+  const onDashTouch = useCallback(() => {
+    markDashMoving(HERO_TOUCH_MS);
+    syncBodyHold();
+  }, [markDashMoving, syncBodyHold]);
+  const dashTouch = useMemo(() => Gesture.Manual().onTouchesDown((_e, manager) => {
+    'worklet';
+    bodyHold.value = true;
+    runOnJS(onDashTouch)();
+    manager.fail();
+  }), [bodyHold, onDashTouch]);
   const onDashScroll = useMemo(() => RNAnimated.event(
     [{ nativeEvent: { contentOffset: { y: dashYAnim } } }],
     {
@@ -1648,7 +1664,8 @@ function DashboardScreen() {
 
       {/* The scroll area keeps the sheet's round top corners, so the sheet is
           never cut flat under the greeting row. */}
-      <View style={styles.scrollClip}>
+      <GestureDetector gesture={dashTouch}>
+      <View style={styles.scrollClip} collapsable={false}>
       <RNAnimated.ScrollView
         ref={dashScrollRef}
         onScroll={onDashScroll}
@@ -2139,6 +2156,7 @@ function DashboardScreen() {
         </View>
       </RNAnimated.ScrollView>
       </View>
+      </GestureDetector>
 
       {/* Log food from home: opens Drona's food box on Nutrition. Out of the
           way while a popup, the coach or a live workout (its mini bar sits
