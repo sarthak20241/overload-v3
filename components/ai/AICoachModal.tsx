@@ -4075,13 +4075,17 @@ function GeneratePlanScreen({
           </TouchableOpacity>
           {signup ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
-              I save these when you continue. You can change them anytime.
+              Change them any time with Drona AI.
             </Text>
           ) : phaseId ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
               Nothing is saved until you tap Save. I keep this draft for you.
             </Text>
-          ) : null}
+          ) : (
+            <Text style={[s.draftNote, { color: C.textMuted }]}>
+              Change them any time with Drona AI.
+            </Text>
+          )}
         </View>
       </View>
     );
@@ -4427,6 +4431,9 @@ function GenerateProgramScreen({
           <Icon name="check" size={16} color={C.primaryFg} />
           <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Apply Program</Text>
         </TouchableOpacity>
+        <Text style={[s.draftNote, { color: C.textMuted }]}>
+          Change it any time with Drona AI.
+        </Text>
       </View>
     </View>
   );
