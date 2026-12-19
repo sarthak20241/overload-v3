@@ -578,7 +578,7 @@ export function startFoodAgent(args: {
   mealHint: MealType | null;
   localHour: number | null;
   localDate: string | null;
-  mode: "fast" | "super" | null;
+  mode: "fast" | "super" | "auto" | null;
   savedMealsP: Promise<SavedMealForParse[]>;
   readDiary: DiaryReader;
   /** The diary with each line's catalog id and source, for copy_lines

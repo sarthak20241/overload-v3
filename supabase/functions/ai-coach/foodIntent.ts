@@ -847,10 +847,33 @@ export function isPreciseRequest(
 /** The tier the user picked, for the usage logs. A Precise correction sends
  *  no speed (it stays on the smart pipeline) but says tier "precise", and is
  *  recorded as precise. An old build with neither reads as thorough. */
-export function tierSelectedOf(body: { speed?: unknown; tier?: unknown }): "fast" | "precise" | "thorough" {
+export function tierSelectedOf(body: { speed?: unknown; tier?: unknown }): "fast" | "precise" | "thorough" | "auto" {
+  if (body.speed === "auto" || body.tier === "auto") return "auto";
   if (body.speed === "fast") return "fast";
   if (body.speed === "super" || body.tier === "precise") return "precise";
   return "thorough";
+}
+
+/** FOOD_AUTO: who gets Auto. "on" is everyone, a comma list of account ids is
+ *  those accounts, anything else is nobody. */
+export function foodAutoFor(raw: string | undefined, userId: string): boolean {
+  const v = (raw ?? "").trim();
+  if (v.toLowerCase() === "on") return true;
+  return v.split(",").map((x) => x.trim()).filter(Boolean).includes(userId);
+}
+
+/** The parse mode a first message runs in. Auto is Quick plus lookups, so with
+ *  Auto off for this account, or the paid lookups off (PARSE_SUPER_MODE), it is
+ *  Quick, never Thorough. Every account may use Auto, free ones too (owner
+ *  decision 2026-12-19); speed "super" keeps its own Pro gate in index.ts. */
+export function parseModeOf(
+  speed: unknown,
+  on: { fast: boolean; superOn: boolean; auto: boolean },
+): "fast" | "super" | "auto" | null {
+  if (speed === "super") return on.superOn ? "super" : null;
+  if (speed !== "fast" && speed !== "auto") return null;
+  if (!on.fast) return null;
+  return speed === "auto" && on.auto && on.superOn ? "auto" : "fast";
 }
 
 export interface LaterMessageInputs {

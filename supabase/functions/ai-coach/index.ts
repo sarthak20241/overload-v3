@@ -57,7 +57,6 @@ import {
   type ParseMealResult,
   type ParseModelCall,
   type ParseStep,
-  type ParseTier,
   type PreviousItem,
   type RecentFoodContext,
   cacheRowToCandidate,
@@ -71,6 +70,8 @@ import {
   type FoodIntentDeps,
   JEV_INTENT_FLOOR,
   isPreciseRequest,
+  foodAutoFor,
+  parseModeOf,
   tierSelectedOf,
   parseFoodAgentLaterMode,
   parseFoodFirstGateMode,
@@ -610,6 +611,10 @@ const PARSE_WEB_SEARCH_ENABLED = Deno.env.get("PARSE_MEAL_WEB_SEARCH") !== "fals
 // deploy.
 const PARSE_SUPER_MODE = Deno.env.get("PARSE_SUPER_MODE") ?? "off";
 const PARSE_PRECISE_CACHE = Deno.env.get("PARSE_PRECISE_CACHE") !== "false";
+// Auto (.planning/auto-food-mode-plan.md): Quick's call, then the branded lines
+// are looked up as Precise does. Unset = nobody; "on" = everyone; or account
+// ids with commas. Off, an app that asks for Auto gets Quick.
+const FOOD_AUTO = Deno.env.get("FOOD_AUTO");
 const PARSE_FAST_MODE = (Deno.env.get("PARSE_FAST_MODE") ?? "on") as "off" | "on";
 // Precise, our sources first (ourSources.ts). off (default) | shadow (run the
 // Jev match beside the web lookup and only record it on the trace) | on (serve
@@ -3371,7 +3376,7 @@ function supabaseAutoLogStore(userClient: SupabaseClient, admin: SupabaseClient,
 function wouldStream(body: Record<string, unknown>): boolean {
   // A photo is never streamed: its rows are known only after the read.
   if (Array.isArray(body.images) && body.images.length > 0) return false;
-  return body.stream === true && body.speed === "fast" && PARSE_FAST_MODE !== "off";
+  return body.stream === true && (body.speed === "fast" || body.speed === "auto") && PARSE_FAST_MODE !== "off";
 }
 
 /** How long the food box trace waits for a router that has not answered yet.
@@ -4082,7 +4087,6 @@ async function handleParseMealRequest(args: {
   // was a gate that could never open: Fast and streaming were both unreachable
   // from the app, and the eval never caught it because it calls runParseMeal
   // directly and never crosses this HTTP boundary.
-  const wantsFast = body.speed === "fast" && PARSE_FAST_MODE !== "off";
   // Super is opt-in per request like fast, and Pro-only: it buys web searches
   // per uncached food, so a free tier that could reach it would be paying
   // Anthropic's search fee for someone who is not paying us.
@@ -4093,20 +4097,21 @@ async function handleParseMealRequest(args: {
   // for anything calling the function directly. It refuses the TIER, never the
   // parse - `pro_required` opens the upgrade sheet, and the free user's own
   // FREE_PARSE_LIMIT logging is untouched.
-  const wantsSuper = body.speed === "super" && PARSE_SUPER_MODE !== "off";
+  const parseMode = parseModeOf(body.speed, {
+    fast: PARSE_FAST_MODE !== "off",
+    superOn: PARSE_SUPER_MODE !== "off",
+    auto: foodAutoFor(FOOD_AUTO, userId),
+  });
   // The tier the user PICKED, by its name in the app. Logged beside the tier
   // that answered (result.tier) because the two differ: a correction runs
   // Thorough, and a kill switch above turns Fast or Precise off. An old build
   // that sends no speed reads as Thorough, which is what it gets.
   // tier "precise" on a correction counts too (tierSelectedOf); the pipeline
   // that ran is tier_used.
-  const tierSelected: ParseTier = tierSelectedOf(body);
-  // Streaming is Fast's alone, deliberately: the stream exists to paint rows
-  // while the numbers settle, and Super's answer arrives whole after a web
-  // lookup, so there is nothing to trickle. `&& wantsFast` is therefore not a
-  // gap in the Super wiring - Super runs entirely in the non-streaming branch
-  // below, and the hardcoded "fast" in this block's trace line is correct
-  // because this block cannot be reached any other way.
+  const tierSelected = tierSelectedOf(body);
+  // Streaming is for Fast and Auto: both have the rows after one call, and the
+  // stream paints them while the numbers settle. Super's answer arrives whole
+  // after a web lookup, so it runs in the non-streaming branch below.
   const wantsStream = wouldStream(body);
 
   // The request is Precise (Pro, Precise on): one answer for every check below.
@@ -4157,11 +4162,11 @@ async function handleParseMealRequest(args: {
         // synchronously. Awaiting inside onProgress would stall the stream.
         let settledIntent: FoodIntentDecision | null = null;
         void intentP.then((d) => { settledIntent = d; });
-        // FOOD_AGENT_LATER is not wired here on purpose: only Quick streams
-        // (wouldStream needs speed "fast"), and step 2 is Precise only, which
+        // FOOD_AGENT_LATER is not wired here on purpose: only Quick and Auto
+        // stream (wouldStream), and step 2 is Precise only, which
         // always takes the JSON path below.
         const agentP = startFoodAgent({
-          intentP, supportsCreate, text, mealHint, localHour, localDate, mode: "fast", savedMealsP, readDiary, readDiaryLines,
+          intentP, supportsCreate, text, mealHint, localHour, localDate, mode: parseMode, savedMealsP, readDiary, readDiaryLines,
           contextPromise, userId, recentTurns, pendingMeal: foodContext.pendingMeal,
           card: card.length ? { lines: card, total: fromApp.total, previousText: previousText ?? null, previousWords, previousItems } : null,
           parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
@@ -4204,7 +4209,7 @@ async function handleParseMealRequest(args: {
                 text,
                 localHour,
                 mealHint,
-                mode: "fast",
+                mode: parseMode,
                 recentFoods: [],
                 savedMeals: savedMealsP,
                 // The router's pick, as a promise: the parse peeks at it for
@@ -4441,7 +4446,7 @@ async function handleParseMealRequest(args: {
     // still gets its meal logged. Same rule the stream applies.
     const agentArgs = {
       intentP, supportsCreate, text, mealHint, localHour, localDate,
-      mode: (wantsSuper ? "super" : wantsFast ? "fast" : null) as "super" | "fast" | null,
+      mode: parseMode,
       savedMealsP, readDiary, readDiaryLines, contextPromise, userId, recentTurns,
       pendingMeal: foodContext.pendingMeal,
       card: card.length ? { lines: card, total: fromApp.total, previousText: previousText ?? null, previousWords, previousItems } : null,
@@ -4485,7 +4490,7 @@ async function handleParseMealRequest(args: {
           // Client-chosen, server-killable. PARSE_FAST_MODE=off ignores the
           // client entirely, so a bad Fast rollout dies with one env change and
           // no app release.
-          mode: wantsSuper ? "super" : wantsFast ? "fast" : null,
+          mode: parseMode,
           // Placeholders; the real values are awaited from contextPromise inside
           // runParseMeal (after extract), so these queries overlap extraction.
           recentFoods: [],

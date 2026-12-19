@@ -70,8 +70,10 @@ import Svg, { Circle } from 'react-native-svg';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 import { ParseSpeedSheet } from '@/components/diet/ParseSpeedSheet';
 import {
-  getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, doubleCheckRoute, type ParseSpeed,
+  getParseSpeed, setParseSpeed, peekParseSpeed, effectiveParseSpeed, doubleCheckRoute, messageSpeed,
+  DEFAULT_PARSE_SPEED, PARSE_SPEED_COPY, type ParseSpeed,
 } from '@/lib/parseSpeed';
+import { peekAutoMode, useAutoMode } from '@/hooks/useAutoMode';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import {
   useDayNutrition, useNutritionTargets, useNutritionStreak, setLogMeal, setLogDate, ymd,
@@ -290,13 +292,6 @@ const MEALS: MealDef[] = [
   { type: 'dinner', label: 'Dinner', icon: 'sunset' },
   { type: 'snack', label: 'Snacks', icon: 'apple' },
 ];
-
-/** Composer chip face per tier. Kept next to MEALS rather than inline so the
- *  icon and the screen-reader label cannot drift apart. */
-const SPEED_CHIP: Record<ParseSpeed, { icon: 'zap' | 'award'; label: string }> = {
-  quick: { icon: 'zap', label: 'Quick' },
-  precise: { icon: 'award', label: 'Precise' },
-};
 
 const round = (n: number) => Math.round(n);
 /** One shared empty list, so the copy sheet's inputs keep their identity. */
@@ -769,8 +764,8 @@ export default function NutritionScreen() {
   // Parse tier (Quick default / Precise for Pro). A ref
   // mirrors the state so onSend reads the CURRENT choice, matching the flowRef
   // idiom above.
-  const [parseSpeed, setParseSpeedState] = useState<ParseSpeed>('quick');
-  const parseSpeedRef = useRef<ParseSpeed>('quick');
+  const [parseSpeed, setParseSpeedState] = useState<ParseSpeed>(DEFAULT_PARSE_SPEED);
+  const parseSpeedRef = useRef<ParseSpeed>(DEFAULT_PARSE_SPEED);
   const [speedSheetOpen, setSpeedSheetOpen] = useState(false);
   // Step 2 of the food guide lights the Quick / Precise chip.
   const logModeTarget = useSpotlightTarget('log_mode');
@@ -884,7 +879,8 @@ export default function NutritionScreen() {
   // What the chip and the sheet's tick both report: the tier that will run, not
   // merely the one stored. They must agree with onSend, which asks the same
   // question of the same two inputs.
-  const runningSpeed = effectiveParseSpeed(parseSpeed, canUsePrecise);
+  const canUseAuto = useAutoMode(!!isSignedIn);
+  const runningSpeed = effectiveParseSpeed(parseSpeed, canUsePrecise, canUseAuto);
   const [savedListOpen, setSavedListOpen] = useState(false);
   const nowMeal = mealForNow();
   const nowMealLabel = MEALS.find((m) => m.type === nowMeal)?.label ?? 'this meal';
@@ -1398,13 +1394,12 @@ export default function NutritionScreen() {
     // Streaming is only worth it on a first-shot log: a correction needs the
     // full pipeline anyway, and parseMealStreaming falls back on its own, but
     // not opening the stream saves the wasted round trip. Precise takes the
-    // full-pipeline road with speed 'super'.
-    const tier = effectiveParseSpeed(parseSpeedRef.current, canUsePreciseRef.current);
-    // Corrections stay on smart even for a Precise user. The lookup already
-    // happened on the first shot and its answer is banked; re-running it to
-    // change "2" to "3" would buy the same web searches a second time and slow
-    // down the one interaction that has to feel instant.
-    const precise = tier === 'precise' && !pending;
+    // full-pipeline road with speed 'super'. Quick and Auto stream.
+    const tier = effectiveParseSpeed(parseSpeedRef.current, canUsePreciseRef.current, peekAutoMode());
+    // What the message says about its tier; a Precise correction says no
+    // speed, so the paid lookup is not run twice (lib/parseSpeed messageSpeed).
+    // A photo starts a meal, and always names its tier.
+    const sent = { ...args, ...messageSpeed(tier, !!pending), tier };
     const parseStartedAt = Date.now();
     track('meal_parse_started', {
       tier,
@@ -1413,18 +1408,16 @@ export default function NutritionScreen() {
       chars: t.length,
       photos: photo?.images.length ?? 0,
     });
-    // A Quick follow-up still says it is Quick. The correction itself runs the
-    // full pipeline either way, but a fresh re-parse it triggers ("not from
-    // saved meals") has to come back in the tier the user picked.
-    const followUpSpeed = precise ? { speed: 'super' as const } : pending && tier === 'quick' ? { speed: 'fast' as const } : {};
     const res = photo
       // A photo is never streamed: its rows exist only after the read.
-      ? await parseMeal(supabase, { ...args, speed: precise ? 'super' : 'fast', tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
-      : pending || tier !== 'quick'
+      ? await parseMeal(supabase, { ...sent, speed: sent.speed ?? 'fast', signal: ac.signal })
+      : pending || tier === 'precise'
       // `tier` on every message, corrections too: the server routes a Precise
       // thread's later messages on it, while `speed` keeps a correction smart.
-      ? await parseMeal(supabase, { ...args, ...followUpSpeed, tier: tier === 'precise' ? 'precise' : 'quick', signal: ac.signal })
-      : await parseMealStreaming(supabase, args, (rows) => {
+      ? await parseMeal(supabase, { ...sent, signal: ac.signal })
+      // Quick's `args` carry no tier, as before. Auto's must, so the JSON
+      // fallback of a dropped stream is Auto too.
+      : await parseMealStreaming(supabase, tier === 'auto' ? sent : args, (rows) => {
         // A stream that resolves after the user has moved on must not repaint
         // the card they are now looking at.
         if (parseTokenRef.current !== token) return;
@@ -1790,7 +1783,7 @@ export default function NutritionScreen() {
         // A Precise card's check goes to the food agent, which has the label
         // lookup. Without this it ran as the retired middle tier and could
         // land on a reply with no web tool (lib/parseSpeed doubleCheckRoute).
-        ...doubleCheckRoute(f.tier, effectiveParseSpeed(parseSpeedRef.current, canUsePreciseRef.current)),
+        ...doubleCheckRoute(f.tier, effectiveParseSpeed(parseSpeedRef.current, canUsePreciseRef.current, peekAutoMode())),
       });
       // The daily allowance covers this lookup too, so a cap here has to say so
       // and open the paywall. Handled BEFORE setFlow: routing is a side effect
@@ -3070,7 +3063,7 @@ export default function NutritionScreen() {
               onChangeText={draft.onChangeText}
               // "Just log it" changes what send DOES, and the placeholder is the
               // honest always-visible signal of that: send now commits.
-              placeholder={autoLog ? 'Tell Drona AI what you ate, it goes straight in' : 'Tell Drona AI what you ate'}
+              placeholder={autoLog ? 'What did you eat? It goes straight in' : 'What did you eat?'}
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
               onSubmitEditing={() => { if (!draft.drafting) onSend(); }}
@@ -3079,9 +3072,8 @@ export default function NutritionScreen() {
               // instead of scrolling off one clipped line. Submit via the arrow.
               multiline
             />
-            {/* Parse-tier chip: quiet in the default (Quick), lime once the user
-                has opted up, so only the non-default state draws the eye. Tap
-                opens the sheet; the choice is sticky. It shows the tier that
+            {/* Parse-tier button: the mode's name, as a model picker shows it.
+                Tap opens the sheet; the choice is sticky. It shows the tier that
                 will actually RUN, so a lapsed subscriber sees Quick rather
                 than a Precise badge over a Quick parse. */}
             <Pressable
@@ -3096,14 +3088,11 @@ export default function NutritionScreen() {
               }}
               hitSlop={12}
               accessibilityRole="button"
-              accessibilityLabel={`Logging mode: ${SPEED_CHIP[runningSpeed].label}`}
-              style={s.iconBox}
+              accessibilityLabel={`Logging mode: ${PARSE_SPEED_COPY[runningSpeed].title}`}
+              style={s.modeBtn}
             >
-              <Icon
-                name={SPEED_CHIP[runningSpeed].icon}
-                size={14}
-                color={runningSpeed === 'quick' ? C.textSecondary : C.accentText}
-              />
+              <Text style={s.modeTxt} numberOfLines={1} maxFontSizeMultiplier={1.15}>{PARSE_SPEED_COPY[runningSpeed].title}</Text>
+              <Icon name="chevron-down" size={12} color={C.textMuted} />
             </Pressable>
             {/* One round button: the mic while the box is empty, send once
                 there is text (roundSlot). A clip in progress keeps the mic. */}
@@ -3237,6 +3226,7 @@ export default function NutritionScreen() {
         words={parseInFlight ? flow.raw : ''}
         statusLabel={flow.status === 'analysing' ? flow.statusLabel ?? null : null}
         rows={flow.status === 'streaming' ? flow.rows : null}
+        auto={runningSpeed === 'auto'}
         autoLogging={parseInFlight && !!flow.auto}
         onClose={closeWait}
         onCancel={onDismiss}
@@ -3285,6 +3275,7 @@ export default function NutritionScreen() {
         value={runningSpeed}
         autoLog={autoLog}
         canUsePrecise={canUsePrecise}
+        canUseAuto={canUseAuto}
         onClose={() => setSpeedSheetOpen(false)}
         onPick={pickParseSpeed}
         onAutoLogChange={pickAutoLog}
@@ -3419,6 +3410,8 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     // centred box the send button has, and the text line is lifted to match.
     inputText: { flex: 1, fontSize: FontSize.base, lineHeight: 20, color: C.foreground, padding: 0, marginBottom: 4, maxHeight: 96, textAlignVertical: 'top' },
     iconBox: { height: 28, justifyContent: 'center', alignItems: 'center' },
+    modeBtn: { height: 28, flexDirection: 'row', alignItems: 'center', gap: 2 },
+    modeTxt: { fontSize: 12, fontWeight: FontWeight.semibold, color: C.textSecondary },
     send: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.accentText, alignItems: 'center', justifyContent: 'center' },
   });
 }
