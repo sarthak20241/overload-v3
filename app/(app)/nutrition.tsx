@@ -29,7 +29,7 @@ import { HeroWash } from '@/components/ui/HeroWash';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getFlagVariant, track } from '@/lib/analytics';
 import * as Application from 'expo-application';
-import { answersPhotoMeal, FOOD_PHOTO_FLAG, photoButtonShows, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
+import { answersPhotoMeal, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { noteFoodLogged } from '@/lib/pushRegistration';
 import { announceReady } from '@/lib/readyNotice';
@@ -1290,7 +1290,12 @@ export default function NutritionScreen() {
     // switch to 'analysing' (which drops the reviewed meal from flow).
     // A photo's foods join the card too, but the photo is read on its own (see
     // `sentCard`).
-    const prevReview = flowRef.current.status === 'review' ? flowRef.current : null;
+    // Its day is fixed here: this send may move the diary to another one.
+    const prevReview = flowRef.current.status === 'review'
+      ? { ...flowRef.current, dayIso: flowRef.current.dayIso ?? ymd(viewDate) }
+      : null;
+    // A photo for another day gets its own card; the arrow goes back to this one.
+    const joins = !!prevReview && (!photo || photoJoinsCard(prevReview.dayIso, ymd(logDay)));
     const pendingMeal = !retry && !photo && flowRef.current.status === 'declined' ? flowRef.current.pendingMeal : null;
     // An answer to a question about a photo meal, or the Retry of one that
     // failed to send: still a photo meal, so never auto-logged
@@ -1479,7 +1484,7 @@ export default function NutritionScreen() {
       // A photo with nothing to log leaves no turns: the next typed message
       // must not carry a photo the server never logged. One that asks a
       // question keeps the exchange, with the read's words as the user's turn.
-      if (photo && !res.pendingMeal) turnsRef.current = withoutPhotoTurn(turnsRef.current);
+      if (photo && (prevReview || !res.pendingMeal)) turnsRef.current = withoutPhotoTurn(turnsRef.current);
       else {
         if (photo && res.pendingMeal) turnsRef.current = withPhotoText(turnsRef.current, res.pendingMeal.text);
         pushTurn('drona', res.message);
@@ -1494,7 +1499,7 @@ export default function NutritionScreen() {
         return;
       }
       if (prevReview && kept) {
-        setFlow(stamp({ ...prevReview, meal: { ...prevReview.meal, items: kept }, notice: res.message, proposal: res.proposal ?? null }));
+        setFlow(stamp({ ...prevReview, meal: { ...prevReview.meal, items: kept }, notice: photo && res.pendingMeal ? PHOTO_UNSURE_ON_CARD : res.message, proposal: res.proposal ?? null }));
         return;
       }
       setFlow({
@@ -1610,6 +1615,8 @@ export default function NutritionScreen() {
     // read made, so "the rice was one cup" corrects them like typed food.
     const photoText = photo ? res.photoText ?? null : null;
     if (photoText) turnsRef.current = withPhotoText(turnsRef.current, photoText);
+    // Its own card: the other meal's chat is not about it.
+    if (photo && !joins) turnsRef.current = turnsRef.current.slice(-1);
     pushTurn('drona', res.meal.drona_line);
     // "Just log it": the server already wrote these lines, so there is nothing
     // left to review and no card to show. The rows themselves are the receipt -
@@ -1661,7 +1668,8 @@ export default function NutritionScreen() {
       : null;
     // The user's own section pick outranks a guess made from the follow-up
     // text alone; without a pick we take the server's.
-    const keptMealType = prevReview?.mealTypePicked ? prevReview.mealType : null;
+    const carried = joins ? prevReview : null;
+    const keptMealType = carried?.mealTypePicked ? carried.mealType : null;
     // Parsed, not logged. Seed the section selector from the LINES, the same
     // rule onAdd, onRemoveItem, onEditSave and onMoveGroup already follow. The
     // meal-level field is only the fallback for a line that carries none, and
@@ -1675,11 +1683,11 @@ export default function NutritionScreen() {
     const headOf = (its: ParsedMealItem[]): MealType =>
       its[0]?.meal_type ?? res.meal.meal_type;
     const said = photoText ?? (photo ? photoShownText(t) : t);
-    const words = pending ? `${prevReview?.words ?? pending.text}; ${said}` : undefined;
+    const words = pending && joins ? `${prevReview?.words ?? pending.text}; ${said}` : undefined;
     // A follow-up either CORRECTS the pending meal (replace its lines) or ADDS
     // to it (append) — appending is what keeps "and a dosa" from silently
     // dropping the samosa the user already reviewed.
-    const reviewFlow = stamp((pending && (photo || !res.meal.corrects_previous))
+    const reviewFlow = stamp((pending && joins && (photo || !res.meal.corrects_previous))
       ? (() => {
           // The shared rule: new lines join the card on screen.
           const items = cardAfter(pending.items, { kind: 'meal', items: res.meal.items, correctsPrevious: false });
@@ -1690,9 +1698,9 @@ export default function NutritionScreen() {
             words,
             meal: { ...res.meal, items, meal_type: head },
             mealType: head,
-            mealTypePicked: prevReview?.mealTypePicked,
-            dayIso: prevReview?.dayIso ?? ymd(logDay),
-            tier: prevReview?.tier ?? tier,
+            mealTypePicked: carried?.mealTypePicked,
+            dayIso: carried?.dayIso ?? ymd(logDay),
+            tier: carried?.tier ?? tier,
           };
         })()
       : (() => {
@@ -1703,9 +1711,9 @@ export default function NutritionScreen() {
             words,
             meal: { ...res.meal, meal_type: head },
             mealType: head,
-            mealTypePicked: prevReview?.mealTypePicked,
-            dayIso: prevReview?.dayIso ?? ymd(logDay),
-            tier: prevReview?.tier ?? tier,
+            mealTypePicked: carried?.mealTypePicked,
+            dayIso: carried?.dayIso ?? ymd(logDay),
+            tier: carried?.tier ?? tier,
           };
         })());
     // A food that is only PART of a saved meal was searched as asked ("oats",
@@ -1717,7 +1725,8 @@ export default function NutritionScreen() {
       : null;
     if (parseTokenRef.current !== token) return;
     setFlow(
-      skippedNotice ? { ...reviewFlow, notice: skippedNotice }
+      photo && prevReview && !joins ? { ...reviewFlow, notice: PHOTO_OTHER_DAY }
+      : skippedNotice ? { ...reviewFlow, notice: skippedNotice }
       : offer && reviewFlow.status === 'review' ? { ...reviewFlow, notice: offer.notice, proposal: offer.proposal }
       : reviewFlow,
     );
@@ -2416,15 +2425,16 @@ export default function NutritionScreen() {
   // The words as they talk. Two controls share the row, so four lines hold less.
   const draft = useMicDraft(text, setText, { tail: 110 });
   const rowSlot = roundSlot({ hasText: text.trim().length > 0, micAvailable, micBusy });
-  // A photo for the card on screen goes to that card's meal, not the clock's.
+  // A photo for the card on screen goes to that card's meal and day.
   const cardMeal = flow.status === 'review' ? flow.mealType : null;
+  const cardDay = flow.status === 'review' ? flow.dayIso : undefined;
   const openPhoto = useCallback(() => {
     track('meal_photo_opened', {});
     Keyboard.dismiss();
     // Leaving the screen closes the full-screen meal; coming back opens it again.
     reopenResultRef.current = resultOpenRef.current;
-    router.push({ pathname: '/food-photo', params: { meal: cardMeal ?? mealForNow(), day: ymd(viewDate) } });
-  }, [viewDate, cardMeal]);
+    router.push({ pathname: '/food-photo', params: { meal: cardMeal ?? mealForNow(), day: cardDay ?? ymd(viewDate) } });
+  }, [viewDate, cardMeal, cardDay]);
   // From a widget: focus=mic starts the mic, focus=camera opens the meal camera,
   // focus=said only brings this screen up (the words are waiting, see above).
   // Where the mic or the camera is not there, the text box opens instead.

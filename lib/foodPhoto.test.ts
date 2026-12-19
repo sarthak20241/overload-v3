@@ -23,6 +23,7 @@ import {
   PHOTO_LONG_EDGE,
   PHOTO_MAX_IMAGES,
   photoButtonShows,
+  photoJoinsCard,
   photoCameraAllowed,
   photoLoggingAllowed,
   photoShownText,
@@ -100,6 +101,12 @@ Deno.test("button: signed in, and not while a parse runs or a failed Add waits",
   assert(photoButtonShows(dev));
   assert(!photoButtonShows({ ...dev, signedIn: false }));
   assert(!photoButtonShows({ ...dev, busy: true }));
+});
+
+Deno.test("join: a photo joins the card only for the same diary day", () => {
+  assert(photoJoinsCard("2026-12-19", "2026-12-19"));
+  assert(!photoJoinsCard("2026-12-18", "2026-12-19"));
+  assert(!photoJoinsCard(null, "2026-12-19"));
 });
 
 Deno.test("capability: the name the server reads", () => {
