@@ -1,0 +1,159 @@
+/**
+ * The warm-up that can open a workout: the moves, which ones a session gets,
+ * and when to stop offering it.
+ *
+ * It is not an exercise. It lives beside the workout's exercise list, never in
+ * it, so nothing that reads exercises or sets (volume, PRs, the set count, XP,
+ * previous performance, the weekly cardio goal, the Lock Screen card) can see
+ * it. A finished one is saved as one word on the workout (`workouts.warmup`);
+ * a skipped one saves nothing.
+ *
+ * How to do each move: lib/exerciseSteps.ts, found by the move's name. What a
+ * right animation must show: .planning/warmup-yoga-moves.md.
+ *
+ * Pure: no React, no storage. Covered by lib/warmup.test.ts.
+ */
+
+export type WarmupKind = 'moves' | 'yoga';
+
+export interface WarmupMove {
+  name: string;
+  /** How much, as the person reads it. */
+  dose: string;
+  /** The whole dose in seconds, both sides together. */
+  seconds: number;
+}
+
+type Area = 'chest' | 'back' | 'shoulders' | 'arms' | 'core' | 'quads' | 'hamstrings' | 'glutes' | 'calves';
+
+interface PickMove extends WarmupMove {
+  /** 'raise' gets the body warm; a warm-up opens with one of them. */
+  raise?: boolean;
+  areas: Area[];
+}
+
+/** No kit, easy for a beginner. In the order they are done: standing first, the floor last. */
+export const WARMUP_MOVES: readonly PickMove[] = [
+  { name: 'March in Place', dose: '60 sec', seconds: 60, raise: true, areas: ['quads', 'glutes', 'calves', 'hamstrings'] },
+  { name: 'Jumping Jacks', dose: '45 sec', seconds: 45, raise: true, areas: ['shoulders', 'chest', 'back', 'arms'] },
+  { name: 'Arm Circles', dose: '15 each way', seconds: 45, areas: ['shoulders', 'arms'] },
+  { name: 'Arm Swings', dose: '20 swings', seconds: 40, areas: ['chest', 'shoulders', 'arms'] },
+  { name: 'Ankle Rocks', dose: '10 each side', seconds: 60, areas: ['calves', 'quads'] },
+  { name: 'Leg Swings', dose: '10 each side', seconds: 60, areas: ['hamstrings', 'glutes'] },
+  { name: 'Bodyweight Squat', dose: '12 slow', seconds: 45, areas: ['quads', 'glutes'] },
+  { name: 'Inchworm', dose: '6 slow', seconds: 60, areas: ['core', 'hamstrings', 'chest', 'shoulders'] },
+  { name: "World's Greatest Stretch", dose: '4 each side', seconds: 75, areas: ['back', 'glutes', 'hamstrings', 'quads'] },
+  { name: 'Scapular Push-up', dose: '10 slow', seconds: 40, areas: ['back', 'chest', 'arms'] },
+  { name: 'Bird Dog', dose: '8 each side', seconds: 60, areas: ['core', 'back', 'glutes'] },
+  { name: 'Glute Bridge', dose: '12 slow', seconds: 45, areas: ['glutes', 'hamstrings'] },
+];
+
+/** Every pose with steps in the app. The flow below uses seven of them. */
+export const YOGA_POSES = [
+  'Mountain Pose', 'Cat-Cow', 'Thread the Needle', 'Downward-Facing Dog', 'Low Lunge', 'Cobra Pose',
+  'Standing Forward Fold', "Child's Pose", 'Warrior II', 'Triangle Pose', 'Chair Pose', 'Seated Twist',
+] as const;
+
+/** One flow, 5 minutes: from the hands and knees up to standing. */
+export const YOGA_FLOW: readonly WarmupMove[] = [
+  { name: 'Cat-Cow', dose: '45 sec', seconds: 45 },
+  { name: 'Thread the Needle', dose: '30 sec each side', seconds: 60 },
+  { name: 'Downward-Facing Dog', dose: '45 sec', seconds: 45 },
+  { name: 'Low Lunge', dose: '30 sec each side', seconds: 60 },
+  { name: 'Cobra Pose', dose: '30 sec', seconds: 30 },
+  { name: 'Standing Forward Fold', dose: '30 sec', seconds: 30 },
+  { name: 'Mountain Pose', dose: '30 sec', seconds: 30 },
+];
+
+/** What the app's muscle groups mean here, the finer custom ones too ("Upper Chest", "Lats"). First match wins. */
+const AREA_WORDS: [RegExp, Area][] = [
+  [/chest/i, 'chest'],
+  [/tricep|bicep|brachi|forearm|wrist|grip/i, 'arms'],
+  [/delt|shoulder|neck/i, 'shoulders'],
+  [/hamstring/i, 'hamstrings'],
+  [/quad|hip flexor|adductor/i, 'quads'],
+  [/glute/i, 'glutes'],
+  [/calves|calf|gastro|soleus|tibialis/i, 'calves'],
+  [/core|abs|oblique/i, 'core'],
+  [/back|lats|traps/i, 'back'],
+];
+
+const areaOf = (group: string | null | undefined): Area | null =>
+  (group && AREA_WORDS.find(([re]) => re.test(group))?.[1]) || null;
+
+/** Nothing known about the session (a blank workout): a bit of everything. */
+const WHOLE_BODY: Area[] = ['quads', 'glutes', 'hamstrings', 'back', 'chest', 'shoulders', 'core'];
+
+/**
+ * The moves for a session: one that gets the body warm, then the ones that
+ * cover the most trained areas, each area counting less once it is covered.
+ * Four when the session trains one or two areas, else five.
+ */
+export function pickWarmup(muscleGroups: readonly (string | null | undefined)[]): WarmupMove[] {
+  const need = new Map<Area, number>();
+  for (const g of muscleGroups) {
+    const a = areaOf(g);
+    if (a) need.set(a, (need.get(a) ?? 0) + 1);
+  }
+  if (need.size === 0) WHOLE_BODY.forEach((a) => need.set(a, 1));
+  const want = need.size <= 2 ? 4 : 5;
+
+  const score = (m: PickMove) => m.areas.reduce((n, a) => n + (need.get(a) ?? 0), 0);
+  const best = (from: readonly PickMove[]) => from.reduce((top, m) => (score(m) > score(top) ? m : top));
+  const picked = new Set<PickMove>([best(WARMUP_MOVES.filter((m) => m.raise))]);
+  while (picked.size < want) {
+    const next = best(WARMUP_MOVES.filter((m) => !m.raise && !picked.has(m)));
+    picked.add(next);
+    for (const a of next.areas) if (need.has(a)) need.set(a, need.get(a)! / 3);
+  }
+  return WARMUP_MOVES.filter((m) => picked.has(m)).map(({ name, dose, seconds }) => ({ name, dose, seconds }));
+}
+
+export const warmupMinutes = (moves: readonly WarmupMove[]): number =>
+  Math.max(1, Math.round(moves.reduce((n, m) => n + m.seconds, 0) / 60));
+
+/**
+ * The running workout's warm-up. It rides the crash snapshot
+ * (lib/activeWorkoutPersistence), so it is still there after a restart.
+ *   open     the block shows, with Done and Skip
+ *   off      the person does not want it: one quiet line offers it
+ *   done     saved with the workout
+ *   skipped  gone for this workout
+ */
+export interface WarmupState {
+  kind: WarmupKind;
+  moves: WarmupMove[];
+  status: 'open' | 'off' | 'done' | 'skipped';
+}
+
+/**
+ * The warm-up a new workout starts with. null = none: a session that is all
+ * cardio starts easy by itself, and a yoga session needs no yoga first.
+ */
+export function newWarmup(
+  exercises: readonly { name?: string | null; muscle_group?: string | null }[],
+  opts: { on: boolean; yoga: boolean },
+): WarmupState | null {
+  if (exercises.length > 0 && exercises.every((e) => e.muscle_group === 'Cardio' || /\byoga\b/i.test(e.name ?? ''))) return null;
+  // Yoga was asked for by name, so it shows also for someone who turned the block off.
+  return opts.yoga
+    ? { kind: 'yoga', moves: [...YOGA_FLOW], status: 'open' }
+    : { kind: 'moves', moves: pickWarmup(exercises.map((e) => e.muscle_group)), status: opts.on ? 'open' : 'off' };
+}
+
+/** What the saved workout keeps. Only a finished warm-up is worth a word. */
+export const warmupToSave = (w: WarmupState | null | undefined): WarmupKind | null =>
+  w?.status === 'done' ? w.kind : null;
+
+/** History's line for a saved one; null for a workout without it. */
+export const warmupLabel = (saved: unknown): string | null =>
+  saved === 'yoga' ? 'Yoga warm-up done' : saved === 'moves' ? 'Warm-up done' : null;
+
+/** Skipped this many workouts in a row: stop opening with it. */
+export const SKIPS_TO_STOP = 3;
+
+/** Counts one more skipped workout. `stop` = turn the block off, and the count starts again. */
+export function countSkip(skips: number): { skips: number; stop: boolean } {
+  const n = skips + 1;
+  return n >= SKIPS_TO_STOP ? { skips: 0, stop: true } : { skips: n, stop: false };
+}

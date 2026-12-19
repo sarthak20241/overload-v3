@@ -158,6 +158,9 @@ jobs:
           deno test --allow-all lib/chartScale.test.ts
           deno test --allow-all lib/phasePick.test.ts
           deno test --allow-all lib/questionPin.test.ts
+          deno test --allow-all lib/warmup.test.ts
+          deno test --allow-all lib/yogaOffer.test.ts
+          deno test --allow-all lib/namedActivities.test.ts
           deno test --allow-all lib/signupTour.test.ts
           deno test --allow-all lib/paywallPlans.test.ts
           deno test --allow-all lib/planKeys.test.ts
