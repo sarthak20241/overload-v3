@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, FontSize, FontWeight, Spacing, Shadow, colorWithAlpha } from '@/constants/theme';
 import { track } from '@/lib/analytics';
 import { useTheme } from '@/hooks/useTheme';
-import { usePreferences, REST_BETWEEN_SIDES_SECONDS } from '@/hooks/usePreferences';
+import { readPreferences, usePreferences, REST_BETWEEN_SIDES_SECONDS } from '@/hooks/usePreferences';
 import { useWorkout } from '@/hooks/useWorkout';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { findGuestRoutine, addGuestWorkout, addGuestRoutine, getGuestRoutines, updateGuestRoutine, getPreviousPerformance, getPreviousPerformanceForExerciseName, getGuestAllTimeBestWeight } from '@/lib/guestStore';
@@ -99,6 +99,9 @@ import { ShareSheet } from '@/components/share/ShareSheet';
 import { RecapShareCard } from '@/components/share/RecapShareCard';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
+import { WarmupBlock } from '@/components/workout/WarmupBlock';
+import { newWarmup, tickMove, warmupMovesToSave, warmupToSave, type WarmupState } from '@/lib/warmup';
+import { warmupDone, warmupSkipped, warmupStoreRead, yogaOnToday } from '@/lib/warmupStore';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { buildWorkoutCoachContext, type WorkoutCoachContext } from '@/lib/workoutCoach';
 import {
@@ -281,7 +284,7 @@ export default function ActiveWorkoutScreen() {
   const supabase = useSupabaseClient();
   const toast = useToast();
   const { flushNow } = useSync();
-  const { prefs } = usePreferences();
+  const { prefs, ready: prefsReady, setPreference } = usePreferences();
   const [kbHeight, setKbHeight] = useState(0);
 
   // A different routine was requested while a session is already live. Every
@@ -759,6 +762,13 @@ export default function ActiveWorkoutScreen() {
       clearActiveWorkout();
     }
 
+    // Both choices are on the phone. Right after a cold start they may not be read yet.
+    const warmupFor = async (exs: ActiveWorkoutExercise[]) => {
+      await warmupStoreRead;
+      const { warmupBlock } = prefsReady ? prefs : await readPreferences();
+      return newWarmup(exs.map((e) => e.exercise), { on: warmupBlock, yoga: yogaOnToday(user?.id) });
+    };
+
     const load = async () => {
       // Starting a session over a discarded one reuses this screen (reloadKey
       // re-runs the effect without a remount), so drop the previous workout's
@@ -797,7 +807,7 @@ export default function ActiveWorkoutScreen() {
           setLoading(false);
           return;
         }
-        workout.startWorkout('new', 'New Workout', [], { ownerId: user?.id ?? null, isGuestSession });
+        workout.startWorkout('new', 'New Workout', [], { ownerId: user?.id ?? null, isGuestSession, warmup: await warmupFor([]) });
         setLoading(false);
         return;
       }
@@ -906,6 +916,7 @@ export default function ActiveWorkoutScreen() {
           ownerId: user?.id ?? null,
           isGuestSession,
           dayWorkout: dayStart ? dayStart.day_workout : null,
+          warmup: await warmupFor(activeExs),
         });
         clearSessionSwaps();
         if (dayStart) {
@@ -932,6 +943,54 @@ export default function ActiveWorkoutScreen() {
     };
     load();
   }, [id, clerkLoaded, reloadKey]);
+
+  // ── The warm-up block (lib/warmup) ─────────────────────────────────────────
+  const { warmup, setWarmup } = workout;
+  // Two quick ticks can land before the screen draws again: the second builds on the first.
+  const warmupNow = useRef(warmup);
+  warmupNow.current = warmup;
+  const finishWarmup = (done: WarmupState) => {
+    haptics.success();
+    track('warmup_done', { kind: done.kind, moves: warmupMovesToSave(done)?.length ?? done.moves.length });
+    setWarmup({ ...done, status: 'done' });
+  };
+  const skipWarmup = async (how: 'button' | 'started') => {
+    if (!warmup) return;
+    // Some moves were ticked: those were done, so it is no skip.
+    if (warmup.ticked?.length) { finishWarmup(warmup); return; }
+    setWarmup({ ...warmup, status: 'skipped' });
+    const stop = await warmupSkipped(user?.id);
+    track('warmup_skipped', { kind: warmup.kind, how, turned_off: stop });
+    if (!stop) return;
+    setPreference('warmupBlock', false);
+    toast.success('No more warm-ups. Turn them on in Workout settings.', { durationMs: 4000 });
+  };
+  // The first exercise is never held up: starting one is the same as Skip. It counts
+  // toward the 3 on purpose: a block that is always passed by is one nobody wants.
+  const anyStarted = exerciseStarted.some(Boolean);
+  useEffect(() => {
+    if (anyStarted && warmup?.status === 'open') void skipWarmup('started');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anyStarted, warmup?.status]);
+  const renderWarmup = () => (warmup && !anyStarted ? (
+    <WarmupBlock
+      warmup={warmup}
+      cue={prefs.restEndCue}
+      onDone={() => finishWarmup(warmup)}
+      onTick={(name, on) => {
+        const next = tickMove(warmupNow.current ?? warmup, name, on);
+        warmupNow.current = next;
+        if (next.status === 'done') finishWarmup(next);
+        else { haptics.selection(); setWarmup(next); }
+      }}
+      onSkip={() => { haptics.selection(); void skipWarmup('button'); }}
+      onOpen={() => {
+        // Asked for again: workouts open with it from now on too.
+        if (warmup.status === 'off') setPreference('warmupBlock', true);
+        setWarmup({ ...warmup, status: 'open' });
+      }}
+    />
+  ) : null);
 
   // Exercise timer
   const startExerciseTimer = useCallback(() => {
@@ -2994,6 +3053,7 @@ export default function ActiveWorkoutScreen() {
       };
 
       widgetWorkoutDone(pendingRecapRef.current);
+      if (warmupToSave(warmup)) void warmupDone(user?.id);
 
       // The activation event. Fired once per saved session, from the one place
       // both the guest and signed-in save paths pass through, using the recap
@@ -3006,6 +3066,7 @@ export default function ActiveWorkoutScreen() {
         is_guest: isGuestSession,
         from_routine: !!linkedRoutineId,
         has_notes: !!workoutNotes,
+        warmup: warmupToSave(warmup),
         backdated: startedAtMs != null,
         pr_count: prCountRef.current,
         superset_count: new Set(savedExercises.map((e) => e.supersetGroup).filter((g) => g != null)).size,
@@ -3023,6 +3084,8 @@ export default function ActiveWorkoutScreen() {
           total_volume_kg: vol,
           routine_id: linkedRoutineId,
           notes: workoutNotes ?? undefined,
+          warmup: warmupToSave(warmup),
+          warmup_moves: warmupMovesToSave(warmup),
           workout_sets: allCompleted.map((_, i) => ({ id: `gs-${Date.now()}-${i}` })),
           exercises: exercises
             .filter(keepInSavedWorkout)
@@ -3114,6 +3177,8 @@ export default function ActiveWorkoutScreen() {
         durationSeconds: workout.elapsed,
         totalVolumeKg: vol,
         linkedRoutineId,
+        warmup: warmupToSave(warmup),
+        warmupMoves: warmupMovesToSave(warmup),
         exercises: pendingExercises,
         phase: 'queued',
         serverWorkoutId: null,
@@ -3480,6 +3545,8 @@ export default function ActiveWorkoutScreen() {
 
     return (
           <>
+            {idx === 0 ? renderWarmup() : null}
+
             {/* Exercise Header */}
             <View style={styles.exerciseHeader}>
               {/* The form clip's still; a tap opens the loop over the workout.
@@ -4098,6 +4165,7 @@ export default function ActiveWorkoutScreen() {
           contentContainerStyle={styles.mainContent}
           showsVerticalScrollIndicator={false}
         >
+          {renderWarmup()}
           <View style={styles.emptyState}>
             <View style={[styles.emptyIcon, { backgroundColor: C.muted }]}>
               <Icon name="target" size={28} color={C.textDim} />

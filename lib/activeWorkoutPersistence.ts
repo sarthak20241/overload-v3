@@ -13,6 +13,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ActiveWorkoutExercise } from '@/lib/types';
+import type { WarmupState } from '@/lib/warmup';
 
 const ACTIVE_WORKOUT_KEY = 'active_workout_v1';
 const SCHEMA_VERSION = 1 as const;
@@ -99,6 +100,8 @@ export interface ActiveWorkoutSnapshot {
   workoutScreenId: string;
   routineId: string | null;
   routineName: string;
+  /** The warm-up block (lib/warmup). Beside the exercises, never one of them. Optional: older snapshots lack it. */
+  warmup?: WarmupState | null;
   exercises: ActiveWorkoutExercise[];
   exerciseStarted: boolean[];
   exerciseFinished: boolean[];

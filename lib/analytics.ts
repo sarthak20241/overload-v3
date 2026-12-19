@@ -160,6 +160,10 @@ export type AnalyticsEvent =
   | 'superset_created'
   | 'exercise_reordered'
   | 'superset_broken'
+  // The warm-up block at the top of a workout, and the yoga one offered on the TODAY card.
+  | 'warmup_done'
+  | 'warmup_skipped'
+  | 'yoga_warmup_toggled'
   | 'workout_paused'
   | 'workout_resumed'
   | 'workout_minimized'

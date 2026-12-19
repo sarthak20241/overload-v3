@@ -72,6 +72,9 @@ export interface GuestWorkout {
   total_volume_kg: number;
   routine_id: string | null;
   notes?: string;
+  /** The warm-up that was done (lib/warmup). Absent = none. */
+  warmup?: 'moves' | 'yoga' | null;
+  warmup_moves?: string[] | null;
   workout_sets: { id: string }[];
   exercises?: GuestWorkoutExercise[];
 }

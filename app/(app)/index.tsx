@@ -43,7 +43,7 @@ import { START_GUIDE_ENABLED, type StartStepId } from '@/lib/startGuide';
 import { readPhaseDraft } from '@/lib/phaseDraft';
 import { hasCompletedOnboarding } from '@/lib/onboarding';
 import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
-import { pickProgramFrom } from '@/lib/dashboardProgram';
+import { activityTargetsFrom, pickProgramFrom } from '@/lib/dashboardProgram';
 import { InsightsStrip } from '@/components/insights/InsightsStrip';
 import { MilestoneUpsellCard } from '@/components/insights/MilestoneUpsellCard';
 import { detectInsights } from '@/lib/insights';
@@ -52,6 +52,9 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
+import { RestCardioLine, YogaLine } from '@/components/workout/TodayLines';
+import { useNamedActivities } from '@/hooks/useNamedActivities';
+import { newWarmup } from '@/lib/warmup';
 import { HologramHold } from '@/components/workout/BodyHologram';
 import { bodyHeld, HERO_SETTLE_MS, HERO_TOUCH_MS } from '@/lib/heroScroll';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
@@ -1550,6 +1553,20 @@ function DashboardScreen() {
     setAiCoachOpen(true);
     setTellText('');
   };
+  // The TODAY card's one small line: a yoga warm-up for people who like yoga, or,
+  // on a rest day, a sport while the week's cardio goal is open.
+  const named = useNamedActivities(isGuestSession ? null : user?.id);
+  const todayLine = (() => {
+    if (!user?.id || isGuestSession || !named) return null;
+    if (todaySuggestion.kind === 'planned') {
+      const exercises = (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
+      return newWarmup(exercises, { on: true, yoga: true })
+        ? <YogaLine userId={user.id} named={named.yoga} visible={canRecordImpression} scrollY={dashY} /> : null;
+    }
+    const target = todaySuggestion.kind === 'rest' ? activityTargetsFrom(activeProgram)?.cardioTarget : null;
+    return target ? <RestCardioLine userId={user.id} target={target} sports={named.cardio} /> : null;
+  })();
+
   // Calories still to eat today.
   const kcalLeft = Math.max(0, Math.round(fuelTargets.kcal - fuel.totals.kcal));
   // The grid sits inside the sheet, so its y needs the sheet's y added.
@@ -1670,6 +1687,7 @@ function DashboardScreen() {
                 suggestion={todaySuggestion}
                 onPress={() => handleTodayPress(true)}
                 gender={bodyGender}
+                line={todayLine}
                 saveSplit={offerSplit && historySplit ? { days: historySplit.rotation.length, onPress: () => setSplitAskOpen(true) } : null}
               />
             </View>

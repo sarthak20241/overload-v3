@@ -76,6 +76,15 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
               <SectionLabel color={C.textMuted}>During workout</SectionLabel>
 
               <ToggleRow
+                icon={<Icon name="flame" size={15} color={C.foreground} />}
+                tint={C.muted}
+                title="Warm-up first"
+                subtitle="Open each workout with about 5 easy minutes."
+                value={prefs.warmupBlock}
+                onValueChange={(v) => setPreference('warmupBlock', v)}
+              />
+
+              <ToggleRow
                 icon={<Icon name="sun" size={15} color={C.foreground} />}
                 tint={C.muted}
                 title="Keep screen awake"

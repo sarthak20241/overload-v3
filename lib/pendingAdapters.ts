@@ -68,6 +68,8 @@ export function pendingToDashboardWorkout(entry: PendingWorkout): any {
     duration_seconds: entry.durationSeconds,
     total_volume_kg: entry.totalVolumeKg,
     routine_id: entry.linkedRoutineId,
+    warmup: entry.warmup ?? null,
+    warmup_moves: entry.warmupMoves ?? null,
     notes: entry.notes ?? undefined,
     workout_sets: sets,
     sets,
@@ -91,6 +93,8 @@ export function pendingToHistoryRow(entry: PendingWorkout): any {
     duration_seconds: entry.durationSeconds,
     total_volume_kg: entry.totalVolumeKg,
     routine_id: entry.linkedRoutineId ?? undefined,
+    warmup: entry.warmup ?? null,
+    warmup_moves: entry.warmupMoves ?? null,
     notes: entry.notes ?? undefined,
     workout_sets: entry.exercises.flatMap((ex) =>
       ex.sets.map(() => ({ id: `${entry.clientId}-s-${setId++}` })),
