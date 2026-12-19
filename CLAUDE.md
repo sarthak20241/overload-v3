@@ -162,6 +162,7 @@ deno test --allow-all lib/otaProps.test.ts # every PostHog event names the runni
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
 deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event; a tab settles (its body and Drona ring may move) only after its slide
+deno test --allow-all lib/startSheetList.test.ts # Start Workout sheet: the saved list and the network list show in one order (oldest first), so no row jumps
 deno test --allow-all lib/sameJson.test.ts # unlessSame: a refresh that reads the same data keeps the old value, so the screen does not redraw
 deno test --allow-all lib/keyboardCover.test.ts # keyboard lift: on Android RN's keyboard height leaves out the nav bar (edge-to-edge), so lifts add it back; iOS unchanged
 deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen: render time summed per screen, list rows counted; sent with tab_switch as `renders` and `after`
