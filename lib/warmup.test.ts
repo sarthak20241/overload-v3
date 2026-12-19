@@ -3,6 +3,12 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   countSkip, newWarmup, pickWarmup, SKIPS_TO_STOP, WARMUP_MOVES, warmupLabel, warmupMinutes, warmupToSave, YOGA_FLOWS, YOGA_POSES, tickMove, timerSteps, warmupMovesToSave } from './warmup.ts';
 import { everydaySteps } from './exerciseSteps.ts';
+import { findClipId, normClipName } from './exerciseClipPick.ts';
+
+// The generated list has Metro's require() calls, so only its names are read here.
+const CLIP_INFO: Record<string, [string, string]> = Object.fromEntries(
+  [...Deno.readTextFileSync(new URL('./exerciseClips.bundled.ts', import.meta.url))
+    .matchAll(/^  '([0-9a-f-]{36})': \[("(?:[^"\\]|\\.)*"), '([wd])'\]/gm)].map((m) => [m[1], [JSON.parse(m[2]), m[3]]]));
 
 const names = (groups: (string | null | undefined)[], day = 0) => pickWarmup(groups, day).map((m) => m.name);
 const RAISE = ['March in Place', 'Jumping Jacks'];
@@ -61,10 +67,17 @@ Deno.test('a new workout: open, off when turned off, yoga when asked for, none f
   assert(newWarmup([...bench, { name: 'Outdoor Run', muscle_group: 'Cardio' }], { on: true, yoga: false }));
 });
 
-Deno.test('the two yoga flows take turns, and one day has one flow', () => {
+Deno.test('the yoga flows take turns, and one day has one flow', () => {
   const first = (d: Date) => newWarmup([], { on: true, yoga: true, now: d })!.moves[0].name;
-  assertEquals([20, 21, 22].map((d) => first(new Date(2026, 11, d))), ['Supine Twist', 'Cat-Cow', 'Supine Twist']);
+  assertEquals([20, 21, 22, 23].map((d) => first(new Date(2026, 11, d))), ['Chair Pose', 'Cat-Cow', 'Supine Twist', 'Chair Pose']);
   assertEquals(first(new Date(2026, 11, 20, 0, 5)), first(new Date(2026, 11, 20, 23, 55)));
+});
+
+Deno.test('every pose is in a flow, and every pose has a clip', () => {
+  const used = new Set(YOGA_FLOWS.flat().map((m) => m.name));
+  assertEquals(YOGA_POSES.filter((p) => !used.has(p)), []);
+  const index = new Map(Object.entries(CLIP_INFO).map(([id, [name]]) => [normClipName(name), id]));
+  assertEquals(YOGA_POSES.filter((name) => !findClipId({ name }, () => false, index)), []);
 });
 
 Deno.test('every warm-up move comes up in some session', () => {

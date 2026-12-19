@@ -2830,5 +2830,105 @@
   "src": "gen/pairs/y4.mp4",
   "style": "gen",
   "side": "R"
+ },
+ "c58204a4-5085-586a-87e9-7b4e79e7ae9c": {
+  "name": "Child's Pose",
+  "src": "gen/pairs/y5.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "217"
+  }
+ },
+ "fd33f5d7-2008-5b1d-b9bf-eb9a68ff88dd": {
+  "name": "Thread the Needle",
+  "src": "gen/pairs/y5.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "88",
+   "T1": "172"
+  }
+ },
+ "28a0da95-9d03-53b3-bff6-5e30f309a5b9": {
+  "name": "Triangle Pose",
+  "src": "gen/pairs/y6.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "130"
+  }
+ },
+ "66ca2244-2cbc-5e84-878a-acb129a21f76": {
+  "name": "Warrior II",
+  "src": "gen/pairs/y6.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "112"
+  }
+ },
+ "b9db473d-0fe2-5f2a-b561-8a0a0880c499": {
+  "name": "Bird Dog",
+  "src": "gen/pairs/y7.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "152"
+  }
+ },
+ "48f74626-462c-5c15-a725-0525484740a8": {
+  "name": "Arm Swings",
+  "src": "gen/pairs/y7.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "98",
+   "T1": "158"
+  }
+ },
+ "0136bfbe-e4f0-555b-b70a-cc447996759e": {
+  "name": "World's Greatest Stretch",
+  "src": "gen/pairs/y8.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "124"
+  }
+ },
+ "f751f75a-8803-51d4-8c22-ea77a133da1f": {
+  "name": "March in Place",
+  "src": "gen/pairs/y8.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "98"
+  }
+ },
+ "6e28e918-484c-54e3-b56c-f7623f616f5d": {
+  "name": "Seated Twist",
+  "src": "gen/pairs/y9.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "74",
+   "T1": "152"
+  }
+ },
+ "6caf85a2-a5f1-59b1-8a37-1e88c851256a": {
+  "name": "Chair Pose",
+  "src": "gen/pairs/y9.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "158"
+  }
  }
 }

@@ -53,14 +53,14 @@ export const WARMUP_MOVES: readonly PickMove[] = [
   { name: 'Glute Bridge', dose: '12 slow', seconds: 45, areas: ['glutes', 'hamstrings'] },
 ];
 
-/** Every pose with steps in the app. The two flows below use twelve of them. */
+/** Every pose with steps in the app. The flows below use all of them. */
 export const YOGA_POSES = [
   'Mountain Pose', 'Cat-Cow', 'Thread the Needle', 'Downward-Facing Dog', 'Low Lunge', 'Cobra Pose',
   'Standing Forward Fold', "Child's Pose", 'Warrior II', 'Triangle Pose', 'Chair Pose', 'Seated Twist',
   'Puppy Pose', 'Camel Pose', 'Boat Pose', 'Seated Forward Fold', 'Supine Twist',
 ] as const;
 
-/** Two flows of 5 minutes. They take turns, one day each, so it is not always the same. */
+/** Three flows of 5 minutes. They take turns, one day each, so it is not always the same. */
 export const YOGA_FLOWS: readonly (readonly WarmupMove[])[] = [[
   // From the hands and knees up to standing.
   { name: 'Cat-Cow', dose: '45 sec', seconds: 45 },
@@ -79,6 +79,14 @@ export const YOGA_FLOWS: readonly (readonly WarmupMove[])[] = [[
   { name: 'Puppy Pose', dose: '45 sec', seconds: 45 },
   { name: 'Camel Pose', dose: '30 sec', seconds: 30 },
   { name: 'Downward-Facing Dog', dose: '45 sec', seconds: 45 },
+], [
+  // Standing first, then down to a seat and the floor.
+  { name: 'Chair Pose', dose: '30 sec', seconds: 30 },
+  { name: 'Standing Forward Fold', dose: '45 sec', seconds: 45 },
+  { name: 'Warrior II', dose: '30 sec each side', seconds: 60 },
+  { name: 'Triangle Pose', dose: '30 sec each side', seconds: 60 },
+  { name: 'Seated Twist', dose: '30 sec each side', seconds: 60 },
+  { name: "Child's Pose", dose: '45 sec', seconds: 45 },
 ]];
 
 /** What the app's muscle groups mean here, the finer custom ones too ("Upper Chest", "Lats"). First match wins. */
