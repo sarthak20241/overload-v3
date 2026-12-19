@@ -10,7 +10,7 @@ import { addNotificationTapListener, showPushesWhileOpen, takeLaunchTapData } fr
 import { pushRoute, showWhileOpen } from '@/lib/pushAsk';
 import { openWidgetGuide } from '@/lib/widgetGuideHost';
 
-export function PushSync(_: { userId: string }) {
+export function PushSync() {
   const router = useRouter();
 
   // A server push that lands while the app is open shows as a banner too.

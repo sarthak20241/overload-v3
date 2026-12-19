@@ -150,6 +150,12 @@ Deno.test("the reason never carries a token, and stays short", () => {
   const f = tokenFail("save", `bad ExponentPushToken[abcDEF123456] ${"x".repeat(300)}`)!;
   assertFalse(f.detail.includes("abcDEF123456"));
   assert(f.detail.length <= 120);
+  // A native error can carry a raw FCM or device token, which has no Expo wrapper.
+  const fcm = "dQw4w9WgXcQ:APA91bHun4MxP5egoKMwt2KZFBaFUH-1RYqx_abcdefghijklmnop";
+  const g = tokenFail("token", `register failed for ${fcm} (SERVICE_NOT_AVAILABLE)`)!;
+  assertFalse(g.detail.includes("APA91b"));
+  assert(g.detail.includes("SERVICE_NOT_AVAILABLE")); // the reason itself stays
+  assertFalse(tokenFail("token", `apns ${"a1b2c3d4".repeat(8)}`)!.detail.includes("a1b2c3d4a1b2"));
 });
 
 Deno.test("the phone is saved from the app's root, so an account the paywall stops tries again", async () => {

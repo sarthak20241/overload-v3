@@ -64,7 +64,10 @@ const DETAIL_MAX = 120;
 export function tokenFail(step: TokenFail['step'], why: unknown): TokenFail | null {
   const raw = why instanceof Error ? why.message : typeof why === 'string' ? why : 'unknown';
   if (raw === 'no_permission' || raw === 'no_module') return null;
-  const detail = raw.replace(/Expo(nent)?PushToken\[[^\]]*\]/g, '[token]').replace(/\s+/g, ' ').trim().slice(0, DETAIL_MAX);
+  const detail = raw.replace(/Expo(nent)?PushToken\[[^\]]*\]/g, '[token]')
+    // A raw FCM or device token has no wrapper: any long run of token letters goes too.
+    .replace(/[A-Za-z0-9_:-]{32,}/g, '[token]')
+    .replace(/\s+/g, ' ').trim().slice(0, DETAIL_MAX);
   return { step, detail: detail || 'unknown' };
 }
 
