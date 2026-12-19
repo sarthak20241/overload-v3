@@ -45,7 +45,7 @@ Deno.test('a blank workout gets the whole body, upper and lower', () => {
 });
 
 const YOGA_FLOW = YOGA_FLOWS[0];
-const DAY = new Date(2026, 11, 21); // a day of the first flow
+const DAY = new Date(2026, 11, 21); // flow number = days since 1 Jan 1970, modulo the number of flows: 0 here, the first flow
 
 Deno.test('each yoga flow is 5 minutes, and every move and pose has its steps', () => {
   for (const flow of YOGA_FLOWS) {
@@ -76,6 +76,7 @@ Deno.test('the yoga flows take turns, and one day has one flow', () => {
 Deno.test('every pose is in a flow, and every pose has a clip', () => {
   const used = new Set(YOGA_FLOWS.flat().map((m) => m.name));
   assertEquals(YOGA_POSES.filter((p) => !used.has(p)), []);
+  assert(Object.keys(CLIP_INFO).length > 400, 'no clip names read: did gen-bundled.mjs change its format?');
   const index = new Map(Object.entries(CLIP_INFO).map(([id, [name]]) => [normClipName(name), id]));
   assertEquals(YOGA_POSES.filter((name) => !findClipId({ name }, () => false, index)), []);
 });
