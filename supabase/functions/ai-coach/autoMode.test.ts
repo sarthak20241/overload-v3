@@ -172,14 +172,16 @@ const saved = (name: string, tier: string) => ({
 });
 
 Deno.test("auto, memory: a Quick guess answers a plain line but never a branded one", async () => {
-  const served = async (item: unknown, name: string, tier: string) => {
+  const served = async (item: unknown, name: string, tier: string, text = INPUT.text) => {
     const s = stub({ items: [item], memory: [saved(name, tier)] });
-    const r = await runParseMeal(s.deps, INPUT);
+    const r = await runParseMeal(s.deps, { ...INPUT, text });
     return r.tool_calls.includes("user_memory_match");
   };
   assertEquals(await served(ROTI, "roti", "fast"), true);
   assertEquals(await served(BAR, "Yoga Bar protein bar", "fast"), false);
   assertEquals(await served(BAR, "Yoga Bar protein bar", "precise"), true);
+  // "My usual" asks for the food as it was logged, whatever its tier.
+  assertEquals(await served(BAR, "Yoga Bar protein bar", "fast", "my usual yoga bar protein bar"), true);
 });
 
 Deno.test("auto, the user's own total on a branded food: nothing is looked up", async () => {
