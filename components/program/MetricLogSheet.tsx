@@ -6,6 +6,7 @@
  * sheet itself, so the keyboard lift is not pinned. The parent owns the save
  * (logMetricValue) and passes `saving`.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect, useState } from 'react';
 import { keyboardCover } from '@/hooks/keyboardCover';
 import {
@@ -38,6 +39,7 @@ const stepFor = (target: number) => (Math.abs(target) >= 20 ? 1 : 0.5);
 
 export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
   const { mounted, slideStyle } = useSheetSlide(visible);

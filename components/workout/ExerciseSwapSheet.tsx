@@ -6,6 +6,7 @@
  * Rendered via the root <Portal>, not RN <Modal>: same reason as every other
  * sheet in the app (Android edge-to-edge, see components/ui/Portal.tsx).
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect } from 'react';
 import { View, Pressable, StyleSheet, BackHandler } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,7 @@ interface Props {
 
 export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds, excludeIds, onPick, onRestore, onClose }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
 
   useEffect(() => {

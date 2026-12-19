@@ -1,4 +1,5 @@
 import { useRef, useState, ReactElement, useCallback } from 'react';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import {
   View, Text, TouchableOpacity, Pressable, StyleSheet,
   useWindowDimensions, Alert,
@@ -25,6 +26,7 @@ interface Props {
 
 export function ShareSheet({ visible, onClose, card, source }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { mounted, slideStyle } = useSheetSlide(visible, 300, 200);

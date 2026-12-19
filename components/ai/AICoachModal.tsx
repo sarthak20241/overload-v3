@@ -5,6 +5,7 @@
  * 3. Generate a Workout
  * Matches Figma design exactly.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import React, { useState, useRef, useEffect, useCallback, useMemo, createContext, useContext, useId } from 'react';
 import { BlurView } from 'expo-blur';
 import { keyboardCover } from '@/hooks/keyboardCover';
@@ -6609,6 +6610,7 @@ export function CoachSheet({
  * (or brings back a kept one of the same kind), false hides it.
  */
 export function AICoachModal({ visible, onClose, ...props }: AICoachModalProps) {
+  useBodyPause(visible);
   // Stable for the store, which uses it to tell openers apart.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import {
   View, Text, TouchableOpacity, Pressable, ScrollView, StyleSheet, BackHandler, useWindowDimensions,
 } from 'react-native';
@@ -59,6 +60,7 @@ function formatDuration(sec: number) {
 
 export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUpNextPress }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const units = useUnits();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();

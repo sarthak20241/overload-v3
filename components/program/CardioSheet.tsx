@@ -11,6 +11,7 @@
  * Portal-based, never RN <Modal> (Android edge-to-edge). No text inputs, only
  * steppers and chips, so the sheet never fights the keyboard.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, ScrollView, StyleSheet, BackHandler } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -60,6 +61,7 @@ let cachedChoices: CardioExercise[] | null = null;
 
 export function CardioSheet({ visible, onClose, onLogged }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const supabase = useSupabaseClient();

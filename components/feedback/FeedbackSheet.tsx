@@ -3,6 +3,7 @@
  * bug_reports (read on the admin site, /feedback). Opened from Profile, and by
  * FeedbackAsk on some days.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View, findNodeHandle } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -42,6 +43,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
   onClose: () => void;
 }) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();

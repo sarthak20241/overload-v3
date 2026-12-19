@@ -6,6 +6,7 @@
  * it, and the steps are there for a Home Screen that cannot. All of it in the theme they picked. Mounted once in
  * app/(app)/_layout.tsx; draws nothing until it is opened.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { usePathname } from 'expo-router';
@@ -91,6 +92,7 @@ function Host() {
     if (source === 'reminder') void dropReminder();
     return true;
   }), []);
+  useBodyPause(!!open);
   return <Portal layer={GUIDE_LAYER}>{open ? <Guide {...open} onClose={() => setOpen(null)} /> : null}</Portal>;
 }
 
