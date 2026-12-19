@@ -29,6 +29,7 @@ import { voyageRerank } from "../../supabase/functions/ai-coach/rerank";
 import { CASES, type EvalCase } from "./cases";
 import { THOROUGH_MATCH_CASES } from "./thoroughMatchCases";
 import { BRANDED_OATS_CASES } from "./brandedOatsCases";
+import { AUTO_CASES } from "./autoCases";
 import { makeClaudeCliFetch } from "./claude-cli-fetch";
 
 // ── Env ─────────────────────────────────────────────────────────────────────
@@ -125,6 +126,14 @@ const THOROUGH_MATCH = (["shadow", "on"] as const)
 // server web_search tool. Spends Exa credit; nothing is written to the
 // Precise cache (no preciseCachePut here).
 const BRAND_WEB = env("EVAL_BRAND_WEB") === "1" && !!env("EXA_API_KEY") && THOROUGH_MATCH !== "off";
+// EVAL_LIVE_SOURCES=1: Jev, Exa and the Precise cache, as production has them,
+// for a Precise or Auto run. The service role only READS the cache here (one
+// rpc), as food-box-eval/live.ts does; nothing is written back.
+const LIVE_SOURCES = env("EVAL_LIVE_SOURCES") === "1";
+const AUTO_MODE = env("AUTO_MODE") === "on";
+const cacheClient = LIVE_SOURCES && env("SUPABASE_SERVICE_ROLE_KEY")
+  ? createClient(SUPABASE_URL, env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false, autoRefreshToken: false } })
+  : null;
 async function embedQueryForEval(text: string): Promise<number[] | null> {
   if (!VOYAGE_API_KEY) return null;
   try {
@@ -291,6 +300,11 @@ const deps: ParseMealDeps = {
     }
     : undefined,
   ...(BRAND_WEB ? { webLookup: "exa" as const, exa: { apiKey: env("EXA_API_KEY"), timeoutMs: 20_000 } } : {}),
+  ...(LIVE_SOURCES && JEV_API_KEY ? { jev: { apiKey: JEV_API_KEY, timeoutMs: 5000 } } : {}),
+  ...(LIVE_SOURCES && env("EXA_API_KEY") ? { webLookup: "exa" as const, exa: { apiKey: env("EXA_API_KEY"), timeoutMs: 20_000 } } : {}),
+  ...(cacheClient
+    ? { preciseCacheGet: async (key: string) => ((await cacheClient.rpc("precise_cache_get", { p_key: key }).maybeSingle()).data ?? null) as never }
+    : {}),
   log: () => {},
 };
 
@@ -399,6 +413,7 @@ function scoreCase(c: EvalCase, result: ParseMealResult): string[] {
 async function main() {
   const corpus = CASE_SET === "thorough-match" ? THOROUGH_MATCH_CASES
     : CASE_SET === "branded-oats" ? BRANDED_OATS_CASES
+    : CASE_SET === "auto" ? AUTO_CASES
     : CASES;
   const cases = corpus.filter((c) => !ONLY || ONLY.has(c.id))
     .filter((c) => !c.expect.needsWebSearch || WEB_SEARCH);
@@ -429,7 +444,7 @@ async function main() {
         // FAST_MODE=on runs every case through the no-decide fast path, so the
         // whole corpus doubles as fast's accuracy eval. Follow-ups carry
         // previousItems, so runParseMeal ignores the mode there by design.
-        mode: (env("FAST_MODE") === "on" ? "fast" : env("EVAL_PRECISE") === "1" ? "super" : null) as "fast" | "super" | null,
+        mode: (AUTO_MODE ? "auto" : env("FAST_MODE") === "on" ? "fast" : env("EVAL_PRECISE") === "1" ? "super" : null) as "fast" | "super" | "auto" | null,
         recentFoods: [],
         todayTotals: null,
         targets: { daily_calorie_target: 2400, protein_target_g: 140 },
@@ -524,8 +539,8 @@ async function main() {
         tokens,
         summary: result.parsed
           ? result.parsed.items
-            .map((i) => `${i.food_name} ${i.grams}g ${i.kcal}kcal/${i.protein_g}p [${i.source}]`)
-            .join("; ") + ` :: "${result.parsed.drona_line}"`
+            .map((i) => `${i.food_name} ${i.grams}g ${i.kcal}kcal/${i.protein_g}p [${i.source}${i.numbers_tier ? `/${i.numbers_tier}` : ""}]`)
+            .join("; ") + ` :: "${result.parsed.drona_line}"` + (result.usage.exa_usd ? ` exa=$${result.usage.exa_usd.toFixed(4)}` : "")
           : `DECLINED: ${result.declined?.message ?? ""}`,
       });
     } catch (e) {
@@ -554,6 +569,8 @@ async function main() {
         if (
           [
             "fast_fill",
+            "auto_line",
+            "precise_cache_hit",
             "search_foods",
             "extract_meal",
             "correction_scope",

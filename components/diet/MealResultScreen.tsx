@@ -52,7 +52,7 @@ import { sectionsOfItems, type ParsedMeal, type ParsedMealItem } from '@/lib/die
 import { formatServing, formatMacroGrams, type MealType } from '@/lib/foods';
 import { optionAt, swapLabel } from '@/lib/variantSwap';
 import { addLabel } from '@/lib/mealReady';
-import type { ParseSpeed } from '@/lib/parseSpeed';
+import { PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { uncertain, provenance } from './ParsedMealCard';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
@@ -63,11 +63,6 @@ const MEAL_OPTIONS: { value: MealType; label: string }[] = [
   { value: 'snack', label: 'Snack' },
 ];
 const mealLabel = (m: MealType) => MEAL_OPTIONS.find((o) => o.value === m)?.label ?? 'Snack';
-
-const TIER: Record<ParseSpeed, { icon: 'zap' | 'award'; label: string }> = {
-  quick: { icon: 'zap', label: 'Quick' },
-  precise: { icon: 'award', label: 'Precise' },
-};
 
 /** The screen's whole type scale. Nothing here uses another size. */
 const T = { title: 22, body: 16, small: 14, tiny: 12 } as const;
@@ -130,7 +125,7 @@ export function MealResultScreen(props: Props) {
   const s = makeStyles(C);
   // A meal stored as waiting before Thorough was retired can still carry
   // 'thorough': no chip for it, rather than a lookup that finds nothing.
-  const tierFace = tier ? TIER[tier] : undefined;
+  const tierFace = tier ? PARSE_SPEED_COPY[tier].title : undefined;
   const insets = useSafeAreaInsets();
   const { kbHeight } = useKeyboardAwareScroll();
   const [fix, setFix] = useState('');
@@ -411,9 +406,8 @@ export function MealResultScreen(props: Props) {
               {!!onEditWords && !busy && <Icon name="corner-down-left" size={12} color={C.textMuted} />}
             </Pressable>
             {tierFace && (
-              <View style={s.tier} accessibilityLabel={`Read with ${tierFace.label}`}>
-                <Icon name={tierFace.icon} size={11} color={tier === 'quick' ? C.textMuted : C.accentText} />
-                <Text style={[s.tierTxt, tier !== 'quick' && { color: C.accentText }]}>{tierFace.label}</Text>
+              <View style={s.tier} accessibilityLabel={`Read with ${tierFace}`}>
+                <Text style={s.tierTxt}>{tierFace}</Text>
               </View>
             )}
             <UnitSwitch kind="food" surface="meal_result" />

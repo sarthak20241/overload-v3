@@ -1,8 +1,9 @@
 /**
  * ParseSpeedSheet — how should Drona log what you type?
  *
- * Two tiers, set once and sticky (lib/parseSpeed): Quick is the default
- * estimate-first fast parse, Precise is the Pro tier that reads the product's
+ * The tiers, set once and sticky (lib/parseSpeed): Quick is the default
+ * estimate-first fast parse, Auto (only where its flag is on) estimates plain
+ * food and looks up brands, Precise is the Pro tier that reads the product's
  * own numbers off the web and cross-checks two sources. Below them, one
  * switch: "Just log it" (lib/autoLog), where send commits and the server
  * writes the diary itself.
@@ -26,7 +27,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
-import { PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
+import { PARSE_SPEED_COPY, parseSpeedChoices, type ParseSpeed } from '@/lib/parseSpeed';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
 
@@ -37,6 +38,8 @@ interface Props {
   autoLog: boolean;
   /** Live entitlement, not a stored flag. False locks Precise behind /upgrade. */
   canUsePrecise: boolean;
+  /** Auto is on for this person (hooks/useAutoMode). Off hides it. */
+  canUseAuto: boolean;
   onClose: () => void;
   onPick: (v: ParseSpeed) => void;
   onAutoLogChange: (on: boolean) => void;
@@ -44,19 +47,8 @@ interface Props {
   onUpgrade: () => void;
 }
 
-const OPTIONS: {
-  key: ParseSpeed;
-  icon: 'zap' | 'award';
-  title: string;
-  sub: string;
-  pro?: boolean;
-}[] = [
-  { key: 'quick', icon: 'zap', ...PARSE_SPEED_COPY.quick },
-  { key: 'precise', icon: 'award', ...PARSE_SPEED_COPY.precise, pro: true },
-];
-
 export function ParseSpeedSheet({
-  open, value, autoLog, canUsePrecise, onClose, onPick, onAutoLogChange, onUpgrade,
+  open, value, autoLog, canUsePrecise, canUseAuto, onClose, onPick, onAutoLogChange, onUpgrade,
 }: Props) {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
@@ -80,8 +72,9 @@ export function ParseSpeedSheet({
               <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <Text style={[s.title, { color: C.foreground }]}>How should Drona AI log?</Text>
 
-              {OPTIONS.map((o) => {
-                const locked = o.pro === true && !canUsePrecise;
+              {parseSpeedChoices(canUseAuto).map((key) => {
+                const o = { key, ...PARSE_SPEED_COPY[key] };
+                const locked = key === 'precise' && !canUsePrecise;
                 // A locked row is never "selected", even if a lapsed subscriber's
                 // stored preference still says Precise. The tick has to agree with
                 // what will actually run (effectiveParseSpeed), or the sheet
@@ -107,13 +100,6 @@ export function ParseSpeedSheet({
                       { borderColor: sel ? C.accentText : C.border, backgroundColor: pressed ? C.muted : C.card },
                     ]}
                   >
-                    <View style={[s.rowIcon, { backgroundColor: C.muted }]}>
-                      <Icon
-                        name={locked ? 'lock' : o.icon}
-                        size={12}
-                        color={sel ? C.accentText : C.textSecondary}
-                      />
-                    </View>
                     <View style={s.rowBody}>
                       <View style={s.rowTitleLine}>
                         <Text style={[s.rowTitle, { color: C.foreground }]}>{o.title}</Text>
@@ -138,9 +124,6 @@ export function ParseSpeedSheet({
                   tiers and the sheet stays open when it flips: the user may want
                   to read the sub-copy twice before trusting it. */}
               <View style={[s.toggleRow, { borderTopColor: C.borderSubtle }]}>
-                <View style={[s.rowIcon, { backgroundColor: autoLog ? C.primarySubtle : C.muted }]}>
-                  <Icon name="check-circle" size={12} color={autoLog ? C.accentText : C.textSecondary} />
-                </View>
                 <View style={s.rowBody}>
                   <Text style={[s.rowTitle, { color: C.foreground }]}>Just log it</Text>
                   <Text style={[s.rowSub, { color: C.textSecondary }]}>
@@ -170,7 +153,6 @@ const s = StyleSheet.create({
   handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: Spacing.lg },
   title: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold, letterSpacing: LetterSpacing.tight, marginBottom: Spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radius.lg, padding: Spacing.md, marginBottom: Spacing.sm },
-  rowIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowBody: { flex: 1 },
   rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   rowTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
@@ -178,7 +160,7 @@ const s = StyleSheet.create({
   proText: { fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: LetterSpacing.eyebrow },
   rowSub: { fontSize: FontSize.sm, marginTop: 2, lineHeight: 17 },
   check: { width: 18, alignItems: 'center' },
-  // Same inner rhythm as the tier rows (icon, body, control) but no card
+  // Same inner rhythm as the tier rows (body, control) but no card
   // border: it is a setting under the choice, not a third choice.
   toggleRow: {
     flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
