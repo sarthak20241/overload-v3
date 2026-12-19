@@ -63,14 +63,14 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
         <View style={s.buttons}>
           {/* With a move ticked there is nothing to skip: Done keeps the ticked ones. */}
           {ticked.length === 0 ? (
-          <TouchableOpacity
-            onPress={onSkip}
-            style={[s.button, { backgroundColor: C.muted }]}
-            accessibilityRole="button"
-            accessibilityLabel="Skip the warm-up"
-          >
-            <Text style={[s.buttonText, { color: C.mutedFg }]} maxFontSizeMultiplier={1.3}>Skip</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onSkip}
+              style={[s.button, { backgroundColor: C.muted }]}
+              accessibilityRole="button"
+              accessibilityLabel="Skip the warm-up"
+            >
+              <Text style={[s.buttonText, { color: C.mutedFg }]} maxFontSizeMultiplier={1.3}>Skip</Text>
+            </TouchableOpacity>
           ) : null}
           <TouchableOpacity
             onPress={onDone}
@@ -87,30 +87,30 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
         {moves.map((m) => {
           const on = ticked.includes(m.name);
           return (
-          <View key={m.name} style={s.row}>
-          <Pressable
-            onPress={() => onTick(m.name)}
-            style={s.tick}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={`${m.name} done`}
-          >
-            <Icon name={on ? 'check-circle' : 'circle'} size={18} color={on ? C.successText : C.textMuted} />
-          </Pressable>
-          <Pressable
-            onPress={() => { haptics.selection(); openExerciseDetails({ name: m.name }, { from: 'warmup' }); }}
-            style={({ pressed }) => [s.move, pressed && { opacity: 0.6 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`${m.name}, ${m.dose}`}
-            accessibilityHint="Shows how to do it"
-          >
-            <Text style={[s.name, { color: on ? C.textMuted : C.foreground }]}>
-              {m.name}{'\u00A0'}
-              <Icon name="chevron-right" size={12} color={C.textMuted} />
-            </Text>
-            <Text style={[s.dose, { color: C.textMuted }]}>{m.dose}</Text>
-          </Pressable>
-          </View>
+            <View key={m.name} style={s.row}>
+              <Pressable
+                onPress={() => onTick(m.name)}
+                style={s.tick}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={`${m.name} done`}
+              >
+                <Icon name={on ? 'check-circle' : 'circle'} size={18} color={on ? C.successText : C.textMuted} />
+              </Pressable>
+              <Pressable
+                onPress={() => { haptics.selection(); openExerciseDetails({ name: m.name }, { from: 'warmup' }); }}
+                style={({ pressed }) => [s.move, pressed && { opacity: 0.6 }]}
+                accessibilityRole="button"
+                accessibilityLabel={`${m.name}, ${m.dose}`}
+                accessibilityHint="Shows how to do it"
+              >
+                <Text style={[s.name, { color: on ? C.textMuted : C.foreground }]}>
+                  {m.name}{'\u00A0'}
+                  <Icon name="chevron-right" size={12} color={C.textMuted} />
+                </Text>
+                <Text style={[s.dose, { color: C.textMuted }]}>{m.dose}</Text>
+              </Pressable>
+            </View>
           );
         })}
       </View>
@@ -124,7 +124,7 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
         <Text style={[s.buttonText, { color: C.foreground }]}>{ticked.length ? 'Time the rest' : 'Start with a timer'}</Text>
       </TouchableOpacity>
       ) : null}
-      {timing ? (
+      {timing && ticked.length < moves.length ? (
         <WarmupTimer
           moves={moves.filter((m) => !ticked.includes(m.name))}
           cue={cue}
