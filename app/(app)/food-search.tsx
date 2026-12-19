@@ -135,15 +135,27 @@ export default function FoodSearchScreen() {
     const n = ++yourFoodsRead.current;
     loadYourFoods(supabase).then((f) => { if (n === yourFoodsRead.current) setYourFoods(f); }).catch(() => {});
   }
-  const [recents, setRecents] = useState<PickerFood[]>([]);
+  // null until the first read is back: "No recent foods yet" is a claim, and it
+  // must not show before we looked.
+  const [recents, setRecents] = useState<PickerFood[] | null>(null);
   const [searching, setSearching] = useState(false);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  // The add shows at once, so a row has no "wait" look. Only a double tap by
+  // accident is stopped: the same row, again, inside 400 ms.
+  const lastTap = useRef({ key: '', at: 0 });
+  function isDoubleTap(key: string): boolean {
+    const last = lastTap.current;
+    const now = Date.now();
+    if (last.key === key && now - last.at < 400) return true;
+    lastTap.current = { key, at: now };
+    return false;
+  }
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let on = true;
-    (async () => { const r = await recentFoods(supabase, 20); if (on) setRecents(r); })();
+    if (!supabase) return;
+    recentFoods(supabase, 20).catch(() => []).then((r) => { if (on) setRecents(r); });
     return () => { on = false; };
   }, [supabase]);
 
@@ -180,7 +192,7 @@ export default function FoodSearchScreen() {
   // The user's own foods match on the device at once, ahead of the catalog,
   // which arrives after the debounce and drops the copies shown here.
   const mine = useMemo(() => matchYourFoods(yourFoods, query), [yourFoods, query]);
-  const data = showingRecents ? recents : mergeYourFoods(mine, results);
+  const data = showingRecents ? recents ?? [] : mergeYourFoods(mine, results);
   // What the Drona row would send, or null when it is hidden: guests (parse
   // needs a session, so it would 401), the My Meals tab, and a query too short
   // to be a meal. A single food name still gets the row; picking is the user's.
@@ -301,8 +313,7 @@ export default function FoodSearchScreen() {
     void setParseSpeed(v);
   }
   async function quickAdd(food: PickerFood, key: string) {
-    if (!supabase || busyKey) return;
-    setBusyKey(key);
+    if (!supabase || isDoubleTap(key)) return;
     track('food_picked', { action: 'quick_add', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours });
     try {
       const ds = defaultServing(food);
@@ -325,17 +336,13 @@ export default function FoodSearchScreen() {
         .catch(() => {});
     } catch {
       haptics.warning();
-    } finally {
-      // Always unlock the row, even if logFood/recentFoods rejects.
-      setBusyKey(null);
     }
   }
 
   // One-tap log a saved meal into the target meal (MFP "My Meals" +), then return
   // to the diet day view — same as logging a single food from food-detail.
   async function logSaved(m: SavedMeal, key: string) {
-    if (!supabase || busyKey) return;
-    setBusyKey(key);
+    if (!supabase || isDoubleTap(key)) return;
     try {
       const { error } = await logSavedMeal(supabase, m, meal, 1, undefined, 'search_tab');
       if (error) { haptics.warning(); return; }
@@ -343,8 +350,6 @@ export default function FoodSearchScreen() {
       router.navigate('/nutrition');
     } catch {
       haptics.warning();
-    } finally {
-      setBusyKey(null); // food-search is a retained Tabs screen, so always clear
     }
   }
 
@@ -385,9 +390,7 @@ export default function FoodSearchScreen() {
           hitSlop={10}
           style={[s.addBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
         >
-          {busyKey === key
-            ? <OrbLoader size="small" color={C.accentText} />
-            : <Icon name="plus" size={18} color={C.accentText} />}
+          <Icon name="plus" size={18} color={C.accentText} />
         </Pressable>
       </View>
     );
@@ -444,9 +447,7 @@ export default function FoodSearchScreen() {
             ? { borderColor: C.border, backgroundColor: 'transparent' }
             : { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
         >
-          {busyKey === key
-            ? <OrbLoader size="small" color={quiet ? C.textSecondary : C.accentText} />
-            : <Icon name="plus" size={18} color={quiet ? C.textSecondary : C.accentText} />}
+          <Icon name="plus" size={18} color={quiet ? C.textSecondary : C.accentText} />
         </Pressable>
       </Pressable>
       </>
@@ -716,7 +717,7 @@ export default function FoodSearchScreen() {
           </View>
         ) : null}
         ListEmptyComponent={
-          searching ? (
+          showingRecents && recents === null ? null : searching ? (
             <OrbLoader state="searching" style={{ marginTop: 40 }} color={C.textMuted} />
           ) : (
             <View style={s.empty}>
