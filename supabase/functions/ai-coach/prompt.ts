@@ -3,7 +3,7 @@
 // request-handling logic, and so future eval harnesses can import the same
 // builder used in production.
 
-import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_TOOL_V4, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, APP_ACTION_V4_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
+import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_TOOL_V4, APP_ACTION_TOOL_V5, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, APP_ACTION_V4_BEHAVIOR, APP_ACTION_V5_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
 import { APP_FEATURES, APP_GUIDE_TOPICS } from './appGuide.ts';
 import { FORM_PICTURE_BEHAVIOR, FORM_PICTURE_TOOL } from './formPicture.ts';
 import { LOAD_TOOLS_TOOL, ON_DEMAND_TOPICS, onDemandBehavior, type OnDemandPacks } from './onDemandTools.ts';
@@ -50,6 +50,8 @@ export interface PromptContext {
   actionApprovalReceipts?: boolean;
   // Goal & Plan cards (plan_chat, delete_program): ui app_actions_v4.
   appActionsV4?: boolean;
+  // Steps logged by hand (log_steps): ui app_actions_v5.
+  appActionsV5?: boolean;
   // The client plays form clips (it sent ui: clips_v1). Same reasoning: an
   // older app would show the clip fence as text.
   clipReplies?: boolean;
@@ -227,7 +229,7 @@ Reading the active program (user_context.program, present only when the user has
 - current_phase: the phase the user is in RIGHT NOW, with week_in_phase / weeks_total, its diet_targets, and its diet/training/readiness directives. Coach from THIS. When they ask "what should I eat today" or "how should I train this week", answer from the current phase, naming its numbers.
 - phases: the whole schedule (name, weeks, start offset, calories), so you can tell them what is coming next and why.
 - metrics, on a phase that has them: what the phase is judged on. Each entry has kind, label, target, direction, and hero true on the one the phase is about; on the current phase each also carries current_value, status (set, on_track, close, slipping, behind, due, done) and checked_at, from the weekly check. job_text is the phase's job in one line. When they ask how the phase is going, answer from the hero metric's current value and status, then the supporting targets that are slipping. A custom metric is one the user logs by hand in the app; a status of due means nothing was logged last week.
-- activity, on a phase that has one: steps_per_day and cardio_sessions_per_week, the movement goals for that phase. current_phase.activity_this_week, when present, is how the running week is going: cardio_sessions_done, step_days_at_goal out of step_days_logged, steps_avg, and as_of (the last day it covers; it is rebuilt through the day, so the last few hours may not be in it yet). The home screen shows today's steps and this week's cardio against these goals. Steps come from Apple Health or Health Connect. A cardio session is a finished workout logged in the app with at least one done, timed Cardio exercise; a run tracked only on a watch is not counted, so if they say they ran and the count disagrees, believe them and suggest logging it.
+- activity, on a phase that has one: steps_per_day and cardio_sessions_per_week, the movement goals for that phase. current_phase.activity_this_week, when present, is how the running week is going: cardio_sessions_done, step_days_at_goal out of step_days_logged, steps_avg, and as_of (the last day it covers; it is rebuilt through the day, so the last few hours may not be in it yet). The home screen shows today's steps and this week's cardio against these goals. Steps come from Apple Health or Health Connect, or are typed by hand (Readiness screen, or a log_steps card from you when you have it). A cardio session is a finished workout logged in the app with at least one done, timed Cardio exercise; a run tracked only on a watch is not counted, so if they say they ran and the count disagrees, believe them and suggest logging it.
 When user_context.program is absent, they have no active program. You can offer to build one if the conversation calls for it, but do not nag.
 `;
 const PROGRAM_BUILDING = `Building a program (generate_program, in discuss_program / refine_program mode):
@@ -1808,8 +1810,9 @@ export function buildSystemPrompt(ctx: PromptContext): {
   const appActionsV2 = carriesAppActions && ctx.appActionsV2 === true;
   const appActionsV3 = appActionsV2 && ctx.appActionsV3 === true;
   const appActionsV4 = appActionsV3 && ctx.appActionsV4 === true;
+  const appActionsV5 = appActionsV4 && ctx.appActionsV5 === true;
   const appActionBlock = carriesAppActions
-    ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}${appActionsV4 ? `\n\n${APP_ACTION_V4_BEHAVIOR}` : ''}${appActionsV2 ? `\n\n${FOLLOW_THROUGH_BEHAVIOR}` : ''}`
+    ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}${appActionsV4 ? `\n\n${APP_ACTION_V4_BEHAVIOR}` : ''}${appActionsV5 ? `\n\n${APP_ACTION_V5_BEHAVIOR}` : ''}${appActionsV2 ? `\n\n${FOLLOW_THROUGH_BEHAVIOR}` : ''}`
     : '';
   const approvalReceiptBlock = ctx.actionApprovalReceipts && (carriesAppActions || mode === 'live_workout')
     ? '\n\n<action_approval_receipts>For this reply the app may apply an eligible card automatically. For any action card, describe the proposed change and let the card show whether confirmation is needed or the change was applied. Do not tell the user they need to tap unless the action requires native confirmation or deletes data. Never say a proposed change already happened. The app determines approval. Use the same tools and only propose changes the user explicitly requested.</action_approval_receipts>'
@@ -1819,7 +1822,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
     change_days: { tools: [], rules: [SCHEDULE_BEHAVIOR, ...(appActionsV2 ? [FOLLOW_THROUGH_BEHAVIOR] : [])] },
     ...(carriesAppActions
       ? { app_actions: { tools: [], rules: [
-        [APP_ACTION_BEHAVIOR, appActionsV2 && APP_ACTION_V2_BEHAVIOR, appActionsV3 && APP_ACTION_V3_BEHAVIOR, appActionsV4 && APP_ACTION_V4_BEHAVIOR].filter(Boolean).join('\n\n'),
+        [APP_ACTION_BEHAVIOR, appActionsV2 && APP_ACTION_V2_BEHAVIOR, appActionsV3 && APP_ACTION_V3_BEHAVIOR, appActionsV4 && APP_ACTION_V4_BEHAVIOR, appActionsV5 && APP_ACTION_V5_BEHAVIOR].filter(Boolean).join('\n\n'),
         ...(appActionsV2 ? [FOLLOW_THROUGH_BEHAVIOR] : []),
       ] } }
       : {}),
@@ -1907,7 +1910,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
       },
     };
   }));
-  if (carriesAppActions) baseTools.push(appActionsV4 ? APP_ACTION_TOOL_V4 : appActionsV3 ? APP_ACTION_TOOL_V3 : appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
+  if (carriesAppActions) baseTools.push(appActionsV5 ? APP_ACTION_TOOL_V5 : appActionsV4 ? APP_ACTION_TOOL_V4 : appActionsV3 ? APP_ACTION_TOOL_V3 : appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
   if (appActionsV2) baseTools.push(FINISHED_WORKOUT_SETS_TOOL);
   if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, PLAN_DAY_WORKOUT_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
 

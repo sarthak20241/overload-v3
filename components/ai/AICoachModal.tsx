@@ -748,7 +748,7 @@ function callAICoachStreaming(
           // named exercise a card with a YouTube button (clips_v2), and shows a
           // form picture the server drew (pictures_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : []),
+          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4', 'app_actions_v5'] : []),
             ...(options.actionApprovalReceipts ? ['action_approval_receipts_v1'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),

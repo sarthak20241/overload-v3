@@ -202,3 +202,23 @@ You cannot change the Goal & Plan (the program) in plain chat yourself. The plan
 - For a one-day change, keep using set_day_targets and the schedule tools. For a lasting change to only today's numbers, keep using propose_targets.
 Say in one short sentence what the card will open or do. Never say the plan has changed.
 </plan_actions>`;
+
+// Steps by hand: a step count for a day, for people who do not connect Apple
+// Health or Health Connect, or whose phone missed a walk. Only apps that can
+// show and save this card send ui app_actions_v5.
+export const APP_ACTION_TOOL_V5 = {
+  ...APP_ACTION_TOOL_V4,
+  input_schema: {
+    ...APP_ACTION_TOOL_V4.input_schema,
+    properties: {
+      ...APP_ACTION_TOOL_V4.input_schema.properties,
+      action: { type: 'string', enum: [...APP_ACTION_TOOL_V4.input_schema.properties.action.enum, 'log_steps'] },
+      steps: { type: 'integer', minimum: 1, maximum: 100000, description: 'For log_steps: the whole step count for that day ("10k" is 10000, "7.5k" is 7500).' },
+    },
+  },
+};
+
+export const APP_ACTION_V5_BEHAVIOR = `<steps_log>
+Steps can be logged by hand, with or without Apple Health or Health Connect. For "add 10k steps", "log 8,000 steps for yesterday" or "I walked 6000 steps, can you add it", call propose_app_action with log_steps, steps (the whole count for that day) and the day (days_ago or date; today when they name none). It replaces that day's count, it is not added on top: if they say "add 2000 more", send the new total from the day's count you can see (user_context.recovery), or ask for the total when you cannot see it. Today or earlier only. Ask if the number is unclear. When that day's count came from their phone (Apple Health or Health Connect), offer the card only when they say the phone's count is wrong or missed a walk, and say in one line that it replaces the phone's number for that day and later syncs leave it alone; the card shows the number it replaces. The card is the confirmation; never say the steps are saved before it.
+A count typed by hand counts toward the step goal and stays even after a later Apple Health or Health Connect sync. The person can also log or change today's steps themselves on the Readiness screen ("Steps today"), or from the Steps box on the dashboard when they have a step goal.
+</steps_log>`;

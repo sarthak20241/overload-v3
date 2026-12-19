@@ -216,6 +216,9 @@ export type AnalyticsEvent =
   | 'body_fat_logged'
   | 'measurements_logged'
   | 'sleep_logged'
+  // Steps typed by hand (Readiness row, dashboard Steps box): the sheet opened, a count saved.
+  | 'steps_log_opened'
+  | 'steps_logged'
   | 'health_connect_result'
   | 'health_sync_run'
   | 'health_sync_failed'

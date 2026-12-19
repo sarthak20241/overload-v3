@@ -125,6 +125,7 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
 
   useEffect(() => {
     if (attempt || inFlight.current || preview.status !== 'ready' || status !== 'pending') return;
+    if (preview.target?.needsReview) return;
     if (claimAutomatic?.()) void apply(true);
   }, [apply, attempt, claimAutomatic, preview, status]);
 

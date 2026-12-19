@@ -283,7 +283,7 @@ export const APP_GUIDE = {
   health_readiness: {
     title: "Health and readiness",
     summary:
-      "Log sleep, connect Apple Health or Health Connect, and see daily readiness, trends and individual health signals.",
+      "Log sleep and steps by hand, connect Apple Health or Health Connect, and see daily readiness, trends and individual health signals.",
     aliases: [
       "health",
       "readiness",
@@ -298,7 +298,7 @@ export const APP_GUIDE = {
       "wearable",
     ],
     availability: [{
-      "capability": "Sleep logging and readiness",
+      "capability": "Sleep and steps logging by hand, and readiness",
       "signIn": "required",
       "subscription": "free",
       "status": "available",
@@ -318,6 +318,7 @@ export const APP_GUIDE = {
     instructions:
       `Health and readiness (Home > the READINESS card, screen title "Readiness").
 - Sleep log: "Log last night" opens "Log sleep": duration chips plus 15-minute minus/plus adjustments and an optional 1 to 5 "How did it feel?" quality. One entry per local day; a manual entry wins over a synced one.
+- Steps by hand, no health app needed: the "Steps today" row opens "Log steps": type the count or use the 500-step minus/plus and the 5k, 8k, 10k, 12k picks, then "Save" ("Update" when today has a count). The dashboard's Steps box shows "Log today's steps" when the plan has a step goal and nothing came in today, and opens the same sheet. Drona can also log a day's steps from chat (a "Log steps" card). A typed count counts toward the step goal like a synced one, replaces that day's count, and a later Apple Health or Health Connect sync does not overwrite it. The row hides once the phone itself sent today's steps.
 - Connect Apple Health (iOS) or Health Connect (Android), then "Sync now": steps, sleep, resting heart rate, HRV and active energy flow into daily_metrics. Any watch, ring or band that feeds those hubs works (Apple Watch, Garmin, Oura, Whoop, Fitbit, Samsung and others).
 - Readiness: a 0 to 100 score the app computes each morning against the user's own baseline; provisional until about 7 nights of sleep are logged; tempered slightly by training load and by recent protein and calories. Bands: low under 40, moderate 40 to 66, high 67 and up. The screen shows the score, a trend for the last 14 days, and "Your signals" with an "Ask Drona" link on each row.
 - Everything is in user_context.recovery; see <recovery_and_readiness> for how to coach with it. Raw rows: daily_metrics, metric types steps, sleep_minutes, sleep_quality, bodyweight_kg, body_fat_percent, resting_hr_bpm, hrv_sdnn_ms, active_energy_kcal, readiness_score.
@@ -325,6 +326,7 @@ export const APP_GUIDE = {
     sources: [
       "app/health.tsx",
       "components/health/SleepLogSheet.tsx",
+      "components/health/StepsLogSheet.tsx",
       "lib/healthSync.ts",
       "lib/readiness.ts",
     ],

@@ -6180,6 +6180,7 @@ Deno.serve(async (req) => {
   const voiceTurn = isVoiceTurn(body, mode, forceTool);
   const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
   const actionApprovalReceipts = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("action_approval_receipts_v1");
+  const appActionsV5 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v5");
   const appActionsV4 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v4");
   const appActionsV3 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v3");
   const appActionsV2 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v2");
@@ -6203,7 +6204,7 @@ Deno.serve(async (req) => {
   const toolsOnDemand = leanContext && !voiceTurn && !forceTool && onDemandFor(CHAT_ON_DEMAND, userId);
   let { system, tools, onDemand: onDemandPacks = null } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, actionApprovalReceipts,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, appActionsV5, actionApprovalReceipts,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice

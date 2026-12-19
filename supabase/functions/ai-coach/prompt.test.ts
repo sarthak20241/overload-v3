@@ -347,6 +347,28 @@ Deno.test('Goal & Plan cards (change, new goal, delete) are offered only to an a
   assertEquals(JSON.stringify(tools.find((tool) => tool.name === 'propose_app_action')?.input_schema).includes('plan_chat'), false);
 });
 
+Deno.test('the steps card is offered only to an app that can save it (app_actions_v5)', () => {
+  for (const newer of [false, true]) {
+    const { system, tools } = buildSystemPrompt({
+      mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, appActionsV5: newer,
+    });
+    const schema = JSON.stringify(tools.find((tool) => tool.name === 'propose_app_action')?.input_schema);
+    assertEquals(schema.includes('log_steps'), newer);
+    assertEquals(system.some((block) => block.text.includes('<steps_log>')), newer);
+    // The older actions stay.
+    assertStringIncludes(schema, 'plan_chat');
+  }
+  const block = buildSystemPrompt({
+    mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, appActionsV5: true,
+  }).system.map((b) => b.text).join('\n').split('<steps_log>')[1].split('</steps_log>')[0];
+  assertEquals(/[—]/.test(block), false);
+  // V5 rides on V4.
+  const { tools } = buildSystemPrompt({
+    mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: false, appActionsV5: true,
+  });
+  assertEquals(JSON.stringify(tools.find((tool) => tool.name === 'propose_app_action')?.input_schema).includes('log_steps'), false);
+});
+
 Deno.test('plain chat still never carries generate_program: a plan change goes through the plan chat card', () => {
   const { system, tools } = buildSystemPrompt({
     mode: 'chat', userContext: null, appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true,

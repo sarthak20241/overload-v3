@@ -9,8 +9,13 @@
  * Cardio shows only against a phase's cardio goal, and opens the cardio sheet
  * to start a session or log one already done.
  *
- * Renders nothing with no step reading today and no cardio goal (no Health
- * connection, a failed read), so the row never says "0 steps" by mistake.
+ * With a step goal and no reading today, the steps half asks for today's
+ * count instead ("Log today's steps"), opening the steps sheet on Readiness:
+ * people who do not connect a health hub type it by hand (lib/stepsLog).
+ *
+ * Renders nothing with no step reading today, no step goal and no cardio goal
+ * (no Health connection, a failed read), so the row never says "0 steps" by
+ * mistake.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
@@ -127,11 +132,14 @@ export function ActivityGoalsCard() {
   const todaySteps = week?.[week.length - 1]?.steps ?? null;
   const stepsGoal = todaySteps != null ? goalProgress(todaySteps, targets?.stepsTarget) : null;
   const showSteps = todaySteps != null;
+  // A goal but nothing today: offer the hand log, never a "0 steps" bar. Only
+  // after a read answered (week set), so a slow read does not flash it.
+  const askSteps = !showSteps && week != null && targets?.stepsTarget != null;
   // With a goal, the goal's bar; without one, a bar to the person's own average (lib/activityView).
   const stepsHalf = !showSteps ? null : stepsGoal
     ? { progress: stepsGoal, value: `${shortSteps(stepsGoal.done)} / ${shortSteps(stepsGoal.target)}`, line: stepsLine(stepsGoal) }
     : (() => { const b = noGoalStepsBar(week!, todaySteps!); return { progress: b, value: b.value, line: b.line }; })();
-  if (!showSteps && !cardio) return null;
+  if (!showSteps && !askSteps && !cardio) return null;
   const stepsColor = Colors.stat.steps;
   const cardioColor = Colors.stat.streak;
   return (
@@ -162,7 +170,30 @@ export function ActivityGoalsCard() {
             )}
           </PressableScale>
         )}
-        {showSteps && cardio && <View style={[styles.divider, { backgroundColor: C.borderSubtle }]} />}
+        {askSteps && (
+          <PressableScale
+            haptic="tap"
+            onPress={() => {
+              track('steps_log_opened', { surface: 'dashboard', has_today: false });
+              router.push({ pathname: '/health', params: { steps: '1' } });
+            }}
+            style={{ flex: 1 }}
+            accessibilityRole="button"
+            accessibilityLabel={`No steps yet today. Goal ${targets!.stepsTarget}. Log today's steps`}
+          >
+            <View style={{ flex: 1, gap: 6 }}>
+              <View style={styles.head}>
+                <Icon name="footprints" size={12} color={stepsColor} />
+                <Text style={[styles.label, { color: stepsColor }]}>Steps</Text>
+                <View style={{ flex: 1 }} />
+                <Text style={[styles.value, { color: C.textMuted }]}>{`– / ${shortSteps(targets!.stepsTarget!)}`}</Text>
+              </View>
+              <View style={[styles.track, { backgroundColor: C.muted }]} />
+              <Text style={[styles.line, { color: stepsColor }]} numberOfLines={1}>Log today&apos;s steps</Text>
+            </View>
+          </PressableScale>
+        )}
+        {(showSteps || askSteps) && cardio && <View style={[styles.divider, { backgroundColor: C.borderSubtle }]} />}
         {cardio && (
           <PressableScale
             haptic="tap"
