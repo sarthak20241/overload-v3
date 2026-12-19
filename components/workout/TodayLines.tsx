@@ -8,7 +8,7 @@
  *                   a sport they named, or a walk. Opens the cardio sheet.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { CardioSheet } from '@/components/program/CardioSheet';
 import { useSync } from '@/components/SyncProvider';
@@ -24,14 +24,28 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { toggleYoga, useYogaOffer, yogaLineSeen } from '@/lib/warmupStore';
 import { showYogaLine, yogaOn } from '@/lib/yogaOffer';
 
-export function YogaLine({ userId }: { userId: string }) {
+interface YogaProps {
+  userId: string;
+  /** They name yoga. Without it only someone who has it on sees the line, to turn it off. */
+  named: boolean;
+  /** Nothing covers the card, so showing the line counts as seen. */
+  visible: boolean;
+}
+
+export function YogaLine({ userId, named, visible }: YogaProps) {
   const { C } = useTheme();
   const offer = useYogaOffer(userId);
   const today = todayLocalISO();
-  const show = !!offer && showYogaLine(offer, today);
-  useEffect(() => { if (show) yogaLineSeen(userId); }, [show, userId, today]);
+  const on = !!offer && yogaOn(offer, today);
+  const show = on || (named && !!offer && showYogaLine(offer, today));
+  useEffect(() => {
+    if (!show || !visible) return;
+    const seen = () => { if (AppState.currentState === 'active') yogaLineSeen(userId); };
+    seen();
+    const sub = AppState.addEventListener('change', seen);
+    return () => sub.remove();
+  }, [show, visible, userId, today]);
   if (!show) return null;
-  const on = yogaOn(offer, today);
   return (
     <Pressable
       onPress={() => {

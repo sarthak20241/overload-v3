@@ -1560,7 +1560,8 @@ function DashboardScreen() {
     if (!user?.id || isGuestSession || !named) return null;
     if (todaySuggestion.kind === 'planned') {
       const exercises = (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
-      return named.yoga && newWarmup(exercises, { on: true, yoga: true }) ? <YogaLine userId={user.id} /> : null;
+      return newWarmup(exercises, { on: true, yoga: true })
+        ? <YogaLine userId={user.id} named={named.yoga} visible={canRecordImpression} /> : null;
     }
     const target = todaySuggestion.kind === 'rest' ? activityTargetsFrom(activeProgram)?.cardioTarget : null;
     return target ? <RestCardioLine userId={user.id} target={target} sports={named.cardio} /> : null;

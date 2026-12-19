@@ -9,6 +9,7 @@ Deno.test('yoga, when they name it', () => {
   assertEquals(yoga('Equipment: none, bodyweight only. I like yoga, tennis and swimming'), true);
   assertEquals(yoga('no equipment, yoga at home'), true);
   assertEquals(yoga('Yoga twice a week'), true);
+  assertEquals(yoga("I don't lift heavy, yoga twice a week"), true);
   assertEquals(yoga("I don't lift much but I love yoga"), true);
   assertEquals(yoga("can't do barbells and I enjoy yoga"), true);
   assertEquals(namesYoga([null, undefined, '']), false);
@@ -16,7 +17,7 @@ Deno.test('yoga, when they name it', () => {
 });
 
 Deno.test('yoga, when they say no to it', () => {
-  for (const t of ['no yoga please', "I don't like yoga", 'I really don’t enjoy yoga', 'not a fan of yoga', 'yoga hurts my wrists', 'hate yoga', "yoga isn't for me"]) {
+  for (const t of ['no yoga please', "I don't like yoga", 'I really don’t enjoy yoga', 'not a fan of yoga', 'yoga hurts my wrists', 'hate yoga', "yoga isn't for me", 'Avoids yoga', "Yoga isn't safe for my back", 'yoga is not recommended', 'no swimming, yoga']) {
     assertEquals(yoga(t), false, t);
   }
   // One clear no wins over an older yes.
@@ -32,6 +33,8 @@ Deno.test('sports, in the order they are offered', () => {
   assertEquals(cardio('carb cycling, table tennis, I run out of time'), []);
   assertEquals(cardio('running hurts my knee'), []);
   assertEquals(cardio('no running or swimming'), []);
+  assertEquals(cardio('Dislikes swimming'), []);
+  assertEquals(cardio('no yoga, swimming'), []);
   assertEquals(cardio('cycling is not my thing'), []);
   assertEquals(cardio('running is not a problem'), ['run']);
 });

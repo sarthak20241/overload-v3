@@ -19,7 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Radius, FontSize, FontWeight, Spacing, Shadow, colorWithAlpha } from '@/constants/theme';
 import { track } from '@/lib/analytics';
 import { useTheme } from '@/hooks/useTheme';
-import { usePreferences, REST_BETWEEN_SIDES_SECONDS } from '@/hooks/usePreferences';
+import { readPreferences, usePreferences, REST_BETWEEN_SIDES_SECONDS } from '@/hooks/usePreferences';
 import { useWorkout } from '@/hooks/useWorkout';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { findGuestRoutine, addGuestWorkout, addGuestRoutine, getGuestRoutines, updateGuestRoutine, getPreviousPerformance, getPreviousPerformanceForExerciseName, getGuestAllTimeBestWeight } from '@/lib/guestStore';
@@ -101,7 +101,7 @@ import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
 import { WarmupBlock } from '@/components/workout/WarmupBlock';
 import { newWarmup, warmupToSave } from '@/lib/warmup';
-import { warmupDone, warmupSkipped, yogaOnToday } from '@/lib/warmupStore';
+import { warmupDone, warmupSkipped, warmupStoreRead, yogaOnToday } from '@/lib/warmupStore';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { buildWorkoutCoachContext, type WorkoutCoachContext } from '@/lib/workoutCoach';
 import {
@@ -284,7 +284,7 @@ export default function ActiveWorkoutScreen() {
   const supabase = useSupabaseClient();
   const toast = useToast();
   const { flushNow } = useSync();
-  const { prefs, setPreference } = usePreferences();
+  const { prefs, ready: prefsReady, setPreference } = usePreferences();
   const [kbHeight, setKbHeight] = useState(0);
 
   // A different routine was requested while a session is already live. Every
@@ -762,8 +762,12 @@ export default function ActiveWorkoutScreen() {
       clearActiveWorkout();
     }
 
-    const warmupFor = (exs: ActiveWorkoutExercise[]) =>
-      newWarmup(exs.map((e) => e.exercise), { on: prefs.warmupBlock, yoga: yogaOnToday(user?.id) });
+    // Both choices are on the phone. Right after a cold start they may not be read yet.
+    const warmupFor = async (exs: ActiveWorkoutExercise[]) => {
+      await warmupStoreRead;
+      const { warmupBlock } = prefsReady ? prefs : await readPreferences();
+      return newWarmup(exs.map((e) => e.exercise), { on: warmupBlock, yoga: yogaOnToday(user?.id) });
+    };
 
     const load = async () => {
       // Starting a session over a discarded one reuses this screen (reloadKey
@@ -803,7 +807,7 @@ export default function ActiveWorkoutScreen() {
           setLoading(false);
           return;
         }
-        workout.startWorkout('new', 'New Workout', [], { ownerId: user?.id ?? null, isGuestSession, warmup: warmupFor([]) });
+        workout.startWorkout('new', 'New Workout', [], { ownerId: user?.id ?? null, isGuestSession, warmup: await warmupFor([]) });
         setLoading(false);
         return;
       }
@@ -912,7 +916,7 @@ export default function ActiveWorkoutScreen() {
           ownerId: user?.id ?? null,
           isGuestSession,
           dayWorkout: dayStart ? dayStart.day_workout : null,
-          warmup: warmupFor(activeExs),
+          warmup: await warmupFor(activeExs),
         });
         clearSessionSwaps();
         if (dayStart) {
@@ -964,7 +968,6 @@ export default function ActiveWorkoutScreen() {
       onDone={() => {
         haptics.success();
         track('warmup_done', { kind: warmup.kind });
-        warmupDone();
         setWarmupStatus('done');
       }}
       onSkip={() => { haptics.selection(); skipWarmup('button'); }}
@@ -3037,6 +3040,7 @@ export default function ActiveWorkoutScreen() {
       };
 
       widgetWorkoutDone(pendingRecapRef.current);
+      if (warmupToSave(warmup)) warmupDone(user?.id);
 
       // The activation event. Fired once per saved session, from the one place
       // both the guest and signed-in save paths pass through, using the recap

@@ -1,8 +1,8 @@
 /**
  * What this phone keeps about warm-ups: workouts skipped in a row, and each
  * person's yoga line (lib/yogaOffer). On or off is a workout preference
- * (hooks/usePreferences `warmupBlock`). Read at import, so the workout screen
- * can ask with no wait; before that read it answers "nothing yet".
+ * (hooks/usePreferences `warmupBlock`). Read at import, and a new workout
+ * waits for that read (warmupStoreRead).
  */
 import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -13,11 +13,12 @@ import { NEW_OFFER, seeYoga, tapYoga, yogaOn, type YogaOffer } from '@/lib/yogaO
 const KEY = 'warmup_v1';
 
 interface Saved {
-  skips: number;
+  /** Workouts in a row with the warm-up skipped, for each person. */
+  skips: Record<string, number>;
   yoga: Record<string, YogaOffer>;
 }
 
-let saved: Saved = { skips: 0, yoga: {} };
+let saved: Saved = { skips: {}, yoga: {} };
 let ready = false;
 const listeners = new Set<() => void>();
 
@@ -29,11 +30,13 @@ function set(next: Saved) {
   if (ready) void AsyncStorage.setItem(KEY, JSON.stringify(saved)).catch(() => {});
 }
 
-void AsyncStorage.getItem(KEY)
+/** Settles once the phone has been read. A new workout waits for it. */
+export const warmupStoreRead: Promise<void> = AsyncStorage.getItem(KEY)
   .then((raw) => { if (raw) saved = { ...saved, ...(JSON.parse(raw) as Partial<Saved>) }; })
   .catch(() => {})
   .finally(() => { ready = true; listeners.forEach((l) => l()); });
 
+const who = (userId: string | null | undefined) => userId ?? 'guest';
 const offerOf = (userId: string): YogaOffer => ({ ...NEW_OFFER, ...saved.yoga[userId] });
 const setOffer = (userId: string, next: YogaOffer) => set({ ...saved, yoga: { ...saved.yoga, [userId]: next } });
 
@@ -59,10 +62,13 @@ export function yogaLineSeen(userId: string): void {
 
 /** One more workout whose warm-up was skipped. True = stop opening with it (yoga that stays on ends too). */
 export function warmupSkipped(userId: string | null | undefined): boolean {
-  const { skips, stop } = countSkip(saved.skips);
-  set({ ...saved, skips });
+  const { skips, stop } = countSkip(saved.skips[who(userId)] ?? 0);
+  set({ ...saved, skips: { ...saved.skips, [who(userId)]: skips } });
   if (stop && yogaOnToday(userId)) toggleYoga(userId!);
   return stop;
 }
 
-export const warmupDone = (): void => { if (saved.skips) set({ ...saved, skips: 0 }); };
+/** A workout was saved with its warm-up done. Not on the Done tap: that one can be undone. */
+export function warmupDone(userId: string | null | undefined): void {
+  if (saved.skips[who(userId)]) set({ ...saved, skips: { ...saved.skips, [who(userId)]: 0 } });
+}

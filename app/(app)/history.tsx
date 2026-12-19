@@ -741,6 +741,13 @@ function SessionCardInner({
               {activity ? ` · ${formatClock(workout.started_at)}` : ''}
               {importedFromLabel(workout.source) ? ` · ${importedFromLabel(workout.source)}` : ''}
             </Text>
+            {/* An activity card does not open, so its warm-up shows here. */}
+            {activity && warmupLabel(workout.warmup) ? (
+              <View style={styles.wMetaItem}>
+                <Icon name="check" size={10} color={C.textSecondary} />
+                <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{warmupLabel(workout.warmup)}</Text>
+              </View>
+            ) : null}
             {activity ? <ActivityMeta workout={workout} /> : (
             <View style={styles.wMeta}>
               {workout.duration_seconds ? (

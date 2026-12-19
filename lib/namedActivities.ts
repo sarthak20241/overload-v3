@@ -23,10 +23,14 @@ const CARDIO: [re: RegExp, noun: string][] = [
   [/\b(?:walking|walks?)\b/g, 'walk'],
 ];
 
-const NO = /\b(?:no|not|never|don'?t|do not|doesn'?t|can'?t|cannot|won'?t|hate|hates|dislike|avoid|without|quit|stopped|skip)\b/g;
+const YOGA: [re: RegExp, noun: string] = [/\byog(?:a|i)\b/g, 'yoga'];
+/** Every sentence is read for all of them, so "no swimming, yoga" says no to both. */
+const ALL = [YOGA, ...CARDIO];
+
+const NO = /\b(?:no|not|never|don'?t|do not|doesn'?t|can'?t|cannot|won'?t|hates?|dislikes?|avoid(?:s|ing)?|without|quits?|stopped|skips?|refuses?)\b/g;
 const PAIN = /\b(?:hurts?|pain\w*|injur\w*|sore|worse)\b/;
 /** The no that comes after the sport: "cycling is not my thing", "yoga isn't for me". */
-const NO_AFTER = /^\s+(?:is|are|was)(?:n't|\s+not|\s+never)\s+(?:really\s+)?(?:my|for me|fun|something|an option|possible|allowed)\b/;
+const NO_AFTER = /^\s+(?:is|are|was)(?:n't|\s+not|\s+never)\s+(?:really\s+)?(?:my|for me|fun|something|an option|possible|allowed|safe|recommended|advised|good|ok|okay)\b/;
 const LIKES = /\b(?:i|but|love|loves|like|likes|enjoy|enjoys|play|plays|want|wants|do|does)\b/;
 /** "no equipment" says no to the kit, not to the sport after it. */
 const NO_KIT = /\b(?:no|without|zero|not any)\s+(?:gym\s+)?(?:equipment|kit|gym|weights?|dumbbells?|machines?)\b/g;
@@ -42,7 +46,7 @@ function refused(part: string, at: number, end: number): boolean {
   return !/\b(?:and|but|i)\b/.test(after) || !LIKES.test(after.replace(/^\s*(?:really\s+)?(?:like|love|enjoy|want|do|play)\b/, ''));
 }
 
-function named(texts: readonly (string | null | undefined)[], patterns: readonly [RegExp, string][]): string[] {
+function named(texts: readonly (string | null | undefined)[]): string[] {
   const yes = new Set<string>();
   const no = new Set<string>();
   for (const text of texts) {
@@ -52,7 +56,7 @@ function named(texts: readonly (string | null | undefined)[], patterns: readonly
       let carried = false;
       for (const part of sentence.split(',')) {
         let saidNo = false;
-        for (const [re, noun] of patterns) {
+        for (const [re, noun] of ALL) {
           for (const m of part.matchAll(re)) {
             const bad = refused(part, m.index!, m.index! + m[0].length) || (carried && !LIKES.test(part));
             (bad ? no : yes).add(noun);
@@ -64,13 +68,14 @@ function named(texts: readonly (string | null | undefined)[], patterns: readonly
     }
   }
   // One clear no is enough.
-  return patterns.map(([, noun]) => noun).filter((n, i, all) => yes.has(n) && !no.has(n) && all.indexOf(n) === i);
+  return ALL.map(([, noun]) => noun).filter((n, i, all) => yes.has(n) && !no.has(n) && all.indexOf(n) === i);
 }
 
 export const namesYoga = (texts: readonly (string | null | undefined)[]): boolean =>
-  named(texts, [[/\byog(?:a|i)\b/g, 'yoga']]).length > 0;
+  named(texts).includes('yoga');
 
-export const namedCardio = (texts: readonly (string | null | undefined)[]): string[] => named(texts, CARDIO);
+export const namedCardio = (texts: readonly (string | null | undefined)[]): string[] =>
+  named(texts).filter((n) => n !== 'yoga');
 
 /** The rest-day line. Two sports at most; none named = a walk, which anyone can do. */
 export function restCardioLine(sports: readonly string[]): string {
