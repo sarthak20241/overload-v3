@@ -61,7 +61,9 @@ export function yogaLineSeen(userId: string): void {
 }
 
 /** One more workout whose warm-up was skipped. True = stop opening with it (yoga that stays on ends too). */
-export function warmupSkipped(userId: string | null | undefined): boolean {
+export async function warmupSkipped(userId: string | null | undefined): Promise<boolean> {
+  // A workout restored at launch can get here before the phone has been read.
+  await warmupStoreRead;
   const { skips, stop } = countSkip(saved.skips[who(userId)] ?? 0);
   set({ ...saved, skips: { ...saved.skips, [who(userId)]: skips } });
   if (stop && yogaOnToday(userId)) toggleYoga(userId!);
@@ -69,6 +71,7 @@ export function warmupSkipped(userId: string | null | undefined): boolean {
 }
 
 /** A workout was saved with its warm-up done. Not on the Done tap: that one can be undone. */
-export function warmupDone(userId: string | null | undefined): void {
+export async function warmupDone(userId: string | null | undefined): Promise<void> {
+  await warmupStoreRead;
   if (saved.skips[who(userId)]) set({ ...saved, skips: { ...saved.skips, [who(userId)]: 0 } });
 }

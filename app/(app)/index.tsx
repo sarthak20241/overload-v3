@@ -1561,7 +1561,7 @@ function DashboardScreen() {
     if (todaySuggestion.kind === 'planned') {
       const exercises = (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
       return newWarmup(exercises, { on: true, yoga: true })
-        ? <YogaLine userId={user.id} named={named.yoga} visible={canRecordImpression} /> : null;
+        ? <YogaLine userId={user.id} named={named.yoga} visible={canRecordImpression} scrollY={dashY} /> : null;
     }
     const target = todaySuggestion.kind === 'rest' ? activityTargetsFrom(activeProgram)?.cardioTarget : null;
     return target ? <RestCardioLine userId={user.id} target={target} sports={named.cardio} /> : null;

@@ -7,7 +7,7 @@
  *   RestCardioLine  a rest day, while this week's cardio goal is still open:
  *                   a sport they named, or a walk. Opens the cardio sheet.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { AppState, Pressable, StyleSheet, Text } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { CardioSheet } from '@/components/program/CardioSheet';
@@ -30,9 +30,11 @@ interface YogaProps {
   named: boolean;
   /** Nothing covers the card, so showing the line counts as seen. */
   visible: boolean;
+  /** How far the page is scrolled: its sheet slides over the card. */
+  scrollY: RefObject<number>;
 }
 
-export function YogaLine({ userId, named, visible }: YogaProps) {
+export function YogaLine({ userId, named, visible, scrollY }: YogaProps) {
   const { C } = useTheme();
   const offer = useYogaOffer(userId);
   const today = todayLocalISO();
@@ -40,11 +42,11 @@ export function YogaLine({ userId, named, visible }: YogaProps) {
   const show = on || (named && !!offer && showYogaLine(offer, today));
   useEffect(() => {
     if (!show || !visible) return;
-    const seen = () => { if (AppState.currentState === 'active') yogaLineSeen(userId); };
+    const seen = () => { if (AppState.currentState === 'active' && scrollY.current <= 24) yogaLineSeen(userId); };
     seen();
     const sub = AppState.addEventListener('change', seen);
     return () => sub.remove();
-  }, [show, visible, userId, today]);
+  }, [show, visible, scrollY, userId, today]);
   if (!show) return null;
   return (
     <Pressable

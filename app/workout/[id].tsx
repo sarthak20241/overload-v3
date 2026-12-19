@@ -946,11 +946,11 @@ export default function ActiveWorkoutScreen() {
 
   // ── The warm-up block (lib/warmup) ─────────────────────────────────────────
   const { warmup, setWarmupStatus } = workout;
-  const skipWarmup = (how: 'button' | 'started') => {
+  const skipWarmup = async (how: 'button' | 'started') => {
     if (!warmup) return;
-    const stop = warmupSkipped(user?.id);
-    track('warmup_skipped', { kind: warmup.kind, how, turned_off: stop });
     setWarmupStatus('skipped');
+    const stop = await warmupSkipped(user?.id);
+    track('warmup_skipped', { kind: warmup.kind, how, turned_off: stop });
     if (!stop) return;
     setPreference('warmupBlock', false);
     toast.success('No more warm-ups. Turn them on in Workout settings.', { durationMs: 4000 });
@@ -959,7 +959,7 @@ export default function ActiveWorkoutScreen() {
   // toward the 3 on purpose: a block that is always passed by is one nobody wants.
   const anyStarted = exerciseStarted.some(Boolean);
   useEffect(() => {
-    if (anyStarted && warmup?.status === 'open') skipWarmup('started');
+    if (anyStarted && warmup?.status === 'open') void skipWarmup('started');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anyStarted, warmup?.status]);
   const renderWarmup = () => (warmup && !anyStarted ? (
@@ -970,7 +970,7 @@ export default function ActiveWorkoutScreen() {
         track('warmup_done', { kind: warmup.kind });
         setWarmupStatus('done');
       }}
-      onSkip={() => { haptics.selection(); skipWarmup('button'); }}
+      onSkip={() => { haptics.selection(); void skipWarmup('button'); }}
       onOpen={() => {
         // Asked for again: workouts open with it from now on too.
         if (warmup.status === 'off') setPreference('warmupBlock', true);
@@ -3040,7 +3040,7 @@ export default function ActiveWorkoutScreen() {
       };
 
       widgetWorkoutDone(pendingRecapRef.current);
-      if (warmupToSave(warmup)) warmupDone(user?.id);
+      if (warmupToSave(warmup)) void warmupDone(user?.id);
 
       // The activation event. Fired once per saved session, from the one place
       // both the guest and signed-in save paths pass through, using the recap
