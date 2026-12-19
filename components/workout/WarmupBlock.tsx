@@ -46,10 +46,31 @@ export function WarmupBlock({ warmup, onDone, onSkip, onOpen }: Props) {
 
   return (
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-      <Text style={[s.title, { color: C.foreground }]}>
-        {kind === 'yoga' ? 'Yoga warm-up' : 'Warm-up'}
-        <Text style={{ color: C.textMuted, fontWeight: FontWeight.medium }}>{`  ${warmupMinutes(moves)} min`}</Text>
-      </Text>
+      <View style={s.head}>
+        <Text style={[s.title, { color: C.foreground }]}>
+          {kind === 'yoga' ? 'Yoga warm-up' : 'Warm-up'}
+          <Text style={{ color: C.textMuted, fontWeight: FontWeight.medium }}>{`  ${warmupMinutes(moves)} min`}</Text>
+        </Text>
+        <View style={s.buttons}>
+          <TouchableOpacity
+            onPress={onSkip}
+            style={[s.button, { backgroundColor: C.muted }]}
+            accessibilityRole="button"
+            accessibilityLabel="Skip the warm-up"
+          >
+            <Text style={[s.buttonText, { color: C.mutedFg }]} maxFontSizeMultiplier={1.3}>Skip</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onDone}
+            style={[s.button, { backgroundColor: C.primary }]}
+            accessibilityRole="button"
+            accessibilityLabel="Warm-up done"
+          >
+            <Icon name="check" size={14} color={C.primaryFg} />
+            <Text style={[s.buttonText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.3}>Done</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
       <View style={s.moves}>
         {moves.map((m) => (
           <Pressable
@@ -68,39 +89,21 @@ export function WarmupBlock({ warmup, onDone, onSkip, onOpen }: Props) {
           </Pressable>
         ))}
       </View>
-      <View style={s.buttons}>
-        <TouchableOpacity
-          onPress={onSkip}
-          style={[s.button, { backgroundColor: C.muted }]}
-          accessibilityRole="button"
-          accessibilityLabel="Skip the warm-up"
-        >
-          <Text style={[s.buttonText, { color: C.mutedFg }]} maxFontSizeMultiplier={1.3}>Skip</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          onPress={onDone}
-          style={[s.button, { backgroundColor: C.primary }]}
-          accessibilityRole="button"
-          accessibilityLabel="Warm-up done"
-        >
-          <Icon name="check" size={14} color={C.primaryFg} />
-          <Text style={[s.buttonText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.3}>Done</Text>
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.md, marginBottom: Spacing.xl, alignSelf: 'stretch' },
-  title: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
-  moves: { marginTop: Spacing.xs },
-  move: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 34, paddingVertical: 4 },
+  card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.md, marginBottom: Spacing.lg, alignSelf: 'stretch' },
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: Spacing.sm, rowGap: Spacing.sm },
+  title: { flexGrow: 1, fontSize: FontSize.lg, fontWeight: FontWeight.bold },
+  moves: { marginTop: Spacing.sm },
+  move: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 30, paddingVertical: 3 },
   name: { flex: 1, fontSize: FontSize.base, fontWeight: FontWeight.medium },
   dose: { flexShrink: 0, maxWidth: '45%', textAlign: 'right', fontSize: FontSize.sm },
-  buttons: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm },
-  button: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 42, borderRadius: Radius.full },
-  buttonText: { fontSize: FontSize.base, fontWeight: FontWeight.bold },
+  buttons: { flexDirection: 'row', gap: Spacing.sm },
+  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 34, paddingHorizontal: Spacing.md, borderRadius: Radius.full },
+  buttonText: { fontSize: FontSize.md, fontWeight: FontWeight.bold },
   line: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginBottom: Spacing.lg },
   lineText: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },
 });

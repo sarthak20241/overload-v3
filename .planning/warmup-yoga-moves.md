@@ -24,7 +24,7 @@ All clips: one person, no kit, plain floor, full body in the frame, a clean loop
 | Ankle Rocks | no | Side view. Half kneel, front foot flat. The front knee moves forward past the toes and back. The front heel never lifts. |
 | Leg Swings | no | Side view. One hand on a wall. One straight leg swings forward and back from the hip. Body tall, lower back does not arch. |
 | Bodyweight Squat | yes | Side or 3/4 view. Hips go back and down to about knee height. Heels down, chest up, knees follow the toes. |
-| Inchworm | no | Side view. Fold down, walk the hands out to a high plank, then walk them back and stand up. Legs almost straight, hips do not sag. |
+| Inchworm | no | Side view. Fold down, walk the hands out to a high plank, then walk the feet up to the hands with small steps and stand up. Hips do not sag. |
 | World's Greatest Stretch | no | 3/4 view. Long lunge, both hands inside the front foot. The arm on the front leg's side turns up to the ceiling and the eyes follow it. Back knee off the floor. |
 | Scapular Push-up | no | Side view. High plank with straight elbows all the time. Only the shoulder blades move: chest sinks a little, then pushes away. It is not a push-up. |
 | Bird Dog | no | Side view. On hands and knees. The opposite arm and leg reach out until level with the back. Hips stay level. Then the other pair. |
@@ -47,4 +47,4 @@ A hold is not a still picture: show the way into the pose, two slow breaths, and
 | Warrior II | no | Front view. Wide stance, front knee bent above the ankle, back leg straight. Arms level, eyes over the front hand. Body upright. |
 | Triangle Pose | no | Front view. Both legs straight and wide. The body tips to the side over the front leg. Lower hand on the shin, top arm straight up. No roll forward. |
 | Chair Pose | no | Side view. Feet together, hips back and down as if to a chair, arms up beside the ears. Heels down, knees behind or over the toes. |
-| Seated Twist | no | 3/4 view. Seated, one leg long, the other foot across it. The body turns toward the bent knee with a tall back. Both hips stay on the floor. |
+| Seated Twist | no | 3/4 view. Seated, legs crossed. One hand on the opposite knee, the other on the floor behind. The body turns with a tall back. Both hips stay on the floor. |
