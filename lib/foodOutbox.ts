@@ -137,6 +137,9 @@ function dropOldSaved<T extends { savedAt: number | null }>(list: T[]): T[] {
 
 export class FoodOutbox {
   private user: string | null = null;
+  /** The waiting food of this account is read back. Until then the disk is not
+   *  written: that would drop what is still on it. */
+  private loaded = false;
   private items: OutboxItem[] = [];
   private edits: OutboxEdit[] = [];
   private hidden = new Set<string>();
@@ -192,14 +195,17 @@ export class FoodOutbox {
   async setUser(userId: string | null): Promise<void> {
     if (userId === this.user) return;
     this.user = userId;
+    this.loaded = false;
     this.items = [];
     this.edits = [];
     this.hidden = new Set();
     this.stopTimer();
     this.changed();
     if (!userId) return;
-    const stored = readStored(await this.deps.load(userId).catch(() => null));
+    let read = true;
+    const stored = readStored(await this.deps.load(userId).catch(() => { read = false; return null; }));
     if (this.user !== userId) return;
+    this.loaded = read;
     const have = new Set([...this.items, ...this.edits].map((i) => i.id));
     const back = stored.items.filter((i) => !have.has(i.id));
     const backEdits = stored.edits.filter((e) => !have.has(e.id));
@@ -207,9 +213,9 @@ export class FoodOutbox {
       this.items = [...back, ...this.items];
       this.edits = [...backEdits, ...this.edits];
       for (const i of back) for (const id of i.gone) this.hidden.add(id);
-      this.persist();
       this.changed();
     }
+    if (this.items.length + this.edits.length > 0) this.persist();
     void this.flush();
   }
 
@@ -414,7 +420,7 @@ export class FoodOutbox {
   /** The waiting food on the phone's disk, one write after another. */
   private persist(): void {
     const user = this.user;
-    if (!user) return;
+    if (!user || !this.loaded) return;
     const items = this.items.filter((i) => i.savedAt == null);
     const edits = this.edits.filter((e) => e.savedAt == null);
     const json = items.length + edits.length > 0 ? JSON.stringify({ items, edits }) : null;

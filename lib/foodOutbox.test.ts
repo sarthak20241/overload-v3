@@ -11,10 +11,10 @@ function world() {
   const w = {
     db: new Map<string, string>(), disk: new Map<string, string>(), saves: 0, drained: 0, cleaned: [] as string[],
     lost: [] as string[][], lostEdits: [] as string[], mode: "ok" as "ok" | "offline" | "answer_lost" | "refuse" | "blocked",
-    hold: null as Promise<void> | null, ids: 0,
+    hold: null as Promise<void> | null, ids: 0, loadFails: false,
   };
   const make = () => new FoodOutbox({
-    load: (u) => Promise.resolve(w.disk.get(u) ?? null),
+    load: (u) => w.loadFails ? Promise.reject(new Error("disk")) : Promise.resolve(w.disk.get(u) ?? null),
     store: (u, j) => { if (j) w.disk.set(u, j); else w.disk.delete(u); return Promise.resolve(); },
     save: async (item, rows) => {
       w.saves++;
@@ -120,6 +120,34 @@ Deno.test("the app was closed offline: the food is back and is sent", async () =
   assertEquals(names(second), ["dal"]);
   await second.flush();
   assertEquals([...w.db.values()], ["dal"]);
+});
+
+Deno.test("food logged before the waiting food is read back, or when that read fails, never writes over it", async () => {
+  const { w, make } = world();
+  w.mode = "offline";
+  const old = make();
+  await old.setUser("u");
+  old.add(LUNCH, [food("dal")]);
+  await old.flush();
+  const before = w.disk.get("u");
+  const box = make();
+  const ready = box.setUser("u");
+  box.add(LUNCH, [food("rice")]);
+  await Promise.resolve();
+  assert(w.disk.get("u")!.includes("dal"));
+  await ready;
+  await box.flush();
+  assert(w.disk.get("u")!.includes("dal") && w.disk.get("u")!.includes("rice"));
+  for (const b of [old, box]) await b.setUser(null);
+
+  w.disk.set("u", before!);
+  w.loadFails = true;
+  const blind = make();
+  await blind.setUser("u");
+  blind.add(LUNCH, [food("rice")]);
+  await blind.flush();
+  assertEquals(w.disk.get("u"), before);
+  await blind.setUser(null);
 });
 
 Deno.test("a dead connection times out, so it cannot hold up the queue", async () => {
