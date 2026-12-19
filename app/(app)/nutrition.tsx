@@ -600,10 +600,11 @@ export default function NutritionScreen() {
     focusedRef.current = true;
     // Back on the tab: the meal waiting behind the bell is right here.
     readyInbox.remove('meal');
-    // Back from the camera, with or without a photo: the meal is up again.
+    // Back from the camera, with or without a photo: the meal is up again,
+    // if it is still there.
     if (reopenResultRef.current) {
       reopenResultRef.current = false;
-      setResultOpen(true);
+      if (flowRef.current.status === 'review') setResultOpen(true);
     }
     return () => {
       focusedRef.current = false;
