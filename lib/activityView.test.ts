@@ -5,18 +5,23 @@
 
 import { assertEquals } from "jsr:@std/assert@1";
 import {
+  activityItems,
   activityKind,
   activityStats,
   activityWeek,
   formatDistance,
   formatPace,
   isActivityWorkout,
+  sameSteps,
   SESSIONS_ONLY,
   splitActivities,
   averageLabel,
+  daysLogged,
   noGoalStepsBar,
   stepsAverage,
+  stepsByDay,
   stepsDays,
+  stepsLevel,
 } from "./activityView.ts";
 
 const cardioSet = (extra: Record<string, unknown> = {}) => ({
@@ -162,4 +167,37 @@ Deno.test("the weekly goal's read leaves out what a watch sent, and both reads u
     const code = Deno.readTextFileSync(new URL(`./${f}.ts`, import.meta.url));
     assertEquals(code.includes(".or(SESSIONS_ONLY)"), true, f);
   }
+});
+
+Deno.test("past steps in the Activity view: the grid's shade, the days counted, the list", () => {
+  const steps = stepsByDay([
+    { metric_date: "2026-11-29", value: "23051" },
+    { metric_date: "2026-12-18", value: 5457 },
+    { metric_date: "2026-12-19", value: 10644 },
+    { metric_date: "2026-12-17", value: 0 }, // no reading, so no row and no colour
+    { metric_date: "2026-12-16", value: null },
+  ]);
+  assertEquals([...steps.keys()], ["2026-11-29", "2026-12-18", "2026-12-19"]);
+  assertEquals([undefined, 0, 1, 4999, 5000, 7500, 9999, 10000].map(stepsLevel), [0, 0, 1, 1, 2, 3, 3, 4]);
+
+  const at = (m: number, d: number, h: number) => new Date(2026, m - 1, d, h).toISOString();
+  // Late and early on a local day: the day is the person's, not UTC's.
+  const walks = [
+    { id: "early", started_at: at(12, 18, 0) },
+    { id: "late", started_at: at(12, 18, 23) },
+    { id: "alone", started_at: at(12, 10, 9) },
+  ];
+  // Dec 18 has two walks and steps: one day. From December on, November is out.
+  assertEquals(daysLogged(walks, steps, new Date(2026, 0, 1)), 4);
+  assertEquals(daysLogged(walks, steps, new Date(2026, 11, 1)), 3);
+  assertEquals(
+    activityItems(walks, steps).map((i) => i.kind === "steps" ? `${i.date} ${i.steps}` : i.workout.id),
+    ["2026-12-19 10644", "late", "early", "2026-12-18 5457", "alone", "2026-11-29 23051"],
+  );
+  // A re-read with the same steps is the same; a new count or a new day is not.
+  assertEquals(sameSteps(steps, new Map(steps)), true);
+  assertEquals(sameSteps(steps, new Map([...steps, ["2026-12-19", 10700]])), false);
+  assertEquals(sameSteps(steps, new Map([...steps, ["2026-12-15", 100]])), false);
+  // No recorded walk at all still fills the list: the person this was made for.
+  assertEquals(activityItems([], steps).length, 3);
 });

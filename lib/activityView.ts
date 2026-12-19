@@ -257,3 +257,55 @@ export function noGoalStepsBar(week: readonly StepsDay[], today: number): {
     : `${shortCount(left)} to ${name}`;
   return { done, target, left, met, fraction: Math.min(1, done / target), value: `${shortCount(done)} / ${shortCount(target)}`, line };
 }
+
+/** Steps of each local day ('YYYY-MM-DD'). A 0 is no reading, so it has no entry. */
+export type StepsByDay = ReadonlyMap<string, number>;
+
+export function stepsByDay(rows: { metric_date: string; value: unknown }[]): StepsByDay {
+  const out = new Map<string, number>();
+  for (const r of rows) {
+    const v = Number(r.value);
+    if (r.metric_date && Number.isFinite(v) && v > 0) out.set(r.metric_date.slice(0, 10), Math.round(v));
+  }
+  return out;
+}
+
+/** The same days with the same counts. (lib/sameJson cannot tell: a Map's JSON is always {}.) */
+export function sameSteps(a: StepsByDay, b: StepsByDay): boolean {
+  if (a.size !== b.size) return false;
+  for (const [d, n] of a) if (b.get(d) !== n) return false;
+  return true;
+}
+
+/** How strong a day's green is in History's grid: 0 no steps, 1 under 5k, 2 from 5k, 3 from 7.5k, 4 from 10k. */
+export function stepsLevel(steps: number | null | undefined): 0 | 1 | 2 | 3 | 4 {
+  if (!steps || steps <= 0) return 0;
+  if (steps < 5000) return 1;
+  if (steps < 7500) return 2;
+  if (steps < 10000) return 3;
+  return 4;
+}
+
+/** Local days with a walk, a run, a ride or steps, from `from` on. */
+export function daysLogged(activities: { started_at: string }[], steps: StepsByDay, from: Date): number {
+  const first = localDay(from);
+  const days = new Set<string>();
+  for (const a of activities) days.add(localDay(new Date(a.started_at)));
+  for (const d of steps.keys()) days.add(d);
+  return [...days].filter((d) => d >= first).length;
+}
+
+export type ActivityItem<W> =
+  | { kind: 'card'; date: string; workout: W }
+  | { kind: 'steps'; date: string; steps: number };
+
+/** The Activity list: newest day first; in a day its activities, then its steps. */
+export function activityItems<W extends { started_at: string }>(activities: W[], steps: StepsByDay): ActivityItem<W>[] {
+  const cards = activities
+    .map((workout) => ({ kind: 'card' as const, date: localDay(new Date(workout.started_at)), workout, at: Date.parse(workout.started_at) }))
+    .sort((a, b) => b.at - a.at)
+    .map(({ at: _at, ...item }): ActivityItem<W> => item);
+  const days = [...steps].map(([date, n]): ActivityItem<W> => ({ kind: 'steps', date, steps: n }));
+  // A stable sort: on one day the cards stay ahead of the steps row.
+  return [...cards, ...days].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+}
