@@ -8,6 +8,7 @@ const cardio = (t: string) => namedCardio([t]);
 Deno.test('yoga, when they name it', () => {
   assertEquals(yoga('Equipment: none, bodyweight only. I like yoga, tennis and swimming'), true);
   assertEquals(yoga('no equipment, yoga at home'), true);
+  assertEquals(yoga('Yoga would help their lower back pain'), true);
   assertEquals(yoga('Yoga twice a week'), true);
   assertEquals(yoga("I don't lift heavy, yoga twice a week"), true);
   assertEquals(yoga("I don't lift much but I love yoga"), true);
@@ -17,7 +18,7 @@ Deno.test('yoga, when they name it', () => {
 });
 
 Deno.test('yoga, when they say no to it', () => {
-  for (const t of ['no yoga please', "I don't like yoga", 'I really don’t enjoy yoga', 'not a fan of yoga', 'yoga hurts my wrists', 'hate yoga', "yoga isn't for me", 'Avoids yoga', "Yoga isn't safe for my back", 'yoga is not recommended', 'no swimming, yoga']) {
+  for (const t of ['no yoga please', "I don't like yoga", 'I really don’t enjoy yoga', 'not a fan of yoga', 'yoga hurts my wrists', 'hate yoga', "yoga isn't for me", 'Avoids yoga', 'No jumping r yoga', "yoga doesn't help my back pain", 'no yoga, it does not help', "Yoga isn't safe for my back", 'yoga is not recommended', 'no swimming, yoga']) {
     assertEquals(yoga(t), false, t);
   }
   // One clear no wins over an older yes.

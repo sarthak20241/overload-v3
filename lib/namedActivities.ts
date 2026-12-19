@@ -29,15 +29,17 @@ const ALL = [YOGA, ...CARDIO];
 
 const NO = /\b(?:no|not|never|don'?t|do not|doesn'?t|can'?t|cannot|won'?t|hates?|dislikes?|avoid(?:s|ing)?|without|quits?|stopped|skips?|refuses?)\b/g;
 const PAIN = /\b(?:hurts?|pain\w*|injur\w*|sore|worse)\b/;
+/** Drona's note on why someone needs it: "yoga would help their back pain". */
+const HELPS = /\b(?:helps?|eases?|relieves?|good for)\b/;
 /** The no that comes after the sport: "cycling is not my thing", "yoga isn't for me". */
-const NO_AFTER = /^\s+(?:is|are|was)(?:n't|\s+not|\s+never)\s+(?:really\s+)?(?:my|for me|fun|something|an option|possible|allowed|safe|recommended|advised|good|ok|okay)\b/;
+const NO_AFTER = /^\s+(?:(?:doesn'?t|does not|didn'?t|won'?t)\b|(?:is|are|was)(?:n't|\s+not|\s+never)\s+(?:really\s+)?(?:my|for me|fun|something|an option|possible|allowed|safe|recommended|advised|good|ok|okay)\b)/;
 const LIKES = /\b(?:i|but|love|loves|like|likes|enjoy|enjoys|play|plays|want|wants|do|does)\b/;
 /** "no equipment" says no to the kit, not to the sport after it. */
 const NO_KIT = /\b(?:no|without|zero|not any)\s+(?:gym\s+)?(?:equipment|kit|gym|weights?|dumbbells?|machines?)\b/g;
 
 /** Is the match in this part of a sentence something the person does not want? */
 function refused(part: string, at: number, end: number): boolean {
-  if (PAIN.test(part) || NO_AFTER.test(part.slice(end))) return true;
+  if ((PAIN.test(part) && !HELPS.test(part)) || NO_AFTER.test(part.slice(end))) return true;
   const before = part.slice(0, at);
   const last = [...before.matchAll(NO)].pop();
   if (!last) return false;

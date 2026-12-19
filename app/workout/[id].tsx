@@ -953,7 +953,7 @@ export default function ActiveWorkoutScreen() {
     setWarmupStatus('skipped');
     if (!stop) return;
     setPreference('warmupBlock', false);
-    toast.info('No more warm-ups. Turn them on in Workout settings.');
+    toast.success('No more warm-ups. Turn them on in Workout settings.', { durationMs: 4000 });
   };
   // The first exercise is never held up: starting one is the same as Skip. It counts
   // toward the 3 on purpose: a block that is always passed by is one nobody wants.
