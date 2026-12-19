@@ -21,6 +21,7 @@ import { invalidateProfile } from './profileReads';
 import { endActiveProgram, invalidateProgram } from './programData';
 import { invalidate, invalidateUserProgram } from './screenCache';
 import { logSleepForToday } from './sleepLog';
+import { logStepsForDay } from './stepsLog';
 
 export interface AppActionTarget {
   id: string;
@@ -206,6 +207,9 @@ export async function applyCoachAppAction(
     case 'log_sleep':
       await logSleepForToday(db, userId, action, action.day);
       invalidate(`pillar:nights:${userId}`);
+      return;
+    case 'log_steps':
+      await logStepsForDay(db, userId, action.steps, action.day);
       return;
     case 'set_day_targets':
       check(await saveDayTarget(chatDb, userId, action.day, action));

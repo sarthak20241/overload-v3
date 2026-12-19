@@ -82,3 +82,16 @@ Deno.test('the plan chat card opens the Goal screen with the request typed, and 
   assertEquals(readPlanChatParams({ drona: 'calories', ask: 'x' }), null);
   assertEquals(readPlanChatParams({ drona: 'chat', ask: 'x'.repeat(501) }), { draft: undefined, fresh: false });
 });
+
+Deno.test('Drona steps card: a whole count for today or an earlier day', () => {
+  assertEquals(parse({ action: 'log_steps', steps: 10000 }), { kind: 'log_steps', steps: 10000, day: today });
+  assertEquals(parse({ action: 'log_steps', steps: 7500, days_ago: 1 }), { kind: 'log_steps', steps: 7500, day: '2026-12-09' });
+  assertEquals(parse({ action: 'log_steps', steps: 0 }), null);
+  assertEquals(parse({ action: 'log_steps', steps: 7500.5 }), null);
+  assertEquals(parse({ action: 'log_steps', steps: 250000 }), null);
+  assertEquals(parse({ action: 'log_steps', value: 10000 }), null);
+  assertEquals(parse({ action: 'log_steps', steps: 10000, date: '2026-12-11' }), null);
+  assertEquals(describeCoachAppAction({ kind: 'log_steps', steps: 10500, day: today }), {
+    title: 'Log steps', detail: `10,500 steps · ${today}`, button: 'Save steps',
+  });
+});

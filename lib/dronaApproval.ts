@@ -50,6 +50,10 @@ export function dronaAppActionApproval(action: CoachAppAction): DronaApprovalRul
     case 'log_sleep':
       return { minimum: 'smart_accept', request: LOG, subject: /\b(?:sleep|slept)\b/i,
         alternativeNumbers: [action.minutes, action.minutes / 60] };
+    case 'log_steps':
+      // "Add 10k steps" names 10, "log 10,000 steps" names 10000.
+      return { minimum: 'smart_accept', request: LOG, subject: /\bsteps?\b/i,
+        alternativeNumbers: [action.steps, action.steps / 1000] };
     case 'log_saved_meal':
       return { ...DRONA_AUTO_RULES.food, minimum: 'smart_accept' };
     case 'set_theme':

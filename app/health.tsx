@@ -50,6 +50,9 @@ import { MiniAreaChart } from '@/components/ui/MiniAreaChart';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import type { CoachTopic } from '@/lib/coachTopic';
 import { SleepLogSheet } from '@/components/health/SleepLogSheet';
+import { StepsLogSheet } from '@/components/health/StepsLogSheet';
+import { loadStepsToday, logStepsForDay, type StepsToday } from '@/lib/stepsLog';
+import { formatStepsFull } from '@/lib/stepsEntry';
 import { MedicalDisclaimer } from '@/components/health/MedicalDisclaimer';
 import { haptics } from '@/lib/haptics';
 import { dailyMetricDef, type DailyMetricDef } from '@/lib/dailyMetrics';
@@ -117,6 +120,7 @@ type Status =
   | { kind: 'working' }
   | { kind: 'done'; written: number | null; cardio: number | null }
   | { kind: 'logged' }
+  | { kind: 'steps_logged'; steps: number }
   | { kind: 'unavailable' }
   | { kind: 'error'; message: string };
 
@@ -159,7 +163,7 @@ export default function HealthScreen() {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const userId = user?.id ?? null;
-  const params = useLocalSearchParams<{ log?: string }>();
+  const params = useLocalSearchParams<{ log?: string; steps?: string }>();
 
   const [loading, setLoading] = useState(true);
   const [result, setResult] = useState<ReadinessResult | null>(null);
@@ -181,6 +185,11 @@ export default function HealthScreen() {
   const [coachTopic, setCoachTopic] = useState<CoachTopic | undefined>(undefined);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Steps typed by hand, for anyone whose phone does not send them today.
+  const [stepsToday, setStepsToday] = useState<StepsToday | null>(null);
+  const [stepsReady, setStepsReady] = useState(false);
+  const [stepsSheetOpen, setStepsSheetOpen] = useState(false);
+  const [savingSteps, setSavingSteps] = useState(false);
 
   const accent = stat.readiness;
   const metricColor = (colorKey: string) => stat[colorKey] ?? C.textSecondary;
@@ -211,6 +220,9 @@ export default function HealthScreen() {
       .catch(() => {})
       .finally(() => setRecentSleepReady(true));
     loadReadinessHistory(supabase, userId).then(setHistory).catch(() => {});
+    loadStepsToday(supabase, userId)
+      .then((t) => { setStepsToday(t); setStepsReady(true); })
+      .catch(() => {});
     loadMetricSeries(supabase, userId).then(setSeries).catch(() => {});
 
     // The hero gates the spinner. On a transient failure keep the last-known
@@ -246,6 +258,16 @@ export default function HealthScreen() {
       setSheetOpen(true);
     }
   }, [params.log, userId, recentSleepReady]);
+
+  // overload://health?steps=1 (the dashboard steps card) opens the steps sheet
+  // once, after today's count has loaded so the sheet prefills it.
+  const stepsAutoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (params.steps === '1' && !stepsAutoOpenedRef.current && stepsReady && userId) {
+      stepsAutoOpenedRef.current = true;
+      setStepsSheetOpen(true);
+    }
+  }, [params.steps, userId, stepsReady]);
 
   // The hook ends the orb even when load() throws.
   const { refreshing, onRefresh } = usePullRefresh(useCallback(() => load(true), [load]));
@@ -351,6 +373,35 @@ export default function HealthScreen() {
       setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'Could not save your sleep just now.' });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSaveSteps(steps: number) {
+    if (!userId) {
+      setStepsSheetOpen(false);
+      setStatus({ kind: 'error', message: 'Sign in first so your steps save to your account.' });
+      return;
+    }
+    setSavingSteps(true);
+    try {
+      await logStepsForDay(supabase, userId, steps);
+      track('steps_logged', {
+        surface: 'health',
+        steps_bucket: steps < 5000 ? 'under_5k' : steps < 10000 ? '5k_to_10k' : '10k_plus',
+        replaced: stepsToday != null,
+      });
+      haptics.success();
+      setStepsToday({ steps, source: 'manual' });
+      setStepsSheetOpen(false);
+      setStatus({ kind: 'steps_logged', steps });
+      loadMetricSeries(supabase, userId).then(setSeries).catch(() => {});
+      loadConnectedMetrics(supabase, userId)
+        .then((c) => { setMetrics(c.metrics); setDeviceMetrics(c.deviceMetrics); })
+        .catch(() => {});
+    } catch (e) {
+      setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'Could not save your steps just now.' });
+    } finally {
+      setSavingSteps(false);
     }
   }
 
@@ -495,6 +546,35 @@ export default function HealthScreen() {
               </View>
             )}
 
+            {/* STEPS BY HAND. For anyone whose phone did not send today's steps
+                (no hub, or a hub with no step data). Hidden once the phone
+                sent a count today: that number is the phone's to keep. */}
+            {stepsReady && (stepsToday == null || stepsToday.source === 'manual') && (
+              <Pressable
+                onPress={() => {
+                  if (!userId) { setStatus({ kind: 'error', message: 'Sign in first so your steps save to your account.' }); return; }
+                  track('steps_log_opened', { surface: 'health', has_today: stepsToday != null });
+                  setStepsSheetOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={stepsToday ? `Steps today ${stepsToday.steps}. Update` : 'Log today\'s steps'}
+                style={({ pressed }) => [styles.card, styles.stepsRow, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card, pressed && { opacity: 0.85 }]}
+              >
+                <View style={[styles.stepsIcon, { backgroundColor: colorWithAlpha(stat.steps, 0.14) }]}>
+                  <Icon name="footprints" size={IconSize.md} color={stat.steps} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>
+                    {stepsToday ? `${formatStepsFull(stepsToday.steps)} steps today` : 'Steps today'}
+                  </Text>
+                  <Text style={[styles.caption, { color: C.textMuted, marginTop: 2 }]}>
+                    {stepsToday ? 'Logged by hand. Tap to change it.' : 'No step count yet. Add it by hand, no sync needed.'}
+                  </Text>
+                </View>
+                <Text style={[styles.stepsAction, { color: stat.steps }]}>{stepsToday ? 'Update' : 'Log'}</Text>
+              </Pressable>
+            )}
+
             {/* SHARPEN THE READ — honest, unpushy: what would tighten the score */}
             {hasScore && (
               <SharpenSection
@@ -614,7 +694,7 @@ export default function HealthScreen() {
                   styles.statusBox,
                   {
                     backgroundColor:
-                      status.kind === 'done' || status.kind === 'logged' ? colorWithAlpha(Colors.success, 0.1)
+                      status.kind === 'done' || status.kind === 'logged' || status.kind === 'steps_logged' ? colorWithAlpha(Colors.success, 0.1)
                         : status.kind === 'error' ? Colors.dangerBg
                         : C.muted,
                   },
@@ -623,6 +703,8 @@ export default function HealthScreen() {
                 <Text style={[styles.statusText, { color: C.foreground }]}>
                   {status.kind === 'logged'
                     ? 'Logged. Drona AI folded it into your readiness.'
+                    : status.kind === 'steps_logged'
+                    ? `Saved ${formatStepsFull(status.steps)} steps for today. They count toward your step goal.`
                     : status.kind === 'done'
                       ? (status.cardio ?? 0) > 0
                         ? `Brought in ${status.cardio === 1 ? '1 cardio session' : `${status.cardio} cardio sessions`} from ${HUB_LABEL}. They count toward this week.`
@@ -652,6 +734,14 @@ export default function HealthScreen() {
         saving={saving}
         onSave={handleSaveSleep}
         onClose={() => setSheetOpen(false)}
+      />
+
+      <StepsLogSheet
+        visible={stepsSheetOpen}
+        current={stepsToday?.steps ?? null}
+        saving={savingSteps}
+        onSave={handleSaveSteps}
+        onClose={() => setStepsSheetOpen(false)}
       />
 
       <AICoachModal
@@ -894,6 +984,9 @@ function SignalCard({
 }
 
 const styles = StyleSheet.create({
+  stepsRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  stepsIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  stepsAction: { fontSize: FontSize.sm, fontWeight: FontWeight.bold },
   root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
   iconBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },

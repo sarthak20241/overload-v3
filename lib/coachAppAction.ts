@@ -6,6 +6,7 @@ import { parseRoutineChange, type CoachRoutineChange } from './coachRoutineChang
 import { isThemeName, type ThemeName } from './themeNames';
 import { parseFinishedWorkoutEdit, type FinishedWorkoutEdit } from './coachFinishedWorkout';
 import { MEASUREMENT_KEYS, toBodyFat, toCm, toKg, type MeasurementKey } from './bodyLog';
+import { formatStepsFull, validSteps } from './stepsEntry';
 
 export const COACH_DESTINATIONS = {
   nutrition: { label: 'Nutrition', route: '/(app)/nutrition' },
@@ -54,6 +55,7 @@ export type CoachAppAction =
   | { kind: 'log_weight' | 'log_body_fat'; day: string; value: number; display: string }
   | { kind: 'log_measurement'; day: string; site: MeasurementKey; cm: number; display: string }
   | { kind: 'log_sleep'; day: string; minutes: number; quality?: number }
+  | { kind: 'log_steps'; day: string; steps: number }
   | { kind: 'set_day_targets'; day: string; kcal: number; protein: number; carb: number; fat: number }
   | { kind: 'clear_day_targets'; day: string }
   | { kind: 'set_weekly_sessions'; sessions: number }
@@ -123,6 +125,11 @@ export function parseCoachAppAction(input: Record<string, unknown>, today: strin
       const quality = number(input.quality, 1, 5, true);
       if (!throughToday || minutes == null || (input.quality != null && quality == null)) return null;
       return { kind, day: throughToday, minutes, ...(quality == null ? {} : { quality }) };
+    }
+    case 'log_steps': {
+      // Whole steps only: "7.5k" arrives as 7500. A day is today or earlier.
+      const steps = typeof input.steps === 'number' && Number.isInteger(input.steps) ? validSteps(input.steps) : null;
+      return throughToday && steps != null ? { kind, day: throughToday, steps } : null;
     }
     case 'set_day_targets':
     case 'clear_day_targets': {
@@ -255,6 +262,8 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
     }
     case 'log_sleep':
       return { title: 'Log sleep', detail: `${action.minutes} min · Woke ${action.day}${action.quality == null ? '' : ` · Quality ${action.quality}/5`}`, button: 'Save sleep' };
+    case 'log_steps':
+      return { title: 'Log steps', detail: `${formatStepsFull(action.steps)} steps · ${action.day}`, button: 'Save steps' };
     case 'set_day_targets':
       return { title: 'Set nutrition targets for one day', detail: `${action.day} · ${action.kcal} kcal · ${action.protein} g protein · ${action.carb} g carbs · ${action.fat} g fat`, button: 'Save day targets' };
     case 'clear_day_targets':
