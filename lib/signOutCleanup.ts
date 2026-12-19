@@ -6,6 +6,7 @@ import { setGuestMode } from '@/lib/guestMode';
 import { flushQueue, getPendingCount } from '@/lib/syncQueue';
 import { flushRoutineQueue, getPendingRoutineCount } from '@/lib/routineQueue';
 import { flushEditQueue, getPendingEditCount } from '@/lib/editQueue';
+import { foodOutbox } from '@/lib/dietData';
 import { clearUserCache } from '@/lib/localCache';
 import { clearCoachConversations } from '@/lib/coachConversations';
 import { dropOfferNotice } from '@/lib/offerNotice';
@@ -46,6 +47,10 @@ export async function signOutAndCleanUp(opts: {
       ]);
     } catch {}
   }
+  // Food still on its way goes the same way: kept for this account if it must.
+  try {
+    await Promise.race([foodOutbox.flush(), new Promise((r) => setTimeout(r, 3000))]);
+  } catch {}
   try {
     await opts.clerkSignOut();
   } catch (e) {

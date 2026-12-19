@@ -9,7 +9,7 @@
  *   toast.error("Couldn't save", { action: { label: 'Retry', onPress: retry } });
  */
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { SlideInDown, SlideOutUp, Easing } from 'react-native-reanimated';
@@ -84,8 +84,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => () => clearTimer(), []);
 
+  // One value for the life of the app: a new one on each toast made every
+  // screen that can show a toast draw again, the hidden tabs too.
+  const value = useMemo(() => ({ show, hide, info, success, error }), [show, hide, info, success, error]);
+
   return (
-    <ToastContext.Provider value={{ show, hide, info, success, error }}>
+    <ToastContext.Provider value={value}>
       {children}
       {config && <ToastView config={config} onDismiss={hide} />}
     </ToastContext.Provider>

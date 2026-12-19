@@ -165,13 +165,13 @@ export function lineAsItem(e: Omit<HistoryEntry, 'dayIso'>, mealType: MealType):
 }
 
 /** Log past lines into `mealType` on `date`. Returns the ref Undo needs. */
-export async function relogLines(
+export function relogLines(
   supabase: Supa,
   lines: Omit<HistoryEntry, 'dayIso'>[],
   mealType: MealType,
   date: Date,
   via: 'pattern' | 'copy_day',
-): Promise<{ ref?: LoggedParseRef; error?: string }> {
+): { ref?: LoggedParseRef; error?: string } {
   if (lines.length === 0) return { error: 'Nothing to add' };
   const meal: ParsedMeal = {
     meal_type: mealType,

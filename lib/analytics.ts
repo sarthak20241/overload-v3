@@ -238,6 +238,7 @@ export type AnalyticsEvent =
   | 'cardio_logged'
   // ── Nutrition ────────────────────────────────────────────────────────────
   | 'meal_logged'
+  | 'food_save_lost'
   | 'meal_undone'
   | 'meal_parse_started'
   | 'meal_parse_failed'
