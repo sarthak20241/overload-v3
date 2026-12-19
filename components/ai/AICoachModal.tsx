@@ -5676,6 +5676,9 @@ export function CoachSheet({
   source,
 }: AICoachModalProps & { sessionId: number; kept: boolean }) {
   const { C } = useTheme();
+  // Here, not in AICoachModal: the ready banner shows a kept sheet again with
+  // no opener (coachSessions.show).
+  useBodyPause(visible);
   const { user } = useClerkUser();
   const supabase = useSupabaseClient();
   const toast = useToast();
@@ -6610,7 +6613,6 @@ export function CoachSheet({
  * (or brings back a kept one of the same kind), false hides it.
  */
 export function AICoachModal({ visible, onClose, ...props }: AICoachModalProps) {
-  useBodyPause(visible);
   // Stable for the store, which uses it to tell openers apart.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
