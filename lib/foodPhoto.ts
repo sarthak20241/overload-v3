@@ -215,17 +215,19 @@ export function photoLoggingAllowed(s: { flag: string | null; os: string; versio
   return s.flag === 'on' && photoCameraAllowed(s);
 }
 
-/** The camera button shows in the food box. Only with no card under review:
- *  a photo starts a meal, it does not correct one. */
+/** The camera button shows in the food box and on the meal card. With a card
+ *  under review the photo's foods JOIN that card (nutrition.tsx runParse).
+ *  `busy`: a parse is running, or a failed Add still holds its meal for Retry,
+ *  which a new send would throw away. */
 export function photoButtonShows(s: {
   flag: string | null;
   os: string;
   version: string | null;
   dev: boolean;
   signedIn: boolean;
-  cardOnScreen: boolean;
+  busy: boolean;
 }): boolean {
-  return s.signedIn && !s.cardOnScreen && photoLoggingAllowed(s);
+  return s.signedIn && !s.busy && photoLoggingAllowed(s);
 }
 
 // ── Hand-off from the camera screen ─────────────────────────────────────────

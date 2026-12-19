@@ -112,6 +112,8 @@ interface Props {
   onSave: () => void;
   /** Send a correction ("make it 2 rotis"). */
   onCorrect: (text: string) => void;
+  /** Take a photo of more food for this meal. Absent: photos are off here. */
+  onPhoto?: () => void;
   /** Put the words back in the food box to change and send again. */
   onEditWords?: () => void;
   /** Spotlight targets (lib/spotlight meal_check): the food lines, the Add button. */
@@ -123,7 +125,7 @@ export function MealResultScreen(props: Props) {
   const {
     open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, saved, adding, checkingIndex, updating,
     onClose, onDiscard, onAdd, onMealTypeChange, onMoveGroup, onPickDay, onEditItem, onRemoveItem, onSwapItem,
-    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onEditWords, linesRef, addRef,
+    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onPhoto, onEditWords, linesRef, addRef,
   } = props;
   const { C } = useTheme();
   const { food: foodUnit } = useUnits();
@@ -556,6 +558,20 @@ export function MealResultScreen(props: Props) {
           {/* Voice comes later: the mic will sit left of the send circle, so
               the field keeps that room now. */}
           <View style={s.fixBox}>
+            {/* Gone once there are words: the camera leaves this screen, and
+                a half-typed change would be lost. */}
+            {onPhoto && !fix.trim() && (
+              <Pressable
+                onPress={onPhoto}
+                disabled={frozen}
+                hitSlop={8}
+                style={[s.fixPhoto, frozen && { opacity: 0.35 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Add a photo to this meal"
+              >
+                <Icon name="camera" size={16} color={C.textSecondary} />
+              </Pressable>
+            )}
             <SheetTextInput
               style={s.fixInput}
               value={fix}
@@ -726,6 +742,7 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
       flex: 1, fontSize: T.body, lineHeight: 20, color: C.foreground, padding: 0,
       marginBottom: 4, maxHeight: 80, textAlignVertical: 'top',
     },
+    fixPhoto: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
     fixSend: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.foreground, alignItems: 'center', justifyContent: 'center' },
     actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm },
     // The quiet no: plain text, a full tap target, no box.

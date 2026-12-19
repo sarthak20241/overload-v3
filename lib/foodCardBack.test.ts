@@ -49,6 +49,9 @@ Deno.test('a long chat keeps only the last BACK_STEPS steps', () => {
 Deno.test('a half-typed follow-up rides after the words, not over them', () => {
   assertEquals(boxAfterBack('and a banana', ''), 'and a banana');
   assertEquals(boxAfterBack('and a banana', '  no sugar '), 'and a banana, no sugar');
+  // A photo with no note: nothing to put back, and no stray comma.
+  assertEquals(boxAfterBack('', 'no sugar'), 'no sugar');
+  assertEquals(boxAfterBack('', ''), '');
 });
 
 Deno.test('cancel on a follow-up goes back to the card and its chat; on a first message the meal goes', () => {
