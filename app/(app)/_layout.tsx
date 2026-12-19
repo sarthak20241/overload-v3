@@ -3,16 +3,9 @@ import { oldestFirst } from '@/lib/startSheetList';
 import { unlessSame } from '@/lib/sameJson';
 import { useBodyPause } from '@/hooks/useBodyPause';
 import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, FlatList, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, FlatList, useWindowDimensions, Animated, Easing } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
-import Animated, {
-  Easing,
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  runOnJS,
-} from 'react-native-reanimated';
 import { Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
@@ -145,7 +138,12 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   // `render` stays true through the exit animation so it can play before unmount.
   // Driven by parent's `visible` plus the slide-out animation's completion callback.
   const [render, setRender] = useState(false);
-  const translateY = useSharedValue(sheetHeight);
+  // React Native's own Animated, with the native driver, and not Reanimated: on
+  // Android, Reanimated hands each step of a slide to React's screen updates,
+  // and waits while React puts other work on screen. The sheet then stood still
+  // for 34 to 72 ms in the middle of its slide, with the main thread free
+  // (trace on a OnePlus, 2026-12-20). The native driver moves the view itself.
+  const translateY = useRef(new Animated.Value(sheetHeight)).current;
 
   // Replaces the Reanimated `entering={SlideInDown}` + `onShow={() => setShown(true)}`
   // gate, which raced with React Native Modal's presentation timing on Android —
@@ -184,9 +182,9 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
     if (rows) showRows(rows);
   }, [showRows]);
   const slideIn = useCallback(() => {
-    translateY.value = withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) }, (finished) => {
-      if (finished) runOnJS(onSlid)();
-    });
+    Animated.timing(translateY, {
+      toValue: 0, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    }).start(({ finished }) => { if (finished) onSlid(); });
   }, [translateY, onSlid]);
   // Short again for the next open, but only once the sheet is gone: a list that
   // is scrolled down would jump if it got short during the slide.
@@ -208,7 +206,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   useEffect(() => {
     let rafId: number | null = null;
     if (visible) {
-      translateY.value = sheetHeight;
+      translateY.setValue(sheetHeight);
       if (render) {
         // Opened again before the close ended: the sheet is on screen already.
         rafId = requestAnimationFrame(slideIn);
@@ -218,13 +216,9 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
       }
     } else if (render) {
       waitsForLayout.current = false;
-      translateY.value = withTiming(
-        sheetHeight,
-        { duration: 200, easing: Easing.in(Easing.cubic) },
-        (finished) => {
-          if (finished) runOnJS(closed)();
-        }
-      );
+      Animated.timing(translateY, {
+        toValue: sheetHeight, duration: 200, easing: Easing.in(Easing.cubic), useNativeDriver: true,
+      }).start(({ finished }) => { if (finished) closed(); });
     }
     // Cancel the queued rAF if visible toggles before it fires — otherwise a
     // fast open→close→open could trigger an entry animation after the exit
@@ -234,10 +228,6 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
       if (slideRaf.current !== null) { cancelAnimationFrame(slideRaf.current); slideRaf.current = null; }
     };
   }, [visible, sheetHeight]);
-
-  const sheetAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
 
   // <Portal> has no onRequestClose, so wire the Android hardware back button.
   useEffect(() => {
@@ -330,7 +320,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
           style={[
             styles.modalSheet,
             { backgroundColor: C.elevated, borderColor: C.border, height: sheetHeight },
-            sheetAnimatedStyle,
+            { transform: [{ translateY }] },
           ]}
         >
           <Pressable style={{ flex: 1 }}>
