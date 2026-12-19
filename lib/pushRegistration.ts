@@ -12,8 +12,8 @@ import { Alert, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import { getExpoPushToken, getPushPermission, requestNotificationPermission } from '@/lib/notifications';
-import { ASK_COPY, askDecision, askThenSave, noteFoodDay } from '@/lib/pushAsk';
+import { getPushPermission, readExpoPushToken, requestNotificationPermission } from '@/lib/notifications';
+import { ASK_COPY, askDecision, askThenSave, noteFoodDay, reportTokenFail, tokenFail, tokenFailKey, type TokenFail } from '@/lib/pushAsk';
 import { localDayISO } from '@/lib/bodyLog';
 import { track } from '@/lib/analytics';
 import { offerWidgetGuide } from '@/lib/widgetGuideHost';
@@ -21,6 +21,7 @@ import { offerWidgetGuide } from '@/lib/widgetGuideHost';
 const TOKEN_KEY = 'push.token.v1'; // { token, savedAt }
 const DAYS_KEY = 'push.foodDays.v1';
 const ASKED_KEY = 'push.askedAt.v1';
+const FAIL_KEY = 'push.tokenFail.v1'; // { key, at }: the last failed save sent to analytics
 /** A token already saved is saved again at most this often (a phone switch moves it sooner). */
 const RESAVE_MS = 12 * 60 * 60 * 1000;
 
@@ -39,10 +40,23 @@ async function readJson<T>(key: string): Promise<T | null> {
 
 type SavedToken = { token: string; userId: string | null; savedAt: number };
 
+/** A yes that did not become a saved phone: say why, once per reason a day (lib/pushAsk.ts reportTokenFail). */
+async function noteTokenFail(fail: TokenFail | null): Promise<void> {
+  if (!fail) return;
+  try {
+    const now = Date.now();
+    if (!reportTokenFail(await readJson<{ key: string; at: number }>(FAIL_KEY), fail, now)) return;
+    track('push_token_failed', { step: fail.step, detail: fail.detail });
+    await AsyncStorage.setItem(FAIL_KEY, JSON.stringify({ key: tokenFailKey(fail), at: now }));
+  } catch {
+    /* best-effort */
+  }
+}
+
 /**
  * Save the token when permission is already granted. Never asks. A save for
  * the same account inside RESAVE_MS is skipped before the native token call.
- * `userId` (from PushSync) catches a phone that changed account without the
+ * `userId` (from PushTaps) catches a phone that changed account without the
  * sign-out path; callers without it (a food log) only refresh.
  */
 export async function syncPushToken(opts: { force?: boolean; userId?: string } = {}): Promise<boolean> {
@@ -51,18 +65,30 @@ export async function syncPushToken(opts: { force?: boolean; userId?: string } =
     const saved = await readJson<SavedToken>(TOKEN_KEY);
     const sameUser = !opts.userId || saved?.userId === opts.userId;
     if (!opts.force && saved && sameUser && Date.now() - saved.savedAt < RESAVE_MS) return true;
-    const token = await getExpoPushToken(projectId());
-    if (!token) return false;
+    const read = await readExpoPushToken(projectId());
+    if (!('token' in read)) {
+      await noteTokenFail(tokenFail('token', read.error));
+      return false;
+    }
+    const token = read.token;
     let tz: string | null = null;
     try {
       tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null;
     } catch { /* no zone */ }
     const { data, error } = await supabase.rpc('save_push_token', { p_token: token, p_platform: Platform.OS, p_tz: tz });
-    if (error || data !== true) return false;
+    if (error || data !== true) {
+      // 'refused': signed out, or the profile row is not there yet.
+      await noteTokenFail(tokenFail('save', error ? error.message || 'error' : 'refused'));
+      return false;
+    }
+    // The first save for this account on this phone, not the twice-a-day refresh.
+    if (!saved || saved.token !== token || (opts.userId && saved.userId !== opts.userId)) track('push_token_saved');
+    AsyncStorage.removeItem(FAIL_KEY).catch(() => {});
     const record: SavedToken = { token, userId: opts.userId ?? saved?.userId ?? null, savedAt: Date.now() };
     await AsyncStorage.setItem(TOKEN_KEY, JSON.stringify(record));
     return true;
-  } catch {
+  } catch (e) {
+    await noteTokenFail(tokenFail('save', e));
     return false;
   }
 }
@@ -84,7 +110,7 @@ export function requestPushPermission(userId?: string): Promise<boolean> {
 export async function clearPushToken(): Promise<void> {
   try {
     const saved = await readJson<{ token: string }>(TOKEN_KEY);
-    await AsyncStorage.multiRemove([TOKEN_KEY, DAYS_KEY, ASKED_KEY]);
+    await AsyncStorage.multiRemove([TOKEN_KEY, DAYS_KEY, ASKED_KEY, FAIL_KEY]);
     if (saved?.token && isSupabaseConfigured) {
       // Sign-out never waits on the network for this: 2 s, then it goes on.
       await Promise.race([

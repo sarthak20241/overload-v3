@@ -969,8 +969,8 @@ export default function UpgradeScreen() {
     }
     // The promise needs the permission. Denial is fine: the screen never
     // claimed the OS can't say no, and Apple emails trial reminders anyway.
-    // The yes also saves the push token: this screen sits outside (app), where
-    // the on-open saver (PushSync) lives, so nothing else would save it here.
+    // The yes also saves the push token at once: the saver that runs on app
+    // open (PushTaps, at the root) would only get to it on the next return.
     const granted = await requestPushPermission(user?.id);
     // A yes to the question OFFER_CONSENT stood over is also a yes to the one
     // price note. Saved before the prices, which set that note.

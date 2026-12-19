@@ -815,7 +815,7 @@ export default function AppLayout() {
 
       <WorkoutChrome />
       <OfflineBanner />
-      {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
+      {isSignedIn && user?.id ? <PushSync /> : null}
       {isSignedIn && user?.id ? <UnitsSync key={user.id} userId={user.id} /> : null}
       {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
       {isSignedIn && user?.id ? <WidgetGuideHost /> : null}
