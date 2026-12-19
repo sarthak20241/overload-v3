@@ -439,7 +439,52 @@ const STEPS: [names: string[], steps: string[]][] = [
     'Reach one arm forward and the opposite leg back until both are level with your body.',
     'Hold for a moment without tipping, come back, and change sides.',
   ]],
+  [['side lunge', 'side lunges'], [
+    'Stand with your feet wide apart, toes forward.',
+    'Bend one knee and sit back over that foot. Keep the other leg straight and both feet flat.',
+    'Reach down toward the floor, push back up, and change sides.',
+  ]],
+  [['kneeling back rotation'], [
+    'Start on your hands and knees.',
+    'Open one arm out and up to the ceiling. Follow your hand with your eyes.',
+    'Keep your hips still, bring the hand down, then change sides.',
+  ]],
+  [['leg circles', 'leg circle', 'standing leg circles'], [
+    'Stand on one leg with your hands on your hips. Hold a wall if you wobble.',
+    'Draw slow circles with the other leg. Start small.',
+    'Keep your body tall and your hips level. Then change sides.',
+  ]],
+  [['standing knee hug', 'knee hug'], [
+    'Stand tall with your feet under your hips.',
+    'Lift one knee and pull it gently to your chest with both hands.',
+    'Stay tall for a moment, put the foot down, and change sides.',
+  ]],
   // Yoga poses (lib/warmup.ts)
+  [['puppy pose'], [
+    'Start on your hands and knees.',
+    'Walk your hands forward and let your chest sink. Keep your hips over your knees.',
+    'Keep your arms long and breathe into your upper back.',
+  ]],
+  [['camel pose'], [
+    'Kneel with your knees under your hips and your hands on your lower back.',
+    'Lift your chest up, push your hips forward and lean back slowly.',
+    'Hold your heels only if it feels easy. Stop if your lower back pinches.',
+  ]],
+  [['boat pose'], [
+    'Sit with your knees bent, lean back a little and hold behind your thighs.',
+    'Lift your feet and straighten your legs as far as you can.',
+    'Keep your chest lifted and breathe. Bent knees make it easier.',
+  ]],
+  [['seated forward fold'], [
+    'Sit tall with your legs long in front of you. Bend your knees a little if they feel tight.',
+    'Breathe out and reach forward along your legs.',
+    'Let your head relax and fold a little more with each breath out.',
+  ]],
+  [['supine twist', 'lying twist'], [
+    'Lie on your back with your arms out to the sides and your knees bent over your hips.',
+    'Let both knees sink to one side. Keep both shoulders on the floor.',
+    'Breathe and let go, then change sides.',
+  ]],
   [['mountain pose'], [
     'Stand tall with your feet under your hips and your weight even on both feet.',
     'Breathe in and reach both arms up. Keep your ribs and shoulders down.',

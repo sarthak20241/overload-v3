@@ -40,23 +40,29 @@ export const WARMUP_MOVES: readonly PickMove[] = [
   { name: 'Arm Circles', dose: '15 each way', seconds: 45, areas: ['shoulders', 'arms'] },
   { name: 'Arm Swings', dose: '20 swings', seconds: 40, areas: ['chest', 'shoulders', 'arms'] },
   { name: 'Ankle Rocks', dose: '10 each side', seconds: 60, areas: ['calves', 'quads'] },
+  { name: 'Standing Knee Hug', dose: '8 each side', seconds: 50, areas: ['glutes', 'hamstrings'] },
   { name: 'Leg Swings', dose: '10 each side', seconds: 60, areas: ['hamstrings', 'glutes'] },
   { name: 'Bodyweight Squat', dose: '12 slow', seconds: 45, areas: ['quads', 'glutes'] },
+  { name: 'Leg Circles', dose: '8 each side', seconds: 50, areas: ['glutes', 'quads'] },
+  { name: 'Side Lunge', dose: '6 each side', seconds: 50, areas: ['quads', 'glutes'] },
   { name: 'Inchworm', dose: '6 slow', seconds: 60, areas: ['core', 'hamstrings', 'chest', 'shoulders'] },
   { name: "World's Greatest Stretch", dose: '4 each side', seconds: 75, areas: ['back', 'glutes', 'hamstrings', 'quads'] },
   { name: 'Scapular Push-up', dose: '10 slow', seconds: 40, areas: ['back', 'chest', 'arms'] },
+  { name: 'Kneeling Back Rotation', dose: '8 each side', seconds: 60, areas: ['back', 'shoulders', 'core'] },
   { name: 'Bird Dog', dose: '8 each side', seconds: 60, areas: ['core', 'back', 'glutes'] },
   { name: 'Glute Bridge', dose: '12 slow', seconds: 45, areas: ['glutes', 'hamstrings'] },
 ];
 
-/** Every pose with steps in the app. The flow below uses seven of them. */
+/** Every pose with steps in the app. The two flows below use twelve of them. */
 export const YOGA_POSES = [
   'Mountain Pose', 'Cat-Cow', 'Thread the Needle', 'Downward-Facing Dog', 'Low Lunge', 'Cobra Pose',
   'Standing Forward Fold', "Child's Pose", 'Warrior II', 'Triangle Pose', 'Chair Pose', 'Seated Twist',
+  'Puppy Pose', 'Camel Pose', 'Boat Pose', 'Seated Forward Fold', 'Supine Twist',
 ] as const;
 
-/** One flow, 5 minutes: from the hands and knees up to standing. */
-export const YOGA_FLOW: readonly WarmupMove[] = [
+/** Two flows of 5 minutes. They take turns, one day each, so it is not always the same. */
+export const YOGA_FLOWS: readonly (readonly WarmupMove[])[] = [[
+  // From the hands and knees up to standing.
   { name: 'Cat-Cow', dose: '45 sec', seconds: 45 },
   { name: 'Thread the Needle', dose: '30 sec each side', seconds: 60 },
   { name: 'Downward-Facing Dog', dose: '45 sec', seconds: 45 },
@@ -64,7 +70,16 @@ export const YOGA_FLOW: readonly WarmupMove[] = [
   { name: 'Cobra Pose', dose: '30 sec', seconds: 30 },
   { name: 'Standing Forward Fold', dose: '30 sec', seconds: 30 },
   { name: 'Mountain Pose', dose: '30 sec', seconds: 30 },
-];
+], [
+  // From the back, to a seat, to the knees, and up.
+  { name: 'Supine Twist', dose: '30 sec each side', seconds: 60 },
+  { name: 'Boat Pose', dose: '30 sec', seconds: 30 },
+  { name: 'Seated Forward Fold', dose: '45 sec', seconds: 45 },
+  { name: 'Cat-Cow', dose: '45 sec', seconds: 45 },
+  { name: 'Puppy Pose', dose: '45 sec', seconds: 45 },
+  { name: 'Camel Pose', dose: '30 sec', seconds: 30 },
+  { name: 'Downward-Facing Dog', dose: '45 sec', seconds: 45 },
+]];
 
 /** What the app's muscle groups mean here, the finer custom ones too ("Upper Chest", "Lats"). First match wins. */
 const AREA_WORDS: [RegExp, Area][] = [
@@ -89,8 +104,9 @@ const WHOLE_BODY: Area[] = ['quads', 'glutes', 'hamstrings', 'back', 'chest', 's
  * The moves for a session: one that gets the body warm, then the ones that
  * cover the most trained areas, each area counting less once it is covered.
  * Four when the session trains one or two areas, else five.
+ * Moves that do the same job take turns: the first listed wins on even days, the last on odd ones.
  */
-export function pickWarmup(muscleGroups: readonly (string | null | undefined)[]): WarmupMove[] {
+export function pickWarmup(muscleGroups: readonly (string | null | undefined)[], day = 0): WarmupMove[] {
   const need = new Map<Area, number>();
   for (const g of muscleGroups) {
     const a = areaOf(g);
@@ -99,11 +115,12 @@ export function pickWarmup(muscleGroups: readonly (string | null | undefined)[])
   if (need.size === 0) WHOLE_BODY.forEach((a) => need.set(a, 1));
   const want = need.size <= 2 ? 4 : 5;
 
+  const list = day % 2 ? [...WARMUP_MOVES].reverse() : WARMUP_MOVES;
   const score = (m: PickMove) => m.areas.reduce((n, a) => n + (need.get(a) ?? 0), 0);
   const best = (from: readonly PickMove[]) => from.reduce((top, m) => (score(m) > score(top) ? m : top));
-  const picked = new Set<PickMove>([best(WARMUP_MOVES.filter((m) => m.raise))]);
+  const picked = new Set<PickMove>([best(list.filter((m) => m.raise))]);
   while (picked.size < want) {
-    const next = best(WARMUP_MOVES.filter((m) => !m.raise && !picked.has(m)));
+    const next = best(list.filter((m) => !m.raise && !picked.has(m)));
     picked.add(next);
     for (const a of next.areas) if (need.has(a)) need.set(a, need.get(a)! / 3);
   }
@@ -168,13 +185,15 @@ export function timerSteps(moves: readonly WarmupMove[]): TimerStep[] {
  */
 export function newWarmup(
   exercises: readonly { name?: string | null; muscle_group?: string | null }[],
-  opts: { on: boolean; yoga: boolean },
+  opts: { on: boolean; yoga: boolean; now?: Date },
 ): WarmupState | null {
   if (exercises.length > 0 && exercises.every((e) => e.muscle_group === 'Cardio' || /\byoga\b/i.test(e.name ?? ''))) return null;
+  const d = opts.now ?? new Date();
+  const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
   // Yoga was asked for by name, so it shows also for someone who turned the block off.
   return opts.yoga
-    ? { kind: 'yoga', moves: [...YOGA_FLOW], status: 'open' }
-    : { kind: 'moves', moves: pickWarmup(exercises.map((e) => e.muscle_group)), status: opts.on ? 'open' : 'off' };
+    ? { kind: 'yoga', moves: [...YOGA_FLOWS[day % YOGA_FLOWS.length]], status: 'open' }
+    : { kind: 'moves', moves: pickWarmup(exercises.map((e) => e.muscle_group), day), status: opts.on ? 'open' : 'off' };
 }
 
 /** What the saved workout keeps. Only a finished warm-up is worth a word. */

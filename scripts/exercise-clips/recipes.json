@@ -113,14 +113,10 @@
   "style": "white"
  },
  "130e2b20-514d-4a0c-8f1d-8390e369f1e2": {
-  "end": 10.5,
-  "env": {
-   "CY": "0.65"
-  },
   "name": "Glute Bridge",
-  "src": "rawC/c083.mp4",
-  "start": 7.5,
-  "style": "dark"
+  "src": "gen/pairs/y4.mp4",
+  "style": "gen",
+  "side": "L"
  },
  "1425f3d6-5372-439f-b82f-56d4b91fe174": {
   "name": "Cable Rope Overhead Triceps Extension",
@@ -2731,5 +2727,108 @@
   "src": "gen/pairs/p49.mp4",
   "style": "gen",
   "side": "L"
+ },
+ "608ba28e-c8bb-5510-a692-ff9028a52c5c": {
+  "name": "Side Lunge",
+  "src": "stretch/Plyo_Side_Lunge_Stretch.mp4",
+  "style": "white"
+ },
+ "03d48b38-80fe-5814-b107-53e35b68c7d4": {
+  "name": "Kneeling Back Rotation",
+  "src": "stretch/Kneeling_Back_Rotation_Stretch.mp4",
+  "style": "white"
+ },
+ "58261afd-41f9-5792-984c-40f7bc05163e": {
+  "name": "Leg Circles",
+  "src": "stretch/Hip_Circles_Stretch.mp4",
+  "style": "white"
+ },
+ "8103fa4f-3638-57f1-8728-2f94751c663b": {
+  "name": "Standing Knee Hug",
+  "src": "stretch/Knee_Raise.mp4",
+  "style": "white"
+ },
+ "25f4684a-48a8-5012-9ed5-8e144273f606": {
+  "name": "Boat Pose",
+  "src": "stretch/Boat_Stretch.mp4",
+  "style": "white"
+ },
+ "1b7ce4ac-f544-50be-b176-e5677656cb75": {
+  "name": "Camel Pose",
+  "src": "stretch/Ceiling_Look_Stretch.mp4",
+  "style": "white"
+ },
+ "f45d28d9-8bb4-5439-8e0b-f2e6a63a6ae2": {
+  "name": "Puppy Pose",
+  "src": "stretch/Kneeling_Lat_Stretch.mp4",
+  "style": "white"
+ },
+ "2e1de975-626a-5341-b9d0-aa19d1871fe1": {
+  "name": "Seated Forward Fold",
+  "src": "stretch/Spine_Stretch_Forward.mp4",
+  "style": "white"
+ },
+ "c88669e1-a0a1-56b1-9360-2f218cdfab3e": {
+  "name": "Supine Twist",
+  "src": "stretch/Bent_Knee_Lying_Twist.mp4",
+  "style": "white"
+ },
+ "f6f86c55-734a-52dd-b487-4417ceb51d30": {
+  "name": "Low Lunge",
+  "src": "gen/pairs/y1.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "100"
+  }
+ },
+ "9455981f-354f-5be5-8a72-3c3450963c05": {
+  "name": "Cobra Pose",
+  "src": "gen/pairs/y1.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "100"
+  }
+ },
+ "d8aef352-d49d-5347-ab6a-137fcf5fd04f": {
+  "name": "Downward-Facing Dog",
+  "src": "gen/pairs/y2.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "140"
+  }
+ },
+ "fb9a8241-d806-5967-be7e-dcd886e2c1bc": {
+  "name": "Mountain Pose",
+  "src": "gen/pairs/y3.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "222",
+   "REPSEC": "5"
+  }
+ },
+ "3a6d4d9a-b8d6-5cc5-bf6f-9fa2b5ee2e70": {
+  "name": "Standing Forward Fold",
+  "src": "gen/pairs/y3.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "168",
+   "REPSEC": "5"
+  }
+ },
+ "207c86cb-69ba-45df-a0e9-6e95a9d18c4e": {
+  "name": "Cat-Cow Stretch",
+  "src": "gen/pairs/y4.mp4",
+  "style": "gen",
+  "side": "R"
  }
 }
