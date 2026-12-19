@@ -172,6 +172,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   seenRef.current = seen;
   const activeId = active?.id ?? null;
   useEffect(() => { setTourUp(activeId); }, [activeId]);
+  useEffect(() => () => setTourUp(null), []);
   // The account's own list: null until the server has answered for this account.
   const account = useRef<{ ids: string[]; mark: MarkSeen } | null>(null);
   const [accountRead, setAccountRead] = useState(false);

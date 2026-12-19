@@ -43,7 +43,11 @@ export function ServerGuides({ userId }: { userId: string }) {
     // next open sends it again.
     const mark = (ids: string[]) => {
       supabase.rpc('mark_guides_seen', { p_ids: ids })
-        .then(({ error }) => { if (error) trackError(error, { where: 'mark_guides_seen' }); });
+        .then(({ data, error }) => {
+          if (error) trackError(error, { where: 'mark_guides_seen' });
+          // false: no profile row yet, or the list is full.
+          else if (data === false) trackError(new Error('guides not saved'), { where: 'mark_guides_seen' });
+        });
     };
     const read = async () => {
       if (done || busy) return;
