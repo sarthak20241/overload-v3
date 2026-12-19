@@ -10,11 +10,13 @@
  * A hint whose lit control opens another screen must call the returned `done()`
  * first (goal-plan's phase card does), or leaving reads as 'left' and the hint
  * shows again.
- * The provider keeps which tours this account has seen (AsyncStorage, per
- * user), runs one tour at a time, and measures each control on screen before
- * it lights it. A control that is not laid out or sits off screen is skipped,
- * and a hint whose control is not there yet is tried again on the next visit
- * (it is only marked seen once it showed).
+ * The provider keeps which tours this account has seen, runs one tour at a
+ * time, and measures each control on screen before it lights it. A control that
+ * is not laid out or sits off screen is skipped, and a hint whose control is not
+ * there yet is tried again on the next visit.
+ * A tour is seen the moment it shows, for the life of the account: saved on the
+ * account (./ServerGuides.tsx) and on the phone (AsyncStorage, per user). No
+ * tour starts before the account's list is read.
  *
  * Guides we start from the server (lib/spotlightServer.ts): ./ServerGuides.tsx
  * loads this account's pending requests and hands them here. A built-in guide
@@ -22,7 +24,7 @@
  * guide runs on the screen it names through useServerGuide(screen, ready).
  * Either ends the request on the server once the user answers it.
  */
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Keyboard, type View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 // The safe accessor: ClerkProvider is not mounted when the key is missing,
@@ -34,6 +36,7 @@ import { track, trackError } from '@/lib/analytics';
 import {
   canStart,
   countsAsSeen,
+  coveredBy,
   dataLoaded,
   holeFor,
   isBuiltIn,
@@ -41,9 +44,9 @@ import {
   nextStep,
   onScreen,
   parseSeen,
-  seenAfterEnd,
   seenKey,
   toOverlay,
+  toSend,
   TOURS,
   type AnyTourId,
   type Hole,
@@ -108,15 +111,34 @@ interface Ctx {
   serverTourFor: (screen: GuideScreen) => AnyTourId | null;
   /** Goes up when the server's guides arrive, so screens try again. */
   serverTick: number;
+  /** From ./ServerGuides.tsx: what this account has seen, and how to add to it. */
+  setAccountSeen: (userId: string, ids: string[], mark: MarkSeen) => void;
   /** From ./ServerGuides.tsx: this account's pending requests, and how to end them. */
   setServer: (guides: ServerGuide[], api: ServerApi) => void;
 }
+
+/** Adds to the account's seen list (fire and forget). */
+export type MarkSeen = (ids: string[]) => void;
 
 /** Calls to the server for a request (fire and forget). */
 export interface ServerApi {
   shown: (requestId: string) => void;
   finish: (requestId: string, how: string) => void;
 }
+
+/**
+ * The tour on screen, outside the context: a screen that must redraw when ONE
+ * tour starts and ends (the dashboard holds its popups back for the intro)
+ * reads it here, and no other screen redraws.
+ */
+let tourUp: AnyTourId | null = null;
+const tourUpListeners = new Set<() => void>();
+function setTourUp(id: AnyTourId | null) {
+  if (tourUp === id) return;
+  tourUp = id;
+  for (const l of [...tourUpListeners]) l();
+}
+const onTourUp = (l: () => void) => { tourUpListeners.add(l); return () => { tourUpListeners.delete(l); }; };
 
 const SpotlightContext = createContext<Ctx | null>(null);
 
@@ -148,6 +170,12 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   const activeRef = useRef<Active | null>(null);
   activeRef.current = active;
   seenRef.current = seen;
+  const activeId = active?.id ?? null;
+  useEffect(() => { setTourUp(activeId); }, [activeId]);
+  useEffect(() => () => setTourUp(null), []);
+  // The account's own list: null until the server has answered for this account.
+  const account = useRef<{ ids: string[]; mark: MarkSeen } | null>(null);
+  const [accountRead, setAccountRead] = useState(false);
   // The overlay's size and where it starts in the window (see toOverlay).
   const [screen, setScreen] = useState<OverlayFrame | null>(null);
   const [remeasuring, setRemeasuring] = useState(false);
@@ -190,6 +218,8 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Clear the refs too: start() reads them, and the next render is not here yet.
     seenRef.current = null;
+    account.current = null;
+    setAccountRead(false);
     // A start() still measuring for the old account must not open its tour.
     accountGen.current += 1;
     resumeAt.current = {};
@@ -221,6 +251,29 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const setAccountSeen = useCallback((forUser: string, ids: string[], mark: MarkSeen) => {
+    // An answer for an account that has signed out since.
+    if (forUser !== userIdRef.current) return;
+    account.current = { ids, mark };
+    setAccountRead(true);
+  }, []);
+  // Both lists are in: join them, and send what only this phone knew (guides
+  // seen before the account kept a list, or with no internet).
+  const phoneRead = seen != null;
+  useEffect(() => {
+    const a = account.current;
+    if (!accountRead || !phoneRead || !a || DEMO) return;
+    const phone = seenRef.current ?? new Set<SpotlightTourId>();
+    const missing = toSend(a.ids, phone);
+    if (missing.length) a.mark(missing);
+    const all = new Set([...phone, ...a.ids.filter(isBuiltIn)]);
+    if (all.size === phone.size) return;
+    seenRef.current = all;
+    setSeen(all);
+  }, [accountRead, phoneRead]);
+
   const writeChain = useRef<Promise<unknown>>(Promise.resolve());
   const markSeen = useCallback((id: SpotlightTourId) => {
     const next = new Set(seenRef.current ?? []);
@@ -228,6 +281,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     seenRef.current = next;
     setSeen(next);
     if (userId && !DEMO) {
+      account.current?.mark([id]);
       const key = seenKey(userId);
       // Merge with what is stored, so a failed read earlier never wipes it,
       // and queue the saves, so two tours ending together never race.
@@ -298,7 +352,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
         return 'blocked';
       }
     }
-    if (!canStart(tour, { seen: s, active: activeRef.current?.id ?? null, createdAtMs: createdAtRef.current, nowMs: Date.now(), demo: DEMO, forced: !!req })) return 'blocked';
+    if (!canStart(tour, { seen: s, paused: new Set(Object.keys(resumeAt.current)), active: activeRef.current?.id ?? null, createdAtMs: createdAtRef.current, nowMs: Date.now(), demo: DEMO, forced: !!req })) return 'blocked';
     const first = await findStep(id, resumeAt.current[id] ?? 0);
     if (gen !== accountGen.current) return 'blocked';
     // Another tour may have started, or the screen gone, while we measured.
@@ -327,10 +381,12 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     activeRef.current = a;
     setActive(a);
     delete resumeAt.current[id];
+    // Seen from here on, however it ends: once in the life of the account.
+    if (isBuiltIn(id) && !seenRef.current?.has(id)) markSeen(id);
     if (req) server.current.api?.shown(req.requestId);
     track('spotlight_shown', { tour: id, step: tour.steps[first.index].target, ...(req ? { server: true } : {}) });
     return 'shown';
-  }, [findStep, tourOf, serverOf]);
+  }, [findStep, tourOf, serverOf, markSeen]);
 
   /** The user answered a guide we asked for: end the request, here and on the server. */
   const endServer = useCallback((req: ServerGuide, how: string) => {
@@ -357,15 +413,13 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     activeRef.current = null;
     setActive(null);
     setRemeasuring(false);
-    // Seen only once it really ended, so a tour a popup cut short comes back.
+    // Our own guides from the server end only once answered, so one a popup
+    // cut short comes back. (The app's guides were marked seen when they showed.)
     if (countsAsSeen(how)) {
       const req = serverOf(id);
       if (req) endServer(req, how);
-      // Our own guides are not in the seen list: the request is their record.
-      // A tour that covers others (the intro holds Fuel and Readiness) uses
-      // them up too.
-      if (isBuiltIn(id)) for (const t of seenAfterEnd(TOURS[id])) if (isBuiltIn(t)) markSeen(t);
     }
+    if (isBuiltIn(id)) for (const t of coveredBy(TOURS[id], how)) if (!seenRef.current?.has(t)) markSeen(t);
     track('spotlight_done', { tour: id, how, step: a.index + 1, of: count });
   }, [markSeen, tourOf, serverOf, endServer]);
 
@@ -416,7 +470,7 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
     if (activeRef.current) end(activeRef.current.id, how);
   }, [end]);
 
-  const loaded = dataLoaded({ seenLoaded: seen != null, createdAtMs, demo: DEMO });
+  const loaded = dataLoaded({ seenLoaded: seen != null && (DEMO || accountRead), createdAtMs, demo: DEMO });
   // The overlay's frame changed (Android keyboard resize, split view): the lit
   // hole is in old coordinates. Measure the step again, or step aside.
   useEffect(() => {
@@ -459,8 +513,8 @@ export function SpotlightProvider({ children }: { children: React.ReactNode }) {
   const showing = useCallback(() => !!activeRef.current, []);
 
   const value = useMemo<Ctx>(
-    () => ({ showing, register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer }),
-    [showing, register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer],
+    () => ({ showing, register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer, setAccountSeen }),
+    [showing, register, start, end, loaded, setAction, resumes, complete, serverTourFor, serverTick, setServer, setAccountSeen],
   );
 
   return (
@@ -488,6 +542,12 @@ export function useSpotlightShowing(): () => boolean {
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
   return useCallback(() => ctxRef.current?.showing() ?? false, []);
+}
+
+/** Whether this one tour is on screen. Redraws the caller when that changes. */
+export function useTourUp(id: AnyTourId): boolean {
+  const read = () => tourUp === id;
+  return useSyncExternalStore(onTourUp, read, read);
 }
 
 /** Whether the software keyboard is up (starts are held while it is). */
@@ -626,6 +686,11 @@ export function useSpotlightTour(id: AnyTourId | null, ready: boolean, opts?: { 
 export function useServerGuide(screen: GuideScreen, ready: boolean) {
   const ctx = useContext(SpotlightContext);
   useSpotlightTour(ctx?.serverTourFor(screen) ?? null, ready);
+}
+
+/** For ./ServerGuides.tsx: hand this account's seen list to the provider. */
+export function useSetAccountSeen() {
+  return useContext(SpotlightContext)?.setAccountSeen ?? null;
 }
 
 /** For ./ServerGuides.tsx: hand this account's pending requests to the provider. */

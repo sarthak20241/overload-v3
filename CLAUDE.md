@@ -312,7 +312,8 @@ deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coac
 deno test --allow-all lib/sheetText.test.ts     # text boxes in Portal sheets: late owner values never put old text back (Android letter drops)
 deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest update before onboarding, 5 s cap; a later one reloads only the untouched welcome screen, never after the first tap
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
-deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only), what's-new tours per OTA, and the guides for everyone (food example that is never saved, start/blank/swap, fuel and readiness); how to add one: top of lib/spotlight.ts
+deno test --allow-all lib/spotlight.test.ts     # spotlight guides: the dashboard has ONE (intro: today, log food, goal, recovery, play button), hints on the other screens, what's-new tours per OTA; each shows once in the life of the account; how to add one: top of lib/spotlight.ts
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guides_seen.check.ts # user_profiles.guides_seen on PGlite: a guide seen on one phone is seen on all, own account only (not in CI)
 deno test --allow-all --unstable-sloppy-imports lib/spotlightServer.test.ts # guides we start from the server for one person: a built-in guide again, or our own words on a screen's controls; ours go first on that screen
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guide_requests.check.ts # guide_requests on PGlite: own rows only, ends once, expires, no table rights for the app (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_activity.check.ts # admin Activity page reads on PGlite: admins only (a NULL is_admin() is a no), one person, time bound capped, anon cannot call (not in CI)

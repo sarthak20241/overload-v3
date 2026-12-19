@@ -858,7 +858,7 @@ export default function AppLayout() {
       {isSignedIn && user?.id ? <WidgetGuideHost /> : null}
       {/* Keyed on the account: a switch starts a fresh load, and an old
           account's late answer never lands. */}
-      {isSignedIn && user?.id ? <ServerGuides key={user.id} /> : null}
+      {isSignedIn && user?.id ? <ServerGuides key={`guides:${user.id}`} userId={user.id} /> : null}
     </>
   );
 }
