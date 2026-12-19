@@ -10,7 +10,7 @@ import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
  *
  *   const sheet = useNativeSheet(open);
  *   if (!open && !sheet.mounted) return null;
- *   <View style={{ flex: 1 }} pointerEvents={open ? 'auto' : 'none'}>
+ *   <View collapsable={false} style={{ flex: 1 }} pointerEvents={open ? 'auto' : 'none'}>
  *     <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />   // the dim
  *     <Animated.View style={[{ flex: 1, justifyContent: 'flex-end' }, sheet.slideStyle]} pointerEvents="box-none">
  *       <View onLayout={sheet.onSheetLayout}>...</View>
@@ -19,6 +19,8 @@ import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
  *
  * Build first, slide second: the slide starts two frames after the sheet's own
  * first layout. Keep heavy parts (video players, long lists) out until `slid`.
+ * Keep `collapsable={false}`: without it Android rebuilds the whole sheet when
+ * pointerEvents changes, right as the close starts.
  * `mounted` stays true until the sheet is down, so keep its content till then.
  */
 export function useNativeSheet(open: boolean) {
