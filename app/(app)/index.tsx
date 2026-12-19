@@ -14,9 +14,8 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
 import { countsPair } from '@/lib/sets';
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing, cancelAnimation, runOnJS } from 'react-native-reanimated';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, runOnJS } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { useTabLive } from '@/components/ui/TabScene';
 import { useIsFocused } from '@react-navigation/native';
 import { unlessSame } from '@/lib/sameJson';
 import { Colors, Spacing, Radius, FontSize, FontWeight, FontFamily, Shadow, colorWithAlpha } from '@/constants/theme';
@@ -155,27 +154,6 @@ function keepWaitingMoment(prev: SavedDronaCard | null, next: SavedDronaCard | n
   if (prev?.id === next?.id) return prev;
   const prevWaiting = !!prev && prev.status === 'pending' && !prev.deferred_at;
   return next && prevWaiting ? prev : next;
-}
-
-// A slow, subtle "breathing" on the coach's icon: the coach is present and
-// alive. Its own component, so the loop can stop while the dashboard is off
-// screen or sliding (useTabLive) without redrawing the dashboard.
-function Breathing({ children }: { children: ReactNode }) {
-  const live = useTabLive();
-  const scale = useSharedValue(1);
-  useEffect(() => {
-    if (!live) {
-      cancelAnimation(scale);
-      return;
-    }
-    scale.value = withRepeat(
-      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-  }, [live, scale]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 // The few parts that must know whether the dashboard is in front (popups that
@@ -1881,12 +1859,13 @@ function DashboardScreen() {
             style={[styles.aiCoachCard, { backgroundColor: C.card, borderColor: aiBorderColor }]}
           >
             <View style={styles.aiCoachRow}>
-              {/* Icon: Drona's ring of light, turning slowly */}
-              <Breathing>
-                <View style={[styles.aiCoachIconWrap, { backgroundColor: C.muted }]}>
-                  <DronaMark size={24} state="idle" />
-                </View>
-              </Breathing>
+              {/* Drona's ring, still. Its box used to "breathe" (scale 1 to 1.06,
+                  forever), and Android redrew this card and the whole window
+                  on every frame, also under an open drawer (trace on a
+                  OnePlus, 2026-12-19). No endless animation here. */}
+              <View style={[styles.aiCoachIconWrap, { backgroundColor: C.muted }]}>
+                <DronaMark size={24} state="idle" />
+              </View>
 
               {/* Text */}
               <View style={{ flex: 1 }}>
