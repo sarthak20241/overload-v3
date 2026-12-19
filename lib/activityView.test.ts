@@ -12,6 +12,7 @@ import {
   formatDistance,
   formatPace,
   isActivityWorkout,
+  sameSteps,
   SESSIONS_ONLY,
   splitActivities,
   averageLabel,
@@ -193,6 +194,10 @@ Deno.test("past steps in the Activity view: the grid's shade, the days counted, 
     activityItems(walks, steps).map((i) => i.kind === "steps" ? `${i.date} ${i.steps}` : i.workout.id),
     ["2026-12-19 10644", "late", "early", "2026-12-18 5457", "alone", "2026-11-29 23051"],
   );
+  // A re-read with the same steps is the same; a new count or a new day is not.
+  assertEquals(sameSteps(steps, new Map(steps)), true);
+  assertEquals(sameSteps(steps, new Map([...steps, ["2026-12-19", 10700]])), false);
+  assertEquals(sameSteps(steps, new Map([...steps, ["2026-12-15", 100]])), false);
   // No recorded walk at all still fills the list: the person this was made for.
   assertEquals(activityItems([], steps).length, 3);
 });

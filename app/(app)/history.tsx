@@ -53,7 +53,7 @@ import { pendingToHistoryRow } from '@/lib/pendingAdapters';
 import { earnedXp, importedFromLabel } from '@/lib/healthCardio';
 import {
   activityItems, activityKind, activityStats, activityWeek, averageLabel, daysLogged, formatDistance, formatPace,
-  localDay, splitActivities, stepsAverage, stepsLevel, type ActivityKind, type StepsByDay, type StepsDay,
+  localDay, sameSteps, splitActivities, stepsAverage, stepsLevel, type ActivityKind, type StepsByDay, type StepsDay,
 } from '@/lib/activityView';
 import { loadStepsWeek, loadStepsYear, onStepsSynced, peekStepsWeek, peekStepsYear } from '@/lib/stepsWeek';
 import { shortSteps } from '@/lib/activityGoals';
@@ -1088,8 +1088,8 @@ function useStepsYear(clerkId: string | null): StepsByDay {
     if (!clerkId) return;
     let live = true;
     const read = (fresh?: boolean) => loadStepsYear(supabase, clerkId, { fresh }).then((y) => {
-      // A failed read keeps what is on screen.
-      if (live && y) setValue(y);
+      // A failed read keeps what is on screen; the same steps redraw nothing.
+      if (live && y) setValue((old) => (sameSteps(old, y) ? old : y));
     });
     read();
     const off = onStepsSynced(() => read(true));

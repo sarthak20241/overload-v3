@@ -270,6 +270,13 @@ export function stepsByDay(rows: { metric_date: string; value: unknown }[]): Ste
   return out;
 }
 
+/** The same days with the same counts. (lib/sameJson cannot tell: a Map's JSON is always {}.) */
+export function sameSteps(a: StepsByDay, b: StepsByDay): boolean {
+  if (a.size !== b.size) return false;
+  for (const [d, n] of a) if (b.get(d) !== n) return false;
+  return true;
+}
+
 /** How strong a day's green is in History's grid: 0 no steps, 1 under 5k, 2 from 5k, 3 from 7.5k, 4 from 10k. */
 export function stepsLevel(steps: number | null | undefined): 0 | 1 | 2 | 3 | 4 {
   if (!steps || steps <= 0) return 0;
