@@ -16,9 +16,9 @@
  *            not, and what they dislike is not
  *   sports   the ones they name are the week's choices in phase 1's note, with a
  *            cardio goal; they are no fixed day, and no other sport turns up.
- *            These cases build phase 1 the signed-in way (lib/phaseBuildPrompt.ts)
+ *            Built the signed-in way (lib/phaseBuildPrompt.ts), but sports-guest
  *
- * Run (API credit; 13 cases, about 6 Sonnet calls and 8 cents each):
+ * Run (API credit; 14 cases, about 6 Sonnet calls and 8 cents each):
  *   ANTHROPIC_API_KEY=... npx tsx scripts/plan-kit-eval/run.mts     # ONLY=id  REPEAT=2  SHOW=1
  * Reads EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY for the catalog.
  */
@@ -41,7 +41,7 @@ const SHOW = process.env.SHOW === "1";
 const TODAY = "2026-12-04";
 
 type Kit = "none" | "weights" | "gym";
-interface Case { id: string; kit: Kit; yoga: boolean; intake: AnonIntake; want?: RegExp[]; avoid?: RegExp[]; sports?: string[] }
+interface Case { id: string; kit: Kit; yoga: boolean; intake: AnonIntake; want?: RegExp[]; avoid?: RegExp[]; sports?: string[]; guest?: boolean }
 
 const person = { experience: "beginner", frequency: 3, sessionMinutes: 45, gender: "F", ageYears: 34, heightCm: 162, weightKg: 74 };
 const cut = { goalWeightKg: 66, weeklyRateKg: 0.5, direction: "loss" as const, targets: { kcal: 1600, protein: 120, carb: 160, fat: 50 } };
@@ -74,6 +74,9 @@ const CASES: Case[] = [
     intake: { ...person, ...cut, goal: "fat_loss", goals: ["fat_loss", "general"], routinePrefs: "Equipment: none, bodyweight only. Mat Pilates twice a week please" } },
   // Sports they do: a choice for the week, not a day. `sports` = keys of SPORT.
   { id: "sports-no-kit", kit: "none", yoga: true, sports: ["swim", "tennis", "cycle", "walk"],
+    intake: { ...person, ...cut, goal: "fat_loss", goals: ["fat_loss", "general"], routinePrefs: "Equipment: none, bodyweight only. Yoga, swimming, tennis, cycling, walking" } },
+  // The same person with no account: phase 1 is built from the anonymous brief.
+  { id: "sports-guest", kit: "none", yoga: true, guest: true, sports: ["swim", "tennis", "cycle", "walk"],
     intake: { ...person, ...cut, goal: "fat_loss", goals: ["fat_loss", "general"], routinePrefs: "Equipment: none, bodyweight only. Yoga, swimming, tennis, cycling, walking" } },
   { id: "sports-gym", kit: "gym", yoga: false, sports: ["football", "climb"],
     intake: { ...person, gender: "M", weightKg: 78, experience: "intermediate", goal: "hypertrophy", goals: ["hypertrophy", "general"], routinePrefs: "Equipment: full gym. I like playing football and going bouldering" } },
@@ -164,7 +167,7 @@ async function runCase(c: Case): Promise<{ ok: boolean; note: string; detail: st
 
   // 2. Phase 1's workouts.
   // Signed in: the app's own request, with the profile in the context.
-  const signedIn = c.sports ? {
+  const signedIn = c.sports && !c.guest ? {
     training_preferences: sane.routinePrefs, experience_level: sane.experience, session_minutes: sane.sessionMinutes,
     goals: c.intake.goals, program: { title: program?.title, current_phase: p1 },
   } : null;

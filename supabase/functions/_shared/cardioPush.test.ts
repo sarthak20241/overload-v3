@@ -1,6 +1,7 @@
 // deno test --allow-all supabase/functions/_shared/cardioPush.test.ts
 import { assertEquals } from "jsr:@std/assert@1";
-import { cardioWords, decideCardio } from "./cardioPush.ts";
+import { CARDIO_UNTIL_HOUR, cardioWords, decideCardio } from "./cardioPush.ts";
+import { EVENING_FROM_HOUR } from "./foodDayPush.ts";
 
 const f = (goal: number, done: number, done_today = false) => ({ week: "2026-12-14", goal, done, done_today });
 
@@ -23,4 +24,8 @@ Deno.test("the words: true counts, any day counts, never missed or behind", () =
     assertEquals(/miss|behind|late|fail|should|—/i.test(`${w.title} ${w.body}`), false);
     assertEquals(/any day/.test(w.body), true);
   }
+});
+
+Deno.test("its hours end before the evening food message's: one run never sends both", () => {
+  assertEquals(CARDIO_UNTIL_HOUR <= EVENING_FROM_HOUR, true);
 });

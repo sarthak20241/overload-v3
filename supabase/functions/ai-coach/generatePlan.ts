@@ -506,7 +506,8 @@ When fat loss is the lifter's only goal, with no muscle or strength goal beside 
 /**
  * Read last, right before the model writes. The preferences sit far up in the
  * profile, and in plan-kit-eval (2026-12-19) a yoga named in one list with four
- * sports was left out in two builds of three without this line.
+ * sports was left out in two builds of three without this line. It repeats
+ * WISHES_RULE and EQUIPMENT_RULE on purpose: change it with them.
  */
 const LAST_LOOK =
   `Before you write, read their training preferences once more. Every exercise, style and floor practice (yoga, Pilates, stretching) they name has a line in this plan; every sport or outside cardio they name has none, unless they asked for it in a session.`;

@@ -376,7 +376,7 @@ Deno.test("targets carry the blocks; account delete takes the switches; the app 
 });
 
 Deno.test("cardio left: Saturday and Sunday afternoon, an open goal of the running phase, once a week", async () => {
-  const { pg, q, one, as, set, sent } = await db();
+  const { pg, q, one, as, set, sent, blocks } = await db();
   const SAT = "2026-12-19T11:00:00Z"; // 16:30 in Kolkata
   const due = (now = SAT) => one(`select get_cardio_push_candidates($1, 16, 19) v`, [now]);
   const P = "00000000-0000-0000-0000-0000000000b1", W = "00000000-0000-0000-0000-0000000000c1", S = "00000000-0000-0000-0000-0000000000c2";
@@ -409,6 +409,9 @@ Deno.test("cardio left: Saturday and Sunday afternoon, an open goal of the runni
   assertEquals((await due("2026-12-20T11:00:00Z")).length, 1);
   await q(`delete from push_sends`);
   await sent("cardio", "2026-12-14", "2026-12-19T11:00:00Z");
+  // On purpose: it is the day's one push, so that evening's food message waits for tomorrow.
+  assertEquals(await blocks("food_day", "u1", "2026-12-19T14:40:00Z"), ["daily_limit"]);
+  assertEquals(await blocks("food_day", "u1", "2026-12-20T14:40:00Z"), []);
   assertEquals(await due("2026-12-20T11:00:00Z"), []);
   await q(`delete from push_sends`);
   for (const d of [15, 16, 17, 18]) await sent("food_day", `2026-12-${d}`, `2026-12-${d}T14:30:00Z`);
