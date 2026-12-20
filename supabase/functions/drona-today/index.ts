@@ -44,10 +44,18 @@ function storeFor(db: SupabaseClient, userId: string, now: Date): Store {
     brief: () => (brief ??= readBrief(db, userId, now)),
     async catalog() {
       const out: EngineExercise[] = [];
+      // The equipment labels (migration 20261221100000); a database without them hides nothing.
+      const plain = "id, name, muscle_group, target_muscle, swap_pattern, category, metric_type";
+      let cols = `${plain}, equipment`;
       for (let at = 0; ; at += 1000) {
-        const data = await must("exercises", () =>
-          db.from("exercises").select("id, name, muscle_group, target_muscle, swap_pattern, category, metric_type")
-            .or(`created_by.is.null,created_by.eq.${userId}`).order("id").range(at, at + 999));
+        const data = await must("exercises", async () => {
+          const read = () => db.from("exercises").select(cols)
+            .or(`created_by.is.null,created_by.eq.${userId}`).order("id").range(at, at + 999);
+          const res = await read();
+          if (res.error?.code !== "42703" || cols === plain) return res;
+          cols = plain;
+          return await read();
+        });
         out.push(...data);
         if (data.length < 1000) return out;
       }

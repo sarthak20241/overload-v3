@@ -10,7 +10,7 @@
  * Nutrition, and must run in the mode just picked there.
  */
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { getFlagVariant } from '@/lib/analytics';
 import { FOOD_AUTO_FLAG } from '@/lib/parseSpeed';
 

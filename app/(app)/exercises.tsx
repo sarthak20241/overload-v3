@@ -28,7 +28,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon } from '@/components/ui/Icon';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
-import Animated from 'react-native-reanimated';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -44,6 +43,7 @@ import type { MetricType } from '@/lib/exercises';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { useToast } from '@/components/ui/Toast';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -95,7 +95,7 @@ export default function ExerciseLibraryScreen() {
 
   // Transform-driven slide — Reanimated's entering/exiting would pin the sheet's
   // frame and swallow the keyboard lift below. See useSheetSlide.
-  const { mounted: sheetMounted, slideStyle } = useSheetSlide(!!editTarget, 300, 200);
+  const { mounted: sheetMounted, slide } = useSheetSlide(!!editTarget);
   // The sheet outlives `editTarget` by one slide-out, so keep the row it was
   // opened for around to render (and to hand to the delete action) until then.
   const [sheetTarget, setSheetTarget] = useState<DbExercise | null>(null);
@@ -629,7 +629,7 @@ export default function ExerciseLibraryScreen() {
       {/* ── Edit sheet (own exercises only) ── */}
       <Portal>
         {sheetMounted && sheetTarget && (
-          <View style={styles.backdrop} pointerEvents={editTarget ? 'auto' : 'none'}>
+          <View collapsable={false} style={styles.backdrop} pointerEvents={editTarget ? 'auto' : 'none'}>
             {/* Backdrop tracks the open state, so the dim clears the moment the
                 sheet is dismissed instead of lingering through the slide-out. */}
             {editTarget && (
@@ -638,10 +638,10 @@ export default function ExerciseLibraryScreen() {
                 onPress={closeEdit}
               />
             )}
-            <Animated.View
+            <SheetView
+              slide={slide}
               style={[
                 styles.sheet,
-                slideStyle,
                 {
                   backgroundColor: C.elevated,
                   marginBottom: kbHeight,
@@ -746,7 +746,7 @@ export default function ExerciseLibraryScreen() {
                   </TouchableOpacity>
                 </View>
               </Pressable>
-            </Animated.View>
+            </SheetView>
           </View>
         )}
       </Portal>

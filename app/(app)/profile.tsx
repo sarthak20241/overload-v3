@@ -11,7 +11,8 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { PostHogMaskView } from 'posthog-react-native';
 import { deleteOverloadAccount } from '@/lib/deleteOverloadAccount';
 import { useClerkUser } from '@/hooks/useClerkUser';

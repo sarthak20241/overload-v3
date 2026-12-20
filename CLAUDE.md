@@ -55,6 +55,7 @@ EVAL_VIA_CLI=1 npx tsx scripts/program-activity-eval/run.mts
 # Plan equipment: a sign-up plan stays inside the kit the person has (none / weights
 # at home / gym), and has yoga only when their words name it. Runs the program and
 # phase 1 build with today's code against the live catalog. API credit. ONLY=id REPEAT=2 SHOW=1
+# mixed-bar-no-bench: dumbbells and a pull-up bar, no bench: both used, no bench exercise.
 # wish-* cases: exercises and styles the catalog lacks (Jefferson curl, steel mace, L-sit, Pilates) must be in the plan.
 # sports-* cases: a sport they name is an optional cardio choice for the week in the phase note, never a fixed day; nobody gets one they did not name.
 ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
@@ -170,6 +171,7 @@ deno test --allow-all lib/startSheetList.test.ts # Start Workout sheet: the save
 deno test --allow-all lib/sheetSpring.test.ts # a drawer moved by the native driver: a spring with no bounce moves in every picture at 60, 90 and 120 Hz (a timing has only 60 steps a second)
 deno test --allow-all lib/sameJson.test.ts # unlessSame: a refresh that reads the same data keeps the old value, so the screen does not redraw
 deno test --allow-all lib/keyboardCover.test.ts # keyboard lift: on Android RN's keyboard height leaves out the nav bar (edge-to-edge), so lifts add it back; iOS unchanged
+deno test --allow-all lib/clock.test.ts # running clocks (workout, rest, stopwatch): the number lives outside React, so a second redraws one text and not the screen
 deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen: render time summed per screen, list rows counted; sent with tab_switch as `renders` and `after`
 deno test --allow-all lib/growList.test.ts # long lists (Routines, History) are drawn a few cards at a time: the first 8 with the screen, then 10 a step; a month keeps its place and its real count
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/localCache.test.ts # saved data at launch: the first screen's entries are read first, a named wait ends on its own entries, one read per key, sign-out reads again
@@ -222,7 +224,7 @@ deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: To
 deno test --allow-all supabase/functions/_shared/handWeights.test.ts lib/sets.test.ts # dumbbells: people log the weight of ONE; which lifts hold two, and volume counts both (workout_sets.weights_held, 1 on every older set)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/weights_held.check.ts # weights_held on PGlite: old sets keep their volume, a pair counts twice in every SQL total (not in CI)
 deno test --allow-all --no-check --unstable-sloppy-imports lib/setRows.test.ts # saving sets on a database that has no weights_held column yet
-deno test --allow-all lib/warmup.test.ts # the warm-up that opens a workout: which moves a session gets (moves that do the same job take turns by day), three 5 min yoga flows that take turns, off after 3 skipped in a row, moves ticked one by one (workouts.warmup_moves when only some), the full-screen player that runs them (three short tips a move, the bars, previous and next; components/workout/WarmupTimer.tsx). Never an exercise: it sits beside the exercise list (workouts.warmup), so no total sees it. Moves and what a clip must show: .planning/warmup-yoga-moves.md
+deno test --allow-all lib/warmup.test.ts # the warm-up that opens a workout: which moves a session gets (moves that do the same job take turns by day), three 5 min yoga flows that take turns, off after 3 skipped in a row, moves ticked one by one (workouts.warmup_moves when only some), the full-screen player that runs them (three short tips a move, the bars, previous and next, the clip mirrored for the other side; components/workout/WarmupTimer.tsx). Never an exercise: it sits beside the exercise list (workouts.warmup), so no total sees it. Moves and what a clip must show: .planning/warmup-yoga-moves.md
 deno test --allow-all lib/yogaOffer.test.ts lib/namedActivities.test.ts # TODAY card's one small line: a yoga warm-up for who names yoga (kept on after 3 days of taps, gone when ignored for 3 weeks), a sport on a rest day while the week's cardio goal is open
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
@@ -370,7 +372,9 @@ deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: who
 deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/onboardingSave.test-import-map.json lib/onboardingSave.test.ts # the profile save on a fake table: a kit answer never loses saved training notes (failed read, 500 characters)
 deno test --allow-all lib/sessionLength.test.ts   # onboarding session length: saved number survives a coach form build
-deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts # the exercise list a plan build is shown: shorter for "no equipment" or "weights at home", whole when anything else names equipment
+deno test --allow-all supabase/functions/_shared/exerciseKit.test.ts # equipment labels (exercises.equipment: all a row needs, 'a|b' = either, {} = nothing, NULL = not known) against what a person has (user_profiles.equipment): one check for plans, chat and swaps; fails when a catalog row has no label. A migration that adds catalog exercises must set equipment
+deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts supabase/functions/ai-coach/kitCheck.test.ts # what a plan build is shown for a kit list; a chat card with exercises they lack the kit for goes back to Drona once; "I bought bands" changes the saved list, a hotel day does not
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/equipment_labels.check.ts # both equipment columns + coach_change_equipment on PGlite: own row only, a new sign-up answer starts the list again (not in CI)
 deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session time limit: "20 minutes" in free text or profile, every built session trimmed to it
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it
 deno test --allow-all supabase/functions/ai-coach/regionRules.test.ts # FOOD_REGION_RULES: each region gets only its block, no rule lost, off = today
@@ -567,4 +571,6 @@ The same five widgets and the same card, in Kotlin: `modules/glance/android`. Re
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
 - An on/off switch is `<Toggle value onChange label />` (`components/ui/Toggle.tsx`), not React Native's `Switch`: iOS 26 keeps that one's knob white, so in the dark theme "on" is one white pill.
+- Import `useFocusEffect` and `useNavigation` from `@/hooks/useFocusEffect`, never from `expo-router`: expo-router's own redraw the whole screen on every tab switch, also a hidden one. A screen that shows something about today calls `useFocusDay()`. On a main tab, read a link value with `<RouteParam>` (`components/ui/RouteParam.tsx`), not `useLocalSearchParams`, and ask "am I in front?" in a small child, not in the screen: both redraw on every switch too.
+- Never keep a running number (a timer, a stopwatch) in `useState` of a screen or in a context. Put it in a `createClock()` (`lib/clock.ts`) and show it with `<ClockText>` (`components/workout/ClockText.tsx`).
 - `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.

@@ -75,7 +75,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, onClose, 
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <SheetSlide inMs={320} outMs={180}>
+        <SheetSlide outMs={180}>
           <View
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >

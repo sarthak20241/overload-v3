@@ -18,6 +18,7 @@ import { track } from '@/lib/analytics';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { haptics } from '@/lib/haptics';
 import { createSavedMeal, type ParsedMealItem } from '@/lib/dietData';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -41,7 +42,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const { mounted, slideStyle } = useSheetSlide(open);
+  const { mounted, slide } = useSheetSlide(open);
   const [kbHeight, setKbHeight] = useState(0);
 
   useEffect(() => {
@@ -100,7 +101,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
 
   return (
     <Portal>
-      <View style={s.backdrop} pointerEvents={open ? 'auto' : 'none'}>
+      <View collapsable={false} style={s.backdrop} pointerEvents={open ? 'auto' : 'none'}>
         {open && (
           <Animated.View
             entering={FadeIn.duration(200)}
@@ -110,8 +111,9 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
             <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           </Animated.View>
         )}
-        <Animated.View
-          style={[s.sheet, slideStyle, {
+        <SheetView
+          slide={slide}
+          style={[s.sheet, {
             backgroundColor: C.elevated,
             // The keyboard covers the home indicator, so reserving its inset
             // while the keyboard is up just leaves dead space under the button.
@@ -157,7 +159,7 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
               <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save meal'}</Text>
             </Pressable>
           </Pressable>
-        </Animated.View>
+        </SheetView>
       </View>
     </Portal>
   );

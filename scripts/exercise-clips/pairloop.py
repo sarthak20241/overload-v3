@@ -3,6 +3,7 @@
 # position to the end position. This cuts out one half, drops the still frames at both ends, then plays
 # it forward and backward, so the loop has no seam and shows the full range.
 # env: CRF, REPSEC = seconds for one rep (default 4), T0/T1 = first/last source frame (default: found from motion),
+# EASE = 0 to 1, how much to slow down into both turns, for a move that is still fast where it is cut (else it looks like a jump),
 # ANCHOR = L or R: put all the padding on the other side, for a weight that leaves the picture on that side.
 import os,subprocess,sys
 import numpy as np
@@ -18,6 +19,10 @@ t1=int(E.get('T1',min([n-1]+[i for i in range(n//2,n) if z[i]<z.max()*.06])))
 k=t1-t0+1
 if k<12: sys.exit(f'{src} {side}: only {k} frames of movement ({t0} to {t1}), set T0 and T1 by hand')
 rep=float(E.get('REPSEC','4')); slow=rep*FPS/(2*k)
+pts=f"N/{FPS}/TB*{slow:.4f}"
+if ease:=float(E.get('EASE',0)):   # x = how far along its way a frame is, u(x) = when it shows: later near both ends, so the body slows down
+    u=lambda x:f"({1-ease:.2f}*{x}+{ease}*acos(1-2*{x})/PI)"
+    pts=f"{rep/2}/TB*if(lt(N,{k}),{u(f'(N/{k})')},2-{u(f'(({2*k}-N)/{k})')})"
 # the half is 0.88 as wide as it is tall: pad it to a square with the plain stage colour of each side.
 # The side colour is the middle value over all frames and over 61 rows, so a hand at the edge is not smeared.
 pad=(H-(half-6))//2; x0=0 if side=='L' else half+6
@@ -34,7 +39,7 @@ l=np.where(A=='L',1,(X-x+1)/14); r=np.where(A=='R',1,(x+w-X)/14)
 alpha=np.broadcast_to(255*(1-np.clip(np.minimum(l,r),0,1)),(H,H))
 png=np.concatenate([np.clip(plate,0,255).transpose(2,0,1),alpha[None]]).astype(np.uint8).tobytes()
 vf=(f"[0:v]{c},trim=start_frame={t0}:end_frame={t1+1},setpts=PTS-STARTPTS,split[a][b];[b]reverse[r];[a][r]concat,"
-    f"setpts=N/{FPS}/TB*{slow:.4f},fps={FPS},crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
+    f"setpts='{pts}',fps={FPS},crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
     f"[1:v]loop=-1:1:0,setpts=N/{FPS}/TB[p];[h][p]overlay=0:0:format=yuv444:shortest=1,"
     f"scale={size}:{size}:flags=lanczos,setsar=1[v]")
 subprocess.run(['ffmpeg','-v','error','-y','-i',src,'-f','rawvideo','-pix_fmt','yuva444p','-s',f'{H}x{H}','-i','pipe:0',

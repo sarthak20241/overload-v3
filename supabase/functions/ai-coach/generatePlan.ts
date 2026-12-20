@@ -490,6 +490,7 @@ export const WISHES_RULE =
  */
 export const EQUIPMENT_RULE =
   `Equipment is a hard limit, not a preference. Before you assign anything, settle what the lifter has, from their training preferences and this request:
+- user_context.equipment, when present, is their saved list: that, what this request adds, and bodyweight, nothing else. "gym" is everything, [] is nothing. The lines below are for when it is absent.
 - They say home and say nothing about equipment: they have none. Bodyweight only.
 - No equipment, or bodyweight only: exercises done with the body alone on the floor, a wall, a chair or a step. No dumbbells, bands, barbells, benches, machines or cables, and nothing that hangs from a bar or straps: no pull-ups, chin-ups, inverted or bodyweight rows, or hanging work. Train the back lying face down on the floor instead.
 - Weights at home, without saying which: dumbbells and bodyweight. No barbells, machines, cables or bands, and nothing that hangs from a bar.

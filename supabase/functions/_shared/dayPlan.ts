@@ -15,6 +15,7 @@
  * dayPlan.test.ts; run on real past days by scripts/today-engine/replay.mts.
  */
 import { estimateWorkoutMinutes } from '../ai-coach/sessionTime.ts';
+import { kitAllows as labelAllows } from './exerciseKit.ts';
 import { rankSwaps } from './exerciseSwaps.ts';
 import { HOME_MOVE_NAMES, homeMoves } from './homeMoves.ts';
 import type { DayWorkout, DayWorkoutExercise } from './plannedDays.ts';
@@ -141,6 +142,8 @@ const NEEDS_BENCH = /incline|decline|bench|preacher|seated|machine|cable|kettleb
 /** Can this exercise be done with what they have today? */
 export function kitAllows(kit: Kit, e: EngineExercise): boolean {
   if (kit === 'gym') return true;
+  // The label says it; the name rules below are for a row with none.
+  if (e.equipment) return labelAllows(e.equipment, kit === 'weights' ? ['dumbbells'] : []);
   if (HOME_MOVE_NAMES.has(lower(e.name))) return true;
   const category = lower(e.category);
   if (category === 'bodyweight' && lower(e.metric_type) !== 'weighted_bodyweight' && !NEEDS_GEAR.test(e.name)) return true;

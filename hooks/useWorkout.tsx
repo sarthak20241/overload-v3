@@ -7,6 +7,7 @@ import { consumeRecommendationStart, recordRecommendationVisit } from '@/lib/tod
 import { supabase } from '@/lib/supabase';
 import { holdWorkoutPush } from '@/lib/pushPrefsApi';
 import { workoutCardStore } from '@/lib/workoutCardStore';
+import { createClock, type Clock } from '@/lib/clock';
 import {
   persistActiveWorkout,
   clearActiveWorkout,
@@ -31,7 +32,12 @@ interface WorkoutContextType {
   isPaused: boolean;
   routineId: string | null;
   routineName: string;
-  elapsed: number;
+  /**
+   * The seconds so far, outside React state: in here it redrew every reader of
+   * this context (dashboard, tab bar, the whole workout screen) once a second.
+   * Show it with <ClockText>, read it once with `elapsedClock.get()`.
+   */
+  elapsedClock: Clock;
   exercises: ActiveWorkoutExercise[];
   /** The warm-up at the top of the session, or null for one without (lib/warmup). */
   warmup: WarmupState | null;
@@ -105,7 +111,7 @@ const WorkoutContext = createContext<WorkoutContextType>({
   isPaused: false,
   routineId: null,
   routineName: '',
-  elapsed: 0,
+  elapsedClock: createClock(),
   exercises: [],
   warmup: null,
   setWarmup: () => {},
@@ -133,7 +139,8 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   const [isPaused, setIsPaused] = useState(false);
   const [routineId, setRoutineId] = useState<string | null>(null);
   const [routineName, setRoutineName] = useState('');
-  const [elapsed, setElapsed] = useState(0);
+  const [elapsedClock] = useState(() => createClock());
+  const setElapsed = elapsedClock.set;
   const [exercises, setExercises] = useState<ActiveWorkoutExercise[]>([]);
   const [warmup, setWarmup] = useState<WarmupState | null>(null);
   const [exerciseStarted, setExerciseStarted] = useState<boolean[]>([]);
@@ -336,8 +343,7 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
 
   // Debounced auto-persist while a workout is active. Fires ~800ms after the
   // last change to any logged field (sets, flags, current exercise, pause).
-  // `elapsed` is deliberately not a dependency — the timer anchor captures it,
-  // so we don't rewrite the snapshot every second.
+  // The elapsed time is not in it: the timer anchor carries it.
   useEffect(() => {
     if (!isActive) return;
     const t = setTimeout(() => persistActiveWorkout(buildSnapshot()), 800);
@@ -367,13 +373,13 @@ export function WorkoutProvider({ children }: { children: ReactNode }) {
   }, [isActive, isPaused]);
 
   const value = useMemo(() => ({
-    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmup,
+    isActive, isPaused, routineId, routineName, elapsedClock, exercises, warmup, setWarmup,
     exerciseStarted, exerciseFinished, setExerciseStarted, setExerciseFinished,
     currentIdx, setCurrentIdx,
     startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,
   }), [
-    isActive, isPaused, routineId, routineName, elapsed, exercises, warmup, setWarmup,
+    isActive, isPaused, routineId, routineName, elapsedClock, exercises, warmup, setWarmup,
     exerciseStarted, exerciseFinished, currentIdx,
     startWorkout, finishWorkout, isDayWorkout, hydrateFromSnapshot, setCaptureState, flushCapture, timerAnchor, updateExercises,
     pauseWorkout, resumeWorkout, togglePause,

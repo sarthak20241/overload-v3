@@ -16,13 +16,14 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
-  SlideInDown, SlideOutDown, FadeIn, FadeInDown, Easing,
+  FadeIn, FadeInDown, Easing,
   useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, runOnJS,
 } from 'react-native-reanimated';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Portal } from '@/components/ui/Portal';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { GoalIntake } from '@/components/program/GoalIntake';
 import { ClampedText, ProgramRoad } from '@/components/program/ProgramRoad';
 import { ProjectedCurve } from '@/components/onboarding/ProjectedCurve';
@@ -44,6 +45,8 @@ import { useClerkUser, hasClerkKey } from '@/hooks/useClerkUser';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { coachFormSessionChoices, coachFormSessionOption, formSessionRange, sessionMinutesValue } from '@/lib/sessionLength';
 import { loadProfileRow } from '@/lib/profileReads';
+import { useKit } from '@/hooks/useKit';
+import { formAnswer } from '@/lib/exerciseKit';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addGuestRoutine } from '@/lib/guestStore';
 import { structuredToProgram, saveProgram, applyPhaseTargets, clampDiet, type GeneratedProgram } from '@/lib/programData';
@@ -3979,6 +3982,7 @@ function GeneratePlanScreen({
         original={swapEx.planned ? swapFromFor(swapEx.planned, swapCatalog.exercises) : null}
         exercises={swapCatalog.exercises}
         doneIds={swapCatalog.doneIds}
+        kit={swapCatalog.kit}
         excludeIds={swapExcludeIds(workout, index, swapCatalog.exercises)}
         scopeNote="It saves with your plan."
         backLabel="Back to the plan"
@@ -4484,7 +4488,10 @@ function GenerateWorkoutScreen({
 
   const [focus, setFocus] = useState('');
   const [duration, setDuration] = useState('45 min');
-  const [equipment, setEquipment] = useState('Full Gym');
+  // Starts on the equipment they have (hooks/useKit), until they pick.
+  const [pickedEquipment, setEquipment] = useState<string | null>(null);
+  const kit = useKit(true);
+  const equipment = pickedEquipment ?? formAnswer(kit);
   const [loading, setLoading] = useState(false);
   // Kept for back-compat with the runGeneration signature; the inline
   // refine UI it used to drive has been replaced by the conversational
@@ -6419,9 +6426,8 @@ export function CoachSheet({
         <CoachBusyContext.Provider value={reportBusy}>
         <CoachCloseContext.Provider value={handleClose}>
         <CoachSessionIdContext.Provider value={sessionId}>
-        <Animated.View
-          entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
+        <SheetSlide outMs={200}>
+        <View
           style={[
             s.modalContainer,
             {
@@ -6638,7 +6644,8 @@ export function CoachSheet({
               )}
             </>
           )}
-        </Animated.View>
+        </View>
+        </SheetSlide>
         </CoachSessionIdContext.Provider>
         </CoachCloseContext.Provider>
         </CoachBusyContext.Provider>

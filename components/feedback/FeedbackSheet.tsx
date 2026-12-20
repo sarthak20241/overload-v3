@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/Toast';
 import { FistBump } from '@/components/ui/FistBump';
 import { haptics } from '@/lib/haptics';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { keyboardCover } from '@/hooks/keyboardCover';
 import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -55,7 +56,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
   const [kbHeight, setKbHeight] = useState(0);
   // Transform-driven slide: entering/exiting would pin the frame and swallow
   // the keyboard lift below (hooks/useSheetSlide).
-  const { mounted, slideStyle } = useSheetSlide(visible, 300, 200);
+  const { mounted, slide } = useSheetSlide(visible);
 
   // A screen reader stays on the screen behind unless it is moved to the title
   // (as components/coach/DronaCardPopup does).
@@ -131,6 +132,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
       {mounted && (
         <View
           style={styles.backdrop}
+          collapsable={false}
           pointerEvents={visible ? 'auto' : 'none'}
           accessibilityViewIsModal={visible}
           importantForAccessibility="yes"
@@ -140,7 +142,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
               <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
             </Animated.View>
           )}
-          <Animated.View style={[styles.sheet, slideStyle, {
+          <SheetView slide={slide} style={[styles.sheet, {
             backgroundColor: C.elevated,
             borderTopColor: C.borderSubtle,
             marginBottom: kbHeight,
@@ -220,7 +222,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
             </TouchableOpacity>
             </>
             )}
-          </Animated.View>
+          </SheetView>
         </View>
       )}
     </Portal>

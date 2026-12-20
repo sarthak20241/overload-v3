@@ -22,7 +22,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useWidgetFuel } from '@/hooks/useWidgetFuel';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import { useTheme } from '@/hooks/useTheme';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { HeroWash } from '@/components/ui/HeroWash';
@@ -332,6 +333,8 @@ export default function NutritionScreen() {
     const sub = AppState.addEventListener('change', (next) => { if (next === 'active') tick(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, []);
+  // The same for a visit to this tab on a new day.
+  useFocusDay();
   const viewIso = ymd(viewDate);
   const todayIso = ymd(new Date());
   const isToday = viewIso === todayIso;

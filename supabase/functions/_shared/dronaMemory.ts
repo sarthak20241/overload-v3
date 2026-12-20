@@ -16,6 +16,7 @@
  * injected, so the eval drives the real code from Node.
  */
 import { askJev, asNoul, type JevDeps, type JevQuestion } from '../ai-coach/jev.ts';
+import { factKitArgs, KIT_CHANGE_SCHEMA, type KitChange, readKitChange } from './exerciseKit.ts';
 
 export const MEMORY_CATEGORIES = [
   'preference', 'constraint', 'injury', 'equipment', 'schedule', 'diet', 'goal_context', 'decision', 'other',
@@ -48,6 +49,8 @@ export interface MemoryFactIn {
   ends_on?: string;
   /** The key of a saved note this one makes wrong; it ends. */
   replaces_key?: string;
+  /** What it changes in the person's equipment list (exerciseKit.ts). */
+  equipment_change?: KitChange;
 }
 
 export interface MemoryRow {
@@ -119,6 +122,7 @@ export const WRITE_FACT_TOOL = {
         enum: [...NOTE_KINDS],
         description: 'lasting (default): true until they say otherwise. for_now: true for some weeks (a swap they are trying, travel, a temporary limit).',
       },
+      equipment_change: KIT_CHANGE_SCHEMA,
       replaces_key: {
         type: 'string',
         description: 'Optional. The key of a current-memory fact this one makes wrong (e.g. "home equipment" when they now train in a gym). That fact ends.',
@@ -177,6 +181,8 @@ export function readWriterCalls(content: unknown): MemoryFactIn[] {
     const rkey = typeof block.input?.replaces_key === 'string'
       ? block.input.replaces_key.trim().replace(/\s+/g, ' ').toLowerCase() : '';
     if (rkey.length >= 1 && rkey.length <= 60 && rkey !== key) fact.replaces_key = rkey;
+    const change = readKitChange(block.input?.equipment_change);
+    if (change) fact.equipment_change = change;
     out.push(fact);
     if (out.length >= MAX_FACTS) break;
   }
@@ -244,6 +250,22 @@ export interface CatchDeps {
 
 export type CatchOutcome = 'no' | 'nothing' | 'saved' | 'failed';
 export type SaveResult = 'saved' | 'refused' | 'error';
+
+/**
+ * A fact that was saved may also change the person's equipment list. Best
+ * effort: before migration 20261221100000 there is no list, and the fact itself
+ * is safe either way. A refused fact (they asked to forget it) changes nothing.
+ */
+export async function saveFactKit(
+  db: { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> },
+  userId: string, f: MemoryFactIn, saved: SaveResult,
+): Promise<void> {
+  const args = saved === 'saved' ? factKitArgs(f) : null;
+  if (!args) return;
+  try {
+    await db.rpc('coach_change_equipment', { ...args, p_user_id: userId });
+  } catch { /* the fact is saved */ }
+}
 
 /** What coach_remember_fact_for's answer means for a retry. */
 export function saveResult(data: unknown, error: unknown): SaveResult {

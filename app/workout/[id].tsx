@@ -5,14 +5,14 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, ScrollView, FlatList,
   StyleSheet, Pressable, BackHandler,
-  Keyboard, Platform, useWindowDimensions, AppState,
+  Keyboard, Platform, useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Icon } from '@/components/ui/Icon';
 import Animated, {
   FadeIn, FadeOut, FadeInDown, ZoomIn, SlideInRight, SlideInLeft, Easing,
-  useSharedValue, useAnimatedStyle, withTiming, withRepeat, withSpring, runOnJS,
+  useSharedValue, useAnimatedStyle, withTiming, withSpring, runOnJS,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector, ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,6 +21,9 @@ import { track } from '@/lib/analytics';
 import { useTheme } from '@/hooks/useTheme';
 import { readPreferences, usePreferences, REST_BETWEEN_SIDES_SECONDS } from '@/hooks/usePreferences';
 import { useWorkout } from '@/hooks/useWorkout';
+import { useClock } from '@/hooks/useClock';
+import { createClock } from '@/lib/clock';
+import { ClockText, RestSignals, RestStrip } from '@/components/workout/ClockText';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { findGuestRoutine, addGuestWorkout, addGuestRoutine, getGuestRoutines, updateGuestRoutine, getPreviousPerformance, getPreviousPerformanceForExerciseName, getGuestAllTimeBestWeight } from '@/lib/guestStore';
 import { getActiveWorkoutSnapshot, clearActiveWorkout, takeResumeCapture, type ActiveWorkoutCapture, type InputDraft } from '@/lib/activeWorkoutPersistence';
@@ -63,9 +66,9 @@ import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { useToast } from '@/components/ui/Toast';
 import { openMusicApp } from '@/lib/musicLinks';
-import { startRestEndCue, endRestEndCue } from '@/lib/restCue';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { haptics } from '@/lib/haptics';
@@ -181,14 +184,6 @@ function predictNextMember(exs: ActiveWorkoutExercise[], fromIdx: number, finish
   if (rotation.length === 0) return null;
   const minDone = Math.min(...rotation.map(doneSim));
   return rotation.find((i) => doneSim(i) === minDone) ?? rotation[0];
-}
-
-function fmt(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
 // Post-save offer to bring the source routine in line with what the session
@@ -329,9 +324,10 @@ export default function ActiveWorkoutScreen() {
   const [inputDistance, setInputDistance] = useState('');
   const [inputResistance, setInputResistance] = useState('');
   // Inline stopwatch for duration exercises (gated on prefs.inlineTimerForDuration).
-  // swElapsed is the live seconds; it's the source of truth for the logged set
+  // swClock holds the live seconds; it's the source of truth for the logged set
   // while running, falling back to the typed inputDuration when stopped/manual.
-  const [swElapsed, setSwElapsed] = useState(0);
+  const [swClock] = useState(() => createClock());
+  const swHasTime = useClock(swClock, (s) => s > 0);
   const [swRunning, setSwRunning] = useState(false);
   // Briefly true after logging a weight PR, to flash the celebration badge.
   const [prCelebrate, setPrCelebrate] = useState(false);
@@ -374,8 +370,6 @@ export default function ActiveWorkoutScreen() {
   const [saving, setSaving] = useState(false);
   const [showAddExercise, setShowAddExercise] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [exerciseTimer, setExerciseTimer] = useState(0);
-  const [restTimer, setRestTimer] = useState(0);
   // True from the moment a set is logged until the user either logs the next
   // set or taps "Skip rest". Drives the dedicated rest card so rest can be
   // ended without being forced to log a set just to clear the timer.
@@ -384,7 +378,7 @@ export default function ActiveWorkoutScreen() {
   // the workout context so they persist when this screen unmounts on tab
   // switches (previously local state, which reset completed exercises back to
   // grey and snapped the view back to the first exercise on return).
-  const { exerciseStarted, exerciseFinished, setExerciseStarted, setExerciseFinished, currentIdx, setCurrentIdx } = workout;
+  const { exerciseStarted, exerciseFinished, setExerciseStarted, setExerciseFinished, currentIdx, setCurrentIdx, elapsedClock } = workout;
   // Alert states
   const [showCancelAlert, setShowCancelAlert] = useState(false);
   const [showNoSetsAlert, setShowNoSetsAlert] = useState(false);
@@ -451,15 +445,11 @@ export default function ActiveWorkoutScreen() {
   // sit just above it (the bar only renders when there are exercises).
   const [bottomBarH, setBottomBarH] = useState(0);
 
-  const exerciseTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [restClock] = useState(() => createClock()); // seconds since the last set
   const restTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const swTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const swStartRef = useRef<number | null>(null); // wall-clock ms at the current run's start
   const swBaseRef = useRef(0);                     // seconds accumulated before the current run
-  // Mirrors swElapsed for readers that must not re-run on every 200ms tick — the
-  // index-change effect banks the live value without taking it as a dependency.
-  const swElapsedRef = useRef(0);
-  const exerciseStartTimeRef = useRef<number | null>(null);
   const lastSetTimeRef = useRef<number | null>(null);
   const pillStripRef = useRef<ExercisePillStripHandle>(null);
   // A resume's transient capture (half-logged unilateral side + inline stopwatch),
@@ -614,14 +604,14 @@ export default function ActiveWorkoutScreen() {
     Keyboard.dismiss();
     setCoachContext(buildWorkoutCoachContext({
       routineName: workout.routineName,
-      elapsedSeconds: workout.elapsed,
+      elapsedSeconds: elapsedClock.get(),
       exercises: workout.exercises,
       currentIdx,
       finished: exerciseFinished,
       kind,
     }));
     setCoachOpen(true);
-  }, [workout.routineName, workout.elapsed, workout.exercises, currentIdx, exerciseFinished]);
+  }, [workout.routineName, elapsedClock, workout.exercises, currentIdx, exerciseFinished]);
   // Quick mid-set help (top bar + rest card).
   const openCoach = useCallback(() => openCoachWith('live'), [openCoachWith]);
   // End-of-session review (finish confirmation). Opens the coach and lets it
@@ -692,8 +682,8 @@ export default function ActiveWorkoutScreen() {
 
   // Transform-driven slide for the finish sheet — Reanimated's entering/exiting
   // would pin its frame and swallow the keyboard lift. See useSheetSlide.
-  const { mounted: finishSheetMounted, slideStyle: finishSlideStyle } =
-    useSheetSlide(showFinishSheet, 350, 200);
+  const { mounted: finishSheetMounted, slide: finishSlide } =
+    useSheetSlide(showFinishSheet);
 
   // Load routine on mount
   useEffect(() => {
@@ -750,11 +740,6 @@ export default function ActiveWorkoutScreen() {
       // commit, where the index-change reset effect fires and clears it.
       const cap = takeResumeCapture(snap!);
       if (cap) resumePendingRef.current = { idx: snap!.currentIdx, cap };
-      // Restart the open exercise's sub-timer so its ELAPSED readout counts up
-      // instead of sitting frozen at 0 (sub-timers aren't in the snapshot).
-      if (snap!.exerciseStarted[snap!.currentIdx] && !snap!.exerciseFinished[snap!.currentIdx]) {
-        startExerciseTimer();
-      }
       setLoading(false);
       return;
     }
@@ -992,24 +977,6 @@ export default function ActiveWorkoutScreen() {
     />
   ) : null);
 
-  // Exercise timer
-  const startExerciseTimer = useCallback(() => {
-    if (exerciseTimerRef.current) clearInterval(exerciseTimerRef.current);
-    exerciseStartTimeRef.current = Date.now();
-    setExerciseTimer(0);
-    exerciseTimerRef.current = setInterval(() => {
-      if (exerciseStartTimeRef.current) {
-        setExerciseTimer(Math.floor((Date.now() - exerciseStartTimeRef.current) / 1000));
-      }
-    }, 1000);
-  }, []);
-
-  const stopExerciseTimer = useCallback(() => {
-    if (exerciseTimerRef.current) clearInterval(exerciseTimerRef.current);
-    exerciseTimerRef.current = null;
-    exerciseStartTimeRef.current = null;
-  }, []);
-
   // Rest timer. overrideTarget (seconds) drives a shorter inter-side rest for
   // unilateral sets; omit it for the normal between-sets rest (restSeconds).
   // `target` is analytics only: the real target is derived from state (see
@@ -1022,11 +989,11 @@ export default function ActiveWorkoutScreen() {
     if (restTimerRef.current) clearInterval(restTimerRef.current);
     lastSetTimeRef.current = Date.now();
     setRestOverrideTarget(overrideTarget ?? null);
-    setRestTimer(0);
+    restClock.set(0);
     setIsResting(true);
     restTimerRef.current = setInterval(() => {
       if (lastSetTimeRef.current) {
-        setRestTimer(Math.floor((Date.now() - lastSetTimeRef.current) / 1000));
+        restClock.set(Math.floor((Date.now() - lastSetTimeRef.current) / 1000));
       }
     }, 1000);
   }, []);
@@ -1038,7 +1005,7 @@ export default function ActiveWorkoutScreen() {
     setRestOverrideTarget(null);
     setRestGroupTarget(null);
     setRestGroupId(null);
-    setRestTimer(0);
+    restClock.set(0);
     setIsResting(false);
   }, []);
 
@@ -1049,7 +1016,7 @@ export default function ActiveWorkoutScreen() {
     setSwRunning(true);
     swTimerRef.current = setInterval(() => {
       if (swStartRef.current != null) {
-        setSwElapsed(swBaseRef.current + (Date.now() - swStartRef.current) / 1000);
+        swClock.set(swBaseRef.current + (Date.now() - swStartRef.current) / 1000);
       }
     }, 200);
   }, []);
@@ -1061,26 +1028,23 @@ export default function ActiveWorkoutScreen() {
       const total = swBaseRef.current + (Date.now() - swStartRef.current) / 1000;
       swBaseRef.current = total;
       swStartRef.current = null;
-      setSwElapsed(total);
+      swClock.set(total);
       setInputDuration(formatDuration(total)); // keep the typed field / commit value in sync
     }
     setSwRunning(false);
   }, []);
-
-  useEffect(() => { swElapsedRef.current = swElapsed; }, [swElapsed]);
 
   const resetStopwatch = useCallback(() => {
     if (swTimerRef.current) clearInterval(swTimerRef.current);
     swTimerRef.current = null;
     swStartRef.current = null;
     swBaseRef.current = 0;
-    setSwElapsed(0);
+    swClock.set(0);
     setSwRunning(false);
   }, []);
 
   useEffect(() => {
     return () => {
-      if (exerciseTimerRef.current) clearInterval(exerciseTimerRef.current);
       if (restTimerRef.current) clearInterval(restTimerRef.current);
       if (swTimerRef.current) clearInterval(swTimerRef.current);
     };
@@ -1125,7 +1089,7 @@ export default function ActiveWorkoutScreen() {
         // banked from the ref so a running timer's live value is caught without
         // this effect having to tick along with it.
         const leavingAxes = metricTypeDef(metricTypeOf(leaving.exercise)).axes;
-        const sw = swElapsedRef.current;
+        const sw = swClock.get();
         inputDraftsRef.current[leavingId] = {
           weight: inputWeight,
           reps: inputReps,
@@ -1211,7 +1175,7 @@ export default function ActiveWorkoutScreen() {
     setPendingFirst(cap.pendingFirst);
     if (cap.stopwatchSeconds > 0) {
       swBaseRef.current = cap.stopwatchSeconds;
-      setSwElapsed(cap.stopwatchSeconds);
+      swClock.set(cap.stopwatchSeconds);
       setInputDuration(formatDuration(cap.stopwatchSeconds));
     }
     // Typed-but-not-logged weight/reps. Merged rather than assigned so a draft
@@ -1261,8 +1225,8 @@ export default function ActiveWorkoutScreen() {
   // save that survives a swipe-away.
   const setCaptureState = workout.setCaptureState;
   useEffect(() => {
-    setCaptureState({
-      pendingFirst, sideEntering, firstSide, activeUnilateral, stopwatchSeconds: swElapsed,
+    const save = () => setCaptureState({
+      pendingFirst, sideEntering, firstSide, activeUnilateral, stopwatchSeconds: swClock.get(),
       // The bank and the edit guard are refs, so they can't be dependencies. The
       // deps below stand in for them: every input writes markEdited() alongside a
       // setInput*, the index-change effect banks a draft as currentIdx moves, and
@@ -1286,90 +1250,19 @@ export default function ActiveWorkoutScreen() {
       inputResistance,
       editedForExId: editedForExRef.current,
     });
-  }, [setCaptureState, pendingFirst, sideEntering, firstSide, activeUnilateral, swElapsed,
+    save();
+    return swClock.subscribe(save); // each tick of the stopwatch, with no redraw
+  }, [setCaptureState, pendingFirst, sideEntering, firstSide, activeUnilateral, swClock,
       inputWeight, inputReps, inputDuration, inputDistance, inputResistance, currentIdx, exercises,
       units.lift, units.distance]);
-
-  // A success buzz the moment a rest period crosses its target (rest done).
-  const restDoneFiredRef = useRef(false);
-  useEffect(() => {
-    const target = restOverrideTarget ?? restGroupTarget ?? (exercises[currentIdx]?.restSeconds ?? 0);
-    if (isResting && target > 0 && restTimer >= target) {
-      if (!restDoneFiredRef.current) {
-        haptics.success();
-        restDoneFiredRef.current = true;
-      }
-    } else {
-      restDoneFiredRef.current = false;
-    }
-  }, [restTimer, isResting, currentIdx, exercises, restOverrideTarget, restGroupTarget]);
-
-  // Rest-ending heads-up (final 3s, same window as the pulse below): a soft
-  // chime through a duckOthers session, so the user's music dips + a buzz. The
-  // duck is released the moment the window ends (rest done, rest skipped, or a
-  // set logged), which is what brings the music back to full volume.
-  const restCueFiredRef = useRef(false);
-  useEffect(() => {
-    const target = restOverrideTarget ?? restGroupTarget ?? (exercises[currentIdx]?.restSeconds ?? 0);
-    const remaining = target - restTimer;
-    const inWindow = isResting && target > 0 && remaining > 0 && remaining <= 3;
-    if (inWindow) {
-      if (!restCueFiredRef.current && prefs.restEndCue) {
-        restCueFiredRef.current = true;
-        startRestEndCue();
-      }
-    } else {
-      restCueFiredRef.current = false;
-      endRestEndCue();
-    }
-  }, [restTimer, isResting, currentIdx, exercises, restOverrideTarget, restGroupTarget, prefs.restEndCue]);
-  // Never leave the music ducked if the screen unmounts mid-window.
-  useEffect(() => () => { endRestEndCue(); }, []);
-  // …or if the app backgrounds mid-cue. The music-shortcut button (openMusicApp)
-  // sends the user to Spotify/Apple Music from the same top bar, so a tap during
-  // the final-3s window would background us. JS timers suspend on background, so
-  // the rest effect above can't run to release the duck — on Android the user's
-  // music could stay dipped until they return. AppState 'change' still fires on
-  // the transition, so force-end the cue there (and clear the fired flag so it
-  // can re-arm if they come back with rest still running).
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') {
-        restCueFiredRef.current = false;
-        endRestEndCue();
-      }
-    });
-    return () => sub.remove();
-  }, []);
-
-  // A gentle pulse on the rest timer as it nears zero (final 3s), building
-  // anticipation before the done color-flip + success buzz.
-  const restPulse = useSharedValue(1);
-  useEffect(() => {
-    const target = restOverrideTarget ?? restGroupTarget ?? (exercises[currentIdx]?.restSeconds ?? 0);
-    const remaining = target - restTimer;
-    const nearDone = isResting && target > 0 && remaining > 0 && remaining <= 3;
-    restPulse.value = nearDone
-      ? withRepeat(withTiming(1.08, { duration: 450, easing: Easing.inOut(Easing.quad) }), -1, true)
-      : withTiming(1, { duration: 200 });
-  }, [restTimer, isResting, currentIdx, exercises, restOverrideTarget, restGroupTarget]);
-  const restPulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: restPulse.value }] }));
 
   // Pause/resume per-exercise and rest timers in sync with the workout-level pause.
   // On pause: clear the intervals and remember each elapsed offset.
   // On resume: shift each start-time ref forward by the paused duration so the
   // displayed timer continues from where it stopped instead of jumping.
-  const exercisePausedOffsetRef = useRef<number | null>(null);
   const restPausedOffsetRef = useRef<number | null>(null);
   useEffect(() => {
     if (workout.isPaused) {
-      if (exerciseTimerRef.current) {
-        clearInterval(exerciseTimerRef.current);
-        exerciseTimerRef.current = null;
-        if (exerciseStartTimeRef.current != null) {
-          exercisePausedOffsetRef.current = Date.now() - exerciseStartTimeRef.current;
-        }
-      }
       if (restTimerRef.current) {
         clearInterval(restTimerRef.current);
         restTimerRef.current = null;
@@ -1378,21 +1271,12 @@ export default function ActiveWorkoutScreen() {
         }
       }
     } else {
-      if (exercisePausedOffsetRef.current != null) {
-        exerciseStartTimeRef.current = Date.now() - exercisePausedOffsetRef.current;
-        exercisePausedOffsetRef.current = null;
-        exerciseTimerRef.current = setInterval(() => {
-          if (exerciseStartTimeRef.current) {
-            setExerciseTimer(Math.floor((Date.now() - exerciseStartTimeRef.current) / 1000));
-          }
-        }, 1000);
-      }
       if (restPausedOffsetRef.current != null) {
         lastSetTimeRef.current = Date.now() - restPausedOffsetRef.current;
         restPausedOffsetRef.current = null;
         restTimerRef.current = setInterval(() => {
           if (lastSetTimeRef.current) {
-            setRestTimer(Math.floor((Date.now() - lastSetTimeRef.current) / 1000));
+            restClock.set(Math.floor((Date.now() - lastSetTimeRef.current) / 1000));
           }
         }, 1000);
       }
@@ -1441,7 +1325,7 @@ export default function ActiveWorkoutScreen() {
       // there because the base is what the stopwatch resumes on.
       if (draft.stopwatchSeconds) {
         swBaseRef.current = draft.stopwatchSeconds;
-        setSwElapsed(draft.stopwatchSeconds);
+        swClock.set(draft.stopwatchSeconds);
       }
       if (draft.distance != null) setInputDistance(draft.distance);
       if (draft.resistance != null) setInputResistance(draft.resistance);
@@ -1516,7 +1400,6 @@ export default function ActiveWorkoutScreen() {
       if (g != null) exercises.forEach((e, i) => { if (e.supersetGroup === g) next[i] = true; });
       return next;
     });
-    startExerciseTimer();
     stopRestTimer();
   };
 
@@ -1582,7 +1465,7 @@ export default function ActiveWorkoutScreen() {
     // Duration prefers the live stopwatch (running or paused-with-value); falls
     // back to the typed mm:ss field when the stopwatch was never used (manual mode).
     const durationSecs =
-      swRunning || swElapsed > 0 ? Math.round(swElapsed) : parseDuration(inputDuration);
+      swRunning || swClock.get() > 0 ? Math.round(swClock.get()) : parseDuration(inputDuration);
     // For a unilateral set, combine the buffered first side with the current (second)
     // inputs, then map them to left/right by their tagged side. Each side keeps its
     // own weight + reps + rpe. Non-unilateral: a plain single-side set.
@@ -1641,7 +1524,7 @@ export default function ActiveWorkoutScreen() {
       muscle_group: currentEx.exercise.muscle_group ?? null,
       in_superset: currentEx.supersetGroup != null,
       exercise_index: currentIdx,
-      workout_elapsed_seconds: workout.elapsed,
+      workout_elapsed_seconds: elapsedClock.get(),
     });
 
     // Next unilateral set starts fresh on the configured first side.
@@ -1723,7 +1606,6 @@ export default function ActiveWorkoutScreen() {
       }
       return next;
     });
-    stopExerciseTimer();
     stopRestTimer();
   };
 
@@ -1731,7 +1613,7 @@ export default function ActiveWorkoutScreen() {
   // set" without having to log a set just to clear the running rest timer.
   const handleSkipRest = () => {
     haptics.tap();
-    track('rest_skipped', { rest_elapsed_seconds: restTimer });
+    track('rest_skipped', { rest_elapsed_seconds: restClock.get() });
     stopRestTimer();
   };
 
@@ -1755,7 +1637,7 @@ export default function ActiveWorkoutScreen() {
     const rest = workoutCardStore.rest();
     if (!rest || rest.startMs + rest.seconds * 1000 <= Date.now()) return;
     lastSetTimeRef.current = rest.startMs;
-    const tick = () => { if (lastSetTimeRef.current) setRestTimer(Math.floor((Date.now() - lastSetTimeRef.current) / 1000)); };
+    const tick = () => { if (lastSetTimeRef.current) restClock.set(Math.floor((Date.now() - lastSetTimeRef.current) / 1000)); };
     tick();
     setRestGroupTarget(rest.seconds);
     setRestGroupId(rest.group);
@@ -1797,7 +1679,6 @@ export default function ActiveWorkoutScreen() {
         setExerciseStarted(next.started);
         setExerciseFinished(next.finished);
         setCurrentIdx(next.currentIdx);
-        startExerciseTimer();
         break;
       }
     }
@@ -1889,7 +1770,7 @@ export default function ActiveWorkoutScreen() {
       position: exercises.length,
       muscle_group: ex.muscle_group ?? null,
       metric_type: ex.metric_type ?? null,
-      workout_elapsed_seconds: workout.elapsed,
+      workout_elapsed_seconds: elapsedClock.get(),
     });
     // Optimistic: add immediately with a temp id and default sets, close modal.
     // Real exercise row + previous-set defaults are fetched in the background
@@ -2056,11 +1937,10 @@ export default function ActiveWorkoutScreen() {
       exercise_index: currentIdx,
       done_before: !!prevSets?.length,
       tagged: !!row.swap_pattern,
-      workout_elapsed_seconds: workout.elapsed,
+      workout_elapsed_seconds: elapsedClock.get(),
     });
     haptics.selection();
     // The old exercise's timers, typed numbers and edit guard belong to it.
-    stopExerciseTimer();
     stopRestTimer();
     delete inputDraftsRef.current[slot.exercise.id];
     if (editedForExRef.current === slot.exercise.id) editedForExRef.current = null;
@@ -2085,7 +1965,6 @@ export default function ActiveWorkoutScreen() {
     });
     // Stop the local exercise/rest timers before the list shifts, so they don't
     // leak into whatever exercise slides into this index.
-    stopExerciseTimer();
     stopRestTimer();
     const updated = exercises.filter((_, i) => i !== currentIdx);
     const newStarted = exerciseStarted.filter((_, i) => i !== currentIdx);
@@ -2227,7 +2106,6 @@ export default function ActiveWorkoutScreen() {
     // index hasn't changed, so nudge the index-change reset effect into
     // running (it re-runs on `exercises`, and fires when prevIdx disagrees).
     if (currentReplaced) {
-      stopExerciseTimer();
       stopRestTimer();
       prevIdxRef.current = -1;
       // Was `inputEditedRef.current = false` before the shared-draft rework
@@ -2247,7 +2125,7 @@ export default function ActiveWorkoutScreen() {
     for (const { def, tempId } of pendingReconcile) void reconcileExerciseRow(def, tempId);
 
     return { applied, skipped };
-  }, [exercises, exerciseStarted, exerciseFinished, currentIdx, user?.id, workout, stopExerciseTimer, stopRestTimer]);
+  }, [exercises, exerciseStarted, exerciseFinished, currentIdx, user?.id, workout, stopRestTimer]);
 
   // What the coach sheet calls. The sheet closes itself on any success, so the
   // toast is the only thing telling the user the change landed on the screen
@@ -2302,9 +2180,6 @@ export default function ActiveWorkoutScreen() {
       if (gAfter == null) return newStarted;
       const anyStarted = res.items.some((e, i) => e.supersetGroup === gAfter && newStarted[i]);
       if (!anyStarted) return newStarted;
-      // The open exercise may have just flipped live — bring up its sub-timer the
-      // way handleStartExercise would.
-      if (!exerciseStarted[currentIdx]) startExerciseTimer();
       return newStarted.map((st, i) => (res.items[i]?.supersetGroup === gAfter ? true : st));
     });
     clearGroupRest();
@@ -2393,7 +2268,7 @@ export default function ActiveWorkoutScreen() {
   const handleMinimize = () => {
     Keyboard.dismiss();
     track('workout_minimized', {
-      elapsed_seconds: workout.elapsed,
+      elapsed_seconds: elapsedClock.get(),
       completed_sets: exercises.reduce((n, e) => n + e.sets.filter((s) => s.completed).length, 0),
       exercise_index: currentIdx,
     });
@@ -2413,7 +2288,7 @@ export default function ActiveWorkoutScreen() {
     finishingRef.current = true;
     track('workout_discarded', {
       reason,
-      duration_seconds: workout.elapsed,
+      duration_seconds: elapsedClock.get(),
       exercise_count: workout.exercises.length,
     });
     workout.finishWorkout();
@@ -2448,18 +2323,17 @@ export default function ActiveWorkoutScreen() {
     setShowSwitchAlert(false);
     setLoading(true);
     // Stop the local timers before the screen reloads into the new routine.
-    stopExerciseTimer();
     stopRestTimer();
     track('workout_discarded', {
       reason: 'switched_routine',
-      duration_seconds: workout.elapsed,
+      duration_seconds: elapsedClock.get(),
       exercise_count: workout.exercises.length,
     });
     workout.finishWorkout();
     // The screen reloads in place, so the PR counter does not reset by unmount.
     prCountRef.current = 0;
     setReloadKey((k) => k + 1);
-  }, [stopExerciseTimer, stopRestTimer, workout.finishWorkout]);
+  }, [stopRestTimer, workout.finishWorkout]);
 
   // Suggest a legible default name for a blank workout from what was actually
   // trained, so even a no-edit save reads well in history ("Chest & Back"
@@ -2491,7 +2365,7 @@ export default function ActiveWorkoutScreen() {
     track('workout_finish_opened', {
       set_count: count,
       has_notes: hasNotes,
-      elapsed_seconds: workout.elapsed,
+      elapsed_seconds: elapsedClock.get(),
     });
     if (count === 0) {
       setShowNoSetsAlert(true);
@@ -2499,7 +2373,7 @@ export default function ActiveWorkoutScreen() {
     }
     setFinishSetCount(count);
     // Default to the routine or suggested name and the session's start time.
-    setFinishStartedAt(new Date(Date.now() - workout.elapsed * 1000));
+    setFinishStartedAt(new Date(Date.now() - elapsedClock.get() * 1000));
     setFinishName(workout.routineId === 'new' ? suggestWorkoutName() : workout.routineName);
     setFinishNotes('');
     setSaveAsRoutine(false);
@@ -2964,6 +2838,8 @@ export default function ActiveWorkoutScreen() {
     // different clientIds and double-save it.
     if (finishingRef.current) return;
     finishingRef.current = true;
+    // Taken once: the save below waits on the network, and the clock runs on.
+    const elapsed = elapsedClock.get();
     haptics.success(); // workout complete
     setShowFinishSheet(false);
     Keyboard.dismiss();
@@ -3042,8 +2918,8 @@ export default function ActiveWorkoutScreen() {
         name: workoutName,
         startedAt: startedAtMs != null
           ? new Date(startedAtMs).toISOString()
-          : new Date(Date.now() - workout.elapsed * 1000).toISOString(),
-        durationSeconds: workout.elapsed,
+          : new Date(Date.now() - elapsed * 1000).toISOString(),
+        durationSeconds: elapsed,
         totalVolumeKg: vol,
         setCount: allCompleted.length,
         exerciseCount: savedExercises.length,
@@ -3059,7 +2935,7 @@ export default function ActiveWorkoutScreen() {
       // both the guest and signed-in save paths pass through, using the recap
       // numbers so the event can never disagree with what the user just saw.
       track('workout_completed', {
-        duration_seconds: workout.elapsed,
+        duration_seconds: elapsed,
         set_count: allCompleted.length,
         exercise_count: savedExercises.length,
         volume_kg: Math.round(vol),
@@ -3076,11 +2952,11 @@ export default function ActiveWorkoutScreen() {
         addGuestWorkout({
           id: `guest-w-${Date.now()}`,
           name: workoutName,
-          started_at: startedAtMs != null ? new Date(startedAtMs).toISOString() : new Date(Date.now() - workout.elapsed * 1000).toISOString(),
+          started_at: startedAtMs != null ? new Date(startedAtMs).toISOString() : new Date(Date.now() - elapsed * 1000).toISOString(),
           finished_at: startedAtMs != null
-            ? new Date(startedAtMs + workout.elapsed * 1000).toISOString()
+            ? new Date(startedAtMs + elapsed * 1000).toISOString()
             : new Date().toISOString(),
-          duration_seconds: workout.elapsed,
+          duration_seconds: elapsed,
           total_volume_kg: vol,
           routine_id: linkedRoutineId,
           notes: workoutNotes ?? undefined,
@@ -3127,7 +3003,7 @@ export default function ActiveWorkoutScreen() {
       // The flusher derives finished_at = started_at + duration, so this is the only override needed.
       const startedAtIso = startedAtMs != null
         ? new Date(startedAtMs).toISOString()
-        : new Date(Date.now() - workout.elapsed * 1000).toISOString();
+        : new Date(Date.now() - elapsed * 1000).toISOString();
 
       // Save locally first, sync in the background. The finished workout is
       // written to the pending-sync queue and the SyncProvider pushes it to
@@ -3174,7 +3050,7 @@ export default function ActiveWorkoutScreen() {
         name: workoutName,
         notes: workoutNotes,
         startedAtIso,
-        durationSeconds: workout.elapsed,
+        durationSeconds: elapsed,
         totalVolumeKg: vol,
         linkedRoutineId,
         warmup: warmupToSave(warmup),
@@ -3236,16 +3112,10 @@ export default function ActiveWorkoutScreen() {
   const shownVolume = units.lift === 'kg' ? totalVolume : Math.round(weightIn(totalVolume, units.lift));
   const finishedCount = exerciseFinished.filter(Boolean).length;
 
-  // Rest timer: `restTimer` counts up since the last logged set. We present it
+  // Rest timer: `restClock` counts up since the last logged set. We present it
   // as a countdown against the exercise's recommended rest (restSeconds). A
   // restSeconds of 0 means "no target", so we just show elapsed rest instead.
   const restTarget = restOverrideTarget ?? restGroupTarget ?? (currentEx?.restSeconds ?? 0);
-  const restRemaining = restTarget - restTimer;
-  const restDone = restTarget > 0 && restRemaining <= 0;
-  const restPct = restTarget > 0 ? Math.min(100, Math.round((restTimer / restTarget) * 100)) : 0;
-  const restDisplay = restTarget > 0
-    ? (restRemaining > 0 ? fmt(restRemaining) : `+${fmt(restTimer - restTarget)}`)
-    : fmt(restTimer);
 
   // ---- Horizontal exercise pager ------------------------------------------
   // Drag-follow swipe between exercises. `scrollX` (the strip's translateX, in
@@ -3410,10 +3280,9 @@ export default function ActiveWorkoutScreen() {
     // reps/duration/distance each own their field.
     const renderAxisInput = (a: MetricAxis) => {
       // Duration with the inline-stopwatch preference on: a tap-to-start timer
-      // instead of a manual mm:ss field. swElapsed is the live value; logging the
+      // instead of a manual mm:ss field. swClock has the live value; logging the
       // set reads it (see handleLogSet) and zeroes it for the next set.
       if (a === 'duration' && prefs.inlineTimerForDuration) {
-        const hasValue = swElapsed > 0;
         // Typing the time is always allowed (the stopwatch is just a shortcut):
         // editing the field sets the stopwatch base so ▶ resumes from it and the
         // logged set reads the same value.
@@ -3422,7 +3291,7 @@ export default function ActiveWorkoutScreen() {
           setInputDuration(t);
           const secs = parseDuration(t);
           swBaseRef.current = secs;
-          setSwElapsed(secs);
+          swClock.set(secs);
         };
         return (
           <View key={a} style={[styles.colVal, styles.swCell]}>
@@ -3438,7 +3307,7 @@ export default function ActiveWorkoutScreen() {
               <Icon name={swRunning ? 'pause' : 'play'} size={13} color={swRunning ? C.foreground : C.primaryFg} />
             </TouchableOpacity>
             {swRunning ? (
-              <Text style={[styles.swTime, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{formatDuration(swElapsed)}</Text>
+              <ClockText clock={swClock} format={formatDuration} style={[styles.swTime, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} />
             ) : (
               <TextInput
                 value={inputDuration}
@@ -3856,7 +3725,7 @@ export default function ActiveWorkoutScreen() {
 
                     {/* Reset stopwatch — on its own full-width line so it never
                         crowds the commit ✓ (any stopwatch type, paused with a value). */}
-                    {prefs.inlineTimerForDuration && axes.includes('duration') && !swRunning && swElapsed > 0 && (
+                    {prefs.inlineTimerForDuration && axes.includes('duration') && !swRunning && swHasTime && (
                       <TouchableOpacity
                         onPress={() => { haptics.tick(); resetStopwatch(); setInputDuration('0:00'); }}
                         style={styles.resetTimerBtn}
@@ -3919,7 +3788,6 @@ export default function ActiveWorkoutScreen() {
                       next[currentIdx] = false;
                       return next;
                     });
-                    startExerciseTimer();
                   }}
                   style={[styles.addMoreSetsBtn, { backgroundColor: C.muted }]}
                 >
@@ -4097,7 +3965,7 @@ export default function ActiveWorkoutScreen() {
           </Text>
           <View style={styles.timerRow}>
             <Icon name="clock" size={11} color={workout.isPaused ? Colors.paused : C.textDim} />
-            <Text style={[styles.timerText, { color: workout.isPaused ? Colors.paused : C.textMuted }]}>{fmt(workout.elapsed)}</Text>
+            <ClockText clock={elapsedClock} style={[styles.timerText, { color: workout.isPaused ? Colors.paused : C.textMuted }]} />
             {workout.isPaused && (
               <View style={styles.pausedBadge}>
                 <Text style={styles.pausedBadgeText}>PAUSED</Text>
@@ -4112,7 +3980,7 @@ export default function ActiveWorkoutScreen() {
               the lock screen already does that better. */}
           {prefs.musicApp !== 'off' && (
             <TouchableOpacity
-              onPress={() => { haptics.selection(); track('music_app_opened', { app: prefs.musicApp, workout_elapsed_seconds: workout.elapsed }); void openMusicApp(prefs.musicApp); }}
+              onPress={() => { haptics.selection(); track('music_app_opened', { app: prefs.musicApp, workout_elapsed_seconds: elapsedClock.get() }); void openMusicApp(prefs.musicApp); }}
               style={[styles.topRoundBtn, { backgroundColor: C.muted }]}
               hitSlop={8}
               accessibilityRole="button"
@@ -4222,6 +4090,8 @@ export default function ActiveWorkoutScreen() {
 
       </PageSheet>
 
+      <RestSignals clock={restClock} resting={isResting} target={restTarget} cue={prefs.restEndCue} />
+
       {/* BOTTOM PROGRESS BAR — sits above nav bar */}
       {exercises.length > 0 && (
         <View
@@ -4240,19 +4110,7 @@ export default function ActiveWorkoutScreen() {
           {isResting && exerciseStarted[currentIdx] && !exerciseFinished[currentIdx] ? (
             /* RESTING — the bottom bar morphs into a slim rest strip. Same row,
                nav arrows still flank it, no tall card stealing the screen. */
-            <View style={styles.restStrip}>
-              <Icon name="clock" size={14} color={restDone ? C.primary : C.accentText} />
-              <Animated.Text style={[styles.restStripTime, { color: restDone ? C.primary : C.foreground }, restPulseStyle]}>{restDisplay}</Animated.Text>
-              <View style={[styles.restStripTrack, { backgroundColor: C.muted }]}>
-                <View style={{ flex: restPct, backgroundColor: restDone ? C.primary : C.accentText }} />
-                <View style={{ flex: 100 - restPct }} />
-              </View>
-              <TouchableOpacity onPress={handleSkipRest} hitSlop={8}>
-                <Text style={[styles.restStripSkip, { color: restDone ? C.primary : C.textMuted }]}>
-                  {restDone ? 'Done' : 'Skip'}
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <RestStrip clock={restClock} target={restTarget} onSkip={handleSkipRest} />
           ) : (
             <View style={styles.bottomStats}>
               <View style={styles.bottomStatItem}>
@@ -4350,6 +4208,7 @@ export default function ActiveWorkoutScreen() {
             : null}
           exercises={swapCatalog.exercises}
           doneIds={swapCatalog.doneIds}
+          kit={swapCatalog.kit}
           excludeIds={new Set(exercises.map((e) => e.exercise.id))}
           onPick={(row, tier) => swapCurrentExercise(row, tier)}
           onRestore={() => {
@@ -4411,7 +4270,7 @@ export default function ActiveWorkoutScreen() {
           sessions only — one-tap save the performed exercises as a reusable routine. */}
       <Portal>
         {finishSheetMounted && (
-        <View style={styles.modalBackdrop} pointerEvents={showFinishSheet ? 'auto' : 'none'}>
+        <View collapsable={false} style={styles.modalBackdrop} pointerEvents={showFinishSheet ? 'auto' : 'none'}>
           {/* Backdrop tracks `showFinishSheet`, so the dim clears the moment the
               sheet is dismissed instead of lingering through the slide-out. */}
           {showFinishSheet && (
@@ -4420,10 +4279,10 @@ export default function ActiveWorkoutScreen() {
               onPress={() => setShowFinishSheet(false)}
             />
           )}
-          <Animated.View
+          <SheetView
+            slide={finishSlide}
             style={[
               styles.modalSheet,
-              finishSlideStyle,
               {
                 backgroundColor: C.elevated,
                 // Same keyboard handling as the custom-exercise sheet: <Portal>
@@ -4460,7 +4319,7 @@ export default function ActiveWorkoutScreen() {
                 <View style={styles.finishStatsRow}>
                   {[
                     { label: 'Sets', value: String(finishSetCount) },
-                    { label: 'Duration', value: `${Math.floor(workout.elapsed / 60)}m` },
+                    { label: 'Duration', value: <ClockText clock={elapsedClock} format={(s) => `${Math.floor(s / 60)}m`} /> },
                     { label: 'Volume', value: `${shownVolume}${units.lift}` },
                   ].map((s) => (
                     <View key={s.label} style={[styles.finishStatCard, { backgroundColor: C.muted }]}>
@@ -4599,7 +4458,7 @@ export default function ActiveWorkoutScreen() {
                 </TouchableOpacity>
               </View>
             </Pressable>
-          </Animated.View>
+          </SheetView>
         </View>
         )}
       </Portal>
@@ -5061,10 +4920,6 @@ const styles = StyleSheet.create({
   },
   navArrow: { width: 40, height: 40, borderRadius: Radius.lg, alignItems: 'center', justifyContent: 'center' },
   bottomStats: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20 },
-  restStrip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: Spacing.md },
-  restStripTime: { fontSize: FontSize.xl, fontWeight: FontWeight.black, fontVariant: ['tabular-nums'], minWidth: 56 },
-  restStripTrack: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', flexDirection: 'row' },
-  restStripSkip: { fontSize: FontSize.sm, fontWeight: FontWeight.bold },
   // Unified set table (header · done rows · active row) — one shared grid.
   setTable: { marginBottom: Spacing.xl },
   setHeadRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6, paddingBottom: 8 },

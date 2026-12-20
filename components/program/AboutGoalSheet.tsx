@@ -15,6 +15,7 @@ import { Spacing, Radius, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { SectionLabel } from '@/components/program/finish';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
@@ -30,7 +31,7 @@ export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
   useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
-  const { mounted, slideStyle } = useSheetSlide(visible);
+  const { mounted, slide } = useSheetSlide(visible);
 
   useEffect(() => {
     if (!visible) return;
@@ -42,14 +43,15 @@ export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
 
   return (
     <Portal>
-      <View style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
+      <View collapsable={false} style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
         {visible && (
           <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
           </Animated.View>
         )}
-        <Animated.View
-          style={[s.sheet, slideStyle, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md, maxHeight: winH * 0.7 }]}
+        <SheetView
+          slide={slide}
+          style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md, maxHeight: winH * 0.7 }]}
         >
           <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <View style={s.header}>
@@ -64,7 +66,7 @@ export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
           <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: Spacing.sm }}>
             <Text style={[s.body, { color: C.mutedFg }]}>{objective}</Text>
           </ScrollView>
-        </Animated.View>
+        </SheetView>
       </View>
     </Portal>
   );

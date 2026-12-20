@@ -21,6 +21,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { haptics } from '@/lib/haptics';
 import { formatMetricValue, metricLabel, type PhaseMetricRow } from '@/lib/phaseMetrics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -42,7 +43,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
   useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
-  const { mounted, slideStyle } = useSheetSlide(visible);
+  const { mounted, slide } = useSheetSlide(visible);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
   const [kbHeight, setKbHeight] = useState(0);
@@ -86,14 +87,15 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
 
   return (
     <Portal>
-      <View style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
+      <View collapsable={false} style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
         {visible && (
           <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}>
             <Pressable style={StyleSheet.absoluteFill} onPress={saving ? undefined : onClose} />
           </Animated.View>
         )}
-        <Animated.View
-          style={[s.sheet, slideStyle, {
+        <SheetView
+          slide={slide}
+          style={[s.sheet, {
             backgroundColor: C.elevated,
             paddingBottom: kbHeight > 0 ? Spacing.md : insets.bottom + Spacing.md,
             marginBottom: kbHeight,
@@ -160,7 +162,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
               {saving ? <OrbLoader color={C.primaryFg} /> : <Text style={[s.saveText, { color: C.primaryFg }]}>Log it</Text>}
             </TouchableOpacity>
           </Pressable>
-        </Animated.View>
+        </SheetView>
       </View>
     </Portal>
   );

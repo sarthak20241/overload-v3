@@ -14,9 +14,8 @@ import {
   Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-// The Mac's commit read these from hooks/useFocusEffect.ts, which was not
-// pushed with it; expo-router's own, as before, until that file lands.
-import { useRouter, useFocusEffect, useNavigation } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusDay, useFocusEffect, useNavigation } from '@/hooks/useFocusEffect';
 import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, type SharedValue } from 'react-native-reanimated';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
@@ -412,14 +411,19 @@ function dayKey(d: Date) {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
-function ActivityGrid({
+// 371 day squares, each one a button: the most costly part of the screen. Kept,
+// so a redraw of the screen (a letter in the search box) leaves it alone.
+const ActivityGrid = memo(function ActivityGrid({
+  day: dayName,
   workouts,
   selectedDate,
   onSelectDate,
-  noun = ['workout', 'workouts'],
+  noun = WORKOUT_NOUN,
   steps,
 }: {
   workouts: WorkoutRaw[];
+  /** Today (useFocusDay): a new day redraws the grid. */
+  day: string;
   /** What the year's count is called: workouts, or activities. */
   noun?: [string, string];
   /** The Activity view's steps: they colour a day too, and the count is of days. */
@@ -490,7 +494,7 @@ function ActivityGrid({
       }
     }
     return { weeks: wk, monthLabels: labels, levels: lv, total: inRange, logged: steps ? daysLogged(workouts, steps, start) : 0 };
-  }, [workouts, steps]);
+  }, [workouts, steps, dayName]);
 
   const today = new Date();
   const levelColor = (level: number) =>
@@ -570,7 +574,7 @@ function ActivityGrid({
       </View>
     </View>
   );
-}
+});
 
 // ─── Session Card ─────────────────────────────────────────────────────────────
 // Stored intensity is always raw RPE (1–10). Render it in the user's chosen
@@ -1198,6 +1202,7 @@ function HistoryScreen() {
   const [shareWorkout, setShareWorkout] = useState<WorkoutRaw | null>(null);
   const [profileGender, setProfileGender] = useState<string | null>(null);
 
+  const day = useFocusDay();
   const today = new Date();
   const [calYear, setCalYear] = useState(today.getFullYear());
   const [calMonth, setCalMonth] = useState(today.getMonth());
@@ -1213,6 +1218,7 @@ function HistoryScreen() {
 
   // The last answer of the older-months read that was put in the cache.
   const yearShaped = useRef<any[] | null>(null);
+  const recentShaped = useRef<any[] | null>(null);
 
   // `network: false` repaints from the cache with the queue merged on (a local
   // save); `fresh` skips the shared read's freshness window (pull to refresh).
@@ -1276,6 +1282,9 @@ function HistoryScreen() {
       // in a workout for its note alone (no completed sets), and then there is
       // no workout_sets row to read the name from.
       await readPastWrites(`workouts:${clerkId}`, () => loadRecentWorkouts(supabase, clerkId, { fresh }), (data) => {
+        // The same answer as on the last visit: it is on screen already.
+        if (data === recentShaped.current) return;
+        recentShaped.current = data;
         writeCache('historyWorkouts', clerkId, data.map(toHistoryRow));
         paintCached();
       });
@@ -1620,6 +1629,7 @@ function HistoryScreen() {
             </View>
             {calView === 'grid' ? (
               <ActivityGrid
+                day={day}
                 workouts={shown}
                 noun={isActivity ? ACTIVITY_NOUN : WORKOUT_NOUN}
                 steps={isActivity && hasSteps ? stepsYear : undefined}
