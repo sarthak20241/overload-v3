@@ -17,6 +17,9 @@
 //
 // Deps are injected so the loop is testable without the network.
 
+import {
+  ASK_COACH, besideFoodQuestion, ASK_COACH_AGENT_NOTE, ASK_COACH_AGENT_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach,
+} from "./askCoach.ts";
 import { energyUnitKcal, fitPortionToStated, isWeightLabel, lineAmountNamed, totalNote, userNumbersOnLine } from "./statedNumbers.ts";
 import { dishName, type FoodOrigin, ORIGIN_RANK, originOf, parseRecipe } from "../_shared/foodOrigin.ts";
 import { summarize } from "./foodBarTrace.ts";
@@ -112,6 +115,8 @@ export interface FoodAgentDeps {
    *  reads recall_food, read_thread and search_threads, the matches block,
    *  and remembered recipe parts in build_recipe. Absent: none of them. */
   warm?: FoodAgentWarm;
+  /** The rest of the app, on demand (askCoach.ts). Absent: no ask_coach. */
+  coach?: FoodBarCoach | null;
 }
 
 export interface FoodAgentInput {
@@ -270,7 +275,8 @@ export type FoodAgentOutcome =
   /** `reply`: the agent's reply sent beside the save card. The app shows one
    *  line for a save card (its summary), so the reply leads that line. */
   | { kind: "create"; create: { tool: string; input: Record<string, unknown> }; turns: AgentTurn[]; reply?: string }
-  | { kind: "reply"; text: string; turns: AgentTurn[] }
+  /** `coach`: the app coach wrote it (ask_coach). `card`: the change it offers. */
+  | { kind: "reply"; text: string; turns: AgentTurn[]; coach?: boolean; card?: CoachCard | null }
   | { kind: "failed"; reason: string; turns: AgentTurn[] };
 
 // ── Tools the agent gets on top of the shared ones ──────────────────────────
@@ -972,7 +978,9 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
     ...(canSearch ? [searchThreadsTool(canCopy)] : []),
   ];
   const warmNames = new Set(warmTools.map((t) => t.name));
-  const isRead = (name: string) => READ_TOOLS.has(name) || warmNames.has(name);
+  const coach = deps.coach ?? null;
+  const isCoach = (u: { name: string }) => coach !== null && u.name === ASK_COACH;
+  const isRead = (name: string) => READ_TOOLS.has(name) || warmNames.has(name) || (coach !== null && name === ASK_COACH);
   // Memory matches Jev already decided (owner: Jev matches only). In the
   // opening message only for a first-message run whose parse has ALREADY
   // finished: it is peeked at, never awaited, so the agent starts no later
@@ -1006,14 +1014,16 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
       canLabel ? LABEL_NOTE : null, canRecipe ? RECIPE_NOTE : null, recipeMemory, warmSaid,
     ].filter(Boolean).join("\n")
     : [FOOD_AGENT_SYSTEM, cardOnScreen ? CARD_NOTE : null, canCopy ? COPY_NOTE : null].filter(Boolean).join("\n");
-  const system = input.regionRules ? regionalizePrompt("agent", systemToday, input.regionRules.region) : systemToday;
-  const tools = later
+  const systemBase = input.regionRules ? regionalizePrompt("agent", systemToday, input.regionRules.region) : systemToday;
+  const system = coach ? `${systemBase}\n${ASK_COACH_AGENT_NOTE}` : systemBase;
+  const foodTools = later
     ? [
       ...toolsForLater(input.card, canRestore, { thread: canCopyThread, diary: canCopyDiary }, canLabel, input.cardTotal),
       ...(canRecipe ? [BUILD_RECIPE_TOOL] : []),
       ...warmTools,
     ]
     : toolsFor(input.card, canRestore, { thread: canCopyThread, diary: canCopyDiary }, input.cardTotal);
+  const tools = coach ? [...foodTools, ASK_COACH_AGENT_TOOL] : foodTools;
   const maxTurns = later ? MAX_TURNS_LATER : MAX_TURNS;
   // Every food line a read returned, by name, with the calories it carried.
   // A line the agent says it COPIED is checked against this: the model is told
@@ -1102,6 +1112,36 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
       return { kind: "failed", reason: "no_tool_call", turns };
     }
 
+    // The whole message is for the app coach, and nothing else happens in this
+    // turn: its answer is the answer, with any change card it offers. The
+    // user's own words go over, not the agent's summary of them. On the last
+    // turn too, even with whole_message false: there is no later turn to read
+    // the answer in, so it goes straight to the user.
+    const coachUses = uses.filter(isCoach);
+    if (coachUses.length && coachUses.length === uses.length && !staged.items.length && (last || coachUses.some((u) => u.input?.whole_message === true))) {
+      // whole_message false on the last turn: food work was still open. With no
+      // card, their whole message is parsed, so the food lands with the answer.
+      // A card on screen stays as it is, and the reply says so: what to change
+      // on it was never worked out.
+      const open = !coachUses.some((u) => u.input?.whole_message === true);
+      // If that finds nothing, the foods parsed earlier in this run count.
+      let food = open && !cardOnScreen ? await parse(input.text).catch(() => null) : null;
+      if (open && !cardOnScreen && !food?.parsed?.items.length) food = parsedSoFar(parses);
+      if (food?.parsed?.items.length) {
+        const a = await coach!({ question: besideFoodQuestion(input.text, food.parsed.items), whole: false });
+        thisTurn.results = uses.map((u) => ({ name: u.name, summary: summarize(a ?? { error: "no answer" }) }));
+        return {
+          kind: "log", turns, answered: true,
+          result: { ...food, parsed: { ...food.parsed, drona_line: a?.text ?? COACH_FAILED_REPLY }, tool_calls: ["food_agent", ...food.tool_calls] },
+        };
+      }
+      const a = await coach!({ question: input.text, whole: !(open && cardOnScreen) });
+      thisTurn.results = uses.map((u) => ({ name: u.name, summary: summarize(a ?? { error: "no answer" }) }));
+      if (!a) return { kind: "reply", text: COACH_FAILED_REPLY, turns, coach: true };
+      if (a.card && SAVE_TOOLS.has(a.card.name)) return { kind: "create", create: { tool: a.card.name, input: a.card.input }, turns };
+      return { kind: "reply", text: open && cardOnScreen ? `${a.text} The meal card is as it was.` : a.text, turns, coach: true, card: a.card };
+    }
+
     // restore_card with a card on screen is refused HERE, not only by leaving
     // it out of the tools: a model can name a tool it was not offered, and a
     // restore replaces the card whole. The agent hears why and can copy
@@ -1163,7 +1203,9 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
     // The warm reads (recall_food, read_thread, search_threads) never hold:
     // they are read only, and nothing they return can change a card change
     // the turn already asked for, so the turn applies as if they were absent.
-    if (later && !last && uses.some((u) => HOLD_READS.has(u.name))) {
+    // A question for the app coach holds the finish in every mode: its answer
+    // has to reach the line the user reads.
+    if (!last && (coachUses.length > 0 || (later && uses.some((u) => HOLD_READS.has(u.name))))) {
       const held = uses.filter((u) => !isRead(u.name) && u.name !== COPY_LINES_TOOL.name && !refused.has(u) && !rejected.has(u));
       for (const u of held) {
         rejected.set(u, "Not applied yet: this turn also reads data. Look at what the reads return, then send every change, " +
@@ -1177,7 +1219,7 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
     // save or a restore, then a reply), so a reply sent beside a log never
     // drops the food: log wins every tie, and the reply becomes its line.
     let finish = !later
-      ? uses.find((u) => FINISH_TOOLS.has(u.name) && !refused.has(u))
+      ? uses.find((u) => FINISH_TOOLS.has(u.name) && !refused.has(u) && !rejected.has(u))
       : plan
       ? changes[0]
       : rejected.size
@@ -1331,6 +1373,8 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
         }
         : warmNames.has(u.name)
         ? await runWarmRead(u.name, u.input ?? {}, warm!, warmCalls)
+        : isCoach(u)
+        ? await askForAgent(coach!, u.input ?? {}, input.text)
         : await runRead(u, deps, parse, { card: input.card ?? [], labelLines, calls: labelCalls, memoryMatches: canMatch });
       outs[i] = out;
       if (!run && !refused.has(u) && !rejected.has(u)) remember(seen, out);
@@ -1342,6 +1386,13 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
   // Unreachable: the last turn always returns. Kept so a future edit to the
   // loop cannot fall off the end silently.
   return { kind: "failed", reason: "turns_exhausted", turns };
+}
+
+/** ask_coach beside food work: the answer as data for the agent's own line. */
+async function askForAgent(coach: FoodBarCoach, input: Record<string, unknown>, text: string): Promise<unknown> {
+  const question = typeof input.question === "string" && input.question.trim() ? input.question.trim() : text;
+  const a = await coach({ question, whole: false });
+  return a ? { answer: a.text } : { error: "The coach could not answer just now. Say so in a few words, and finish the food." };
 }
 
 async function runRead(
@@ -1473,6 +1524,15 @@ function checkedCreateInput(input: Record<string, unknown>, seen: Seen): Record<
     return o;
   });
   return { ...input, items };
+}
+
+/** Every food parsed in this run as one result, the newest line per name. */
+function parsedSoFar(parses: Map<string, ParseMealResult>): ParseMealResult | null {
+  const found = [...parses.values()].filter((r) => r.parsed?.items.length);
+  const newest = found.at(-1);
+  if (!newest?.parsed) return null;
+  const byName = new Map(found.flatMap((r) => r.parsed!.items).map((i) => [i.food_name.toLowerCase(), i]));
+  return { ...newest, parsed: { ...newest.parsed, items: [...byName.values()] } };
 }
 
 async function finishWith(

@@ -20,9 +20,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon } from '@/components/ui/Icon';
 import Animated, {
   FadeInDown,
-  SlideInDown,
-  SlideOutDown,
-  Easing,
   FadeIn,
   FadeOut,
   useSharedValue,
@@ -34,6 +31,7 @@ import { haptics } from '@/lib/haptics';
 import { useTheme } from '@/hooks/useTheme';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
@@ -1169,9 +1167,8 @@ function RoutineEditorSheet({
   return (
     <Portal>
       {visible && (
-        <Animated.View
-          entering={SlideInDown.duration(300).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(250)}
+        <SheetSlide outMs={250}>
+        <View
           style={[StyleSheet.absoluteFill, styles.editorSafe, { backgroundColor: C.elevated, paddingTop: insets.top }]}
         >
           {/* A full-screen Portal page: iOS gives it no swipe back, so the
@@ -1339,7 +1336,8 @@ function RoutineEditorSheet({
             onSelect={handlePickExercise}
             selectedNames={exercises.map((e) => e.name).filter(Boolean)}
           />
-        </Animated.View>
+        </View>
+        </SheetSlide>
       )}
     </Portal>
   );
@@ -1382,9 +1380,8 @@ function RoutineMenuModal({
       <Portal>
         {visible && (
         <Pressable style={[styles.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-          <Animated.View
-            entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-            exiting={SlideOutDown.duration(200)}
+          <SheetSlide outMs={200}>
+          <View
             style={[styles.menuSheet, {
               backgroundColor: C.elevated,
               // Flush with the screen bottom now, so pad past the gesture bar.
@@ -1417,7 +1414,8 @@ function RoutineMenuModal({
                 <Text style={[styles.menuCancelText, { color: C.mutedFg }]}>Cancel</Text>
               </TouchableOpacity>
             </Pressable>
-          </Animated.View>
+          </View>
+          </SheetSlide>
         </Pressable>
         )}
       </Portal>

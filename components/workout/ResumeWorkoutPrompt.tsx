@@ -1,5 +1,5 @@
 import { useTheme } from '@/hooks/useTheme';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'expo-router';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { useWorkout } from '@/hooks/useWorkout';
@@ -16,6 +16,19 @@ import {
   snapshotSessionId,
   type ActiveWorkoutSnapshot,
 } from '@/lib/activeWorkoutPersistence';
+
+// Whether the question is on screen, for the dashboard: its guide shows once in
+// a lifetime, so it must not start under this.
+let asking = false;
+const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+const readAsking = () => asking;
+function setAsking(on: boolean) {
+  if (asking === on) return;
+  asking = on;
+  for (const l of [...listeners]) l();
+}
+export const useResumeAsking = () => useSyncExternalStore(subscribe, readAsking, readAsking);
 
 /**
  * Offers to resume a workout that was interrupted by a crash, OS-kill, or
@@ -77,6 +90,12 @@ export function ResumeWorkoutPrompt() {
     });
     setSnap(saved);
   }, []);
+
+  const open = !!snap;
+  useEffect(() => {
+    setAsking(open);
+    return () => setAsking(false);
+  }, [open]);
 
   if (!snap) return null;
 

@@ -12,7 +12,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { useTheme } from '@/hooks/useTheme';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { UnitSwitch } from '@/components/ui/UnitSwitch';
@@ -152,7 +153,7 @@ export default function FoodDetailScreen() {
           confidence: aiSource === 'estimate' ? 'low' : aiSource === 'web' ? 'medium' : 'high',
           meal_type: meal,
         };
-        ({ error } = await logParsedMeal(supabase, { meal_type: meal, items: [item], drona_line: '' }, undefined, 'drona_search'));
+        ({ error } = logParsedMeal(supabase, { meal_type: meal, items: [item], drona_line: '' }, undefined, 'drona_search'));
       } else {
         ({ error } = await logFood(supabase, {
           mealType: meal,

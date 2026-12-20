@@ -11,6 +11,7 @@ import type { BriefInput, BriefPhase, BriefSession } from './todayBrief.ts';
 import { addDaysISO } from './plannedDays.ts';
 import { isTimeZone, wallClock } from './wallClock.ts';
 import type { PlanRoutine } from './weekPlan.ts';
+import { kitFromWords, readKit } from './exerciseKit.ts';
 import { weekPatternFor } from './weekPattern.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -32,6 +33,8 @@ export async function readBrief(db: Any, userId: string, now: Date): Promise<Bri
   };
 
   const [u] = await rows('profile', db.from('user_profiles').select('goal, goals, goal_detail, goal_focus_areas, experience_level, gender, date_of_birth, weight_kg, goal_weight_kg, session_minutes, weekly_target_sessions, training_preferences, injury_notes, timezone').eq('clerk_user_id', userId).maybeSingle());
+  // Apart from the row above: a database from before the column must not stop the brief.
+  const { data: kitRow } = await db.from('user_profiles').select('equipment').eq('clerk_user_id', userId).maybeSingle();
   const tz = isTimeZone(u?.timezone) ? u.timezone as string : 'UTC';
   const clock = (t: string) => wallClock(t, tz) ?? t;
   const local = (t: string) => clock(t).slice(0, 10);
@@ -120,6 +123,7 @@ export async function readBrief(db: Any, userId: string, now: Date): Promise<Bri
       goal: u?.goals?.length ? u.goals.join(', ') : u?.goal, goal_detail: u?.goal_detail, focus: u?.goal_focus_areas, experience: u?.experience_level, sex: u?.gender, age,
       weight_kg: n(u?.weight_kg), goal_weight_kg: n(u?.goal_weight_kg), minutes: n(u?.session_minutes), days_per_week: n(u?.weekly_target_sessions),
       preferences: u?.training_preferences, injuries: u?.injury_notes,
+      equipment: readKit(kitRow?.equipment) ?? kitFromWords(u?.training_preferences, notes),
       dated: { injuries: answered('injury_notes'), preferences: answered('training_preferences'), minutes: answered('session_minutes') },
     },
     program: prog ? { title: prog.title, objective: prog.objective, goal: prog.goal, start: prog.start_date, total_weeks: prog.total_weeks, target_date: prog.target_date, made: local(prog.created_at) } : null,

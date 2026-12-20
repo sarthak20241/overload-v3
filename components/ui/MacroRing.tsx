@@ -202,6 +202,7 @@ export function MacroRing({
                 key={isOverBudget ? 'over' : 'left'}
                 value={centerValue}
                 durationMs={dur}
+                countOnce
                 format={(n) => (isOverBudget ? '+' : '') + fmtInt(n)}
                 numberOfLines={1}
                 adjustsFontSizeToFit
@@ -221,6 +222,7 @@ export function MacroRing({
               <AnimatedNumber
                 value={value}
                 durationMs={dur}
+                countOnce
                 format={fmtInt}
                 numberOfLines={1}
                 adjustsFontSizeToFit

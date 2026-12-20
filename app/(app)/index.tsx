@@ -6,7 +6,9 @@ import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform, useWindowDimensions,
   Animated as RNAnimated, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
-import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { RouteParam } from '@/components/ui/RouteParam';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
 import { WorkoutReminderAsk } from '@/components/push/WorkoutReminderAsk';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,8 +16,8 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { SolidGlyph, type SolidGlyphName } from '@/components/ui/SolidGlyph';
 import { todayEditTopic } from '@/lib/coachTopic';
 import { countsPair } from '@/lib/sets';
-import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, withRepeat, Easing, cancelAnimation } from 'react-native-reanimated';
-import { useTabLive } from '@/components/ui/TabScene';
+import Animated, { FadeInDown, useSharedValue, useAnimatedStyle, withTiming, runOnJS } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useIsFocused } from '@react-navigation/native';
 import { unlessSame } from '@/lib/sameJson';
 import { Colors, Spacing, Radius, FontSize, FontWeight, FontFamily, Shadow, colorWithAlpha } from '@/constants/theme';
@@ -37,13 +39,14 @@ import { BuildSplitPrompt } from '@/components/program/BuildSplitPrompt';
 import { NextPhaseCard } from '@/components/program/NextPhaseCard';
 import { StartGuideCard } from '@/components/home/StartGuideCard';
 import { HomeLogButton, HOME_LOG_BUTTON_ROOM } from '@/components/home/HomeLogButton';
-import { useServerGuide, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
+import { useServerGuide, useSpotlightTarget, useSpotlightTour, useTourUp } from '@/components/spotlight/SpotlightProvider';
+import { useResumeAsking } from '@/components/workout/ResumeWorkoutPrompt';
 import { dashboardIntroReady } from '@/lib/spotlight';
 import { START_GUIDE_ENABLED, type StartStepId } from '@/lib/startGuide';
 import { readPhaseDraft } from '@/lib/phaseDraft';
 import { hasCompletedOnboarding } from '@/lib/onboarding';
 import { loadActiveProgram, peekActiveProgram, type ActiveProgram } from '@/lib/programData';
-import { pickProgramFrom } from '@/lib/dashboardProgram';
+import { activityTargetsFrom, pickProgramFrom } from '@/lib/dashboardProgram';
 import { InsightsStrip } from '@/components/insights/InsightsStrip';
 import { MilestoneUpsellCard } from '@/components/insights/MilestoneUpsellCard';
 import { detectInsights } from '@/lib/insights';
@@ -52,8 +55,11 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
+import { RestCardioLine, YogaLine } from '@/components/workout/TodayLines';
+import { useNamedActivities } from '@/hooks/useNamedActivities';
+import { newWarmup } from '@/lib/warmup';
 import { HologramHold } from '@/components/workout/BodyHologram';
-import { bodyHeld, HERO_SETTLE_MS } from '@/lib/heroScroll';
+import { bodyHeld, HERO_SETTLE_MS, HERO_TOUCH_MS } from '@/lib/heroScroll';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { DronaCardPopup } from '@/components/coach/DronaCardPopup';
 import { useToast } from '@/components/ui/Toast';
@@ -156,27 +162,6 @@ function keepWaitingMoment(prev: SavedDronaCard | null, next: SavedDronaCard | n
   return next && prevWaiting ? prev : next;
 }
 
-// A slow, subtle "breathing" on the coach's icon: the coach is present and
-// alive. Its own component, so the loop can stop while the dashboard is off
-// screen or sliding (useTabLive) without redrawing the dashboard.
-function Breathing({ children }: { children: ReactNode }) {
-  const live = useTabLive();
-  const scale = useSharedValue(1);
-  useEffect(() => {
-    if (!live) {
-      cancelAnimation(scale);
-      return;
-    }
-    scale.value = withRepeat(
-      withTiming(1.06, { duration: 1500, easing: Easing.inOut(Easing.quad) }),
-      -1,
-      true,
-    );
-  }, [live, scale]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  return <Animated.View style={style}>{children}</Animated.View>;
-}
-
 // The few parts that must know whether the dashboard is in front (popups that
 // float over other screens). Only they redraw when focus comes and goes; the
 // dashboard itself does not.
@@ -190,6 +175,7 @@ function DashboardScreen() {
   const router = useRouter();
   const { C } = useTheme();
   const units = useUnits();
+  useFocusDay(); // today's card, fuel and week are read from the clock at render
   const fuel = useTodayNutrition();
   // `reload` too: a calories card changes the targets underneath this ring,
   // and so does a chat with Drona on another screen. Re-read on every focus
@@ -1183,12 +1169,13 @@ function DashboardScreen() {
   // A tap on a widget or on the live workout card (lib/widgetLinks). It waits
   // until today's session is known, and is then used up: this screen stays
   // mounted, and the next tap must work too.
-  const { today: widgetTap } = useLocalSearchParams<{ today?: string }>();
+  const [widgetTap, setWidgetTap] = useState<string | undefined>(undefined); // <RouteParam> below
   const widgetTapReady = workoutActive
     || (widgetTap === 'live' ? !getActiveWorkoutSnapshot() : trainingKnown && todaySuggestion.kind !== 'preparing');
   useFocusEffect(useCallback(() => {
     if (!widgetTap || !widgetTapReady) return;
     router.setParams({ today: undefined });
+    setWidgetTap(undefined); // used up now, not a render later
     // 'push' is a tapped workout reminder, which PushTaps counted.
     if (widgetTap !== 'push') track('widget_opened', { target: widgetTap, workout_active: workoutActive });
     // A workout that runs is always what they came for.
@@ -1391,7 +1378,11 @@ function DashboardScreen() {
 
   // Waiting to show; it shows only while the dashboard is in front (WhenFocused
   // where it is drawn, and the guides ask only while it is in front).
+  // The dashboard guide is up: it shows once in a lifetime, so every popup here
+  // waits until it ends.
+  const introUp = useTourUp('intro');
   const popupShowing = !!popupCard
+    && !introUp
     && popupCard.status === 'pending'
     && !popupCard.deferred_at
     && !splitPromptShowing
@@ -1404,7 +1395,8 @@ function DashboardScreen() {
   const userLevel = getLevelInfo(userXP).level;
   const levelColor = tierDisplayColor(userLevel, C.foreground);
 
-  // The spotlight intro: today's workout, log food, Goal. Once per new account,
+  // The one guide of the dashboard: today's workout, log food, Goal, Recovery,
+  // the play button (its target is in BottomNav). Once per new account,
   // when nothing sits on the dashboard (lib/spotlight.ts dashboardIntroReady).
   // Its guide measures it at the top of the page: when the page is scrolled
   // the sheet covers it, and a measure does not see the push that pins it.
@@ -1413,6 +1405,7 @@ function DashboardScreen() {
   });
   const logTarget = useSpotlightTarget('log_food');
   const goalTarget = useSpotlightTarget('goal_button');
+  const resumeAsking = useResumeAsking();
   const introReady = dashboardIntroReady({
     canLog: showLogButton,
     todayPreparing: todaySuggestion.kind === 'preparing',
@@ -1421,12 +1414,10 @@ function DashboardScreen() {
     coachOpen: aiCoachOpen,
     doneSheetOpen,
     workoutMinimized: workoutActive,
-  }) && !feedbackOpen && !reminderAskOpen;
+    introUp,
+  }) && !feedbackOpen && !reminderAskOpen && !detailRoutine && !resumeAsking && (introUp || !phasePopup);
   useSpotlightTour('intro', introReady);
-  // On later visits, one at a time (lib/spotlight): the tab bar's Start
-  // button (its target is in BottomNav), then the Fuel and Readiness tiles.
-  // Not while the session preview sheet is up (it has its own guide), nor
-  // over a minimized workout (its bar covers the Start button's job).
+  // Not while the session preview sheet is up (it has its own guide).
   // Before the tiles are measured, the dashboard scrolls so the whole stats
   // grid is in view: to the top when the grid fits there (most phones), else
   // far enough down (a small screen, or extra cards above the grid). A
@@ -1454,15 +1445,30 @@ function DashboardScreen() {
   // Moving from the first touch of a drag, and for a short time after each
   // scroll step. So the end of a glide needs no event of its own (Android does
   // not always send one), and a finger that rests on the page lets go too.
-  const markDashMoving = useCallback(() => {
+  const markDashMoving = useCallback((ms: number = HERO_SETTLE_MS) => {
     clearTimeout(settleTimer.current);
     dashMoving.current = true;
     settleTimer.current = setTimeout(() => {
       dashMoving.current = false;
       syncBodyHold();
-    }, HERO_SETTLE_MS);
+    }, ms);
   }, [syncBodyHold]);
   useEffect(() => () => clearTimeout(settleTimer.current), []);
+  // A finger on the page stops the body at once, on the thread that scrolls.
+  // The scroll events above come through JavaScript, which is busy just after
+  // the app opens: by that road the stop came some frames late, and the start
+  // of every scroll from the top stuttered. The gesture fails at once, so it
+  // never takes a touch from the page.
+  const onDashTouch = useCallback(() => {
+    markDashMoving(HERO_TOUCH_MS);
+    syncBodyHold();
+  }, [markDashMoving, syncBodyHold]);
+  const dashTouch = useMemo(() => Gesture.Manual().onTouchesDown((_e, manager) => {
+    'worklet';
+    bodyHold.value = true;
+    runOnJS(onDashTouch)();
+    manager.fail();
+  }), [bodyHold, onDashTouch]);
   const onDashScroll = useMemo(() => RNAnimated.event(
     [{ nativeEvent: { contentOffset: { y: dashYAnim } } }],
     {
@@ -1511,11 +1517,10 @@ function DashboardScreen() {
   }, [tellLift]);
   const heroLift = useAnimatedStyle(() => ({ transform: [{ translateY: -tellLift.value }] }));
   const dashViewH = useRef(0);
-  const recommendationFocused = useIsFocused();
   const { height: windowHeight } = useWindowDimensions();
   // The hero is pinned and covered by the sheet when scrolled. Be conservative:
   // only count the foreground Today card at the top, with no modal covering it.
-  const canRecordImpression = recommendationFocused && !loading && !popupShowing && !splitPromptShowing &&
+  const canRecordImpression = !loading && !popupShowing && !splitPromptShowing &&
     !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
     !detailRoutine && !workoutActive && !phasePopup;
   const measureRecommendation = useCallback(() => {
@@ -1527,14 +1532,15 @@ function DashboardScreen() {
       }
     });
   }, [recommendationVisit, canRecordImpression, windowHeight, supabase]);
-  useEffect(() => {
+  // On focus, not from a "focused" value read here: that redraws the dashboard.
+  useFocusEffect(useCallback(() => {
     if (!canRecordImpression || !recommendationVisit) return;
     const timer = setTimeout(measureRecommendation, 350);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') measureRecommendation();
     });
     return () => { clearTimeout(timer); sub.remove(); };
-  }, [canRecordImpression, recommendationVisit, measureRecommendation]);
+  }, [canRecordImpression, recommendationVisit, measureRecommendation]));
   const statsGridBox = useRef<{ y: number; height: number } | null>(null);
   // The box under today's session: the words go to Drona as a chat topic.
   const [tellText, setTellText] = useState('');
@@ -1556,6 +1562,20 @@ function DashboardScreen() {
     setAiCoachOpen(true);
     setTellText('');
   };
+  // The TODAY card's one small line: a yoga warm-up for people who like yoga, or,
+  // on a rest day, a sport while the week's cardio goal is open.
+  const named = useNamedActivities(isGuestSession ? null : user?.id);
+  const todayLine = (() => {
+    if (!user?.id || isGuestSession || !named) return null;
+    if (todaySuggestion.kind === 'planned') {
+      const exercises = (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
+      return newWarmup(exercises, { on: true, yoga: true })
+        ? <WhenFocused>{(focused) => <YogaLine userId={user.id} named={named.yoga} visible={focused && canRecordImpression} scrollY={dashY} />}</WhenFocused> : null;
+    }
+    const target = todaySuggestion.kind === 'rest' ? activityTargetsFrom(activeProgram)?.cardioTarget : null;
+    return target ? <RestCardioLine userId={user.id} target={target} sports={named.cardio} /> : null;
+  })();
+
   // Calories still to eat today.
   const kcalLeft = Math.max(0, Math.round(fuelTargets.kcal - fuel.totals.kcal));
   // The grid sits inside the sheet, so its y needs the sheet's y added.
@@ -1569,15 +1589,13 @@ function DashboardScreen() {
   }, []);
   const fuelTarget = useSpotlightTarget('fuel_tile', undefined, showStatsGrid);
   const readinessTarget = useSpotlightTarget('readiness_tile', undefined, showStatsGrid);
-  const guidesReady = introReady && !workoutActive && !detailRoutine;
   // A guide we wrote on the server for this account (lib/spotlightServer.ts):
   // never over the session preview sheet, which has its own guide.
-  useServerGuide('home', introReady && !detailRoutine);
-  useSpotlightTour('start_workout', guidesReady);
-  useSpotlightTour('fuel_readiness', guidesReady);
+  useServerGuide('home', introReady);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <RouteParam name="today" onValue={setWidgetTap} />
       {/* The hero: a lighter surface behind the top of the screen. It stays
           put; the page's sheet (below) scrolls up over it. */}
       <LinearGradient
@@ -1648,7 +1666,8 @@ function DashboardScreen() {
 
       {/* The scroll area keeps the sheet's round top corners, so the sheet is
           never cut flat under the greeting row. */}
-      <View style={styles.scrollClip}>
+      <GestureDetector gesture={dashTouch}>
+      <View style={styles.scrollClip} collapsable={false}>
       <RNAnimated.ScrollView
         ref={dashScrollRef}
         onScroll={onDashScroll}
@@ -1675,6 +1694,7 @@ function DashboardScreen() {
                 suggestion={todaySuggestion}
                 onPress={() => handleTodayPress(true)}
                 gender={bodyGender}
+                line={todayLine}
                 saveSplit={offerSplit && historySplit ? { days: historySplit.rotation.length, onPress: () => setSplitAskOpen(true) } : null}
               />
             </View>
@@ -1802,7 +1822,7 @@ function DashboardScreen() {
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={!feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -1864,12 +1884,13 @@ function DashboardScreen() {
             style={[styles.aiCoachCard, { backgroundColor: C.card, borderColor: aiBorderColor }]}
           >
             <View style={styles.aiCoachRow}>
-              {/* Icon: Drona's ring of light, turning slowly */}
-              <Breathing>
-                <View style={[styles.aiCoachIconWrap, { backgroundColor: C.muted }]}>
-                  <DronaMark size={24} state="idle" />
-                </View>
-              </Breathing>
+              {/* Drona's ring, still. Its box used to "breathe" (scale 1 to 1.06,
+                  forever), and Android redrew this card and the whole window
+                  on every frame, also under an open drawer (trace on a
+                  OnePlus, 2026-12-19). No endless animation here. */}
+              <View style={[styles.aiCoachIconWrap, { backgroundColor: C.muted }]}>
+                <DronaMark size={24} state="idle" />
+              </View>
 
               {/* Text */}
               <View style={{ flex: 1 }}>
@@ -2139,6 +2160,7 @@ function DashboardScreen() {
         </View>
       </RNAnimated.ScrollView>
       </View>
+      </GestureDetector>
 
       {/* Log food from home: opens Drona's food box on Nutrition. Out of the
           way while a popup, the coach or a live workout (its mini bar sits
@@ -2217,7 +2239,7 @@ function DashboardScreen() {
       {/* "Your program is ready, now let's build week one" */}
       <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused && !feedbackOpen && !reminderAskOpen}
+        ready={splitState != null && screenFocused && !introUp && !feedbackOpen && !reminderAskOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
         // Connect has no Drona in the app, so he offers no build there.

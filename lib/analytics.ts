@@ -160,6 +160,10 @@ export type AnalyticsEvent =
   | 'superset_created'
   | 'exercise_reordered'
   | 'superset_broken'
+  // The warm-up block at the top of a workout, and the yoga one offered on the TODAY card.
+  | 'warmup_done'
+  | 'warmup_skipped'
+  | 'yoga_warmup_toggled'
   | 'workout_paused'
   | 'workout_resumed'
   | 'workout_minimized'
@@ -216,6 +220,9 @@ export type AnalyticsEvent =
   | 'body_fat_logged'
   | 'measurements_logged'
   | 'sleep_logged'
+  // Steps typed by hand (Readiness row, dashboard Steps box): the sheet opened, a count saved.
+  | 'steps_log_opened'
+  | 'steps_logged'
   | 'health_connect_result'
   | 'health_sync_run'
   | 'health_sync_failed'
@@ -231,6 +238,7 @@ export type AnalyticsEvent =
   | 'cardio_logged'
   // ── Nutrition ────────────────────────────────────────────────────────────
   | 'meal_logged'
+  | 'food_save_lost'
   | 'meal_undone'
   | 'meal_parse_started'
   | 'meal_parse_failed'
@@ -326,6 +334,7 @@ export type AnalyticsEvent =
   | 'coach_workout_edit_proposed'
   | 'coach_workout_edit_applied'
   | 'coach_targets_applied'
+  | 'food_box_card_opened'
   | 'coach_targets_dismissed'
   | 'coach_routines_saved'
   // That save failed, or was still running after 15 s (lib/routineSave.ts).
@@ -393,6 +402,9 @@ export type AnalyticsEvent =
   | 'push_ask_shown'
   | 'push_ask_answered'
   | 'push_opened'
+  // A phone that said yes: saved for this account, or why not (step token | save, detail).
+  | 'push_token_saved'
+  | 'push_token_failed'
   // The notification switches and the offer of the workout reminder (components/push).
   | 'push_prefs_changed'
   | 'workout_reminder_ask_shown'

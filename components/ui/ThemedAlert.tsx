@@ -17,6 +17,7 @@
  *   />
  */
 
+import { useBodyPause } from '@/hooks/useBodyPause';
 import React, { useEffect } from 'react';
 import {
   View,
@@ -71,6 +72,7 @@ export function ThemedAlert({
   onClose,
 }: ThemedAlertProps) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   // Three or more buttons don't fit side-by-side (labels wrap/truncate), so
   // stack them full-width. Two-button alerts keep the original row layout.
@@ -103,7 +105,7 @@ export function ThemedAlert({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         {/* Sheet */}
-        <SheetSlide inMs={300} outMs={200}>
+        <SheetSlide outMs={200}>
           <View
             style={[
               styles.sheet,

@@ -1,13 +1,14 @@
 import { useRef, useState, ReactElement, useCallback } from 'react';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import {
   View, Text, TouchableOpacity, Pressable, StyleSheet,
   useWindowDimensions, Alert,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { useTheme } from '@/hooks/useTheme';
 import { captureAndShare } from '@/lib/share/captureAndShare';
 import { track } from '@/lib/analytics';
@@ -25,9 +26,10 @@ interface Props {
 
 export function ShareSheet({ visible, onClose, card, source }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { mounted, slideStyle } = useSheetSlide(visible, 300, 200);
+  const { mounted, slide } = useSheetSlide(visible);
   const captureRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
 
@@ -55,17 +57,17 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
 
   return (
     <Portal>
-      <View style={styles.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
+      <View collapsable={false} style={styles.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
         {visible && (
           <Pressable
             style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
             onPress={onClose}
           />
         )}
-        <Animated.View
+        <SheetView
+          slide={slide}
           style={[
             styles.sheet,
-            slideStyle,
             {
               backgroundColor: C.elevated,
               paddingBottom: insets.bottom + Spacing.lg,
@@ -131,7 +133,7 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
               </>
             )}
           </TouchableOpacity>
-        </Animated.View>
+        </SheetView>
       </View>
 
       {/* Off-screen full-size card for capture */}

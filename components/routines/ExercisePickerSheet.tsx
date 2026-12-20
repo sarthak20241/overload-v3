@@ -6,15 +6,14 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { keyboardCover } from '@/hooks/keyboardCover';
 import {
   View, Text, TextInput, TouchableOpacity, FlatList,
-  StyleSheet, BackHandler, Pressable, ScrollView, Keyboard, Platform,
+  StyleSheet, BackHandler, Pressable, ScrollView, Keyboard, Platform, Animated,
   useWindowDimensions, Image,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
-import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { useNativeSheet } from '@/hooks/useNativeSheet';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -105,9 +104,10 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  // Transform-driven slide — Reanimated's entering/exiting would pin the sheet's
-  // frame and swallow the keyboard lift below. See useSheetSlide.
-  const { mounted, slideStyle } = useSheetSlide(visible, 350, 200);
+  // The native driver moves the slide: with this much to draw, a Reanimated one
+  // jumped on Android, both ways (OnePlus, 2026-12-20). The slide is on a
+  // wrapper, so the sheet's own keyboard lift below is plain layout.
+  const { mounted, slid, onSheetLayout, slideStyle } = useNativeSheet(visible);
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const isGuest = useIsGuestSession();
@@ -306,7 +306,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
       setShowCustom(false);
       setShowTypePicker(false);
       setCustomName('');
-      // The search box is uncontrolled, and useSheetSlide keeps `mounted` true
+      // The search box is uncontrolled, and useNativeSheet keeps `mounted` true
       // through the ~200ms slide-out. Reopening inside that window never
       // remounts it, so defaultValue would not reapply and the box would still
       // show the old query while `search` is ''. Clear the native text too.
@@ -418,7 +418,8 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
   return (
     <Portal>
       {mounted && (
-      <View style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
+      // collapsable={false}: see useNativeSheet, the close depends on it.
+      <View collapsable={false} style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
         {/* Backdrop tracks `visible`, so the dim clears the moment the sheet is
             dismissed instead of lingering through the slide-out. */}
         {visible && (
@@ -427,10 +428,11 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
             onPress={resetAndClose}
           />
         )}
-        <Animated.View
+        <Animated.View style={[s.slide, slideStyle]} pointerEvents="box-none">
+        <View
+          onLayout={onSheetLayout}
           style={[
             s.sheet,
-            slideStyle,
             {
               backgroundColor: C.elevated,
               // Lift above the keyboard (both platforms — rendered in the app's
@@ -760,7 +762,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                           exercise={item}
                           subject={{ muscleGroup: item.muscle_group, from: 'picker' }}
                           size={40}
-                          live={onScreen.has(item.name)}
+                          live={slid && onScreen.has(item.name)}
                           style={{ marginRight: 12 }}
                           fallback={
                             <View style={[s.thumb, { backgroundColor: C.muted, marginRight: 0 }]}>
@@ -829,6 +831,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
               </>
             )}
           </Pressable>
+        </View>
         </Animated.View>
       </View>
       )}
@@ -837,7 +840,8 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end' },
+  backdrop: { flex: 1 },
+  slide: { flex: 1, justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '90%' },
   handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginTop: 12, marginBottom: 4 },
   header: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: Spacing.xl, paddingVertical: Spacing.lg },

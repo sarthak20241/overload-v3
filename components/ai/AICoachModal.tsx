@@ -5,6 +5,7 @@
  * 3. Generate a Workout
  * Matches Figma design exactly.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import React, { useState, useRef, useEffect, useCallback, useMemo, createContext, useContext, useId } from 'react';
 import { BlurView } from 'expo-blur';
 import { keyboardCover } from '@/hooks/keyboardCover';
@@ -15,13 +16,14 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
-  SlideInDown, SlideOutDown, FadeIn, FadeInDown, Easing,
+  FadeIn, FadeInDown, Easing,
   useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, runOnJS,
 } from 'react-native-reanimated';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Portal } from '@/components/ui/Portal';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { GoalIntake } from '@/components/program/GoalIntake';
 import { ClampedText, ProgramRoad } from '@/components/program/ProgramRoad';
 import { ProjectedCurve } from '@/components/onboarding/ProjectedCurve';
@@ -43,6 +45,8 @@ import { useClerkUser, hasClerkKey } from '@/hooks/useClerkUser';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { coachFormSessionChoices, coachFormSessionOption, formSessionRange, sessionMinutesValue } from '@/lib/sessionLength';
 import { loadProfileRow } from '@/lib/profileReads';
+import { useKit } from '@/hooks/useKit';
+import { formAnswer } from '@/lib/exerciseKit';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addGuestRoutine } from '@/lib/guestStore';
 import { structuredToProgram, saveProgram, applyPhaseTargets, clampDiet, type GeneratedProgram } from '@/lib/programData';
@@ -64,6 +68,7 @@ import {
   workoutCoachStarter,
   workoutCoachSuggestions,
 } from '@/lib/workoutCoach';
+import { seedTurns, TARGETS_CARD, type CoachSeed } from '@/lib/coachSeed';
 import { coachTopicContext, isOpeningNarration, NARRATION_MAX, type CoachTopic } from '@/lib/coachTopic';
 import { sentTurns } from '@/lib/coachTurns';
 import { useCoachConversation } from '@/hooks/useCoachConversation';
@@ -747,7 +752,7 @@ function callAICoachStreaming(
           // named exercise a card with a YouTube button (clips_v2), and shows a
           // form picture the server drew (pictures_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4'] : []),
+          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4', 'app_actions_v5'] : []),
             ...(options.actionApprovalReceipts ? ['action_approval_receipts_v1'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
@@ -1377,6 +1382,9 @@ function ChatScreen({
   // trip back to the menu and into chat again does not open it twice.
   topic,
   onTopicOpened,
+  // When set, the chat opens on a change Drona offered in the food box.
+  seed,
+  onSeedOpened,
   // Clerk user id (null for guests). Keys the persisted conversation store so
   // chat survives the sheet unmount and never leaks across accounts.
   userId,
@@ -1403,6 +1411,8 @@ function ChatScreen({
   onSaveRoutine: (name: string) => void;
   topic?: CoachTopic;
   onTopicOpened?: (topic: CoachTopic) => void;
+  seed?: CoachSeed;
+  onSeedOpened?: (seed: CoachSeed) => void;
   userId: string | null;
   workoutContext?: WorkoutCoachContext | null;
   onApplyWorkoutEdit?: (ops: CoachWorkoutEditOp[]) => CoachEditApplyResult;
@@ -1525,6 +1535,25 @@ function ChatScreen({
   const [targetProposal, setTargetProposal] = useState<
     null | { messageId: string; calories: number; protein_g: number; carb_g?: number; fat_g?: number; rationale?: string }
   >(null);
+  const showTargets = useCallback((messageId: string, input: Record<string, unknown>) => {
+    if (typeof input.calories !== 'number') return;
+    // Clamp: the tool schema's minimum/maximum only steer the model, and
+    // these numbers go straight to user_profiles on Apply.
+    const c = clampDiet({
+      calories: Math.round(Number(input.calories)),
+      protein_g: Math.round(Number(input.protein_g ?? 0)),
+      carb_g: input.carb_g != null ? Math.round(Number(input.carb_g)) : undefined,
+      fat_g: input.fat_g != null ? Math.round(Number(input.fat_g)) : undefined,
+    });
+    setTargetProposal({
+      messageId,
+      calories: c.calories!,
+      protein_g: c.protein_g!,
+      carb_g: c.carb_g,
+      fat_g: c.fat_g,
+      rationale: typeof input.rationale === 'string' ? input.rationale : undefined,
+    });
+  }, []);
   const [applyingTargets, setApplyingTargets] = useState(false);
   // Free tier: null while OK; set to which kind of 402 hit when the server
   // rejects. 'cap' = daily allowance spent; 'pro' = asked for a Pro-only
@@ -1928,22 +1957,7 @@ function ChatScreen({
         // apply card above the input (the assistant's one-line intent still
         // streams into the bubble above it).
         if (name === 'propose_targets' && typeof input.calories === 'number') {
-          // Clamp: the tool schema's minimum/maximum only steer the model, and
-          // these numbers go straight to user_profiles on Apply.
-          const c = clampDiet({
-            calories: Math.round(Number(input.calories)),
-            protein_g: Math.round(Number(input.protein_g ?? 0)),
-            carb_g: input.carb_g != null ? Math.round(Number(input.carb_g)) : undefined,
-            fat_g: input.fat_g != null ? Math.round(Number(input.fat_g)) : undefined,
-          });
-          setTargetProposal({
-            messageId: assistantId,
-            calories: c.calories!,
-            protein_g: c.protein_g!,
-            carb_g: c.carb_g,
-            fat_g: c.fat_g,
-            rationale: typeof input.rationale === 'string' ? input.rationale : undefined,
-          });
+          showTargets(assistantId, input);
         }
       },
       onStatus: (phase, payload) => {
@@ -2278,6 +2292,24 @@ function ChatScreen({
       },
     });
   }, [topic, workoutContext, hydrated, loading, startNewChat, handleSend, onTopicOpened]);
+
+  // Seed: opened from a change Drona offered in the food box (lib/coachSeed).
+  // A fresh chat with those two turns already in it; nothing is sent. The card
+  // comes back from its message like any stored one. Waits as a topic does.
+  const openedSeedRef = useRef<CoachSeed | null>(null);
+  useEffect(() => {
+    if (workoutContext || !seed || openedSeedRef.current === seed) return;
+    if (!hydrated || loading) return;
+    openedSeedRef.current = seed;
+    onSeedOpened?.(seed);
+    clearAppCards();
+    startNewChat();
+    markStarted();
+    const turns = seedTurns(seed, Date.now());
+    setMessages(turns);
+    if (seed.card.name === TARGETS_CARD) showTargets(turns[1].id, seed.card.input);
+    track('food_box_card_opened', { card: seed.card.name });
+  }, [seed, workoutContext, hydrated, loading, clearAppCards, startNewChat, markStarted, setMessages, showTargets, onSeedOpened]);
 
   // Apply one proposed edit to the live session. The screen owns the actual
   // mutation (and the toast); we only record what came back so a card whose
@@ -3950,6 +3982,7 @@ function GeneratePlanScreen({
         original={swapEx.planned ? swapFromFor(swapEx.planned, swapCatalog.exercises) : null}
         exercises={swapCatalog.exercises}
         doneIds={swapCatalog.doneIds}
+        kit={swapCatalog.kit}
         excludeIds={swapExcludeIds(workout, index, swapCatalog.exercises)}
         scopeNote="It saves with your plan."
         backLabel="Back to the plan"
@@ -4074,13 +4107,17 @@ function GeneratePlanScreen({
           </TouchableOpacity>
           {signup ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
-              I save these when you continue. You can change them anytime.
+              Change them any time with Drona AI.
             </Text>
           ) : phaseId ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
               Nothing is saved until you tap Save. I keep this draft for you.
             </Text>
-          ) : null}
+          ) : (
+            <Text style={[s.draftNote, { color: C.textMuted }]}>
+              Change them any time with Drona AI.
+            </Text>
+          )}
         </View>
       </View>
     );
@@ -4426,6 +4463,9 @@ function GenerateProgramScreen({
           <Icon name="check" size={16} color={C.primaryFg} />
           <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Apply Program</Text>
         </TouchableOpacity>
+        <Text style={[s.draftNote, { color: C.textMuted }]}>
+          Change it any time with Drona AI.
+        </Text>
       </View>
     </View>
   );
@@ -4448,7 +4488,10 @@ function GenerateWorkoutScreen({
 
   const [focus, setFocus] = useState('');
   const [duration, setDuration] = useState('45 min');
-  const [equipment, setEquipment] = useState('Full Gym');
+  // Starts on the equipment they have (hooks/useKit), until they pick.
+  const [pickedEquipment, setEquipment] = useState<string | null>(null);
+  const kit = useKit(true);
+  const equipment = pickedEquipment ?? formAnswer(kit);
   const [loading, setLoading] = useState(false);
   // Kept for back-compat with the runGeneration signature; the inline
   // refine UI it used to drive has been replaced by the conversational
@@ -5603,6 +5646,9 @@ export interface AICoachModalProps {
   // initialScreen="chat" alongside it. Used once per object: pass a new one
   // for each tap, and a stale one left set is not opened again.
   initialTopic?: CoachTopic;
+  // When set (the Nutrition screen's food box), the chat opens fresh on the
+  // change card Drona offered there (lib/coachSeed). Used once per object.
+  initialSeed?: CoachSeed;
   // When set (from the Goal & Plan screen "Build workout split"), pre-seeds the
   // plan generator's form + prompt to a specific program phase. Pass
   // initialScreen="plan" alongside it.
@@ -5647,6 +5693,7 @@ export const coachSessions = createCoachSessionStore<CoachSheetProps>();
 // A topic opens its chat once. The latch outlives a sheet: a fresh sheet is
 // mounted per open now, and an opener may leave a used topic set.
 const usedTopics = new WeakSet<CoachTopic>();
+const usedSeeds = new WeakSet<CoachSeed>();
 
 /**
  * The coach sheet itself. Mounted by CoachSheetHost, one per session: `visible`
@@ -5663,6 +5710,7 @@ export function CoachSheet({
   onProgramApplied,
   initialScreen = 'menu',
   initialTopic,
+  initialSeed,
   planSeed,
   planAutoStart,
   signupBuild,
@@ -5675,6 +5723,9 @@ export function CoachSheet({
   source,
 }: AICoachModalProps & { sessionId: number; kept: boolean }) {
   const { C } = useTheme();
+  // Here, not in AICoachModal: the ready banner shows a kept sheet again with
+  // no opener (coachSessions.show).
+  useBodyPause(visible);
   const { user } = useClerkUser();
   const supabase = useSupabaseClient();
   const toast = useToast();
@@ -5708,6 +5759,9 @@ export function CoachSheet({
   // The topic the chat already opened on: one topic, one opening (usedTopics).
   const markTopicUsed = useCallback((t: CoachTopic) => {
     usedTopics.add(t);
+  }, []);
+  const markSeedUsed = useCallback((x: CoachSeed) => {
+    usedSeeds.add(x);
   }, []);
 
   const coachOpenedAt = useRef(Date.now());
@@ -6372,9 +6426,8 @@ export function CoachSheet({
         <CoachBusyContext.Provider value={reportBusy}>
         <CoachCloseContext.Provider value={handleClose}>
         <CoachSessionIdContext.Provider value={sessionId}>
-        <Animated.View
-          entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
+        <SheetSlide outMs={200}>
+        <View
           style={[
             s.modalContainer,
             {
@@ -6538,6 +6591,8 @@ export function CoachSheet({
                   onSaveRoutine={(name) => handleSaveRoutine({ name, exercises: [] })}
                   topic={initialTopic && !usedTopics.has(initialTopic) ? initialTopic : undefined}
                   onTopicOpened={markTopicUsed}
+                  seed={initialSeed && !usedSeeds.has(initialSeed) ? initialSeed : undefined}
+                  onSeedOpened={markSeedUsed}
                   userId={user?.id ?? null}
                   workoutContext={workoutContext}
                   onApplyWorkoutEdit={handleApplyWorkoutEdit}
@@ -6589,7 +6644,8 @@ export function CoachSheet({
               )}
             </>
           )}
-        </Animated.View>
+        </View>
+        </SheetSlide>
         </CoachSessionIdContext.Provider>
         </CoachCloseContext.Provider>
         </CoachBusyContext.Provider>

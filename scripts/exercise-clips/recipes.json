@@ -113,14 +113,13 @@
   "style": "white"
  },
  "130e2b20-514d-4a0c-8f1d-8390e369f1e2": {
-  "end": 10.5,
-  "env": {
-   "CY": "0.65"
-  },
   "name": "Glute Bridge",
-  "src": "rawC/c083.mp4",
-  "start": 7.5,
-  "style": "dark"
+  "src": "gen/pairs/y4.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "1425f3d6-5372-439f-b82f-56d4b91fe174": {
   "name": "Cable Rope Overhead Triceps Extension",
@@ -1109,14 +1108,13 @@
   "style": "white"
  },
  "c12b7b70-d239-4571-858b-a74143d5fc09": {
-  "end": 10.5,
-  "env": {
-   "CY": "0.65"
-  },
   "name": "Butt Lift (Bridge)",
-  "src": "rawC/c083.mp4",
-  "start": 7.5,
-  "style": "dark"
+  "src": "gen/pairs/y4.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "c133eb99-9878-46b2-a538-57cd4ea06936": {
   "name": "Push Up to Side Plank",
@@ -2731,5 +2729,294 @@
   "src": "gen/pairs/p49.mp4",
   "style": "gen",
   "side": "L"
+ },
+ "608ba28e-c8bb-5510-a692-ff9028a52c5c": {
+  "name": "Side Lunge",
+  "src": "stretch/Plyo_Side_Lunge_Stretch.mp4",
+  "style": "white",
+  "env": {
+   "CUT": "396"
+  }
+ },
+ "03d48b38-80fe-5814-b107-53e35b68c7d4": {
+  "name": "Kneeling Back Rotation",
+  "src": "stretch/Kneeling_Back_Rotation_Stretch.mp4",
+  "style": "white"
+ },
+ "58261afd-41f9-5792-984c-40f7bc05163e": {
+  "name": "Leg Circles",
+  "src": "stretch/Hip_Circles_Stretch.mp4",
+  "style": "white"
+ },
+ "8103fa4f-3638-57f1-8728-2f94751c663b": {
+  "name": "Standing Knee Hug",
+  "src": "stretch/Knee_Raise.mp4",
+  "style": "white"
+ },
+ "25f4684a-48a8-5012-9ed5-8e144273f606": {
+  "name": "Boat Pose",
+  "src": "stretch/Boat_Stretch.mp4",
+  "style": "white",
+  "env": {
+   "PING": "98"
+  }
+ },
+ "1b7ce4ac-f544-50be-b176-e5677656cb75": {
+  "name": "Camel Pose",
+  "src": "stretch/Ceiling_Look_Stretch.mp4",
+  "style": "white",
+  "env": {
+   "PING": "94"
+  }
+ },
+ "f45d28d9-8bb4-5439-8e0b-f2e6a63a6ae2": {
+  "name": "Puppy Pose",
+  "src": "stretch/Kneeling_Lat_Stretch.mp4",
+  "style": "white"
+ },
+ "2e1de975-626a-5341-b9d0-aa19d1871fe1": {
+  "name": "Seated Forward Fold",
+  "src": "stretch/Spine_Stretch_Forward.mp4",
+  "style": "white",
+  "env": {
+   "PING": "95"
+  }
+ },
+ "c88669e1-a0a1-56b1-9360-2f218cdfab3e": {
+  "name": "Supine Twist",
+  "src": "stretch/Bent_Knee_Lying_Twist.mp4",
+  "style": "white"
+ },
+ "f6f86c55-734a-52dd-b487-4417ceb51d30": {
+  "name": "Low Lunge",
+  "src": "gen/pairs/y1.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "100",
+   "EASE": "0.7"
+  }
+ },
+ "9455981f-354f-5be5-8a72-3c3450963c05": {
+  "name": "Cobra Pose",
+  "src": "gen/pairs/y1.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "100",
+   "EASE": "0.7"
+  }
+ },
+ "d8aef352-d49d-5347-ab6a-137fcf5fd04f": {
+  "name": "Downward-Facing Dog",
+  "src": "gen/pairs/y2.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "140",
+   "EASE": "0.7"
+  }
+ },
+ "fb9a8241-d806-5967-be7e-dcd886e2c1bc": {
+  "name": "Mountain Pose",
+  "src": "gen/pairs/y3.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "222",
+   "REPSEC": "5"
+  }
+ },
+ "3a6d4d9a-b8d6-5cc5-bf6f-9fa2b5ee2e70": {
+  "name": "Standing Forward Fold",
+  "src": "gen/pairs/y3.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "168",
+   "REPSEC": "5"
+  }
+ },
+ "207c86cb-69ba-45df-a0e9-6e95a9d18c4e": {
+  "name": "Cat-Cow Stretch",
+  "src": "gen/pairs/y4.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "EASE": "0.7"
+  }
+ },
+ "c58204a4-5085-586a-87e9-7b4e79e7ae9c": {
+  "name": "Child's Pose",
+  "src": "gen/pairs/y5.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "217"
+  }
+ },
+ "fd33f5d7-2008-5b1d-b9bf-eb9a68ff88dd": {
+  "name": "Thread the Needle",
+  "src": "gen/pairs/y5.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "88",
+   "T1": "172",
+   "EASE": "0.7"
+  }
+ },
+ "28a0da95-9d03-53b3-bff6-5e30f309a5b9": {
+  "name": "Triangle Pose",
+  "src": "gen/pairs/y6.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "130",
+   "EASE": "0.7"
+  }
+ },
+ "66ca2244-2cbc-5e84-878a-acb129a21f76": {
+  "name": "Warrior II",
+  "src": "gen/pairs/y6.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "112"
+  }
+ },
+ "b9db473d-0fe2-5f2a-b561-8a0a0880c499": {
+  "name": "Bird Dog",
+  "src": "gen/pairs/y7.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "152"
+  }
+ },
+ "48f74626-462c-5c15-a725-0525484740a8": {
+  "name": "Arm Swings",
+  "src": "gen/pairs/y7.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "98",
+   "T1": "158"
+  }
+ },
+ "0136bfbe-e4f0-555b-b70a-cc447996759e": {
+  "name": "World's Greatest Stretch",
+  "src": "gen/pairs/y8.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "124"
+  }
+ },
+ "f751f75a-8803-51d4-8c22-ea77a133da1f": {
+  "name": "March in Place",
+  "src": "gen/pairs/y8.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "98",
+   "EASE": "0.7"
+  }
+ },
+ "6e28e918-484c-54e3-b56c-f7623f616f5d": {
+  "name": "Seated Twist",
+  "src": "gen/pairs/y9.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "74",
+   "T1": "152",
+   "EASE": "1",
+   "REPSEC": "6"
+  }
+ },
+ "6caf85a2-a5f1-59b1-8a37-1e88c851256a": {
+  "name": "Chair Pose",
+  "src": "gen/pairs/y9.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "158",
+   "EASE": "0.7"
+  }
+ },
+ "f7fc00c6-640f-5e8b-a7ba-4adff8fc09a4": {
+  "name": "Ankle Rocks",
+  "src": "gen/pairs/y10.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "184",
+   "EASE": "0.7"
+  }
+ },
+ "7d0f97f3-218c-581b-b719-9e7ba24b003f": {
+  "name": "Leg Swings",
+  "src": "gen/pairs/y10.mp4",
+  "style": "gen",
+  "side": "R",
+  "env": {
+   "T0": "84",
+   "T1": "146",
+   "EASE": "0.7"
+  }
+ },
+ "317ff527-5be0-501e-9fb3-cb84c368d875": {
+  "name": "Inchworm",
+  "src": "gen/pairs/y11.mp4",
+  "style": "gen",
+  "side": "L",
+  "live": [
+   "2",
+   "232",
+   "pingpong",
+   "5"
+  ],
+  "env": {
+   "EASE": "0.7"
+  }
+ },
+ "db91b3e9-ea22-55c5-857e-9fef4fb06691": {
+  "name": "Arm Circles",
+  "src": "gen/pairs/y12.mp4",
+  "style": "gen",
+  "side": "R",
+  "live": [
+   "190",
+   "225",
+   "cycle",
+   "2"
+  ],
+  "env": {
+   "REPS": "4"
+  }
+ },
+ "e31ffcf3-e43b-5b91-8ecf-d76dd5e55bab": {
+  "name": "Scapular Push-up",
+  "src": "gen/pairs/y13.mp4",
+  "style": "gen",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "60"
+  }
  }
 }

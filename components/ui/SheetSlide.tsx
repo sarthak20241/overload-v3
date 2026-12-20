@@ -18,22 +18,52 @@
  * and "Find images" were cut off. This wrapper always fills the screen, so
  * there is nothing to pin, and the sheet inside stays on the bottom edge.
  *
+ * The way up is a spring on React Native's own native driver: on Android a
+ * Reanimated slide waits while React puts other work on screen, and the sheet
+ * stands still or jumps (lib/sheetSpring, hooks/useNativeSheet). It starts when
+ * the sheet is there, from the sheet's own top edge. The way down is Reanimated's
+ * `exiting`, because the owner takes the sheet away at once and only that can
+ * still move it.
+ *
  * A sheet that lifts itself above the keyboard uses hooks/useSheetSlide.
+ * A sheet with much to draw uses hooks/useNativeSheet.
  */
-import type { ReactNode } from 'react';
-import { StyleSheet } from 'react-native';
-import Animated, { Easing, SlideInDown, SlideOutDown } from 'react-native-reanimated';
+import { cloneElement, useCallback, useEffect, useRef, type ReactElement } from 'react';
+import { Animated as NativeAnimated, StyleSheet, useWindowDimensions, type LayoutChangeEvent, type ViewProps } from 'react-native';
+import Animated, { SlideOutDown, useReducedMotion } from 'react-native-reanimated';
+import { SHEET_IN } from '@/lib/sheetSpring';
 
-export function SheetSlide({ children, inMs = 320, outMs = 200 }: { children: ReactNode; inMs?: number; outMs?: number }) {
+export function SheetSlide({ children, outMs = 200 }: { children: ReactElement<ViewProps>; outMs?: number }) {
+  const { height } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+  // Below the screen until the sheet is measured, so it never flashes in place.
+  const y = useRef(new NativeAnimated.Value(height)).current;
+  const started = useRef(false);
+  const raf = useRef<number | null>(null);
+  useEffect(() => () => { if (raf.current !== null) cancelAnimationFrame(raf.current); }, []);
+
+  const ownLayout = children.props.onLayout;
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    ownLayout?.(e);
+    if (started.current) return;
+    started.current = true;
+    if (reduceMotion) { y.setValue(0); return; }
+    y.setValue(e.nativeEvent.layout.height);
+    // Two frames, so the sheet is on screen before it moves.
+    raf.current = requestAnimationFrame(() => {
+      raf.current = requestAnimationFrame(() => {
+        raf.current = null;
+        NativeAnimated.spring(y, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start();
+      });
+    });
+  }, [ownLayout, reduceMotion, y]);
+
   return (
-    <Animated.View
-      entering={SlideInDown.duration(inMs).easing(Easing.out(Easing.cubic))}
-      exiting={SlideOutDown.duration(outMs)}
-      style={styles.fill}
-      // The empty part above the sheet lets a tap through to the dim behind it.
-      pointerEvents="box-none"
-    >
-      {children}
+    // The empty part above the sheet lets a tap through to the dim behind it.
+    <Animated.View exiting={SlideOutDown.duration(outMs)} style={styles.fill} pointerEvents="box-none">
+      <NativeAnimated.View style={[styles.fill, { transform: [{ translateY: y }] }]} pointerEvents="box-none">
+        {cloneElement(children, { onLayout })}
+      </NativeAnimated.View>
     </Animated.View>
   );
 }

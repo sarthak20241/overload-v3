@@ -31,6 +31,9 @@ export interface WorkoutPreferences {
   // Soft chime + buzz ~3s before rest ends; the chime plays through a
   // duckOthers audio session, so the user's music dips and comes back.
   restEndCue: boolean;
+  // A workout opens with a short warm-up (lib/warmup). Skipped three workouts in
+  // a row, it turns itself off.
+  warmupBlock: boolean;
 
   // ── Music ────────────────────────────────────────────────────────────────
   // 'off' hides the top-bar music shortcut; anything else picks which app the
@@ -48,6 +51,7 @@ export const DEFAULT_PREFERENCES: WorkoutPreferences = {
   keepAwake: false,
   restBetweenSides: false,
   restEndCue: true,
+  warmupBlock: true,
   musicApp: 'off',
   musicAppLast: 'spotify',
 };

@@ -26,7 +26,7 @@ import { hidesOpening, OnDemandLoader, OpeningLine } from "../../supabase/functi
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
 import { readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { type Case, CASES } from "./cases.ts";
-import { HELD, makeWorld, USER_CONTEXT, WEEK_HELD, WEEK_USER_CONTEXT } from "./world.ts";
+import { HELD, makeWorld, USER_CONTEXT, OWN_DAY_USER_CONTEXT, WEEK_HELD, WEEK_USER_CONTEXT } from "./world.ts";
 
 const KEY = Deno.env.get("ANTHROPIC_API_KEY");
 if (!KEY) { console.error("Set ANTHROPIC_API_KEY. This run uses API credit."); Deno.exit(2); }
@@ -71,12 +71,12 @@ const promptFor = (userContext: unknown) => buildSystemPrompt({
   userContext, mode: "chat", leanContext: true, richReplies: true, clipReplies: true, clipCards: true,
   appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, onDemand: ARM === "ondemand",
 });
-const PLAIN = promptFor(USER_CONTEXT), WEEK = promptFor(WEEK_USER_CONTEXT);
+const PLAIN = promptFor(USER_CONTEXT), WEEK = promptFor(WEEK_USER_CONTEXT), OWN_DAY = promptFor(OWN_DAY_USER_CONTEXT);
 const world = await makeWorld();
 
 /** runStreamingToolLoop in ai-coach/index.ts, without the stream. */
 async function ask(c: Case): Promise<Result> {
-  const built = c.week ? WEEK : PLAIN;
+  const built = c.week === "own-day" ? OWN_DAY : c.week ? WEEK : PLAIN;
   const messages: Json[] = [...(c.before ?? []), { role: "user", content: c.say }];
   const loader = new OnDemandLoader(built.onDemand);
   const r: Result = { id: c.id, text: "", card: null, calls: [], lookups: "", steps: [], seconds: 0, codeFails: [], judgeFails: [], untrue: "" };
@@ -130,7 +130,7 @@ function inCode(c: Case, r: Result) {
   if (!r.text.trim() && !r.card) r.codeFails.push("empty reply");
 }
 
-const hasFor = (c: Case) => `What the coach knew about the user:\n${JSON.stringify(c.week ? WEEK_USER_CONTEXT : USER_CONTEXT)}\nMore, if it looked: ${JSON.stringify({ routines: (HELD as Json).routines ?? (HELD as Json).active_routines })}`;
+const hasFor = (c: Case) => `What the coach knew about the user:\n${JSON.stringify(c.week === "own-day" ? OWN_DAY_USER_CONTEXT : c.week ? WEEK_USER_CONTEXT : USER_CONTEXT)}\nMore, if it looked: ${JSON.stringify({ routines: (HELD as Json).routines ?? (HELD as Json).active_routines })}`;
 const shown = (c: Case, r: Result) =>
   `${(c.before ?? []).map((m) => `${m.role}: ${m.content}`).join("\n")}\nuser: ${c.say}\n\n<reply>\n${r.text || "(no words)"}\n</reply>\n<card>\n${r.card ? `${r.card.name}: ${JSON.stringify(r.card.input)}` : "(none)"}\n</card>`;
 

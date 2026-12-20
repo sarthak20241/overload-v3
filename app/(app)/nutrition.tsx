@@ -22,7 +22,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useWidgetFuel } from '@/hooks/useWidgetFuel';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import { useTheme } from '@/hooks/useTheme';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { HeroWash } from '@/components/ui/HeroWash';
@@ -48,7 +49,7 @@ import { MealWaitSheet } from '@/components/diet/MealWaitSheet';
 import { withBack, stepBack, boxAfterBack, cancelPlan, arrivalAfter, type CardBack } from '@/lib/foodCardBack';
 import { MealResultScreen } from '@/components/diet/MealResultScreen';
 import {
-  arrivalAction, showPlan, readyLine, readyAction, packReady, packAdding, unpackReady, readyStoreStep, settleRestoredKey, stepFood, scaleLine, type ReadyKind,
+  arrivalAction, showPlan, readyLine, readyAction, packReady, unpackReady, readyStoreStep, settleRestoredKey, stepFood, scaleLine, type ReadyKind,
 } from '@/lib/mealReady';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -75,6 +76,8 @@ import {
 } from '@/lib/parseSpeed';
 import { peekAutoMode, useAutoMode } from '@/hooks/useAutoMode';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
+import { AICoachModal } from '@/components/ai/AICoachModal';
+import { seedButtonLabel, type CoachSeed } from '@/lib/coachSeed';
 import {
   useDayNutrition, useNutritionTargets, useNutritionStreak, setLogMeal, setLogDate, ymd,
   type PendingFoodMeal, parseMeal, parseMealStreaming, logParsedMeal, undoParsedMeal, capNotice, capUpgradeContext, sectionsOf,
@@ -154,6 +157,9 @@ type ParseFlow =
       // stays, only the last message comes back to the box. Never stored.
       before?: ReviewBack;
       notice?: string | null;
+      // The change card that came with a reply. Its button shows only while
+      // `notice` is still that reply (seed.reply), so no other notice gets it.
+      seed?: CoachSeed | null;
       // Researched numbers that disagree with what is shown, offered as a
       // choice. Applying is local, so picking costs no round trip.
       proposal?: { items: ParsedMealItem[]; note: string } | null;
@@ -170,7 +176,7 @@ type ParseFlow =
     }
   // `fromPhoto`: the meal waiting on this question was read from a photo, so
   // its answer is never auto-logged (its portions are a read to check).
-  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean }
+  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean; seed?: CoachSeed | null; logged?: boolean }
   // On an add (write) failure we keep the reviewed meal so Retry re-attempts the
   // WRITE, not the whole AI parse (which would burn an API call + could differ).
   // `clientId`/`logDate`: a "Just log it" send that failed in transport. Retry
@@ -327,6 +333,8 @@ export default function NutritionScreen() {
     const sub = AppState.addEventListener('change', (next) => { if (next === 'active') tick(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, []);
+  // The same for a visit to this tab on a new day.
+  useFocusDay();
   const viewIso = ymd(viewDate);
   const todayIso = ymd(new Date());
   const isToday = viewIso === todayIso;
@@ -354,7 +362,6 @@ export default function NutritionScreen() {
   const weekIndex = weekStarts.findIndex((w) => ymd(w) === weekStartIso);
   const {
     byMeal, totals: dayTotals, totalsDayIso, loading, failedDayIso, reload,
-    addPending: addPendingLines, settlePending: settlePendingLines, dropPending: dropPendingLines, rowKey,
   } = useDayNutrition(viewIso);
   // A pull re-reads the day on screen, for foods logged from another device.
   const { refreshing, onRefresh } = usePullRefresh(reload);
@@ -507,7 +514,6 @@ export default function NutritionScreen() {
     // message 3 added (lib/dietData.ts sends them all). Cleared with the card.
     turnsRef.current = [...turnsRef.current, { role, text }].slice(-FOOD_TURNS_KEPT);
   }, []);
-  const [adding, setAdding] = useState(false);
   const [editEntry, setEditEntry] = useState<LoggedEntry | null>(null);
   // Rows swiped away. They leave the list and the ring at once; the delete
   // itself waits behind the Undo bar (commitRemoves). An id stays here after
@@ -535,7 +541,7 @@ export default function NutritionScreen() {
   // read `targets`, the viewed day's own numbers.
   const {
     targets: baseTargets, isCustom, apply: applyTargets,
-    fuelDays, applyFuelDays, targetsOn, overrideOn, applyDayTarget,
+    fuelDays, applyFuelDays, targetsOn, overrideOn, applyDayTarget, reload: reloadTargets,
   } = useNutritionTargets();
   const targets = targetsOn(viewDate);
   const viewFuel = fuelOn(fuelDays, viewDate.getDay());
@@ -759,15 +765,15 @@ export default function NutritionScreen() {
     return () => { alive = false; };
   }, [readyKey]);
   useEffect(() => {
-    // lib/mealReady decides: an Add still writing keeps the meal stored, a
-    // failed Add stores it as waiting again, only a finished card clears it.
-    const step = readyStoreStep(flow, { key: readyKey, restoredKey, adding });
+    // lib/mealReady decides: a meal waiting for the person is stored, a
+    // finished card clears it. An added meal is kept by the food outbox.
+    const step = readyStoreStep(flow, { key: readyKey, restoredKey, adding: false });
     if (!readyKey) return;
     // The back chain stays in memory: a card back from a restart starts its
     // undo from there.
     if (step.kind === 'save') AsyncStorage.setItem(readyKey, packReady({ ...step.flow, before: undefined, ...(exampleCardRef.current ? { guideExample: true } : {}) })).catch(() => {});
     else if (step.kind === 'clear') AsyncStorage.removeItem(readyKey).catch(() => {});
-  }, [flow, readyKey, restoredKey, adding]);
+  }, [flow, readyKey, restoredKey]);
 
   // Parse tier (Quick default / Precise for Pro). A ref
   // mirrors the state so onSend reads the CURRENT choice, matching the flowRef
@@ -924,11 +930,13 @@ export default function NutritionScreen() {
     [patterns, prevLines, byMeal],
   );
   const [copyMeal, setCopyMeal] = useState<MealType | null>(null);
+  const [coachSeed, setCoachSeed] = useState<CoachSeed | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
   // The spotlight hints (food box, then Quick/Precise) wait while any sheet is
   // over the screen, or the lit hole would sit on the sheet. Here, below every
   // sheet's state, so none is left out.
   const sheetUp = resultOpen || resultDayOpen || calendarOpen || !!editEntry || fuelOpen || goalOpen
-    || waitOpen || speedSheetOpen || savedListOpen || copyMeal !== null;
+    || waitOpen || speedSheetOpen || savedListOpen || copyMeal !== null || coachOpen;
   // Not when a card or a widget sent the user here to type or talk (focus).
   const hintReady = !!isSignedIn && !focus && !micBusy && flow.status === 'idle' && !sheetUp;
   // The food guide (lib/spotlight): the box with an example ("Try it" fills
@@ -953,28 +961,12 @@ export default function NutritionScreen() {
   useSpotlightTour('fuel_days', !!isSignedIn && goalOpen && !fuelOpen);
   // Shown or not: they opened Fuel days.
   const fuelDaysUsed = useSpotlightComplete('fuel_days');
-  const [relogBusy, setRelogBusy] = useState<string | null>(null);
   // The copy sheet's guard. State lags a render, so two quick taps could both
-  // read "not busy" and copy twice; a ref is set before the first await.
-  const relogBusyRef = useRef(false);
-  // Suggestions tapped and shown as "Added" before their write lands. The
-  // ref is the double-tap guard (same reason as above); the state draws it.
-  // A key leaves when its row does (the diary caught up) or its write fails.
+  // find the sheet open and copy twice; a ref is set at once.
+  const copiedRef = useRef(false);
+  // Suggestions already tapped: the double-tap guard (same reason as above),
+  // while the row fades out. Not state: the tap must cost one draw, not two.
   const addedRef = useRef<Set<string>>(new Set());
-  const [addedKeys, setAddedKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const markAdded = useCallback((keys: string[], on: boolean) => {
-    for (const k of keys) { if (on) addedRef.current.add(k); else addedRef.current.delete(k); }
-    setAddedKeys(new Set(addedRef.current));
-  }, []);
-  // Writes run one after another, so tapping three rows quickly logs all
-  // three instead of dropping the two that came while the first was saving,
-  // and two adds can never race to create the same meal row twice.
-  const relogChain = useRef<Promise<unknown>>(Promise.resolve());
-  const enqueue = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
-    const run = relogChain.current.then(job, job);
-    relogChain.current = run.catch(() => {});
-    return run;
-  }, []);
   // Lines just added from a suggestion or a copy, so each wears a quiet Undo
   // until the screen goes away. Entry id -> the whole add, like the Drona chip.
   const [relogged, setRelogged] = useState<Map<string, { ref: LoggedParseRef; label: string }>>(() => new Map());
@@ -1009,47 +1001,31 @@ export default function NutritionScreen() {
     const items = picked.filter((x) => !addedRef.current.has(x.key));
     if (items.length === 0) return;
     const keys = items.map((x) => x.key);
-    // Answer the tap now: the lines go into the meal while the write is under
-    // way (the save is a few round trips), and the suggestion reads "Added".
-    markAdded(keys, true);
-    const pendingId = addPendingLines(items, meal);
-    haptics.tap();
+    for (const k of keys) addedRef.current.add(k);
     const fromPrev = items.every((x) => x.reason === 'previous_day');
-    void enqueue(async () => {
-      // A throw (not just an {error}) must still give the rows back.
-      let res: Awaited<ReturnType<typeof relogLines>>;
-      try {
-        res = await relogLines(supabase, items, meal, viewDate, fromPrev ? 'copy_day' : 'pattern');
-      } catch (e) {
-        res = { error: e instanceof Error ? e.message : 'Could not add that' };
-      }
-      const { ref, error } = res;
-      track('food_suggestion_logged', {
-        meal_type: meal, item_count: items.length, all, edited: false, is_today: isToday, write_failed: !!error,
-        from_previous_day: fromPrev,
-      });
-      if (error || !ref) {
-        dropPendingLines(pendingId);
-        markAdded(keys, false);
-        haptics.warning();
-        return;
-      }
-      haptics.success();
-      settlePendingLines(pendingId, ref.sections.flatMap((sec) => sec.entryIds));
-      rememberRelog(ref, fromPrev ? `Copied from ${prevWord}` : all ? 'Your usual' : 'From your usual');
-      reload();
+    // The lines are in the meal from this call on; the write runs behind it. No
+    // await here: the line and its Undo must come in the same draw.
+    const { ref, error } = relogLines(supabase, items, meal, viewDate, fromPrev ? 'copy_day' : 'pattern');
+    track('food_suggestion_logged', {
+      meal_type: meal, item_count: items.length, all, edited: false, is_today: isToday, write_failed: !!error,
+      from_previous_day: fromPrev,
     });
-  }, [supabase, viewDate, isToday, rememberRelog, reload, prevWord, markAdded, enqueue, addPendingLines, settlePendingLines, dropPendingLines]);
+    if (error || !ref) {
+      for (const k of keys) addedRef.current.delete(k);
+      haptics.warning();
+      return;
+    }
+    haptics.success();
+    rememberRelog(ref, fromPrev ? `Copied from ${prevWord}` : all ? 'Your usual' : 'From your usual');
+  }, [supabase, viewDate, isToday, rememberRelog, prevWord]);
 
-  // A key is "Added" only until its row leaves: once the diary shows the
-  // line, mealsToSuggest drops the suggestion and the key goes with it, so an
-  // Undo brings the suggestion back as a fresh, tappable row.
+  // Once the diary shows the line, mealsToSuggest drops the suggestion and its
+  // key goes too, so an Undo brings it back as a fresh, tappable row.
   useEffect(() => {
     if (addedRef.current.size === 0) return;
     const live = new Set(MEALS.flatMap((m) => suggestions[m.type].map((x) => x.key)));
-    const gone = [...addedRef.current].filter((k) => !live.has(k));
-    if (gone.length > 0) markAdded(gone, false);
-  }, [suggestions, markAdded]);
+    for (const k of [...addedRef.current]) if (!live.has(k)) addedRef.current.delete(k);
+  }, [suggestions]);
 
   // Change the portion first: the line opens in the review card, the same
   // editor a typed meal gets, and Add writes it. Only from an idle box, so a
@@ -1074,42 +1050,26 @@ export default function NutritionScreen() {
     setResultOpen(true);
   }, [isToday, prevWord, viewIso]);
 
-  const onCopyLines = useCallback(async (lines: HistoryEntry[]) => {
-    if (!supabase || !copyMeal || relogBusyRef.current) return;
+  useEffect(() => { copiedRef.current = false; }, [copyMeal]);
+  const onCopyLines = useCallback((lines: HistoryEntry[]) => {
+    if (!supabase || !copyMeal || copiedRef.current) return;
     const meal = copyMeal;
-    relogBusyRef.current = true;
-    setRelogBusy('*');
-    // Same as a suggestion: the lines show in the meal now, the sheet closes,
-    // and a failed write takes them back off.
-    const pendingId = addPendingLines(lines, meal);
+    copiedRef.current = true;
     setCopyMeal(null);
-    let res: Awaited<ReturnType<typeof relogLines>>;
-    try {
-      res = await enqueue(() => relogLines(supabase, lines, meal, viewDate, 'copy_day'));
-    } catch (e) {
-      res = { error: e instanceof Error ? e.message : 'Could not copy that' };
-    } finally {
-      relogBusyRef.current = false;
-      setRelogBusy(null);
-    }
-    const { ref, error } = res;
+    const { ref, error } = relogLines(supabase, lines, meal, viewDate, 'copy_day');
     track('meal_copied', {
       meal_type: meal, item_count: lines.length, of_count: prevLines[meal].length,
       from_yesterday: prevLabel === 'Yesterday', is_today: isToday, write_failed: !!error,
     });
     if (error || !ref) {
-      // The sheet closed on the tap, so open it again: the copy is one tap
-      // from a retry, as it was before the lines showed early.
-      dropPendingLines(pendingId);
+      copiedRef.current = false;
       haptics.warning();
       setCopyMeal(meal);
       return;
     }
     haptics.success();
-    settlePendingLines(pendingId, ref.sections.flatMap((sec) => sec.entryIds));
     rememberRelog(ref, `Copied from ${prevLabel === 'Yesterday' ? 'yesterday' : prevLabel}`);
-    reload();
-  }, [supabase, copyMeal, viewDate, prevLines, prevLabel, isToday, rememberRelog, reload, enqueue, addPendingLines, settlePendingLines, dropPendingLines]);
+  }, [supabase, copyMeal, viewDate, prevLines, prevLabel, isToday, rememberRelog]);
 
   const onUndoRelog = useCallback(async (ref: LoggedParseRef) => {
     if (!supabase) return;
@@ -1154,7 +1114,7 @@ export default function NutritionScreen() {
   // The viewed day's live total, mirrored into a ref so the range fetch below can
   // re-apply it at commit time. A fetch in flight when food is logged would
   // otherwise resolve with pre-log rows and clobber the fresh ring.
-  const livePatch = useRef<{ day: string; kcal: number } | null>(null);
+  const liveKcal = useRef<Record<string, number>>({});
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -1167,8 +1127,10 @@ export default function NutritionScreen() {
       const map: Record<string, number> = {};
       for (const r of rows) map[r.dayIso] = r.kcal;
       setWeekKcal((prev) => {
-        const p = livePatch.current;
-        return p ? { ...prev, ...map, [p.day]: p.kcal } : { ...prev, ...map };
+        // Fresher than the totals kept for the days seen before, but not than
+        // the one on screen, which the next render puts back.
+        liveKcal.current = {};
+        return { ...prev, ...map };
       });
     })();
     return () => { alive = false; };
@@ -1176,14 +1138,14 @@ export default function NutritionScreen() {
   // Keyed on totalsDayIso, NOT viewIso: on a day switch viewIso updates a render
   // before the refetch lands, so keying on viewIso would stamp the previous
   // day's kcal onto the newly selected day's ring until the fetch resolved.
-  useEffect(() => {
-    // '' means the numbers belong to no day yet (first load, nothing cached).
-    if (!totalsDayIso) return;
-    livePatch.current = { day: totalsDayIso, kcal: totals.kcal };
-    setWeekKcal((prev) => (
-      prev[totalsDayIso] === totals.kcal ? prev : { ...prev, [totalsDayIso]: totals.kcal }
-    ));
-  }, [totalsDayIso, totals.kcal]);
+  // Put in while drawing, not by an effect into state: that cost the screen a
+  // second draw for each logged food. '' means the numbers belong to no day yet
+  // (first load, nothing cached).
+  if (totalsDayIso) liveKcal.current[totalsDayIso] = totals.kcal;
+  const shownWeekKcal = useMemo(
+    () => ({ ...weekKcal, ...liveKcal.current }),
+    [weekKcal, totalsDayIso, totals.kcal],
+  );
 
   // A log here shows on the phone's widgets at once, not at the next dashboard visit.
   useWidgetFuel(totalsDayIso, totals, targetsOn, !!isSignedIn);
@@ -1230,6 +1192,9 @@ export default function NutritionScreen() {
     weekListRef.current?.scrollToOffset({ offset: weekIndex * winW, animated });
   }, [weekIndex, winW]);
 
+  // The day on screen before a message moved it. Kept past a failed send, so its Retry can go back too.
+  const dayBeforeRef = useRef<{ from: Date; to: Date } | null>(null);
+
   /** `retry`: re-send a "Just log it" send with its ORIGINAL id and day (from
    *  the error card or a "Drona didn't get" line). Forces auto mode even if the
    *  toggle has since been flipped: the user is retrying that send, not making
@@ -1267,7 +1232,9 @@ export default function NutritionScreen() {
     const named = photo ? null : readLogDayPhrase(t);
     const sendText = named ? named.rest : t;
     const logDay = !retry && named ? named.date : (from?.day ?? viewDate);
+    if (!retry) dayBeforeRef.current = null; // a new message never uses the day of a failed one
     if (!retry && ymd(logDay) !== ymd(viewDate)) {
+      if (named) dayBeforeRef.current = { from: viewDate, to: logDay };
       if (named) track('nutrition_day_changed', { direction: named.date > viewDate ? 'forward' : 'back', source: 'text' });
       setViewDate(logDay);
     }
@@ -1397,6 +1364,8 @@ export default function NutritionScreen() {
     // for a first-shot log, which is what it was always for.
     const args = {
       text: sendText,
+      // Drona needs the day we took out: "move my workout to tomorrow".
+      typedText: named ? t : null,
       // A food-search hand-off names its meal outright: the user tapped Add
       // on Breakfast, so Breakfast it is, card or clock notwithstanding. Words
       // that name a meal ("for dinner") still win on the server.
@@ -1407,6 +1376,7 @@ export default function NutritionScreen() {
       autoLog: auto,
       // The food bar can draw a save card, so it asks for creates.
       canCreate: true,
+      coachCards: true,
       thread: thread?.send ?? null,
       images: photo ? photo.images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) : null,
     };
@@ -1472,7 +1442,12 @@ export default function NutritionScreen() {
     // A reply that is not a meal (an answer, or a failure) must NOT discard a
     // meal still under review — that is unlogged work the user would have to
     // retype. Keep the card and show the reply as a notice on it.
+    const moved = dayBeforeRef.current;
+    if (res.kind !== 'error') dayBeforeRef.current = null;
     if (res.kind === 'declined') {
+      // "Move my workout to tomorrow" named a day, but not for food: back to
+      // the day that was on screen, unless the user has moved on since.
+      if (res.answers && named && moved) setViewDate((cur) => (ymd(cur) === ymd(moved.to) ? moved.from : cur));
       settleThread(res.cleared ? 'cleared' : 'unchanged');
       // A photo with nothing to log leaves no turns: the next typed message
       // must not carry a photo the server never logged. One that asks a
@@ -1491,12 +1466,13 @@ export default function NutritionScreen() {
         setFlow({ status: 'idle' });
         return;
       }
+      const seed: CoachSeed | null = res.coachCard ? { said: t, reply: res.message, card: res.coachCard } : null;
       if (prevReview && kept) {
-        setFlow(stamp({ ...prevReview, meal: { ...prevReview.meal, items: kept }, notice: photo && res.pendingMeal ? PHOTO_UNSURE_ON_CARD : res.message, proposal: res.proposal ?? null }));
+        setFlow(stamp({ ...prevReview, meal: { ...prevReview.meal, items: kept }, notice: photo && res.pendingMeal ? PHOTO_UNSURE_ON_CARD : res.message, seed: photo && res.pendingMeal ? null : seed, proposal: res.proposal ?? null }));
         return;
       }
       setFlow({
-        status: 'declined', raw: photo ? photoShownText(t) : t, message: res.message, pendingMeal: res.pendingMeal,
+        status: 'declined', raw: photo ? photoShownText(t) : t, message: res.message, pendingMeal: res.pendingMeal, seed,
         // A second question keeps the photo origin, also after a Retry.
         ...(staysPhotoMeal({ photo: !!photo, answersPhoto: fromPhotoAnswer, asksAgain: !!res.pendingMeal }) ? { fromPhoto: true } : {}),
       });
@@ -1646,7 +1622,8 @@ export default function NutritionScreen() {
       endThreadOnAdd();
       turnsRef.current = [];
       autoLandedRef.current = sectionsOf(res.meal);
-      setFlow({ status: 'idle' });
+      // The answer to a question asked beside the food still has to be read.
+      setFlow(res.answers ? { status: 'declined', raw: t, message: res.meal.drona_line, logged: true } : { status: 'idle' });
       return;
     }
     // Asked to log, and the server sent it back for review instead. Say why
@@ -1739,7 +1716,7 @@ export default function NutritionScreen() {
   // sheet is over the result (the line editor, the day picker, save).
   useSpotlightTour(
     'meal_check',
-    !!isSignedIn && resultOpen && flow.status === 'review' && !adding
+    !!isSignedIn && resultOpen && flow.status === 'review'
       && editIndex === null && !resultDayOpen && !saveItems && !waitOpen,
   );
   /** Index of the line a user-initiated web check is running on (I14). */
@@ -2048,8 +2025,8 @@ export default function NutritionScreen() {
   }, []);
 
   // A second tap during the write must not log the meal twice. State lags a
-  // render; this ref is set before the first await.
-  const addingRef = useRef(false);
+  // render; this ref names the meal at once.
+  const addedReviewRef = useRef<ParseFlow | null>(null);
   /** Undo from the "Added" toast: the lines come out and the meal goes back
    *  to waiting, so an Undo is never a silent discard. */
   const onUndoAdd = useCallback(async (ref: LoggedParseRef, review: Extract<ParseFlow, { status: 'review' }>) => {
@@ -2072,11 +2049,12 @@ export default function NutritionScreen() {
       return;
     }
     haptics.tap();
+    addedReviewRef.current = null;
     if (flowRef.current.status === 'idle') setFlow(review);
   }, [supabase, reload]);
 
-  const onAdd = useCallback(async () => {
-    if (flow.status !== 'review' || !supabase || addingRef.current) return;
+  const onAdd = useCallback(() => {
+    if (flow.status !== 'review' || !supabase || addedReviewRef.current === flow) return;
     // The food guide's example: the user has seen the whole path, and this
     // meal was never theirs. Close the card and say so; nothing is written.
     if (exampleCardRef.current) {
@@ -2089,8 +2067,7 @@ export default function NutritionScreen() {
       return;
     }
     const review = flow;
-    addingRef.current = true;
-    setAdding(true);
+    addedReviewRef.current = review;
     // The LINES say where they go, always. Every control that can change a
     // section now writes it onto the lines (the chip row stamps all of them,
     // a group header stamps its group, the line editor stamps one), so there
@@ -2103,38 +2080,9 @@ export default function NutritionScreen() {
     const destination = sections.length > 1
       ? `${sections.length} meals`
       : (MEALS.find((m) => m.type === sections[0])?.label ?? 'your diary').toLowerCase();
-    // Answer the tap: the screen closes and the lines show in their meals at
-    // once (lib/pendingEntries) while the write runs. A meal for another day
-    // takes the diary there instead; that day's read shows the lines.
-    const sameDay = ymd(day) === viewIso;
-    const groups = sameDay
-      ? sections.map((sec) => ({
-          sec,
-          id: addPendingLines(
-            meal.items.filter((it) => (it.meal_type ?? meal.meal_type) === sec).map((it) => ({
-              food_id: it.food_id, food_name: it.food_name, quantity: it.quantity,
-              serving_unit: it.serving_label, grams_logged: it.grams,
-              kcal: it.kcal, protein_g: it.protein_g, carb_g: it.carb_g, fat_g: it.fat_g, source: it.source,
-            })),
-            sec,
-          ),
-        }))
-      : [];
-    if (!sameDay) setViewDate(day);
-    setResultOpen(false);
-    setCardMinimized(false);
-    setFlow({ status: 'idle' });
-    // Stored as "being added" before the write: an app killed after the
-    // write lands but before the store clears brings it back with a note
-    // that it may already be in the diary, not as a fresh Add.
-    if (readyKey) await AsyncStorage.setItem(readyKey, packAdding(review)).catch(() => {});
-    let res: Awaited<ReturnType<typeof logParsedMeal>>;
-    try {
-      res = await logParsedMeal(supabase, meal, day, review.origin ?? 'ai');
-    } catch (e) {
-      res = { error: e instanceof Error ? e.message : 'Could not add that' };
-    }
-    const { ref, error } = res;
+    // The lines are in their meals from this call on, and kept on the phone
+    // until the database has them (lib/foodOutbox): nothing here waits.
+    const { ref, error } = logParsedMeal(supabase, meal, day, review.origin ?? 'ai');
     if (review.origin) {
       track('food_suggestion_logged', {
         meal_type: review.mealType, item_count: review.meal.items.length, all: false,
@@ -2142,8 +2090,6 @@ export default function NutritionScreen() {
         from_previous_day: review.origin === 'copy_day',
       });
     }
-    addingRef.current = false;
-    setAdding(false);
     if (!review.origin) {
       track('parse_proposal_accepted', {
         item_count: review.meal.items.length,
@@ -2155,7 +2101,7 @@ export default function NutritionScreen() {
       });
     }
     if (error || !ref) {
-      for (const g of groups) dropPendingLines(g.id);
+      addedReviewRef.current = null;
       haptics.warning();
       // Keep the reviewed meal so Retry re-attempts the write (see onRetry).
       setFlow({ status: 'error', raw: review.raw, message: 'Could not add that. Try again.', meal: review.meal, mealType: review.mealType, words: review.words, origin: review.origin, dayIso: review.dayIso, tier: review.tier });
@@ -2164,20 +2110,19 @@ export default function NutritionScreen() {
     editCountRef.current = 0;
     // The card is in the diary, so its thread is done (lib/foodThread.ts).
     endThreadOnAdd();
-    for (const g of groups) {
-      const sec = ref.sections.find((x) => x.mealType === g.sec);
-      if (sec) settlePendingLines(g.id, sec.entryIds);
-      else dropPendingLines(g.id);
-    }
+    // A meal for another day takes the diary there, so the lines are seen.
+    if (ymd(day) !== viewIso) setViewDate(day);
+    setResultOpen(false);
+    setCardMinimized(false);
+    setFlow({ status: 'idle' });
     haptics.success();
-    reload();
     toastRef.current.show({
       type: 'success',
       text: `Added to ${destination}`,
       action: { label: 'Undo', onPress: () => { void onUndoAdd(ref, review); } },
       durationMs: UNDO_MS,
     });
-  }, [flow, supabase, reload, viewDate, viewIso, isToday, readyKey, addPendingLines, settlePendingLines, dropPendingLines, onUndoAdd]);
+  }, [flow, supabase, viewDate, viewIso, isToday, onUndoAdd]);
 
   const onRetry = useCallback(() => {
     if (flow.status !== 'error') return;
@@ -2327,7 +2272,7 @@ export default function NutritionScreen() {
    *  clearing a meal line by line ends in one bar: "Removed 3 foods · Undo".
    *  False when it cannot be removed now, so the swiped row springs back. */
   const onRemoveEntry = useCallback((e: LoggedEntry) => {
-    if (!supabase || e.pending) { haptics.warning(); return false; }
+    if (!supabase) { haptics.warning(); return false; }
     if (pendingRemoves.current.some((p) => p.id === e.id)) return true;
     pendingRemoves.current = [...pendingRemoves.current, e];
     setRemovedIds((ids) => new Set(ids).add(e.id));
@@ -2411,7 +2356,7 @@ export default function NutritionScreen() {
     dev: __DEV__,
     signedIn: !!isSignedIn,
     // A failed Add keeps its meal for Retry; a photo would throw it away.
-    busy: adding || (flow.status === 'error' && !!flow.meal) || parseInFlight,
+    busy: (flow.status === 'error' && !!flow.meal) || parseInFlight,
   });
   // The row's one round button: mic or send (lib/foodBoxRow).
   const micAvailable = useMicAvailable();
@@ -2498,7 +2443,8 @@ export default function NutritionScreen() {
     return { ...f, meal: { ...f.meal, items }, notice: null, proposal: null };
   });
   const dismissNotice = () => setFlow((f) => (f.status === 'review' ? { ...f, notice: null, proposal: null } : f));
-  const editWordsBlocked = parseInFlight || adding || flow.status === 'sent' || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
+  // `logged`: the food is in the diary, so its words sent again would log it twice.
+  const editWordsBlocked = parseInFlight || flow.status === 'sent' || (flow.status === 'declined' && !!flow.logged) || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
   const editWords = () => {
     if (flow.status === 'idle') return;
     // The example's words go back to the box: sent again unchanged, they are
@@ -2540,6 +2486,20 @@ export default function NutritionScreen() {
   const shownReview = flow.status === 'review' ? flow : parseInFlight && resultOpen ? lastReviewRef.current : null;
   const closeWait = () => { track('meal_wait_closed', { status: flow.status }); setWaitOpen(false); };
   const closeResult = () => setResultOpen(false);
+  // One of Drona's change cards, opened in his chat with the words that led to
+  // it (lib/coachSeed). Kept after a close, so the sheet can slide away.
+  const seed = flow.status === 'declined' || (flow.status === 'review' && flow.notice === flow.seed?.reply) ? flow.seed ?? null : null;
+  const openSeed = () => {
+    if (!seed) return;
+    Keyboard.dismiss();
+    // The result screen is above the chat: it folds to its strip first.
+    setResultOpen(false);
+    setCoachSeed(seed);
+    setCoachOpen(true);
+    if (flow.status === 'declined') setFlow({ status: 'idle' });
+    else dismissNotice();
+  };
+  const seedAction = seed ? { label: seedButtonLabel(seed.card.name), onPress: openSeed } : null;
 
   /** Save this meal for later. Not the food guide's example: it is never
    *  kept, as a diary line or as a saved meal. */
@@ -2567,7 +2527,6 @@ export default function NutritionScreen() {
         streamingRows={flow.status === 'streaming' ? flow.rows : null}
         meal={flow.status === 'review' ? flow.meal : null}
         mealType={flow.status === 'review' ? flow.mealType : undefined}
-        adding={adding}
         message={
           flow.status === 'declined' || flow.status === 'error' || flow.status === 'sent' ? flow.message : null
         }
@@ -2579,6 +2538,7 @@ export default function NutritionScreen() {
         proposalLabel={flow.status === 'review' ? flow.proposal?.note ?? null : null}
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
+        replyAction={seedAction}
         // Frozen while a check is in flight: editing or removing a line
         // mid-lookup shifts indices and races the write below.
         onEditItem={flow.status === 'review' && checkingIndex === null ? onEditItem : undefined}
@@ -2676,7 +2636,7 @@ export default function NutritionScreen() {
           initialScrollIndex={Math.max(weekIndex, 0)}
           initialNumToRender={1}
           windowSize={3}
-          extraData={{ weekKcal, viewIso, latestIso, targetsOn, C }}
+          extraData={{ shownWeekKcal, viewIso, latestIso, targetsOn, C }}
           onMomentumScrollEnd={onWeekSwipe}
           onScrollEndDrag={onWeekDragEnd}
           style={s.weekList}
@@ -2687,7 +2647,7 @@ export default function NutritionScreen() {
                 const iso = ymd(d);
                 const selected = iso === viewIso;
                 const locked = iso > latestIso;
-                const kcal = weekKcal[iso] ?? 0;
+                const kcal = shownWeekKcal[iso] ?? 0;
                 const goal = targetsOn(d).kcal;
                 const frac = kcal / (goal || 1);
                 const pct = Math.min(frac, 1);
@@ -2904,10 +2864,8 @@ export default function NutritionScreen() {
                 // A row Drona added in "Just log it" this launch wears a quiet
                 // chip with Undo, so a meal logged while the app was closed is
                 // still one tap from gone. Cleared by the next app launch.
-                // A line still saving has no row to open or undo yet: it
-                // shows dimmed and quiet until the day is read back with it.
-                const dronaRef = e.pending ? undefined : addedByDronaRef(e.id);
-                const relog = e.pending ? undefined : relogged.get(e.id);
+                const dronaRef = addedByDronaRef(e.id);
+                const relog = relogged.get(e.id);
                 // Undo takes back the whole add (a copy or Add all can be
                 // several lines), so the chip says so when there is more than one.
                 const relogCount = relog ? relog.ref.sections.reduce((t, sec) => t + sec.entryIds.length, 0) : 0;
@@ -2921,7 +2879,7 @@ export default function NutritionScreen() {
                   // the end of the beat its suggestion row started. Lines that
                   // were already there mount still, so a day load never ripples.
                   <Animated.View
-                    key={rowKey(e.id)}
+                    key={e.id}
                     style={s.entryWrap}
                     // Timed, not sprung: a spring overshot and the suggestion
                     // rows below, pushed down by it, bobbed before settling.
@@ -2932,17 +2890,14 @@ export default function NutritionScreen() {
                         box carry a surface, so the box reads as the thing to use.
                         The chevron and the pressed wash say the row opens.
                         Swipe it off to the left to remove it. */}
-                    {/* A line still saving has no row to delete yet, so it does not swipe. */}
-                    <SwipeToRemove style={s.entrySwipe} disabled={!!e.pending} onRemove={() => onRemoveEntry(e)}>
+                    <SwipeToRemove style={s.entrySwipe} onRemove={() => onRemoveEntry(e)}>
                     <Pressable
-                      style={({ pressed }) => [s.entry, { backgroundColor: pressed ? C.washFill : 'transparent' }, e.pending && s.entryPending]}
-                      onPress={e.pending ? undefined : () => setEditEntry(e)}
-                      disabled={e.pending}
+                      style={({ pressed }) => [s.entry, { backgroundColor: pressed ? C.washFill : 'transparent' }]}
+                      onPress={() => setEditEntry(e)}
                       accessibilityRole="button"
-                      accessibilityState={{ busy: !!e.pending, disabled: !!e.pending }}
-                      accessibilityHint={e.pending ? 'Saving' : 'Edit this food'}
+                      accessibilityHint="Edit this food"
                       // Screen readers get Remove from the actions rotor, no swipe needed.
-                      accessibilityActions={e.pending ? undefined : [{ name: 'delete', label: 'Remove' }]}
+                      accessibilityActions={[{ name: 'delete', label: 'Remove' }]}
                       onAccessibilityAction={(ev) => {
                         if (ev.nativeEvent.actionName === 'delete') onRemoveEntry(e);
                       }}
@@ -3001,8 +2956,7 @@ export default function NutritionScreen() {
                 mealLabel={m.label}
                 weekday={viewDate.getDay()}
                 fromWord={prevWord}
-                addedKeys={addedKeys}
-                onAdd={(items, all) => { void onAddSuggestions(m.type, items, all); }}
+                onAdd={(items, all) => onAddSuggestions(m.type, items, all)}
                 onEdit={(item) => onEditSuggestion(m.type, item)}
               />
 
@@ -3171,7 +3125,6 @@ export default function NutritionScreen() {
         entry={editEntry}
         date={viewDate}
         onClose={() => setEditEntry(null)}
-        onSaved={() => { setEditEntry(null); reload(); }}
       />
 
       {/* Set daily calorie + macro goals (the ring/bars draw against these). */}
@@ -3230,14 +3183,13 @@ export default function NutritionScreen() {
         notice={flow.status === 'review' ? flow.notice ?? null : null}
         proposalLabel={flow.status === 'review' ? flow.proposal?.note ?? null : null}
         saved={savedReview}
-        adding={adding}
         checkingIndex={flow.status === 'review' ? checkingIndex : null}
         updating={parseInFlight
           ? flow.status === 'analysing' && flow.statusLabel ? `${flow.statusLabel}...` : 'Updating your meal...'
           : null}
         onClose={closeResult}
         onDiscard={onDismiss}
-        onAdd={() => { void onAdd(); }}
+        onAdd={onAdd}
         onMealTypeChange={onMealTypeChange}
         onMoveGroup={onMoveGroup}
         onPickDay={() => setResultDayOpen(true)}
@@ -3248,6 +3200,7 @@ export default function NutritionScreen() {
         onStepAmount={onStepAmount}
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
+        replyAction={seedAction}
         onSave={openSave}
         onCorrect={(t) => { void runParse(t); }}
         onPhoto={showPhoto ? openPhoto : undefined}
@@ -3283,6 +3236,16 @@ export default function NutritionScreen() {
         onSaved={() => { setSaveItems(null); setSavedReview(true); }}
       />
 
+      {/* Drona's chat, on the change he offered in the food box. */}
+      <AICoachModal
+        visible={coachOpen}
+        // The change can be a goal or a logged food: read both again.
+        onClose={() => { setCoachOpen(false); reload(); reloadTargets({ fresh: true }); }}
+        source="food_box"
+        initialScreen="chat"
+        initialSeed={coachSeed ?? undefined}
+      />
+
       {/* Browse saved meals and log one in a tap. */}
       <SavedMealsSheet
         open={savedListOpen}
@@ -3299,9 +3262,8 @@ export default function NutritionScreen() {
         subtitle={copyMeal ? `Copies into ${isToday ? "today's" : `${dayLabel(viewDate)}'s`} ${MEALS.find((x) => x.type === copyMeal)?.label.toLowerCase()}` : ''}
         lines={copyMeal ? prevLines[copyMeal] : NO_LINES}
         current={copyMeal ? byMeal[copyMeal] : NO_LINES}
-        busy={relogBusy != null}
         onClose={() => setCopyMeal(null)}
-        onCopy={(lines) => { void onCopyLines(lines); }}
+        onCopy={onCopyLines}
       />
 
       {/* Jump the diary to any past day, or ahead to plan one. */}
@@ -3397,7 +3359,6 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     entrySwipe: { marginHorizontal: -Spacing.sm, borderRadius: Radius.sm },
     entry: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.md, paddingHorizontal: Spacing.sm, borderRadius: Radius.sm },
     // Still saving: the whole row, chevron included, so nothing moves when it lands.
-    entryPending: { opacity: 0.5 },
     raw: { fontSize: 10, color: C.textDim, marginBottom: 1 },
     entryName: { fontSize: FontSize.base, fontWeight: FontWeight.medium, color: C.foreground },
     serving: { fontSize: FontSize.sm, color: C.textMuted, fontWeight: FontWeight.regular },

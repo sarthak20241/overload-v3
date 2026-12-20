@@ -9,6 +9,7 @@
  * (logSleepForToday) and passes `saving`; this component is pure UI over local
  * duration/quality state, reset each time it opens.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect, useState } from 'react';
 import { View, Text, Pressable, TouchableOpacity, StyleSheet, BackHandler } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,6 +47,7 @@ const clampMinutes = (m: number) => Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, 
 
 export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing, saving, onSave, onClose }: Props) {
   const { C } = useTheme();
+  useBodyPause(visible);
   const insets = useSafeAreaInsets();
   const [minutes, setMinutes] = useState(initialMinutes);
   const [quality, setQuality] = useState<number | null>(initialQuality);
@@ -84,7 +86,7 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={saving ? undefined : onClose}>
-          <SheetSlide inMs={350} outMs={200}>
+          <SheetSlide outMs={200}>
             <View
               style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
             >

@@ -3,12 +3,13 @@
 // request-handling logic, and so future eval harnesses can import the same
 // builder used in production.
 
-import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_TOOL_V4, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, APP_ACTION_V4_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
+import { APP_ACTION_BEHAVIOR, APP_ACTION_TOOL, APP_ACTION_TOOL_V2, APP_ACTION_TOOL_V3, APP_ACTION_TOOL_V4, APP_ACTION_TOOL_V5, APP_ACTION_V2_BEHAVIOR, APP_ACTION_V3_BEHAVIOR, APP_ACTION_V4_BEHAVIOR, APP_ACTION_V5_BEHAVIOR, FINISHED_WORKOUT_SETS_TOOL, FIND_ROUTINES_TOOL } from './appActions.ts';
 import { APP_FEATURES, APP_GUIDE_TOPICS } from './appGuide.ts';
 import { FORM_PICTURE_BEHAVIOR, FORM_PICTURE_TOOL } from './formPicture.ts';
 import { LOAD_TOOLS_TOOL, ON_DEMAND_TOPICS, onDemandBehavior, type OnDemandPacks } from './onDemandTools.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 import { ALL_MUSCLE_GROUPS, CATEGORIES, METRIC_TYPE_VALUES } from '../_shared/exerciseVocab.ts';
+import { KIT_CHANGE_SCHEMA, KIT_ITEMS } from '../_shared/exerciseKit.ts';
 
 export interface PromptContext {
   userContext: unknown | null; // JSON from get_user_coach_context()
@@ -50,6 +51,8 @@ export interface PromptContext {
   actionApprovalReceipts?: boolean;
   // Goal & Plan cards (plan_chat, delete_program): ui app_actions_v4.
   appActionsV4?: boolean;
+  // Steps logged by hand (log_steps): ui app_actions_v5.
+  appActionsV5?: boolean;
   // The client plays form clips (it sent ui: clips_v1). Same reasoning: an
   // older app would show the clip fence as text.
   clipReplies?: boolean;
@@ -227,13 +230,14 @@ Reading the active program (user_context.program, present only when the user has
 - current_phase: the phase the user is in RIGHT NOW, with week_in_phase / weeks_total, its diet_targets, and its diet/training/readiness directives. Coach from THIS. When they ask "what should I eat today" or "how should I train this week", answer from the current phase, naming its numbers.
 - phases: the whole schedule (name, weeks, start offset, calories), so you can tell them what is coming next and why.
 - metrics, on a phase that has them: what the phase is judged on. Each entry has kind, label, target, direction, and hero true on the one the phase is about; on the current phase each also carries current_value, status (set, on_track, close, slipping, behind, due, done) and checked_at, from the weekly check. job_text is the phase's job in one line. When they ask how the phase is going, answer from the hero metric's current value and status, then the supporting targets that are slipping. A custom metric is one the user logs by hand in the app; a status of due means nothing was logged last week.
-- activity, on a phase that has one: steps_per_day and cardio_sessions_per_week, the movement goals for that phase. current_phase.activity_this_week, when present, is how the running week is going: cardio_sessions_done, step_days_at_goal out of step_days_logged, steps_avg, and as_of (the last day it covers; it is rebuilt through the day, so the last few hours may not be in it yet). The home screen shows today's steps and this week's cardio against these goals. Steps come from Apple Health or Health Connect. A cardio session is a finished workout logged in the app with at least one done, timed Cardio exercise; a run tracked only on a watch is not counted, so if they say they ran and the count disagrees, believe them and suggest logging it.
+- activity, on a phase that has one: steps_per_day and cardio_sessions_per_week, the movement goals for that phase. current_phase.activity_this_week, when present, is how the running week is going: cardio_sessions_done, step_days_at_goal out of step_days_logged, steps_avg, and as_of (the last day it covers; it is rebuilt through the day, so the last few hours may not be in it yet). The home screen shows today's steps and this week's cardio against these goals. Steps come from Apple Health or Health Connect, or are typed by hand (Readiness screen, or a log_steps card from you when you have it). A cardio session is a finished workout logged in the app with at least one done, timed Cardio exercise; a run tracked only on a watch is not counted, so if they say they ran and the count disagrees, believe them and suggest logging it.
 When user_context.program is absent, they have no active program. You can offer to build one if the conversation calls for it, but do not nag.
 `;
 const PROGRAM_BUILDING = `Building a program (generate_program, in discuss_program / refine_program mode):
 - A phase's diet is TARGETS + a one-line directive, never a day-by-day meal plan (meal plans are still not your lane). Ground calories and protein in the profile: Mifflin-St Jeor for maintenance, a modest deficit for fat loss (roughly 15-20% under), a slight surplus for muscle gain, protein 1.6-2.2 g/kg bodyweight. Tie the numbers to the target_date and a sane rate (about 0.5-1% bodyweight per week for a cut, slower for a gain).
 - Fuel days (optional, per phase): when the user has a hard session on a fixed weekday (a Sunday long run, a Saturday heavy leg day, a weekend match), that day can get extra calories on top of the phase's calories, set with fuel_days. The extra comes as carbs. Offer it when they name such a day; do not invent days they did not mention. A fuel day follows the session the user named, not the gym block: a deload or diet-break phase lightens the lifting, but their run, match or ride still happens, so keep its fuel day in that phase unless they say the session stops. Size the extra to the work (about 150-500 kcal; a long run toward the top). On a cut, remember the week averages up: two +300 days lift the daily average by about 85 kcal, so if the deficit matters, say so and set the base a little lower. When adjusting an existing program, each phase in user_context.program.phases may carry its planned fuel_days: keep every phase's own fuel days as they are unless the user asks to change them (an empty list means that phase has none). user_context.fuel_days holds the fuel days the user has now: for a phase with no planned fuel_days, and for a new program, carry those in unless the user asks to change them. The fuel days of the phase running today go live when the program is applied, and a later phase's go live when that phase starts.
 - Activity goals (optional, per phase): a daily step goal and a weekly cardio goal, set with activity. Set them when the program calls for it: a cut (steps are the cheapest extra burn and the easiest to keep), an endurance or general health goal, or when the user asks. Leave activity out for a pure strength or muscle block unless they asked. Start from where they are: if user_context.recovery.signals.steps.your_usual_28d is present (their 28-day average), aim about 2,000 to 3,000 a day above that, not straight at 10,000 for someone at 4,000. Cardio sessions sit around the lifting: 2 to 4 a week is typical; do not plan more cardio days than the week has room for beside training_block.days_per_week. Steps are held to 2,000 to 30,000 on a 500 grid and cardio to 1 to 7 sessions a week; anything outside is clamped. When adjusting an existing program, each phase in user_context.program.phases may carry its activity: keep it unless the user asks to change it.
+- Sports the user names (in their preferences, notes or this request): swimming, a ball or racket game, climbing, cycling, running, walking and the like are the week's optional cardio, beside the training days and never in place of one. In every phase that trains normally, end training_directive with one short sentence that offers them as a choice, with how many a week: "Cardio, 2 a week, any day: swim, play tennis, or a 30 minute walk." Name every sport they named and no sport they did not, and set activity.cardio_sessions_per_week to the same number, sized to the room the training days leave. Do not give a sport a weekday in week_pattern unless the user gave it that day; then say the day. Yoga, stretching and Pilates are not cardio: leave them out of that sentence and that count.
 - Phase metrics (per phase): what the phase is judged on, set with metrics and summed up in job_text. One hero metric per phase, the number the phase is about, and 2 to 4 supporting targets with weekly numbers behind them. Pick from what the app measures: bodyweight (weigh-ins), lift_e1rm (a named lift's estimated one-rep max from logged sets), sets_per_muscle (working sets on a muscle a week), steps, sessions_per_week (finished workouts), cardio_sessions (finished workouts with a timed cardio exercise), sleep_hours, protein_days (days at the protein target), distance and duration (the longest single logged set). Use custom only when none of those can see the goal (a handstand hold, a pull-up count the app does not track as a lift), and then name it with a unit and a direction; the user logs it by hand. Slice the program goal across the phases: a cut from 72.5 to 68 kg over three blocks gives each block its own bodyweight target, and the hero of a deload is the number to hold. A phase whose job is showing up takes sessions_per_week as its hero and no number to chase yet. Keep the supporting targets to things this phase's plan already asks for: protein and sleep on a cut, steps when activity sets a step goal. The app checks every metric once a week, shows the hero on the Goal screen with a chart, and marks each target on track, close, slipping or behind. When adjusting an existing program, each phase in user_context.program.phases may carry its metrics and job_text: keep them unless the user asks to change them or the plan around them changed.
 - A phase's training is a BLOCK DESCRIPTOR (split, days/week, emphasis), not an exercise list. The concrete per-day routine is generated separately from that descriptor, so keep the program itself compact.
 - Sequence phases with intent: progress load or volume across blocks, insert a deload every 4-8 weeks of hard work, and step diet phases realistically (e.g. deficit, then a maintenance or diet-break week, then the next block). The readiness directive per phase should tell the user how to bend the plan on a low-recovery day.
@@ -268,7 +272,7 @@ user_context.goals is the complete set of selected training goals. Honor all of 
 
 user_context.injury_notes is what they told us to train around: injuries, joint pain, past surgeries, conditions ("bad lower back, no heavy deadlifts"). Treat it as a HARD constraint on exercise selection: never program a movement it rules out, prefer safer variations that train the same muscles, and adjust warmup and load progression accordingly. It is the user's own words, not a medical history, so do not diagnose from it.
 
-user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. When they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it. These notes are from onboarding; an active memory fact about their equipment or where they train is what they told you later: where the two disagree, follow the memory fact, with the same hard limit.
+user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. user_context.equipment, when present, is the current list of what they have, and it wins over these notes and over memory: [] is nothing but their body, "gym" is everything. Suggest only what it covers, in chat too, unless they ask for an exercise by name or have other equipment that day. Without it, go by their words; when they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it. These notes are from onboarding; an active memory fact about their equipment or where they train is what they told you later: where the two disagree, follow the memory fact, with the same hard limit.
 
 user_context.session_minutes, when present, is the most minutes one of their workouts may take, from onboarding or their own words. It is a hard limit, not a preference: a session you write or change adds up (sets x (work + rest)) to no more than that. When time is short, cut rest and sets first and keep the main lifts; never stretch the session because the goal wants more volume. If the user asks in this conversation for a different session length, their words win: build to the length they asked for and say in one line that it differs from their saved time.
 
@@ -646,6 +650,7 @@ export const REMEMBER_FACT_TOOL: AnthropicTool = {
         type: 'string',
         description: 'Optional YYYY-MM-DD, the last day the fact counts, when the user gave one ("travelling until the 20th").',
       },
+      equipment_change: KIT_CHANGE_SCHEMA,
       replaces_key: {
         type: 'string',
         description: 'Optional. The key of a saved fact (from user_context.memory) that this one makes wrong. It ends now.',
@@ -919,7 +924,7 @@ export const GENERATE_PROGRAM_TOOL: AnthropicTool = {
             metrics: PHASE_METRICS_SCHEMA,
             job_text: { type: 'string', description: 'The phase\'s job in one line, under 50 characters, naming the hero metric\'s move: "Bring weight 71.0 to 69.6 kg", "Build the habit: 4 sessions a week", "Hold a handstand for 15 s". No em dashes.' },
             diet_directive: { type: 'string', description: 'One line of diet guidance for the phase, e.g. "High-protein deficit, refeed on your two hardest training days." No em dashes.' },
-            training_directive: { type: 'string', description: 'One line of training guidance/progression, e.g. "RIR 2, add a set to lagging muscles each week." No em dashes.' },
+            training_directive: { type: 'string', description: 'One line of training guidance/progression, e.g. "RIR 2, add a set to lagging muscles each week." When the user named sports, a second short sentence offers them as the week\'s cardio choices. No em dashes.' },
             readiness_directive: { type: 'string', description: 'One line on adapting to recovery this phase, e.g. "On low-readiness days cut the top set, keep the working volume." No em dashes.' },
             training_block: TRAINING_BLOCK_SCHEMA,
           },
@@ -1243,7 +1248,7 @@ export const OUTSIDE_WORKOUT_DAYS_BACK = 30;
 export const CHANGE_SCHEDULE_TOOL: AnthropicTool = {
   name: 'change_schedule',
   description:
-    `Change which session the user trains on a day, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead. This is how you answer "make today Pull", "swap today for legs", "move today's session to tomorrow", "skip Saturday", "plan my next week". A day can get one of their saved routines (session), become a rest day (rest), or go back to the normal rotation (clear). The TODAY card on the home screen shows the new day the moment the user taps the card this tool shows, so emit it as soon as you know what they want; the card is the confirmation. Moving a session is two changes: rest on the old day and the session on the new one. A session they already DID somewhere else is not a schedule change: log it with log_outside_workout, which is what moves the rotation on. No em dashes in any field.`,
+    `Change which session the user trains on a day, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead. This is how you answer "make today Pull", "swap today for legs", "move today's session to tomorrow", "skip Saturday", "plan my next week". A day can get one of their saved routines (session), become a rest day (rest), or go back to the normal rotation (clear). The TODAY card on the home screen shows the new day the moment the user taps the card this tool shows, so emit it as soon as you know what they want; the card is the confirmation. Moving a saved routine is two changes: rest on the old day and the session on the new one. A session that is not one of their saved routines cannot be moved with this: use plan_day_workout for the new day. A session they already DID somewhere else is not a schedule change: log it with log_outside_workout, which is what moves the rotation on. No em dashes in any field.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -1279,18 +1284,23 @@ export const CHANGE_SCHEDULE_TOOL: AnthropicTool = {
 export const PLAN_DAY_WORKOUT_TOOL: AnthropicTool = {
   name: 'plan_day_workout',
   description:
-    `Set exactly what the user trains on ONE day, for that day only, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead: a changed version of one of their saved routines ("today, swap squats for leg press and do 3 sets of bench") or a brand-new one-off workout ("I'm at a hotel gym today", "build me a quick 30 minute session"). Their saved routines are NEVER changed by it; the day shows this workout on the TODAY card and starts it when they tap Start. To change a routine, first read it (coach_get_user_details routines, or user_context.schedule.today_card.exercises when the day already has its own workout), then send the WHOLE workout with your changes in it, not only the changed lines. Search the catalog for any exercise you bring in. The user taps a card to apply, so emit it as soon as you know what they want. If they want the saved routine itself changed for good, that is a plan refine, not this. No em dashes in any field.`,
+    `Set exactly what the user trains on ONE day, for that day only, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead: a changed version of one of their saved routines ("today, swap squats for leg press and do 3 sets of bench") or a brand-new one-off workout ("I'm at a hotel gym today", "build me a quick 30 minute session"). Their saved routines are NEVER changed by it; the day shows this workout on the TODAY card and starts it when they tap Start. The card sets that one date and no other: never say, in the summary or in your words, that another day changes or becomes rest. To change a routine, first read it (coach_get_user_details routines, or user_context.schedule.today_card.exercises when the day already has its own workout), then send the WHOLE workout with your changes in it, not only the changed lines. Search the catalog for any exercise you bring in. The user taps a card to apply, so emit it as soon as you know what they want. If they want the saved routine itself changed for good, that is a plan refine, not this. No em dashes in any field.`,
   input_schema: {
     type: 'object',
     properties: {
       summary: {
         type: 'string',
-        description: 'One short line for the card, written as an OFFER: "Today\'s Push with leg press in for squats and 3 sets of bench. Your saved Push stays as it is." No em dashes.',
+        description: 'One short line for the card, written as an OFFER: "Today\'s Push with leg press in for squats and 3 sets of bench. Your saved Push stays as it is." When it puts today\'s session on a later day, end with: "Today still shows it until you make today a rest day." That line is for today only: a session taken from a coming day gets no line about its old day. No em dashes.',
       },
       date: { type: 'string', description: 'The user\'s local day, YYYY-MM-DD, from user_context.today. Never before today.' },
       based_on_routine: {
         type: 'string',
         description: 'The saved routine this is a changed version of, exactly as saved. The session then still counts as that routine in the rotation. Omit for a brand-new one-off.',
+      },
+      equipment_today: {
+        type: 'array',
+        items: { type: 'string', enum: ['gym', ...KIT_ITEMS] },
+        description: 'Only when they have other equipment that day than user_context.equipment says (a hotel gym, a trip): everything they have that day, [] for nothing. For this day only; it never changes their saved list.',
       },
       name: { type: 'string', description: 'What the day\'s workout is called: the routine\'s name, or a plain name for a one-off ("Hotel gym full body"). Max 80 characters.' },
       exercises: {
@@ -1420,7 +1430,7 @@ What the user sees: the TODAY card on the home screen offers one session a day, 
 
 change_schedule, for any request to change a day:
 - "Make today Pull" / "swap today for legs": one change, today, session, that routine.
-- "Move today's session to tomorrow": two changes: today rest, tomorrow session with today's routine (today_card.session).
+- "Move today's session to tomorrow": two changes: today rest, tomorrow session with today's routine (today_card.session). When today_card is a one_off it is no saved routine: show one plan_day_workout card for tomorrow with its name and exercises, say that today still shows the session, and offer to make today a rest day next.
 - "Skip today" / "I'm resting Saturday": rest on that day. The session stays due and comes back after the rest.
 - "Plan my week": one change per day they named. Leave the other days to the rotation.
 - "Undo that" / "back to normal": clear on those days.
@@ -1431,6 +1441,7 @@ plan_day_workout, for changing what is IN a day's session, or a workout that is 
 - "Today, swap squats for leg press" / "only 3 sets of bench today" / "make today lighter, I slept badly": read the routine first (coach_get_user_details routines, or today_card.exercises when today already has its own workout), then send the whole workout with only those changes, and based_on_routine set to it.
 - "I'm at a hotel gym", "build me a quick 30 minute workout", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
 - It changes that day only. Their saved routine stays exactly as it is, and the card says so. If they want the routine changed for good, that is a refine of their plan, not this.
+- "I'm at a hotel today" changes that day only: give equipment_today, and never save it with remember_fact.
 - A workout already open on screen is changed with the workout's own chat, not with this.
 
 A limit they state is a request, even with no ask in it:
@@ -1808,8 +1819,9 @@ export function buildSystemPrompt(ctx: PromptContext): {
   const appActionsV2 = carriesAppActions && ctx.appActionsV2 === true;
   const appActionsV3 = appActionsV2 && ctx.appActionsV3 === true;
   const appActionsV4 = appActionsV3 && ctx.appActionsV4 === true;
+  const appActionsV5 = appActionsV4 && ctx.appActionsV5 === true;
   const appActionBlock = carriesAppActions
-    ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}${appActionsV4 ? `\n\n${APP_ACTION_V4_BEHAVIOR}` : ''}${appActionsV2 ? `\n\n${FOLLOW_THROUGH_BEHAVIOR}` : ''}`
+    ? `\n\n${APP_ACTION_BEHAVIOR}${appActionsV2 ? `\n\n${APP_ACTION_V2_BEHAVIOR}` : ''}${appActionsV3 ? `\n\n${APP_ACTION_V3_BEHAVIOR}` : ''}${appActionsV4 ? `\n\n${APP_ACTION_V4_BEHAVIOR}` : ''}${appActionsV5 ? `\n\n${APP_ACTION_V5_BEHAVIOR}` : ''}${appActionsV2 ? `\n\n${FOLLOW_THROUGH_BEHAVIOR}` : ''}`
     : '';
   const approvalReceiptBlock = ctx.actionApprovalReceipts && (carriesAppActions || mode === 'live_workout')
     ? '\n\n<action_approval_receipts>For this reply the app may apply an eligible card automatically. For any action card, describe the proposed change and let the card show whether confirmation is needed or the change was applied. Do not tell the user they need to tap unless the action requires native confirmation or deletes data. Never say a proposed change already happened. The app determines approval. Use the same tools and only propose changes the user explicitly requested.</action_approval_receipts>'
@@ -1819,7 +1831,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
     change_days: { tools: [], rules: [SCHEDULE_BEHAVIOR, ...(appActionsV2 ? [FOLLOW_THROUGH_BEHAVIOR] : [])] },
     ...(carriesAppActions
       ? { app_actions: { tools: [], rules: [
-        [APP_ACTION_BEHAVIOR, appActionsV2 && APP_ACTION_V2_BEHAVIOR, appActionsV3 && APP_ACTION_V3_BEHAVIOR, appActionsV4 && APP_ACTION_V4_BEHAVIOR].filter(Boolean).join('\n\n'),
+        [APP_ACTION_BEHAVIOR, appActionsV2 && APP_ACTION_V2_BEHAVIOR, appActionsV3 && APP_ACTION_V3_BEHAVIOR, appActionsV4 && APP_ACTION_V4_BEHAVIOR, appActionsV5 && APP_ACTION_V5_BEHAVIOR].filter(Boolean).join('\n\n'),
         ...(appActionsV2 ? [FOLLOW_THROUGH_BEHAVIOR] : []),
       ] } }
       : {}),
@@ -1907,7 +1919,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
       },
     };
   }));
-  if (carriesAppActions) baseTools.push(appActionsV4 ? APP_ACTION_TOOL_V4 : appActionsV3 ? APP_ACTION_TOOL_V3 : appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
+  if (carriesAppActions) baseTools.push(appActionsV5 ? APP_ACTION_TOOL_V5 : appActionsV4 ? APP_ACTION_TOOL_V4 : appActionsV3 ? APP_ACTION_TOOL_V3 : appActionsV2 ? APP_ACTION_TOOL_V2 : APP_ACTION_TOOL, FIND_ROUTINES_TOOL);
   if (appActionsV2) baseTools.push(FINISHED_WORKOUT_SETS_TOOL);
   if (carriesSchedule) baseTools.push(CHANGE_SCHEDULE_TOOL, PLAN_DAY_WORKOUT_TOOL, LOG_OUTSIDE_WORKOUT_TOOL);
 

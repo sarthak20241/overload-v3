@@ -55,7 +55,9 @@ EVAL_VIA_CLI=1 npx tsx scripts/program-activity-eval/run.mts
 # Plan equipment: a sign-up plan stays inside the kit the person has (none / weights
 # at home / gym), and has yoga only when their words name it. Runs the program and
 # phase 1 build with today's code against the live catalog. API credit. ONLY=id REPEAT=2 SHOW=1
+# mixed-bar-no-bench: dumbbells and a pull-up bar, no bench: both used, no bench exercise.
 # wish-* cases: exercises and styles the catalog lacks (Jefferson curl, steel mace, L-sit, Pilates) must be in the plan.
+# sports-* cases: a sport they name is an optional cardio choice for the week in the phase note, never a fixed day; nobody gets one they did not name.
 ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 
 # Lean chat context: does Drona fetch a held-back section (routines, volume,
@@ -91,6 +93,7 @@ EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts   # EVAL_CONCU
 # FOOD_THREADS=on: the case's earlier cards go in an in-memory thread store, the
 # agent gets restore_card. Its own BASELINE.md section (live_threads).
 FOOD_THREADS=on EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts
+# FOOD_COACH=on: ask_coach is there too (a fixed answer), and each call is printed. Food cases should not call it.
 # FOOD_FIRST_GATE=on (step 3): the first message asks Jev "fully plain log?"; plain -> parse,
 # else the agent. Measured with FOOD_THREADS=on FOOD_AGENT_LATER=on (section live_first).
 FOOD_THREADS=on FOOD_AGENT_LATER=on FOOD_FIRST_GATE=on EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts
@@ -144,10 +147,12 @@ deno test --allow-all supabase/functions/drona-push/ # server push run: claim be
 # drona_push_cron_secret. One copy per person per campaign; dry_run first.
 # curl -X POST https://<ref>.supabase.co/functions/v1/drona-push -H "x-cron-secret: $SECRET" -H 'Content-Type: application/json' \
 #   -d '{"mode":"send","campaign":"nov-checkin","title":"Drona here","body":"...","user_ids":["user_..."],"screen":"nutrition","dry_run":true}'
-deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition
+deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a food log on a 2nd day, every yes saves the token at once, a tapped push opens Nutrition; a yes that is not saved says why (push_token_failed, once per reason a day), and the save is tried again from the app's root
 deno test --allow-all lib/pushPrefs.test.ts # notification switches: the workout reminder is on until switched off, when the dashboard asks for permission, the time it suggests, which server row a tapped push came from
 deno test --allow-all supabase/functions/_shared/workoutPush.test.ts # workout reminder (drona-push): never after training or on a day they do not train, 2 for a first session, a 30 day pause after 3 unused; on a weekend with one session left in their week it says so
 deno test --allow-all supabase/functions/_shared/foodDayPush.test.ts # evening food message (drona-push): 20:00 their time when today has no food, three quiet evenings at most
+deno test --allow-all supabase/functions/_shared/cardioPush.test.ts # open cardio goal (drona-push): once a week, Saturday or Sunday 16:00 to 19:00 their time, one or two sessions left, never "missed"; follows the workout reminder's switch, list and limits
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/tennis_yoga_rows.check.ts # catalog rows Tennis (Cardio) and Yoga Flow (not Cardio) on PGlite (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts # push_prefs + push_blocks on PGlite: switches, access, one a day and four a week, who is due (not in CI)
 # Who can have the workout reminder: private.runtime_config push_workout_people = 'all' or account ids with commas. No row = nobody.
 deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too
@@ -162,8 +167,11 @@ deno test --allow-all lib/otaProps.test.ts # every PostHog event names the runni
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
 deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event; a tab settles (its body and Drona ring may move) only after its slide
+deno test --allow-all lib/startSheetList.test.ts # Start Workout sheet: the saved list and the network list show in one order (oldest first), so no row jumps
+deno test --allow-all lib/sheetSpring.test.ts # a drawer moved by the native driver: a spring with no bounce moves in every picture at 60, 90 and 120 Hz (a timing has only 60 steps a second)
 deno test --allow-all lib/sameJson.test.ts # unlessSame: a refresh that reads the same data keeps the old value, so the screen does not redraw
 deno test --allow-all lib/keyboardCover.test.ts # keyboard lift: on Android RN's keyboard height leaves out the nav bar (edge-to-edge), so lifts add it back; iOS unchanged
+deno test --allow-all lib/clock.test.ts # running clocks (workout, rest, stopwatch): the number lives outside React, so a second redraws one text and not the screen
 deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen: render time summed per screen, list rows counted; sent with tab_switch as `renders` and `after`
 deno test --allow-all lib/growList.test.ts # long lists (Routines, History) are drawn a few cards at a time: the first 8 with the screen, then 10 a step; a month keeps its place and its real count
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/localCache.test.ts # saved data at launch: the first screen's entries are read first, a named wait ends on its own entries, one read per key, sign-out reads again
@@ -171,6 +179,7 @@ deno test --allow-all lib/muscleThumb.test.ts # small body on workout rows and r
 deno test --allow-all lib/todayTitle.test.ts # dashboard: today's session name always shows in full and is cut at its own marks (day label beside Today, bracket note under the name); its size comes from the name and the real column width, so no word is cut in two on a 320 to 430 px phone or with big text
 deno test --allow-all lib/bodyHologram.test.ts # dashboard hero's spinning body: every area a session trains is lit (the most trained strongest), the female body only for 'F'. One clip per body, a 3 x 3 grid of the body plus 8 area maps: sh scripts/body-hologram/render-all.sh (Blender 5.2+, body file outside the repo, see render.py)
 deno test --allow-all lib/heroScroll.test.ts # dashboard scroll: the spinning body stands still during a scroll and while the sheet is up (its frames are unpacked on the thread that scrolls); the top part is pinned with React Native's own Animated, which moves it in the scroll's own frame on Android
+deno test --allow-all lib/bodyPause.test.ts # a drawer over the dashboard stops the spinning body (hooks/useBodyPause): at once when the first goes up, 400 ms after the last goes down; a new drawer calls useBodyPause(open)
 deno test --allow-all lib/androidAssetNames.test.ts # no two bundled assets share an Android resource name (Android drops the extension, so m-map.jpg + m-map.webp stop the release build)
 deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big exercise view: the best set of each session, warm-ups left out, reps or seconds when there is no weight
 deno test --allow-all lib/tiers.test.ts
@@ -215,6 +224,8 @@ deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: To
 deno test --allow-all supabase/functions/_shared/handWeights.test.ts lib/sets.test.ts # dumbbells: people log the weight of ONE; which lifts hold two, and volume counts both (workout_sets.weights_held, 1 on every older set)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/weights_held.check.ts # weights_held on PGlite: old sets keep their volume, a pair counts twice in every SQL total (not in CI)
 deno test --allow-all --no-check --unstable-sloppy-imports lib/setRows.test.ts # saving sets on a database that has no weights_held column yet
+deno test --allow-all lib/warmup.test.ts # the warm-up that opens a workout: which moves a session gets (moves that do the same job take turns by day), three 5 min yoga flows that take turns, off after 3 skipped in a row, moves ticked one by one (workouts.warmup_moves when only some), the full-screen player that runs them (three short tips a move, the bars, previous and next, the clip mirrored for the other side; components/workout/WarmupTimer.tsx). Never an exercise: it sits beside the exercise list (workouts.warmup), so no total sees it. Moves and what a clip must show: .planning/warmup-yoga-moves.md
+deno test --allow-all lib/yogaOffer.test.ts lib/namedActivities.test.ts # TODAY card's one small line: a yoga warm-up for who names yoga (kept on after 3 days of taps, gone when ignored for 3 weeks), a sport on a rest day while the week's cardio goal is open
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
 deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)
@@ -234,7 +245,7 @@ deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note wh
 deno test --allow-all lib/mealReady.test.ts   # AI food log: open the result or toast when it lands; a waiting meal survives a restart; - / + amounts
 deno test --allow-all lib/sampleCharts.test.ts # Analytics for a new user: faded example charts (components/ui/SampleChart) only after a finished read found nothing, never while loading or after a failed read
 deno test --allow-all lib/calorieBars.test.ts  # Analytics calorie bars: each day against its own goal ±10%
-deno test --allow-all lib/pendingEntries.test.ts # an added suggestion or copy shows at once, swapped for the saved row
+deno test --allow-all lib/foodOutbox.test.ts # logged food is in the diary at the tap (one normal row, no "saving" look); the write runs behind it with ids made on the phone, is tried again after no internet or a closed app, and never logs twice; a change of a logged line works the same way
 deno test --allow-all lib/pendingParse.test.ts  # food search "Log it with Drona": handed to Nutrition once, with its meal and day; the search box asks for the meal
 deno test --allow-all lib/foodBarCard.test.ts   # food box: a save card sits beside the meal card, never replaces it
 deno test --allow-all lib/foodBoxRow.test.ts    # food box row: one round button, mic while empty and send with text; a clip in progress keeps the mic
@@ -243,6 +254,10 @@ deno test --allow-all supabase/functions/ai-coach/foodFirstGate.test.ts # first 
 deno test --allow-all lib/foodThread.test.ts    # food box thread ids + card versions, counted the way the server counts
 deno test --allow-all supabase/functions/ai-coach/foodThreads.test.ts # thread store: stable line ids, one conditional write, restore
 deno test --allow-all supabase/functions/ai-coach/foodAgentLater.test.ts # step 2: later messages to the agent, one-line edits in a fixed order, no line lost
+deno test --allow-all supabase/functions/ai-coach/foodBarCoach.test.ts # the food box and the rest of the app (ask_coach): an app question or change goes to Drona's chat brain, which loads the app context only then; a plain food log makes no extra call. Secret FOOD_COACH=off stops it
+deno test --allow-all lib/coachSeed.test.ts # a change Drona offers in the food box (coach_card): one button opens his chat with the words and the card there; the tap in the chat is the write
+# The same on real models, a made-up user, Quick and Precise: app questions, changes, food + question in one message, plain logs. API credit, about 2c per message that reaches the coach. ONLY=id REPEAT=2 SHOW=1 PATHS=quick
+ANTHROPIC_API_KEY=... JEV_API_KEY=... deno run -A --node-modules-dir=none scripts/food-coach-eval/run.ts
 deno test --allow-all supabase/functions/ai-coach/recipe.test.ts # step 5: build_recipe, parts summed in code, an assumed oil asked about once (FOOD_BUILD_RECIPE)
 deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photos (FOOD_PHOTO): size/type caps, flag off = today, label vs plate, the note beats the picture, one assumed fat, never a 0 for an unread label field, the final call gets the note and the read apart, a depth-sensor scale rides with its image, Gemini reads with Haiku as the fallback
 deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
@@ -295,7 +310,7 @@ deno test --allow-all lib/coachBack.test.ts      # coach sheet Back: the menu on
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/readyInbox.test.ts # what waits behind the dashboard bell
 deno test --allow-all lib/backgroundHolds.test.ts # iOS background time: shared task, a hung hold lets go by itself
 deno test --allow-all lib/healthCardio.test.ts  # watch runs -> cardio workouts: cardio types only, long enough, never twice
-deno test --allow-all lib/activityView.test.ts  # History's Activity view: hub imports and cardio-only sessions are activities, distance/pace (no pace for a watch left running), this week's line, 7 days of steps (a 0 is no reading)
+deno test --allow-all lib/activityView.test.ts  # History's Activity view: hub imports and cardio-only sessions are activities, distance/pace (no pace for a watch left running), this week's line, 7 days of steps (a 0 is no reading); past steps: the year grid's shade (5k, 7.5k, 10k), the days counted, one list row a day
 deno test --allow-all --unstable-sloppy-imports lib/cardioLog.test.ts # dashboard cardio sheet: a logged session counts, queued ones count before sync
 deno test --allow-all supabase/functions/_shared/plannedDays.test.ts supabase/functions/_shared/dailySuggestion.test.ts # days planned with Drona: today and 4 weeks ahead, own routines only, a day's own workout checked and clamped; a planned day replaces that day's TODAY pick only, a planned rest names what follows
 deno test --allow-all supabase/functions/ai-coach/schedule.test.ts # what Drona is told about the TODAY card and the planned days (user_context.schedule)
@@ -307,7 +322,8 @@ deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coac
 deno test --allow-all lib/sheetText.test.ts     # text boxes in Portal sheets: late owner values never put old text back (Android letter drops)
 deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest update before onboarding, 5 s cap; a later one reloads only the untouched welcome screen, never after the first tap
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
-deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only), what's-new tours per OTA, and the guides for everyone (food example that is never saved, start/blank/swap, fuel and readiness); how to add one: top of lib/spotlight.ts
+deno test --allow-all lib/spotlight.test.ts     # spotlight guides: the dashboard has ONE (intro: today, log food, goal, recovery, play button), hints on the other screens, what's-new tours per OTA; each shows once in the life of the account; how to add one: top of lib/spotlight.ts
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guides_seen.check.ts # user_profiles.guides_seen on PGlite: a guide seen on one phone is seen on all, own account only (not in CI)
 deno test --allow-all --unstable-sloppy-imports lib/spotlightServer.test.ts # guides we start from the server for one person: a built-in guide again, or our own words on a screen's controls; ours go first on that screen
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guide_requests.check.ts # guide_requests on PGlite: own rows only, ends once, expires, no table rights for the app (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_activity.check.ts # admin Activity page reads on PGlite: admins only (a NULL is_admin() is a no), one person, time bound capped, anon cannot call (not in CI)
@@ -356,7 +372,9 @@ deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: who
 deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/onboardingSave.test-import-map.json lib/onboardingSave.test.ts # the profile save on a fake table: a kit answer never loses saved training notes (failed read, 500 characters)
 deno test --allow-all lib/sessionLength.test.ts   # onboarding session length: saved number survives a coach form build
-deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts # the exercise list a plan build is shown: shorter for "no equipment" or "weights at home", whole when anything else names equipment
+deno test --allow-all supabase/functions/_shared/exerciseKit.test.ts # equipment labels (exercises.equipment: all a row needs, 'a|b' = either, {} = nothing, NULL = not known) against what a person has (user_profiles.equipment): one check for plans, chat and swaps; fails when a catalog row has no label. A migration that adds catalog exercises must set equipment
+deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts supabase/functions/ai-coach/kitCheck.test.ts # what a plan build is shown for a kit list; a chat card with exercises they lack the kit for goes back to Drona once; "I bought bands" changes the saved list, a hotel day does not
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/equipment_labels.check.ts # both equipment columns + coach_change_equipment on PGlite: own row only, a new sign-up answer starts the list again (not in CI)
 deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session time limit: "20 minutes" in free text or profile, every built session trimmed to it
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it
 deno test --allow-all supabase/functions/ai-coach/regionRules.test.ts # FOOD_REGION_RULES: each region gets only its block, no rule lost, off = today
@@ -501,7 +519,7 @@ Many Android phones (Realme, Redmi, Galaxy A) are 360 px wide, and many people s
 - Do not write down a column width as a fact. Take it from `useWindowDimensions()` or let flex do it.
 - A label in a tight place (a tile, a button in a shared row) gets a `maxFontSizeMultiplier`. Text that people read (tips, steps, chat) wraps and grows freely.
 - An icon at the end of text that can wrap goes inside the `<Text>`, after a no-break space.
-- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard. Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
+- A bottom sheet slides with `<SheetSlide>` (`components/ui/SheetSlide.tsx`), or `useSheetSlide` when it lifts above the keyboard, or `useNativeSheet` when it has much to draw (video clips, long lists: keep them out until `slid`). Never put `entering` on the sheet itself: when late content makes it taller, its end goes below the screen.
 
 ### Units
 
@@ -553,4 +571,6 @@ The same five widgets and the same card, in Kotlin: `modules/glance/android`. Re
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
 - An on/off switch is `<Toggle value onChange label />` (`components/ui/Toggle.tsx`), not React Native's `Switch`: iOS 26 keeps that one's knob white, so in the dark theme "on" is one white pill.
+- Import `useFocusEffect` and `useNavigation` from `@/hooks/useFocusEffect`, never from `expo-router`: expo-router's own redraw the whole screen on every tab switch, also a hidden one. A screen that shows something about today calls `useFocusDay()`. On a main tab, read a link value with `<RouteParam>` (`components/ui/RouteParam.tsx`), not `useLocalSearchParams`, and ask "am I in front?" in a small child, not in the screen: both redraw on every switch too.
+- Never keep a running number (a timer, a stopwatch) in `useState` of a screen or in a context. Put it in a `createClock()` (`lib/clock.ts`) and show it with `<ClockText>` (`components/workout/ClockText.tsx`).
 - `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.

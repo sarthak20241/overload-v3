@@ -96,8 +96,10 @@ Deno.test("custom: refused when it could not show right", () => {
   assertEquals(err({ tour_id: "intro", custom: { screen: "home", steps: [step] } }), "both");
 });
 
-Deno.test("every screen's controls are real targets the app's guides light", () => {
-  const known = new Set(Object.values(TOURS).flatMap((t) => t.steps.map((s) => s.target)));
+Deno.test("every screen's controls are real targets", () => {
+  const known = new Set<string>(Object.values(TOURS).flatMap((t) => t.steps.map((s) => s.target)));
+  // No guide of the app's own lights the Fuel tile since 2026-12-20; one sent by hand still can.
+  known.add("fuel_tile");
   for (const [screen, targets] of Object.entries(SCREEN_TARGETS)) {
     for (const t of targets) assert(known.has(t), `${screen}: ${t}`);
   }
@@ -119,11 +121,10 @@ Deno.test("a guide we asked for goes first on its screen; others wait only there
   const custom = ok({ id: "a", custom: { screen: "home", steps: [{ target: "today_card", title: "A", body: "A." }] } });
   const again = ok({ id: "b", tour_id: "food_log" });
   // A normal guide on the home screen waits for ours.
-  assert(blockingGuide([custom], new Set(), TOURS.fuel_readiness) != null);
-  assert(blockingGuide([custom], new Set(), TOURS.start_workout) != null, "the tab bar's Start reads as home");
+  assert(blockingGuide([custom], new Set(), TOURS.intro) != null);
   // Not on another screen, and not once ours has ended.
   assertEquals(blockingGuide([custom], new Set(), TOURS.food_box), null);
-  assertEquals(blockingGuide([custom], new Set(["server:a"]), TOURS.fuel_readiness), null);
+  assertEquals(blockingGuide([custom], new Set(["server:a"]), TOURS.intro), null);
   // A built-in guide we asked for holds back the others on its own screen.
   assert(blockingGuide([again], new Set(), TOURS.food_box) != null);
   assertEquals(blockingGuide([again], new Set(), TOURS.food_log), null, "never holds back itself");
@@ -145,9 +146,9 @@ Deno.test("two requests for the same guide: answering it ends both", () => {
 Deno.test("blockingGuide names the one server guide holding a screen back", () => {
   const home = ok({ id: "a", custom: { screen: "home", steps: [{ target: "today_card", title: "A", body: "A." }] } });
   const food = ok({ id: "b", tour_id: "food_log" });
-  assertEquals(blockingGuide([home, food], new Set(), TOURS.fuel_readiness), "server:a");
+  assertEquals(blockingGuide([home, food], new Set(), TOURS.intro), "server:a");
   assertEquals(blockingGuide([home, food], new Set(), TOURS.food_box), "food_log");
-  assertEquals(blockingGuide([home, food], new Set(["server:a"]), TOURS.fuel_readiness), null, "released or ended: no hold");
+  assertEquals(blockingGuide([home, food], new Set(["server:a"]), TOURS.intro), null, "released or ended: no hold");
 });
 
 Deno.test("copy limits count characters the way the database does (an emoji is one)", () => {

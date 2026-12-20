@@ -29,12 +29,11 @@ interface Props {
   lines: HistoryEntry[];
   /** What the target meal already holds, to start those lines unticked. */
   current: { food_name: string }[];
-  busy: boolean;
   onClose: () => void;
   onCopy: (lines: HistoryEntry[]) => void;
 }
 
-export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onClose, onCopy }: Props) {
+export function CopyMealSheet({ open, title, subtitle, lines, current, onClose, onCopy }: Props) {
   const { C } = useTheme();
   const { food: foodUnit } = useUnits();
   const insets = useSafeAreaInsets();
@@ -76,7 +75,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <SheetSlide inMs={320} outMs={180}>
+        <SheetSlide outMs={180}>
           <View
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
           >
@@ -127,15 +126,15 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, busy, onC
 
               <Pressable
                 onPress={() => onCopy(chosen)}
-                disabled={busy || chosen.length === 0}
-                style={[s.copyBtn, { backgroundColor: C.accent, opacity: busy || chosen.length === 0 ? 0.45 : 1 }]}
+                disabled={chosen.length === 0}
+                style={[s.copyBtn, { backgroundColor: C.accent, opacity: chosen.length === 0 ? 0.45 : 1 }]}
                 accessibilityRole="button"
               >
                 <Icon name="copy" size={15} color={C.primaryFg} />
                 <Text style={[s.copyTxt, { color: C.primaryFg }]}>
                   {chosen.length === 0
                     ? 'Pick what you had'
-                    : busy ? 'Copying...' : `Copy ${chosen.length} · ${kcal} kcal · ${protein}g P`}
+                    : `Copy ${chosen.length} · ${kcal} kcal · ${protein}g P`}
                 </Text>
               </Pressable>
             </Pressable>

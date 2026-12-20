@@ -181,10 +181,13 @@ const CONTEXT = {
 const planned = (name: string, sets: number, reps_min: number, reps_max: number) => ({ name, sets, reps_min, reps_max, seconds: null, load: "normal" });
 const LEGS_TODAY = { day: TODAY, kind: "session", source: "drona", routines: { name: "Legs" }, workout: { name: "Legs", why: "Legs, as planned.",
   exercises: ROUTINES.find((r) => r.name === "Legs")!.slots.map(([name, sets, reps_min, reps_max, rest_seconds]) => ({ name, sets, reps_min, reps_max, rest_seconds })) } };
+/** Today as a session of Drona's own week that is no saved routine. */
+const OWN_TODAY = { day: TODAY, kind: "session", source: "drona", routines: null, workout: { name: "Lower Strength", why: "Legs are fresh.",
+  exercises: LEGS_TODAY.workout.exercises.slice(0, 3) } };
 /** The same person, with a week Drona planned: tomorrow rest, then two sessions that are no saved routine. */
-const WEEK_CONTEXT = {
+const weekContext = (todayRow: typeof LEGS_TODAY | typeof OWN_TODAY) => ({
   ...CONTEXT,
-  schedule: scheduleForContext(TODAY, { day: TODAY, kind: "planned", resumes_on: null, routines: { name: "Legs" } }, [LEGS_TODAY], null, true, weekForContext(TODAY, {
+  schedule: scheduleForContext(TODAY, { day: TODAY, kind: "planned", resumes_on: null, routines: todayRow.routines } , [todayRow], null, true, weekForContext(TODAY, {
     ends_on: dayBack(-3), focus: "Back is behind, so it gets the most work.",
     sessions: [
       { id: "S1", name: "Back Builder", why: "Back is behind.", exercises: [planned("Chest-Supported Row", 4, 6, 8), planned("Lat Pulldown", 3, 8, 12)] },
@@ -192,7 +195,7 @@ const WEEK_CONTEXT = {
     ],
     days: [{ day: TOMORROW, session: null }, { day: dayBack(-2), session: "S1" }, { day: dayBack(-3), session: "S2" }],
   }, null, [])),
-};
+});
 const DAILY_PLAN = dailyPlanStory(
   { plan: { made_on: dayBack(3), ends_on: dayBack(-3), focus: "Back is behind, so it gets the most work.",
     readings: [{ says: "Takes to machine rows more than free-weight rows.", because: "Chest-Supported Row is in every back session, and no barbell row was logged in 4 weeks.", sure: "maybe", until: dayBack(-10) }],
@@ -205,7 +208,8 @@ const DAILY_PLAN = dailyPlanStory(
         words: [{ means: "Stiff neck after a long drive, so no overhead pressing.", used: "Push changed places with Pull.", lasts: "until_they_say", until: null }] } },
   ],
 );
-export const { summary: WEEK_USER_CONTEXT, held: WEEK_HELD } = leanUserContext(WEEK_CONTEXT, DAILY_PLAN) as { summary: unknown; held: HeldSections };
+export const { summary: WEEK_USER_CONTEXT, held: WEEK_HELD } = leanUserContext(weekContext(LEGS_TODAY), DAILY_PLAN) as { summary: unknown; held: HeldSections };
+export const { summary: OWN_DAY_USER_CONTEXT } = leanUserContext(weekContext(OWN_TODAY), DAILY_PLAN) as { summary: unknown };
 export const { summary: USER_CONTEXT, held: HELD } = leanUserContext(CONTEXT) as { summary: unknown; held: HeldSections };
 
 // ── The database ────────────────────────────────────────────────────────────

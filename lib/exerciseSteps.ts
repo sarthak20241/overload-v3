@@ -388,6 +388,163 @@ const STEPS: [names: string[], steps: string[]][] = [
     'Keep your body long and flat in the water and breathe out under it.',
     'Rest at the wall when your form gets messy.',
   ]],
+  // Warm-up moves (lib/warmup.ts)
+  [['march in place', 'marching in place'], [
+    'Stand tall with your feet under your hips.',
+    'Lift one knee to about hip height and swing the other arm forward.',
+    'Change sides at an easy, steady pace. Land softly.',
+  ]],
+  [['arm circles', 'arm circle'], [
+    'Stand tall and hold your arms straight out to the sides.',
+    'Draw small circles and slowly make them bigger. Keep your shoulders down.',
+    'Do half forward, then half backward.',
+  ]],
+  [['arm swings', 'arm swing', 'cross body arm swings'], [
+    'Stand tall with your arms straight out to the sides.',
+    'Swing them across your chest in a hug, then open them wide again.',
+    'Change which arm is on top each time. Keep it loose.',
+  ]],
+  [['ankle rocks', 'ankle rock', 'knee to wall'], [
+    'Kneel on one knee with the other foot flat in front of you.',
+    'Push the front knee forward over your toes. Keep the heel on the floor.',
+    'Rock back and repeat, then change sides.',
+  ]],
+  [['leg swings', 'leg swing'], [
+    'Stand on one leg with your hands on your hips, or hold a wall for balance.',
+    'Swing the other leg forward and back like a pendulum. Start small.',
+    'Keep your body tall and still. Then do the other leg.',
+  ]],
+  [['bodyweight squat', 'bodyweight squats', 'air squat'], [
+    'Stand with your feet about shoulder width, toes turned out a little.',
+    'Sit down between your hips with your chest up and your heels on the floor.',
+    'Push the floor away and stand tall. Go slowly.',
+  ]],
+  [['inchworm', 'inchworms'], [
+    'Stand tall, then fold forward and put your hands on the floor. Bend your knees if you need to.',
+    'Walk your hands out until your body is one straight line.',
+    'Walk your feet up to your hands with small steps, then stand up.',
+  ]],
+  [["world's greatest stretch", 'worlds greatest stretch'], [
+    'Take a long step into a lunge and put both hands on the floor inside the front foot.',
+    'Turn your chest to the front leg and reach that arm up to the ceiling. Look at your hand.',
+    'Bring the hand down, step back and change sides.',
+  ]],
+  [['scapular push up', 'scapular push ups', 'scap push up'], [
+    'Start at the top of a push-up, hands under your shoulders. Knees down makes it easier.',
+    'Keep your arms straight and let your chest sink between your shoulder blades.',
+    'Push the floor away until your upper back is round. Only the shoulder blades move.',
+  ]],
+  [['bird dog', 'bird dogs'], [
+    'Start on your hands and knees with a flat back.',
+    'Reach one arm forward and the opposite leg back until both are level with your body.',
+    'Hold for a moment without tipping, come back, and change sides.',
+  ]],
+  [['side lunge', 'side lunges'], [
+    'Stand with your feet wide apart, toes forward.',
+    'Bend one knee and sit back over that foot. Keep the other leg straight and both feet flat.',
+    'Reach down toward the floor, push back up, and change sides.',
+  ]],
+  [['kneeling back rotation'], [
+    'Start on your hands and knees.',
+    'Open one arm out and up to the ceiling. Follow your hand with your eyes.',
+    'Keep your hips still, bring the hand down, then change sides.',
+  ]],
+  [['leg circles', 'leg circle', 'standing leg circles'], [
+    'Stand on one leg with your hands on your hips. Hold a wall if you wobble.',
+    'Draw slow circles with the other leg. Start small.',
+    'Keep your body tall and your hips level. Then change sides.',
+  ]],
+  [['standing knee hug', 'knee hug'], [
+    'Stand tall with your feet under your hips.',
+    'Lift one knee and pull it gently to your chest with both hands.',
+    'Stay tall for a moment, put the foot down, and change sides.',
+  ]],
+  // Yoga poses (lib/warmup.ts)
+  [['puppy pose'], [
+    'Start on your hands and knees.',
+    'Walk your hands forward and let your chest sink. Keep your hips over your knees.',
+    'Keep your arms long and breathe into your upper back.',
+  ]],
+  [['camel pose'], [
+    'Kneel with your knees under your hips and your hands on your lower back.',
+    'Lift your chest up, push your hips forward and lean back slowly.',
+    'Hold your heels only if it feels easy. Stop if your lower back pinches.',
+  ]],
+  [['boat pose'], [
+    'Sit with your knees bent, lean back a little and hold behind your thighs.',
+    'Lift your feet and straighten your legs as far as you can.',
+    'Keep your chest lifted and breathe. Bent knees make it easier.',
+  ]],
+  [['seated forward fold'], [
+    'Sit tall with your legs long in front of you. Bend your knees a little if they feel tight.',
+    'Breathe out and reach forward along your legs.',
+    'Let your head relax and fold a little more with each breath out.',
+  ]],
+  [['supine twist', 'lying twist'], [
+    'Lie on your back with your arms out to the sides and your knees bent over your hips.',
+    'Let both knees sink to one side. Keep both shoulders on the floor.',
+    'Breathe and let go, then change sides.',
+  ]],
+  [['mountain pose'], [
+    'Stand tall with your feet under your hips and your weight even on both feet.',
+    'Breathe in and reach both arms up. Keep your ribs and shoulders down.',
+    'Breathe out and lower your arms. Keep going slowly.',
+  ]],
+  [['cat cow', 'cat cow stretch'], [
+    'Start on your hands and knees, hands under your shoulders.',
+    'Breathe in, let your belly drop and lift your chest.',
+    'Breathe out, push the floor away and round your back. Move with your breath.',
+  ]],
+  [['thread the needle'], [
+    'Start on your hands and knees.',
+    'Slide one arm under the other, palm up, until that shoulder and your ear rest on the floor.',
+    'Keep your hips over your knees and breathe. Then change sides.',
+  ]],
+  [['downward facing dog', 'downward dog', 'down dog'], [
+    'From your hands and knees, tuck your toes and lift your hips up and back.',
+    'Push the floor away and make a long line from your hands to your hips.',
+    'Keep your knees a little bent. Press one heel down, then the other.',
+  ]],
+  [['low lunge', 'crescent low lunge'], [
+    'Step one foot forward between your hands and rest the back knee on the floor.',
+    'Let your hips sink forward. Keep the front knee over the ankle.',
+    'Lift your chest and reach your arms up if that feels good. Then change sides.',
+  ]],
+  [['cobra pose', 'cobra'], [
+    'Lie on your belly with your hands under your shoulders and your elbows close to your body.',
+    'Press the tops of your feet down and slowly lift your chest. Keep your elbows bent.',
+    'Keep your neck long and your shoulders away from your ears. Breathe.',
+  ]],
+  [['standing forward fold', 'forward fold'], [
+    'Stand with your feet under your hips and your knees a little bent.',
+    'Fold from your hips and let your head and arms hang.',
+    'Breathe out and let go a little more. Roll up slowly at the end.',
+  ]],
+  [["child's pose", 'childs pose'], [
+    'Kneel with your big toes together and your knees apart.',
+    'Sit back to your heels and walk your hands forward until your forehead rests on the floor.',
+    'Breathe slowly into your back.',
+  ]],
+  [['warrior ii', 'warrior 2'], [
+    'Take a wide step. Turn the front foot forward and the back foot out to the side.',
+    'Bend the front knee over the ankle. Reach your arms out level, front and back.',
+    'Look over your front hand and keep your body tall. Then change sides.',
+  ]],
+  [['triangle pose'], [
+    'Take a wide step with both legs straight. Turn the front foot forward.',
+    'Reach over the front leg, rest that hand on your shin and lift the other arm up.',
+    'Keep your chest open to the side and breathe. Then change sides.',
+  ]],
+  [['chair pose'], [
+    'Stand with your feet together or hip width.',
+    'Sit your hips back as if there is a chair and reach your arms up.',
+    'Keep your heels down and your chest lifted.',
+  ]],
+  [['seated twist', 'easy twist'], [
+    'Sit tall with your legs crossed.',
+    'Put one hand on the opposite knee and the other hand on the floor behind you.',
+    'Grow tall as you breathe in and turn a little more as you breathe out. Then change sides.',
+  ]],
 ];
 
 const key = (name: string): string =>

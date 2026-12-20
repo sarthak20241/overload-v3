@@ -336,16 +336,18 @@ export async function getPushPermission(): Promise<'granted' | 'undetermined' | 
 }
 
 /**
- * This phone's Expo push token, for the server (lib/pushRegistration.ts).
- * Null without the module, without permission, on a simulator, or when the
- * build has no push entitlement. Never asks.
+ * This phone's Expo push token, for the server (lib/pushRegistration.ts), or
+ * why there is none: 'no_module', 'no_permission', 'no_project', or the
+ * phone's own error (a simulator, no push entitlement, Google Play services
+ * that did not answer). Never asks.
  */
-export async function getExpoPushToken(projectId: string | undefined): Promise<string | null> {
+export async function readExpoPushToken(projectId: string | undefined): Promise<{ token: string } | { error: unknown }> {
   const N = loadNotifications();
-  if (!N || !projectId) return null;
+  if (!N) return { error: 'no_module' };
+  if (!projectId) return { error: 'no_project' };
   try {
     const perms = await N.getPermissionsAsync();
-    if (!perms.granted) return null;
+    if (!perms.granted) return { error: 'no_permission' };
     if (Platform.OS === 'android') {
       // Android 8+ shows nothing without a channel. The server sends on 'default'.
       await N.setNotificationChannelAsync('default', {
@@ -354,9 +356,9 @@ export async function getExpoPushToken(projectId: string | undefined): Promise<s
       }).catch(() => {});
     }
     const res = await N.getExpoPushTokenAsync({ projectId });
-    return typeof res?.data === 'string' ? res.data : null;
-  } catch {
-    return null;
+    return typeof res?.data === 'string' ? { token: res.data } : { error: 'empty_token' };
+  } catch (e) {
+    return { error: e instanceof Error ? e : String(e) };
   }
 }
 

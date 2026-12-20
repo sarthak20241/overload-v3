@@ -18,6 +18,7 @@ import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
+import type { Kit } from '@/lib/exerciseKit';
 import { rankSwaps, type SwapExercise, type SwapOption, type SwapTier } from '@/lib/exerciseSwaps';
 import { COMMON_EXERCISE_NAMES, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 
@@ -79,6 +80,8 @@ interface Props {
   doneIds: ReadonlySet<string>;
   /** The session's other exercises: never offered twice. */
   excludeIds: ReadonlySet<string>;
+  /** What the person can train with (useSwapCatalog). Null = not known, all is offered. */
+  kit: Kit;
   onPick: (row: SwapCatalogRow, tier: SwapTier) => void;
   onRestore?: () => void;
   onBack: () => void;
@@ -91,7 +94,7 @@ interface Props {
 }
 
 export function ExerciseSwapList({
-  from, original, exercises, doneIds, excludeIds, onPick, onRestore, onBack,
+  from, original, exercises, doneIds, excludeIds, kit, onPick, onRestore, onBack,
   scopeNote = 'For this session only.', backLabel = 'Back to the session',
   emptyNote = 'No close match for this one. Keep it, or change the routine in the Routines tab.',
 }: Props) {
@@ -99,7 +102,7 @@ export function ExerciseSwapList({
   const [open, setOpen] = useState<Partial<Record<SwapTier, boolean>>>({});
 
   const tiers = useMemo(() => {
-    const ranked = rankSwaps({ from, exercises, doneIds, excludeIds, commonNames: COMMON_EXERCISE_NAMES });
+    const ranked = rankSwaps({ from, exercises, doneIds, excludeIds, kit, commonNames: COMMON_EXERCISE_NAMES });
     const by = new Map<SwapTier, SwapOption<SwapCatalogRow>[]>();
     for (const o of ranked) {
       if (original && o.exercise.id === original.id) continue; // offered as "Back to" above
@@ -108,7 +111,7 @@ export function ExerciseSwapList({
     return (['exact', 'muscle', 'movement', 'group'] as SwapTier[])
       .map((tier) => ({ tier, options: by.get(tier) ?? [] }))
       .filter((t) => t.options.length > 0);
-  }, [from, original, exercises, doneIds, excludeIds]);
+  }, [from, original, exercises, doneIds, excludeIds, kit]);
 
   const label = describe(from);
 

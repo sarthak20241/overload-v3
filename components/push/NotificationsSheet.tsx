@@ -4,6 +4,7 @@
  * (components/push/WorkoutReminderAsk). `ask` comes only after the phone
  * allowed notifications, so its "No thanks" never stands before the phone's ask.
  */
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, Linking, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -30,6 +31,7 @@ export function NotificationsSheet({ visible, ask, onClose }: {
   ask?: PushPrefs | null;
   onClose: () => void;
 }) {
+  useBodyPause(visible);
   return (
     <Portal>
       {visible ? (

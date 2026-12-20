@@ -54,7 +54,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
     <Portal>
       {visible && (
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-      <SheetSlide inMs={350} outMs={200}>
+      <SheetSlide outMs={200}>
         <View
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
         >
@@ -74,6 +74,15 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
 
             <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" canCancelContentTouches={false}>
               <SectionLabel color={C.textMuted}>During workout</SectionLabel>
+
+              <ToggleRow
+                icon={<Icon name="flame" size={15} color={C.foreground} />}
+                tint={C.muted}
+                title="Warm-up first"
+                subtitle="Open each workout with about 5 easy minutes."
+                value={prefs.warmupBlock}
+                onValueChange={(v) => setPreference('warmupBlock', v)}
+              />
 
               <ToggleRow
                 icon={<Icon name="sun" size={15} color={C.foreground} />}

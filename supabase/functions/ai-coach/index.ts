@@ -1,3 +1,5 @@
+import { type FoodBarCoachDeps, makeFoodBarCoach } from "./foodBarCoach.ts";
+import type { FoodBarCoach } from "./askCoach.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { boxWords, preview, setTraceResponse, setTraceUserMessage } from "./traceText.ts";
 import { inputOf, saveUserInput } from "./userInputs.ts";
@@ -45,7 +47,7 @@ import { fuelForPrompt, withPhaseFuelDays } from "./programFuel.ts";
 import { withPhaseActivity } from "./programActivity.ts";
 import { withPhaseMetrics } from "./programMetrics.ts";
 import { weekStartOf } from "../_shared/dronaCards.ts";
-import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveFactKit, saveResult } from "../_shared/dronaMemory.ts";
 import type { DayTargetRow } from "../_shared/targetHistory.ts";
 import {
   type CandidateFood,
@@ -184,7 +186,9 @@ import { sessionCap } from "./sessionTime.ts";
 import { unitsForContext } from "./userUnits.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
-import { catalogFor, type CatalogRow, kitOf } from "./planCatalog.ts";
+import { catalogFor, type CatalogRow } from "./planCatalog.ts";
+import { hasExercises, type KitState, markSearch, outsideKit, requestKit, sendBack, typedPart } from "./kitCheck.ts";
+import { changeKit, factKitArgs, fromSignUpAnswer, type Kit, kitFromWords, readKit } from "../_shared/exerciseKit.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
 import { MEMORY_DAYS, type MemoryEntry, type OriginTrustMode } from "./userFoodMemory.ts";
@@ -510,12 +514,25 @@ async function fetchSavedMealsForParse(userClient: SupabaseClient): Promise<Save
   }
 }
 
+/** A reply as the app draws it (the decline channel every build has), with the
+ *  change card it offers when the app coach made one. An app question starts
+ *  no waiting meal; one that was already waiting stays. */
+function replyDeclined(outcome: FoodBarOutcome, incoming: PendingFoodMeal | null, text: string) {
+  const d = withPendingMeal({ message: outcome.reply! }, {
+    decision: outcome.decision, incoming, text: outcome.coach ? "" : text, fromAgent: agentAsked(outcome.agent),
+  });
+  // coach_answer: not about food, so the app stays on the day it was on.
+  return outcome.coach ? { ...d!, coach_answer: true, ...(outcome.coachCard ? { coach_card: outcome.coachCard } : {}) } : d;
+}
+
 /** The capability a client sends to say it can draw a create card in the food
  *  bar. Builds 110 (iOS) and 107 (Android) do not send it and cannot draw one,
  *  so for them a create is served as a log: exactly what they do today. */
 const CLIENT_CAP_FOOD_CREATE = "food_create";
 /** The build draws the one-tap variant chip from `alternatives`. */
 const CLIENT_CAP_VARIANT_SWAP = "variant_swap";
+/** The build opens one of Drona's change cards from a food box reply. */
+const CLIENT_CAP_COACH_CARDS = "coach_cards";
 
 function clientSupportsFoodCreate(body: Record<string, unknown>): boolean {
   return Array.isArray(body?.supports) && (body.supports as unknown[]).includes(CLIENT_CAP_FOOD_CREATE);
@@ -615,6 +632,8 @@ const PARSE_PRECISE_CACHE = Deno.env.get("PARSE_PRECISE_CACHE") !== "false";
 // are looked up as Precise does. Unset = nobody; "on" = everyone; or account
 // ids with commas. Off, an app that asks for Auto gets Quick.
 const FOOD_AUTO = Deno.env.get("FOOD_AUTO");
+/** The food box hands app questions and changes to Drona (askCoach.ts). "off" stops it. */
+const FOOD_COACH = Deno.env.get("FOOD_COACH");
 const PARSE_FAST_MODE = (Deno.env.get("PARSE_FAST_MODE") ?? "on") as "off" | "on";
 // Precise, our sources first (ourSources.ts). off (default) | shadow (run the
 // Jev match beside the web lookup and only record it on the trace) | on (serve
@@ -829,6 +848,8 @@ function newTrace(): CoachTrace {
  * trace, never written to it.
  */
 const FULL_USER_TEXT = new WeakMap<CoachTrace, string>();
+/** The equipment check of a request (kitCheck.ts). Set only when the person's list is known. */
+const KIT_STATE = new WeakMap<CoachTrace, KitState>();
 
 // ── Token usage logging (Phase 3 observability) ─────────────────────────────
 // Writes one row to token_usage_log per Anthropic / Voyage call. Best-effort:
@@ -1006,7 +1027,9 @@ function catchMemoryAfterReply(admin: SupabaseClient, trace: CoachTrace, traceId
             p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind, ...factExtras(f),
           });
           if (error) console.log("[ai-coach] memory save:", error.message.slice(0, 160));
-          return saveResult(data, error);
+          const saved = saveResult(data, error);
+          await saveFactKit(admin as never, userId, f, saved);
+          return saved;
         },
         logUsage: (u) => void logTokenUsage(admin, {
           pipeline: "drona_memory", provider: "anthropic", model: MEMORY_WRITER_MODEL,
@@ -1244,6 +1267,14 @@ async function executeTool(
         ...rememberExtras(input),
       });
       if (error) return { error: error.message };
+      // "I bought bands" also changes their equipment list, when it is known.
+      const change = (data as { saved?: boolean } | null)?.saved ? factKitArgs(input) : null;
+      if (change) {
+        const { data: list, error: listError } = await userClient.rpc("coach_change_equipment", change);
+        if (!listError && Array.isArray(list)) return { ...(data as object), equipment: list };
+        // No saved list: the note carries it, and this turn's list changes with it.
+        return { ...(data as object), equipment_change: { all: change.p_all, add: change.p_add, remove: change.p_remove } };
+      }
       return data ?? { saved: false, reason: "no response" };
     } catch (e) {
       return { error: String(e) };
@@ -1509,6 +1540,13 @@ function toolErrorOf(result: unknown): string | null {
  * Capped at 10 entries and 300 chars so a pathological turn can't bloat rows.
  */
 function recordToolCall(trace: CoachTrace, name: string, result: unknown): void {
+  const kitState = KIT_STATE.get(trace);
+  const changed = name === "remember_fact" ? readKit((result as { equipment?: unknown } | null)?.equipment) : null;
+  if (kitState && changed) kitState.kit = changed;
+  else if (kitState && name === "remember_fact") {
+    const change = (result as { equipment_change?: Parameters<typeof changeKit>[1] } | null)?.equipment_change;
+    if (change) kitState.kit = changeKit(kitState.kit, change);
+  }
   const err = toolErrorOf(result);
   // A memory RPC that refused (bad key, blocked value, not signed in) returns
   // normally, so without this it would log as a save that happened.
@@ -1560,6 +1598,41 @@ async function runMemorySideEffects(
       recordToolCall(trace, b.name ?? "<unknown>", result);
     }),
   );
+}
+
+/**
+ * A card with exercises the person has no equipment for goes back to the model
+ * once, with the reason. Null = show the card. Never throws: a check that could
+ * not run must not cost them the card.
+ */
+async function kitSendBack(
+  trace: CoachTrace,
+  toolUses: Array<{ id?: string; name?: string; input?: Record<string, unknown> }>,
+  card: { id?: string; name?: string; input?: Record<string, unknown> },
+): Promise<ReturnType<typeof sendBack> | null> {
+  const state = KIT_STATE.get(trace);
+  if (!state || state.sentBack || !hasExercises(card.name ?? "", card.input ?? {})) return null;
+  try {
+    const found = outsideKit(card.name ?? "", card.input ?? {}, state, await state.rows());
+    if (found.length === 0) return null;
+    state.sentBack = true;
+    trace.tool_calls.push(`${card.name}__kit`);
+    return sendBack(toolUses, card, found, MEMORY_TOOL_NAMES);
+  } catch (e) {
+    console.log("[ai-coach] kit check threw:", String(e).slice(0, 160));
+    return null;
+  }
+}
+
+/** The catalog search, with what the person lacks on each row. */
+async function withKit(trace: CoachTrace, name: string, result: unknown): Promise<unknown> {
+  const state = KIT_STATE.get(trace);
+  if (!state || name !== "coach_search_exercise_catalog") return result;
+  try {
+    return markSearch(result, state.kit, await state.rows());
+  } catch {
+    return result;
+  }
 }
 
 // ── Voyage query embedding (Phase 2.2) ──────────────────────────────────────
@@ -2101,6 +2174,12 @@ async function runStreamingToolLoop(
       // emitted alongside it is the decision being saved; run it first so
       // the exit does not drop it.
       await runMemorySideEffects(userClient, toolUses, trace);
+      const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) : null;
+      if (back) {
+        conversation.push({ role: "assistant", content: cleanBlocks });
+        conversation.push({ role: "user", content: back });
+        continue;
+      }
       trace.tool_calls.push(terminalUse.name);
       structured = { name: terminalUse.name, input: terminalUse.input ?? {} };
       sse.write("structured", { name: terminalUse.name, input: terminalUse.input ?? {} });
@@ -2135,7 +2214,7 @@ async function runStreamingToolLoop(
             result = drawToolResult(drawn);
           }
         } else {
-          result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held);
+          result = await withKit(trace, block.name ?? "", await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held));
         }
         // Record after the call, not before: the result is what tells us
         // whether the tool actually worked.
@@ -2178,13 +2257,12 @@ const CATALOG_TTL_MS = 10 * 60 * 1000;
 async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]> {
   if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.rows;
   try {
-    const { data, error } = await admin
-      .from("exercises")
-      .select("name, category")
-      .is("created_by", null)
-      .limit(2000);
+    const read = (cols: string) => admin.from("exercises").select(cols).is("created_by", null).limit(2000);
+    let { data, error } = await read("id, name, category, metric_type, equipment");
+    // equipment comes with migration 20261221100000; before it nothing is hidden.
+    if (error?.code === "42703") ({ data, error } = await read("id, name, category, metric_type"));
     if (error || !data) throw new Error(error?.message ?? "no data");
-    const rows = (data as CatalogRow[]).filter((r) => r.name);
+    const rows = (data as unknown as CatalogRow[]).filter((r) => r.name);
     if (rows.length === 0) throw new Error("empty catalog");
     catalogCache = { at: Date.now(), rows };
     return rows;
@@ -2236,10 +2314,12 @@ async function handleFanoutPlan(args: {
   stream: boolean;
   /** sessionTime.ts sessionCap for this build; null = no limit. */
   sessionMinutes: number | null;
-  /** user_context as the prompt has it: the equipment answer is read from it. */
-  userContext: unknown;
+  /** The person's equipment list; null = not known (exerciseKit.ts). */
+  kit: Kit;
+  /** Their training preferences: an exercise named there is shown whatever the list says. */
+  preferences: string | null;
 }): Promise<Response> {
-  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, userContext } = args;
+  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, preferences } = args;
 
   // Split the pre-LLM overhead so we stop inferring it. `catalog_ms` isolates
   // the exercise-catalog fetch (a DB round trip, cold on a fresh isolate);
@@ -2250,10 +2330,9 @@ async function handleFanoutPlan(args: {
   const catalogStart = Date.now();
   const catalogRows = await loadExerciseCatalog(admin);
   const catalog = catalogFor(catalogRows, null);
-  // What the build is shown: shorter when sign-up said no equipment, or some
-  // weights at home (planCatalog.ts).
-  const kit = kitOf(userContext, userMessage);
-  const shown = catalogFor(catalogRows, kit);
+  // What the build is shown: only what their equipment covers (planCatalog.ts).
+  const kit = requestKit(args.kit, userMessage);
+  const shown = catalogFor(catalogRows, kit, `${preferences ?? ""}\n${typedPart(userMessage)}`);
   const catalogMs = Date.now() - catalogStart;
   const preLlmMs = Date.now() - startedAtMs;
 
@@ -2275,7 +2354,7 @@ async function handleFanoutPlan(args: {
       calls: result.calls,
       session_minutes: sessionMinutes,
       catalog_ms: catalogMs,
-      catalog_kit: kit ?? "full",
+      catalog_kit: kit ? kit.join(",") || "none" : "full",
       pre_llm_ms: preLlmMs,
       stages: result.stages,
     };
@@ -3520,6 +3599,7 @@ async function handleParseMealRequest(args: {
   // a 402 upgrade prompt, not a 429 retry. Fail-closed on RPC error, same as
   // the chat gate.
   let parseFreeTier = false;
+  let parseAiBlocked = false;
   try {
     const { data: accessData, error: accessErr } = await userClient.rpc(
       "get_coach_access_status",
@@ -3536,6 +3616,7 @@ async function handleParseMealRequest(args: {
       return respond({ error: "drona_access_required", state }, 402);
     }
     parseFreeTier = state === "free";
+    parseAiBlocked = aiBlocked(accessData);
     // Connect logs food with AI since 2026-12-13: its state is 'free', so it
     // gets the free meter (AI_LIMITS.freeFood a day) and Quick only. Precise is
     // refused below, like for any account that is not Pro. `ai_blocked` still
@@ -4015,6 +4096,7 @@ async function handleParseMealRequest(args: {
   // it here WITHOUT awaiting so the queries run concurrently with the extract
   // model call; runParseMeal awaits contextPromise after extract. This hides
   // ~1.5s of cold-DB context latency behind the extract round-trip.
+  let totalsRead = false;
   const contextPromise = Promise.all([
     fetchRecentFoods(userClient).catch(() => [] as RecentFoodContext[]),
     userClient.from("user_profiles").select("daily_calorie_target, protein_target_g").maybeSingle(),
@@ -4031,6 +4113,7 @@ async function handleParseMealRequest(args: {
       ? userClient.from("user_day_targets").select("day, kcal, protein_g, carb_g, fat_g").eq("day", localDate).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]).then(([recentFoods, targetsRes, totalsRes, fuelRes, dayRes]) => {
+    totalsRead = !!localDate && !(totalsRes as { error: unknown }).error && !(targetsRes as { error: unknown }).error;
     const targetsRow = (targetsRes as { data: Record<string, unknown> | null }).data;
     const totalsRow = (totalsRes as { data: Record<string, unknown> | null }).data;
     const fuelRow = (fuelRes as { data: Record<string, unknown> | null; error: unknown }).error
@@ -4071,6 +4154,28 @@ async function handleParseMealRequest(args: {
     // degrade to empty instead.
     console.log("[parse_meal] context fetch failed:", String(e).slice(0, 160));
     return { recentFoods: [] as RecentFoodContext[], todayTotals: null, targets: null };
+  });
+
+  // The food box's way to the rest of the app. Built here, run only if the
+  // reply or the agent calls ask_coach.
+  // The coach answered something in this message: on a food log, the card's
+  // line then holds that answer, and the app must show it even when the food
+  // went straight to the diary.
+  let coachAnswered = false;
+  const foodCoach = (onStatus?: (label: string) => void) => makeFoodCoach({
+    onAnswer: () => { coachAnswered = true; },
+    userClient, admin, userId, freeTier: parseFreeTier, aiBlocked: parseAiBlocked, body, text, recentTurns, card, fbTrace, onStatus,
+    // The same reads the parse makes, in the app's local day. No row for the
+    // day means nothing eaten; a read that failed says nothing.
+    today: async () => {
+      const c = await contextPromise;
+      return totalsRead
+        ? {
+          date: localDate, kcal: c.todayTotals?.kcal ?? 0, protein_g: c.todayTotals?.protein_g ?? 0,
+          kcalGoal: c.targets?.daily_calorie_target ?? null, proteinGoal: c.targets?.protein_target_g ?? null,
+        }
+        : null;
+    },
   });
 
   // #1 latency instrumentation: how much of the handler is spent BEFORE the
@@ -4165,7 +4270,9 @@ async function handleParseMealRequest(args: {
         // FOOD_AGENT_LATER is not wired here on purpose: only Quick and Auto
         // stream (wouldStream), and step 2 is Precise only, which
         // always takes the JSON path below.
+        const coach = foodCoach((label) => send("status", { label }));
         const agentP = startFoodAgent({
+          coach,
           intentP, supportsCreate, text, mealHint, localHour, localDate, mode: parseMode, savedMealsP, readDiary, readDiaryLines,
           contextPromise, userId, recentTurns, pendingMeal: foodContext.pendingMeal,
           card: card.length ? { lines: card, total: fromApp.total, previousText: previousText ?? null, previousWords, previousItems } : null,
@@ -4230,7 +4337,7 @@ async function handleParseMealRequest(args: {
             streamFirstParse = firstParse;
             const outcome = await resolveFoodBarOutcome({
               result: firstParse, intentP, supportsCreate, text, mealHint, readDiary, agentP, recentTurns, cardOpen,
-              earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace,
+              earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
             });
             streamOutcome = outcome;
             // The agent's meal replaces the first parse when it finished with a log.
@@ -4248,7 +4355,7 @@ async function handleParseMealRequest(args: {
               // The existing decline channel, which every build already draws.
               endBody = {
                 parsed: null,
-                declined: withPendingMeal({ message: outcome.reply! }, { decision: outcome.decision, incoming: foodContext.pendingMeal, text, fromAgent: agentAsked(outcome.agent) }),
+                declined: replyDeclined(outcome, foodContext.pendingMeal, text),
                 proposal: null,
               };
               send("end", endBody);
@@ -4262,6 +4369,7 @@ async function handleParseMealRequest(args: {
                 proposal: result.proposal ?? null,
                 // "Use your saved X?" chips: a food that is only part of a saved meal.
                 saved_suggestions: result.saved_suggestions ?? [],
+                ...(coachAnswered && result.parsed ? { coach_answer: true } : {}),
                 // Just log it: `logged` when the diary was written, else why not.
                 ...autoRes.extra,
               };
@@ -4444,7 +4552,9 @@ async function handleParseMealRequest(args: {
     // Just log it on the JSON path: the parse AND the diary write stay alive
     // past the response, so a client that drops the connection mid-wait
     // still gets its meal logged. Same rule the stream applies.
+    const coach = foodCoach();
     const agentArgs = {
+      coach,
       intentP, supportsCreate, text, mealHint, localHour, localDate,
       mode: parseMode,
       savedMealsP, readDiary, readDiaryLines, contextPromise, userId, recentTurns,
@@ -4534,7 +4644,7 @@ async function handleParseMealRequest(args: {
       firstParseSeen = firstParse;
       const outcome = await resolveFoodBarOutcome({
         result: firstParse, intentP, supportsCreate, text, mealHint, readDiary, agentP, recentTurns, cardOpen,
-        earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace,
+        earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
       });
       outcomeSeen = outcome;
       // The agent's meal replaces the first parse when it finished with a log.
@@ -4622,7 +4732,7 @@ async function handleParseMealRequest(args: {
       : outcome.action === "reply"
       ? {
         parsed: null,
-        declined: withPendingMeal({ message: outcome.reply! }, { decision: outcome.decision, incoming: foodContext.pendingMeal, text, fromAgent: agentAsked(outcome.agent) }),
+        declined: replyDeclined(outcome, foodContext.pendingMeal, text),
         proposal: null,
         usage: result.usage,
         tool_calls: result.tool_calls,
@@ -4634,6 +4744,7 @@ async function handleParseMealRequest(args: {
         proposal: result.proposal ?? null,
         // "Use your saved X?" chips: a food that is only part of a saved meal.
         saved_suggestions: result.saved_suggestions ?? [],
+        ...(coachAnswered && result.parsed ? { coach_answer: true } : {}),
         // Just log it: `logged` when the diary was written, else why not.
         ...(autoRes?.extra ?? {}),
         // The words the photo read made, so the app sends them back as this
@@ -5170,7 +5281,8 @@ async function handleAnonPhaseBuild(args: {
   try {
     const rows = await loadExerciseCatalog(admin);
     const catalog = catalogFor(rows, null);
-    const shown = catalogFor(rows, kitOf({ training_preferences: sane.routinePrefs }, message));
+    // No account, so no saved list: their sign-up words are all there is.
+    const shown = catalogFor(rows, kitFromWords(sane.routinePrefs), sane.routinePrefs ?? "");
     modelStarted = true;
     result = await runGeneratePlan(message, {
       call: makeTextCaller(),
@@ -5222,344 +5334,16 @@ async function handleAnonPhaseBuild(args: {
   return respond({ plan: { name: "generate_plan", input: result.plan } }, 200);
 }
 
-// The food box module runs on this function's own settings (foodBar.ts). Here,
-// after every constant it reads is set.
-configureFoodBar({
-  intentMode: FOOD_INTENT_MODE,
-  anthropicApiKey: ANTHROPIC_API_KEY,
-  parseModel: PARSE_MEAL_MODEL,
-  agentModel: MODEL,
-  jev: JEV_API_KEY ? { apiKey: JEV_API_KEY, timeoutMs: JEV_TIMEOUT_MS } : null,
-  callAnthropic: (payload, timeoutMs) => callAnthropic(payload, timeoutMs),
-  buildRecipe: FOOD_BUILD_RECIPE === "on",
-});
-
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS_HEADERS });
-  }
-
-  // Keep-warm ping (pg_cron, every 4 min). Cold isolates were adding 1-2s to
-  // the first parse someone pays for; a scheduled no-op keeps one resident.
-  // Deliberately BEFORE auth and before the admin client: the point is to boot
-  // the isolate, not to do work, and a ping must never touch the DB or logs.
-  if (new URL(req.url).searchParams.get("warm") === "1") {
-    return new Response(JSON.stringify({ ok: true, warm: true }), {
-      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
-    });
-  }
-
-  const startedAtMs = Date.now();
-  const trace = newTrace();
-  const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  const respond = async (body: unknown, status: number) => {
-    trace.http_status = status;
-    await recordTrace(admin, trace, startedAtMs);
-    return new Response(JSON.stringify(body), {
-      status,
-      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
-    });
-  };
-
-  if (!ANTHROPIC_API_KEY) {
-    trace.status = "internal_error";
-    trace.error_message = "ANTHROPIC_API_KEY not configured";
-    return respond({ error: trace.error_message }, 500);
-  }
-
-  // 1. Verify Clerk JWT
-  const authHeader = req.headers.get("Authorization");
-  const auth = await verifyClerkJwt(authHeader);
-  console.log("[ai-coach] auth", JSON.stringify({ has_header: !!authHeader, reason: auth.reason }));
-
-  if (!auth.sub) {
-    // Anonymous onboarding plan (guest-first funnel) is the ONE path allowed
-    // without a JWT. Peek the body: consuming it here is safe because this
-    // branch returns, so the signed-in path's later req.json() is never
-    // reached for anonymous requests.
-    // Read through a byte cap (bodyLimit.ts): this runs before sign-in.
-    const anonRead = await readJsonLimited(req);
-    if (!anonRead.ok && anonRead.status === 413) {
-      trace.status = "bad_request";
-      trace.error_message = "body_too_large";
-      return respond({ error: "Request too large" }, 413);
-    }
-    const anonBody: Record<string, unknown> =
-      anonRead.ok && anonRead.value && typeof anonRead.value === "object" ? anonRead.value as Record<string, unknown> : {};
-    // The wire name stays "onboarding_plan": every installed client sends it,
-    // and renaming it would 400 them. What it returns is the program.
-    if (anonBody && anonBody.mode === "onboarding_plan") {
-      return handleAnonOnboardingProgram({ admin, body: anonBody, req, trace, startedAtMs, respond });
-    }
-    // Phase 1's workouts before sign-up: old app versions only.
-    if (anonBody && anonBody.mode === "onboarding_phase1") {
-      return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
-    }
-    // One change to the program from the plan reveal's Drona button.
-    if (anonBody && anonBody.mode === "onboarding_edit") {
-      return handleAnonProgramEdit({ admin, body: anonBody, req, trace, startedAtMs, respond });
-    }
-    trace.status = "unauthorized";
-    trace.error_message = auth.reason;
-    return respond({ error: "Unauthorized", debug: auth.reason }, 401);
-  }
-  trace.user_id = auth.sub;
-  const userId = auth.sub;
-
-  // 2. User-JWT client for the access gate, user_context fetch, and tools.
-  const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: authHeader! } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  // 2.5 Parse the body ONCE, up front. parse_meal branches here so it runs
-  // for ANY signed-in user: AI food logging is not behind the paid Drona
-  // gate, only behind a valid JWT + its own rate bucket (a cooldown for paid,
-  // FREE_PARSE_LIMIT/day free — the handler does its own tier check). It
-  // must therefore branch BEFORE the chat access gate below.
-  // Coach chat parses the same body here and reuses it (body.messages).
-  // Read through a byte cap (bodyLimit.ts), so one huge body cannot fill the
-  // worker before any check runs. Two photos fit (about 5.4 MB).
-  const bodyRead = await readJsonLimited(req);
-  if (!bodyRead.ok) {
-    trace.status = "bad_request";
-    trace.error_message = bodyRead.status === 413 ? "body_too_large" : "invalid JSON body";
-    return respond({ error: bodyRead.status === 413 ? "Request too large" : "Invalid JSON body" }, bodyRead.status);
-  }
-  if (!bodyRead.value || typeof bodyRead.value !== "object") {
-    trace.status = "bad_request";
-    trace.error_message = "invalid JSON body";
-    return respond({ error: "Invalid JSON body" }, 400);
-  }
-  const body = bodyRead.value as { messages?: { role: string; content: string }[] };
-
-  // What they said is kept NOW: a limit, a paywall, a failed model or a closed
-  // app further down must not lose it (userInputs.ts).
-  const said = inputOf(body);
-  if (said) keepAlive(saveUserInput(admin, { traceId: trace.id, userId, input: said }));
-
-  if ((body as Record<string, unknown>).mode === "parse_meal") {
-    return await handleParseMealRequest({
-      admin,
-      userClient,
-      trace,
-      userId,
-      startedAtMs,
-      body: body as Record<string, unknown>,
-      respond,
-    });
-  }
-
-  // The trace of a refused message says what was refused, and from where. The
-  // full rules further down (step 5) set both again for a turn that runs.
-  if (said) {
-    trace.mode = said.place === "change_today" ? "chat" : said.place;
-    setTraceUserMessage(trace, said.words);
-  }
-
-  // 3. Drona access gate. Reads the user's current state via
-  // get_coach_access_status() — paid / trialing / free (migration 0088).
-  //
-  // paid and trialing pass with the full toolkit and the cooldown, no daily cap. free
-  // passes too, but metered (FREE_CHAT_LIMIT) and chat-only: any generate /
-  // refine / discuss mode is a Pro feature and 402s here, BEFORE the
-  // rate-limit insert below, so a denied Pro request never burns one of the
-  // user's 3 free slots. Only unknown/unauthenticated states are locked out.
-  let freeTier = false;
-  // A free user's one free phase-1 build (see the claim below). It runs with
-  // the Pro prompt and toolkit and does not spend a chat message.
-  let freePhaseBuild = false;
-  // A refine turn on that free build while it is still an unsaved draft (see
-  // the claim below). Runs like the build: Pro prompt and toolkit, no chat slot.
-  let freePhaseRefine = false;
-  // A turn of the free user's one free goal plan: the onboarding build, or a
-  // turn of the Goal screen's program chat (see the claim below). Runs like
-  // the phase build: Pro prompt and toolkit, no chat slot.
-  let freeGoalTurn = false;
-  try {
-    const { data: accessData, error: accessErr } = await userClient.rpc(
-      "get_coach_access_status",
-    );
-    if (accessErr) {
-      // Treat as no access — fail-closed. The error is logged for diagnosis.
-      console.log("[ai-coach] access status rpc error:", accessErr.message);
-      trace.status = "internal_error";
-      trace.error_message = `access_status_failed: ${accessErr.message}`;
-      return respond({ error: "Access check failed" }, 500);
-    }
-    const state = (accessData as { state?: string } | null)?.state ?? "unauthenticated";
-    if (state !== "paid" && state !== "trialing" && state !== "free") {
-      trace.status = "unauthorized";
-      trace.error_message = `no_drona_access:${state}`;
-      return respond(
-        { error: "drona_access_required", state, details: accessData },
-        402,
-      );
-    }
-    freeTier = state === "free";
-    // Connect has no Drona in the app: no chat, and none of the free builds
-    // below. Refused before any claim RPC and before a chat slot is reserved.
-    if (aiBlocked(accessData)) {
-      trace.status = "unauthorized";
-      trace.error_message = "connect_no_ai";
-      return respond(connectRefusal(String((body as { mode?: unknown }).mode ?? "chat")), 402);
-    }
-    if (freeTier) {
-      // Peek at the requested mode (fully resolved later, same rules): an
-      // explicit non-chat mode or any force_tool means a generate / refine /
-      // discuss flow, which is Pro-only.
-      // 'live_workout' is chat, not a Pro flow: it's the coach sheet opened
-      // from a session in progress. Its extra tool edits the workout the user
-      // is standing in the middle of — that's core logging, not programming —
-      // so it stays on the free tier's metered messages alongside plain chat.
-      const peekMode = (body as { mode?: unknown }).mode;
-      const peekForce = (body as { force_tool?: unknown }).force_tool;
-      const wantsProFlow =
-        (typeof peekMode === "string" && peekMode !== "chat" && peekMode !== "live_workout")
-        || typeof peekForce === "string";
-      // The one exception: a free user's first "Build phase 1" runs as Pro,
-      // once, so they see what building a phase does. freePhaseBuildCandidate
-      // says which requests may ask (refine/discuss stay Pro), and the RPC
-      // decides whether it is phase 1 and still unspent. An RPC error falls
-      // through to the paywall, same as before this existed.
-      const peekPhaseId = freePhaseBuildCandidate(body);
-      if (wantsProFlow && peekPhaseId !== null) {
-        const { data: claimData, error: claimErr } = await userClient.rpc(
-          "try_claim_free_phase_build",
-          { p_phase_id: peekPhaseId },
-        );
-        const claim = (Array.isArray(claimData) ? claimData[0] : claimData) as
-          | { allowed?: boolean; reason?: string }
-          | null;
-        if (claimErr) console.log("[ai-coach] free phase build claim error:", claimErr.message);
-        if (!claimErr && claim?.allowed) {
-          freePhaseBuild = true;
-          freeTier = false;
-          trace.spans = { ...(trace.spans ?? {}), free_phase_build: claim.reason ?? "claimed" };
-        }
-      }
-      // The draft phase 1 that build made can be talked over with Drona before
-      // Save (mode 'refine_plan', a few turns). freePhaseRefineCandidate says
-      // which requests may ask; the RPC checks it is this user's claimed,
-      // still-unsaved phase 1 with turns left. An RPC error falls through to
-      // the paywall, same as the build.
-      const refinePhaseId = freePhaseRefineCandidate(body);
-      if (wantsProFlow && !freePhaseBuild && refinePhaseId !== null) {
-        const { data: refineData, error: refineErr } = await userClient.rpc(
-          "try_claim_free_phase_refine",
-          { p_phase_id: refinePhaseId },
-        );
-        const refine = (Array.isArray(refineData) ? refineData[0] : refineData) as
-          | { allowed?: boolean; reason?: string }
-          | null;
-        if (refineErr) console.log("[ai-coach] free phase refine claim error:", refineErr.message);
-        if (!refineErr && refine?.allowed) {
-          freePhaseRefine = true;
-          freeTier = false;
-          trace.spans = { ...(trace.spans ?? {}), free_phase_refine: refine.reason ?? "refine" };
-        }
-      }
-      // One free goal plan per account, for life: the onboarding build plus a
-      // few turns of the Goal screen's program chat. freeGoalTurnKind says
-      // which requests may ask; the RPC counts them. An RPC error (or the
-      // migration not applied yet) falls through to the paywall.
-      const goalKind = freeGoalTurnKind(body);
-      if (wantsProFlow && !freePhaseBuild && !freePhaseRefine && goalKind !== null) {
-        const { data: goalData, error: goalErr } = await userClient.rpc(
-          "try_claim_free_goal_turn",
-          { p_kind: goalKind },
-        );
-        const goal = (Array.isArray(goalData) ? goalData[0] : goalData) as
-          | { allowed?: boolean; reason?: string }
-          | null;
-        if (goalErr) console.log("[ai-coach] free goal turn claim error:", goalErr.message);
-        if (!goalErr && goal?.allowed) {
-          freeGoalTurn = true;
-          freeTier = false;
-          trace.spans = { ...(trace.spans ?? {}), free_goal_turn: goal.reason ?? goalKind };
-        } else if (!goalErr && goal?.reason) {
-          trace.spans = { ...(trace.spans ?? {}), free_goal_turn: goal.reason };
-        }
-      }
-      if (wantsProFlow && !freePhaseBuild && !freePhaseRefine && !freeGoalTurn) {
-        trace.status = "unauthorized";
-        trace.error_message = `pro_required:${String(peekMode ?? peekForce)}`;
-        return respond(
-          { error: "pro_required", state: "free", feature: String(peekMode ?? peekForce) },
-          402,
-        );
-      }
-    }
-  } catch (e) {
-    console.log("[ai-coach] access status check threw:", String(e));
-    trace.status = "internal_error";
-    trace.error_message = `access_status_threw: ${String(e).slice(0, 200)}`;
-    return respond({ error: "Access check failed" }, 500);
-  }
-
-  // 3.5 Rate limit. Free gets FREE_CHAT_LIMIT per rolling 24h and a 402
-  // (upgrade sheet) instead of a 429 (retry-later toast) when spent.
-  // Enforcement goes through the atomic try_reserve_ai_coach_slot RPC
-  // (migration 0089): the old count-then-insert pattern was race-able at
-  // cap=3, which turned the free tier's daily cap into a
-  // couple-of-concurrent-requests bypass. The RPC serializes concurrent slots
-  // per user via advisory lock, so a burst reads a consistent count and only
-  // ever inserts once past the cap. Called via userClient (Clerk JWT) since
-  // the RPC reads current_clerk_user_id(); the resulting row is written under
-  // the service role indirectly through security-definer.
-  // Paid/trialing have no daily stop, only a cooldown against bursts far past
-  // normal use (_shared/aiCooldown.ts), same lock, same table.
-  // The free phase-1 build skips this: its own claim (max 3 tries, once per
-  // account) is the limit, and it must not eat one of the 3 free messages.
-  // Its refine turns skip it the same way (their own cap is in the RPC), and
-  // so do the free goal plan's turns (try_claim_free_goal_turn is their cap).
-  if (freeTier) {
-    const { data: slotData, error: slotErr } = await userClient
-      .rpc("try_reserve_ai_coach_slot", { p_cap: FREE_CHAT_LIMIT });
-    if (slotErr) {
-      trace.status = "internal_error";
-      trace.error_message = `rate_limit_check_failed: ${slotErr.message}`;
-      return respond({ error: "Rate limit check failed" }, 500);
-    }
-    const slotRow = Array.isArray(slotData) ? slotData[0] : slotData;
-    if (!slotRow?.inserted) {
-      const count = Number(slotRow?.current_count ?? 0);
-      trace.status = "unauthorized";
-      trace.error_message = `free_cap_hit: count=${count} cap=${FREE_CHAT_LIMIT}`;
-      return respond(
-        {
-          error: "free_cap_hit",
-          state: "free",
-          feature: "chat",
-          messages_today: count,
-          daily_limit: FREE_CHAT_LIMIT,
-        },
-        402,
-      );
-    }
-  } else if (!freePhaseBuild && !freePhaseRefine && !freeGoalTurn) {
-    const slot = await reserveProSlot((fn, args) => userClient.rpc(fn, args), "chat");
-    if (slot.kind === "error") {
-      trace.status = "internal_error";
-      trace.error_message = `rate_limit_check_failed: ${slot.message}`;
-      return respond({ error: "Rate limit check failed" }, 500);
-    }
-    if (slot.kind === "cooldown") {
-      trace.status = "rate_limited";
-      trace.error_message = `cooldown:${slot.reason} count=${slot.count} wait=${slot.retryAfterSeconds}s`;
-      return respond(cooldownBody("chat", slot), 429);
-    }
-    if (slot.kind === "legacy_cap") {
-      trace.status = "rate_limited";
-      trace.error_message = `count=${slot.count} cap=${slot.cap}`;
-      const retryAfter = await legacyRetryAfterSeconds(admin, "ai_coach_rate_limit", userId);
-      return respond({ error: "Rate limit exceeded", retry_after_seconds: retryAfter }, 429);
-    }
-  }
-
+/** What Drona knows about the user before the first word: user_context and the
+ *  reads merged into it. The chat handler loads it on every turn; the food box
+ *  only when it hands a message to the coach (foodBarCoach.ts). */
+async function loadCoachContext(args: {
+  userClient: SupabaseClient;
+  admin: SupabaseClient;
+  userId: string;
+  trace: Pick<CoachTrace, "has_user_context">;
+}) {
+  const { userClient, admin, userId, trace } = args;
   // 4. Fetch pre-computed user_context (tier 1).
   let userContext: unknown = null;
   try {
@@ -5639,6 +5423,12 @@ Deno.serve(async (req) => {
   const unitsRead = Promise.resolve(
     userClient.from("user_profiles").select("unit_prefs").maybeSingle(),
   ).then(({ data, error }) => error ? null : unitsForContext(data?.unit_prefs)).catch(() => null);
+
+  // Their equipment list (exerciseKit.ts), on its own read for the same reason.
+  // undefined = it could not be read: work it out from their words, save nothing.
+  const equipmentRead: Promise<Kit | undefined> = Promise.resolve(
+    userClient.from("user_profiles").select("equipment").maybeSingle(),
+  ).then(({ data, error }) => error || !data ? undefined : readKit(data.equipment)).catch(() => undefined);
 
   // 4c. Standing profile notes set at onboarding: injury_notes = physical /
   // medical things to train around, training_preferences = how they like to
@@ -6017,6 +5807,475 @@ Deno.serve(async (req) => {
     ]);
   }
 
+  // 4f. What they can train with. The saved list, or for someone with none yet,
+  // the one their sign-up answer, clear words and notes give. Only the plain
+  // sign-up answer is saved (fromSignUpAnswer). Not clear = null: nothing is hidden.
+  const savedKit = await equipmentRead;
+  const kit: Kit = savedKit ?? kitFromWords(profilePreferences, (userContext as Record<string, unknown> | null)?.memory);
+  if (kit) {
+    if (!userContext || typeof userContext !== "object") userContext = {};
+    (userContext as Record<string, unknown>).equipment = kit;
+    if (savedKit === null && fromSignUpAnswer(profilePreferences, kit)) {
+      keepAlive(Promise.resolve(
+        userClient.from("user_profiles").update({ equipment: kit }).eq("clerk_user_id", userId).is("equipment", null),
+      ).then(({ error }) => {
+        if (error) console.log("[ai-coach] equipment save:", error.message.slice(0, 160));
+      }));
+    }
+  }
+
+  return { userContext, userGoal, profileSessionMinutes, profilePreferences, dailyPlan, kit };
+}
+
+/** The free tier's note, after every cached block. */
+const FREE_TIER_BLOCK = {
+  type: "text",
+  text:
+    "This user is on the free tier: 3 coach messages per day, and the "
+    + "generate/refine tools are unavailable in this conversation. If they "
+    + "ask for a new plan, a new workout, or plan changes, tell them "
+    + "directly that weekly reprogramming and full plan generation are "
+    + "part of Overload Pro, in one sentence, then still give them the "
+    + "best coaching answer you can in prose. Never emit a full "
+    + "multi-day plan as text.",
+};
+
+/**
+ * ask_coach for one food box message (foodBarCoach.ts): the real chat brain,
+ * run in this request. Nothing here touches the database or a model until the
+ * box calls it. Null: the box has no ask_coach (the switch is off, or the
+ * Connect plan, which has no Drona).
+ *
+ * A hand-off is a Drona message, so it uses a chat slot, like the same words
+ * typed in chat.
+ */
+function makeFoodCoach(a: {
+  userClient: SupabaseClient;
+  admin: SupabaseClient;
+  userId: string;
+  freeTier: boolean;
+  aiBlocked: boolean;
+  body: Record<string, unknown>;
+  recentTurns: FoodBarCoachDeps["recentTurns"];
+  card: FoodBarCoachDeps["card"];
+  today: FoodBarCoachDeps["today"];
+  text: string;
+  fbTrace: FoodBarTraceCollector;
+  onStatus?: (label: string) => void;
+  onAnswer?: () => void;
+}): FoodBarCoach | null {
+  if (FOOD_COACH === "off" || a.aiBlocked || !ANTHROPIC_API_KEY) return null;
+  return makeFoodBarCoach({
+    refuse: async () => {
+      if (a.freeTier) {
+        const { data, error } = await a.userClient.rpc("try_reserve_ai_coach_slot", { p_cap: FREE_CHAT_LIMIT });
+        if (error) throw new Error(`chat_slot: ${error.message}`);
+        const row = Array.isArray(data) ? data[0] : data;
+        return row?.inserted ? null
+          : `You have used your ${FREE_CHAT_LIMIT} free coach questions for today. You can still log food here, and Overload Pro lifts the limit.`;
+      }
+      const slot = await reserveProSlot((fn, x) => a.userClient.rpc(fn, x), "chat");
+      if (slot.kind === "error") throw new Error(`chat_slot: ${slot.message}`);
+      return slot.kind === "ok" ? null : "That is a lot of questions in a short time. Give me a few minutes, then ask again. You can still log food.";
+    },
+    prompt: async () => {
+      const { userContext, dailyPlan } = await loadCoachContext({ ...a, trace: { has_user_context: null } });
+      const leaned = LEAN_CHAT_CONTEXT ? leanUserContext(userContext, dailyPlan) : null;
+      // The same flags the app's own chat sends, so both share one cached
+      // prompt. What the food box cannot show is said after the cached part.
+      const built = buildSystemPrompt({
+        userContext: leaned ? leaned.summary : userContext,
+        retrievedResearch: [], mode: "chat", freeTier: a.freeTier,
+        richReplies: true, clipReplies: true, clipCards: true, formPictures: FORM_PICTURE && !!GEMINI_API_KEY,
+        leanContext: LEAN_CHAT_CONTEXT, onDemand: LEAN_CHAT_CONTEXT && onDemandFor(CHAT_ON_DEMAND, a.userId),
+        appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, appActionsV5: true, actionApprovalReceipts: false,
+      });
+      return {
+        system: a.freeTier ? [...(built.system as unknown[]), FREE_TIER_BLOCK] : built.system as unknown[],
+        tools: a.freeTier
+          ? (built.tools as { name?: string }[]).filter((t) => !TERMINAL_TOOLS.has(t.name ?? ""))
+          : built.tools as unknown[],
+        packs: built.onDemand ?? null,
+        held: leaned?.held ?? null,
+      };
+    },
+    callModel: (b, ms) => callAnthropic(b, ms),
+    runTool: (name, input, held) =>
+      name === "draw_form_picture"
+        ? Promise.resolve({ error: "No pictures in the food box. Explain it in words." })
+        : executeTool(a.userClient, name, input, "chat", held),
+    settings: { model: MODEL, max_tokens: CHAT_MAX_TOKENS, ...SONNET_SETTINGS },
+    canShowCards: Array.isArray(a.body.supports) && (a.body.supports as unknown[]).includes(CLIENT_CAP_COACH_CARDS),
+    canCreate: clientSupportsFoodCreate(a.body),
+    recentTurns: a.recentTurns,
+    card: a.card,
+    today: a.today,
+    typed: typeof a.body.typed_text === "string" ? { text: a.body.typed_text.trim().slice(0, USER_TEXT_MAX_CHARS), sent: a.text } : null,
+    onStart: () => a.onStatus?.("Checking your numbers and plan"),
+    onDone: (run) => {
+      a.fbTrace.step({ src: "coach", tool: "ask_coach", result: run });
+      // A refusal ("you have used your 3 questions") is words to read too.
+      if (!run.error || run.error === "refused") a.onAnswer?.();
+      if (run.turns === 0) return;
+      void logTokenUsage(a.admin, {
+        pipeline: "food_bar_coach",
+        provider: "anthropic",
+        model: MODEL,
+        input_tokens: run.input_tokens,
+        output_tokens: run.output_tokens,
+        cache_read_tokens: run.cache_read_tokens,
+        cache_creation_tokens: run.cache_creation_tokens,
+        latency_ms: run.ms,
+        status: run.ok ? "success" : "error",
+        ...(run.error ? { error_message: run.error } : {}),
+        metadata: { user_id: a.userId, request_id: a.fbTrace.requestId, turns: run.turns, tools: run.tools, card: run.card },
+      });
+    },
+  });
+}
+
+// The food box module runs on this function's own settings (foodBar.ts). Here,
+// after every constant it reads is set.
+configureFoodBar({
+  intentMode: FOOD_INTENT_MODE,
+  anthropicApiKey: ANTHROPIC_API_KEY,
+  parseModel: PARSE_MEAL_MODEL,
+  agentModel: MODEL,
+  jev: JEV_API_KEY ? { apiKey: JEV_API_KEY, timeoutMs: JEV_TIMEOUT_MS } : null,
+  callAnthropic: (payload, timeoutMs) => callAnthropic(payload, timeoutMs),
+  buildRecipe: FOOD_BUILD_RECIPE === "on",
+});
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: CORS_HEADERS });
+  }
+
+  // Keep-warm ping (pg_cron, every 4 min). Cold isolates were adding 1-2s to
+  // the first parse someone pays for; a scheduled no-op keeps one resident.
+  // Deliberately BEFORE auth and before the admin client: the point is to boot
+  // the isolate, not to do work, and a ping must never touch the DB or logs.
+  if (new URL(req.url).searchParams.get("warm") === "1") {
+    return new Response(JSON.stringify({ ok: true, warm: true }), {
+      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    });
+  }
+
+  const startedAtMs = Date.now();
+  const trace = newTrace();
+  const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const respond = async (body: unknown, status: number) => {
+    trace.http_status = status;
+    await recordTrace(admin, trace, startedAtMs);
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json", ...CORS_HEADERS },
+    });
+  };
+
+  if (!ANTHROPIC_API_KEY) {
+    trace.status = "internal_error";
+    trace.error_message = "ANTHROPIC_API_KEY not configured";
+    return respond({ error: trace.error_message }, 500);
+  }
+
+  // 1. Verify Clerk JWT
+  const authHeader = req.headers.get("Authorization");
+  const auth = await verifyClerkJwt(authHeader);
+  console.log("[ai-coach] auth", JSON.stringify({ has_header: !!authHeader, reason: auth.reason }));
+
+  if (!auth.sub) {
+    // Anonymous onboarding plan (guest-first funnel) is the ONE path allowed
+    // without a JWT. Peek the body: consuming it here is safe because this
+    // branch returns, so the signed-in path's later req.json() is never
+    // reached for anonymous requests.
+    // Read through a byte cap (bodyLimit.ts): this runs before sign-in.
+    const anonRead = await readJsonLimited(req);
+    if (!anonRead.ok && anonRead.status === 413) {
+      trace.status = "bad_request";
+      trace.error_message = "body_too_large";
+      return respond({ error: "Request too large" }, 413);
+    }
+    const anonBody: Record<string, unknown> =
+      anonRead.ok && anonRead.value && typeof anonRead.value === "object" ? anonRead.value as Record<string, unknown> : {};
+    // The wire name stays "onboarding_plan": every installed client sends it,
+    // and renaming it would 400 them. What it returns is the program.
+    if (anonBody && anonBody.mode === "onboarding_plan") {
+      return handleAnonOnboardingProgram({ admin, body: anonBody, req, trace, startedAtMs, respond });
+    }
+    // Phase 1's workouts before sign-up: old app versions only.
+    if (anonBody && anonBody.mode === "onboarding_phase1") {
+      return handleAnonPhaseBuild({ admin, body: anonBody, req, trace, startedAtMs, respond });
+    }
+    // One change to the program from the plan reveal's Drona button.
+    if (anonBody && anonBody.mode === "onboarding_edit") {
+      return handleAnonProgramEdit({ admin, body: anonBody, req, trace, startedAtMs, respond });
+    }
+    trace.status = "unauthorized";
+    trace.error_message = auth.reason;
+    return respond({ error: "Unauthorized", debug: auth.reason }, 401);
+  }
+  trace.user_id = auth.sub;
+  const userId = auth.sub;
+
+  // 2. User-JWT client for the access gate, user_context fetch, and tools.
+  const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    global: { headers: { Authorization: authHeader! } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // 2.5 Parse the body ONCE, up front. parse_meal branches here so it runs
+  // for ANY signed-in user: AI food logging is not behind the paid Drona
+  // gate, only behind a valid JWT + its own rate bucket (a cooldown for paid,
+  // FREE_PARSE_LIMIT/day free — the handler does its own tier check). It
+  // must therefore branch BEFORE the chat access gate below.
+  // Coach chat parses the same body here and reuses it (body.messages).
+  // Read through a byte cap (bodyLimit.ts), so one huge body cannot fill the
+  // worker before any check runs. Two photos fit (about 5.4 MB).
+  const bodyRead = await readJsonLimited(req);
+  if (!bodyRead.ok) {
+    trace.status = "bad_request";
+    trace.error_message = bodyRead.status === 413 ? "body_too_large" : "invalid JSON body";
+    return respond({ error: bodyRead.status === 413 ? "Request too large" : "Invalid JSON body" }, bodyRead.status);
+  }
+  if (!bodyRead.value || typeof bodyRead.value !== "object") {
+    trace.status = "bad_request";
+    trace.error_message = "invalid JSON body";
+    return respond({ error: "Invalid JSON body" }, 400);
+  }
+  const body = bodyRead.value as { messages?: { role: string; content: string }[] };
+
+  // What they said is kept NOW: a limit, a paywall, a failed model or a closed
+  // app further down must not lose it (userInputs.ts).
+  const said = inputOf(body);
+  if (said) keepAlive(saveUserInput(admin, { traceId: trace.id, userId, input: said }));
+
+  if ((body as Record<string, unknown>).mode === "parse_meal") {
+    return await handleParseMealRequest({
+      admin,
+      userClient,
+      trace,
+      userId,
+      startedAtMs,
+      body: body as Record<string, unknown>,
+      respond,
+    });
+  }
+
+  // The trace of a refused message says what was refused, and from where. The
+  // full rules further down (step 5) set both again for a turn that runs.
+  if (said) {
+    trace.mode = said.place === "change_today" ? "chat" : said.place;
+    setTraceUserMessage(trace, said.words);
+  }
+
+  // 3. Drona access gate. Reads the user's current state via
+  // get_coach_access_status() — paid / trialing / free (migration 0088).
+  //
+  // paid and trialing pass with the full toolkit and the cooldown, no daily cap. free
+  // passes too, but metered (FREE_CHAT_LIMIT) and chat-only: any generate /
+  // refine / discuss mode is a Pro feature and 402s here, BEFORE the
+  // rate-limit insert below, so a denied Pro request never burns one of the
+  // user's 3 free slots. Only unknown/unauthenticated states are locked out.
+  let freeTier = false;
+  // A free user's one free phase-1 build (see the claim below). It runs with
+  // the Pro prompt and toolkit and does not spend a chat message.
+  let freePhaseBuild = false;
+  // A refine turn on that free build while it is still an unsaved draft (see
+  // the claim below). Runs like the build: Pro prompt and toolkit, no chat slot.
+  let freePhaseRefine = false;
+  // A turn of the free user's one free goal plan: the onboarding build, or a
+  // turn of the Goal screen's program chat (see the claim below). Runs like
+  // the phase build: Pro prompt and toolkit, no chat slot.
+  let freeGoalTurn = false;
+  try {
+    const { data: accessData, error: accessErr } = await userClient.rpc(
+      "get_coach_access_status",
+    );
+    if (accessErr) {
+      // Treat as no access — fail-closed. The error is logged for diagnosis.
+      console.log("[ai-coach] access status rpc error:", accessErr.message);
+      trace.status = "internal_error";
+      trace.error_message = `access_status_failed: ${accessErr.message}`;
+      return respond({ error: "Access check failed" }, 500);
+    }
+    const state = (accessData as { state?: string } | null)?.state ?? "unauthenticated";
+    if (state !== "paid" && state !== "trialing" && state !== "free") {
+      trace.status = "unauthorized";
+      trace.error_message = `no_drona_access:${state}`;
+      return respond(
+        { error: "drona_access_required", state, details: accessData },
+        402,
+      );
+    }
+    freeTier = state === "free";
+    // Connect has no Drona in the app: no chat, and none of the free builds
+    // below. Refused before any claim RPC and before a chat slot is reserved.
+    if (aiBlocked(accessData)) {
+      trace.status = "unauthorized";
+      trace.error_message = "connect_no_ai";
+      return respond(connectRefusal(String((body as { mode?: unknown }).mode ?? "chat")), 402);
+    }
+    if (freeTier) {
+      // Peek at the requested mode (fully resolved later, same rules): an
+      // explicit non-chat mode or any force_tool means a generate / refine /
+      // discuss flow, which is Pro-only.
+      // 'live_workout' is chat, not a Pro flow: it's the coach sheet opened
+      // from a session in progress. Its extra tool edits the workout the user
+      // is standing in the middle of — that's core logging, not programming —
+      // so it stays on the free tier's metered messages alongside plain chat.
+      const peekMode = (body as { mode?: unknown }).mode;
+      const peekForce = (body as { force_tool?: unknown }).force_tool;
+      const wantsProFlow =
+        (typeof peekMode === "string" && peekMode !== "chat" && peekMode !== "live_workout")
+        || typeof peekForce === "string";
+      // The one exception: a free user's first "Build phase 1" runs as Pro,
+      // once, so they see what building a phase does. freePhaseBuildCandidate
+      // says which requests may ask (refine/discuss stay Pro), and the RPC
+      // decides whether it is phase 1 and still unspent. An RPC error falls
+      // through to the paywall, same as before this existed.
+      const peekPhaseId = freePhaseBuildCandidate(body);
+      if (wantsProFlow && peekPhaseId !== null) {
+        const { data: claimData, error: claimErr } = await userClient.rpc(
+          "try_claim_free_phase_build",
+          { p_phase_id: peekPhaseId },
+        );
+        const claim = (Array.isArray(claimData) ? claimData[0] : claimData) as
+          | { allowed?: boolean; reason?: string }
+          | null;
+        if (claimErr) console.log("[ai-coach] free phase build claim error:", claimErr.message);
+        if (!claimErr && claim?.allowed) {
+          freePhaseBuild = true;
+          freeTier = false;
+          trace.spans = { ...(trace.spans ?? {}), free_phase_build: claim.reason ?? "claimed" };
+        }
+      }
+      // The draft phase 1 that build made can be talked over with Drona before
+      // Save (mode 'refine_plan', a few turns). freePhaseRefineCandidate says
+      // which requests may ask; the RPC checks it is this user's claimed,
+      // still-unsaved phase 1 with turns left. An RPC error falls through to
+      // the paywall, same as the build.
+      const refinePhaseId = freePhaseRefineCandidate(body);
+      if (wantsProFlow && !freePhaseBuild && refinePhaseId !== null) {
+        const { data: refineData, error: refineErr } = await userClient.rpc(
+          "try_claim_free_phase_refine",
+          { p_phase_id: refinePhaseId },
+        );
+        const refine = (Array.isArray(refineData) ? refineData[0] : refineData) as
+          | { allowed?: boolean; reason?: string }
+          | null;
+        if (refineErr) console.log("[ai-coach] free phase refine claim error:", refineErr.message);
+        if (!refineErr && refine?.allowed) {
+          freePhaseRefine = true;
+          freeTier = false;
+          trace.spans = { ...(trace.spans ?? {}), free_phase_refine: refine.reason ?? "refine" };
+        }
+      }
+      // One free goal plan per account, for life: the onboarding build plus a
+      // few turns of the Goal screen's program chat. freeGoalTurnKind says
+      // which requests may ask; the RPC counts them. An RPC error (or the
+      // migration not applied yet) falls through to the paywall.
+      const goalKind = freeGoalTurnKind(body);
+      if (wantsProFlow && !freePhaseBuild && !freePhaseRefine && goalKind !== null) {
+        const { data: goalData, error: goalErr } = await userClient.rpc(
+          "try_claim_free_goal_turn",
+          { p_kind: goalKind },
+        );
+        const goal = (Array.isArray(goalData) ? goalData[0] : goalData) as
+          | { allowed?: boolean; reason?: string }
+          | null;
+        if (goalErr) console.log("[ai-coach] free goal turn claim error:", goalErr.message);
+        if (!goalErr && goal?.allowed) {
+          freeGoalTurn = true;
+          freeTier = false;
+          trace.spans = { ...(trace.spans ?? {}), free_goal_turn: goal.reason ?? goalKind };
+        } else if (!goalErr && goal?.reason) {
+          trace.spans = { ...(trace.spans ?? {}), free_goal_turn: goal.reason };
+        }
+      }
+      if (wantsProFlow && !freePhaseBuild && !freePhaseRefine && !freeGoalTurn) {
+        trace.status = "unauthorized";
+        trace.error_message = `pro_required:${String(peekMode ?? peekForce)}`;
+        return respond(
+          { error: "pro_required", state: "free", feature: String(peekMode ?? peekForce) },
+          402,
+        );
+      }
+    }
+  } catch (e) {
+    console.log("[ai-coach] access status check threw:", String(e));
+    trace.status = "internal_error";
+    trace.error_message = `access_status_threw: ${String(e).slice(0, 200)}`;
+    return respond({ error: "Access check failed" }, 500);
+  }
+
+  // 3.5 Rate limit. Free gets FREE_CHAT_LIMIT per rolling 24h and a 402
+  // (upgrade sheet) instead of a 429 (retry-later toast) when spent.
+  // Enforcement goes through the atomic try_reserve_ai_coach_slot RPC
+  // (migration 0089): the old count-then-insert pattern was race-able at
+  // cap=3, which turned the free tier's daily cap into a
+  // couple-of-concurrent-requests bypass. The RPC serializes concurrent slots
+  // per user via advisory lock, so a burst reads a consistent count and only
+  // ever inserts once past the cap. Called via userClient (Clerk JWT) since
+  // the RPC reads current_clerk_user_id(); the resulting row is written under
+  // the service role indirectly through security-definer.
+  // Paid/trialing have no daily stop, only a cooldown against bursts far past
+  // normal use (_shared/aiCooldown.ts), same lock, same table.
+  // The free phase-1 build skips this: its own claim (max 3 tries, once per
+  // account) is the limit, and it must not eat one of the 3 free messages.
+  // Its refine turns skip it the same way (their own cap is in the RPC), and
+  // so do the free goal plan's turns (try_claim_free_goal_turn is their cap).
+  if (freeTier) {
+    const { data: slotData, error: slotErr } = await userClient
+      .rpc("try_reserve_ai_coach_slot", { p_cap: FREE_CHAT_LIMIT });
+    if (slotErr) {
+      trace.status = "internal_error";
+      trace.error_message = `rate_limit_check_failed: ${slotErr.message}`;
+      return respond({ error: "Rate limit check failed" }, 500);
+    }
+    const slotRow = Array.isArray(slotData) ? slotData[0] : slotData;
+    if (!slotRow?.inserted) {
+      const count = Number(slotRow?.current_count ?? 0);
+      trace.status = "unauthorized";
+      trace.error_message = `free_cap_hit: count=${count} cap=${FREE_CHAT_LIMIT}`;
+      return respond(
+        {
+          error: "free_cap_hit",
+          state: "free",
+          feature: "chat",
+          messages_today: count,
+          daily_limit: FREE_CHAT_LIMIT,
+        },
+        402,
+      );
+    }
+  } else if (!freePhaseBuild && !freePhaseRefine && !freeGoalTurn) {
+    const slot = await reserveProSlot((fn, args) => userClient.rpc(fn, args), "chat");
+    if (slot.kind === "error") {
+      trace.status = "internal_error";
+      trace.error_message = `rate_limit_check_failed: ${slot.message}`;
+      return respond({ error: "Rate limit check failed" }, 500);
+    }
+    if (slot.kind === "cooldown") {
+      trace.status = "rate_limited";
+      trace.error_message = `cooldown:${slot.reason} count=${slot.count} wait=${slot.retryAfterSeconds}s`;
+      return respond(cooldownBody("chat", slot), 429);
+    }
+    if (slot.kind === "legacy_cap") {
+      trace.status = "rate_limited";
+      trace.error_message = `count=${slot.count} cap=${slot.cap}`;
+      const retryAfter = await legacyRetryAfterSeconds(admin, "ai_coach_rate_limit", userId);
+      return respond({ error: "Rate limit exceeded", retry_after_seconds: retryAfter }, 429);
+    }
+  }
+
+  // 4. Everything Drona knows about this user (loadCoachContext).
+  const { userContext, userGoal, profileSessionMinutes, profilePreferences, dailyPlan, kit } =
+    await loadCoachContext({ userClient, admin, userId, trace });
+
   // 5. Validate messages (body was parsed once above, before the rate gate)
   const incomingMessages = body.messages;
   if (!Array.isArray(incomingMessages) || incomingMessages.length === 0) {
@@ -6039,6 +6298,16 @@ Deno.serve(async (req) => {
   const theirWords = openedByApp ? boxWords(lastUser?.content) : typeof lastUser?.content === "string" ? lastUser.content : null;
   setTraceUserMessage(trace, theirWords);
   if (theirWords != null) FULL_USER_TEXT.set(trace, theirWords);
+  const turnKit = requestKit(kit, theirWords);
+  if (turnKit) {
+    KIT_STATE.set(trace, {
+      kit: turnKit,
+      // Every message of the chat: "pull-ups please" may be three turns back.
+      words: [profilePreferences, ...incomingMessages.filter((m) => m.role === "user").map((m) => typedPart(m.content))].filter(Boolean).join("\n"),
+      rows: () => loadExerciseCatalog(admin),
+      sentBack: false,
+    });
+  }
 
   // Generate-flow routing (Phase 2.5): client sets `force_tool` to one of
   // 'generate_workout' | 'generate_plan'. We narrow the toolkit to that
@@ -6180,6 +6449,7 @@ Deno.serve(async (req) => {
   const voiceTurn = isVoiceTurn(body, mode, forceTool);
   const turnModel = voiceTurn ? VOICE_MODEL : MODEL;
   const actionApprovalReceipts = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("action_approval_receipts_v1");
+  const appActionsV5 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v5");
   const appActionsV4 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v4");
   const appActionsV3 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v3");
   const appActionsV2 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v2");
@@ -6203,7 +6473,7 @@ Deno.serve(async (req) => {
   const toolsOnDemand = leanContext && !voiceTurn && !forceTool && onDemandFor(CHAT_ON_DEMAND, userId);
   let { system, tools, onDemand: onDemandPacks = null } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, actionApprovalReceipts,
+    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, appActionsV5, actionApprovalReceipts,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
@@ -6217,17 +6487,7 @@ Deno.serve(async (req) => {
     ) as typeof tools;
     system = [
       ...(system as unknown[]),
-      {
-        type: "text",
-        text:
-          "This user is on the free tier: 3 coach messages per day, and the "
-          + "generate/refine tools are unavailable in this conversation. If they "
-          + "ask for a new plan, a new workout, or plan changes, tell them "
-          + "directly that weekly reprogramming and full plan generation are "
-          + "part of Overload Pro, in one sentence, then still give them the "
-          + "best coaching answer you can in prose. Never emit a full "
-          + "multi-day plan as text.",
-      },
+      FREE_TIER_BLOCK,
     ] as typeof system;
   }
   // After every cached block, so the prompt-cache prefix is unchanged.
@@ -6267,14 +6527,15 @@ Deno.serve(async (req) => {
       }),
       stream: (body as { stream?: unknown }).stream === true,
       userClient,
-      userContext,
+      kit,
+      preferences: profilePreferences,
     });
   }
 
   // After the fan-out branch on purpose: fan-out adds its own catalog block,
   // and two would double the input and the cache markers.
   if (CATALOG_MODES.has(mode ?? "")) {
-    system = withExerciseCatalog(system, catalogFor(await loadExerciseCatalog(admin), null)) as typeof system;
+    system = withExerciseCatalog(system, catalogFor(await loadExerciseCatalog(admin), turnKit)) as typeof system;
   }
 
   // Photos and PDFs on the message being sent (chatAttachments.ts). None:
@@ -6613,6 +6874,12 @@ Deno.serve(async (req) => {
         // Same as the streaming branch: save any decision emitted alongside
         // the terminal tool before the loop exits.
         await runMemorySideEffects(userClient, toolUses, trace);
+        const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) : null;
+        if (back) {
+          conversation.push({ role: "assistant", content: contentBlocks });
+          conversation.push({ role: "user", content: back });
+          continue;
+        }
         trace.tool_calls.push(terminalUse.name ?? "<terminal>");
         structured = {
           name: terminalUse.name ?? "",
@@ -6632,7 +6899,7 @@ Deno.serve(async (req) => {
       const loads = loadTools(loader, loadUses, trace);
       const toolResults = await Promise.all(
         toolUses.filter((b) => !loadUses.includes(b)).map(async (block) => {
-          const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, leanHeld);
+          const result = await withKit(trace, block.name ?? "", await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, leanHeld));
           // Record after the call, not before: the result is what tells us
           // whether the tool actually worked.
           recordToolCall(trace, block.name ?? "<unknown>", result);

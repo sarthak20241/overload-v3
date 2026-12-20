@@ -67,6 +67,8 @@ export interface BriefInput {
     goal?: string | null; goal_detail?: string | null; focus?: string[] | null; experience?: string | null;
     sex?: string | null; age?: number | null; weight_kg?: number | null; goal_weight_kg?: number | null;
     minutes?: number | null; days_per_week?: number | null; preferences?: string | null; injuries?: string | null;
+    /** What they can train with (exerciseKit.ts); null = not known. */
+    equipment?: string[] | null;
     /** The day each answer was last written, when known. */
     dated?: { injuries?: string | null; preferences?: string | null; minutes?: string | null };
   };

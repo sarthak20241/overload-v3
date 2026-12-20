@@ -1,15 +1,12 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
+import { oldestFirst } from '@/lib/startSheetList';
+import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
+import { unlessSame } from '@/lib/sameJson';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, FlatList, useWindowDimensions, Animated } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
-import Animated, {
-  Easing,
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-  runOnJS,
-} from 'react-native-reanimated';
 import { Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
@@ -121,6 +118,10 @@ function TabWarmUp({ onWarm }: { onWarm: (count: number) => void }) {
   return null;
 }
 
+/** Rows the Start Workout sheet shows during its slide (about one screen). */
+const SHEET_FIRST_ROWS = 8;
+const NO_ROUTINES: Routine[] = [];
+
 function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const router = useRouter();
   const workout = useWorkout();
@@ -138,45 +139,93 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
   // `render` stays true through the exit animation so it can play before unmount.
   // Driven by parent's `visible` plus the slide-out animation's completion callback.
   const [render, setRender] = useState(false);
-  const translateY = useSharedValue(sheetHeight);
+  // React Native's own Animated, with the native driver, and not Reanimated: on
+  // Android, Reanimated hands each step of a slide to React's screen updates,
+  // and waits while React puts other work on screen. The sheet then stood still
+  // for 34 to 72 ms in the middle of its slide, with the main thread free
+  // (trace on a OnePlus, 2026-12-20). The native driver moves the view itself.
+  // A spring, not a timing: lib/sheetSpring says why.
+  const translateY = useRef(new Animated.Value(sheetHeight)).current;
 
   // Replaces the Reanimated `entering={SlideInDown}` + `onShow={() => setShown(true)}`
   // gate, which raced with React Native Modal's presentation timing on Android —
   // sometimes the Animated.View measured before the Modal was fully laid out,
   // leaving the sheet stuck at ~50% height with its X button clipped offscreen.
   // A manual shared-value translation is deterministic and immune to that race.
+  //
+  // Build first, slide second. The slide runs on a clock. When it started one
+  // frame after the sheet appeared, the phone was still putting the sheet's
+  // rows on screen, and the first part of the slide was lost: about 5 pictures
+  // of 29 on Android (2026-12-19). So a new sheet starts its slide from its
+  // own first layout (`onSheetLayout`), two frames later.
+  const slideRaf = useRef<number | null>(null);
+  const waitsForLayout = useRef(false);
+  // The list is short until the slide is over (`slid`). A person with 84
+  // routines got all 84 rows in the slide's first frame: 168 icons drawn in
+  // one frame held the phone for 0.2 to 0.4 s (trace on a OnePlus,
+  // 2026-12-19). Now 8 rows come with the sheet, and the rest after the slide,
+  // only as far as the list is scrolled (FlatList).
+  const [slid, setSlid] = useState(false);
+  // Nothing new goes on the list while the sheet slides up: rows that landed
+  // in the middle of the slide held one frame for 27 to 38 ms, seen as a
+  // stutter (trace on a OnePlus, 2026-12-19). A read that ends early waits here.
+  const slidRef = useRef(false);
+  const waitingRows = useRef<Routine[] | null>(null);
+  const showRows = useCallback((rows: Routine[]) => {
+    if (!slidRef.current) { waitingRows.current = rows; return; }
+    setRoutines(unlessSame(rows));
+    setLoading(false);
+  }, []);
+  const onSlid = useCallback(() => {
+    slidRef.current = true;
+    setSlid(true);
+    const rows = waitingRows.current;
+    waitingRows.current = null;
+    if (rows) showRows(rows);
+  }, [showRows]);
+  const slideIn = useCallback(() => {
+    Animated.spring(translateY, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start(({ finished }) => { if (finished) onSlid(); });
+  }, [translateY, onSlid]);
+  // Short again for the next open, but only once the sheet is gone: a list that
+  // is scrolled down would jump if it got short during the slide.
+  const closed = useCallback(() => {
+    setRender(false);
+    setSlid(false);
+    slidRef.current = false;
+    waitingRows.current = null;
+  }, []);
+  const onSheetLayout = useCallback(() => {
+    if (!waitsForLayout.current) return;
+    waitsForLayout.current = false;
+    slideRaf.current = requestAnimationFrame(() => {
+      slideRaf.current = requestAnimationFrame(() => { slideRaf.current = null; slideIn(); });
+    });
+  }, [slideIn]);
+  // The spinning body behind the sheet stands still while it is up.
+  useBodyPause(visible || render);
   useEffect(() => {
     let rafId: number | null = null;
     if (visible) {
-      setRender(true);
-      translateY.value = sheetHeight;
-      // Defer one frame so the Modal's native window is on screen before the slide.
-      rafId = requestAnimationFrame(() => {
-        translateY.value = withTiming(0, {
-          duration: 320,
-          easing: Easing.out(Easing.cubic),
-        });
-      });
+      translateY.setValue(sheetHeight);
+      if (render) {
+        // Opened again before the close ended: the sheet is on screen already.
+        rafId = requestAnimationFrame(slideIn);
+      } else {
+        waitsForLayout.current = true;
+        setRender(true);
+      }
     } else if (render) {
-      translateY.value = withTiming(
-        sheetHeight,
-        { duration: 200, easing: Easing.in(Easing.cubic) },
-        (finished) => {
-          if (finished) runOnJS(setRender)(false);
-        }
-      );
+      waitsForLayout.current = false;
+      Animated.spring(translateY, { toValue: sheetHeight, ...SHEET_OUT, useNativeDriver: true }).start(({ finished }) => { if (finished) closed(); });
     }
     // Cancel the queued rAF if visible toggles before it fires — otherwise a
     // fast open→close→open could trigger an entry animation after the exit
     // animation has already started, making the sheet appear to bounce.
     return () => {
       if (rafId !== null) cancelAnimationFrame(rafId);
+      if (slideRaf.current !== null) { cancelAnimationFrame(slideRaf.current); slideRaf.current = null; }
     };
   }, [visible, sheetHeight]);
-
-  const sheetAnimatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
 
   // <Portal> has no onRequestClose, so wire the Android hardware back button.
   useEffect(() => {
@@ -197,38 +246,46 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
       return;
     }
     let cancelled = false;
-    setLoading(true);
-    (async () => {
-      // Cache-first so the routine list shows instantly (and the spinner can't
-      // hang offline). The Routines tab populates this same cache.
-      await hydrateCache(clerkId);
+    // Cache-first so the routine list shows instantly (and the spinner can't
+    // hang offline). The Routines tab populates this same cache. Read here, in
+    // the same step that puts the sheet on screen, so its rows are drawn
+    // before the slide starts. The dashboard has the cache in memory by now.
+    const saved = (): Routine[] | null => {
       const cached = readCache<Routine[]>('routines', clerkId);
-      if (!cancelled && cached) {
-        setRoutines(mergePendingRoutines(cached as any[], clerkId) as any[]);
-        setLoading(false);
+      return cached && (oldestFirst(mergePendingRoutines(cached as any[], clerkId)) as any[]);
+    };
+    const now = saved();
+    setRoutines(unlessSame(now ?? []));
+    setLoading(!now);
+    (async () => {
+      if (!now) {
+        await hydrateCache(clerkId, ['routines']);
+        const rows = saved();
+        if (!cancelled && rows) showRows(rows);
       }
       try {
         const { data, error } = await supabase
           .from('routines')
           .select('*, routine_exercises(*, exercises(*))')
           .eq('user_id', clerkId)
-          .order('created_at');
+          // The order of the shared cache (the Routines tab reads it too).
+          .order('created_at', { ascending: false });
         if (error) throw error;
         if (cancelled) return;
         const rows = (data as any[]) || [];
         const merged = mergePendingRoutines(rows, clerkId);
         writeCache('routines', clerkId, merged);
-        setRoutines(merged as any[]);
-        setLoading(false);
+        showRows(oldestFirst(merged) as any[]);
       } catch {
-        // Offline / failed — keep the cached list (or empty); never hang.
-        if (!cancelled) setLoading(false);
+        // Offline / failed: keep the cached list (or empty); never hang. Rows
+        // that wait for the slide to end turn the loader off themselves.
+        if (!cancelled && !waitingRows.current) setLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [visible, user?.id]);
+  }, [visible, user?.id, showRows]);
 
   // First time the sheet is open: light the Blank Workout button (lib/spotlight).
   const blankTarget = useSpotlightTarget('blank_workout');
@@ -257,10 +314,11 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
       {render && (
       <Pressable style={[styles.modalBackdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
         <Animated.View
+          onLayout={onSheetLayout}
           style={[
             styles.modalSheet,
             { backgroundColor: C.elevated, borderColor: C.border, height: sheetHeight },
-            sheetAnimatedStyle,
+            { transform: [{ translateY }] },
           ]}
         >
           <Pressable style={{ flex: 1 }}>
@@ -302,39 +360,41 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
               <View style={[styles.divLine, { backgroundColor: C.border }]} />
             </View>
 
-            <ScrollView
+            <FlatList
               style={{ flex: 1 }}
               contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 40 + insets.bottom, gap: 8 }}
               showsVerticalScrollIndicator={false}
-            >
-              {loading ? (
+              data={loading ? NO_ROUTINES : slid ? routines : routines.slice(0, SHEET_FIRST_ROWS)}
+              keyExtractor={(routine) => String(routine.id)}
+              initialNumToRender={SHEET_FIRST_ROWS}
+              maxToRenderPerBatch={8}
+              windowSize={5}
+              ListEmptyComponent={loading ? (
                 <OrbLoader size="large" state="searching" style={{ marginTop: 24 }} />
-              ) : routines.length === 0 ? (
+              ) : (
                 <View style={{ alignItems: 'center', paddingVertical: 24 }}>
                   <Text style={{ color: C.textMuted, fontSize: FontSize.base }}>No routines yet.</Text>
                 </View>
-              ) : (
-                routines.map((routine) => (
-                  <TouchableOpacity
-                    key={routine.id}
-                    onPress={() => startRoutine(routine)}
-                    style={[styles.routineItem, { backgroundColor: C.muted, borderColor: C.border }]}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.routineDotWrap, { backgroundColor: C.card }]}>
-                      <Icon name="dumbbell" size={16} color={C.mutedFg} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.routineName, { color: C.foreground }]}>{routine.name}</Text>
-                      <Text style={[styles.routineSub, { color: C.mutedFg }]}>
-                        {(routine as any).routine_exercises?.length || 0} exercises
-                      </Text>
-                    </View>
-                    <Icon name="play" size={14} color={C.textMuted} />
-                  </TouchableOpacity>
-                ))
               )}
-            </ScrollView>
+              renderItem={({ item: routine }) => (
+                <TouchableOpacity
+                  onPress={() => startRoutine(routine)}
+                  style={[styles.routineItem, { backgroundColor: C.muted, borderColor: C.border }]}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.routineDotWrap, { backgroundColor: C.card }]}>
+                    <Icon name="dumbbell" size={16} color={C.mutedFg} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.routineName, { color: C.foreground }]}>{routine.name}</Text>
+                    <Text style={[styles.routineSub, { color: C.mutedFg }]}>
+                      {(routine as any).routine_exercises?.length || 0} exercises
+                    </Text>
+                  </View>
+                  <Icon name="play" size={14} color={C.textMuted} />
+                </TouchableOpacity>
+              )}
+            />
           </Pressable>
         </Animated.View>
       </Pressable>
@@ -792,13 +852,13 @@ export default function AppLayout() {
 
       <WorkoutChrome />
       <OfflineBanner />
-      {isSignedIn && user?.id ? <PushSync userId={user.id} /> : null}
+      {isSignedIn && user?.id ? <PushSync /> : null}
       {isSignedIn && user?.id ? <UnitsSync key={user.id} userId={user.id} /> : null}
       {isSignedIn && user?.id ? <ConnectOnLaunch /> : null}
       {isSignedIn && user?.id ? <WidgetGuideHost /> : null}
       {/* Keyed on the account: a switch starts a fresh load, and an old
           account's late answer never lands. */}
-      {isSignedIn && user?.id ? <ServerGuides key={user.id} /> : null}
+      {isSignedIn && user?.id ? <ServerGuides key={`guides:${user.id}`} userId={user.id} /> : null}
     </>
   );
 }

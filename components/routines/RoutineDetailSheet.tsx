@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
+  Animated,
   View,
   Text,
   ScrollView,
@@ -25,7 +27,7 @@ import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { SheetHandle } from '@/components/ui/SheetHandle';
-import { SheetSlide } from '@/components/ui/SheetSlide';
+import { useNativeSheet } from '@/hooks/useNativeSheet';
 
 // Shared routine-detail / session-preview sheet. Used by the Routines screen
 // (tap a routine) and by the dashboard's "today" card (tap the suggestion).
@@ -94,8 +96,34 @@ function routineSlotLabel(re: RoutineExerciseRaw, unit: DistanceUnit): string {
   return `${re.reps_min === re.reps_max ? re.reps_min : `${re.reps_min}-${re.reps_max}`} reps · `;
 }
 
-export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap }: Props) {
+// The row clips start one after the other once the sheet is up. Each one builds
+// a video player: six of them during the slide held the phone for up to 0.1 s
+// (trace on a OnePlus, 2026-12-20). Until then a row shows the clip's still.
+const CLIP_STEP_MS = 70;
+
+export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap }: Props) {
   const { C } = useTheme();
+  // The routine stays on the sheet until the sheet is down.
+  const { mounted, slid, onSheetLayout, slideStyle } = useNativeSheet(!!openRoutine);
+  const lastRoutine = useRef(openRoutine);
+  if (openRoutine) lastRoutine.current = openRoutine;
+  const routine = openRoutine ?? (mounted ? lastRoutine.current : null);
+  // The owner drops onAskCoach together with the routine: keep its button in
+  // place while the sheet goes down (nothing can be tapped by then).
+  const lastAsk = useRef(onAskCoach);
+  if (openRoutine) lastAsk.current = onAskCoach;
+  const askCoach = openRoutine ? onAskCoach : lastAsk.current;
+  const rowCount = routine?.routine_exercises.length ?? 0;
+  const [clipsOn, setClipsOn] = useState(0);
+  useEffect(() => { if (!slid) setClipsOn(0); }, [slid]);
+  useEffect(() => {
+    // None starts while the sheet goes down. The ones that play go on: taking
+    // them all away would cost the close its first picture.
+    if (!openRoutine || !slid || clipsOn >= rowCount) return;
+    const timer = setTimeout(() => setClipsOn((n) => n + 1), CLIP_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [openRoutine, slid, clipsOn, rowCount]);
+  useBodyPause(!!routine);
   const units = useUnits();
   const insets = useSafeAreaInsets();
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);
@@ -124,11 +152,14 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
     rowTops.current.clear();
     setClipWin((w) => (w.top === 0 ? w : { ...w, top: 0 }));
   }, [routine?.id, swapping]);
-  // A new routine in the sheet starts from its own plan.
+  // Each opening starts from the routine's own plan, also the same routine
+  // opened again before the sheet was down.
+  const openId = openRoutine?.id;
   useEffect(() => {
+    if (!openId) return;
     setSwaps({});
     setSwapping(null);
-  }, [routine?.id]);
+  }, [openId]);
   const catalogById = useMemo(() => new Map(swapCatalog.exercises.map((e) => [e.id, e])), [swapCatalog.exercises]);
   // The swap guide (lib/spotlight today_swap): the first exercise's swap
   // button, then Start. It waits while the swap list is open.
@@ -136,7 +167,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   const listRef = useRef<ScrollView>(null);
   const swapTarget = useSpotlightTarget('preview_swap', undefined, () => listRef.current?.scrollTo({ y: 0, animated: false }));
   const startTarget = useSpotlightTarget('preview_start');
-  const swapTipUsed = useSpotlightTour('today_swap', !!routine && canSwap && !swapping);
+  const swapTipUsed = useSpotlightTour('today_swap', !!openRoutine && slid && canSwap && !swapping);
   // Start ends the guide for good, on either step: no "Then start" on the
   // next preview for someone who has already started. Only once it showed.
   const swapGuideDone = useSpotlightComplete('today_swap', { onlyIfShown: true });
@@ -145,14 +176,14 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
   // hardware back button to dismiss the sheet while it's open. On the swap
   // list it goes back to the session first.
   useEffect(() => {
-    if (!routine) return;
+    if (!openRoutine) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (swapping) setSwapping(null);
       else onClose();
       return true;
     });
     return () => sub.remove();
-  }, [routine, onClose, swapping]);
+  }, [openRoutine, onClose, swapping]);
 
   if (!routine) return null;
 
@@ -176,13 +207,19 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
 
   return (
     <Portal>
-      <View style={s.backdrop}>
+      {/* collapsable={false}: a view with only a layout gets no native view of
+          its own on Android, until pointerEvents turns 'none'. It was then put
+          in at the start of the close, and every view of the sheet moved into
+          it, clips too: one picture of 150 ms (trace on a OnePlus, 2026-12-20). */}
+      <View collapsable={false} style={s.backdrop} pointerEvents={openRoutine ? 'auto' : 'none'}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
           onPress={onClose}
         />
-        <SheetSlide inMs={350} outMs={200}>
+        {/* The empty part above the sheet lets a tap through to the dim. */}
+        <Animated.View style={[s.slide, slideStyle]} pointerEvents="box-none">
           <View
+            onLayout={onSheetLayout}
             style={[s.detailSheet, swapSlot ? s.detailSheetTall : null, {
               backgroundColor: C.card,
               borderColor: C.border,
@@ -197,6 +234,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                 original={swaps[slotKey(swapSlot)] ? (catalogById.get(swapSlot.exercise_id) ?? swapSlot.exercises) : null}
                 exercises={swapCatalog.exercises}
                 doneIds={swapCatalog.doneIds}
+                kit={swapCatalog.kit}
                 excludeIds={new Set(sortedExercises.flatMap((re) => [shownOf(re).id, re.exercise_id]))}
                 onPick={(row, tier) => {
                   const key = slotKey(swapSlot);
@@ -293,7 +331,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                         exercise={shown}
                         subject={details}
                         size={40}
-                        live={rowOnScreen(i)}
+                        live={i < clipsOn && rowOnScreen(i)}
                         fallback={
                           // As wide as a still, so every name starts on the same
                           // line. A tap opens the YouTube and Google form links.
@@ -352,9 +390,9 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
                   <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>Edit</Text>
                 </TouchableOpacity>
               ) : null}
-              {onAskCoach ? (
+              {askCoach ? (
                 <TouchableOpacity
-                  onPress={onAskCoach}
+                  onPress={askCoach}
                   style={[s.secondaryBtn, { backgroundColor: C.muted, borderColor: C.border }]}
                   activeOpacity={0.8}
                 >
@@ -378,7 +416,7 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
             </View>
             </>)}
           </View>
-        </SheetSlide>
+        </Animated.View>
       </View>
     </Portal>
   );
@@ -387,6 +425,10 @@ export function RoutineDetailSheet({ routine, onClose, onStartWorkout, onEdit, o
 const s = StyleSheet.create({
   backdrop: {
     flex: 1,
+  },
+  slide: {
+    flex: 1,
+    justifyContent: 'flex-end',
   },
   handle: {
     width: 40,

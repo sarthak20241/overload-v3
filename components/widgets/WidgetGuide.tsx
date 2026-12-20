@@ -6,6 +6,8 @@
  * it, and the steps are there for a Home Screen that cannot. All of it in the theme they picked. Mounted once in
  * app/(app)/_layout.tsx; draws nothing until it is opened.
  */
+import { useSpotlightShowing } from '@/components/spotlight/SpotlightProvider';
+import { useBodyPause } from '@/hooks/useBodyPause';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { usePathname } from 'expo-router';
@@ -85,12 +87,15 @@ function Host() {
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') read(); });
     return () => sub.remove();
   }, []);
+  // Never over a spotlight guide: each of those shows once only.
+  const tourShowing = useSpotlightShowing();
   useEffect(() => setWidgetGuideOpener((source) => {
-    if (source !== 'profile' && (!guideFits(path.current) || AppState.currentState !== 'active' || Keyboard.isVisible())) return false;
+    if (source !== 'profile' && (!guideFits(path.current) || AppState.currentState !== 'active' || Keyboard.isVisible() || tourShowing())) return false;
     setOpen({ source, data: pictureData(), has: has.current });
     if (source === 'reminder') void dropReminder();
     return true;
-  }), []);
+  }), [tourShowing]);
+  useBodyPause(!!open);
   return <Portal layer={GUIDE_LAYER}>{open ? <Guide {...open} onClose={() => setOpen(null)} /> : null}</Portal>;
 }
 

@@ -36,7 +36,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, Pressable, StyleSheet, ScrollView, TextInput, BackHandler,
 } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing, FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
@@ -104,6 +105,8 @@ interface Props {
   onStepAmount: (i: number, dir: 1 | -1) => void;
   onAcceptProposal: () => void;
   onDismissNotice: () => void;
+  /** The button under a reply that came with a change to check (lib/coachSeed). */
+  replyAction?: { label: string; onPress: () => void } | null;
   onSave: () => void;
   /** Send a correction ("make it 2 rotis"). */
   onCorrect: (text: string) => void;
@@ -120,7 +123,7 @@ export function MealResultScreen(props: Props) {
   const {
     open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, saved, adding, checkingIndex, updating,
     onClose, onDiscard, onAdd, onMealTypeChange, onMoveGroup, onPickDay, onEditItem, onRemoveItem, onSwapItem,
-    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onPhoto, onEditWords, linesRef, addRef,
+    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, replyAction, onSave, onCorrect, onPhoto, onEditWords, linesRef, addRef,
   } = props;
   const { C } = useTheme();
   const { food: foodUnit } = useUnits();
@@ -343,9 +346,8 @@ export function MealResultScreen(props: Props) {
 
   return (
     <Portal>
-      <Animated.View
-        entering={SlideInDown.duration(360).easing(Easing.out(Easing.cubic))}
-        exiting={SlideOutDown.duration(220)}
+      <SheetSlide outMs={220}>
+      <View
         style={[s.root, { paddingTop: insets.top }]}
       >
         {/* A full-screen Portal page: iOS gives it no swipe back, so the
@@ -415,7 +417,7 @@ export function MealResultScreen(props: Props) {
             <UnitSwitch kind="food" surface="meal_result" />
           </View>
 
-          <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
+          <View collapsable={false} style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
             {/* 2. The numbers, in the Drona card's proof strip */}
             <View
               style={s.facts}
@@ -475,12 +477,23 @@ export function MealResultScreen(props: Props) {
                   </Pressable>
                 </View>
               )}
+              {!!replyAction && (
+                <View style={s.proposalRow}>
+                  <Pressable
+                    onPress={replyAction.onPress}
+                    style={({ pressed }) => [s.useBtn, pressed && s.pressed]}
+                    accessibilityRole="button"
+                  >
+                    <Text style={s.useTxt}>{replyAction.label}</Text>
+                  </Pressable>
+                </View>
+              )}
             </View>
           ) : meal.drona_line ? (
             <Text style={s.drona}>{meal.drona_line}</Text>
           ) : null}
 
-          <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
+          <View collapsable={false} style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
             {/* 4. The foods */}
             <View ref={linesRef} collapsable={false}>
             <View style={s.listHead}>
@@ -612,7 +625,8 @@ export function MealResultScreen(props: Props) {
             </View>
           )}
         </View>
-      </Animated.View>
+      </View>
+      </SheetSlide>
     </Portal>
   );
 }
