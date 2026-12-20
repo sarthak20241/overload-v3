@@ -5,6 +5,10 @@
  * phones, 2026-12-19). These read only this screen's navigation object, which
  * stays the same. The effect runs at the same moments: focus, and back on blur.
  *
+ * @react-navigation/native comes with expo-router and is not in package.json:
+ * expo-router must own the version, as two copies break navigation. Check this
+ * import after an expo-router upgrade. This useNavigation takes no parent path.
+ *
  * A screen gets no free redraw on a visit any more. If it shows something that
  * depends on the day, read it with useFocusDay.
  */
