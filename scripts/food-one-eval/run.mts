@@ -301,7 +301,7 @@ for (const c of cases) {
     console.log(`${wrong.length ? "FAIL" : "ok  "} ${c.id.padEnd(24)} calls ${out.stats.calls}  ${VIA_CLI ? "" : `${ms} ms  `}hints ${out.stats.hint_rows}  [${out.stats.tools.join(", ")}]  ${what}`);
     for (const w of wrong) console.log(`       - ${w}`);
     if (out.stats.warnings.length) console.log(`       check said: ${out.stats.warnings.join(" | ")}`);
-    if (out.stats.refused.length) console.log(`       not built: ${out.stats.refused.join(" | ")}`);
+    if (out.stats.refused.length) console.log(`       sent back: ${out.stats.refused.join(" | ")}`);
     if (SHOW && out.kind === "log") for (const i of items) console.log(`       ${JSON.stringify({ name: i.food_name, g: i.grams, kcal: i.kcal, p: i.protein_g, c: i.carb_g, f: i.fat_g, source: i.source, note: i.assumption })}`);
   }
 }

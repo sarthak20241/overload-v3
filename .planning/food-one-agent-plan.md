@@ -259,7 +259,35 @@ passed. Three tries a message showed what one try hid:
   names ("Milk, NFS", "Banana, raw"). Open decision: hints in Quick, or only
   in Auto and Precise. The eval can run both ways (`HINT_MS=0` = no hints).
 
-Spent on the three runs: 2.5 cents.
+Fourth run (same day, API, 8 messages x 3, two ways: $0.0086 with hints,
+$0.0073 with none): 23 of 24 with hints, 22 of 24 with none.
+
+- **The lost line is fixed: "also had 100 g curd" was add_lines 6 of 6**, and
+  no line left the card. The tool texts did it; the check never had to speak.
+- Their own food: one call, 6 of 6. Guava 300 g: 204 kcal, 6 of 6.
+- 2 of 48 tries sent log_meal with no readable lines first, then sent it
+  right (one extra call). The run could not say what was sent; the reason now
+  says it (`lines was text, not a list` / `was missing`).
+
+Hints against no hints, three tries each (kcal):
+
+| Message | With hints | With no hints |
+|---|---|---|
+| 150 g skyr | 89 (a brand's row, 1 of 3), 90, 90 | 95, 95, 95 |
+| 1 bowl dal | 290, 229, 290 | 198, 220, 180 |
+| 2 roti | 240, 240, 240 | 160, 210, 200 |
+| 1 glass milk | 127, 127, 127 ("Milk, NFS") | 146, 146, 155 ("Milk") |
+| a banana | 122, 122, 122 ("Banana, raw") | 105, 105, 105 |
+| dal (no amount) | 171, 158, 198 | 158, 158, 189 |
+
+Read: with hints the same row comes back, so a food repeats its number, but
+the card carries the row's name and, 1 time in 6 for skyr, a brand they did
+not say. With no hints the names are plain and the log is faster (1.0 to
+1.8 s from a laptop, one call and no search). Which numbers are nearer the
+truth is NOT known: no weighed answer for these foods. Open owner decision:
+catalog hints in Quick, or only in Auto and Precise.
+
+Spent on the four runs: 4.1 cents.
 
 Differences from the plan below:
 

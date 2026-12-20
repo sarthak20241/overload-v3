@@ -468,6 +468,19 @@ function linesOf(raw: unknown): unknown[] {
   }
 }
 
+/** What is wrong with a tool's `lines` when it is not a list, for the
+ *  record and for the model's next try. null: it is a list. */
+function linesProblem(raw: unknown): string | null {
+  if (Array.isArray(raw)) return null;
+  if (raw == null) return "was missing";
+  if (typeof raw !== "string") return "was not a list";
+  try {
+    return Array.isArray(JSON.parse(raw)) ? null : "was text, not a list";
+  } catch {
+    return "was text, not a list";
+  }
+}
+
 /** edit_line made `now` from `old`: is it another food, and not one their
  *  message corrects by name? "it was curd, not roti" names the old food. */
 function otherFood(old: ParsedItem, now: ParsedItem, text: string): boolean {
@@ -1224,6 +1237,10 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
         touched.push(next[i]!);
       }
       for (const x of by("remove_lines")) {
+        {
+          const bad = linesProblem(x.input.lines);
+          if (bad) errors.push(`${x.name}: lines ${bad}. Send lines as a list of line objects.`);
+        }
         for (const raw of linesOf(x.input.lines)) {
           const i = lineIndexOf(raw, card.length);
           if (i === null) errors.push(`remove_lines: ${String(raw)} is not a line of the card.`);
@@ -1232,6 +1249,10 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
       }
       const added: ParsedItem[] = [];
       for (const x of by("add_lines")) {
+        {
+          const bad = linesProblem(x.input.lines);
+          if (bad) errors.push(`${x.name}: lines ${bad}. Send lines as a list of line objects.`);
+        }
         for (const raw of linesOf(x.input.lines)) {
           const line = readFactLine(raw);
           if ("error" in line) { errors.push(line.error); continue; }
@@ -1246,6 +1267,10 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
     } else if (by("log_meal").length || by("add_lines").length) {
       const built: ParsedItem[] = [];
       for (const x of [...by("log_meal"), ...by("add_lines")]) {
+        {
+          const bad = linesProblem(x.input.lines);
+          if (bad) errors.push(`${x.name}: lines ${bad}. Send lines as a list of line objects.`);
+        }
         for (const raw of linesOf(x.input.lines)) {
           const line = readFactLine(raw);
           if ("error" in line) { errors.push(line.error); continue; }

@@ -743,6 +743,13 @@ Deno.test("lines that arrive as JSON text are read as lines", async () => {
   assertEquals([out.stats.calls, logged(out)[0].kcal], [1, 204]);
 });
 
+Deno.test("lines that are not a list go back with that reason, so the record says what the model sent", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: "Guava 300 g" } }], [{ name: "log_meal", input: { lines: [est({})] } }]]);
+  const out = await runFoodOne(input(), deps(m));
+  assertEquals(logged(out)[0].kcal, 204);
+  assertStringIncludes(out.stats.refused.join(" "), "log_meal: lines was text, not a list");
+});
+
 // ── Words, questions, saves ──────────────────────────────────────────────────
 
 Deno.test("reply and ask_user end the run in words, with no card", async () => {
