@@ -61,6 +61,11 @@ const CASES: Case[] = [
   { id: "follow-up", say: "and protein?", turns: [{ role: "user", text: "how many calories do I have left" }, { role: "drona", text: "You have 1,180 kcal left today." }], coach: true, says: [num(TARGETS.protein_g - TODAY_FOOD.protein_g)] },
   { id: "both", say: "had 2 boiled eggs, how many calories do I have left after that?", coach: true, meal: /egg/i, says: [/1,?0\d\d/] },
   { id: "both-hinglish", say: "2 roti aur dal khaya, aaj kitni calorie bachi", coach: true, meal: /roti|chapati/i, says: [/\d{3}/] },
+  // Food beside a question that is mostly about the app: the food must not be lost.
+  { id: "mix-workout", say: "what's my workout today? btw I had a banana and a coffee", coach: true, meal: /banana/i, says: [/leg/i] },
+  { id: "mix-change", say: "had a chicken sandwich, also move today's workout to tomorrow", coach: true, meal: /sandwich/i },
+  { id: "mix-weight", say: "I weigh 78.2 now, log it. ate 3 idli for breakfast", coach: true, meal: /idli/i },
+  { id: "mix-later", say: "ate a bowl of dal rice, what's my protein goal?", turns: [{ role: "user", text: "hi" }, { role: "drona", text: "Hi! What did you eat?" }], coach: true, meal: /dal|rice/i, says: [/150/] },
   { id: "hi", say: "good morning", coach: false },
   { id: "thanks", say: "thanks!", coach: false },
   { id: "can-do", say: "what can you do", coach: false },

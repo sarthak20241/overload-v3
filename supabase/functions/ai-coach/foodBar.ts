@@ -996,7 +996,7 @@ export async function resolveFoodBarOutcome(args: {
   if (action === "log" && args.coach && !args.cardOpen && parsed?.items.length && asksBesideFood(args.text)) {
     const foods = parsed.items.map((i) => `${i.food_name} ${Math.round(i.kcal)} kcal, ${Math.round(i.protein_g)} g protein`).join("; ");
     const a = await args.coach({
-      question: `${args.text}\n(The box has put the food in this message on a card, not yet counted in today's numbers: ${foods}. Answer only the question, with this food counted. Do not say if the food is in the diary or not.)`,
+      question: `${args.text}\n(The box has put the food in this message on a card, not yet counted in today's numbers: ${foods}. Answer only the rest of the message, with this food counted. Do not say if the food is in the diary or not.)`,
       whole: false,
     });
     if (a) {
@@ -1190,7 +1190,9 @@ export async function runFirstMessage(args: {
   void args.parse.then((r) => { parsed = r; }, () => {});
   const decision = await args.agent.intentP.catch(() => null);
   const plain = typeof decision?.plainLog === "number" ? decision.plainLog : null;
-  if (isPlainFirstLog(decision)) {
+  // Food beside a question or change for the app is the agent's, however plain
+  // the food reads.
+  if (isPlainFirstLog(decision) && !(args.agent.coach && asksBesideFood(args.agent.text))) {
     fb?.step({ src: "router", tool: "first_gate", result: { plain, floor: PLAIN_LOG_FLOOR, to: "parse" } });
     const r = await args.parse;
     return {

@@ -157,7 +157,8 @@ Deno.test("food and a question in Quick: the meal stays, its line answers", asyn
   });
   assertEquals([o.action, result.parsed.items.length, result.parsed.drona_line], ["log", 1, "About 856 kcal left after the eggs."]);
   assertEquals(f.asks[0].whole, false);
-  for (const t of ["2 eggs and toast", "poha, not sure how much", "half a left over pizza", "paneer tikka 200g?"]) assertFalse(asksBesideFood(t), t);
+  for (const t of ["I weigh 78.2 now, log it. ate 3 idli", "chicken rice, and move today's workout to friday"]) assert(asksBesideFood(t), t);
+  for (const t of ["I weighed the rice, 150g cooked", "I weighed it, 80g oats", "change my dal to 2 bowls", "2 eggs and toast", "poha, not sure how much", "half a left over pizza", "paneer tikka 200g?"]) assertFalse(asksBesideFood(t), t);
 });
 
 function agent(replies: Json[], coach: FoodBarCoach | undefined, input: Json = {}) {
