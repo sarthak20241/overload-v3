@@ -92,6 +92,7 @@ EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts   # EVAL_CONCU
 # FOOD_THREADS=on: the case's earlier cards go in an in-memory thread store, the
 # agent gets restore_card. Its own BASELINE.md section (live_threads).
 FOOD_THREADS=on EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts
+# FOOD_COACH=on: ask_coach is there too (a fixed answer), and each call is printed. Food cases should not call it.
 # FOOD_FIRST_GATE=on (step 3): the first message asks Jev "fully plain log?"; plain -> parse,
 # else the agent. Measured with FOOD_THREADS=on FOOD_AGENT_LATER=on (section live_first).
 FOOD_THREADS=on FOOD_AGENT_LATER=on FOOD_FIRST_GATE=on EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts

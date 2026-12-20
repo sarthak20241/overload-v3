@@ -606,7 +606,16 @@ async function runLiveCase(c: FoodBoxCase, m: Meter): Promise<Outcome> {
     turns: recentTurns.length, cardLines: card.length, pending: !!pendingIn,
   });
   const intentP = startFoodIntent(savedMealsP, c.message, foodContext, undefined, undefined, undefined, undefined, firstGate);
+  // FOOD_COACH=on: the agent and the reply get ask_coach, as in the app. The
+  // answer is a fixed line and each call is printed: these cases are food.
+  const coach = env("FOOD_COACH") === "on"
+    ? (ask: { question: string; whole: boolean }) => {
+      console.log(`  [${c.id}] ask_coach whole=${ask.whole}: ${ask.question.slice(0, 160)}`);
+      return Promise.resolve({ text: "You have 900 kcal left today.", card: null });
+    }
+    : null;
   const agentArgs = {
+    coach,
     intentP, supportsCreate: true, text: c.message, mealHint, localHour, localDate,
     mode: (body.speed === "super" ? "super" : null) as "super" | null,
     savedMealsP, readDiary, readDiaryLines, contextPromise, userId: "eval", recentTurns, pendingMeal: pendingIn,
@@ -678,7 +687,7 @@ async function runLiveCase(c: FoodBoxCase, m: Meter): Promise<Outcome> {
     const agentP = (routerAgent = startFoodAgent(agentArgs));
     firstParse = await parseNow();
     outcome = await resolveFoodBarOutcome({
-      result: firstParse, intentP, supportsCreate: true, text: c.message, mealHint, readDiary, agentP, recentTurns, cardOpen,
+      result: firstParse, intentP, supportsCreate: true, text: c.message, mealHint, readDiary, agentP, recentTurns, cardOpen, coach,
       earlierCards: card.length === 0 && !!(await threadP)?.index,
     });
   }
