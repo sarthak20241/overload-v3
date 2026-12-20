@@ -4269,7 +4269,9 @@ async function handleParseMealRequest(args: {
       readDiary,
       readDiaryLines,
       ...(USER_FOOD_MEMORY ? { memory: memoryEntriesOnce, byOrigin: FOOD_ORIGIN_TRUST === "on" } : {}),
-      searchText: catalogTextSearch(userClient, catalogRowToCandidate),
+      // The server's own client: as the person, the row rules make it too slow
+      // for its wait. It shows rows with no owner only (catalogTextSearch).
+      searchText: catalogTextSearch(admin, catalogRowToCandidate),
       parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
       web: oneMode.web,
       supportsCreate: o.supportsCreate,
