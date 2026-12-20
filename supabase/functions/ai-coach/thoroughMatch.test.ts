@@ -249,3 +249,31 @@ Deno.test("a branded product with no rows at all still gets its label", async ()
   assert(h.calls.includes("report_sources"), JSON.stringify(h.calls));
   assertEquals(r.parsed!.items[0].kcal, 210);
 });
+
+// The decide step names the food each line answers (for_item). That word is
+// for the server's own checks: a whole parse must never serve it.
+Deno.test("a whole parse: decide's for_item is on no line the app gets", async () => {
+  const fetchFn = (async (_url: string | URL | Request, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    const tool = body.tool_choice.name;
+    const input = tool === "extract_meal" || tool === "estimate_meal"
+      ? { declined: false, items: [{ name: "toast", brand: null, quantity: 2, unit: "slice", prep: null }] }
+      : {
+        meal_type: "lunch", drona_line: "Logged.",
+        items: [{
+          food_id: TOAST.food_id, food_name: TOAST.name, for_item: "toast", quantity: 2, serving_label: "slice", grams: 60,
+          kcal: 160, protein_g: 5, carb_g: 30, fat_g: 2, source: "catalog", assumption: null, confidence: "high",
+        }],
+      };
+    return Response.json({ stop_reason: "tool_use", usage: {}, content: [{ type: "tool_use", name: tool, input }] });
+  }) as typeof fetch;
+  const deps: ParseMealDeps = {
+    anthropicApiKey: "test", model: "test", maxTokens: 1000, timeoutMs: 1000, webSearchEnabled: false, fetchFn,
+    searchFoods: async () => [TOAST],
+    backfillOffFood: async () => null,
+    getFoodPer100: async () => null,
+  };
+  const r = await runParseMeal(deps, { ...input, mode: null });
+  assertEquals(r.parsed?.items.length, 1);
+  assertEquals(JSON.stringify(r.parsed).includes("for_item"), false);
+});

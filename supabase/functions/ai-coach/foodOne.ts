@@ -91,6 +91,23 @@ export function parseFoodOneSwitch(raw: string | undefined | null): FoodOneSwitc
   return { all: false, ids: new Set(v.split(",").map((x) => x.trim()).filter(Boolean)) };
 }
 
+/**
+ * The mode a run is in, and whether it may read the web, from what the handler
+ * knows. `parseMode` is parseModeOf's answer: null when the app sent no speed
+ * (an old build) or a switch turned the asked tier off. There is no Thorough
+ * here, so null is Auto only where Auto is on for the account and the paid
+ * lookups are on (the same two conditions parseModeOf puts on Auto), else
+ * Quick. The web read follows PARSE_SUPER_MODE in every mode: Quick can read
+ * the web too, when the person asks.
+ */
+export function oneRunMode(
+  parseMode: FoodOneMode | null,
+  o: { precise: boolean; auto: boolean; superOn: boolean; freeTier: boolean },
+): { mode: FoodOneMode; web: boolean } {
+  const mode: FoodOneMode = o.precise ? "super" : parseMode ?? (o.auto && o.superOn ? "auto" : "fast");
+  return { mode, web: !o.freeTier && o.superOn };
+}
+
 export function foodOneFor(s: FoodOneSwitch, userId: string | null | undefined): boolean {
   return s.all || (!!userId && s.ids.has(userId));
 }
@@ -168,6 +185,10 @@ export interface FoodOneStats {
   own_foods: number;
   hint_pieces: number;
   hint_rows: number;
+  /** Pieces whose catalog search did not answer inside the wait (or failed).
+   *  hint_rows 0 with hints_late 0 = the catalog has no row; with hints_late
+   *  above 0 = the hints were dropped for time. */
+  hints_late: number;
   lookups: number;
   web_lookups: number;
   warnings: string[];
@@ -335,6 +356,8 @@ export interface FoodOneContext {
   pieces: { piece: string; found: boolean }[];
   ownShown: number;
   hintRows: number;
+  /** Pieces whose search did not answer in time, or failed. */
+  hintsLate: number;
   ms: number;
 }
 
@@ -387,7 +410,8 @@ export async function buildContext(
         hintLines.join("\n"),
     );
   }
-  return { refs, blocks, pieces: found, ownShown: ownShown.length, hintRows, ms: Date.now() - t0 };
+  const hintsLate = deps.searchText ? hints.filter((h) => h === null).length : 0;
+  return { refs, blocks, pieces: found, ownShown: ownShown.length, hintRows, hintsLate, ms: Date.now() - t0 };
 }
 
 // ── A fact line to a card line ──────────────────────────────────────────────
@@ -948,7 +972,7 @@ export function rescaleLine(old: ParsedItem, change: { quantity: number | null; 
 
 export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promise<FoodOneOutcome> {
   const usage = usageZero();
-  const stats: FoodOneStats = { calls: 0, context_ms: 0, own_foods: 0, hint_pieces: 0, hint_rows: 0, lookups: 0, web_lookups: 0, warnings: [], refused: [], tools: [], usage };
+  const stats: FoodOneStats = { calls: 0, context_ms: 0, own_foods: 0, hint_pieces: 0, hint_rows: 0, hints_late: 0, lookups: 0, web_lookups: 0, warnings: [], refused: [], tools: [], usage };
   const turns: AgentTurn[] = [];
   const steps: ParseStep[] = [];
   const tier: ParseTier = input.mode === "super" ? "precise" : "fast";
@@ -961,7 +985,8 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
   stats.own_foods = ctx.ownShown;
   stats.hint_pieces = ctx.pieces.length;
   stats.hint_rows = ctx.hintRows;
-  steps.push({ iter: 0, tool: "one_context", input: { pieces: ctx.pieces }, result: { own_foods: ctx.ownShown, hint_rows: ctx.hintRows, ms: ctx.ms } });
+  stats.hints_late = ctx.hintsLate;
+  steps.push({ iter: 0, tool: "one_context", input: { pieces: ctx.pieces }, result: { own_foods: ctx.ownShown, hint_rows: ctx.hintRows, hints_late: ctx.hintsLate, ms: ctx.ms } });
 
   const tools = toolsForOne(deps, cardOpen);
   const offered = new Set(tools.map((t) => t.name));

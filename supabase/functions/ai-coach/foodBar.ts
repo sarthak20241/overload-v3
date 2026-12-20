@@ -1205,7 +1205,9 @@ export async function runOneMessage(args: {
     fb?.step({ src: "router", tool: "one_agent", result: { ran: false, reason: "card_cut" } });
     return null;
   }
-  const mode: FoodOneMode = args.mode ?? "auto";
+  // No mode from the caller is Quick: no lookup that costs money unless the
+  // person asks for one. The handler decides the real mode (oneRunMode).
+  const mode: FoodOneMode = args.mode ?? "fast";
   const tier = resolveParseTier(mode, false);
   const t0 = Date.now();
   const callEnds: number[] = [];
@@ -1307,7 +1309,7 @@ export async function runOneMessage(args: {
     metadata: {
       user_id: args.userId, kind: out.kind, mode, turns: out.turns.length, card_open: cardOpen, tokens_on: counted ? "this_row" : "parse_meal",
       lookups: out.stats.lookups, web_lookups: out.stats.web_lookups, warnings: out.stats.warnings.length, refused: out.stats.refused.length,
-      context_ms: out.stats.context_ms, hint_rows: out.stats.hint_rows, own_foods: out.stats.own_foods,
+      context_ms: out.stats.context_ms, hint_pieces: out.stats.hint_pieces, hint_rows: out.stats.hint_rows, hints_late: out.stats.hints_late, own_foods: out.stats.own_foods,
       ...(fb ? { request_id: fb.requestId } : {}),
     },
   });

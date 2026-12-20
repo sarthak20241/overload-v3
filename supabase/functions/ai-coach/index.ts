@@ -130,7 +130,7 @@ import {
 import { type CardLine, cardMayBeCut, cardOriginsOf, readFoodContext, readPreviousItems, type FoodConversationContext, type PendingFoodMeal } from "./foodContext.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import { type FoodAgentOutcome, historyMessages, runFoodAgent } from "./foodAgent.ts";
-import { foodOneFor, parseFoodOneSwitch } from "./foodOne.ts";
+import { foodOneFor, oneRunMode, parseFoodOneSwitch } from "./foodOne.ts";
 import { APP_TOPICS, readAppTopic } from "./foodOneApp.ts";
 import { startHeartbeat } from "./streamHeartbeat.ts";
 import {
@@ -4265,11 +4265,16 @@ async function handleParseMealRequest(args: {
   const readCoachContext = () =>
     (coachContextP ??= Promise.resolve(userClient.rpc("get_user_coach_context"))
       .then((r: { data: unknown; error: { message: string } | null }) => (r.error ? null : r.data ?? null), () => null));
+  const oneMode = oneRunMode(parseMode, {
+    precise: preciseReq, auto: foodAutoFor(FOOD_AUTO, userId), superOn: PARSE_SUPER_MODE !== "off", freeTier: parseFreeTier,
+  });
   const runOne = (o: { savedMealsP: Promise<SavedMealForParse[]>; supportsCreate: boolean; coach: FoodBarCoach | null; onStatus?: (label: string) => void }) =>
     runOneMessage({
       text, mealHint, localHour, localDate,
-      // A Precise correction carries no speed (tier "precise").
-      mode: preciseReq ? "super" : parseMode,
+      // A Precise correction carries no speed (tier "precise"). No speed at
+      // all (an old build) is Auto only where Auto is on, and the web read
+      // follows PARSE_SUPER_MODE in every mode (oneRunMode).
+      mode: oneMode.mode,
       recentTurns,
       pendingMeal: foodContext.pendingMeal,
       card: card.length ? { lines: card, total: fromApp.total, previousItems } : null,
@@ -4279,7 +4284,7 @@ async function handleParseMealRequest(args: {
       ...(USER_FOOD_MEMORY ? { memory: memoryEntriesOnce, byOrigin: FOOD_ORIGIN_TRUST === "on" } : {}),
       searchText: (piece) => searchCatalogText(userClient, piece),
       parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
-      web: !parseFreeTier,
+      web: oneMode.web,
       supportsCreate: o.supportsCreate,
       thread: threadP,
       ...(foodWarm ? { warm: foodWarm } : {}),
@@ -4502,6 +4507,9 @@ async function handleParseMealRequest(args: {
             // NEITHER - so a fix that only added recordTrace still left every
             // streamed parse invisible to cost reporting. Fast+streaming is the
             // default tier, so that was most parses. Same shape as the JSON path.
+            // With the one agent on, this row also carries ITS tokens for a card
+            // (result.usage): the food_one row then logs none, so nothing is counted twice
+            // (runOneMessage in foodBar.ts, pinned by foodOneBar.test.ts). Keep result.usage here.
             void logTokenUsage(admin, {
               pipeline: "parse_meal",
               provider: "anthropic",
@@ -4762,6 +4770,9 @@ async function handleParseMealRequest(args: {
       : result.declined?.message ?? null;
     setTraceResponse(trace, parseReply);
 
+    // With the one agent on, this row also carries ITS tokens for a card
+    // (result.usage): the food_one row then logs none, so nothing is counted twice
+    // (runOneMessage in foodBar.ts, pinned by foodOneBar.test.ts). Keep result.usage here.
     void logTokenUsage(admin, {
       pipeline: "parse_meal",
       provider: "anthropic",

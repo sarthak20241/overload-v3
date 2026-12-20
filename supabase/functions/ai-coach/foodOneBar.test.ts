@@ -176,8 +176,8 @@ Deno.test("a question Drona asked is handed to the agent with the answer", async
   assert(JSON.stringify(bodies[0].messages).includes("How many dosas?"));
 });
 
-Deno.test("no mode from an old app build reads as Auto", async () => {
+Deno.test("a caller that gives no mode gets Quick: no lookup that costs money unless the person asks", async () => {
   const bodies = configure([[{ name: "log_meal", input: { lines: [guava] } }]]);
   await runOneMessage(args({ mode: null }));
-  assert(JSON.stringify(bodies[0].messages).includes("Mode: Auto"));
+  assert(JSON.stringify(bodies[0].messages).includes("Mode: Quick"));
 });

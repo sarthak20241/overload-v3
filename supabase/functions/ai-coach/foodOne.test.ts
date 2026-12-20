@@ -36,6 +36,7 @@ import {
   relevantOwnFoods,
   rescaleLine,
   runFoodOne,
+  oneRunMode,
   toolsForOne,
 } from "./foodOne.ts";
 import type { CandidateFood, LabelFound, ParsedItem } from "./parseMeal.ts";
@@ -700,6 +701,25 @@ Deno.test("the wait for catalog hints can be set for a run (the eval waits longe
   const short = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: slow, hintMs: 10 }));
   const long = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: slow, hintMs: 300 }));
   assertEquals([short.stats.hint_rows, long.stats.hint_rows], [0, 1]);
+});
+
+Deno.test("a catalog search that did not answer in time is counted, apart from one that found nothing", async () => {
+  const slow = () => new Promise<CandidateFood[]>((r) => setTimeout(() => r([row()]), 50));
+  const late = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: slow, hintMs: 10 }));
+  const empty = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: () => Promise.resolve([]) }));
+  assertEquals([late.stats.hint_pieces, late.stats.hints_late, late.stats.hint_rows], [1, 1, 0]);
+  assertEquals([empty.stats.hint_pieces, empty.stats.hints_late, empty.stats.hint_rows], [1, 0, 0]);
+});
+
+Deno.test("the mode of a run: no speed from the app is Auto only where Auto is on, and paid lookups follow their own switch", () => {
+  const on = { precise: false, auto: true, superOn: true, freeTier: false };
+  assertEquals(oneRunMode(null, on), { mode: "auto", web: true });
+  assertEquals(oneRunMode(null, { ...on, auto: false }), { mode: "fast", web: true });
+  assertEquals(oneRunMode(null, { ...on, superOn: false }), { mode: "fast", web: false });
+  assertEquals(oneRunMode("fast", on), { mode: "fast", web: true });
+  assertEquals(oneRunMode("auto", on), { mode: "auto", web: true });
+  assertEquals(oneRunMode("fast", { ...on, precise: true }), { mode: "super", web: true });
+  assertEquals(oneRunMode("auto", { ...on, freeTier: true }), { mode: "auto", web: false });
 });
 
 const CURD = { name: "Curd", quantity: 100, unit: "g", grams: 100, source: "estimate", per: "100g", kcal: 60, protein_g: 3.5, carb_g: 4.7, fat_g: 3.3 };
