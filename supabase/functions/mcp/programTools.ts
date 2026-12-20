@@ -280,7 +280,7 @@ const createProgram: Tool = {
     required: ["title", "objective", "phases"],
     additionalProperties: false,
   },
-  annotations: { destructiveHint: false, idempotentHint: false },
+  annotations: { destructiveHint: true, idempotentHint: false },
   run: (a, raw) => guarded(async () => {
     const ctx = raw as Ctx;
     const requestId = requestIdOf(a);
@@ -378,7 +378,7 @@ const updateProgram: Tool = {
     required: ["program_id"],
     additionalProperties: false,
   },
-  annotations: { destructiveHint: false, idempotentHint: false },
+  annotations: { destructiveHint: true, idempotentHint: false },
   run: (a, raw) => guarded(async () => {
     const ctx = raw as Ctx;
     const requestId = requestIdOf(a);
@@ -486,7 +486,7 @@ const endProgram: Tool = {
     "and the user's daily targets stay as they are now. Ask the user for a clear yes first. To remove a program " +
     "completely, use delete_program.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  annotations: { destructiveHint: false, idempotentHint: true },
+  annotations: { destructiveHint: true, idempotentHint: true },
   run: (_a, raw) => guarded(async () => {
     const ctx = raw as Ctx;
     const r = await ctx.writes!.endProgram(ctx.userId);

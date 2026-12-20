@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "overload": {
+      "type": "http",
+      "url": "https://mcp.tryoverload.app"
+    }
+  }
+}

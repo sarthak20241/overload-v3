@@ -121,7 +121,7 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
         accessibilityRole="button"
       >
         <Icon name="play" size={14} color={C.foreground} />
-        <Text style={[s.buttonText, { color: C.foreground }]}>{ticked.length ? 'Time the rest' : 'Start with a timer'}</Text>
+        <Text style={[s.buttonText, { color: C.foreground }]}>{`${ticked.length ? 'Continue' : 'Start'} ${kind === 'yoga' ? 'yoga' : 'warm-up'}`}</Text>
       </TouchableOpacity>
       ) : null}
       {timing && ticked.length < moves.length ? (
