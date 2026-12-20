@@ -420,7 +420,7 @@ export interface PreviousItem {
 }
 
 /** An untouched previous line, rebuilt verbatim. */
-function previousAsParsedItem(p: PreviousItem): ParsedItem {
+export function previousAsParsedItem(p: PreviousItem): ParsedItem {
   return {
     meal_type: p.meal_type,
     food_id: p.food_id,

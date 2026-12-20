@@ -387,7 +387,7 @@ const SAVE_CARD_AS_MEAL_TOOL: AnthropicTool = {
 
 /** save_card_as_meal for a later message: the same tool, with the section
  *  the card logs to when log_now is true ("save it and put it in dinner"). */
-const SAVE_CARD_AS_MEAL_TOOL_LATER: AnthropicTool = {
+export const SAVE_CARD_AS_MEAL_TOOL_LATER: AnthropicTool = {
   ...SAVE_CARD_AS_MEAL_TOOL,
   input_schema: {
     ...SAVE_CARD_AS_MEAL_TOOL.input_schema,
@@ -402,7 +402,7 @@ const SAVE_CARD_AS_MEAL_TOOL_LATER: AnthropicTool = {
   },
 };
 
-const RESTORE_CARD_TOOL: AnthropicTool = {
+export const RESTORE_CARD_TOOL: AnthropicTool = {
   name: "restore_card",
   description:
     "FINISH: bring back an earlier card of this conversation as the meal card on screen, with its lines and numbers " +
@@ -419,7 +419,7 @@ const RESTORE_CARD_TOOL: AnthropicTool = {
   },
 };
 
-const COPY_LINES_TOOL: AnthropicTool = {
+export const COPY_LINES_TOOL: AnthropicTool = {
   name: "copy_lines",
   description:
     "Put foods on the meal card from ONE source, with the numbers and source copied by the app exactly as stored: " +

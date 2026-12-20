@@ -48,7 +48,14 @@ Problems:
 
 Search timings, measured inside the database on real queries:
 
-- Text search (`search_foods_ranked_with_servings`): 41 ms average, 71 ms p90.
+- Text search (`search_foods_ranked_with_servings`): 41 ms average, 71 ms p90
+  **as the database admin**. Corrected 2026-12-20: as an app user it is a flat
+  210 to 240 ms on every query (20 foods measured), because the row rules on
+  `foods` run on every row. The app always searches as the user. So the hints
+  cost a plain log about a quarter of a second, not 40 ms. The new path stops
+  waiting at 400 ms (`FOOD_ONE_CONTEXT_MS`). A search function that applies
+  the "public or mine" rule itself would bring it back to about 40 ms: a
+  database change, not done.
 - Meaning search (`search_foods_semantic_with_servings`): 427 ms average,
   782 ms p90, plus the Voyage call before it (not timed apart).
 - The raw message as the search text: rows for 11 of 120 messages. It fails.
@@ -174,6 +181,33 @@ extra call.
 - The thread store, the user's food memory, the Precise cache.
 - Limits, paywall and `user_inputs`.
 
+## Build status (2026-12-20)
+
+Steps 0 to 5 are built on branch `claude/agent-food-log-accuracy-39b2aa`,
+behind `FOOD_ONE_AGENT` (unset = nobody, so production is as before). Nothing
+is deployed and the switch is set nowhere.
+
+- `supabase/functions/ai-coach/foodOne.ts`: the context builder, the tools,
+  fact x amount, the checks, the loop. `foodOneApp.ts`: the app topics.
+- `foodBar.ts` `runOneMessage`: the run as the food box's own outcome, or
+  null so today's path answers (a failed run, a card the app cut short).
+- `index.ts`: both paths (stream and JSON) try the one agent first when the
+  switch is on for the account. A photo message stays on today's path.
+- Tests (scripted model, no cost): `foodOne.test.ts`, `foodOneBar.test.ts`,
+  `foodOneApp.test.ts`.
+- `scripts/food-one-eval/run.mts`: 18 real messages against a real model.
+  `DRY=1` is free. **A real model has not seen this prompt yet**: no paid run
+  was made (owner rule of 2026-12-20: no API credit without a yes).
+
+Differences from the plan below:
+
+- The on-demand tool is `load_app_data` with six topics (profile, nutrition,
+  training, plan, recovery, notes), read from the chat's own user context. It
+  is a read. The chat's action tools (change a day, save a routine) are not
+  reachable from the food box.
+- Not one PR per step: the steps are one change, off by default.
+- The tool block is about 5,700 tokens (18 tools). It is cached.
+
 ## Build steps
 
 Each step is its own PR. The new path sits beside the old one behind a new
@@ -228,5 +262,8 @@ again, lines that are guesses (45% now).
   many tools may call one it does not need. Start with Haiku for every
   message and measure. Open: hand a hard message to Sonnet.
 - **The meaning search is slow** (427 ms with an index). Not looked into yet.
+- **The text search is slow for an app user** (about 220 ms; see the numbers
+  above). Until the search function is changed, a plain log in the new path
+  waits up to 400 ms for its hints before the model call.
 - **`ask_user` in the app.** A question can be served as a reply today. A
   better look (answer chips) would need an app change by OTA.
