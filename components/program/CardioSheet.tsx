@@ -34,7 +34,7 @@ import { markWorkoutSource, track } from '@/lib/analytics';
 import { enqueueWorkout, newClientId, type PendingWorkout } from '@/lib/syncQueue';
 import { CARDIO_METRIC_TYPES, CARDIO_MUSCLE_GROUP } from '@/lib/activityGoals';
 import {
-  buildCardioLogEntry, cardioChoices, cardioDays, setCardioStart, usesDistance,
+  buildCardioLogEntry, cardioChoices, cardioDays, setCardioStart, sportsFirst, usesDistance,
   DEFAULT_MINUTES, FALLBACK_CARDIO, MAX_MINUTES, MIN_MINUTES, type CardioExercise,
 } from '@/lib/cardioLog';
 import { SheetHandle } from '@/components/ui/SheetHandle';
@@ -45,6 +45,8 @@ interface Props {
   onClose: () => void;
   /** A session was logged: the parent re-reads its count. */
   onLogged: () => void;
+  /** Sports the person named (lib/namedActivities): they go first in the list. */
+  sports?: string[];
 }
 
 type Mode = 'start' | 'log';
@@ -59,7 +61,7 @@ const MAX_DISTANCE = 100;
 // migration adds a row, and the sheet should open with it already there.
 let cachedChoices: CardioExercise[] | null = null;
 
-export function CardioSheet({ visible, onClose, onLogged }: Props) {
+export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
   const { C } = useTheme();
   useBodyPause(visible);
   const insets = useSafeAreaInsets();
@@ -191,7 +193,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
     <Portal>
       {visible && (
         <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={saving ? undefined : onClose}>
-          <SheetSlide inMs={350} outMs={200}>
+          <SheetSlide outMs={200}>
             <View
               style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
             >
@@ -242,7 +244,7 @@ export function CardioSheet({ visible, onClose, onLogged }: Props) {
                   {mode === 'start' ? 'What are you doing?' : 'What did you do?'}
                 </Text>
                 <ScrollView style={s.chipScroll} contentContainerStyle={s.chipWrap} showsVerticalScrollIndicator={false}>
-                  {choices.map((ex) => {
+                  {sportsFirst(choices, sports ?? []).map((ex) => {
                     const active = picked?.name === ex.name;
                     return (
                       <TouchableOpacity

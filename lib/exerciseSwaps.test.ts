@@ -129,3 +129,17 @@ Deno.test("limit keeps the best options", () => {
   assertEquals(rankSwaps({ from: FROM, exercises: CATALOG, limit: 2 }).map((o) => o.exercise.id), ["inc-bb", "inc-fly"]);
   assertEquals(rankSwaps({ from: FROM, exercises: CATALOG, limit: 0 }), []);
 });
+
+Deno.test('swaps: only what the person has the kit for; no label and no list hide nothing', () => {
+  const ex = (id: string, name: string, equipment?: string[] | null) =>
+    ({ id, name, muscle_group: 'Chest', target_muscle: 'Chest', swap_pattern: 'horizontal_press', equipment });
+  const exercises = [
+    ex('bp', 'Bench Press', ['barbell', 'rack', 'bench']), ex('fl', 'Dumbbell Floor Press', ['dumbbells']),
+    ex('pu', 'Push-up', []), ex('own', 'My Press', null), ex('old', 'Old Cache Press'),
+  ];
+  const names = (kit: string[] | null) => rankSwaps({ from: ex('x', 'Dip'), exercises, kit }).map((o) => o.exercise.id).sort();
+  assertEquals(names([]), ['old', 'own', 'pu']);
+  assertEquals(names(['dumbbells']), ['fl', 'old', 'own', 'pu']);
+  assertEquals(names(['gym']).length, 5);
+  assertEquals(names(null).length, 5);
+});

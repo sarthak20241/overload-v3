@@ -20,7 +20,7 @@ import { missingColumn, withoutColumns } from './missingColumn';
 import { sourceBeforeOrigin } from './recipeLine';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { unlessSame } from '@/lib/sameJson';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { FunctionRegion } from '@supabase/supabase-js';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useSupabaseClient, getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
@@ -46,6 +46,7 @@ import { buildYourFoods, type YourFood, type YourFoodEntry, type YourFoodMark } 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FoodOutbox, isRefused, LINE_GONE, overlayDay, type OutboxEdit, type OutboxItem, type OutboxRow } from '@/lib/foodOutbox';
 import { newClientId } from '@/lib/syncQueue';
+import { readCoachCard, type CoachSeed } from '@/lib/coachSeed';
 import {
   type MealType, type FoodDef, type FoodServing,
   nutrientsForAmount, resolveBaseAmount, foodCategoryOf, searchFoods,
@@ -997,7 +998,10 @@ export type AutoLogSkipped = 'declined' | 'implausible' | 'write_error';
  *  string, not a second flag the server has to learn to read. */
 // 'food_photo' (lib/foodPhoto): this build can send meal photos. The server
 // reads it only on a request that carries `images`.
+// 'coach_cards' (lib/coachSeed): the Nutrition screen can open one of Drona's
+// change cards from a reply. The widget cannot, so it never says so.
 export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap', FOOD_PHOTO_CAPABILITY] as const;
+const supportsOf = (coachCards?: boolean) => [...FOOD_BAR_CAPABILITIES, ...(coachCards ? ['coach_cards'] : [])];
 
 /** Turns of a food conversation the app keeps and sends, and characters per
  *  turn. Mirrors FOOD_TURNS_KEPT / FOOD_TURN_CHARS in the ai-coach function's
@@ -1035,6 +1039,8 @@ export type ParseMealResult =
      *  The card keeps them as its text, so a follow-up corrects them like
      *  typed food. */
     photoText?: string;
+    /** `drona_line` answers a question the user asked beside the food. */
+    answers?: boolean;
   }
   // "Just log it" only: the request left and no answer came back (a dropped
   // stream). The server keeps working without us, so this is NOT retried
@@ -1051,6 +1057,10 @@ export type ParseMealResult =
     pendingMeal?: PendingFoodMeal | null;
     proposal?: { items: ParsedMealItem[]; note: string } | null;
     cleared?: boolean;
+    /** A change Drona offers ("log my weight 78"): lib/coachSeed. */
+    coachCard?: CoachSeed['card'] | null;
+    /** Drona answered something that is not food (askCoach.ts). */
+    answers?: boolean;
   }
   | {
     kind: 'error';
@@ -1195,6 +1205,8 @@ function toParseResult(data: any): ParseMealResult {
       message: String(data.declined.message),
       proposal,
       cleared: data.declined.cleared === true,
+      coachCard: readCoachCard(data.declined.coach_card),
+      ...(data.declined.coach_answer === true ? { answers: true } : {}),
       pendingMeal: data.declined.pending_meal?.status === 'awaiting_clarification' &&
           typeof data.declined.pending_meal.text === 'string' && typeof data.declined.pending_meal.question === 'string'
         ? {
@@ -1234,6 +1246,7 @@ function toParseResult(data: any): ParseMealResult {
   const skipped = data?.auto_log_skipped;
   return {
     kind: 'parsed',
+    ...(data.coach_answer === true ? { answers: true } : {}),
     meal: {
       meal_type: mealType,
       items: (parsed.items as any[]).map((i) => toParsedItem(i, mealType)),
@@ -1386,8 +1399,9 @@ export async function parseMealStreaming(
         // This build can draw a save card in the food bar. Builds without this
         // flag get a create served as a log, because they have nothing to draw
         // one with (see clientSupportsFoodCreate in the edge function).
-        supports: FOOD_BAR_CAPABILITIES,
+        supports: supportsOf(args.coachCards),
         text,
+        ...(args.typedText ? { typed_text: args.typedText } : {}),
         local_hour: now.getHours(),
         local_date: localDate,
         ...(args.mealHint ? { meal_hint: args.mealHint } : {}),
@@ -1559,6 +1573,10 @@ type ParseMealArgs = {
      *  search's "Ask Drona" is a one-food lookup with nowhere to put a save
      *  card, so it must not claim it can and gets a create served as a log. */
     canCreate?: boolean;
+  /** The caller can open one of Drona's change cards (lib/coachSeed). */
+  coachCards?: boolean;
+  /** The message as typed, when `text` is that without its day (lib/logDay). */
+  typedText?: string | null;
     /** Pipeline tier. Omitted means smart, which is what every existing caller
      *  wants and what the server assumes when the field is absent. 'super' is
      *  Precise, 'auto' is Auto. What a message says: lib/parseSpeed messageSpeed.
@@ -1604,8 +1622,9 @@ async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<Parse
       body: {
         mode: 'parse_meal',
         // A caller that can't draw a save card claims only what it sends.
-        ...(args.canCreate ? { supports: FOOD_BAR_CAPABILITIES } : images ? { supports: [FOOD_PHOTO_CAPABILITY] } : {}),
+        ...(args.canCreate ? { supports: supportsOf(args.coachCards) } : images ? { supports: [FOOD_PHOTO_CAPABILITY] } : {}),
         text,
+        ...(args.typedText ? { typed_text: args.typedText } : {}),
         ...(images ? { images: images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) } : {}),
         local_hour: now.getHours(),
         local_date: localDate,

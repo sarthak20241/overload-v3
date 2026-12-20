@@ -1,7 +1,7 @@
 /**
  * What the swap list ranks from: every exercise the person can pick (the
  * shared catalog and their own), with ids and swap tags, plus the names they
- * have logged before.
+ * have logged before and the equipment they have.
  *
  * Cache-first, then one read per app run: the list must open with no wait in
  * the gym, and it must work with no signal once it has loaded one time.
@@ -16,10 +16,14 @@ import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { getLocalPreviousPerformance } from '@/lib/previousPerformance';
 import { EXERCISE_LIBRARY } from '@/lib/exercises';
 import type { SwapExercise } from '@/lib/exerciseSwaps';
+import { missingColumn } from '@/lib/missingColumn';
+import { useKit } from '@/hooks/useKit';
 
 export type SwapCatalogRow = SwapExercise & { muscle_group: string; category: string };
 
 const COLUMNS = 'id, name, muscle_group, category, metric_type, created_by, target_muscle, swap_pattern';
+// With migration 20261221100000. Without it nothing is hidden.
+const WITH_KIT = `${COLUMNS}, equipment`;
 
 // One read per app run per account. The catalog changes rarely; a custom
 // exercise made today shows up on the next app start (untagged rows still
@@ -30,15 +34,20 @@ const readThisRun = new Set<string>();
 export const COMMON_EXERCISE_NAMES: ReadonlySet<string> = new Set(EXERCISE_LIBRARY.map((e) => e.name.toLowerCase()));
 
 /**
- * `refreshKey`: when it changes, "done before" is worked out again from this
- * device's workouts, so a session finished earlier in the same app run counts.
- * Pass what opens the list (the routine in the preview, the sheet's open flag).
+ * `listOpen`: the swap list itself is on screen. "Done before" is worked out
+ * each time it opens, and only then: it goes through every workout on this
+ * device, and the Today preview did that before its drawer could move
+ * (2026-12-20). A session finished earlier in the same app run counts too.
+ * `kitKey`: when it changes, the equipment is read again (useKit).
+ * `read`: false = only what this phone has saved, no network (a drawer that is
+ * built before it is opened).
  */
-export function useSwapCatalog(enabled: boolean, refreshKey?: unknown) {
+export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unknown, read = enabled) {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const isGuest = useIsGuestSession();
   const userId = isGuest ? null : (user?.id ?? null);
+  const kit = useKit(read, kitKey);
   const [rows, setRows] = useState<SwapCatalogRow[]>(() => (userId ? readCache<SwapCatalogRow[]>('swapCatalog', userId) ?? [] : []));
 
   useEffect(() => {
@@ -47,10 +56,15 @@ export function useSwapCatalog(enabled: boolean, refreshKey?: unknown) {
     // One page of the list. The API gateway sometimes answers a read with an
     // HTML error page instead of rows (seen while testing this hook); one
     // retry a moment later clears it.
+    let columns = WITH_KIT;
     const readPage = async (from: number): Promise<SwapCatalogRow[]> => {
       for (let attempt = 0; ; attempt += 1) {
-        const { data, error } = await supabase.from('exercises').select(COLUMNS).order('id').range(from, from + 999);
-        if (!error) return (data ?? []) as SwapCatalogRow[];
+        const { data, error } = await supabase.from('exercises').select(columns).order('id').range(from, from + 999);
+        if (!error) return (data ?? []) as unknown as SwapCatalogRow[];
+        if (columns !== COLUMNS && missingColumn(error, ['equipment'])) {
+          columns = COLUMNS;
+          continue;
+        }
         if (attempt >= 1 || cancelled) throw error;
         await new Promise((r) => setTimeout(r, 1500));
       }
@@ -59,7 +73,7 @@ export function useSwapCatalog(enabled: boolean, refreshKey?: unknown) {
       await hydrateCache(userId);
       const cached = readCache<SwapCatalogRow[]>('swapCatalog', userId);
       if (!cancelled && cached?.length) setRows(cached);
-      if (readThisRun.has(userId) && cached?.length) return;
+      if (!read || (readThisRun.has(userId) && cached?.length)) return;
       try {
         // RLS returns the catalog and this account's own rows, nobody else's.
         const all: SwapCatalogRow[] = [];
@@ -77,16 +91,16 @@ export function useSwapCatalog(enabled: boolean, refreshKey?: unknown) {
       }
     })();
     return () => { cancelled = true; };
-  }, [enabled, userId]);
+  }, [enabled, read, userId]);
 
   // Ids of rows whose name the person has logged before, from this device's
   // workouts (no network). Worked out only while the list is wanted.
   const doneIds = useMemo(() => {
-    if (!enabled || !userId || rows.length === 0) return new Set<string>();
+    if (!enabled || !listOpen || !userId || rows.length === 0) return new Set<string>();
     const logged = getLocalPreviousPerformance(userId, rows.map((r) => r.name));
     const names = new Set(Object.keys(logged));
-    return new Set(rows.filter((r) => names.has(r.name.trim().toLowerCase())).map((r) => r.id));
-  }, [enabled, userId, rows, refreshKey]);
+    return new Set(rows.filter((r) => names.has(r.name)).map((r) => r.id));
+  }, [enabled, listOpen, userId, rows]);
 
-  return { exercises: rows, doneIds, available: !!userId && rows.length > 0 };
+  return { exercises: rows, doneIds, kit, available: !!userId && rows.length > 0 };
 }

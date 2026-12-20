@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useBodyPause } from '@/hooks/useBodyPause';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
@@ -84,7 +84,15 @@ interface Props {
   onAskCoach?: () => void;
   /** Show a swap button on each exercise (signed-in only; guests have no catalog to rank). */
   allowSwap?: boolean;
+  /** True as the sheet starts to slide up, false once it is down. */
+  onUpChange?: (up: boolean) => void;
+  /** Built below the screen while nothing is open, so opening this routine only
+   *  has to move the sheet (hooks/useNativeSheet `warm`). Call `begin` in the tap. */
+  warm?: RoutineRaw | null;
 }
+
+/** `begin(id)`: start the slide of the sheet that is kept built, before React draws. */
+export type RoutineDetailSheetHandle = { begin: (routineId: string) => boolean };
 
 /** "0:45 · " for a timed slot with a target, "8-12 reps · " for a rep slot, and
  *  nothing for a timed slot without one (its stored 8-12 reps is only the
@@ -101,18 +109,57 @@ function routineSlotLabel(re: RoutineExerciseRaw, unit: DistanceUnit): string {
 // (trace on a OnePlus, 2026-12-20). Until then a row shows the clip's still.
 const CLIP_STEP_MS = 70;
 
-export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap }: Props) {
+/** Same object when there is nothing to clear, so no redraw. */
+const noSwaps = (prev: SessionSwaps): SessionSwaps => (Object.keys(prev).length ? {} : prev);
+
+/**
+ * The full-screen layer of the sheet. It holds "takes taps" itself, so a sheet
+ * that slides before React has drawn it (`begin`) takes them after one small
+ * redraw. Without it a tap on the moving sheet went to the screen behind.
+ */
+const SheetLayer = forwardRef<{ wake: () => void }, { open: boolean; children: ReactNode }>(function SheetLayer({ open, children }, ref) {
+  const [awake, setAwake] = useState(false);
+  useImperativeHandle(ref, () => ({ wake: () => setAwake(true) }), []);
+  useEffect(() => { if (open) setAwake(false); }, [open]);
+  const on = open || awake;
+  return (
+    <View
+      // A view with only a layout gets no native view of its own on Android,
+      // until pointerEvents turns 'none'. It was then put in at the start of the
+      // close, and every view of the sheet moved into it, clips too: one picture
+      // of 150 ms (trace on a OnePlus, 2026-12-20).
+      collapsable={false}
+      style={s.backdrop}
+      pointerEvents={on ? 'auto' : 'none'}
+      // Built but not open: a screen reader must not find it.
+      accessibilityElementsHidden={!on}
+      importantForAccessibility={on ? 'auto' : 'no-hide-descendants'}
+    >
+      {children}
+    </View>
+  );
+});
+
+export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap, onUpChange, warm = null }, handle) {
   const { C } = useTheme();
   // The routine stays on the sheet until the sheet is down.
-  const { mounted, slid, onSheetLayout, slideStyle } = useNativeSheet(!!openRoutine);
+  const { mounted, slid, onSheetLayout, begin, slideStyle, dimStyle } = useNativeSheet(!!openRoutine, { warm: !!warm, onSlideIn: () => onUpChange?.(true) });
+  const layer = useRef<{ wake: () => void }>(null);
+  useImperativeHandle(handle, () => ({
+    begin: (id) => {
+      const started = begin(id);
+      if (started) layer.current?.wake();
+      return started;
+    },
+  }), [begin]);
   const lastRoutine = useRef(openRoutine);
   if (openRoutine) lastRoutine.current = openRoutine;
-  const routine = openRoutine ?? (mounted ? lastRoutine.current : null);
+  const routine = openRoutine ?? (mounted ? lastRoutine.current : warm);
   // The owner drops onAskCoach together with the routine: keep its button in
   // place while the sheet goes down (nothing can be tapped by then).
   const lastAsk = useRef(onAskCoach);
   if (openRoutine) lastAsk.current = onAskCoach;
-  const askCoach = openRoutine ? onAskCoach : lastAsk.current;
+  const askCoach = onAskCoach ?? (openRoutine ? undefined : lastAsk.current);
   const rowCount = routine?.routine_exercises.length ?? 0;
   const [clipsOn, setClipsOn] = useState(0);
   useEffect(() => { if (!slid) setClipsOn(0); }, [slid]);
@@ -123,10 +170,17 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
     const timer = setTimeout(() => setClipsOn((n) => n + 1), CLIP_STEP_MS);
     return () => clearTimeout(timer);
   }, [openRoutine, slid, clipsOn, rowCount]);
-  useBodyPause(!!routine);
+  const inUse = !!openRoutine || mounted;
+  useBodyPause(inUse);
+  const tellUp = useRef(onUpChange);
+  tellUp.current = onUpChange;
+  useEffect(() => { if (!mounted) tellUp.current?.(false); }, [mounted]);
   const units = useUnits();
   const insets = useSafeAreaInsets();
-  const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);
+  // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
+  const [swaps, setSwaps] = useState<SessionSwaps>({});
+  const [swapping, setSwapping] = useState<string | null>(null);
+  const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, !!swapping, openRoutine?.id, inUse && !!allowSwap);
   const canSwap = !!allowSwap && swapCatalog.available;
   // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.
   useClipManifestVersion();
@@ -142,9 +196,6 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
     const y = rowTops.current.get(i);
     return y != null && y + 80 > clipWin.top - 40 && y < clipWin.top + clipWin.height + 40;
   };
-  // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
-  const [swaps, setSwaps] = useState<SessionSwaps>({});
-  const [swapping, setSwapping] = useState<string | null>(null);
   // The exercise list remounts at the top when another routine opens or the
   // swap list closes, and a fresh ScrollView sends no onScroll: start the clip
   // window (and the row positions it reads) over, so the rows on screen play.
@@ -157,9 +208,16 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
   const openId = openRoutine?.id;
   useEffect(() => {
     if (!openId) return;
-    setSwaps({});
+    setSwaps(noSwaps);
     setSwapping(null);
   }, [openId]);
+  // A sheet that stays built goes back to the plan and to its top once it is down.
+  useEffect(() => {
+    if (inUse) return;
+    setSwaps(noSwaps);
+    setSwapping(null);
+    listRef.current?.scrollTo({ y: 0, animated: false });
+  }, [inUse]);
   const catalogById = useMemo(() => new Map(swapCatalog.exercises.map((e) => [e.id, e])), [swapCatalog.exercises]);
   // The swap guide (lib/spotlight today_swap): the first exercise's swap
   // button, then Start. It waits while the swap list is open.
@@ -207,19 +265,14 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
 
   return (
     <Portal>
-      {/* collapsable={false}: a view with only a layout gets no native view of
-          its own on Android, until pointerEvents turns 'none'. It was then put
-          in at the start of the close, and every view of the sheet moved into
-          it, clips too: one picture of 150 ms (trace on a OnePlus, 2026-12-20). */}
-      <View collapsable={false} style={s.backdrop} pointerEvents={openRoutine ? 'auto' : 'none'}>
-        <Pressable
-          style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
-          onPress={onClose}
-        />
+      <SheetLayer key={routine.id} ref={layer} open={!!openRoutine}>
+        <Animated.View style={[StyleSheet.absoluteFill, dimStyle]}>
+          <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} />
+        </Animated.View>
         {/* The empty part above the sheet lets a tap through to the dim. */}
         <Animated.View style={[s.slide, slideStyle]} pointerEvents="box-none">
           <View
-            onLayout={onSheetLayout}
+            onLayout={(e) => onSheetLayout(e, routine.id)}
             style={[s.detailSheet, swapSlot ? s.detailSheetTall : null, {
               backgroundColor: C.card,
               borderColor: C.border,
@@ -234,6 +287,7 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
                 original={swaps[slotKey(swapSlot)] ? (catalogById.get(swapSlot.exercise_id) ?? swapSlot.exercises) : null}
                 exercises={swapCatalog.exercises}
                 doneIds={swapCatalog.doneIds}
+                kit={swapCatalog.kit}
                 excludeIds={new Set(sortedExercises.flatMap((re) => [shownOf(re).id, re.exercise_id]))}
                 onPick={(row, tier) => {
                   const key = slotKey(swapSlot);
@@ -307,7 +361,9 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
                       const y = e.nativeEvent.layout.y;
                       if (rowTops.current.get(i) !== y) {
                         rowTops.current.set(i, y);
-                        setClipWin((w) => ({ ...w }));
+                        // No clip plays before the sheet is up, so a redraw
+                        // then would only take time from the slide.
+                        if (slid) setClipWin((w) => ({ ...w }));
                       }
                     }}
                   >
@@ -416,10 +472,10 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
             </>)}
           </View>
         </Animated.View>
-      </View>
+      </SheetLayer>
     </Portal>
   );
-}
+});
 
 const s = StyleSheet.create({
   backdrop: {

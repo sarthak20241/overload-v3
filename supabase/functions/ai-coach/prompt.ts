@@ -9,6 +9,7 @@ import { FORM_PICTURE_BEHAVIOR, FORM_PICTURE_TOOL } from './formPicture.ts';
 import { LOAD_TOOLS_TOOL, ON_DEMAND_TOPICS, onDemandBehavior, type OnDemandPacks } from './onDemandTools.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 import { ALL_MUSCLE_GROUPS, CATEGORIES, METRIC_TYPE_VALUES } from '../_shared/exerciseVocab.ts';
+import { KIT_CHANGE_SCHEMA, KIT_ITEMS } from '../_shared/exerciseKit.ts';
 
 export interface PromptContext {
   userContext: unknown | null; // JSON from get_user_coach_context()
@@ -271,7 +272,7 @@ user_context.goals is the complete set of selected training goals. Honor all of 
 
 user_context.injury_notes is what they told us to train around: injuries, joint pain, past surgeries, conditions ("bad lower back, no heavy deadlifts"). Treat it as a HARD constraint on exercise selection: never program a movement it rules out, prefer safer variations that train the same muscles, and adjust warmup and load progression accordingly. It is the user's own words, not a medical history, so do not diagnose from it.
 
-user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. When they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it. These notes are from onboarding; an active memory fact about their equipment or where they train is what they told you later: where the two disagree, follow the memory fact, with the same hard limit.
+user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. user_context.equipment, when present, is the current list of what they have, and it wins over these notes and over memory: [] is nothing but their body, "gym" is everything. Suggest only what it covers, in chat too, unless they ask for an exercise by name or have other equipment that day. Without it, go by their words; when they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it. These notes are from onboarding; an active memory fact about their equipment or where they train is what they told you later: where the two disagree, follow the memory fact, with the same hard limit.
 
 user_context.session_minutes, when present, is the most minutes one of their workouts may take, from onboarding or their own words. It is a hard limit, not a preference: a session you write or change adds up (sets x (work + rest)) to no more than that. When time is short, cut rest and sets first and keep the main lifts; never stretch the session because the goal wants more volume. If the user asks in this conversation for a different session length, their words win: build to the length they asked for and say in one line that it differs from their saved time.
 
@@ -649,6 +650,7 @@ export const REMEMBER_FACT_TOOL: AnthropicTool = {
         type: 'string',
         description: 'Optional YYYY-MM-DD, the last day the fact counts, when the user gave one ("travelling until the 20th").',
       },
+      equipment_change: KIT_CHANGE_SCHEMA,
       replaces_key: {
         type: 'string',
         description: 'Optional. The key of a saved fact (from user_context.memory) that this one makes wrong. It ends now.',
@@ -1246,7 +1248,7 @@ export const OUTSIDE_WORKOUT_DAYS_BACK = 30;
 export const CHANGE_SCHEDULE_TOOL: AnthropicTool = {
   name: 'change_schedule',
   description:
-    `Change which session the user trains on a day, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead. This is how you answer "make today Pull", "swap today for legs", "move today's session to tomorrow", "skip Saturday", "plan my next week". A day can get one of their saved routines (session), become a rest day (rest), or go back to the normal rotation (clear). The TODAY card on the home screen shows the new day the moment the user taps the card this tool shows, so emit it as soon as you know what they want; the card is the confirmation. Moving a session is two changes: rest on the old day and the session on the new one. A session they already DID somewhere else is not a schedule change: log it with log_outside_workout, which is what moves the rotation on. No em dashes in any field.`,
+    `Change which session the user trains on a day, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead. This is how you answer "make today Pull", "swap today for legs", "move today's session to tomorrow", "skip Saturday", "plan my next week". A day can get one of their saved routines (session), become a rest day (rest), or go back to the normal rotation (clear). The TODAY card on the home screen shows the new day the moment the user taps the card this tool shows, so emit it as soon as you know what they want; the card is the confirmation. Moving a saved routine is two changes: rest on the old day and the session on the new one. A session that is not one of their saved routines cannot be moved with this: use plan_day_workout for the new day. A session they already DID somewhere else is not a schedule change: log it with log_outside_workout, which is what moves the rotation on. No em dashes in any field.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -1282,18 +1284,23 @@ export const CHANGE_SCHEDULE_TOOL: AnthropicTool = {
 export const PLAN_DAY_WORKOUT_TOOL: AnthropicTool = {
   name: 'plan_day_workout',
   description:
-    `Set exactly what the user trains on ONE day, for that day only, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead: a changed version of one of their saved routines ("today, swap squats for leg press and do 3 sets of bench") or a brand-new one-off workout ("I'm at a hotel gym today", "build me a quick 30 minute session"). Their saved routines are NEVER changed by it; the day shows this workout on the TODAY card and starts it when they tap Start. To change a routine, first read it (coach_get_user_details routines, or user_context.schedule.today_card.exercises when the day already has its own workout), then send the WHOLE workout with your changes in it, not only the changed lines. Search the catalog for any exercise you bring in. The user taps a card to apply, so emit it as soon as you know what they want. If they want the saved routine itself changed for good, that is a plan refine, not this. No em dashes in any field.`,
+    `Set exactly what the user trains on ONE day, for that day only, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead: a changed version of one of their saved routines ("today, swap squats for leg press and do 3 sets of bench") or a brand-new one-off workout ("I'm at a hotel gym today", "build me a quick 30 minute session"). Their saved routines are NEVER changed by it; the day shows this workout on the TODAY card and starts it when they tap Start. The card sets that one date and no other: never say, in the summary or in your words, that another day changes or becomes rest. To change a routine, first read it (coach_get_user_details routines, or user_context.schedule.today_card.exercises when the day already has its own workout), then send the WHOLE workout with your changes in it, not only the changed lines. Search the catalog for any exercise you bring in. The user taps a card to apply, so emit it as soon as you know what they want. If they want the saved routine itself changed for good, that is a plan refine, not this. No em dashes in any field.`,
   input_schema: {
     type: 'object',
     properties: {
       summary: {
         type: 'string',
-        description: 'One short line for the card, written as an OFFER: "Today\'s Push with leg press in for squats and 3 sets of bench. Your saved Push stays as it is." No em dashes.',
+        description: 'One short line for the card, written as an OFFER: "Today\'s Push with leg press in for squats and 3 sets of bench. Your saved Push stays as it is." When it puts today\'s session on a later day, end with: "Today still shows it until you make today a rest day." That line is for today only: a session taken from a coming day gets no line about its old day. No em dashes.',
       },
       date: { type: 'string', description: 'The user\'s local day, YYYY-MM-DD, from user_context.today. Never before today.' },
       based_on_routine: {
         type: 'string',
         description: 'The saved routine this is a changed version of, exactly as saved. The session then still counts as that routine in the rotation. Omit for a brand-new one-off.',
+      },
+      equipment_today: {
+        type: 'array',
+        items: { type: 'string', enum: ['gym', ...KIT_ITEMS] },
+        description: 'Only when they have other equipment that day than user_context.equipment says (a hotel gym, a trip): everything they have that day, [] for nothing. For this day only; it never changes their saved list.',
       },
       name: { type: 'string', description: 'What the day\'s workout is called: the routine\'s name, or a plain name for a one-off ("Hotel gym full body"). Max 80 characters.' },
       exercises: {
@@ -1423,7 +1430,7 @@ What the user sees: the TODAY card on the home screen offers one session a day, 
 
 change_schedule, for any request to change a day:
 - "Make today Pull" / "swap today for legs": one change, today, session, that routine.
-- "Move today's session to tomorrow": two changes: today rest, tomorrow session with today's routine (today_card.session).
+- "Move today's session to tomorrow": two changes: today rest, tomorrow session with today's routine (today_card.session). When today_card is a one_off it is no saved routine: show one plan_day_workout card for tomorrow with its name and exercises, say that today still shows the session, and offer to make today a rest day next.
 - "Skip today" / "I'm resting Saturday": rest on that day. The session stays due and comes back after the rest.
 - "Plan my week": one change per day they named. Leave the other days to the rotation.
 - "Undo that" / "back to normal": clear on those days.
@@ -1434,6 +1441,7 @@ plan_day_workout, for changing what is IN a day's session, or a workout that is 
 - "Today, swap squats for leg press" / "only 3 sets of bench today" / "make today lighter, I slept badly": read the routine first (coach_get_user_details routines, or today_card.exercises when today already has its own workout), then send the whole workout with only those changes, and based_on_routine set to it.
 - "I'm at a hotel gym", "build me a quick 30 minute workout", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
 - It changes that day only. Their saved routine stays exactly as it is, and the card says so. If they want the routine changed for good, that is a refine of their plan, not this.
+- "I'm at a hotel today" changes that day only: give equipment_today, and never save it with remember_fact.
 - A workout already open on screen is changed with the workout's own chat, not with this.
 
 A limit they state is a request, even with no ask in it:

@@ -235,7 +235,7 @@ export function ExerciseClipViewer() {
             accessibilityLabel="Close"
           />
         </Animated.View>
-        <SheetSlide inMs={300} outMs={200}>
+        <SheetSlide outMs={200}>
           <View
             style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, maxHeight: height - insets.top - Spacing.xl }]}
           >

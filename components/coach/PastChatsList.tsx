@@ -8,23 +8,21 @@
  * shows the words around a match. Tap a row to open it; hold a row to delete
  * it (asked first). The chat on screen carries a dot.
  *
- * The slide is a transform this view owns, not a Reanimated entering/exiting
- * animation: those pin the native frame, and the coach sheet resizes for the
- * keyboard (see hooks/useSheetSlide).
+ * The slide is a transform on the native driver, not a Reanimated
+ * entering/exiting animation: those pin the native frame, and the coach sheet
+ * resizes for the keyboard (see hooks/useSheetSlide).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, Pressable, FlatList, StyleSheet, TextInput, Keyboard, useWindowDimensions,
+  Animated, View, Text, Pressable, FlatList, StyleSheet, TextInput, Keyboard, useWindowDimensions,
 } from 'react-native';
-import Animated, {
-  Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming,
-} from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Icon } from '@/components/ui/Icon';
 import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { haptics } from '@/lib/haptics';
+import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
 import type { CoachConversationHit, CoachConversationSummary } from '@/lib/coachConversations';
 
 /** "Today", "Yesterday", a weekday inside the week, else a short date. */
@@ -42,8 +40,6 @@ export function whenLabel(ts: number, now = Date.now()): string {
     : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-const SLIDE_IN_MS = 260;
-const SLIDE_OUT_MS = 200;
 const FADE = 28;
 const BAR_HEIGHT = 48;
 
@@ -74,7 +70,7 @@ export function ChatDrawer({
   const [query, setQuery] = useState('');
 
   // Starts off screen, so the first frame after mount is never the open drawer.
-  const x = useSharedValue(-width);
+  const x = useRef(new Animated.Value(-width)).current;
   const [mounted, setMounted] = useState(visible);
   // The close callback lands late: a drawer opened again must stay mounted.
   const visibleRef = useRef(visible);
@@ -87,15 +83,16 @@ export function ChatDrawer({
   useEffect(() => {
     visibleRef.current = visible;
     if (visible) {
-      setMounted(true);
-      x.value = withTiming(0, { duration: SLIDE_IN_MS, easing: Easing.out(Easing.cubic) });
-    } else {
-      x.value = withTiming(-width, { duration: SLIDE_OUT_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
-        if (finished) runOnJS(unmountIfClosed)();
+      // The list first, then the slide, so the drawer does not jump in.
+      if (!mounted) { setMounted(true); return; }
+      const raf = requestAnimationFrame(() => {
+        Animated.spring(x, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start();
       });
+      return () => cancelAnimationFrame(raf);
     }
-  }, [visible, width, x, unmountIfClosed]);
-  const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+    Animated.spring(x, { toValue: -width, ...SHEET_OUT, useNativeDriver: true })
+      .start(({ finished }) => { if (finished) unmountIfClosed(); });
+  }, [visible, mounted, width, x, unmountIfClosed]);
 
   const typed = query.trim();
   // `conversations` is a dependency on purpose: a delete changes the results.
@@ -115,7 +112,7 @@ export function ChatDrawer({
 
   return (
     <Animated.View
-      style={[StyleSheet.absoluteFill, { backgroundColor: C.background }, slideStyle]}
+      style={[StyleSheet.absoluteFill, { backgroundColor: C.background, transform: [{ translateX: x }] }]}
       pointerEvents={visible ? 'auto' : 'none'}
     >
       {searching ? (

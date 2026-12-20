@@ -23,6 +23,7 @@ import {
   PHOTO_LONG_EDGE,
   PHOTO_MAX_IMAGES,
   photoButtonShows,
+  photoJoinsCard,
   photoCameraAllowed,
   photoLoggingAllowed,
   photoShownText,
@@ -57,7 +58,7 @@ Deno.test("size: never zero, never fractional", () => {
 // ── when the camera button shows ────────────────────────────────────────────
 
 // A dev build.
-const on = { flag: "on", os: "ios", version: "1.0.0", dev: true, signedIn: true, cardOnScreen: false };
+const on = { flag: "on", os: "ios", version: "1.0.0", dev: true, signedIn: true, busy: false };
 
 Deno.test("button: needs the flag on", () => {
   assertEquals(FOOD_PHOTO_FLAG, "food-photo");
@@ -95,11 +96,17 @@ Deno.test("allowed: the camera screen and the hand-off need the flag and the ver
   assert(!photoLoggingAllowed({ flag: "on", os: "ios", version: "1.0.5", dev: false }));
 });
 
-Deno.test("button: signed in, and only with no card under review", () => {
+Deno.test("button: signed in, and not while a parse runs or a failed Add waits", () => {
   const dev = { ...on, dev: true };
   assert(photoButtonShows(dev));
   assert(!photoButtonShows({ ...dev, signedIn: false }));
-  assert(!photoButtonShows({ ...dev, cardOnScreen: true }));
+  assert(!photoButtonShows({ ...dev, busy: true }));
+});
+
+Deno.test("join: a photo joins the card only for the same diary day", () => {
+  assert(photoJoinsCard("2026-12-19", "2026-12-19"));
+  assert(!photoJoinsCard("2026-12-18", "2026-12-19"));
+  assert(!photoJoinsCard(null, "2026-12-19"));
 });
 
 Deno.test("capability: the name the server reads", () => {

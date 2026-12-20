@@ -2,7 +2,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   countSkip, newWarmup, pickWarmup, SKIPS_TO_STOP, WARMUP_MOVES, warmupLabel, warmupMinutes, warmupToSave, YOGA_FLOWS, YOGA_POSES, tickMove, timerSteps, warmupMovesToSave,
-  moveFill, nextStep, previousStep, tipAt, WARMUP_TIPS } from './warmup.ts';
+  moveFill, nextStep, oneSided, mirrored, previousStep, tipAt, WARMUP_TIPS } from './warmup.ts';
 import { everydaySteps } from './exerciseSteps.ts';
 import { findClipId, normClipName } from './exerciseClipPick.ts';
 
@@ -125,7 +125,7 @@ Deno.test('moves ticked one by one: some are saved by name, the last one finishe
   assertEquals(warmupMovesToSave({ ...newWarmup([], { on: true, yoga: false })!, status: 'done' }), null); // Done with no ticks = all
 });
 
-Deno.test('the timer runs every move for its full time, and a hold once on each side', () => {
+Deno.test('the timer runs every move for its full time, and a one-sided move once on each side', () => {
   const steps = timerSteps(YOGA_FLOW);
   assertEquals(steps.filter((x) => x.kind === 'go').reduce((n, x) => n + x.seconds, 0), 300);
   assertEquals(steps.filter((x) => x.last).map((x) => x.move.name), YOGA_FLOW.map((m) => m.name));
@@ -133,8 +133,30 @@ Deno.test('the timer runs every move for its full time, and a hold once on each 
     steps.filter((x) => x.move.name === 'Low Lunge').map((x) => [x.kind, x.seconds, x.side, x.last]),
     [['ready', 5, 'First side', false], ['go', 30, 'First side', false], ['ready', 3, 'Other side', false], ['go', 30, 'Other side', true]],
   );
-  // Counted moves change sides by themselves: one countdown.
-  assertEquals(timerSteps(WARMUP_MOVES.filter((m) => m.name === 'Bird Dog')).map((x) => x.kind), ['ready', 'go']);
+  // A counted move too: its clip shows one side, so the second half shows it mirrored.
+  const sides = (name: string) => timerSteps(WARMUP_MOVES.filter((m) => m.name === name)).filter((x) => x.kind === 'go').map((x) => [x.seconds, x.side]);
+  assertEquals(sides('Bird Dog'), [[30, 'First side'], [30, 'Other side']]);
+  assertEquals(sides('Side Lunge'), [[50, undefined]]); // its clip shows both sides
+  assertEquals(sides('Bodyweight Squat'), [[45, undefined]]);
+  const dog = timerSteps(WARMUP_MOVES.filter((m) => m.name === 'Bird Dog'));
+  assertEquals(dog.map((x) => mirrored(x, 1)), [false, false, true, true]);
+  const march = timerSteps(WARMUP_MOVES.filter((m) => m.name === 'March in Place'));
+  assertEquals([mirrored(march[0], 1), mirrored(march[1], 30), mirrored(march[1], 29), mirrored(march[1], 0)], [false, false, true, true]);
+});
+
+// Each of these clips was looked at: it shows one side only. A new "each side" move fails here until its clip is looked at too.
+Deno.test('the moves whose clip is mirrored for the other side', () => {
+  const all = [...WARMUP_MOVES, ...YOGA_FLOWS.flat()].filter(oneSided).map((m) => m.name);
+  assertEquals([...new Set(all)].sort(), [
+    'Ankle Rocks', 'Bird Dog', 'Kneeling Back Rotation', 'Leg Circles', 'Leg Swings', 'Low Lunge', 'Seated Twist',
+    'Standing Knee Hug', 'Supine Twist', 'Thread the Needle', 'Triangle Pose', 'Warrior II', "World's Greatest Stretch",
+  ]);
+});
+
+Deno.test('a tip never tells you to change sides when the timer does it', () => {
+  for (const m of [...WARMUP_MOVES, ...YOGA_FLOWS.flat()].filter(oneSided)) {
+    for (const t of WARMUP_TIPS[m.name]) assert(!/change|halfway/i.test(t), `${m.name}: ${t}`);
+  }
 });
 
 Deno.test('every move and pose has three short tips, and no tip is for a move that is gone', () => {

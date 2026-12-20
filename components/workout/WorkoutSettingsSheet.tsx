@@ -54,7 +54,7 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
     <Portal>
       {visible && (
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-      <SheetSlide inMs={350} outMs={200}>
+      <SheetSlide outMs={200}>
         <View
           style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.md }]}
         >

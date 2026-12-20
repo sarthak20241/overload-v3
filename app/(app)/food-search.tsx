@@ -32,7 +32,8 @@ import {
 import * as Application from 'expo-application';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useTheme } from '@/hooks/useTheme';
 import { useUnits } from '@/hooks/useBasicInfo';
@@ -219,7 +220,7 @@ export default function FoodSearchScreen() {
   );
   const showPhoto = canAskDrona && photoButtonShows({
     flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__,
-    signedIn: !!isSignedIn, cardOnScreen: false,
+    signedIn: !!isSignedIn, busy: false,
   });
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);

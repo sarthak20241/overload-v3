@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useNavigation } from 'expo-router';
+import { useNavigation } from '@/hooks/useFocusEffect';
 import { coachSessions } from '@/components/ai/AICoachModal';
 import { useClerkUser } from '@/hooks/useClerkUser';
 

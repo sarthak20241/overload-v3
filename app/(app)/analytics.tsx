@@ -1,7 +1,9 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { keyboardCover } from '@/hooks/keyboardCover';
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
+import { RouteParam } from '@/components/ui/RouteParam';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, BackHandler, Pressable, TextInput, useWindowDimensions,
   Platform, Keyboard, AppState,
@@ -24,6 +26,7 @@ import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { useBasicInfo, useUnits } from '@/hooks/useBasicInfo';
 import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { liftTextIn, tapeUnit, typedNumber, weightIn, weightText, type UnitKind } from '@/lib/unitPrefs';
@@ -375,7 +378,7 @@ function BottomDrawer({
 
   // Transform-driven slide — see useSheetSlide for why this can't be
   // Reanimated's entering/exiting (they would pin the keyboard lift below).
-  const { mounted, slideStyle } = useSheetSlide(visible, 320, 200);
+  const { mounted, slide } = useSheetSlide(visible);
 
   // <Portal> has no onRequestClose, so wire the Android hardware back button.
   useEffect(() => {
@@ -412,16 +415,16 @@ function BottomDrawer({
   return (
     <Portal>
       {mounted && (
-      <View style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents={visible ? 'auto' : 'none'}>
+      <View collapsable={false} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents={visible ? 'auto' : 'none'}>
         {/* Backdrop tracks `visible`, so it clears the moment the sheet is
             dismissed instead of lingering through the slide-out. */}
         {visible && (
           <Pressable style={[StyleSheet.absoluteFillObject, { backgroundColor: C.overlay }]} onPress={onClose} />
         )}
-        <Animated.View
+        <SheetView
+          slide={slide}
           style={[
             styles.drawerSheet,
-            slideStyle,
             {
               // Lift above the keyboard: this sheet renders in the app's own
               // window via <Portal>, which is not resized for the keyboard.
@@ -440,7 +443,7 @@ function BottomDrawer({
             <View style={[styles.drawerHandle, { backgroundColor: C.handle }]} />
             {children}
           </View>
-        </Animated.View>
+        </SheetView>
       </View>
       )}
     </Portal>
@@ -1477,6 +1480,7 @@ function get7DayDuration(workouts: WorkoutRaw[]): { data: number[]; labels: stri
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 function AnalyticsScreen() {
   useRenderCost('analytics');
+  useFocusDay(); // the charts count back from today
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
   // inset comes one frame late, so a tab's first open drew the title under the clock.
@@ -1528,7 +1532,7 @@ function AnalyticsScreen() {
   // param so a remount cannot open it again (the stamp ref covers the moment
   // before the cleared param lands). Only once loaded and focused, so the
   // drawer slides up where the user can see it.
-  const { logWeight } = useLocalSearchParams<{ logWeight?: string }>();
+  const [logWeight, setLogWeight] = useState<string | undefined>(undefined); // <RouteParam> below
   const weighInAsked = useRef<string | undefined>(undefined);
   const [addBfOpen, setAddBfOpen] = useState(false);
   // Picks the body silhouette in the distribution card. Null just means "not
@@ -1993,6 +1997,7 @@ function AnalyticsScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
       <HeroWash />
+      <RouteParam name="logWeight" onValue={setLogWeight} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 0 }}

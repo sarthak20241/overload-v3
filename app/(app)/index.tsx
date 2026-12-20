@@ -6,7 +6,9 @@ import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform, useWindowDimensions,
   Animated as RNAnimated, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
-import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { RouteParam } from '@/components/ui/RouteParam';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
 import { WorkoutReminderAsk } from '@/components/push/WorkoutReminderAsk';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -53,7 +55,7 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
-import { RestCardioLine, YogaLine } from '@/components/workout/TodayLines';
+import { TodayLine } from '@/components/workout/TodayLine';
 import { useNamedActivities } from '@/hooks/useNamedActivities';
 import { newWarmup } from '@/lib/warmup';
 import { HologramHold } from '@/components/workout/BodyHologram';
@@ -84,7 +86,8 @@ import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/work
 import { groupSetsByExercise } from '@/lib/workoutSummary';
 import { useTodayNutrition, useNutritionTargets } from '@/lib/dietData';
 import { fuelOn } from '@/lib/fuelDays';
-import { RoutineDetailSheet, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
+import type { RoutineRaw } from '@/components/routines/RoutineDetailSheet';
+import { TodayPreview, type TodayPreviewHandle } from '@/components/routines/TodayPreview';
 import { setSessionSwaps } from '@/lib/sessionSwaps';
 import { useWidgetFuel } from '@/hooks/useWidgetFuel';
 import { updateWidgets } from '@/lib/glance';
@@ -173,6 +176,7 @@ function DashboardScreen() {
   const router = useRouter();
   const { C } = useTheme();
   const units = useUnits();
+  useFocusDay(); // today's card, fuel and week are read from the clock at render
   const fuel = useTodayNutrition();
   // `reload` too: a calories card changes the targets underneath this ring,
   // and so does a chat with Drona on another screen. Re-read on every focus
@@ -197,7 +201,10 @@ function DashboardScreen() {
   // The session-preview sheet opened from the "today" card (planned suggestion).
   const previewRecommendation = useRef<RecommendationVisit | null>(null);
   const recommendationCardRef = useRef<View>(null);
-  const [detailRoutine, setDetailRoutine] = useState<RoutineRaw | null>(null);
+  // It keeps its own routine: opening it does not redraw this screen.
+  const preview = useRef<TodayPreviewHandle>(null);
+  const [previewUp, setPreviewUp] = useState(false);
+  const previewCovers = useCallback(() => preview.current?.isOpen() ?? false, []);
   // The sheet opened from the "today" card once the day's session is done.
   // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -1076,6 +1083,10 @@ function DashboardScreen() {
     });
   }, [trainingKnown, todaySuggestion, today.view, routines, workouts, program, bodyGender, historyRoutine]);
 
+  // What a tap on the Today card opens: its drawer is built before the tap.
+  const warmPreview = (todaySuggestion.kind === 'planned' ? todaySuggestion.routine
+    : todaySuggestion.kind === 'rest' ? todaySuggestion.next : null) as RoutineRaw | null ?? null;
+
   const closeDoneSheet = useCallback(() => setDoneSheetOpen(false), []);
 
   const handleUpNextPress = () => {
@@ -1083,9 +1094,9 @@ function DashboardScreen() {
     track('today_up_next_tapped', { kind: upNext?.kind ?? null });
     setDoneSheetOpen(false);
     if (upNext?.kind === 'planned') {
-      setDetailRoutine(upNext.routine as RoutineRaw);
+      preview.current?.open(upNext.routine as RoutineRaw);
     } else if (upNext?.kind === 'rest') {
-      setDetailRoutine(upNext.next as RoutineRaw);
+      preview.current?.open(upNext.next as RoutineRaw);
     } else if (upNext?.kind === 'new') {
       setAiCoachTopic(undefined);
       setAiCoachInitialScreen('workout');
@@ -1138,11 +1149,11 @@ function DashboardScreen() {
       return;
     }
     if (todaySuggestion.kind === 'rest' && todaySuggestion.next) {
-      setDetailRoutine(todaySuggestion.next as RoutineRaw);
+      preview.current?.open(todaySuggestion.next as RoutineRaw);
       return;
     }
     if (todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
-      setDetailRoutine(todaySuggestion.routine as RoutineRaw);
+      preview.current?.open(todaySuggestion.routine as RoutineRaw);
     }
   };
 
@@ -1166,12 +1177,13 @@ function DashboardScreen() {
   // A tap on a widget or on the live workout card (lib/widgetLinks). It waits
   // until today's session is known, and is then used up: this screen stays
   // mounted, and the next tap must work too.
-  const { today: widgetTap } = useLocalSearchParams<{ today?: string }>();
+  const [widgetTap, setWidgetTap] = useState<string | undefined>(undefined); // <RouteParam> below
   const widgetTapReady = workoutActive
     || (widgetTap === 'live' ? !getActiveWorkoutSnapshot() : trainingKnown && todaySuggestion.kind !== 'preparing');
   useFocusEffect(useCallback(() => {
     if (!widgetTap || !widgetTapReady) return;
     router.setParams({ today: undefined });
+    setWidgetTap(undefined); // used up now, not a render later
     // 'push' is a tapped workout reminder, which PushTaps counted.
     if (widgetTap !== 'push') track('widget_opened', { target: widgetTap, workout_active: workoutActive });
     // A workout that runs is always what they came for.
@@ -1185,7 +1197,7 @@ function DashboardScreen() {
   // Open Coach Drona on the previewed routine. Drona opens on it; the coach
   // already has the user's training as server-side context.
   const askCoachAboutRoutine = (routine: RoutineRaw) => {
-    setDetailRoutine(null);
+    preview.current?.close();
     setAiCoachSource('routine_preview');
     setAiCoachTopic({
       source: 'routine_preview',
@@ -1411,7 +1423,7 @@ function DashboardScreen() {
     doneSheetOpen,
     workoutMinimized: workoutActive,
     introUp,
-  }) && !feedbackOpen && !reminderAskOpen && !detailRoutine && !resumeAsking && (introUp || !phasePopup);
+  }) && !feedbackOpen && !reminderAskOpen && !previewUp && !resumeAsking && (introUp || !phasePopup);
   useSpotlightTour('intro', introReady);
   // Not while the session preview sheet is up (it has its own guide).
   // Before the tiles are measured, the dashboard scrolls so the whole stats
@@ -1513,30 +1525,30 @@ function DashboardScreen() {
   }, [tellLift]);
   const heroLift = useAnimatedStyle(() => ({ transform: [{ translateY: -tellLift.value }] }));
   const dashViewH = useRef(0);
-  const recommendationFocused = useIsFocused();
   const { height: windowHeight } = useWindowDimensions();
   // The hero is pinned and covered by the sheet when scrolled. Be conservative:
   // only count the foreground Today card at the top, with no modal covering it.
-  const canRecordImpression = recommendationFocused && !loading && !popupShowing && !splitPromptShowing &&
+  const canRecordImpression = !loading && !popupShowing && !splitPromptShowing &&
     !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
-    !detailRoutine && !workoutActive && !phasePopup;
+    !previewUp && !workoutActive && !phasePopup;
   const measureRecommendation = useCallback(() => {
-    if (!recommendationVisit || !canRecordImpression || AppState.currentState !== 'active' || dashY.current > 24) return;
+    if (!recommendationVisit || !canRecordImpression || previewCovers() || AppState.currentState !== 'active' || dashY.current > 24) return;
     recommendationCardRef.current?.measureInWindow((_x, y, width, height) => {
       if (screenFocusedRef.current && AppState.currentState === 'active' && dashY.current <= 24 &&
           width > 0 && height > 0 && y >= 0 && y + height <= windowHeight) {
         void recordRecommendationVisit(supabase, recommendationVisit, 'seen');
       }
     });
-  }, [recommendationVisit, canRecordImpression, windowHeight, supabase]);
-  useEffect(() => {
+  }, [recommendationVisit, canRecordImpression, previewCovers, windowHeight, supabase]);
+  // On focus, not from a "focused" value read here: that redraws the dashboard.
+  useFocusEffect(useCallback(() => {
     if (!canRecordImpression || !recommendationVisit) return;
     const timer = setTimeout(measureRecommendation, 350);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') measureRecommendation();
     });
     return () => { clearTimeout(timer); sub.remove(); };
-  }, [canRecordImpression, recommendationVisit, measureRecommendation]);
+  }, [canRecordImpression, recommendationVisit, measureRecommendation]));
   const statsGridBox = useRef<{ y: number; height: number } | null>(null);
   // The box under today's session: the words go to Drona as a chat topic.
   const [tellText, setTellText] = useState('');
@@ -1558,18 +1570,34 @@ function DashboardScreen() {
     setAiCoachOpen(true);
     setTellText('');
   };
-  // The TODAY card's one small line: a yoga warm-up for people who like yoga, or,
-  // on a rest day, a sport while the week's cardio goal is open.
+  // The TODAY card's one small line: yoga for people who named it, and a sport while
+  // the week's cardio goal is open. A session that has cardio in it needs no sport.
   const named = useNamedActivities(isGuestSession ? null : user?.id);
   const todayLine = (() => {
-    if (!user?.id || isGuestSession || !named) return null;
-    if (todaySuggestion.kind === 'planned') {
-      const exercises = (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
-      return newWarmup(exercises, { on: true, yoga: true })
-        ? <YogaLine userId={user.id} named={named.yoga} visible={canRecordImpression} scrollY={dashY} /> : null;
-    }
-    const target = todaySuggestion.kind === 'rest' ? activityTargetsFrom(activeProgram)?.cardioTarget : null;
-    return target ? <RestCardioLine userId={user.id} target={target} sports={named.cardio} /> : null;
+    const { kind } = todaySuggestion;
+    if (!user?.id || isGuestSession || !named || (kind !== 'planned' && kind !== 'rest')) return null;
+    const exercises: any[] = kind === 'rest' ? [] : (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
+    const yoga = !!newWarmup(exercises, { on: true, yoga: true });
+    const target = activityTargetsFrom(activeProgram)?.cardioTarget;
+    const cardio = !!target && (kind === 'rest' || (named.cardio.length > 0 && !exercises.some((e) => e.muscle_group === 'Cardio')));
+    if (!yoga && !cardio) return null;
+    const userId = user.id;
+    return (
+      <WhenFocused>
+        {(focused) => (
+          <TodayLine
+            userId={userId}
+            rest={kind === 'rest'}
+            yogaFits={yoga}
+            namesYoga={named.yoga}
+            cardioTarget={cardio ? target : null}
+            sports={named.cardio}
+            visible={focused && canRecordImpression}
+            scrollY={dashY}
+          />
+        )}
+      </WhenFocused>
+    );
   })();
 
   // Calories still to eat today.
@@ -1591,6 +1619,7 @@ function DashboardScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <RouteParam name="today" onValue={setWidgetTap} />
       {/* The hero: a lighter surface behind the top of the screen. It stays
           put; the page's sheet (below) scrolls up over it. */}
       <LinearGradient
@@ -2196,26 +2225,26 @@ function DashboardScreen() {
       {/* Session preview — the shared routine-detail sheet, opened from the
           "today" card. Start the session, or ask Drona about it. Editing lives
           in the Routines tab (where the editor is), so no Edit action here. */}
-      <RoutineDetailSheet
-        routine={detailRoutine}
-        onClose={() => { previewRecommendation.current = null; setDetailRoutine(null); }}
-        onStartWorkout={(swaps) => {
-          const r = detailRoutine;
+      <TodayPreview
+        ref={preview}
+        warm={warmPreview}
+        onClose={() => { previewRecommendation.current = null; }}
+        onStart={(r, swaps) => {
           const visit = previewRecommendation.current;
           previewRecommendation.current = null;
-          setDetailRoutine(null);
-          if (r) startSession(r, swaps, 'today_card', visit);
+          startSession(r, swaps, 'today_card', visit);
         }}
-        onAskCoach={detailRoutine ? () => askCoachAboutRoutine(detailRoutine) : undefined}
-        allowSwap
+        onAskCoach={askCoachAboutRoutine}
+        onUpChange={setPreviewUp}
       />
 
       <WhenFocused>{(screenFocused) => (
       <WorkoutReminderAsk
         ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen && !feedbackOpen
-          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+          && !doneSheetOpen && !previewUp && !workoutActive && !phasePopup}
         popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
+        covered={previewCovers}
         onVisibleChange={setReminderAskOpen}
       />
       )}</WhenFocused>
@@ -2225,8 +2254,9 @@ function DashboardScreen() {
       <FeedbackAsk
         ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen
-          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+          && !doneSheetOpen && !previewUp && !workoutActive && !phasePopup}
         popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup || reminderAskOpen}
+        covered={previewCovers}
         onVisibleChange={setFeedbackOpen}
       />
       )}</WhenFocused>

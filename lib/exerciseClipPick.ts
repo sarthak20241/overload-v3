@@ -6,6 +6,7 @@
  * Two homes for a clip:
  * - Bundled in the app at 400 px (assets/exercise-clips/<exercise id>.mp4).
  *   Plays at once and offline. Every clip that exists at build time is here.
+ *   The warm-up's moves (lib/warmup.ts) are here at 720 px: their timer fills the screen.
  * - Cloudflare R2, behind CLIP_BASE_URL: `400/<id>.mp4` and `720/<id>.mp4`,
  *   plus `manifest.json` = { v: 1, clips: { <id>: <revision> },
  *   info: { <id>: [<catalog name>, 'w' | 'd'] } }. R2 holds the

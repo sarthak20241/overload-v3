@@ -215,18 +215,35 @@ export function photoLoggingAllowed(s: { flag: string | null; os: string; versio
   return s.flag === 'on' && photoCameraAllowed(s);
 }
 
-/** The camera button shows in the food box. Only with no card under review:
- *  a photo starts a meal, it does not correct one. */
+/** The camera button shows in the food box and on the meal card. With a card
+ *  under review the photo's foods JOIN that card (nutrition.tsx runParse).
+ *  `busy`: a parse is running, or a failed Add still holds its meal for Retry,
+ *  which a new send would throw away. */
 export function photoButtonShows(s: {
   flag: string | null;
   os: string;
   version: string | null;
   dev: boolean;
   signedIn: boolean;
-  cardOnScreen: boolean;
+  busy: boolean;
 }): boolean {
-  return s.signedIn && !s.cardOnScreen && photoLoggingAllowed(s);
+  return s.signedIn && !s.busy && photoLoggingAllowed(s);
 }
+
+/** A photo's foods join the card under review only when both are for the same
+ *  diary day ("2026-12-19"). Food search can send a photo for another day while
+ *  a card waits here, and a card is added to ONE day: joined, the photo's foods
+ *  would land on the wrong one. Such a photo gets a card of its own. */
+export function photoJoinsCard(cardDay: string | null, photoDay: string): boolean {
+  return cardDay !== null && cardDay === photoDay;
+}
+
+/** Said on a card when its photo raised a question. The answer could not be
+ *  tied to the photo beside a card, so the question is not asked there. */
+export const PHOTO_UNSURE_ON_CARD = 'I was not sure about that photo, so I added nothing from it. Send it again with a note, or type the food.';
+
+/** Said on a photo's own card when another day's card was waiting. */
+export const PHOTO_OTHER_DAY = 'This photo is for another day, so it has its own card. Tap the arrow by your words to go back to the meal you had not added yet.';
 
 // ── Hand-off from the camera screen ─────────────────────────────────────────
 

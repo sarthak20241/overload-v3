@@ -22,14 +22,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useWidgetFuel } from '@/hooks/useWidgetFuel';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import { useTheme } from '@/hooks/useTheme';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getFlagVariant, track } from '@/lib/analytics';
 import * as Application from 'expo-application';
-import { answersPhotoMeal, FOOD_PHOTO_FLAG, photoButtonShows, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
+import { answersPhotoMeal, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { noteFoodLogged } from '@/lib/pushRegistration';
 import { announceReady } from '@/lib/readyNotice';
@@ -75,6 +76,8 @@ import {
 } from '@/lib/parseSpeed';
 import { peekAutoMode, useAutoMode } from '@/hooks/useAutoMode';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
+import { AICoachModal } from '@/components/ai/AICoachModal';
+import { seedButtonLabel, type CoachSeed } from '@/lib/coachSeed';
 import {
   useDayNutrition, useNutritionTargets, useNutritionStreak, setLogMeal, setLogDate, ymd,
   type PendingFoodMeal, parseMeal, parseMealStreaming, logParsedMeal, undoParsedMeal, capNotice, capUpgradeContext, sectionsOf,
@@ -154,6 +157,9 @@ type ParseFlow =
       // stays, only the last message comes back to the box. Never stored.
       before?: ReviewBack;
       notice?: string | null;
+      // The change card that came with a reply. Its button shows only while
+      // `notice` is still that reply (seed.reply), so no other notice gets it.
+      seed?: CoachSeed | null;
       // Researched numbers that disagree with what is shown, offered as a
       // choice. Applying is local, so picking costs no round trip.
       proposal?: { items: ParsedMealItem[]; note: string } | null;
@@ -170,7 +176,7 @@ type ParseFlow =
     }
   // `fromPhoto`: the meal waiting on this question was read from a photo, so
   // its answer is never auto-logged (its portions are a read to check).
-  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean }
+  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean; seed?: CoachSeed | null; logged?: boolean }
   // On an add (write) failure we keep the reviewed meal so Retry re-attempts the
   // WRITE, not the whole AI parse (which would burn an API call + could differ).
   // `clientId`/`logDate`: a "Just log it" send that failed in transport. Retry
@@ -327,6 +333,8 @@ export default function NutritionScreen() {
     const sub = AppState.addEventListener('change', (next) => { if (next === 'active') tick(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, []);
+  // The same for a visit to this tab on a new day.
+  useFocusDay();
   const viewIso = ymd(viewDate);
   const todayIso = ymd(new Date());
   const isToday = viewIso === todayIso;
@@ -533,7 +541,7 @@ export default function NutritionScreen() {
   // read `targets`, the viewed day's own numbers.
   const {
     targets: baseTargets, isCustom, apply: applyTargets,
-    fuelDays, applyFuelDays, targetsOn, overrideOn, applyDayTarget,
+    fuelDays, applyFuelDays, targetsOn, overrideOn, applyDayTarget, reload: reloadTargets,
   } = useNutritionTargets();
   const targets = targetsOn(viewDate);
   const viewFuel = fuelOn(fuelDays, viewDate.getDay());
@@ -573,6 +581,8 @@ export default function NutritionScreen() {
   waitOpenRef.current = waitOpen;
   const resultOpenRef = useRef(false);
   resultOpenRef.current = resultOpen;
+  /** The camera was opened from the full-screen meal (openPhoto). */
+  const reopenResultRef = useRef(false);
   const focusedRef = useRef(false);
   const appActiveRef = useRef(AppState.currentState === 'active');
   // The meal last under review. A correction typed on the result screen
@@ -591,6 +601,12 @@ export default function NutritionScreen() {
     focusedRef.current = true;
     // Back on the tab: the meal waiting behind the bell is right here.
     readyInbox.remove('meal');
+    // Back from the camera, with or without a photo: the meal is up again,
+    // if it is still there.
+    if (reopenResultRef.current) {
+      reopenResultRef.current = false;
+      if (flowRef.current.status === 'review') setResultOpen(true);
+    }
     return () => {
       focusedRef.current = false;
       setWaitOpen(false);
@@ -914,11 +930,13 @@ export default function NutritionScreen() {
     [patterns, prevLines, byMeal],
   );
   const [copyMeal, setCopyMeal] = useState<MealType | null>(null);
+  const [coachSeed, setCoachSeed] = useState<CoachSeed | null>(null);
+  const [coachOpen, setCoachOpen] = useState(false);
   // The spotlight hints (food box, then Quick/Precise) wait while any sheet is
   // over the screen, or the lit hole would sit on the sheet. Here, below every
   // sheet's state, so none is left out.
   const sheetUp = resultOpen || resultDayOpen || calendarOpen || !!editEntry || fuelOpen || goalOpen
-    || waitOpen || speedSheetOpen || savedListOpen || copyMeal !== null;
+    || waitOpen || speedSheetOpen || savedListOpen || copyMeal !== null || coachOpen;
   // Not when a card or a widget sent the user here to type or talk (focus).
   const hintReady = !!isSignedIn && !focus && !micBusy && flow.status === 'idle' && !sheetUp;
   // The food guide (lib/spotlight): the box with an example ("Try it" fills
@@ -1174,6 +1192,9 @@ export default function NutritionScreen() {
     weekListRef.current?.scrollToOffset({ offset: weekIndex * winW, animated });
   }, [weekIndex, winW]);
 
+  // The day on screen before a message moved it. Kept past a failed send, so its Retry can go back too.
+  const dayBeforeRef = useRef<{ from: Date; to: Date } | null>(null);
+
   /** `retry`: re-send a "Just log it" send with its ORIGINAL id and day (from
    *  the error card or a "Drona didn't get" line). Forces auto mode even if the
    *  toggle has since been flipped: the user is retrying that send, not making
@@ -1187,7 +1208,8 @@ export default function NutritionScreen() {
     retry?: { clientId: string; logDate: string },
     from?: { mealHint: MealType; day: Date },
     /** Meal photos from app/food-photo (lib/foodPhoto). `raw` is then the
-     *  user's note and may be empty. A photo always starts a new card. */
+     *  user's note and may be empty. With a card under review its foods join
+     *  that card; else it starts a new one. */
     photo?: { images: PhotoShot[]; retried?: boolean },
     /** The food guide's example meal: reviewed, never auto-logged or saved. */
     example?: boolean,
@@ -1210,7 +1232,9 @@ export default function NutritionScreen() {
     const named = photo ? null : readLogDayPhrase(t);
     const sendText = named ? named.rest : t;
     const logDay = !retry && named ? named.date : (from?.day ?? viewDate);
+    if (!retry) dayBeforeRef.current = null; // a new message never uses the day of a failed one
     if (!retry && ymd(logDay) !== ymd(viewDate)) {
+      if (named) dayBeforeRef.current = { from: viewDate, to: logDay };
       if (named) track('nutrition_day_changed', { direction: named.date > viewDate ? 'forward' : 'back', source: 'text' });
       setViewDate(logDay);
     }
@@ -1227,8 +1251,14 @@ export default function NutritionScreen() {
     // A meal still under review is context for the next line: "make it a small
     // one" should correct THAT samosa, not log a second one. Captured before we
     // switch to 'analysing' (which drops the reviewed meal from flow).
-    // A photo starts a meal: the camera opens only with no card under review.
-    const prevReview = !photo && flowRef.current.status === 'review' ? flowRef.current : null;
+    // A photo's foods join the card too, but the photo is read on its own (see
+    // `sentCard`).
+    // Its day is fixed here: this send may move the diary to another one.
+    const prevReview = flowRef.current.status === 'review'
+      ? { ...flowRef.current, dayIso: flowRef.current.dayIso ?? ymd(viewDate) }
+      : null;
+    // A photo for another day gets its own card; the arrow goes back to this one.
+    const joins = !!prevReview && (!photo || photoJoinsCard(prevReview.dayIso, ymd(logDay)));
     const pendingMeal = !retry && !photo && flowRef.current.status === 'declined' ? flowRef.current.pendingMeal : null;
     // An answer to a question about a photo meal, or the Retry of one that
     // failed to send: still a photo meal, so never auto-logged
@@ -1249,6 +1279,9 @@ export default function NutritionScreen() {
     const pending = retry || !prevReview
       ? null
       : { text: prevReview.raw, words: prevReview.words ?? prevReview.raw, items: prevReview.meal.items };
+    // What the server is told about the card. Nothing for a photo: it reads one
+    // as a new meal and refuses it beside a card, so the lines are joined here.
+    const sentCard = photo ? null : pending;
     // Leaving the review this check belonged to. Without this the stale index
     // rides into the NEXT card and freezes Add/Edit/Remove behind a spinner on
     // an unrelated line until the abandoned 5-9s lookup finally settles.
@@ -1280,7 +1313,7 @@ export default function NutritionScreen() {
     // The thread this message belongs to. A retry re-sends one past message
     // with no context (see `pending`), so it carries no thread either.
     const thread = retry ? null : beginSend(threadRef.current, {
-      now: Date.now(), hasCard: !!pending, ended: threadEndedRef.current, newId: newAutoLogClientId,
+      now: Date.now(), hasCard: !!sentCard, ended: threadEndedRef.current, newId: newAutoLogClientId,
     });
     if (thread) {
       threadRef.current = thread.state;
@@ -1316,9 +1349,10 @@ export default function NutritionScreen() {
     // The sheet lives in the app window, so the keyboard would sit over it.
     Keyboard.dismiss();
     setWaitOpen(true);
-    // A photo starts a new meal: earlier turns must not steer its read.
-    if (photo) turnsRef.current = [];
-    const turns = retry ? [] : turnsRef.current.slice();
+    // Earlier turns must not steer a photo's read. They are kept when it joins
+    // a card, for the next typed correction.
+    if (photo && !prevReview) turnsRef.current = [];
+    const turns = retry || photo ? [] : turnsRef.current.slice();
     // A photo's turn is replaced with the words its read made (below), so a
     // follow-up reads what the card was built from.
     pushTurn('user', photo ? photoTurnText(t) : t);
@@ -1330,16 +1364,19 @@ export default function NutritionScreen() {
     // for a first-shot log, which is what it was always for.
     const args = {
       text: sendText,
+      // Drona needs the day we took out: "move my workout to tomorrow".
+      typedText: named ? t : null,
       // A food-search hand-off names its meal outright: the user tapped Add
       // on Breakfast, so Breakfast it is, card or clock notwithstanding. Words
       // that name a meal ("for dinner") still win on the server.
       mealHint: from?.mealHint ?? prevReview?.mealType ?? mealForNow(),
-      previous: pending,
+      previous: sentCard,
       pendingMeal,
       turns,
       autoLog: auto,
       // The food bar can draw a save card, so it asks for creates.
       canCreate: true,
+      coachCards: true,
       thread: thread?.send ?? null,
       images: photo ? photo.images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) : null,
     };
@@ -1350,13 +1387,13 @@ export default function NutritionScreen() {
     const tier = effectiveParseSpeed(parseSpeedRef.current, canUsePreciseRef.current, peekAutoMode());
     // What the message says about its tier; a Precise correction says no
     // speed, so the paid lookup is not run twice (lib/parseSpeed messageSpeed).
-    // A photo starts a meal, and always names its tier.
-    const sent = { ...args, ...messageSpeed(tier, !!pending), tier };
+    // A photo is read on its own, as a first message, and always names its tier.
+    const sent = { ...args, ...messageSpeed(tier, !!sentCard), tier };
     const parseStartedAt = Date.now();
     track('meal_parse_started', {
       tier,
       auto_log: !!auto,
-      is_correction: !!pending,
+      is_correction: !!sentCard,
       chars: t.length,
       photos: photo?.images.length ?? 0,
     });
@@ -1405,12 +1442,17 @@ export default function NutritionScreen() {
     // A reply that is not a meal (an answer, or a failure) must NOT discard a
     // meal still under review — that is unlogged work the user would have to
     // retype. Keep the card and show the reply as a notice on it.
+    const moved = dayBeforeRef.current;
+    if (res.kind !== 'error') dayBeforeRef.current = null;
     if (res.kind === 'declined') {
+      // "Move my workout to tomorrow" named a day, but not for food: back to
+      // the day that was on screen, unless the user has moved on since.
+      if (res.answers && named && moved) setViewDate((cur) => (ymd(cur) === ymd(moved.to) ? moved.from : cur));
       settleThread(res.cleared ? 'cleared' : 'unchanged');
       // A photo with nothing to log leaves no turns: the next typed message
       // must not carry a photo the server never logged. One that asks a
       // question keeps the exchange, with the read's words as the user's turn.
-      if (photo && !res.pendingMeal) turnsRef.current = withoutPhotoTurn(turnsRef.current);
+      if (photo && (prevReview || !res.pendingMeal)) turnsRef.current = withoutPhotoTurn(turnsRef.current);
       else {
         if (photo && res.pendingMeal) turnsRef.current = withPhotoText(turnsRef.current, res.pendingMeal.text);
         pushTurn('drona', res.message);
@@ -1424,12 +1466,13 @@ export default function NutritionScreen() {
         setFlow({ status: 'idle' });
         return;
       }
+      const seed: CoachSeed | null = res.coachCard ? { said: t, reply: res.message, card: res.coachCard } : null;
       if (prevReview && kept) {
-        setFlow(stamp({ ...prevReview, meal: { ...prevReview.meal, items: kept }, notice: res.message, proposal: res.proposal ?? null }));
+        setFlow(stamp({ ...prevReview, meal: { ...prevReview.meal, items: kept }, notice: photo && res.pendingMeal ? PHOTO_UNSURE_ON_CARD : res.message, seed: photo && res.pendingMeal ? null : seed, proposal: res.proposal ?? null }));
         return;
       }
       setFlow({
-        status: 'declined', raw: photo ? photoShownText(t) : t, message: res.message, pendingMeal: res.pendingMeal,
+        status: 'declined', raw: photo ? photoShownText(t) : t, message: res.message, pendingMeal: res.pendingMeal, seed,
         // A second question keeps the photo origin, also after a Retry.
         ...(staysPhotoMeal({ photo: !!photo, answersPhoto: fromPhotoAnswer, asksAgain: !!res.pendingMeal }) ? { fromPhoto: true } : {}),
       });
@@ -1465,6 +1508,12 @@ export default function NutritionScreen() {
       // A photo that failed once is kept (in memory) for one Retry; a second
       // failure is said plainly. Its turn goes either way (a Retry adds it).
       if (photo) turnsRef.current = withoutPhotoTurn(turnsRef.current);
+      // A photo meant for a card: the card stays, and says so. The return
+      // arrow brings the note back.
+      if (photo && prevReview) {
+        setFlow(stamp({ ...prevReview, notice: 'I could not read that photo. Take it again, or type what you ate.', proposal: null }));
+        return;
+      }
       if (photo && !photo.retried) {
         setFlow({
           status: 'error', raw: photoShownText(t), message: 'I could not read that photo. Try it again.',
@@ -1535,6 +1584,8 @@ export default function NutritionScreen() {
     // read made, so "the rice was one cup" corrects them like typed food.
     const photoText = photo ? res.photoText ?? null : null;
     if (photoText) turnsRef.current = withPhotoText(turnsRef.current, photoText);
+    // Its own card: the other meal's chat is not about it.
+    if (photo && !joins) turnsRef.current = turnsRef.current.slice(-1);
     pushTurn('drona', res.meal.drona_line);
     // "Just log it": the server already wrote these lines, so there is nothing
     // left to review and no card to show. The rows themselves are the receipt -
@@ -1571,7 +1622,8 @@ export default function NutritionScreen() {
       endThreadOnAdd();
       turnsRef.current = [];
       autoLandedRef.current = sectionsOf(res.meal);
-      setFlow({ status: 'idle' });
+      // The answer to a question asked beside the food still has to be read.
+      setFlow(res.answers ? { status: 'declined', raw: t, message: res.meal.drona_line, logged: true } : { status: 'idle' });
       return;
     }
     // Asked to log, and the server sent it back for review instead. Say why
@@ -1586,7 +1638,8 @@ export default function NutritionScreen() {
       : null;
     // The user's own section pick outranks a guess made from the follow-up
     // text alone; without a pick we take the server's.
-    const keptMealType = prevReview?.mealTypePicked ? prevReview.mealType : null;
+    const carried = joins ? prevReview : null;
+    const keptMealType = carried?.mealTypePicked ? carried.mealType : null;
     // Parsed, not logged. Seed the section selector from the LINES, the same
     // rule onAdd, onRemoveItem, onEditSave and onMoveGroup already follow. The
     // meal-level field is only the fallback for a line that carries none, and
@@ -1599,24 +1652,25 @@ export default function NutritionScreen() {
     // disagreement; the head is stamped back so a later fallback agrees too.
     const headOf = (its: ParsedMealItem[]): MealType =>
       its[0]?.meal_type ?? res.meal.meal_type;
-    const words = pending ? `${prevReview?.words ?? pending.text}; ${t}` : undefined;
+    const said = photoText ?? (photo ? photoShownText(t) : t);
+    const words = pending && joins ? `${prevReview?.words ?? pending.text}; ${said}` : undefined;
     // A follow-up either CORRECTS the pending meal (replace its lines) or ADDS
     // to it (append) — appending is what keeps "and a dosa" from silently
     // dropping the samosa the user already reviewed.
-    const reviewFlow = stamp((pending && !res.meal.corrects_previous)
+    const reviewFlow = stamp((pending && joins && (photo || !res.meal.corrects_previous))
       ? (() => {
           // The shared rule: new lines join the card on screen.
           const items = cardAfter(pending.items, { kind: 'meal', items: res.meal.items, correctsPrevious: false });
           const head = keptMealType ?? headOf(items);
           return {
             status: 'review',
-            raw: `${pending.text}; ${t}`,
+            raw: `${pending.text}; ${said}`,
             words,
             meal: { ...res.meal, items, meal_type: head },
             mealType: head,
-            mealTypePicked: prevReview?.mealTypePicked,
-            dayIso: prevReview?.dayIso ?? ymd(logDay),
-            tier: prevReview?.tier ?? tier,
+            mealTypePicked: carried?.mealTypePicked,
+            dayIso: carried?.dayIso ?? ymd(logDay),
+            tier: carried?.tier ?? tier,
           };
         })()
       : (() => {
@@ -1627,9 +1681,9 @@ export default function NutritionScreen() {
             words,
             meal: { ...res.meal, meal_type: head },
             mealType: head,
-            mealTypePicked: prevReview?.mealTypePicked,
-            dayIso: prevReview?.dayIso ?? ymd(logDay),
-            tier: prevReview?.tier ?? tier,
+            mealTypePicked: carried?.mealTypePicked,
+            dayIso: carried?.dayIso ?? ymd(logDay),
+            tier: carried?.tier ?? tier,
           };
         })());
     // A food that is only PART of a saved meal was searched as asked ("oats",
@@ -1641,7 +1695,8 @@ export default function NutritionScreen() {
       : null;
     if (parseTokenRef.current !== token) return;
     setFlow(
-      skippedNotice ? { ...reviewFlow, notice: skippedNotice }
+      photo && prevReview && !joins ? { ...reviewFlow, notice: PHOTO_OTHER_DAY }
+      : skippedNotice ? { ...reviewFlow, notice: skippedNotice }
       : offer && reviewFlow.status === 'review' ? { ...reviewFlow, notice: offer.notice, proposal: offer.proposal }
       : reviewFlow,
     );
@@ -2300,19 +2355,24 @@ export default function NutritionScreen() {
     version: Application.nativeApplicationVersion,
     dev: __DEV__,
     signedIn: !!isSignedIn,
-    // A failed Add keeps its meal for Retry: that is a card on screen too.
-    cardOnScreen: flow.status === 'review' || (flow.status === 'error' && !!flow.meal) || parseInFlight,
+    // A failed Add keeps its meal for Retry; a photo would throw it away.
+    busy: (flow.status === 'error' && !!flow.meal) || parseInFlight,
   });
   // The row's one round button: mic or send (lib/foodBoxRow).
   const micAvailable = useMicAvailable();
   // The words as they talk. Two controls share the row, so four lines hold less.
   const draft = useMicDraft(text, setText, { tail: 110 });
   const rowSlot = roundSlot({ hasText: text.trim().length > 0, micAvailable, micBusy });
+  // A photo for the card on screen goes to that card's meal and day.
+  const cardMeal = flow.status === 'review' ? flow.mealType : null;
+  const cardDay = flow.status === 'review' ? flow.dayIso : undefined;
   const openPhoto = useCallback(() => {
     track('meal_photo_opened', {});
     Keyboard.dismiss();
-    router.push({ pathname: '/food-photo', params: { meal: mealForNow(), day: ymd(viewDate) } });
-  }, [viewDate]);
+    // Leaving the screen closes the full-screen meal; coming back opens it again.
+    reopenResultRef.current = resultOpenRef.current;
+    router.push({ pathname: '/food-photo', params: { meal: cardMeal ?? mealForNow(), day: cardDay ?? ymd(viewDate) } });
+  }, [viewDate, cardMeal, cardDay]);
   // From a widget: focus=mic starts the mic, focus=camera opens the meal camera,
   // focus=said only brings this screen up (the words are waiting, see above).
   // Where the mic or the camera is not there, the text box opens instead.
@@ -2383,7 +2443,8 @@ export default function NutritionScreen() {
     return { ...f, meal: { ...f.meal, items }, notice: null, proposal: null };
   });
   const dismissNotice = () => setFlow((f) => (f.status === 'review' ? { ...f, notice: null, proposal: null } : f));
-  const editWordsBlocked = parseInFlight || flow.status === 'sent' || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
+  // `logged`: the food is in the diary, so its words sent again would log it twice.
+  const editWordsBlocked = parseInFlight || flow.status === 'sent' || (flow.status === 'declined' && !!flow.logged) || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
   const editWords = () => {
     if (flow.status === 'idle') return;
     // The example's words go back to the box: sent again unchanged, they are
@@ -2425,6 +2486,20 @@ export default function NutritionScreen() {
   const shownReview = flow.status === 'review' ? flow : parseInFlight && resultOpen ? lastReviewRef.current : null;
   const closeWait = () => { track('meal_wait_closed', { status: flow.status }); setWaitOpen(false); };
   const closeResult = () => setResultOpen(false);
+  // One of Drona's change cards, opened in his chat with the words that led to
+  // it (lib/coachSeed). Kept after a close, so the sheet can slide away.
+  const seed = flow.status === 'declined' || (flow.status === 'review' && flow.notice === flow.seed?.reply) ? flow.seed ?? null : null;
+  const openSeed = () => {
+    if (!seed) return;
+    Keyboard.dismiss();
+    // The result screen is above the chat: it folds to its strip first.
+    setResultOpen(false);
+    setCoachSeed(seed);
+    setCoachOpen(true);
+    if (flow.status === 'declined') setFlow({ status: 'idle' });
+    else dismissNotice();
+  };
+  const seedAction = seed ? { label: seedButtonLabel(seed.card.name), onPress: openSeed } : null;
 
   /** Save this meal for later. Not the food guide's example: it is never
    *  kept, as a diary line or as a saved meal. */
@@ -2463,6 +2538,7 @@ export default function NutritionScreen() {
         proposalLabel={flow.status === 'review' ? flow.proposal?.note ?? null : null}
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
+        replyAction={seedAction}
         // Frozen while a check is in flight: editing or removing a line
         // mid-lookup shifts indices and races the write below.
         onEditItem={flow.status === 'review' && checkingIndex === null ? onEditItem : undefined}
@@ -2965,7 +3041,7 @@ export default function NutritionScreen() {
             {/* No search icon here: each meal's "Add to ..." row opens search.
                 The row keeps to three controls (lib/foodBoxRow). */}
             {showPhoto && (
-              <Pressable onPress={openPhoto} hitSlop={8} style={s.iconBox} accessibilityRole="button" accessibilityLabel="Log a meal photo">
+              <Pressable onPress={openPhoto} hitSlop={8} style={s.iconBox} accessibilityRole="button" accessibilityLabel={flow.status === 'review' ? 'Add a photo to this meal' : 'Log a meal photo'}>
                 <Icon name="camera" size={16} color={C.textSecondary} />
               </Pressable>
             )}
@@ -3124,8 +3200,10 @@ export default function NutritionScreen() {
         onStepAmount={onStepAmount}
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
+        replyAction={seedAction}
         onSave={openSave}
         onCorrect={(t) => { void runParse(t); }}
+        onPhoto={showPhoto ? openPhoto : undefined}
         onEditWords={editWordsBlocked ? undefined : editWords}
         linesRef={mealLinesTarget}
         addRef={mealAddTarget}
@@ -3156,6 +3234,16 @@ export default function NutritionScreen() {
         items={saveItems ?? []}
         onClose={() => setSaveItems(null)}
         onSaved={() => { setSaveItems(null); setSavedReview(true); }}
+      />
+
+      {/* Drona's chat, on the change he offered in the food box. */}
+      <AICoachModal
+        visible={coachOpen}
+        // The change can be a goal or a logged food: read both again.
+        onClose={() => { setCoachOpen(false); reload(); reloadTargets({ fresh: true }); }}
+        source="food_box"
+        initialScreen="chat"
+        initialSeed={coachSeed ?? undefined}
       />
 
       {/* Browse saved meals and log one in a tap. */}

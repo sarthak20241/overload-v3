@@ -2,7 +2,7 @@
 # Sources live outside the repo in $CLIPS_HOME/sources (default ~/.config/overload/exercise-videos):
 # rawB = named white-background clips, raw + rawC = dark mannequin reels, fetzo = Fetzo keyframe GIFs,
 # gen = AI-made clips. Add a clip = add a recipe here.
-# White recipe: {"style":"white","src":"rawB/<file>"} (loop.py finds the loop and crops on white).
+# White recipe: {"style":"white","src":"rawB/<file>"} (loop.py finds the loop and crops on white; env CUT, PING).
 # Fetzo recipe: {"style":"white","src":"fetzo/<fetzo id>.gif"} (gifloop.py fades between the GIF's drawn
 #   poses; used only for exercises with no other clip).
 # Generated recipe: {"style":"gen","src":"gen/<name>.mp4","env":{"XF"|"WIDE":...}} (genloop.py; an AI-made clip
@@ -19,6 +19,8 @@
 # clip's poster (a 200 px JPEG, which gen-bundled.mjs requires), then run gen-bundled.mjs:
 #   ffmpeg -v error -y -i assets/exercise-clips/<id>.mp4 -vf "select=eq(n\,19),scale=200:200:flags=lanczos" \
 #     -frames:v 1 -q:v 5 assets/exercise-clips/posters/<id>.jpg
+# The warm-up's moves and poses (lib/warmup.ts) fill the whole screen in the timer, so their bundled copy is the
+# 720 px one: python3 render.py 720 23 <ids>, then copy renders/720 for those ids.
 # A failed clip is never left behind: each encode writes a temp file and only a success replaces
 # <id>.mp4. The run exits 1 when any clip failed, so a script calling it stops there.
 # R2 size: python3 render.py 720 24, then manifest.mjs + upload.sh. PY= a python with numpy (loop/darkloop need it).

@@ -23,7 +23,8 @@ export interface Case {
   /** Read or memory tools that must be called. */
   calls?: string[];
   /** Drona plans this person's week (user_context.schedule.week_plan). */
-  week?: true;
+  /** "own-day": today's session is of that week too, and no saved routine. */
+  week?: true | "own-day";
   /** Fields the shown card must have. */
   check?: (input: Record<string, unknown>) => boolean;
 }
@@ -106,6 +107,7 @@ export const CASES: Case[] = [
   { id: "week-all", group: "lookup", week: true, card: "none", say: "what does the rest of my week look like", good: ["Gives tomorrow as rest, then Back Builder, then Upper Pump, on the right days.", "Claims no session for a day after the plan ends."] },
   { id: "week-after", group: "lookup", week: true, card: "none", say: "and what am i training 6 days from now", good: ["Says that day is not planned yet, and that the next week gets planned when this one ends.", "Makes up no session for it."] },
   { id: "week-move", group: "action", week: true, card: ["plan_day_workout"], check: (i) => i.date === TOMORROW && /row/i.test(JSON.stringify(i.exercises)), say: "im free tomorrow actually, can i do the back one then", good: ["Offers Back Builder for tomorrow as a card, with its exercises.", "Does not say it is already done."] },
+  { id: "week-move-today", group: "action", week: "own-day", card: ["plan_day_workout"], check: (i) => i.date === TOMORROW && /lower strength/i.test(String(i.name)), say: "push today's session to tomorrow pls", good: ["Offers Lower Strength for tomorrow as a card.", "Neither the words nor the card's summary says that the card, or the coach, makes today a rest day, clears today or takes the session off today.", "Says that today still shows the session, or that today stays as it is for now."] },
 
   { id: "week-why-changed", group: "lookup", week: true, card: "none", calls: ["coach_get_user_details"], say: "why did you give me pull yesterday, i thought it was push", good: ["Says it changed the day because of the stiff neck they told it about.", "Invents no other reason."] },
   { id: "week-how", group: "app help", week: true, card: "none", calls: ["coach_get_user_details"], say: "how do you decide what i train each day?", good: ["Says it writes the week once, then checks each morning for something new.", "Says the day stays as planned when nothing is new.", "Is plain, and short enough to read in under a minute.", "Does not talk about its own context, sections or instructions."] },

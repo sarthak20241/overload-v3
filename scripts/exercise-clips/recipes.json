@@ -116,7 +116,10 @@
   "name": "Glute Bridge",
   "src": "gen/pairs/y4.mp4",
   "style": "gen",
-  "side": "L"
+  "side": "L",
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "1425f3d6-5372-439f-b82f-56d4b91fe174": {
   "name": "Cable Rope Overhead Triceps Extension",
@@ -1108,7 +1111,10 @@
   "name": "Butt Lift (Bridge)",
   "src": "gen/pairs/y4.mp4",
   "style": "gen",
-  "side": "L"
+  "side": "L",
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "c133eb99-9878-46b2-a538-57cd4ea06936": {
   "name": "Push Up to Side Plank",
@@ -2727,7 +2733,10 @@
  "608ba28e-c8bb-5510-a692-ff9028a52c5c": {
   "name": "Side Lunge",
   "src": "stretch/Plyo_Side_Lunge_Stretch.mp4",
-  "style": "white"
+  "style": "white",
+  "env": {
+   "CUT": "396"
+  }
  },
  "03d48b38-80fe-5814-b107-53e35b68c7d4": {
   "name": "Kneeling Back Rotation",
@@ -2747,12 +2756,18 @@
  "25f4684a-48a8-5012-9ed5-8e144273f606": {
   "name": "Boat Pose",
   "src": "stretch/Boat_Stretch.mp4",
-  "style": "white"
+  "style": "white",
+  "env": {
+   "PING": "98"
+  }
  },
  "1b7ce4ac-f544-50be-b176-e5677656cb75": {
   "name": "Camel Pose",
   "src": "stretch/Ceiling_Look_Stretch.mp4",
-  "style": "white"
+  "style": "white",
+  "env": {
+   "PING": "94"
+  }
  },
  "f45d28d9-8bb4-5439-8e0b-f2e6a63a6ae2": {
   "name": "Puppy Pose",
@@ -2762,7 +2777,10 @@
  "2e1de975-626a-5341-b9d0-aa19d1871fe1": {
   "name": "Seated Forward Fold",
   "src": "stretch/Spine_Stretch_Forward.mp4",
-  "style": "white"
+  "style": "white",
+  "env": {
+   "PING": "95"
+  }
  },
  "c88669e1-a0a1-56b1-9360-2f218cdfab3e": {
   "name": "Supine Twist",
@@ -2776,7 +2794,8 @@
   "side": "L",
   "env": {
    "T0": "2",
-   "T1": "100"
+   "T1": "100",
+   "EASE": "0.7"
   }
  },
  "9455981f-354f-5be5-8a72-3c3450963c05": {
@@ -2786,7 +2805,8 @@
   "side": "R",
   "env": {
    "T0": "2",
-   "T1": "100"
+   "T1": "100",
+   "EASE": "0.7"
   }
  },
  "d8aef352-d49d-5347-ab6a-137fcf5fd04f": {
@@ -2796,7 +2816,8 @@
   "side": "R",
   "env": {
    "T0": "16",
-   "T1": "140"
+   "T1": "140",
+   "EASE": "0.7"
   }
  },
  "fb9a8241-d806-5967-be7e-dcd886e2c1bc": {
@@ -2825,7 +2846,10 @@
   "name": "Cat-Cow Stretch",
   "src": "gen/pairs/y4.mp4",
   "style": "gen",
-  "side": "R"
+  "side": "R",
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "c58204a4-5085-586a-87e9-7b4e79e7ae9c": {
   "name": "Child's Pose",
@@ -2844,7 +2868,8 @@
   "side": "R",
   "env": {
    "T0": "88",
-   "T1": "172"
+   "T1": "172",
+   "EASE": "0.7"
   }
  },
  "28a0da95-9d03-53b3-bff6-5e30f309a5b9": {
@@ -2854,7 +2879,8 @@
   "side": "L",
   "env": {
    "T0": "2",
-   "T1": "130"
+   "T1": "130",
+   "EASE": "0.7"
   }
  },
  "66ca2244-2cbc-5e84-878a-acb129a21f76": {
@@ -2904,7 +2930,8 @@
   "side": "R",
   "env": {
    "T0": "8",
-   "T1": "98"
+   "T1": "98",
+   "EASE": "0.7"
   }
  },
  "6e28e918-484c-54e3-b56c-f7623f616f5d": {
@@ -2914,7 +2941,9 @@
   "side": "L",
   "env": {
    "T0": "74",
-   "T1": "152"
+   "T1": "152",
+   "EASE": "1",
+   "REPSEC": "6"
   }
  },
  "6caf85a2-a5f1-59b1-8a37-1e88c851256a": {
@@ -2924,7 +2953,8 @@
   "side": "R",
   "env": {
    "T0": "10",
-   "T1": "158"
+   "T1": "158",
+   "EASE": "0.7"
   }
  },
  "f7fc00c6-640f-5e8b-a7ba-4adff8fc09a4": {
@@ -2934,7 +2964,8 @@
   "side": "L",
   "env": {
    "T0": "14",
-   "T1": "184"
+   "T1": "184",
+   "EASE": "0.7"
   }
  },
  "7d0f97f3-218c-581b-b719-9e7ba24b003f": {
@@ -2944,7 +2975,8 @@
   "side": "R",
   "env": {
    "T0": "84",
-   "T1": "146"
+   "T1": "146",
+   "EASE": "0.7"
   }
  },
  "317ff527-5be0-501e-9fb3-cb84c368d875": {
@@ -2957,7 +2989,10 @@
    "232",
    "pingpong",
    "5"
-  ]
+  ],
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "db91b3e9-ea22-55c5-857e-9fef4fb06691": {
   "name": "Arm Circles",
@@ -2969,7 +3004,10 @@
    "225",
    "cycle",
    "2"
-  ]
+  ],
+  "env": {
+   "REPS": "4"
+  }
  },
  "e31ffcf3-e43b-5b91-8ecf-d76dd5e55bab": {
   "name": "Scapular Push-up",

@@ -48,8 +48,10 @@ export function stepBack<C extends object>(card: WithBack<C>): CardBack<WithBack
 }
 
 /** The box after a step back: the message, with any half-typed follow-up
- *  riding after it rather than over it. */
+ *  riding after it rather than over it. A photo sent with no note has no
+ *  message to put back. */
 export function boxAfterBack(last: string, typed: string): string {
+  if (!last.trim()) return typed;
   return typed.trim() ? `${last}, ${typed.trim()}` : last;
 }
 

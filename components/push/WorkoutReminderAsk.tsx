@@ -20,9 +20,11 @@ import { NotificationsSheet } from './NotificationsSheet';
 /** After the dashboard's own popups, before the feedback question (4 s). */
 const SETTLE_MS = 2500;
 
-export function WorkoutReminderAsk({ ready, popup, onVisibleChange }: {
+export function WorkoutReminderAsk({ ready, popup, covered, onVisibleChange }: {
   ready: boolean;
   popup: boolean;
+  /** Asked at the last moment: a drawer opened that `ready` does not know of yet. */
+  covered: () => boolean;
   onVisibleChange: (visible: boolean) => void;
 }) {
   const { user } = useClerkUser();
@@ -40,13 +42,13 @@ export function WorkoutReminderAsk({ ready, popup, onVisibleChange }: {
   useEffect(() => {
     if (!ready || !userId || looked.current === userId) return;
     const timer = setTimeout(async () => {
-      if (hadPopup.current || tourShowing() || widgetGuideShown()) return;
+      if (hadPopup.current || covered() || tourShowing() || widgetGuideShown()) return;
       looked.current = userId;
       const key = `push.reminderAsked.v1:${userId}`;
       const [read, perm, asked] = await Promise.all([getPushPrefs(), getPushPermission(), AsyncStorage.getItem(key).catch(() => null)]);
       const due = reminderAsk({ prefs: read, perm, askedAt: asked ? Number(asked) : null, now: Date.now() });
       // They went on to something else while we read.
-      if (!due || !readyRef.current || hadPopup.current) return;
+      if (!due || !readyRef.current || hadPopup.current || covered()) return;
       void AsyncStorage.setItem(key, String(Date.now())).catch(() => {});
       track('workout_reminder_ask_shown', { first: 'permission' });
       setPrefs(read);
@@ -57,7 +59,7 @@ export function WorkoutReminderAsk({ ready, popup, onVisibleChange }: {
       }]);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [ready, userId, tourShowing, onVisibleChange]);
+  }, [ready, userId, tourShowing, covered, onVisibleChange]);
 
   const close = useCallback(() => { setOpen(false); onVisibleChange(false); }, [onVisibleChange]);
   return <NotificationsSheet visible={open} ask={prefs} onClose={close} />;

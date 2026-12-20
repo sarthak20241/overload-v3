@@ -30,7 +30,7 @@ import {
   wordBehaviours, wordSignals,
 } from "../_shared/dronaWords.ts";
 import { askJev, type JevUsage } from "../ai-coach/jev.ts";
-import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveFactKit, saveResult } from "../_shared/dronaMemory.ts";
 import { type ChatTurn, type LoggedWorkout, reflect, REFLECT_MODEL } from "../_shared/dronaReflect.ts";
 import { type MomentPerson, momentRow, pickMoment } from "../_shared/dronaMoments.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
@@ -682,7 +682,9 @@ async function runMemorySweep(): Promise<Response> {
             const { data: res, error: e } = await db.rpc("coach_remember_fact_for", {
               p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: "sweep", ...factExtras(f),
             });
-            return saveResult(res, e);
+            const saved = saveResult(res, e);
+            await saveFactKit(db as never, userId, f, saved);
+            return saved;
           },
           logUsage: (u) => {
             logs.push(db.rpc("log_token_usage", {

@@ -57,6 +57,7 @@ import { type FoodOneMode, type FoodOneOutcome, ownFoodsFrom, runFoodOne } from 
 import type { AppTopic } from "./foodOneApp.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import type { ThreadHit, ThreadLine, ThreadTurn, WarmThread } from "./foodThreads.ts";
+import { ASK_COACH, asksBesideFood, besideFoodQuestion, ASK_COACH_RULE, ASK_COACH_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach } from "./askCoach.ts";
 import { CREATE_CUSTOM_FOOD_TOOL, CREATE_CUSTOM_MEAL_TOOL, LIST_LOGGED_MEALS_TOOL } from "./prompt.ts";
 
 /** Whether this message could use the thread's earlier cards. With no card
@@ -431,7 +432,9 @@ export async function replyToFoodBarChat(
   readDiary: DiaryReader | null = null,
   recentTurns: { role: "user" | "drona"; text: string }[] = [],
   fbTrace?: FoodBarTraceCollector,
-): Promise<{ reply: string | null; followup: FoodFollowup }> {
+  /** The rest of the app, on demand (askCoach.ts). Absent: today's prompt. */
+  coach: FoodBarCoach | null = null,
+): Promise<{ reply: string | null; followup: FoodFollowup; coach?: boolean; card?: CoachCard | null }> {
   if (!env().anthropicApiKey) return { reply: null, followup: skippedFollowup("reply") };
   const t0 = Date.now();
   // What THIS box can do, stated as fact the reply has to get right. The first
@@ -443,6 +446,7 @@ export async function replyToFoodBarChat(
       "it logs food they describe (\"two eggs and toast\"), and it saves a food or meal for later when they ask " +
       "(\"save my shake, 180 cal\"). Both happen right here. Never tell them to go anywhere else to log, save or create a meal."
     : "This box logs food the user describes (\"two eggs and toast\"). Describe only that if they ask what you can do.";
+  const canAsk = coach ? "It also answers questions about their goals, workouts and the rest of the app; say so too if they ask what you can do. " : "";
   // With a diary to read, questions about what they already logged ("what did
   // I have for lunch yesterday") get a real answer instead of a shrug.
   const diary = readDiary
@@ -459,14 +463,34 @@ export async function replyToFoodBarChat(
     output_config: { effort: "low" },
     system:
       "You are Coach Drona, answering inside the food logging box of a fitness app. The user typed something that is not a meal. " +
-      `${canDo} ${diary}` +
+      `${canDo} ${canAsk}${diary}` +
       "Reply in one to three short sentences, warm and direct, like a coach. If they asked a real question, answer it briefly. " +
-      "Only a long nutrition or training question is worth sending to Chat, never a question about logging or saving food. " +
+      (coach
+        ? `${ASK_COACH_RULE} `
+        : "Only a long nutrition or training question is worth sending to Chat, never a question about logging or saving food. ") +
       "Never claim you did anything: you logged nothing and saved nothing. Never use em dashes. " +
       "Earlier turns of this conversation come with the message: a bare \"yes\" answers whatever you last asked.",
+    ...(coach ? { tools: [ASK_COACH_TOOL] } : {}),
     messages: historyMessages(recentTurns, text),
   }, readDiary, 6000, ...followupTrace(fbTrace, "reply", recentTurns.length > 0));
   if (!res.ok) console.log(`[food_intent] chat reply failed: ${res.status}`);
+  // It called ask_coach, or it ran out of diary reads with no answer written:
+  // the coach answers, from the user's own words. Any text beside the call is
+  // an opening line ("let me check"), not the answer.
+  const blocks = res.ok ? (res.data?.content ?? []) as { type?: string; name?: string }[] : [];
+  if (coach && blocks.some((b) => b.type === "tool_use")) {
+    const a = await coach({ question: text, whole: true });
+    const { followup } = readReplyResult(res, Date.now() - t0);
+    return {
+      reply: a?.text ?? COACH_FAILED_REPLY,
+      coach: true,
+      card: a?.card ?? null,
+      followup: {
+        ...followup, ok: a !== null, error: a ? null : "coach_failed", raw_text: null,
+        shown_text: a?.text ?? COACH_FAILED_REPLY, tool: ASK_COACH, draft: a?.card ? { ...a.card } : null,
+      },
+    };
+  }
   return readReplyResult(res, Date.now() - t0);
 }
 
@@ -533,6 +557,9 @@ export interface FoodBarOutcome {
   followup?: FoodFollowup;
   reply?: string;
   create?: { tool: string; input: Record<string, unknown> };
+  /** The app coach wrote the reply (askCoach.ts), and the change it offers. */
+  coach?: boolean;
+  coachCard?: CoachCard | null;
   /** The agent's meal, REPLACING the first parse. Set only when the agent
    *  finished with log_food. */
   result?: ParseMealResult;
@@ -544,6 +571,9 @@ export interface FoodBarOutcome {
   /** A bare ok or thanks beside a card: answered in code, nothing ran. */
   bareAck?: boolean;
 }
+
+const coachPart = (o: { coach?: boolean; card?: CoachCard | null }) =>
+  o.coach ? { coach: true, ...(o.card ? { coachCard: o.card } : {}) } : {};
 
 /** What the box says when the agent could not finish. True, and it tells the
  *  user the one thing that reliably works: the same ask in two plain messages. */
@@ -623,6 +653,8 @@ export function startFoodAgent(args: {
   region?: Promise<FoodRegion | null> | null;
   /** FOOD_WARM_MEMORY=on: the warm reads. Used by a later-mode run only. */
   warm?: FoodBarWarm;
+  /** ask_coach (askCoach.ts): the rest of the app, on demand. */
+  coach?: FoodBarCoach | null;
 }): Promise<FoodAgentOutcome | null> {
   const fb = args.fbTrace;
   // FOOD_WARM_MEMORY: the user's foods, loaded once for the whole message, on
@@ -828,6 +860,7 @@ export function startFoodAgent(args: {
         onEvent: fb ? (e) => fb.step({ src: "agent", tool: e.tool, result: e }) : undefined,
         log: (m) => console.log(m),
         ...(agentWarm ? { warm: agentWarm } : {}),
+        ...(args.coach ? { coach: args.coach } : {}),
       },
     );
     // Sonnet's own tokens. The parses it ran are costed in the parse result.
@@ -891,6 +924,8 @@ export async function resolveFoodBarOutcome(args: {
   /** No card on screen and earlier cards in the thread (FOOD_THREADS=on). */
   earlierCards?: boolean;
   fbTrace?: FoodBarTraceCollector;
+  /** ask_coach (askCoach.ts): the rest of the app, on demand. */
+  coach?: FoodBarCoach | null;
 }): Promise<FoodBarOutcome> {
   // Every outcome says whether a card was open, so the trace can tell a card
   // question that fell to the parse from a plain one. One place, not per return.
@@ -924,7 +959,7 @@ export async function resolveFoodBarOutcome(args: {
     const agent = { kind: o.kind, reason: o.kind === "failed" ? o.reason : null, turns: o.turns };
     if (o.kind === "log") return out({ action: "log", planned: action, decision, result: o.result, agent });
     if (o.kind === "create") return out({ action: "create", planned: action, decision, create: o.create, agent });
-    if (o.kind === "reply") return out({ action: "reply", planned: action, decision, reply: o.text, agent });
+    if (o.kind === "reply") return out({ action: "reply", planned: action, decision, reply: o.text, agent, ...coachPart(o) });
     // With a card open the parse already edited it from the user's words, so
     // a failed agent hands that back instead of a canned line: the card is
     // never lost to the agent's bad turn. Known cost: for a pure QUESTION the
@@ -939,12 +974,17 @@ export async function resolveFoodBarOutcome(args: {
     return out({ action: "reply", planned: action, decision, reply: AGENT_FAILED_REPLY, agent });
   }
   if (action === "reply") {
-    const { reply, followup } = await replyToFoodBarChat(
-      args.text, args.supportsCreate, args.readDiary ?? null, args.recentTurns ?? [], args.fbTrace,
+    const r = await replyToFoodBarChat(
+      args.text, args.supportsCreate, args.readDiary ?? null, args.recentTurns ?? [], args.fbTrace, args.coach ?? null,
     );
+    const { reply, followup } = r;
     args.fbTrace?.step({ src: "reply", tool: "replyToFoodBarChat", result: followup });
+    // A save card is one the box draws itself.
+    if (r.card && (r.card.name === CREATE_CUSTOM_FOOD_TOOL.name || r.card.name === CREATE_CUSTOM_MEAL_TOOL.name)) {
+      return out({ action: "create", planned: action, decision, create: { tool: r.card.name, input: r.card.input }, followup });
+    }
     return reply
-      ? out({ action, planned: action, decision, reply, followup })
+      ? out({ action, planned: action, decision, reply, followup, ...coachPart(r) })
       : out({ action: "log", planned: action, decision, followup });
   }
   if (action === "create") {
@@ -955,6 +995,19 @@ export async function resolveFoodBarOutcome(args: {
     return create
       ? out({ action, planned: action, decision, create, followup })
       : out({ action: "log", planned: action, decision, followup });
+  }
+  // Food and a question about the app in one message: the card's line answers
+  // it. `result` is this request's own parse, so its line is set in place.
+  const parsed = args.result.parsed;
+  if (action === "log" && args.coach && !args.cardOpen && parsed?.items.length && asksBesideFood(args.text)) {
+    const a = await args.coach({
+      question: besideFoodQuestion(args.text, parsed.items),
+      whole: false,
+    });
+    if (a) {
+      parsed.drona_line = a.text;
+      return out({ action: "log", planned: "log", decision, coach: true });
+    }
   }
   return out({ action: "log", planned: "log", decision });
 }
@@ -1001,8 +1054,9 @@ export function editLineInput(
  *  is not counted as one. */
 export function answeredByLabel(outcome: FoodBarOutcome | null): string | null {
   if (!outcome) return null;
-  if (outcome.action === "log") return outcome.result ? "food_agent" : "parse";
+  if (outcome.action === "log") return outcome.result ? "food_agent" : outcome.coach ? "coach" : "parse";
   if (outcome.bareAck) return "bare_ack";
+  if (outcome.coach) return "coach";
   if (outcome.agent?.kind === "failed") return "canned_agent_failed";
   if (outcome.agent) return "food_agent";
   if (outcome.planned === "agent") return "canned_agent_failed";
@@ -1076,7 +1130,7 @@ export async function runLaterMessage(args: {
       };
     }
     if (o.kind === "create") return { outcome: out({ action: "create", planned: "agent", decision, create: o.create, agent }), result: noParseResult(), firstParse: null };
-    return { outcome: out({ action: "reply", planned: "agent", decision, reply: o.text, agent }), result: noParseResult(), firstParse: null };
+    return { outcome: out({ action: "reply", planned: "agent", decision, reply: o.text, agent, ...coachPart(o) }), result: noParseResult(), firstParse: null };
   }
   const agent = o ? { kind: o.kind, reason: o.reason, turns: o.turns } : undefined;
   if (args.cardOpen) {
@@ -1325,7 +1379,9 @@ export async function runFirstMessage(args: {
   void args.parse.then((r) => { parsed = r; }, () => {});
   const decision = await args.agent.intentP.catch(() => null);
   const plain = typeof decision?.plainLog === "number" ? decision.plainLog : null;
-  if (isPlainFirstLog(decision)) {
+  // Food beside a question or change for the app is the agent's, however plain
+  // the food reads.
+  if (isPlainFirstLog(decision) && !(args.agent.coach && asksBesideFood(args.agent.text))) {
     fb?.step({ src: "router", tool: "first_gate", result: { plain, floor: PLAIN_LOG_FLOOR, to: "parse" } });
     const r = await args.parse;
     return {

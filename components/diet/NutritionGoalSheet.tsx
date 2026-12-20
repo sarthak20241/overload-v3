@@ -27,6 +27,7 @@ import { track } from '@/lib/analytics';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { haptics } from '@/lib/haptics';
 import {
   saveNutritionTargets, saveDayTarget, clearDayTarget, energySplit, macrosForKcal, macroKcal, ymd,
@@ -133,7 +134,7 @@ export function NutritionGoalSheet({
   // re-read whenever the user edits a macro by hand, so their own ratio sticks.
   const splitRef = useRef<EnergySplit>(energySplit(initial));
 
-  const { mounted, slideStyle } = useSheetSlide(open);
+  const { mounted, slide } = useSheetSlide(open);
   const [kbHeight, setKbHeight] = useState(0);
 
   useEffect(() => {
@@ -396,7 +397,7 @@ export function NutritionGoalSheet({
 
   return (
     <Portal>
-      <View style={s.backdrop} pointerEvents={open ? 'auto' : 'none'}>
+      <View collapsable={false} style={s.backdrop} pointerEvents={open ? 'auto' : 'none'}>
         {open && (
           <Animated.View
             entering={FadeIn.duration(200)}
@@ -406,8 +407,9 @@ export function NutritionGoalSheet({
             <Pressable style={StyleSheet.absoluteFill} onPress={close} />
           </Animated.View>
         )}
-        <Animated.View
-          style={[s.sheet, slideStyle, {
+        <SheetView
+          slide={slide}
+          style={[s.sheet, {
             backgroundColor: C.elevated,
             // The keyboard covers the home indicator, so reserving its inset
             // while the keyboard is up just leaves dead space under the button.
@@ -541,7 +543,7 @@ export function NutritionGoalSheet({
           >
             <Text style={[s.saveTxt, { color: C.primaryFg }]}>{saveLabel}</Text>
           </Pressable>
-        </Animated.View>
+        </SheetView>
       </View>
     </Portal>
   );
