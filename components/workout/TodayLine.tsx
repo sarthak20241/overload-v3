@@ -45,6 +45,9 @@ interface Props {
   scrollY: RefObject<number>;
 }
 
+/** One line of the text. The mark beside it has the same height, so both must grow the same with big text. */
+const LINE_HEIGHT = 19;
+
 /** How long the line waits for the cardio goal. */
 const READ_WAIT_MS = 4000;
 
@@ -196,8 +199,6 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
     </>
   );
 }
-
-const LINE_HEIGHT = 19;
 
 const s = StyleSheet.create({
   line: { alignSelf: 'flex-start', flexDirection: 'row', marginTop: Spacing.sm },
