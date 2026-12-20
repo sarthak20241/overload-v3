@@ -1,0 +1,26 @@
+{
+  "name": "overload",
+  "displayName": "Overload",
+  "version": "1.0.2",
+  "description": "Read and log your Overload food diary, workouts, lifts and body weight from Claude, and read or change your training plan.",
+  "author": {
+    "name": "Overload",
+    "email": "hello@tryoverload.app",
+    "url": "https://tryoverload.app"
+  },
+  "homepage": "https://tryoverload.app",
+  "repository": "https://github.com/sarthak20241/overload-v3",
+  "license": "MIT",
+  "keywords": [
+    "fitness",
+    "nutrition",
+    "workouts",
+    "food log",
+    "calories"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://tryoverload.app/chatgpt-claude",
+  "supportUrl": "https://tryoverload.app/chatgpt-claude",
+  "privacyPolicyUrl": "https://tryoverload.app/privacy.html",
+  "termsOfServiceUrl": "https://tryoverload.app/terms"
+}
