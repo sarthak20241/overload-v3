@@ -43,6 +43,8 @@ import {
   type ParsedItem,
   type ParseMealResult,
   type PreviousItem,
+  type CandidateFood,
+  previousAsParsedItem,
   findLabel,
   resolveParseTier,
   runParseMeal,
@@ -51,6 +53,8 @@ import {
 } from "./parseMeal.ts";
 import { type FoodAgentWarm, type RecallFood, recallFoods } from "./foodWarmMemory.ts";
 import type { MemoryEntry } from "./userFoodMemory.ts";
+import { type FoodOneMode, type FoodOneOutcome, ownFoodsFrom, runFoodOne } from "./foodOne.ts";
+import type { AppTopic } from "./foodOneApp.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import type { ThreadHit, ThreadLine, ThreadTurn, WarmThread } from "./foodThreads.ts";
 import { ASK_COACH, asksBesideFood, besideFoodQuestion, ASK_COACH_RULE, ASK_COACH_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach } from "./askCoach.ts";
@@ -138,6 +142,8 @@ export interface FoodBarUsageRow {
   model: string;
   input_tokens?: number;
   output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_creation_tokens?: number;
   latency_ms?: number;
   status?: "success" | "error";
   metadata?: Record<string, unknown>;
@@ -1140,6 +1146,196 @@ export async function runLaterMessage(args: {
     return { outcome: out({ action: "log", planned: "agent", decision, agent }), result: firstParse, firstParse };
   }
   return { outcome: out({ action: "reply", planned: "agent", decision, reply: AGENT_FAILED_REPLY, agent }), result: firstParse, firstParse };
+}
+
+// ── One agent with tools (FOOD_ONE_AGENT) ───────────────────────────────────
+
+/** How long one model call of the one agent may take. Quick's own call has
+ *  the same cap. */
+export const ONE_AGENT_CALL_MS = 15000;
+
+/**
+ * The message answered by the one agent (foodOne.ts): context from code, one
+ * model with tools, code does the arithmetic. Null when the run failed or
+ * cannot take this message (a card the app cut short), so the caller runs
+ * today's path and the person still gets an answer.
+ */
+export async function runOneMessage(args: {
+  text: string;
+  mealHint: MealType | null;
+  localHour: number | null;
+  localDate: string | null;
+  mode: "fast" | "super" | "auto" | null;
+  recentTurns: { role: "user" | "drona"; text: string }[];
+  pendingMeal: PendingFoodMeal | null;
+  card?: { lines: CardLine[]; total?: number | null; previousItems: PreviousItem[] } | null;
+  savedMealsP: Promise<SavedMealForParse[]>;
+  readDiary: DiaryReader;
+  readDiaryLines?: DiaryReader;
+  /** The person's memory rows (index.ts sharedMemoryEntries). Absent: memory is off. */
+  memory?: () => Promise<{ entries: MemoryEntry[]; timeZone?: string | null }>;
+  byOrigin?: boolean;
+  /** The catalog text search for one piece of the message. */
+  searchText: (piece: string) => Promise<CandidateFood[]>;
+  /** The parser's deps, for the full catalog search and the label lookup. */
+  parseDeps: (fbTrace?: FoodBarTraceCollector) => ParseMealDeps;
+  /** May this account read labels off the web (not the free tier). */
+  web: boolean;
+  /** Can this app build draw a save card. */
+  supportsCreate: boolean;
+  thread?: Promise<FoodBarThread | null>;
+  warm?: FoodBarWarm;
+  /** The rest of the app, read on demand (foodOneApp.ts). */
+  app?: { topics: AppTopic[]; read(topic: string): Promise<unknown> };
+  /** ask_coach (askCoach.ts): Drona's full coach for the rest of the app. With
+   *  it the agent holds ask_coach in place of the plain read. */
+  coach?: FoodBarCoach | null;
+  logUsage: (row: FoodBarUsageRow) => void;
+  userId: string;
+  onStatus?: (label: string) => void;
+  fbTrace?: FoodBarTraceCollector;
+}): Promise<{ outcome: FoodBarOutcome; result: ParseMealResult; firstParse: null; one: FoodOneOutcome } | null> {
+  const fb = args.fbTrace;
+  if (!env().anthropicApiKey) return null;
+  const lines = args.card?.lines ?? [];
+  const cardOpen = lines.length > 0;
+  // A card the app cut at its cap: the agent would rebuild the card from the
+  // part it can see, and the rest would be lost.
+  if (cardOpen && (cardMayBeCut(lines, args.card?.total) || args.card!.previousItems.length !== lines.length)) {
+    fb?.step({ src: "router", tool: "one_agent", result: { ran: false, reason: "card_cut" } });
+    return null;
+  }
+  // No mode from the caller is Quick: no lookup that costs money unless the
+  // person asks for one. The handler decides the real mode (oneRunMode).
+  const mode: FoodOneMode = args.mode ?? "fast";
+  const tier = resolveParseTier(mode, false);
+  const t0 = Date.now();
+  const callEnds: number[] = [];
+  const scoped = fb?.scoped("agent_parse");
+  let memP: ReturnType<NonNullable<typeof args.memory>> | null = null;
+  const memory = args.memory ? () => (memP ??= args.memory!()) : null;
+  let out: FoodOneOutcome;
+  try {
+    // index.ts caps this wait itself (threadP races a timeout).
+    const thread = args.thread ? await args.thread.catch(() => null) : null;
+    out = await runFoodOne(
+      {
+        text: args.text,
+        mode,
+        defaultMeal: args.mealHint ?? mealForHour(args.localHour),
+        today: todayLabel(args.localDate),
+        recentTurns: args.recentTurns,
+        card: cardOpen ? lines : null,
+        cardItems: cardOpen ? args.card!.previousItems.map(previousAsParsedItem) : null,
+        threadIndex: thread?.index ?? null,
+        answering: args.pendingMeal ? { text: args.pendingMeal.text, question: args.pendingMeal.question } : null,
+      },
+      {
+        model: env().parseModel,
+        callModel: async (b) => {
+          const c0 = Date.now();
+          const res = await env().callAnthropic(b, ONE_AGENT_CALL_MS);
+          if (fb) callEnds.push(Date.now() - fb.t0);
+          recordAnthropicCall(fb, "agent", b, res, Date.now() - c0, { turns: args.recentTurns.length > 0, card: cardOpen });
+          return res;
+        },
+        ...(memory ? { ownFoods: () => memory().then((r) => ownFoodsFrom(r.entries, tier, !!args.byOrigin)) } : {}),
+        searchText: args.searchText,
+        searchCatalog: (name) => args.parseDeps(scoped).searchFoods(name),
+        ...(args.web
+          ? {
+            findLabel: async (product) => {
+              const c0 = Date.now();
+              const r = await findLabel(args.parseDeps(scoped), product).catch(() => null);
+              if (scoped && r) for (const st of fromParseSteps("parse", r.steps)) scoped.step(st);
+              if (r && (r.usage.input_tokens || r.usage.output_tokens)) {
+                args.logUsage({
+                  pipeline: "food_one_find_label", provider: "anthropic", model: env().parseModel,
+                  input_tokens: r.usage.input_tokens, output_tokens: r.usage.output_tokens, latency_ms: Date.now() - c0,
+                  metadata: { user_id: args.userId, found: !!r.label, ...(fb ? { request_id: fb.requestId } : {}) },
+                });
+              }
+              if (r?.usage.exa_usd) {
+                args.logUsage({
+                  pipeline: "parse_meal", provider: "exa", model: "exa-search",
+                  metadata: { user_id: args.userId, exa_usd: r.usage.exa_usd, via: "food_one", ...(fb ? { request_id: fb.requestId } : {}) },
+                });
+              }
+              return r?.label ?? null;
+            },
+          }
+          : {}),
+        readDiary: args.readDiary,
+        ...(args.readDiaryLines ? { readDiaryLines: args.readDiaryLines } : {}),
+        savedMeals: () => args.savedMealsP,
+        ...(thread?.index ? { restoreCard: thread.restore } : {}),
+        ...(thread?.index && thread.lines ? { threadCard: thread.lines, threadOnScreenRef: thread.onScreenRef ?? null } : {}),
+        ...(args.warm || memory
+          ? {
+            warm: {
+              ...(memory ? { memory: () => memory().then((r) => recallFoods(r.entries, tier, !!args.byOrigin)) } : {}),
+              ...(args.warm?.readThread ? { readThread: args.warm.readThread } : {}),
+              ...(args.warm?.searchThreads ? { searchThreads: args.warm.searchThreads } : {}),
+            },
+          }
+          : {}),
+        ...(args.app ? { app: { topics: args.app.topics.map((t) => ({ id: t.id, about: t.about })), read: args.app.read } } : {}),
+        ...(args.coach ? { coach: args.coach } : {}),
+        canSave: args.supportsCreate,
+        onStatus: args.onStatus,
+        log: (m) => console.log(m),
+      },
+    );
+  } catch (e) {
+    console.log(`[food_one] threw: ${String(e).slice(0, 160)}`);
+    fb?.step({ src: "agent", tool: "one_outcome", result: { kind: "failed", reason: "threw" } });
+    return null;
+  }
+  // A card's tokens ride on its result (the handler's parse_meal row counts
+  // them, cache reads included). A reply, a save card and a failed run have
+  // no such row, so theirs are counted here. Never both.
+  const u = out.stats.usage;
+  const counted = out.kind !== "log";
+  args.logUsage({
+    pipeline: "food_one",
+    provider: "anthropic",
+    model: env().parseModel,
+    input_tokens: counted ? u.input_tokens : 0,
+    output_tokens: counted ? u.output_tokens : 0,
+    cache_read_tokens: counted ? u.cache_read_input_tokens : 0,
+    cache_creation_tokens: counted ? u.cache_creation_input_tokens : 0,
+    latency_ms: Date.now() - t0,
+    status: out.kind === "failed" ? "error" : "success",
+    metadata: {
+      user_id: args.userId, kind: out.kind, mode, turns: out.turns.length, card_open: cardOpen, tokens_on: counted ? "this_row" : "parse_meal",
+      lookups: out.stats.lookups, web_lookups: out.stats.web_lookups, warnings: out.stats.warnings.length, refused: out.stats.refused.length,
+      context_ms: out.stats.context_ms, hint_pieces: out.stats.hint_pieces, hint_rows: out.stats.hint_rows, hints_late: out.stats.hints_late, own_foods: out.stats.own_foods,
+      ...(fb ? { request_id: fb.requestId } : {}),
+    },
+  });
+  if (fb) {
+    let at = t0 - fb.t0;
+    for (const [i, turn] of out.turns.entries()) {
+      at = callEnds[i] ?? at + turn.ms;
+      fb.step({
+        src: "agent", tool: `turn_${turn.turn}`, at_ms: at, input: turn.tools,
+        result: { results: turn.results ?? null, input_tokens: turn.input_tokens, output_tokens: turn.output_tokens, ms: turn.ms },
+      });
+    }
+    fb.step({ src: "agent", tool: "one_outcome", result: { kind: out.kind, reason: out.kind === "failed" ? out.reason : null, ...out.stats } });
+  }
+  if (out.kind === "failed") {
+    console.log(`[food_one] failed (${out.reason}); today's path answers`);
+    return null;
+  }
+  const agent = { kind: out.kind, reason: null, turns: out.turns };
+  const base = { planned: "agent" as const, decision: null, cardOpen, agent };
+  if (out.kind === "log") {
+    if (fb) for (const st of fromParseSteps("parse", out.result.steps)) fb.step(st);
+    return { outcome: { ...base, action: "log", result: out.result, ...(out.answered ? { answered: true } : {}) }, result: out.result, firstParse: null, one: out };
+  }
+  if (out.kind === "create") return { outcome: { ...base, action: "create", create: out.create }, result: noParseResult(), firstParse: null, one: out };
+  return { outcome: { ...base, action: "reply", reply: out.text, ...coachPart(out) }, result: noParseResult(), firstParse: null, one: out };
 }
 
 // ── The first message (FOOD_FIRST_GATE) ─────────────────────────────────────

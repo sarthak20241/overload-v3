@@ -130,6 +130,8 @@ import {
 import { type CardLine, cardMayBeCut, cardOriginsOf, readFoodContext, readPreviousItems, type FoodConversationContext, type PendingFoodMeal } from "./foodContext.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import { type FoodAgentOutcome, historyMessages, runFoodAgent } from "./foodAgent.ts";
+import { catalogTextSearch, foodOneFor, oneRunMode, parseFoodOneSwitch } from "./foodOne.ts";
+import { APP_TOPICS, readAppTopic } from "./foodOneApp.ts";
 import { startHeartbeat } from "./streamHeartbeat.ts";
 import {
   parseFoodThreadsMode,
@@ -154,6 +156,7 @@ import {
   resolveFoodBarOutcome,
   runFirstMessage,
   runLaterMessage,
+  runOneMessage,
   startFoodAgent,
   startFoodIntent,
   wouldDivertToCreate,
@@ -632,6 +635,14 @@ const PARSE_PRECISE_CACHE = Deno.env.get("PARSE_PRECISE_CACHE") !== "false";
 // are looked up as Precise does. Unset = nobody; "on" = everyone; or account
 // ids with commas. Off, an app that asks for Auto gets Quick.
 const FOOD_AUTO = Deno.env.get("FOOD_AUTO");
+// The food box as one agent with tools (.planning/food-one-agent-plan.md,
+// foodOne.ts): context from code, one model call for a plain log, the model
+// gives facts and code multiplies. Unset or "off" = nobody: the agent does not
+// run, and today's paths answer. "on" = everyone; or account ids with commas.
+// A run that fails falls back to today's path for that message. The switch
+// covers the agent only: the same change fixed today's path in parseMeal.ts
+// (for_item, fallbackFromResolved), and those fixes run for everyone.
+const FOOD_ONE_AGENT = parseFoodOneSwitch(Deno.env.get("FOOD_ONE_AGENT"));
 /** The food box hands app questions and changes to Drona (askCoach.ts). "off" stops it. */
 const FOOD_COACH = Deno.env.get("FOOD_COACH");
 const PARSE_FAST_MODE = (Deno.env.get("PARSE_FAST_MODE") ?? "on") as "off" | "on";
@@ -4227,6 +4238,48 @@ async function handleParseMealRequest(args: {
     { on: FOOD_REGION_RULES === "on", precise: preciseReq },
     () => readTimezone(userClient),
   );
+  // FOOD_ONE_AGENT: this message is answered by the one agent (foodOne.ts).
+  // Not a photo: its read and the note go to the parse apart from each other.
+  const oneAgent = foodOneFor(FOOD_ONE_AGENT, userId) && !photoMark && !!ANTHROPIC_API_KEY;
+  // One memory read for the message: the agent's, and the parse's if the
+  // agent fails and today's path answers.
+  if (oneAgent && USER_FOOD_MEMORY) sharedMemoryClients.add(userClient);
+  // The chat's own read of the person, fetched only if the agent asks for it.
+  let coachContextP: Promise<unknown> | null = null;
+  const readCoachContext = () =>
+    (coachContextP ??= Promise.resolve(userClient.rpc("get_user_coach_context"))
+      .then((r: { data: unknown; error: { message: string } | null }) => (r.error ? null : r.data ?? null), () => null));
+  const oneMode = oneRunMode(parseMode, {
+    precise: preciseReq, auto: foodAutoFor(FOOD_AUTO, userId), superOn: PARSE_SUPER_MODE !== "off", freeTier: parseFreeTier,
+  });
+  const runOne = (o: { savedMealsP: Promise<SavedMealForParse[]>; supportsCreate: boolean; coach: FoodBarCoach | null; onStatus?: (label: string) => void }) =>
+    runOneMessage({
+      text, mealHint, localHour, localDate,
+      // A Precise correction carries no speed (tier "precise"). No speed at
+      // all (an old build) is Auto only where Auto is on, and the web read
+      // follows PARSE_SUPER_MODE in every mode (oneRunMode).
+      mode: oneMode.mode,
+      recentTurns,
+      pendingMeal: foodContext.pendingMeal,
+      card: card.length ? { lines: card, total: fromApp.total, previousItems } : null,
+      savedMealsP: o.savedMealsP,
+      readDiary,
+      readDiaryLines,
+      ...(USER_FOOD_MEMORY ? { memory: memoryEntriesOnce, byOrigin: FOOD_ORIGIN_TRUST === "on" } : {}),
+      searchText: catalogTextSearch(userClient, catalogRowToCandidate),
+      parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
+      web: oneMode.web,
+      supportsCreate: o.supportsCreate,
+      thread: threadP,
+      ...(foodWarm ? { warm: foodWarm } : {}),
+      app: { topics: APP_TOPICS, read: async (topic) => readAppTopic(await readCoachContext(), topic) },
+      // FOOD_COACH on: the agent holds ask_coach, and not the plain read above.
+      coach: o.coach,
+      logUsage: (row) => void logTokenUsage(admin, row),
+      userId,
+      onStatus: o.onStatus,
+      fbTrace,
+    });
   if (wantsStream) {
     const enc = new TextEncoder();
     // Client cancellation -> model cancellation. Without this the reader
@@ -4271,7 +4324,8 @@ async function handleParseMealRequest(args: {
         // stream (wouldStream), and step 2 is Precise only, which
         // always takes the JSON path below.
         const coach = foodCoach((label) => send("status", { label }));
-        const agentP = startFoodAgent({
+        // Today's agent. With the one agent on it starts only if that run fails.
+        const startAgent = () => startFoodAgent({
           coach,
           intentP, supportsCreate, text, mealHint, localHour, localDate, mode: parseMode, savedMealsP, readDiary, readDiaryLines,
           contextPromise, userId, recentTurns, pendingMeal: foodContext.pendingMeal,
@@ -4284,6 +4338,7 @@ async function handleParseMealRequest(args: {
           thread: threadP,
           fbTrace,
         });
+        const agentP = oneAgent ? null : startAgent();
         const work = (async () => {
           // A silent stream gets dropped on the way to the phone (see
           // streamHeartbeat.ts): replies and save cards send nothing until the
@@ -4296,9 +4351,14 @@ async function handleParseMealRequest(args: {
           let streamFirstParse: ParseMealResult | null = null;
           let streamOutcome: FoodBarOutcome | null = null;
           try {
-            const pendingMeal = foodContext.pendingMeal && continuesPendingMeal(await intentP)
+            // FOOD_ONE_AGENT: the one agent answers. Null (it failed, or the
+            // card was cut): today's parse and router below, as if it were off.
+            const one = oneAgent
+              ? await runOne({ savedMealsP, supportsCreate, coach, onStatus: (label) => send("status", { label }) })
+              : null;
+            const pendingMeal = !one && foodContext.pendingMeal && continuesPendingMeal(await intentP)
               ? foodContext.pendingMeal : null;
-            const firstParse = await runParseMeal(
+            const firstParse: ParseMealResult | null = one ? null : await runParseMeal(
               {
                 ...deps,
                 // Once a create this client can draw is certain, stop painting
@@ -4335,13 +4395,13 @@ async function handleParseMealRequest(args: {
               },
             );
             streamFirstParse = firstParse;
-            const outcome = await resolveFoodBarOutcome({
-              result: firstParse, intentP, supportsCreate, text, mealHint, readDiary, agentP, recentTurns, cardOpen,
+            const outcome = one ? one.outcome : await resolveFoodBarOutcome({
+              result: firstParse!, intentP, supportsCreate, text, mealHint, readDiary, agentP: agentP ?? startAgent(), recentTurns, cardOpen,
               earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
             });
             streamOutcome = outcome;
             // The agent's meal replaces the first parse when it finished with a log.
-            const result = outcome.result ?? firstParse;
+            const result = one ? one.result : outcome.result ?? firstParse!;
             // What `end` carried, for the food box trace.
             let endBody: ServedBody = {};
             // A create is NOT a log: the user asked to save, so "Just log it"
@@ -4431,6 +4491,9 @@ async function handleParseMealRequest(args: {
             // NEITHER - so a fix that only added recordTrace still left every
             // streamed parse invisible to cost reporting. Fast+streaming is the
             // default tier, so that was most parses. Same shape as the JSON path.
+            // With the one agent on, this row also carries ITS tokens for a card
+            // (result.usage): the food_one row then logs none, so nothing is counted twice
+            // (runOneMessage in foodBar.ts, pinned by foodOneBar.test.ts). Keep result.usage here.
             void logTokenUsage(admin, {
               pipeline: "parse_meal",
               provider: "anthropic",
@@ -4585,7 +4648,10 @@ async function handleParseMealRequest(args: {
     });
     // The router's own agent start is today's path only: a later message and a
     // gated first message start theirs in runLaterMessage / runFirstMessage.
-    const agentP = later || firstGate ? Promise.resolve(null) : startFoodAgent(agentArgs);
+    // With the one agent on, today's agent starts only if that run fails.
+    let agentStarted: Promise<FoodAgentOutcome | null> | null = null;
+    const agentPOf = () => (agentStarted ??= later || firstGate ? Promise.resolve(null) : startFoodAgent(agentArgs));
+    if (!oneAgent) agentPOf();
     /** Today's parse of this message. A later message runs it only when the
      *  agent could not answer and no card is open. */
     const parseNow = async () => {
@@ -4622,6 +4688,16 @@ async function handleParseMealRequest(args: {
       );
     };
     const work = (async () => {
+      if (oneAgent) {
+        // FOOD_ONE_AGENT: the one agent answers. Null (it failed, or the card
+        // was cut): today's paths below, as if the switch were off.
+        const one = await runOne({ savedMealsP, supportsCreate, coach });
+        if (one) {
+          outcomeSeen = one.outcome;
+          const autoRes = one.outcome.action === "log" ? await finishAutoLog(one.result) : null;
+          return { result: one.result, autoRes, outcome: one.outcome, firstParse: null as ParseMealResult | null };
+        }
+      }
       if (later) {
         const l = await runLaterMessage({ agent: agentArgs, cardOpen, fallbackParse: parseNow });
         firstParseSeen = l.firstParse;
@@ -4643,7 +4719,7 @@ async function handleParseMealRequest(args: {
       // create or a reply must not log the parsed meal behind the user's back.
       firstParseSeen = firstParse;
       const outcome = await resolveFoodBarOutcome({
-        result: firstParse, intentP, supportsCreate, text, mealHint, readDiary, agentP, recentTurns, cardOpen,
+        result: firstParse, intentP, supportsCreate, text, mealHint, readDiary, agentP: agentPOf(), recentTurns, cardOpen,
         earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
       });
       outcomeSeen = outcome;
@@ -4678,6 +4754,9 @@ async function handleParseMealRequest(args: {
       : result.declined?.message ?? null;
     setTraceResponse(trace, parseReply);
 
+    // With the one agent on, this row also carries ITS tokens for a card
+    // (result.usage): the food_one row then logs none, so nothing is counted twice
+    // (runOneMessage in foodBar.ts, pinned by foodOneBar.test.ts). Keep result.usage here.
     void logTokenUsage(admin, {
       pipeline: "parse_meal",
       provider: "anthropic",
