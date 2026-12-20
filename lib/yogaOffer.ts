@@ -56,3 +56,17 @@ export function seeYoga(o: YogaOffer, today: string): YogaOffer {
   if (o.lastSeen === today || yogaOn(o, today)) return o;
   return { ...o, since: o.since ?? today, seen: o.seen + 1, lastSeen: today };
 }
+
+/**
+ * What the line offers, and what a tap on it does. Only yoga on a session day is
+ * a switch on the line itself, because it starts nothing. `waiting`: the cardio
+ * goal is not known yet, so there is no line whose words could change.
+ */
+export function lineOffer(o: { yoga: boolean; cardio: boolean; rest: boolean; waiting: boolean }): {
+  what: 'both' | 'yoga' | 'cardio';
+  tap: 'sheet' | 'switch' | 'cardio';
+} | null {
+  if (o.waiting || (!o.yoga && !o.cardio)) return null;
+  if (!o.yoga) return { what: 'cardio', tap: 'cardio' };
+  return { what: o.cardio ? 'both' : 'yoga', tap: o.cardio || o.rest ? 'sheet' : 'switch' };
+}

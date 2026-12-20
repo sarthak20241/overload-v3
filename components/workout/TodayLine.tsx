@@ -27,7 +27,7 @@ import { todayLocalISO } from '@/lib/programDates';
 import { useSupabaseClient } from '@/lib/supabase';
 import { newWarmup, type WarmupMove } from '@/lib/warmup';
 import { toggleYoga, useYogaOffer, yogaFlowClosed, yogaLineSeen } from '@/lib/warmupStore';
-import { flowDone, showYogaLine, yogaOn } from '@/lib/yogaOffer';
+import { flowDone, lineOffer, showYogaLine, yogaOn } from '@/lib/yogaOffer';
 
 interface Props {
   userId: string;
@@ -82,7 +82,7 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
   const cardio = !!cardioTarget && !!goalOpen;
   const on = !!offer && yogaFits && (rest ? flowDone(offer, today) : yogaOn(offer, today));
   const yoga = on || (yogaFits && namesYoga && !!offer && showYogaLine(offer, today));
-  const what = waiting ? null : yoga ? (cardio ? 'both' : 'yoga') : cardio ? 'cardio' : null;
+  const { what, tap } = lineOffer({ yoga, cardio, rest, waiting }) ?? { what: null, tap: null };
 
   const seen = useRef(() => {});
   seen.current = () => {
@@ -133,8 +133,8 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
     setFlow(null);
   };
   const press = () => {
-    if (!yoga) { openCardio(); return; }
-    if (!cardio && !rest) { toggle(); return; }
+    if (tap === 'cardio') { openCardio(); return; }
+    if (tap === 'switch') { toggle(); return; }
     haptics.selection();
     track('today_line_opened', { line: what, day });
     setSheet(true);
@@ -161,7 +161,7 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
     : what === 'both' ? yogaAndCardioLine(sports, rest)
       : what === 'yoga' ? (rest ? 'Do a 5 min yoga flow' : 'Add a 5 min yoga warm-up')
         : cardioLine(sports, !rest);
-  const isSwitch = what === 'yoga' && !rest;
+  const isSwitch = tap === 'switch';
   return (
     <>
       {what ? (

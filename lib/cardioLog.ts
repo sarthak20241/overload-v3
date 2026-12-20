@@ -86,7 +86,7 @@ const SPORT_ROW: Record<string, string> = {
 
 /** The sports this person named go first, in their order; the rest stay as they were. */
 export function sportsFirst(choices: CardioExercise[], sports: readonly string[]): CardioExercise[] {
-  const mine = sports.flatMap((x) => choices.filter((c) => c.name === SPORT_ROW[x]));
+  const mine = [...new Set(sports)].flatMap((x) => choices.filter((c) => c.name === SPORT_ROW[x]));
   return mine.length ? [...mine, ...choices.filter((c) => !mine.includes(c))] : choices;
 }
 

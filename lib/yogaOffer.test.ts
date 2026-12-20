@@ -1,6 +1,6 @@
 // deno test --allow-all lib/yogaOffer.test.ts
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { flowDone, NEW_OFFER, seeYoga, showYogaLine, tapFlow, tapYoga, yogaOn, type YogaOffer } from './yogaOffer.ts';
+import { flowDone, lineOffer, NEW_OFFER, seeYoga, showYogaLine, tapFlow, tapYoga, yogaOn, type YogaOffer } from './yogaOffer.ts';
 
 const day = (n: number) => new Date(Date.UTC(2026, 11, 1 + n)).toISOString().slice(0, 10);
 
@@ -49,4 +49,16 @@ Deno.test('rest day flow: done for that day only, never switches the warm-up on,
   assert(flowDone(done, day(20)) && !flowDone(done, day(21)));
   assert(!yogaOn(done, day(20)));
   assertEquals(done.taps, 0);
+});
+
+Deno.test('the line: what it offers, and only yoga on a session day is a switch', () => {
+  const at = (yoga: boolean, cardio: boolean, rest: boolean, waiting = false) => lineOffer({ yoga, cardio, rest, waiting });
+  assertEquals(at(true, true, false), { what: 'both', tap: 'sheet' });
+  assertEquals(at(true, true, true), { what: 'both', tap: 'sheet' });
+  assertEquals(at(true, false, false), { what: 'yoga', tap: 'switch' });
+  assertEquals(at(true, false, true), { what: 'yoga', tap: 'sheet' });
+  assertEquals(at(false, true, false), { what: 'cardio', tap: 'cardio' });
+  assertEquals(at(false, true, true), { what: 'cardio', tap: 'cardio' });
+  assertEquals(at(false, false, true), null);
+  assertEquals(at(true, false, false, true), null);
 });

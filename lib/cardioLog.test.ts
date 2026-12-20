@@ -125,6 +125,16 @@ Deno.test("sports the person named go first, each once", () => {
   const all = cardioChoices(rows);
   const names = (sports: string[]) => sportsFirst(all, sports).map((c) => c.name);
   assertEquals(names(["swim", "ride", "tennis game", "walk"]), ["Swimming", "Cycling", "Tennis", "Outdoor Walk", "Outdoor Run"]);
+  assertEquals(names(["tennis game", "tennis game"])[1], "Outdoor Run");
   assertEquals(names(["squash game"]), all.map((c) => c.name));
   assertEquals(names([]), all.map((c) => c.name));
+});
+
+Deno.test("each sport with a catalog row finds it by its exact name", () => {
+  const rows = ["Assault Bike", "Cycling", "Outdoor Run", "Outdoor Walk", "Rowing Machine", "Swimming", "Tennis", "Trail Running/Walking"]
+    .map((name) => ({ name, muscle_group: "Cardio", metric_type: "duration" }));
+  const first = (sport: string) => sportsFirst(cardioChoices(rows), [sport])[0].name;
+  assertEquals(["swim", "ride", "run", "walk", "hike", "row", "tennis game"].map(first), [
+    "Swimming", "Cycling", "Outdoor Run", "Outdoor Walk", "Trail Running/Walking", "Rowing Machine", "Tennis",
+  ]);
 });
