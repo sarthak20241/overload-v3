@@ -1115,7 +1115,8 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
     // The whole message is for the app coach, and nothing else happens in this
     // turn: its answer is the answer, with any change card it offers. The
     // user's own words go over, not the agent's summary of them. On the last
-    // turn too: there is no later turn to read the answer in.
+    // turn too, even with whole_message false: there is no later turn to read
+    // the answer in, so it goes straight to the user, and a card may come with it.
     const coachUses = uses.filter(isCoach);
     if (coachUses.length && coachUses.length === uses.length && !staged.items.length && (last || coachUses.some((u) => u.input?.whole_message === true))) {
       const a = await coach!({ question: input.text, whole: true });
