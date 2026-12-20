@@ -147,11 +147,11 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
   const rows: ExtraRow[] = [];
   if (yoga) {
     rows.push(rest ? {
-      key: 'yoga', title: '5 min yoga flow', about: moves.map((m) => m.name).join(', '),
-      on, button: on ? 'Again' : 'Start', onPress: startFlow,
+      key: 'yoga', title: '5 min yoga flow', about: `${moves.length} easy poses. Tap one to see how.`,
+      on, button: on ? 'Again' : 'Start', onPress: startFlow, moves,
     } : {
       key: 'yoga', title: '5 min yoga warm-up', about: 'Easy poses at the start of your workout.',
-      on, button: on ? 'Remove' : 'Add', onPress: toggle,
+      on, button: on ? 'Remove' : 'Add', onPress: toggle, moves,
     });
   }
   if (cardio) {
