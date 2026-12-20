@@ -37,6 +37,8 @@ export interface CoachPrompt {
 }
 
 export interface FoodBarCoachDeps {
+  /** The message as typed, and as the app sent it without its day. */
+  typed?: { text: string; sent: string } | null;
   /** Access and the message limit, before anything is read. A string: what to
    *  tell the user instead of an answer. */
   refuse(): Promise<string | null>;
@@ -144,6 +146,16 @@ export function plainAnswer(raw: string, opts: { savedMemory?: boolean } = {}): 
 const NOTHING_YET = "Nothing has changed yet.";
 const CARD_LINE = "Here it is. Check it, then confirm.";
 
+/** The app takes the day out of a message before it sends it ("2 eggs for
+ *  tomorrow" -> "2 eggs"), and a request to the coach needs that day. So the
+ *  words as typed go over in place of the cut ones. */
+export function asTyped(question: string, typed?: { text: string; sent: string } | null): string {
+  if (!typed?.text || typed.text === typed.sent) return question;
+  return typed.sent && question.includes(typed.sent)
+    ? question.replace(typed.sent, () => typed.text)
+    : `${question}\n(Their message as they typed it: ${typed.text})`;
+}
+
 /** One coach per food box message: access and context are read at most once,
  *  however often the agent asks. */
 export function makeFoodBarCoach(deps: FoodBarCoachDeps): FoodBarCoach {
@@ -195,7 +207,7 @@ async function answer(
     todayLine(today),
     deps.card.length ? `(Meal card on screen, not added to the diary yet:\n${cardLines(deps.card, { macros: true }).join("\n")})` : null,
   ].filter(Boolean);
-  const messages: unknown[] = historyMessages(deps.recentTurns, [...lead, ask.question].join("\n"));
+  const messages: unknown[] = historyMessages(deps.recentTurns, [...lead, asTyped(ask.question, deps.typed)].join("\n"));
   const allowed = (name: string) => ask.whole && (deps.canShowCards || (deps.canCreate && CREATE_TOOLS.has(name)));
   let savedMemory = false;
 

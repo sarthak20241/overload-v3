@@ -1337,6 +1337,8 @@ export default function NutritionScreen() {
     // for a first-shot log, which is what it was always for.
     const args = {
       text: sendText,
+      // Drona needs the day we took out: "move my workout to tomorrow".
+      typedText: named ? t : null,
       // A food-search hand-off names its meal outright: the user tapped Add
       // on Breakfast, so Breakfast it is, card or clock notwithstanding. Words
       // that name a meal ("for dinner") still win on the server.
@@ -1414,6 +1416,9 @@ export default function NutritionScreen() {
     // meal still under review — that is unlogged work the user would have to
     // retype. Keep the card and show the reply as a notice on it.
     if (res.kind === 'declined') {
+      // "Move my workout to tomorrow" named a day, but not for food: back to
+      // the day that was on screen, unless the user has moved on since.
+      if (res.answers && named && !retry) setViewDate((cur) => (ymd(cur) === ymd(logDay) ? viewDate : cur));
       settleThread(res.cleared ? 'cleared' : 'unchanged');
       // A photo with nothing to log leaves no turns: the next typed message
       // must not carry a photo the server never logged. One that asks a

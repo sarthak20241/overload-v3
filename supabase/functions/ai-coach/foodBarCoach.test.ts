@@ -1,6 +1,6 @@
 // deno test --allow-all supabase/functions/ai-coach/foodBarCoach.test.ts
 import { assert, assertEquals, assertFalse } from "jsr:@std/assert@1";
-import { type CoachPrompt, type CoachRun, type FoodBarCoachDeps, foodBoxNote, makeFoodBarCoach, plainAnswer, todayLine } from "./foodBarCoach.ts";
+import { type CoachPrompt, type CoachRun, type FoodBarCoachDeps, foodBoxNote, makeFoodBarCoach, asTyped, plainAnswer, todayLine } from "./foodBarCoach.ts";
 import { ASK_COACH, asksBesideFood, COACH_FAILED_REPLY, type FoodBarCoach } from "./askCoach.ts";
 import { configureFoodBar, replyToFoodBarChat, resolveFoodBarOutcome } from "./foodBar.ts";
 import { type FoodAgentDeps, runFoodAgent } from "./foodAgent.ts";
@@ -41,6 +41,16 @@ Deno.test("the question gets today's numbers, and the box note comes after the c
   assertEquals(log.bodies[0].system[0].text, "CHAT");
   assert(log.bodies[0].system[1].text.startsWith("<food_box>"));
   assert(log.bodies[0].messages[0].content.includes("1,000 left"));
+});
+
+Deno.test("the day the app took out of the message reaches the coach", async () => {
+  const typed = { text: "Move today’s workout to tomorrow", sent: "Move today’s workout to" };
+  const { coach, log } = coachWith([], { typed });
+  await coach({ question: typed.sent, whole: true });
+  assert(JSON.stringify(log.bodies[0].messages).includes("workout to tomorrow"));
+  assert(asTyped("move the session?", typed).includes("to tomorrow"));
+  assertEquals(asTyped("q", null), "q");
+  assertEquals(asTyped("q", { text: "q", sent: "q" }), "q");
 });
 
 Deno.test("nothing is read before the call, and only once however often it is asked", async () => {
@@ -157,7 +167,7 @@ Deno.test("food and a question in Quick: the meal stays, its line answers", asyn
   });
   assertEquals([o.action, result.parsed.items.length, result.parsed.drona_line], ["log", 1, "About 856 kcal left after the eggs."]);
   assertEquals(f.asks[0].whole, false);
-  for (const t of ["I weigh 78.2 now, log it. ate 3 idli", "chicken rice, and move today's workout to friday"]) assert(asksBesideFood(t), t);
+  for (const t of ["I weigh 78.2 now, log it. ate 3 idli", "had idli, move today’s workout to friday", "chicken rice, and move today's workout to friday"]) assert(asksBesideFood(t), t);
   for (const t of ["I weighed the rice, 150g cooked", "I weighed it, 80g oats", "change my dal to 2 bowls", "2 eggs and toast", "poha, not sure how much", "half a left over pizza", "is dal makhani 300 kcal?", "2 rotis, how many calories?", "gym shake, 1 scoop whey", "how much protein in 100g tofu?", "paneer tikka 200g?"]) assertFalse(asksBesideFood(t), t);
 });
 

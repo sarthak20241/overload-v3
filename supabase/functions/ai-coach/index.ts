@@ -519,7 +519,8 @@ function replyDeclined(outcome: FoodBarOutcome, incoming: PendingFoodMeal | null
   const d = withPendingMeal({ message: outcome.reply! }, {
     decision: outcome.decision, incoming, text: outcome.coach ? "" : text, fromAgent: agentAsked(outcome.agent),
   });
-  return outcome.coachCard ? { ...d!, coach_card: outcome.coachCard } : d;
+  // coach_answer: not about food, so the app stays on the day it was on.
+  return outcome.coach ? { ...d!, coach_answer: true, ...(outcome.coachCard ? { coach_card: outcome.coachCard } : {}) } : d;
 }
 
 /** The capability a client sends to say it can draw a create card in the food
@@ -4101,7 +4102,7 @@ async function handleParseMealRequest(args: {
   let coachAnswered = false;
   const foodCoach = (onStatus?: (label: string) => void) => makeFoodCoach({
     onAnswer: () => { coachAnswered = true; },
-    userClient, admin, userId, freeTier: parseFreeTier, aiBlocked: parseAiBlocked, body, recentTurns, card, fbTrace, onStatus,
+    userClient, admin, userId, freeTier: parseFreeTier, aiBlocked: parseAiBlocked, body, text, recentTurns, card, fbTrace, onStatus,
     // The same reads the parse makes, in the app's local day. No row for the
     // day means nothing eaten; a read that failed says nothing.
     today: async () => {
@@ -5772,6 +5773,7 @@ function makeFoodCoach(a: {
   recentTurns: FoodBarCoachDeps["recentTurns"];
   card: FoodBarCoachDeps["card"];
   today: FoodBarCoachDeps["today"];
+  text: string;
   fbTrace: FoodBarTraceCollector;
   onStatus?: (label: string) => void;
   onAnswer?: () => void;
@@ -5822,6 +5824,7 @@ function makeFoodCoach(a: {
     recentTurns: a.recentTurns,
     card: a.card,
     today: a.today,
+    typed: typeof a.body.typed_text === "string" ? { text: a.body.typed_text.trim().slice(0, USER_TEXT_MAX_CHARS), sent: a.text } : null,
     onStart: () => a.onStatus?.("Checking your numbers and plan"),
     onDone: (run) => {
       a.fbTrace.step({ src: "coach", tool: "ask_coach", result: run });

@@ -1059,6 +1059,8 @@ export type ParseMealResult =
     cleared?: boolean;
     /** A change Drona offers ("log my weight 78"): lib/coachSeed. */
     coachCard?: CoachSeed['card'] | null;
+    /** Drona answered something that is not food (askCoach.ts). */
+    answers?: boolean;
   }
   | {
     kind: 'error';
@@ -1204,6 +1206,7 @@ function toParseResult(data: any): ParseMealResult {
       proposal,
       cleared: data.declined.cleared === true,
       coachCard: readCoachCard(data.declined.coach_card),
+      ...(data.declined.coach_answer === true ? { answers: true } : {}),
       pendingMeal: data.declined.pending_meal?.status === 'awaiting_clarification' &&
           typeof data.declined.pending_meal.text === 'string' && typeof data.declined.pending_meal.question === 'string'
         ? {
@@ -1398,6 +1401,7 @@ export async function parseMealStreaming(
         // one with (see clientSupportsFoodCreate in the edge function).
         supports: supportsOf(args.coachCards),
         text,
+        ...(args.typedText ? { typed_text: args.typedText } : {}),
         local_hour: now.getHours(),
         local_date: localDate,
         ...(args.mealHint ? { meal_hint: args.mealHint } : {}),
@@ -1571,6 +1575,8 @@ type ParseMealArgs = {
     canCreate?: boolean;
   /** The caller can open one of Drona's change cards (lib/coachSeed). */
   coachCards?: boolean;
+  /** The message as typed, when `text` is that without its day (lib/logDay). */
+  typedText?: string | null;
     /** Pipeline tier. Omitted means smart, which is what every existing caller
      *  wants and what the server assumes when the field is absent. 'super' is
      *  Precise, 'auto' is Auto. What a message says: lib/parseSpeed messageSpeed.
@@ -1618,6 +1624,7 @@ async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<Parse
         // A caller that can't draw a save card claims only what it sends.
         ...(args.canCreate ? { supports: supportsOf(args.coachCards) } : images ? { supports: [FOOD_PHOTO_CAPABILITY] } : {}),
         text,
+        ...(args.typedText ? { typed_text: args.typedText } : {}),
         ...(images ? { images: images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) } : {}),
         local_hour: now.getHours(),
         local_date: localDate,
