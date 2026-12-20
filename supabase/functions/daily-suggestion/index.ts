@@ -25,7 +25,7 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { buildSuggestion, type SuggestionProgram, type SuggestionRow } from "../_shared/dailySuggestion.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
-import { addDaysISO, cleanPlanChanges, PLAN_DAYS_AHEAD, type PlannedDay } from "../_shared/plannedDays.ts";
+import { addDaysISO, cleanPlanChanges, fillMuscles, missingMuscle, type MuscleRow, PLAN_DAYS_AHEAD, type PlannedDay } from "../_shared/plannedDays.ts";
 import { type ProfileReader, readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 
@@ -214,6 +214,19 @@ async function upcomingPlan(db: SupabaseClient, userId: string, today: string) {
   }));
 }
 
+/** The catalog and the person's own exercises, for fillMuscles. A failed read
+ *  gives what was read so far: a day saved with no muscle beats no day. */
+async function muscleRows(db: SupabaseClient, userId: string): Promise<MuscleRow[]> {
+  const out: MuscleRow[] = [];
+  for (let at = 0; ; at += 1000) {
+    const { data, error } = await retried(() => db.from("exercises").select("name, muscle_group, category, created_by")
+      .or(`created_by.is.null,created_by.eq.${userId}`).order("id").range(at, at + 999));
+    if (error) console.error("[daily-suggestion] exercises read failed:", error.message);
+    out.push(...((data ?? []) as MuscleRow[]));
+    if (error || !data || data.length < 1000) return out;
+  }
+}
+
 /**
  * Mode "plan": the user tapped Drona's schedule card. Check every change,
  * write them, then make today's pick again so the card can show it now. Every
@@ -233,6 +246,12 @@ async function runPlan(req: Request, body: Record<string, unknown>): Promise<Res
   if (ownErr) return json({ error: ownErr.message }, 500);
   const cleaned = cleanPlanChanges(body.changes, today, new Set((own ?? []).map((r: { id: string }) => r.id)));
   if ("error" in cleaned) return json({ error: cleaned.error }, 400);
+
+  // Drona may leave an exercise's muscle out. Read the list only then.
+  if (cleaned.changes.some((c) => c.action === "workout" && missingMuscle(c.workout))) {
+    const rows = await muscleRows(db, userId);
+    for (const c of cleaned.changes) if (c.action === "workout") c.workout = fillMuscles(c.workout, rows);
+  }
 
   const stamp = new Date().toISOString();
   const upserts = cleaned.changes.flatMap((c) =>
