@@ -287,6 +287,14 @@ not say. With no hints the names are plain and the log is faster (1.0 to
 truth is NOT known: no weighed answer for these foods. Open owner decision:
 catalog hints in Quick, or only in Auto and Precise.
 
+**Decided by the owner, 2026-12-20, with this table in hand: Quick keeps the
+catalog hints.** A food then repeats its number. The known costs stay: the
+card carries the row's name, a brand's row can come for a plain food (seen 1
+time in 6 for skyr), and the search adds its time to every plain log (about
+220 ms for an app user, 400 ms at most). The one thing that would lower that
+time is a search function that applies the "public or mine" rule itself
+(about 40 ms): a database change, not made.
+
 Spent on the four runs: 4.1 cents.
 
 Differences from the plan below:
