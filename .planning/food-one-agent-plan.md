@@ -216,6 +216,26 @@ laptop (not the server's time). What it showed, and what was changed after it:
   the rest). The prompt now asks for them in the first call. Not run again yet.
 - A note ran into the next sentence with no full stop. Fixed in code.
 
+Second run (same day, API, 18 messages, $0.0075), now WITH catalog hints:
+17 of 18 again. The model used the rows well: guava from the catalog row =
+204 kcal, chicken curry and dal from rows, milk and banana from rows, and
+"2 roti with ghee" and the typed-calories bar in one call each. No wrong row
+of the "chicken feet" kind in 18 messages (a small sample). Faults seen, each
+one time, and the rule made clearer after it (not run again yet):
+
+- "150 g skyr" took the row of a brand (the catalog has only brand rows for
+  skyr), so the card named a brand they did not say. Rule added: no brand
+  named, no brand's row.
+- `amount_assumed` is not steady. After the first wording change "dal chawal"
+  lost its "usual serving" sentence, and "1 <brand> yogurt" still had it. The
+  text now asks "whose amount is it?". One sample a case cannot show a rate:
+  the next run should be REPEAT=3 on these cases.
+- "also had 100 g curd" on a card: edit_line on a line that is not there, then
+  add_lines (two calls). The edit_line text now says so.
+
+Times in the second run (1.9 to 3.8 s) include the eval's long wait for hints
+on a slow network. They say nothing about the server.
+
 Differences from the plan below:
 
 - The on-demand tool is `load_app_data` with six topics (profile, nutrition,

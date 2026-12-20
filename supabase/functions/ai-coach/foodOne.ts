@@ -636,7 +636,7 @@ const LINE_PROPS = {
   quantity: { type: "number", description: 'The amount as they said it: 2 for "2 roti", 300 for "300 g".' },
   unit: { type: "string", description: 'The unit of that amount: "g", "ml", "piece", "roti", "bowl", "cup", "slice", "serving".' },
   grams: { type: "number", description: "The weight of the WHOLE line as eaten, in g (ml for a drink). For an amount in g or ml it is that amount." },
-  amount_assumed: { type: "boolean", description: "True only when their words give no amount at all for this food and you chose one. A count or a measure is an amount (\"a banana\", \"1 bowl\", \"2 slices\", \"a glass\"): false, also when you had to choose its weight." },
+  amount_assumed: { type: "boolean", description: "Whose amount is it? true: their words have no amount for this food (\"dal chawal\", \"roti with ghee\" for the ghee) and the quantity is your choice. false: the quantity is from their words (\"a banana\", \"1 bowl dal\", \"2 slices\", \"1 yogurt\"), also when you chose the weight of that bowl or piece." },
   source: {
     type: "string",
     enum: ["estimate", "own_food", "catalog", "label", "saved_meal", "user_typed"],
@@ -681,7 +681,8 @@ export const EDIT_LINE_ONE_TOOL: AnthropicTool = {
     "FINISH: change ONE line of the card on screen, named by its id (L2). For a new amount give quantity and unit " +
     "(and grams when the unit is not g or ml and differs from the line's own): the app rescales the line's own " +
     "numbers. When the FOOD itself changes, or its numbers were wrong, also give source and the fact as in log_meal. " +
-    "Call it once per line; the other lines are not touched.",
+    "Call it once per line; the other lines are not touched. Only for a line that is on the card: a food that is " +
+    "not on it yet is add_lines.",
   input_schema: {
     type: "object",
     properties: { line: { type: "string", description: "The line's id on the card, e.g. L2." }, ...LINE_PROPS, say: SAY },
@@ -793,13 +794,13 @@ WHAT YOU DO
 
 NUMBERS
 You never write a line's total. For each line you give the amount and ONE fact, and the app multiplies.
-- The amount: quantity and unit as they said them ("2" and "roti"; "300" and "g"). When they gave none at all, choose a usual serving for one adult and set amount_assumed true. "A banana", "1 bowl" and "a glass" are amounts: amount_assumed stays false, and the weight you chose for it goes in note only when it is unusual.
+- The amount: quantity and unit as they said them ("2" and "roti"; "300" and "g"). When their words have no amount for a food ("dal chawal"), choose a usual serving for one adult and set amount_assumed true: the quantity is then yours, not theirs. When the quantity is theirs ("a banana", "1 bowl dal"), amount_assumed is false, also when you chose the weight of that bowl or piece.
 - grams: the weight of the whole line as eaten (ml for a drink). For an amount in g or ml it is that amount.
 - Your own fact (source "estimate"):
   per "100g": kcal, protein, carbs and fat in 100 g (or 100 ml) of the food AS EATEN (cooked when it is eaten cooked).
   per "piece": the same for ONE unit of the amount (one roti, one egg, one cup), with piece_grams.
   Use per "piece" for a counted food you know by the piece. Use per "100g" for a weight, a volume, or a bowl or plate of something.
-- A row from a list you were shown (O their own food, C a catalog hint, K or W a lookup, M a saved meal): set source and ref and leave per and the numbers null. The app copies the row. Use a row ONLY when it is the same food as their words: the same food, the same form (raw or cooked, fried or plain) and the same brand when they named one. A row that only shares a word is not the food: "chicken" is not "chicken feet", "toast" is not "melba toast". When no row is the food, estimate. For a plain everyday food, their own food (O) beats a catalog row, and your own estimate is as good as a catalog row that does not fit well.
+- A row from a list you were shown (O their own food, C a catalog hint, K or W a lookup, M a saved meal): set source and ref and leave per and the numbers null. The app copies the row. Use a row ONLY when it is the same food as their words: the same food, the same form (raw or cooked, fried or plain) and the same brand when they named one. When they named no brand, a brand's row is not their food: use a plain row, or estimate. A row that only shares a word is not the food: "chicken" is not "chicken feet", "toast" is not "melba toast". When no row is the food, estimate. For a plain everyday food, their own food (O) beats a catalog row, and your own estimate is as good as a catalog row that does not fit well.
 - Numbers they typed win (source "user_typed"): per "line" with their totals for that line, or per "100g" or "piece" when that is what they gave. Fill what they did not give from what you know of the food: when they typed the calories and not every macro, give the missing macros so that the macros fit the calories.
 - note: one short clause when you assumed something that moves the number: the cut, the cooking fat, the size ("counted as boneless breast, cooked"). null otherwise.
 - meal: only when their words put that line in a meal ("for breakfast"). Else null.
