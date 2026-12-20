@@ -1,16 +1,15 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { oldestFirst } from '@/lib/startSheetList';
-import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
+import { useNativeSheet } from '@/hooks/useNativeSheet';
 import { unlessSame } from '@/lib/sameJson';
 import { useBodyPause } from '@/hooks/useBodyPause';
-import { useState, useEffect, useRef, useMemo, useCallback, startTransition, type ReactElement } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, useImperativeHandle, forwardRef, memo, startTransition, type ReactElement } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, Pressable, FlatList, useWindowDimensions, Animated } from 'react-native';
 import { Tabs, useRouter, Redirect, usePathname } from 'expo-router';
 import { Icon } from '@/components/ui/Icon';
 import { Radius, FontSize, FontWeight, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { track, markWorkoutSource } from '@/lib/analytics';
-import { useWorkout } from '@/hooks/useWorkout';
 import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { getGuestRoutines } from '@/lib/guestStore';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
@@ -45,8 +44,10 @@ import type { Routine } from '@/lib/types';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { afterSignup, opensOwedBuild, PHASE1_BUILD_PARAMS } from '@/lib/signupNext';
 import { markOwedBuildSent, markPhaseOwed, owedBuildSent, readPhaseOwed } from '@/lib/phaseOwed';
+import { createLateOpen } from '@/lib/lateOpen';
 import { onOpenStartSheet } from '@/lib/startSheet';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetLayer, type SheetLayerHandle } from '@/components/ui/SheetLayer';
 
 // The five main tabs slide like pages, and the slide starts on the tap. Each
 // stays built and laid out while it is off screen, and its wrapper (TabScene)
@@ -122,50 +123,55 @@ function TabWarmUp({ onWarm }: { onWarm: (count: number) => void }) {
 const SHEET_FIRST_ROWS = 8;
 const NO_ROUTINES: Routine[] = [];
 
-function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+type StartWorkoutModalHandle = { begin: () => boolean; undoBegin: () => void };
+/** The sheet always holds the same thing (hooks/useNativeSheet `begin`). */
+const START_SHEET = 'start';
+// The sheet is built out of sight before the first tap on the play button, after
+// the tabs (TabWarmUp). Later builds (back from a full-screen page) come sooner.
+const WARM_SHEET_FIRST_MS = WARM_FIRST_MS + WARM_TABS * WARM_NEXT_MS;
+const WARM_SHEET_AGAIN_MS = 600;
+let sheetBuiltOnce = false;
+
+// memo: the owner follows the path, and a tab switch must not redraw the sheet.
+const StartWorkoutModal = memo(forwardRef<StartWorkoutModalHandle, { visible: boolean; onClose: () => void }>(function StartWorkoutModal({ visible, onClose }, ref) {
   const router = useRouter();
-  const workout = useWorkout();
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useClerkUser();
   const supabase = useSupabaseClient();
-  // Compute sheet height as absolute pixels rather than '80%' — the percentage
-  // resolved unreliably inside the Reanimated entering animation on some devices,
-  // collapsing the sheet to roughly half-screen.
+  // Absolute pixels, not '80%': the percentage once gave a half-height sheet on
+  // some devices.
   const { height: winH } = useWindowDimensions();
   const sheetHeight = Math.round(winH * 0.8);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(false);
-  // `render` stays true through the exit animation so it can play before unmount.
-  // Driven by parent's `visible` plus the slide-out animation's completion callback.
-  const [render, setRender] = useState(false);
-  // React Native's own Animated, with the native driver, and not Reanimated: on
-  // Android, Reanimated hands each step of a slide to React's screen updates,
-  // and waits while React puts other work on screen. The sheet then stood still
-  // for 34 to 72 ms in the middle of its slide, with the main thread free
-  // (trace on a OnePlus, 2026-12-20). The native driver moves the view itself.
-  // A spring, not a timing: lib/sheetSpring says why.
-  const translateY = useRef(new Animated.Value(sheetHeight)).current;
-
-  // Replaces the Reanimated `entering={SlideInDown}` + `onShow={() => setShown(true)}`
-  // gate, which raced with React Native Modal's presentation timing on Android —
-  // sometimes the Animated.View measured before the Modal was fully laid out,
-  // leaving the sheet stuck at ~50% height with its X button clipped offscreen.
-  // A manual shared-value translation is deterministic and immune to that race.
-  //
-  // Build first, slide second. The slide runs on a clock. When it started one
-  // frame after the sheet appeared, the phone was still putting the sheet's
-  // rows on screen, and the first part of the slide was lost: about 5 pictures
-  // of 29 on Android (2026-12-19). So a new sheet starts its slide from its
-  // own first layout (`onSheetLayout`), two frames later.
-  const slideRaf = useRef<number | null>(null);
-  const waitsForLayout = useRef(false);
+  // The closed sheet stays built below the screen, so a tap only has to move it.
+  // Built after the tap, it stood still for 0.2 s (trace on a OnePlus, 2026-12-20).
+  const [built, setBuilt] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      sheetBuiltOnce = true;
+      setBuilt(true);
+    }, sheetBuiltOnce ? WARM_SHEET_AGAIN_MS : WARM_SHEET_FIRST_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const { mounted, slid, onSheetLayout, begin, undoBegin, slideStyle, dimStyle } = useNativeSheet(visible, { warm: built });
+  const inUse = visible || mounted;
+  const layer = useRef<SheetLayerHandle>(null);
+  useImperativeHandle(ref, () => ({
+    begin: () => {
+      const started = built && begin(START_SHEET);
+      if (started) layer.current?.wake();
+      return started;
+    },
+    undoBegin: () => { layer.current?.rest(); undoBegin(); },
+  }), [built, begin, undoBegin]);
   // The list is short until the slide is over (`slid`). A person with 84
   // routines got all 84 rows in the slide's first frame: 168 icons drawn in
   // one frame held the phone for 0.2 to 0.4 s (trace on a OnePlus,
   // 2026-12-19). Now 8 rows come with the sheet, and the rest after the slide,
   // only as far as the list is scrolled (FlatList).
-  const [slid, setSlid] = useState(false);
+  //
   // Nothing new goes on the list while the sheet slides up: rows that landed
   // in the middle of the slide held one frame for 27 to 38 ms, seen as a
   // stutter (trace on a OnePlus, 2026-12-19). A read that ends early waits here.
@@ -176,56 +182,17 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
     setRoutines(unlessSame(rows));
     setLoading(false);
   }, []);
-  const onSlid = useCallback(() => {
-    slidRef.current = true;
-    setSlid(true);
+  useEffect(() => {
+    slidRef.current = slid;
     const rows = waitingRows.current;
     waitingRows.current = null;
-    if (rows) showRows(rows);
-  }, [showRows]);
-  const slideIn = useCallback(() => {
-    Animated.spring(translateY, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start(({ finished }) => { if (finished) onSlid(); });
-  }, [translateY, onSlid]);
-  // Short again for the next open, but only once the sheet is gone: a list that
-  // is scrolled down would jump if it got short during the slide.
-  const closed = useCallback(() => {
-    setRender(false);
-    setSlid(false);
-    slidRef.current = false;
-    waitingRows.current = null;
-  }, []);
-  const onSheetLayout = useCallback(() => {
-    if (!waitsForLayout.current) return;
-    waitsForLayout.current = false;
-    slideRaf.current = requestAnimationFrame(() => {
-      slideRaf.current = requestAnimationFrame(() => { slideRaf.current = null; slideIn(); });
-    });
-  }, [slideIn]);
+    if (slid && rows) showRows(rows);
+  }, [slid, showRows]);
+  // Back at the top for the next open, once the sheet is gone.
+  const listRef = useRef<FlatList<Routine>>(null);
+  useEffect(() => { if (!inUse) listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [inUse]);
   // The spinning body behind the sheet stands still while it is up.
-  useBodyPause(visible || render);
-  useEffect(() => {
-    let rafId: number | null = null;
-    if (visible) {
-      translateY.setValue(sheetHeight);
-      if (render) {
-        // Opened again before the close ended: the sheet is on screen already.
-        rafId = requestAnimationFrame(slideIn);
-      } else {
-        waitsForLayout.current = true;
-        setRender(true);
-      }
-    } else if (render) {
-      waitsForLayout.current = false;
-      Animated.spring(translateY, { toValue: sheetHeight, ...SHEET_OUT, useNativeDriver: true }).start(({ finished }) => { if (finished) closed(); });
-    }
-    // Cancel the queued rAF if visible toggles before it fires — otherwise a
-    // fast open→close→open could trigger an entry animation after the exit
-    // animation has already started, making the sheet appear to bounce.
-    return () => {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      if (slideRaf.current !== null) { cancelAnimationFrame(slideRaf.current); slideRaf.current = null; }
-    };
-  }, [visible, sheetHeight]);
+  useBodyPause(inUse);
 
   // <Portal> has no onRequestClose, so wire the Android hardware back button.
   useEffect(() => {
@@ -237,11 +204,25 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
     return () => sub.remove();
   }, [visible, onClose]);
 
+  // The rows this phone has saved, for the sheet that is built before the tap.
+  // No network read: opening it does that.
+  useEffect(() => {
+    if (!built || inUse) return;
+    const clerkId = user?.id;
+    if (!isSupabaseConfigured || !clerkId) { setRoutines(unlessSame(getGuestRoutines() as any[])); return; }
+    let cancelled = false;
+    void hydrateCache(clerkId, ['routines']).then(() => {
+      const cached = readCache<Routine[]>('routines', clerkId);
+      if (!cancelled && cached) setRoutines(unlessSame(oldestFirst(mergePendingRoutines(cached as any[], clerkId)) as any[]));
+    });
+    return () => { cancelled = true; };
+  }, [built, inUse, user?.id]);
+
   useEffect(() => {
     if (!visible) return;
     const clerkId = user?.id;
     if (!isSupabaseConfigured || !clerkId) {
-      setRoutines(getGuestRoutines() as any[]);
+      setRoutines(unlessSame(getGuestRoutines() as any[]));
       setLoading(false);
       return;
     }
@@ -289,7 +270,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
 
   // First time the sheet is open: light the Blank Workout button (lib/spotlight).
   const blankTarget = useSpotlightTarget('blank_workout');
-  const blankTipUsed = useSpotlightTour('blank_workout', visible && render);
+  const blankTipUsed = useSpotlightTour('blank_workout', visible && mounted);
   const blankTipDone = useSpotlightComplete('blank_workout');
 
   const startRoutine = (routine: Routine) => {
@@ -311,17 +292,17 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
 
   return (
     <Portal>
-      {render && (
-      <Pressable style={[styles.modalBackdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <Animated.View
-          onLayout={onSheetLayout}
-          style={[
-            styles.modalSheet,
-            { backgroundColor: C.elevated, borderColor: C.border, height: sheetHeight },
-            { transform: [{ translateY }] },
-          ]}
-        >
-          <Pressable style={{ flex: 1 }}>
+      {(built || inUse) && (
+      <SheetLayer ref={layer} open={visible}>
+        <Animated.View style={[StyleSheet.absoluteFill, dimStyle]}>
+          <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} />
+        </Animated.View>
+        {/* The empty part above the sheet lets a tap through to the dim. */}
+        <Animated.View style={[styles.modalSlide, slideStyle]} pointerEvents="box-none">
+          <View
+            onLayout={(e) => onSheetLayout(e, START_SHEET)}
+            style={[styles.modalSheet, { backgroundColor: C.elevated, borderColor: C.border, height: sheetHeight }]}
+          >
             <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={styles.modalHeader}>
               <View>
@@ -361,6 +342,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
             </View>
 
             <FlatList
+              ref={listRef}
               style={{ flex: 1 }}
               contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 40 + insets.bottom, gap: 8 }}
               showsVerticalScrollIndicator={false}
@@ -371,7 +353,7 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
               windowSize={5}
               ListEmptyComponent={loading ? (
                 <OrbLoader size="large" state="searching" style={{ marginTop: 24 }} />
-              ) : (
+              ) : !inUse ? null : (
                 <View style={{ alignItems: 'center', paddingVertical: 24 }}>
                   <Text style={{ color: C.textMuted, fontSize: FontSize.base }}>No routines yet.</Text>
                 </View>
@@ -395,22 +377,29 @@ function StartWorkoutModal({ visible, onClose }: { visible: boolean; onClose: ()
                 </TouchableOpacity>
               )}
             />
-          </Pressable>
+          </View>
         </Animated.View>
-      </Pressable>
+      </SheetLayer>
       )}
     </Portal>
   );
-}
+}));
 
 // The tab bar, the start-workout sheet and the resume prompt. They follow the
 // path, so they live here and not in the layout: a tab switch redraws this
 // small part only.
 function WorkoutChrome() {
   const [modalOpen, setModalOpen] = useState(false);
-  useEffect(() => onOpenStartSheet(() => { track('start_workout_modal_opened'); setModalOpen(true); }), []);
-  const openModal = useCallback(() => { track('start_workout_modal_opened'); setModalOpen(true); }, []);
-  const closeModal = useCallback(() => setModalOpen(false), []);
+  const modal = useRef<StartWorkoutModalHandle>(null);
+  const late = useRef(createLateOpen(() => modal.current?.undoBegin())).current;
+  const openModal = useCallback(() => {
+    // The slide first, then the redraw, in a task of its own: the sheet takes
+    // taps before it.
+    late.open(!!modal.current?.begin(), () => setModalOpen(true));
+    track('start_workout_modal_opened');
+  }, [late]);
+  useEffect(() => onOpenStartSheet(openModal), [openModal]);
+  const closeModal = useCallback(() => late.close(() => setModalOpen(false)), [late]);
   const pathname = usePathname();
   // The nutrition day view is a focused full screen with its own bottom input
   // (Journable model). Hide the workout tab bar + workout overlays there so the
@@ -422,7 +411,7 @@ function WorkoutChrome() {
   return (
     <>
       <BottomNav onOpenModal={openModal} />
-      <StartWorkoutModal visible={modalOpen} onClose={closeModal} />
+      <StartWorkoutModal ref={modal} visible={modalOpen} onClose={closeModal} />
       <ResumeWorkoutPrompt />
     </>
   );
@@ -864,7 +853,7 @@ export default function AppLayout() {
 }
 
 const styles = StyleSheet.create({
-  modalBackdrop: {
+  modalSlide: {
     flex: 1,
     justifyContent: 'flex-end',
   },
