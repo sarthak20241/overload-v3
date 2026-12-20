@@ -185,8 +185,16 @@ extra call.
 ## Build status (2026-12-20)
 
 Steps 0 to 5 are built on branch `claude/agent-food-log-accuracy-39b2aa`,
-behind `FOOD_ONE_AGENT` (unset = nobody, so production is as before). Nothing
-is deployed and the switch is set nowhere.
+behind `FOOD_ONE_AGENT` (unset = nobody). Nothing is deployed and the switch is
+set nowhere.
+
+**Not behind the switch.** Step 0 fixed today's path in `parseMeal.ts`, and
+those fixes reach every user when `ai-coach` deploys: the decide step's tool
+has a new required field `for_item` (Thorough, Precise, and Auto when it looks
+a brand up; Quick has no decide step), `representsFood` trusts it first,
+`fallbackFromResolved` is never a silent 0 kcal, and `withoutForItem` takes the
+field off every result. They have unit tests. No real model has run them, so
+the effect of the changed tool on today's parses is not measured.
 
 - `supabase/functions/ai-coach/foodOne.ts`: the context builder, the tools,
   fact x amount, the checks, the loop. `foodOneApp.ts`: the app topics.

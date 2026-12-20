@@ -25,6 +25,35 @@ export const APP_TOPICS: AppTopic[] = [
 /** What a result may weigh, so one read cannot flood the model's context. */
 export const APP_TOPIC_MAX_CHARS = 6000;
 
+const fits = (v: unknown, max: number) => JSON.stringify(v).length <= max;
+
+/** A value cut to `max` characters of JSON at whole entries: a list keeps its
+ *  first entries, an object its first keys, text its first characters. */
+function cutWhole(v: unknown, max: number): unknown {
+  if (typeof v === "string") return v.slice(0, Math.max(0, max - 2));
+  if (Array.isArray(v)) {
+    const kept: unknown[] = [];
+    let size = 2;
+    for (const x of v) {
+      size += JSON.stringify(x).length + 1;
+      if (size > max) break;
+      kept.push(x);
+    }
+    if (kept.length || !v.length) return kept;
+  } else if (v && typeof v === "object") {
+    const kept: Record<string, unknown> = {};
+    let size = 2;
+    for (const [k, x] of Object.entries(v)) {
+      size += JSON.stringify(k).length + JSON.stringify(x).length + 2;
+      if (size > max) break;
+      kept[k] = x;
+    }
+    if (Object.keys(kept).length) return kept;
+  }
+  // One entry is longer than the room there is: its text, cut. Still a value.
+  return JSON.stringify(v).slice(0, Math.max(0, max - 2));
+}
+
 /** One topic's sections of the user context. Sections the context does not
  *  have are named in `missing`, so the model says so instead of guessing. */
 export function readAppTopic(context: unknown, topic: string): unknown {
@@ -41,9 +70,24 @@ export function readAppTopic(context: unknown, topic: string): unknown {
     else out[k] = ctx[k];
   }
   if (!Object.keys(out).length) return { topic, empty: true, note: "They have nothing recorded here yet." };
-  const text = JSON.stringify(out);
-  if (text.length > APP_TOPIC_MAX_CHARS) {
-    return { topic, cut: true, data: text.slice(0, APP_TOPIC_MAX_CHARS), note: "Cut for length. Answer from what is here, and say when the answer may be past the cut." };
+  if (!fits(out, APP_TOPIC_MAX_CHARS)) {
+    // Too long: whole sections go, from the end, and then the one section left
+    // is cut at whole entries. What the model gets is always data it can read,
+    // never JSON text cut in the middle.
+    const keys = Object.keys(out);
+    const leftOut: string[] = [];
+    const pick = () => Object.fromEntries(keys.map((k) => [k, out[k]]));
+    while (keys.length > 1 && !fits(pick(), APP_TOPIC_MAX_CHARS)) leftOut.unshift(keys.pop()!);
+    let data: Record<string, unknown> = pick();
+    if (!fits(data, APP_TOPIC_MAX_CHARS)) {
+      const k = keys[0];
+      data = { [k]: cutWhole(out[k], APP_TOPIC_MAX_CHARS - k.length - 8) };
+    }
+    return {
+      topic, cut: true, data,
+      ...(leftOut.length ? { left_out: leftOut } : {}),
+      note: "Cut for length. Answer from what is here, and say when the answer may be past the cut.",
+    };
   }
   return { topic, data: out, ...(missing.length ? { missing } : {}) };
 }

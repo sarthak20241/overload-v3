@@ -26,11 +26,25 @@ Deno.test("an unknown topic, a failed read and an empty topic each say so", () =
   assertEquals((readAppTopic(ctx, "notes") as { empty: boolean }).empty, true);
 });
 
-Deno.test("a very long section is cut, and the model is told", () => {
+Deno.test("a very long section is cut at whole entries: what the model gets is still data it can read, and it is told", () => {
   const big = { memory: Array.from({ length: 2000 }, (_, i) => `note ${i} about food`) };
-  const got = readAppTopic(big, "notes") as { cut: boolean; data: string };
+  const got = readAppTopic(big, "notes") as { cut: boolean; data: { memory: string[] }; note: string };
   assertEquals(got.cut, true);
-  assertEquals(got.data.length, APP_TOPIC_MAX_CHARS);
+  // Whole notes from the start of the list, none cut in two.
+  assert(got.data.memory.length > 50 && got.data.memory.length < 2000);
+  assertEquals(got.data.memory[0], "note 0 about food");
+  assertEquals(got.data.memory.at(-1), `note ${got.data.memory.length - 1} about food`);
+  assert(JSON.stringify(got.data).length <= APP_TOPIC_MAX_CHARS);
+  assertStringIncludes(got.note, "Cut for length");
+});
+
+Deno.test("a topic of several sections that is too long loses whole sections from the end, and says which", () => {
+  const t = APP_TOPICS.find((x) => x.keys.length > 1)!;
+  const ctx = Object.fromEntries(t.keys.map((k) => [k, "x".repeat(Math.ceil(APP_TOPIC_MAX_CHARS * 0.7))]));
+  const got = readAppTopic(ctx, t.id) as { cut: boolean; data: Record<string, unknown>; left_out: string[] };
+  assertEquals(got.cut, true);
+  assertEquals(Object.keys(got.data), [t.keys[0]]);
+  assertEquals(got.left_out, t.keys.slice(1));
 });
 
 Deno.test("every topic has a short description and an id with no spaces", () => {

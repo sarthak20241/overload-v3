@@ -626,15 +626,19 @@ export function buildLines(
   const fact = { kcal: line.kcal, protein_g: line.protein_g ?? 0, carb_g: line.carb_g ?? 0, fat_g: line.fat_g ?? 0 };
   if (fact.kcal === null || fact.kcal < 0) return { error: `"${line.name}": the fact has no kcal. Give per and kcal, protein_g, carb_g, fat_g.` };
   let f: number;
+  // Every branch below ends with a weight above 0, or sends the line back: a
+  // line at 0 g cannot be scaled in the app's editor.
   let grams: number | null;
   if (line.per === "line") {
     if (!typed) return { error: `"${line.name}": per "line" is only for totals the person typed. Give the fact per 100g or per piece.` };
     f = 1;
     grams = mass ?? line.grams;
+    if (!grams) return { error: `"${line.name}": give grams, your best weight of the whole line in g. Their calories and macros stay as they typed them.` };
   } else if (line.per === "piece") {
     if (mass !== null) return { error: `"${line.name}": the amount is a weight, so give the fact per 100g.` };
     f = line.quantity;
     grams = line.piece_grams ? Math.min(line.quantity * line.piece_grams, 5000) : line.grams;
+    if (!grams) return { error: `"${line.name}": a fact per piece needs piece_grams, the weight of one piece in g.` };
   } else if (line.per === "100g") {
     grams = mass ?? line.grams;
     if (!grams) return { error: `"${line.name}": a fact per 100g needs grams, the weight of the whole line.` };
@@ -645,7 +649,7 @@ export function buildLines(
   return {
     items: [{
       food_id: null, food_name: line.name, quantity: line.quantity, serving_label: line.unit,
-      grams: n1(grams ?? 0),
+      grams: n1(grams),
       kcal: n1(fact.kcal * f), protein_g: n1(fact.protein_g * f), carb_g: n1(fact.carb_g * f), fat_g: n1(fact.fat_g * f),
       fiber_g: null,
       source: typed ? "manual" : "estimate",
@@ -659,7 +663,18 @@ export function buildLines(
 
 // ── Checks: a warning goes back to the model ────────────────────────────────
 
-const ZERO_KCAL_FOOD = /\b(water|black coffee|black tea|green tea|herbal tea|diet|zero|sugar[- ]free (?:soda|cola|drink)|salt|sparkling|soda water|ice)\b/i;
+/** Foods that truly have no calories, so 0 kcal gets no question. Kept narrow
+ *  on purpose: a wrong "no" here costs one extra model call, a wrong "yes"
+ *  lets a real food through at 0 kcal ("ice cream" must not pass as "ice",
+ *  "coconut water" as "water", "diet chivda" as "diet"). */
+const ZERO_KCAL_FOOD = new RegExp([
+  String.raw`^(?:(?:a |one |1 )?(?:glass|cup|bottle) of )?(?:(?:plain|drinking|sparkling|soda|mineral|tap|hot|warm|cold|iced|ice|still|filtered|carbonated) )*water$`,
+  String.raw`^(?:(?:a pinch of|pinch of|table|sea|rock|pink|black) )*salt$`,
+  String.raw`^ice(?: cubes?)?$`,
+  String.raw`\b(?:black coffee|black tea|green tea|herbal tea|club soda|soda water|sparkling water|ice cubes?)\b`,
+  String.raw`\b(?:diet|zero|sugar[- ]free) (?:coke|cola|pepsi|soda|sprite|fanta|7 ?up|soft drink|drink|sugar)\b`,
+  String.raw`\b(?:coke|cola|pepsi|sprite|fanta|7 ?up|thums up|mountain dew|soda|drink) zero\b`,
+].join("|"), "i");
 const STOP = new Set(["with", "and", "the", "for", "some", "extra", "little", "bit", "less", "more", "fresh", "home", "homemade", "made", "small", "medium", "large", "big", "cup", "bowl", "plate", "piece", "pieces", "glass"]);
 
 /** What is wrong with these lines, in words the model can act on. Empty when
@@ -692,7 +707,7 @@ export function checkLines(
     // Rows the app copied (a saved meal, a diary line) are the person's own.
     if (it.copied_from === "saved_meal" || it.copied_from === "diary" || it.copied_from === "card") continue;
     const name = `"${it.food_name}"`;
-    if (Math.round(it.kcal) === 0 && !ZERO_KCAL_FOOD.test(it.food_name)) {
+    if (Math.round(it.kcal) === 0 && !ZERO_KCAL_FOOD.test(it.food_name.trim())) {
       out.push(`${name} came out at 0 kcal. If the food has calories, give its fact again; if it truly has none, send it the same.`);
       continue;
     }

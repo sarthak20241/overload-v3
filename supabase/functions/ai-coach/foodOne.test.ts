@@ -357,6 +357,37 @@ Deno.test("a saved meal: named by its row, expanded by code", async () => {
 
 // ── Checks talk to the model ─────────────────────────────────────────────────
 
+Deno.test("a line with no weight is sent back, never logged at 0 g", async () => {
+  const run = async (first: Record<string, unknown>, fixed: Record<string, unknown>) => {
+    const m = scripted([[{ name: "log_meal", input: { lines: [first] } }], [{ name: "log_meal", input: { lines: [fixed] } }]]);
+    const out = await runFoodOne(input({ text: "2 roti" }), deps(m));
+    return { out, line: logged(out)[0], calls: m.calls() };
+  };
+  const roti = { name: "Roti", quantity: 2, unit: "roti", per: "piece", kcal: 120, protein_g: 4, carb_g: 22, fat_g: 2 };
+  const piece = await run(est({ ...roti, grams: null, piece_grams: null }), est({ ...roti, grams: null, piece_grams: 40 }));
+  assertEquals([piece.calls, piece.line.grams, piece.line.kcal], [2, 80, 240]);
+  assertStringIncludes(piece.out.stats.refused[0], "piece_grams");
+  const bar = { name: "Protein bar", quantity: 1, unit: "bar", source: "user_typed", per: "line", kcal: 250, protein_g: 20, carb_g: 22, fat_g: 9 };
+  const typed = await run(est({ ...bar, grams: null }), est({ ...bar, grams: 60 }));
+  assertEquals([typed.calls, typed.line.grams, typed.line.kcal], [2, 60, 250]);
+  assertStringIncludes(typed.out.stats.refused[0], "grams");
+});
+
+Deno.test("0 kcal is let through only for a food that truly has none: 'ice cream' and 'coconut water' are asked about", async () => {
+  const zero = (name: string) => est({ name, quantity: 100, grams: 100, kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0 });
+  const warned = async (name: string) => {
+    const m = scripted([[{ name: "log_meal", input: { lines: [zero(name)] } }], [{ name: "log_meal", input: { lines: [zero(name)] } }]]);
+    const out = await runFoodOne(input({ text: name }), deps(m));
+    return out.stats.warnings.length > 0;
+  };
+  for (const name of ["Ice cream", "Coconut water", "Diet chivda", "Salt lassi", "Zero-fat yogurt", "Water chestnut"]) {
+    assertEquals([name, await warned(name)], [name, true]);
+  }
+  for (const name of ["Water", "Sparkling water", "Ice cubes", "Black coffee", "Green tea", "Salt", "Diet Coke", "Coke Zero", "Pepsi Zero Sugar", "Sugar-free soda"]) {
+    assertEquals([name, await warned(name)], [name, false]);
+  }
+});
+
 Deno.test("a 0 kcal food: the warning goes to the model, and the corrected line is served", async () => {
   const m = scripted([
     [{ name: "log_meal", input: { lines: [est({ name: "Skyr", quantity: 150, grams: 150, kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0 })] } }],
