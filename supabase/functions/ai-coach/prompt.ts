@@ -9,6 +9,7 @@ import { FORM_PICTURE_BEHAVIOR, FORM_PICTURE_TOOL } from './formPicture.ts';
 import { LOAD_TOOLS_TOOL, ON_DEMAND_TOPICS, onDemandBehavior, type OnDemandPacks } from './onDemandTools.ts';
 import { METRIC_KINDS } from '../_shared/phaseMetrics.ts';
 import { ALL_MUSCLE_GROUPS, CATEGORIES, METRIC_TYPE_VALUES } from '../_shared/exerciseVocab.ts';
+import { KIT_CHANGE_SCHEMA, KIT_ITEMS } from '../_shared/exerciseKit.ts';
 
 export interface PromptContext {
   userContext: unknown | null; // JSON from get_user_coach_context()
@@ -271,7 +272,7 @@ user_context.goals is the complete set of selected training goals. Honor all of 
 
 user_context.injury_notes is what they told us to train around: injuries, joint pain, past surgeries, conditions ("bad lower back, no heavy deadlifts"). Treat it as a HARD constraint on exercise selection: never program a movement it rules out, prefer safer variations that train the same muscles, and adjust warmup and load progression accordingly. It is the user's own words, not a medical history, so do not diagnose from it.
 
-user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. When they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it. These notes are from onboarding; an active memory fact about their equipment or where they train is what they told you later: where the two disagree, follow the memory fact, with the same hard limit.
+user_context.training_preferences is how they like to train: equipment they have, favourite or disliked lifts, home vs gym, time per session ("dumbbells only at home, keep it under 45 minutes"). Honor it wherever it does not compromise the goal or safety. Equipment is stricter: what they say they have is a hard limit. Never give them a movement that needs equipment they do not have. user_context.equipment, when present, is the current list of what they have, and it wins over these notes and over memory: [] is nothing but their body, "gym" is everything. Suggest only what it covers, in chat too, unless they ask for an exercise by name or have other equipment that day. Without it, go by their words; when they say home and nothing about equipment, plan for bodyweight only. Add yoga only when their own words name it. These notes are from onboarding; an active memory fact about their equipment or where they train is what they told you later: where the two disagree, follow the memory fact, with the same hard limit.
 
 user_context.session_minutes, when present, is the most minutes one of their workouts may take, from onboarding or their own words. It is a hard limit, not a preference: a session you write or change adds up (sets x (work + rest)) to no more than that. When time is short, cut rest and sets first and keep the main lifts; never stretch the session because the goal wants more volume. If the user asks in this conversation for a different session length, their words win: build to the length they asked for and say in one line that it differs from their saved time.
 
@@ -649,6 +650,7 @@ export const REMEMBER_FACT_TOOL: AnthropicTool = {
         type: 'string',
         description: 'Optional YYYY-MM-DD, the last day the fact counts, when the user gave one ("travelling until the 20th").',
       },
+      equipment_change: KIT_CHANGE_SCHEMA,
       replaces_key: {
         type: 'string',
         description: 'Optional. The key of a saved fact (from user_context.memory) that this one makes wrong. It ends now.',
@@ -1295,6 +1297,11 @@ export const PLAN_DAY_WORKOUT_TOOL: AnthropicTool = {
         type: 'string',
         description: 'The saved routine this is a changed version of, exactly as saved. The session then still counts as that routine in the rotation. Omit for a brand-new one-off.',
       },
+      equipment_today: {
+        type: 'array',
+        items: { type: 'string', enum: ['gym', ...KIT_ITEMS] },
+        description: 'Only when they have other equipment that day than user_context.equipment says (a hotel gym, a trip): everything they have that day, [] for nothing. For this day only; it never changes their saved list.',
+      },
       name: { type: 'string', description: 'What the day\'s workout is called: the routine\'s name, or a plain name for a one-off ("Hotel gym full body"). Max 80 characters.' },
       exercises: {
         type: 'array',
@@ -1434,6 +1441,7 @@ plan_day_workout, for changing what is IN a day's session, or a workout that is 
 - "Today, swap squats for leg press" / "only 3 sets of bench today" / "make today lighter, I slept badly": read the routine first (coach_get_user_details routines, or today_card.exercises when today already has its own workout), then send the whole workout with only those changes, and based_on_routine set to it.
 - "I'm at a hotel gym", "build me a quick 30 minute workout", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
 - It changes that day only. Their saved routine stays exactly as it is, and the card says so. If they want the routine changed for good, that is a refine of their plan, not this.
+- "I'm at a hotel today" changes that day only: give equipment_today, and never save it with remember_fact.
 - A workout already open on screen is changed with the workout's own chat, not with this.
 
 A limit they state is a request, even with no ask in it:

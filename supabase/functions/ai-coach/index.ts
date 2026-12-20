@@ -45,7 +45,7 @@ import { fuelForPrompt, withPhaseFuelDays } from "./programFuel.ts";
 import { withPhaseActivity } from "./programActivity.ts";
 import { withPhaseMetrics } from "./programMetrics.ts";
 import { weekStartOf } from "../_shared/dronaCards.ts";
-import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveResult } from "../_shared/dronaMemory.ts";
+import { catchMemory, factExtras, MEMORY_WRITER_MODEL, readMemoryRows, saveFactKit, saveResult } from "../_shared/dronaMemory.ts";
 import type { DayTargetRow } from "../_shared/targetHistory.ts";
 import {
   type CandidateFood,
@@ -184,7 +184,9 @@ import { sessionCap } from "./sessionTime.ts";
 import { unitsForContext } from "./userUnits.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
-import { catalogFor, type CatalogRow, kitOf } from "./planCatalog.ts";
+import { catalogFor, type CatalogRow } from "./planCatalog.ts";
+import { hasExercises, type KitState, markSearch, outsideKit, requestKit, sendBack, typedPart } from "./kitCheck.ts";
+import { changeKit, factKitArgs, fromSignUpAnswer, type Kit, kitFromWords, readKit } from "../_shared/exerciseKit.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
 import { MEMORY_DAYS, type MemoryEntry, type OriginTrustMode } from "./userFoodMemory.ts";
@@ -829,6 +831,8 @@ function newTrace(): CoachTrace {
  * trace, never written to it.
  */
 const FULL_USER_TEXT = new WeakMap<CoachTrace, string>();
+/** The equipment check of a request (kitCheck.ts). Set only when the person's list is known. */
+const KIT_STATE = new WeakMap<CoachTrace, KitState>();
 
 // ── Token usage logging (Phase 3 observability) ─────────────────────────────
 // Writes one row to token_usage_log per Anthropic / Voyage call. Best-effort:
@@ -1006,7 +1010,9 @@ function catchMemoryAfterReply(admin: SupabaseClient, trace: CoachTrace, traceId
             p_user_id: userId, p_category: f.category, p_key: f.key, p_value: f.value, p_source: kind, ...factExtras(f),
           });
           if (error) console.log("[ai-coach] memory save:", error.message.slice(0, 160));
-          return saveResult(data, error);
+          const saved = saveResult(data, error);
+          await saveFactKit(admin as never, userId, f, saved);
+          return saved;
         },
         logUsage: (u) => void logTokenUsage(admin, {
           pipeline: "drona_memory", provider: "anthropic", model: MEMORY_WRITER_MODEL,
@@ -1244,6 +1250,14 @@ async function executeTool(
         ...rememberExtras(input),
       });
       if (error) return { error: error.message };
+      // "I bought bands" also changes their equipment list, when it is known.
+      const change = (data as { saved?: boolean } | null)?.saved ? factKitArgs(input) : null;
+      if (change) {
+        const { data: list, error: listError } = await userClient.rpc("coach_change_equipment", change);
+        if (!listError && Array.isArray(list)) return { ...(data as object), equipment: list };
+        // No saved list: the note carries it, and this turn's list changes with it.
+        return { ...(data as object), equipment_change: { all: change.p_all, add: change.p_add, remove: change.p_remove } };
+      }
       return data ?? { saved: false, reason: "no response" };
     } catch (e) {
       return { error: String(e) };
@@ -1509,6 +1523,13 @@ function toolErrorOf(result: unknown): string | null {
  * Capped at 10 entries and 300 chars so a pathological turn can't bloat rows.
  */
 function recordToolCall(trace: CoachTrace, name: string, result: unknown): void {
+  const kitState = KIT_STATE.get(trace);
+  const changed = name === "remember_fact" ? readKit((result as { equipment?: unknown } | null)?.equipment) : null;
+  if (kitState && changed) kitState.kit = changed;
+  else if (kitState && name === "remember_fact") {
+    const change = (result as { equipment_change?: Parameters<typeof changeKit>[1] } | null)?.equipment_change;
+    if (change) kitState.kit = changeKit(kitState.kit, change);
+  }
   const err = toolErrorOf(result);
   // A memory RPC that refused (bad key, blocked value, not signed in) returns
   // normally, so without this it would log as a save that happened.
@@ -1560,6 +1581,41 @@ async function runMemorySideEffects(
       recordToolCall(trace, b.name ?? "<unknown>", result);
     }),
   );
+}
+
+/**
+ * A card with exercises the person has no equipment for goes back to the model
+ * once, with the reason. Null = show the card. Never throws: a check that could
+ * not run must not cost them the card.
+ */
+async function kitSendBack(
+  trace: CoachTrace,
+  toolUses: Array<{ id?: string; name?: string; input?: Record<string, unknown> }>,
+  card: { id?: string; name?: string; input?: Record<string, unknown> },
+): Promise<ReturnType<typeof sendBack> | null> {
+  const state = KIT_STATE.get(trace);
+  if (!state || state.sentBack || !hasExercises(card.name ?? "", card.input ?? {})) return null;
+  try {
+    const found = outsideKit(card.name ?? "", card.input ?? {}, state, await state.rows());
+    if (found.length === 0) return null;
+    state.sentBack = true;
+    trace.tool_calls.push(`${card.name}__kit`);
+    return sendBack(toolUses, card, found, MEMORY_TOOL_NAMES);
+  } catch (e) {
+    console.log("[ai-coach] kit check threw:", String(e).slice(0, 160));
+    return null;
+  }
+}
+
+/** The catalog search, with what the person lacks on each row. */
+async function withKit(trace: CoachTrace, name: string, result: unknown): Promise<unknown> {
+  const state = KIT_STATE.get(trace);
+  if (!state || name !== "coach_search_exercise_catalog") return result;
+  try {
+    return markSearch(result, state.kit, await state.rows());
+  } catch {
+    return result;
+  }
 }
 
 // ── Voyage query embedding (Phase 2.2) ──────────────────────────────────────
@@ -2101,6 +2157,12 @@ async function runStreamingToolLoop(
       // emitted alongside it is the decision being saved; run it first so
       // the exit does not drop it.
       await runMemorySideEffects(userClient, toolUses, trace);
+      const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) : null;
+      if (back) {
+        conversation.push({ role: "assistant", content: cleanBlocks });
+        conversation.push({ role: "user", content: back });
+        continue;
+      }
       trace.tool_calls.push(terminalUse.name);
       structured = { name: terminalUse.name, input: terminalUse.input ?? {} };
       sse.write("structured", { name: terminalUse.name, input: terminalUse.input ?? {} });
@@ -2135,7 +2197,7 @@ async function runStreamingToolLoop(
             result = drawToolResult(drawn);
           }
         } else {
-          result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held);
+          result = await withKit(trace, block.name ?? "", await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, held));
         }
         // Record after the call, not before: the result is what tells us
         // whether the tool actually worked.
@@ -2178,13 +2240,12 @@ const CATALOG_TTL_MS = 10 * 60 * 1000;
 async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]> {
   if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.rows;
   try {
-    const { data, error } = await admin
-      .from("exercises")
-      .select("name, category, metric_type")
-      .is("created_by", null)
-      .limit(2000);
+    const read = (cols: string) => admin.from("exercises").select(cols).is("created_by", null).limit(2000);
+    let { data, error } = await read("id, name, category, metric_type, equipment");
+    // equipment comes with migration 20261221100000; before it nothing is hidden.
+    if (error?.code === "42703") ({ data, error } = await read("id, name, category, metric_type"));
     if (error || !data) throw new Error(error?.message ?? "no data");
-    const rows = (data as CatalogRow[]).filter((r) => r.name);
+    const rows = (data as unknown as CatalogRow[]).filter((r) => r.name);
     if (rows.length === 0) throw new Error("empty catalog");
     catalogCache = { at: Date.now(), rows };
     return rows;
@@ -2236,10 +2297,12 @@ async function handleFanoutPlan(args: {
   stream: boolean;
   /** sessionTime.ts sessionCap for this build; null = no limit. */
   sessionMinutes: number | null;
-  /** user_context as the prompt has it: the equipment answer is read from it. */
-  userContext: unknown;
+  /** The person's equipment list; null = not known (exerciseKit.ts). */
+  kit: Kit;
+  /** Their training preferences: an exercise named there is shown whatever the list says. */
+  preferences: string | null;
 }): Promise<Response> {
-  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, userContext } = args;
+  const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, preferences } = args;
 
   // Split the pre-LLM overhead so we stop inferring it. `catalog_ms` isolates
   // the exercise-catalog fetch (a DB round trip, cold on a fresh isolate);
@@ -2250,10 +2313,9 @@ async function handleFanoutPlan(args: {
   const catalogStart = Date.now();
   const catalogRows = await loadExerciseCatalog(admin);
   const catalog = catalogFor(catalogRows, null);
-  // What the build is shown: shorter when sign-up said no equipment, or some
-  // weights at home (planCatalog.ts).
-  const kit = kitOf(userContext, userMessage);
-  const shown = catalogFor(catalogRows, kit);
+  // What the build is shown: only what their equipment covers (planCatalog.ts).
+  const kit = requestKit(args.kit, userMessage);
+  const shown = catalogFor(catalogRows, kit, `${preferences ?? ""}\n${typedPart(userMessage)}`);
   const catalogMs = Date.now() - catalogStart;
   const preLlmMs = Date.now() - startedAtMs;
 
@@ -2275,7 +2337,7 @@ async function handleFanoutPlan(args: {
       calls: result.calls,
       session_minutes: sessionMinutes,
       catalog_ms: catalogMs,
-      catalog_kit: kit ?? "full",
+      catalog_kit: kit ? kit.join(",") || "none" : "full",
       pre_llm_ms: preLlmMs,
       stages: result.stages,
     };
@@ -5170,7 +5232,8 @@ async function handleAnonPhaseBuild(args: {
   try {
     const rows = await loadExerciseCatalog(admin);
     const catalog = catalogFor(rows, null);
-    const shown = catalogFor(rows, kitOf({ training_preferences: sane.routinePrefs }, message));
+    // No account, so no saved list: their sign-up words are all there is.
+    const shown = catalogFor(rows, kitFromWords(sane.routinePrefs), sane.routinePrefs ?? "");
     modelStarted = true;
     result = await runGeneratePlan(message, {
       call: makeTextCaller(),
@@ -5640,6 +5703,12 @@ Deno.serve(async (req) => {
     userClient.from("user_profiles").select("unit_prefs").maybeSingle(),
   ).then(({ data, error }) => error ? null : unitsForContext(data?.unit_prefs)).catch(() => null);
 
+  // Their equipment list (exerciseKit.ts), on its own read for the same reason.
+  // undefined = it could not be read: work it out from their words, save nothing.
+  const equipmentRead: Promise<Kit | undefined> = Promise.resolve(
+    userClient.from("user_profiles").select("equipment").maybeSingle(),
+  ).then(({ data, error }) => error || !data ? undefined : readKit(data.equipment)).catch(() => undefined);
+
   // 4c. Standing profile notes set at onboarding: injury_notes = physical /
   // medical things to train around, training_preferences = how they like to
   // train (equipment, favourite/avoided lifts, session length), and goals =
@@ -6017,6 +6086,23 @@ Deno.serve(async (req) => {
     ]);
   }
 
+  // 4f. What they can train with. The saved list, or for someone with none yet,
+  // the one their sign-up answer, clear words and notes give. Only the plain
+  // sign-up answer is saved (fromSignUpAnswer). Not clear = null: nothing is hidden.
+  const savedKit = await equipmentRead;
+  const kit: Kit = savedKit ?? kitFromWords(profilePreferences, (userContext as Record<string, unknown> | null)?.memory);
+  if (kit) {
+    if (!userContext || typeof userContext !== "object") userContext = {};
+    (userContext as Record<string, unknown>).equipment = kit;
+    if (savedKit === null && fromSignUpAnswer(profilePreferences, kit)) {
+      keepAlive(Promise.resolve(
+        userClient.from("user_profiles").update({ equipment: kit }).eq("clerk_user_id", userId).is("equipment", null),
+      ).then(({ error }) => {
+        if (error) console.log("[ai-coach] equipment save:", error.message.slice(0, 160));
+      }));
+    }
+  }
+
   // 5. Validate messages (body was parsed once above, before the rate gate)
   const incomingMessages = body.messages;
   if (!Array.isArray(incomingMessages) || incomingMessages.length === 0) {
@@ -6039,6 +6125,16 @@ Deno.serve(async (req) => {
   const theirWords = openedByApp ? boxWords(lastUser?.content) : typeof lastUser?.content === "string" ? lastUser.content : null;
   setTraceUserMessage(trace, theirWords);
   if (theirWords != null) FULL_USER_TEXT.set(trace, theirWords);
+  const turnKit = requestKit(kit, theirWords);
+  if (turnKit) {
+    KIT_STATE.set(trace, {
+      kit: turnKit,
+      // Every message of the chat: "pull-ups please" may be three turns back.
+      words: [profilePreferences, ...incomingMessages.filter((m) => m.role === "user").map((m) => typedPart(m.content))].filter(Boolean).join("\n"),
+      rows: () => loadExerciseCatalog(admin),
+      sentBack: false,
+    });
+  }
 
   // Generate-flow routing (Phase 2.5): client sets `force_tool` to one of
   // 'generate_workout' | 'generate_plan'. We narrow the toolkit to that
@@ -6268,14 +6364,15 @@ Deno.serve(async (req) => {
       }),
       stream: (body as { stream?: unknown }).stream === true,
       userClient,
-      userContext,
+      kit,
+      preferences: profilePreferences,
     });
   }
 
   // After the fan-out branch on purpose: fan-out adds its own catalog block,
   // and two would double the input and the cache markers.
   if (CATALOG_MODES.has(mode ?? "")) {
-    system = withExerciseCatalog(system, catalogFor(await loadExerciseCatalog(admin), null)) as typeof system;
+    system = withExerciseCatalog(system, catalogFor(await loadExerciseCatalog(admin), turnKit)) as typeof system;
   }
 
   // Photos and PDFs on the message being sent (chatAttachments.ts). None:
@@ -6614,6 +6711,12 @@ Deno.serve(async (req) => {
         // Same as the streaming branch: save any decision emitted alongside
         // the terminal tool before the loop exits.
         await runMemorySideEffects(userClient, toolUses, trace);
+        const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) : null;
+        if (back) {
+          conversation.push({ role: "assistant", content: contentBlocks });
+          conversation.push({ role: "user", content: back });
+          continue;
+        }
         trace.tool_calls.push(terminalUse.name ?? "<terminal>");
         structured = {
           name: terminalUse.name ?? "",
@@ -6633,7 +6736,7 @@ Deno.serve(async (req) => {
       const loads = loadTools(loader, loadUses, trace);
       const toolResults = await Promise.all(
         toolUses.filter((b) => !loadUses.includes(b)).map(async (block) => {
-          const result = await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, leanHeld);
+          const result = await withKit(trace, block.name ?? "", await executeTool(userClient, block.name ?? "", block.input ?? {}, trace.mode, leanHeld));
           // Record after the call, not before: the result is what tells us
           // whether the tool actually worked.
           recordToolCall(trace, block.name ?? "<unknown>", result);

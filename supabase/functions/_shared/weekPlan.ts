@@ -27,6 +27,7 @@ export interface EngineExercise {
   muscle_group?: string | null;
   target_muscle?: string | null;
   swap_pattern?: string | null;
+  equipment?: string[] | null;
   category?: string | null;
   metric_type?: string | null;
 }
