@@ -1223,6 +1223,7 @@ export default function NutritionScreen() {
     const named = photo ? null : readLogDayPhrase(t);
     const sendText = named ? named.rest : t;
     const logDay = !retry && named ? named.date : (from?.day ?? viewDate);
+    if (!retry) dayBeforeRef.current = null; // a new message never uses the day of a failed one
     if (!retry && ymd(logDay) !== ymd(viewDate)) {
       if (named) dayBeforeRef.current = { from: viewDate, to: logDay };
       if (named) track('nutrition_day_changed', { direction: named.date > viewDate ? 'forward' : 'back', source: 'text' });
