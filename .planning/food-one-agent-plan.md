@@ -54,9 +54,12 @@ Search timings, measured inside the database on real queries:
   210 to 240 ms on every query (20 foods measured), because the row rules on
   `foods` run on every row. The app always searches as the user. So the hints
   cost a plain log about a quarter of a second, not 40 ms. The new path stops
-  waiting at 400 ms (`FOOD_ONE_CONTEXT_MS`). A search function that applies
-  the "public or mine" rule itself would bring it back to about 40 ms: a
-  database change, not done.
+  waiting at 400 ms (`FOOD_ONE_CONTEXT_MS`).
+  **Corrected again the same day, from the first live logs:** the real cost as
+  an app user is 400 ms and more (the app's own calls average 553 ms), so the
+  hints missed the wait 3 times in 3. The hints now search as the server and
+  show only rows with no owner: mostly under 100 ms ("milk" 450). No database
+  change. The app's manual food search still has the slow path.
 - Meaning search (`search_foods_semantic_with_servings`): 427 ms average,
   782 ms p90, plus the Voyage call before it (not timed apart).
 - The raw message as the search text: rows for 11 of 120 messages. It fails.
@@ -318,8 +321,8 @@ catalog hints.** A food then repeats its number. The known costs stay: the
 card carries the row's name, a brand's row can come for a plain food (seen 1
 time in 6 for skyr), and the search adds its time to every plain log (about
 220 ms for an app user, 400 ms at most). The one thing that would lower that
-time is a search function that applies the "public or mine" rule itself
-(about 40 ms): a database change, not made.
+time is a search that applies the "public or mine" rule itself. Done after
+the first live logs, in code (`catalogTextSearch` as the server).
 
 Spent on the four runs: 4.1 cents.
 
@@ -394,8 +397,10 @@ again, lines that are guesses (45% now).
   many tools may call one it does not need. Start with Haiku for every
   message and measure. Open: hand a hard message to Sonnet.
 - **The meaning search is slow** (427 ms with an index). Not looked into yet.
-- **The text search is slow for an app user** (about 220 ms; see the numbers
-  above). Until the search function is changed, a plain log in the new path
-  waits up to 400 ms for its hints before the model call.
+- **An unknown brand.** First live logs: "prustlr oats" was read as a typo, then
+  guessed with no lookup. The prompt now has a hint, not an order (owner's
+  word): a strange word next to a food might be a brand, and the model may look
+  it up. Not measured on a real model yet. If it still guesses, the next step
+  is a check that suggests the lookup once.
 - **`ask_user` in the app.** A question can be served as a reply today. A
   better look (answer chips) would need an app change by OTA.

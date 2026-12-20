@@ -14,7 +14,7 @@
 //   - a card on screen: one line changes, no other line moves, none is lost
 //   - the other food tools, ask_user, reply, and the rest of the app on demand
 
-import { assert, assertEquals, assertFalse, assertStringIncludes } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertFalse, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
 import {
   buildContext,
   buildLines,
@@ -157,7 +157,13 @@ Deno.test("cutMessage: amounts and joining words go, the food names stay", () =>
   assertEquals(cutMessage("300 gram guava"), ["guava"]);
   assertEquals(cutMessage("2 roti with ghee and 1 bowl of dal"), ["roti", "ghee", "dal"]);
   assertEquals(cutMessage("I had 2 eggs, 1 cup milk + a banana for breakfast"), ["eggs", "milk", "banana"]);
-  assertEquals(cutMessage("amul butter 10g\nbrown bread 2 slices"), ["amul butter 10g", "brown bread 2 slices"]);
+  assertEquals(cutMessage("amul butter 10g\nbrown bread 2 slices"), ["amul butter", "brown bread"]);
+  // The search wants every word in the row, so "oats 50g" finds nothing.
+  assertEquals(cutMessage("masala oats 50g"), ["masala oats"]);
+  assertEquals(cutMessage("i said masala oats"), ["masala oats"]);
+  assertEquals(cutMessage("coke zero 330 ml"), ["coke zero"]);
+  // A number with no unit may be part of the name.
+  assertEquals(cutMessage("omega 3"), ["omega 3"]);
 });
 
 Deno.test("cutMessage: no piece from a number alone, none twice, eight at most", () => {
@@ -464,6 +470,19 @@ Deno.test("mode: Quick looks up only when asked, Auto only unknown brands, Preci
   assertStringIncludes(modeLine("auto", false), "not available");
 });
 
+Deno.test("a strange word beside a food: a hint that it might be a brand, and a lookup the model may make", () => {
+  assertStringIncludes(FOOD_ONE_SYSTEM, "might be a brand you do not know");
+  for (const mode of ["auto", "super"] as const) {
+    assertStringIncludes(modeLine(mode, true), "might be a brand");
+    assertStringIncludes(modeLine(mode, true), "You may look it up online");
+    // No promise of the web to an account that has none.
+    assertStringIncludes(modeLine(mode, false), "You may look it up");
+    assert(!modeLine(mode, false).includes("online"));
+  }
+  // Quick looks up only when they ask, so it gets no such hint.
+  assert(!modeLine("fast", true).includes("might be a brand"));
+});
+
 Deno.test("the mode line is in the message, never in the system prompt, and the tools are the same in all modes", async () => {
   const names: string[][] = [];
   for (const mode of ["fast", "auto", "super"] as const) {
@@ -743,16 +762,53 @@ Deno.test("a catalog search that did not answer in time is counted, apart from o
   assertEquals([empty.stats.hint_pieces, empty.stats.hints_late, empty.stats.hint_rows], [1, 0, 0]);
 });
 
+/** A catalog client: the search's rows, then which of them are shared. */
+const catalogClient = (rows: { id: string }[], shared: string[], o: { rpcError?: string; readError?: string } = {}) => {
+  const asked: { lim?: unknown; ids: string[][] } = { ids: [] };
+  return {
+    asked,
+    rpc: (_fn: string, args: Record<string, unknown>) => {
+      asked.lim = args.lim;
+      return Promise.resolve(o.rpcError ? { data: null, error: { message: o.rpcError } } : { data: rows, error: null });
+    },
+    from: (_t: string) => ({
+      select: (_c: string) => ({
+        in: (_col: string, ids: string[]) => ({
+          is: (_c2: string, _v: null) => {
+            asked.ids.push(ids);
+            return Promise.resolve(o.readError ? { data: null, error: { message: o.readError } } : { data: shared.map((id) => ({ id })), error: null });
+          },
+        }),
+      }),
+    }),
+  };
+};
+
 Deno.test("a catalog search that failed is counted too: it never reads as 'the catalog has no such food'", async () => {
   const toRow = () => row();
-  const failed = catalogTextSearch({ rpc: () => Promise.resolve({ data: null, error: { message: "statement timeout" } }) }, toRow);
-  const threw = catalogTextSearch({ rpc: () => Promise.reject(new Error("network")) }, toRow);
-  const fine = catalogTextSearch({ rpc: () => Promise.resolve({ data: [{}], error: null }) }, toRow);
+  const failed = catalogTextSearch(catalogClient([], [], { rpcError: "statement timeout" }), toRow);
+  const threw = catalogTextSearch({ ...catalogClient([], []), rpc: () => Promise.reject(new Error("network")) }, toRow);
+  const fine = catalogTextSearch(catalogClient([{ id: "a" }], ["a"]), toRow);
   const run = (searchText: (p: string) => Promise<CandidateFood[]>) =>
     runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText }));
   const [a, b, c] = [await run(failed), await run(threw), await run(fine)];
   assertEquals([a.stats.hints_late, b.stats.hints_late, c.stats.hints_late], [1, 1, 0]);
   assertEquals([a.kind, b.kind, c.stats.hint_rows], ["log", "log", 1]);
+});
+
+Deno.test("the catalog search runs past the row rules, so it shows shared foods only: never another person's own food", async () => {
+  const toRow = (r: Record<string, unknown>) => row({ food_id: String(r.id) });
+  const c = catalogClient([{ id: "a" }, { id: "private" }, { id: "b" }, { id: "c" }, { id: "d" }], ["a", "b", "c", "d"]);
+  const got = await catalogTextSearch(c, toRow)("oats");
+  // In the search's own order, three at most.
+  assertEquals(got.map((r) => r.food_id), ["a", "b", "c"]);
+  assertEquals(c.asked.ids, [["a", "private", "b", "c", "d"]]);
+  // The check could not run: no rows at all, and the piece counts as failed.
+  await assertRejects(() => catalogTextSearch(catalogClient([{ id: "a" }], ["a"], { readError: "down" }), toRow)("oats"));
+  // Nothing found: no second read.
+  const none = catalogClient([], []);
+  assertEquals(await catalogTextSearch(none, toRow)("oats"), []);
+  assertEquals(none.asked.ids, []);
 });
 
 Deno.test("the mode of a run: no speed from the app is Auto only where Auto is on, and paid lookups follow their own switch", () => {
