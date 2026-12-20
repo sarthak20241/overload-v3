@@ -39,3 +39,13 @@ Deno.test('a close before that task is not lost: no open comes after it', () => 
   d.tick();
   assertEquals(d.log, ['undo', 'open']);
 });
+
+Deno.test('a second tap before that task opens once, and the close after it counts', () => {
+  const d = setup();
+  d.open(true);
+  // The slide runs already, so the second tap does not start one.
+  d.open(false);
+  d.tick();
+  d.close();
+  assertEquals(d.log, ['open', 'close']);
+});

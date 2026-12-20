@@ -21,6 +21,8 @@ export function createLateOpen(
   let timer: unknown;
   return {
     open(begun, run) {
+      // A second tap before the task: only this open counts.
+      if (waits) { waits = false; cancel(timer); }
       if (!begun) { run(); return; }
       waits = true;
       timer = later(() => { waits = false; run(); });
