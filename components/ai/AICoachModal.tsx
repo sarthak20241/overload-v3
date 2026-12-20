@@ -65,6 +65,7 @@ import {
   workoutCoachStarter,
   workoutCoachSuggestions,
 } from '@/lib/workoutCoach';
+import { seedTurns, TARGETS_CARD, type CoachSeed } from '@/lib/coachSeed';
 import { coachTopicContext, isOpeningNarration, NARRATION_MAX, type CoachTopic } from '@/lib/coachTopic';
 import { sentTurns } from '@/lib/coachTurns';
 import { useCoachConversation } from '@/hooks/useCoachConversation';
@@ -1378,6 +1379,9 @@ function ChatScreen({
   // trip back to the menu and into chat again does not open it twice.
   topic,
   onTopicOpened,
+  // When set, the chat opens on a change Drona offered in the food box.
+  seed,
+  onSeedOpened,
   // Clerk user id (null for guests). Keys the persisted conversation store so
   // chat survives the sheet unmount and never leaks across accounts.
   userId,
@@ -1404,6 +1408,8 @@ function ChatScreen({
   onSaveRoutine: (name: string) => void;
   topic?: CoachTopic;
   onTopicOpened?: (topic: CoachTopic) => void;
+  seed?: CoachSeed;
+  onSeedOpened?: (seed: CoachSeed) => void;
   userId: string | null;
   workoutContext?: WorkoutCoachContext | null;
   onApplyWorkoutEdit?: (ops: CoachWorkoutEditOp[]) => CoachEditApplyResult;
@@ -1526,6 +1532,25 @@ function ChatScreen({
   const [targetProposal, setTargetProposal] = useState<
     null | { messageId: string; calories: number; protein_g: number; carb_g?: number; fat_g?: number; rationale?: string }
   >(null);
+  const showTargets = useCallback((messageId: string, input: Record<string, unknown>) => {
+    if (typeof input.calories !== 'number') return;
+    // Clamp: the tool schema's minimum/maximum only steer the model, and
+    // these numbers go straight to user_profiles on Apply.
+    const c = clampDiet({
+      calories: Math.round(Number(input.calories)),
+      protein_g: Math.round(Number(input.protein_g ?? 0)),
+      carb_g: input.carb_g != null ? Math.round(Number(input.carb_g)) : undefined,
+      fat_g: input.fat_g != null ? Math.round(Number(input.fat_g)) : undefined,
+    });
+    setTargetProposal({
+      messageId,
+      calories: c.calories!,
+      protein_g: c.protein_g!,
+      carb_g: c.carb_g,
+      fat_g: c.fat_g,
+      rationale: typeof input.rationale === 'string' ? input.rationale : undefined,
+    });
+  }, []);
   const [applyingTargets, setApplyingTargets] = useState(false);
   // Free tier: null while OK; set to which kind of 402 hit when the server
   // rejects. 'cap' = daily allowance spent; 'pro' = asked for a Pro-only
@@ -1929,22 +1954,7 @@ function ChatScreen({
         // apply card above the input (the assistant's one-line intent still
         // streams into the bubble above it).
         if (name === 'propose_targets' && typeof input.calories === 'number') {
-          // Clamp: the tool schema's minimum/maximum only steer the model, and
-          // these numbers go straight to user_profiles on Apply.
-          const c = clampDiet({
-            calories: Math.round(Number(input.calories)),
-            protein_g: Math.round(Number(input.protein_g ?? 0)),
-            carb_g: input.carb_g != null ? Math.round(Number(input.carb_g)) : undefined,
-            fat_g: input.fat_g != null ? Math.round(Number(input.fat_g)) : undefined,
-          });
-          setTargetProposal({
-            messageId: assistantId,
-            calories: c.calories!,
-            protein_g: c.protein_g!,
-            carb_g: c.carb_g,
-            fat_g: c.fat_g,
-            rationale: typeof input.rationale === 'string' ? input.rationale : undefined,
-          });
+          showTargets(assistantId, input);
         }
       },
       onStatus: (phase, payload) => {
@@ -2279,6 +2289,24 @@ function ChatScreen({
       },
     });
   }, [topic, workoutContext, hydrated, loading, startNewChat, handleSend, onTopicOpened]);
+
+  // Seed: opened from a change Drona offered in the food box (lib/coachSeed).
+  // A fresh chat with those two turns already in it; nothing is sent. The card
+  // comes back from its message like any stored one. Waits as a topic does.
+  const openedSeedRef = useRef<CoachSeed | null>(null);
+  useEffect(() => {
+    if (workoutContext || !seed || openedSeedRef.current === seed) return;
+    if (!hydrated || loading) return;
+    openedSeedRef.current = seed;
+    onSeedOpened?.(seed);
+    clearAppCards();
+    startNewChat();
+    markStarted();
+    const turns = seedTurns(seed, Date.now());
+    setMessages(turns);
+    if (seed.card.name === TARGETS_CARD) showTargets(turns[1].id, seed.card.input);
+    track('food_box_card_opened', { card: seed.card.name });
+  }, [seed, workoutContext, hydrated, loading, clearAppCards, startNewChat, markStarted, setMessages, showTargets, onSeedOpened]);
 
   // Apply one proposed edit to the live session. The screen owns the actual
   // mutation (and the toast); we only record what came back so a card whose
@@ -5611,6 +5639,9 @@ export interface AICoachModalProps {
   // initialScreen="chat" alongside it. Used once per object: pass a new one
   // for each tap, and a stale one left set is not opened again.
   initialTopic?: CoachTopic;
+  // When set (the Nutrition screen's food box), the chat opens fresh on the
+  // change card Drona offered there (lib/coachSeed). Used once per object.
+  initialSeed?: CoachSeed;
   // When set (from the Goal & Plan screen "Build workout split"), pre-seeds the
   // plan generator's form + prompt to a specific program phase. Pass
   // initialScreen="plan" alongside it.
@@ -5655,6 +5686,7 @@ export const coachSessions = createCoachSessionStore<CoachSheetProps>();
 // A topic opens its chat once. The latch outlives a sheet: a fresh sheet is
 // mounted per open now, and an opener may leave a used topic set.
 const usedTopics = new WeakSet<CoachTopic>();
+const usedSeeds = new WeakSet<CoachSeed>();
 
 /**
  * The coach sheet itself. Mounted by CoachSheetHost, one per session: `visible`
@@ -5671,6 +5703,7 @@ export function CoachSheet({
   onProgramApplied,
   initialScreen = 'menu',
   initialTopic,
+  initialSeed,
   planSeed,
   planAutoStart,
   signupBuild,
@@ -5719,6 +5752,9 @@ export function CoachSheet({
   // The topic the chat already opened on: one topic, one opening (usedTopics).
   const markTopicUsed = useCallback((t: CoachTopic) => {
     usedTopics.add(t);
+  }, []);
+  const markSeedUsed = useCallback((x: CoachSeed) => {
+    usedSeeds.add(x);
   }, []);
 
   const coachOpenedAt = useRef(Date.now());
@@ -6549,6 +6585,8 @@ export function CoachSheet({
                   onSaveRoutine={(name) => handleSaveRoutine({ name, exercises: [] })}
                   topic={initialTopic && !usedTopics.has(initialTopic) ? initialTopic : undefined}
                   onTopicOpened={markTopicUsed}
+                  seed={initialSeed && !usedSeeds.has(initialSeed) ? initialSeed : undefined}
+                  onSeedOpened={markSeedUsed}
                   userId={user?.id ?? null}
                   workoutContext={workoutContext}
                   onApplyWorkoutEdit={handleApplyWorkoutEdit}

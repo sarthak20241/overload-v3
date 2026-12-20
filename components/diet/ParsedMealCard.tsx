@@ -125,6 +125,8 @@ interface Props {
   proposalLabel?: string | null;
   onAcceptProposal?: () => void;
   onDismissNotice?: () => void;
+  /** The button under a reply that came with a change to check (lib/coachSeed). */
+  replyAction?: { label: string; onPress: () => void } | null;
   /** Tap a line to correct its serving/quantity/macros before adding. */
   onEditItem?: (index: number) => void;
   /** Remove a single line from the card before adding. */
@@ -227,7 +229,7 @@ export function provenance(source: ParsedMealItem['source']): string | null {
 export function ParsedMealCard({
   state, streamingRows, rawText, maxHeight, hardMaxHeight, meal, mealType, message, adding, saved, notice, proposalLabel,
   checkingIndex, onCheckItem,
-  onMealTypeChange, onMoveGroup, onAcceptProposal, onDismissNotice, onEditItem, onRemoveItem, onSwapItem, onAdd, onSave, onRetry, onDismiss, onEditWords,
+  onMealTypeChange, onMoveGroup, onAcceptProposal, onDismissNotice, replyAction, onEditItem, onRemoveItem, onSwapItem, onAdd, onSave, onRetry, onDismiss, onEditWords,
   minimized, onToggleMinimize,
   autoLogging, statusLabel,
   onExpand, expanded, onCollapse, onNaturalHeight, autoExpandKey,
@@ -843,6 +845,13 @@ export function ParsedMealCard({
                   </Pressable>
                 </View>
               )}
+              {!!replyAction && (
+                <View style={s.proposalRow}>
+                  <Pressable onPress={replyAction.onPress} hitSlop={6} style={s.useBtn} accessibilityRole="button">
+                    <Text style={s.useTxt}>{replyAction.label}</Text>
+                  </Pressable>
+                </View>
+              )}
             </View>
           ) : meal.drona_line ? (
             <View style={[s.coach, s.coachRow]}>
@@ -915,6 +924,13 @@ export function ParsedMealCard({
               <Icon name="x" size={15} color={C.textMuted} />
             </Pressable>
           )}
+        </View>
+      )}
+      {state === 'declined' && !!replyAction && (
+        <View style={s.proposalRow}>
+          <Pressable onPress={replyAction.onPress} hitSlop={6} style={s.useBtn} accessibilityRole="button">
+            <Text style={s.useTxt}>{replyAction.label}</Text>
+          </Pressable>
         </View>
       )}
 

@@ -251,6 +251,10 @@ deno test --allow-all supabase/functions/ai-coach/foodFirstGate.test.ts # first 
 deno test --allow-all lib/foodThread.test.ts    # food box thread ids + card versions, counted the way the server counts
 deno test --allow-all supabase/functions/ai-coach/foodThreads.test.ts # thread store: stable line ids, one conditional write, restore
 deno test --allow-all supabase/functions/ai-coach/foodAgentLater.test.ts # step 2: later messages to the agent, one-line edits in a fixed order, no line lost
+deno test --allow-all supabase/functions/ai-coach/foodBarCoach.test.ts # the food box and the rest of the app (ask_coach): an app question or change goes to Drona's chat brain, which loads the app context only then; a plain food log makes no extra call. Secret FOOD_COACH=off stops it
+deno test --allow-all lib/coachSeed.test.ts # a change Drona offers in the food box (coach_card): one button opens his chat with the words and the card there; the tap in the chat is the write
+# The same on real models, a made-up user, Quick and Precise: app questions, changes, food + question in one message, plain logs. API credit, about 2c per message that reaches the coach. ONLY=id REPEAT=2 SHOW=1 PATHS=quick
+ANTHROPIC_API_KEY=... JEV_API_KEY=... deno run -A --node-modules-dir=none scripts/food-coach-eval/run.ts
 deno test --allow-all supabase/functions/ai-coach/recipe.test.ts # step 5: build_recipe, parts summed in code, an assumed oil asked about once (FOOD_BUILD_RECIPE)
 deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photos (FOOD_PHOTO): size/type caps, flag off = today, label vs plate, the note beats the picture, one assumed fat, never a 0 for an unread label field, the final call gets the note and the read apart, a depth-sensor scale rides with its image, Gemini reads with Haiku as the fallback
 deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap

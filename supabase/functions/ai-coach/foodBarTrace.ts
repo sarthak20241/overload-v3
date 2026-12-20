@@ -329,7 +329,7 @@ export function routerView(d: RouterDecisionLike | null, ms: number | null, miss
 /** The body the food box was sent back (JSON) or the stream's `end` event. */
 export interface ServedBody {
   parsed?: { meal_type?: string; items?: ReadonlyArray<object>; drona_line?: string; corrects_previous?: boolean } | null;
-  declined?: { message?: string; cleared?: boolean; pending_meal?: unknown } | null;
+  declined?: { message?: string; cleared?: boolean; pending_meal?: unknown; coach_card?: { name?: string } } | null;
   proposal?: { items?: unknown[]; note?: string } | null;
   create?: { tool?: string; input?: Record<string, unknown> } | null;
   logged?: unknown;
@@ -350,6 +350,8 @@ export interface ServedView {
   message?: string | null;
   cleared?: boolean;
   pending_meal?: unknown;
+  /** The change card the reply offered, by name. */
+  coach_card?: string | null;
   create?: { tool: string | null; name: unknown; log_now: unknown; items: number | null };
   proposal?: boolean;
   logged?: unknown;
@@ -405,6 +407,7 @@ export function servedView(body: ServedBody, httpStatus: number, servedAction: s
     http_status: httpStatus,
     message: body.declined?.message ?? null,
     ...(body.declined?.cleared ? { cleared: true } : {}),
+    ...(body.declined?.coach_card ? { coach_card: body.declined.coach_card.name ?? null } : {}),
     ...(body.declined?.pending_meal ? { pending_meal: capped(body.declined.pending_meal) } : {}),
     ...(body.auto_log_skipped !== undefined ? { auto_log_skipped: capped(body.auto_log_skipped) } : {}),
   };
