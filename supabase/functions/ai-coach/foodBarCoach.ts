@@ -219,6 +219,9 @@ async function answer(
       ...deps.settings,
       system,
       tools: prompt.tools,
+      // The tools stay in the request (the cached part must not change), but the
+      // last step has to be words: a call here would be an empty answer.
+      ...(last && prompt.tools.length ? { tool_choice: { type: "none" } } : {}),
       messages: last
         ? [...messages, { role: "system", content: "Last step: answer the user now in plain words with what you have. No more lookups." }]
         : messages,

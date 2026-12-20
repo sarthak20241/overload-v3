@@ -75,7 +75,7 @@ export const ASK_COACH_AGENT_NOTE = ASK_COACH_RULE +
  */
 export function asksBesideFood(text: string): boolean {
   // A change asked for beside the food ("I weigh 78.2, log it. Ate 3 idli").
-  if (/\bi weigh(?:ed)?\b(?! (?:it|the|out|them|my|(?:about |around |~)?\d+(?:[.,]\d+)? ?(?:g|gms?|grams?|ml|oz))\b)|\bmy weight\b|\b(?:move|change|set|update|skip|raise|lower) (?:my|today['’]?s|tomorrow['’]?s) (?:\w+ )?(?:workout|session|goal|target|calories|plan|routine)\b/i.test(text)) return true;
+  if (/\bi weigh(?:ed)?\b(?! (?:it|the|out|them|my|(?:about |around |~)?\d+(?:[.,]\d+)? ?(?:g|gms?|grams?|ml|oz))\b)|\bmy weight\b(?! ?(?:watchers|gain|loss))|\b(?:move|change|set|update|skip|raise|lower) (?:my|today['’]?s|tomorrow['’]?s) (?:\w+ )?(?:workout|session|goal|target|calories|plan|routine)\b/i.test(text)) return true;
   const asks = /\?|\bhow (?:many|much)\b|\bkitn[aie]\b/i.test(text);
   return asks && /\b(?:left|remaining|remain|goal|target|limit|budget|(?:am i|i'?m|i’m|go|going|went|me) over|over (?:for )?(?:my|today)|enough|macros?|workout|train(?:ing)?|gym|weigh(?:t|ing)?|plan|phase|bach[aie])\b/i.test(text);
 }
