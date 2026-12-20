@@ -150,6 +150,9 @@ export interface FoodOneDeps {
    *  one read per topic. */
   app?: { topics: { id: string; about: string }[]; read(topic: string): Promise<unknown> };
   onStatus?(label: string): void;
+  /** How long this run waits for the catalog hints. Absent: FOOD_ONE_CONTEXT_MS.
+   *  The eval sets it longer, so a slow network does not hide the hints. */
+  hintMs?: number;
   log?(msg: string): void;
 }
 
@@ -163,6 +166,9 @@ export interface FoodOneStats {
   lookups: number;
   web_lookups: number;
   warnings: string[];
+  /** Lines the app could not build (a fact with no weight, an unknown ref),
+   *  as they were sent back to the model. Each one cost a model call. */
+  refused: string[];
   tools: string[];
   /** Every model call of the run, added up. */
   usage: ParseMealResult["usage"];
@@ -448,7 +454,8 @@ const ASSUMED = "Amount is a usual serving, not one you gave.";
 
 function noteOf(line: FactLine, extra: string | null = null): string | null {
   const parts = [extra, line.note, line.amount_assumed ? ASSUMED : null].filter((x): x is string => !!x);
-  return parts.length ? parts.join(" ") : null;
+  // Each part is its own sentence: a note with no full stop does not run into the next.
+  return parts.length ? parts.map((x, i) => (i < parts.length - 1 && !/[.!?]$/.test(x.trim()) ? `${x.trim()}.` : x.trim())).join(" ") : null;
 }
 
 /** The card lines one fact line makes (a saved meal makes several), or why
@@ -629,7 +636,7 @@ const LINE_PROPS = {
   quantity: { type: "number", description: 'The amount as they said it: 2 for "2 roti", 300 for "300 g".' },
   unit: { type: "string", description: 'The unit of that amount: "g", "ml", "piece", "roti", "bowl", "cup", "slice", "serving".' },
   grams: { type: "number", description: "The weight of the WHOLE line as eaten, in g (ml for a drink). For an amount in g or ml it is that amount." },
-  amount_assumed: { type: "boolean", description: "True when they gave no amount and you chose a usual serving." },
+  amount_assumed: { type: "boolean", description: "True only when their words give no amount at all for this food and you chose one. A count or a measure is an amount (\"a banana\", \"1 bowl\", \"2 slices\", \"a glass\"): false, also when you had to choose its weight." },
   source: {
     type: "string",
     enum: ["estimate", "own_food", "catalog", "label", "saved_meal", "user_typed"],
@@ -786,14 +793,14 @@ WHAT YOU DO
 
 NUMBERS
 You never write a line's total. For each line you give the amount and ONE fact, and the app multiplies.
-- The amount: quantity and unit as they said them ("2" and "roti"; "300" and "g"). When they gave none, choose a usual serving for one adult and set amount_assumed true.
+- The amount: quantity and unit as they said them ("2" and "roti"; "300" and "g"). When they gave none at all, choose a usual serving for one adult and set amount_assumed true. "A banana", "1 bowl" and "a glass" are amounts: amount_assumed stays false, and the weight you chose for it goes in note only when it is unusual.
 - grams: the weight of the whole line as eaten (ml for a drink). For an amount in g or ml it is that amount.
 - Your own fact (source "estimate"):
   per "100g": kcal, protein, carbs and fat in 100 g (or 100 ml) of the food AS EATEN (cooked when it is eaten cooked).
   per "piece": the same for ONE unit of the amount (one roti, one egg, one cup), with piece_grams.
   Use per "piece" for a counted food you know by the piece. Use per "100g" for a weight, a volume, or a bowl or plate of something.
 - A row from a list you were shown (O their own food, C a catalog hint, K or W a lookup, M a saved meal): set source and ref and leave per and the numbers null. The app copies the row. Use a row ONLY when it is the same food as their words: the same food, the same form (raw or cooked, fried or plain) and the same brand when they named one. A row that only shares a word is not the food: "chicken" is not "chicken feet", "toast" is not "melba toast". When no row is the food, estimate. For a plain everyday food, their own food (O) beats a catalog row, and your own estimate is as good as a catalog row that does not fit well.
-- Numbers they typed win (source "user_typed"): per "line" with their totals for that line, or per "100g" or "piece" when that is what they gave. Fill what they did not give from what you know of the food.
+- Numbers they typed win (source "user_typed"): per "line" with their totals for that line, or per "100g" or "piece" when that is what they gave. Fill what they did not give from what you know of the food: when they typed the calories and not every macro, give the missing macros so that the macros fit the calories.
 - note: one short clause when you assumed something that moves the number: the cut, the cooking fat, the size ("counted as boneless breast, cooked"). null otherwise.
 - meal: only when their words put that line in a meal ("for breakfast"). Else null.
 One line per food they named. A dish they named as one thing stays one line. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name.
@@ -884,7 +891,7 @@ export function rescaleLine(old: ParsedItem, change: { quantity: number | null; 
 
 export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promise<FoodOneOutcome> {
   const usage = usageZero();
-  const stats: FoodOneStats = { calls: 0, context_ms: 0, own_foods: 0, hint_pieces: 0, hint_rows: 0, lookups: 0, web_lookups: 0, warnings: [], tools: [], usage };
+  const stats: FoodOneStats = { calls: 0, context_ms: 0, own_foods: 0, hint_pieces: 0, hint_rows: 0, lookups: 0, web_lookups: 0, warnings: [], refused: [], tools: [], usage };
   const turns: AgentTurn[] = [];
   const steps: ParseStep[] = [];
   const tier: ParseTier = input.mode === "super" ? "precise" : "fast";
@@ -892,7 +899,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
   const card: ParsedItem[] = cardOpen ? input.cardItems!.map((it) => ({ ...it, meal_type: it.meal_type ?? input.defaultMeal })) : [];
   const failed = (reason: string): FoodOneOutcome => ({ kind: "failed", reason, turns, stats });
 
-  const ctx = await buildContext(input, deps);
+  const ctx = await buildContext(input, deps, deps.hintMs ?? FOOD_ONE_CONTEXT_MS);
   stats.context_ms = ctx.ms;
   stats.own_foods = ctx.ownShown;
   stats.hint_pieces = ctx.pieces.length;
@@ -1222,7 +1229,11 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
       return { again: { error: "Nothing to do: the card tools need a card on screen. Use log_meal." } };
     }
 
-    if (errors.length) return { again: { error: "Not applied. " + errors.join(" ") } };
+    if (errors.length) {
+      stats.refused.push(...errors);
+      steps.push({ iter: turns.length, tool: "one_refused", result: { errors } });
+      return { again: { error: "Not applied. " + errors.join(" ") } };
+    }
     if (!items.length) {
       if (corrects) {
         return {

@@ -1248,7 +1248,7 @@ export async function runOneMessage(args: {
     status: out.kind === "failed" ? "error" : "success",
     metadata: {
       user_id: args.userId, kind: out.kind, mode, turns: out.turns.length, card_open: cardOpen, tokens_on: counted ? "this_row" : "parse_meal",
-      lookups: out.stats.lookups, web_lookups: out.stats.web_lookups, warnings: out.stats.warnings.length,
+      lookups: out.stats.lookups, web_lookups: out.stats.web_lookups, warnings: out.stats.warnings.length, refused: out.stats.refused.length,
       context_ms: out.stats.context_ms, hint_rows: out.stats.hint_rows, own_foods: out.stats.own_foods,
       ...(fb ? { request_id: fb.requestId } : {}),
     },

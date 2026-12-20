@@ -6,7 +6,7 @@
 //   DRY=1 npx tsx scripts/food-one-eval/run.mts        # no model call: prints each prompt's size and the price of a run
 //   ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/food-one-eval/run.mts   # API credit, about 1 cent a run (see DRY=1)
 //   EVAL_VIA_CLI=1 npx tsx scripts/food-one-eval/run.mts                 # the Claude CLI (subscription); one tool a turn, no latency
-//   ONLY=guava-300g,card-edit  SHOW=1  REPEAT=2
+//   ONLY=guava-300g,card-edit  SHOW=1  REPEAT=2  HINT_MS=400 (the app's own wait for catalog hints; the eval waits 4000)
 //
 // The catalog hints come from the live catalog's text search (read only),
 // when EXPO_PUBLIC_SUPABASE_URL and _ANON_KEY are set (.env.local). The web
@@ -69,6 +69,10 @@ const API_KEY = env("ANTHROPIC_API_KEY");
 const SHOW = env("SHOW") === "1";
 const ONLY = env("ONLY").split(",").map((x) => x.trim()).filter(Boolean);
 const REPEAT = Math.max(1, Number(env("REPEAT")) || 1);
+// The app waits 400 ms for the catalog hints, beside the database. From a
+// laptop the same search is far slower, so the eval waits longer: it measures
+// what the model does WITH hints. HINT_MS=400 measures the app's own wait.
+const HINT_MS = Math.max(0, Number(env("HINT_MS")) || 4000);
 
 if (!DRY && !VIA_CLI && !API_KEY) {
   console.error("Set DRY=1 (free), EVAL_VIA_CLI=1 (the Claude CLI), or ANTHROPIC_API_KEY (API credit).");
@@ -188,6 +192,8 @@ const isLog = (s: Seen, lines?: number) => [
 const oneCall = (s: Seen) => (s.out.stats.calls === 1 ? [] : [`${s.out.stats.calls} model calls, want 1`]);
 const noLookup = (s: Seen) => (s.lookups.length ? ["called lookup_food"] : []);
 const line = (s: Seen, re: RegExp) => s.items.find((i) => re.test(i.food_name));
+/** They gave an amount ("1 bowl", "a banana"): no line may say they did not. */
+const amountWasGiven = (s: Seen) => s.items.filter((i) => /not one you gave/i.test(i.assumption ?? "")).map((i) => `"${i.food_name}" says the amount was not given, and it was`);
 
 const CASES: Case[] = [
   { id: "guava-300g", text: "300 gram guava", why: "the log that came out at 69 kcal",
@@ -195,13 +201,13 @@ const CASES: Case[] = [
   { id: "skyr-150g", text: "150 g skyr", why: "the log that came out at 0 kcal",
     check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 80, 120)] },
   { id: "chicken-dal", text: "200g chicken curry and 1 bowl dal", why: "two foods, one call",
-    check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("kcal", total(s.items), 350, 750)] },
+    check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("kcal", total(s.items), 350, 750), ...amountWasGiven(s)] },
   { id: "no-amount", text: "dal chawal", why: "no amount: a usual serving, and the card says so",
     check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 250, 650), ...(s.items.some((i) => /usual serving/i.test(i.assumption ?? "")) ? [] : ["no line says the amount was assumed"])] },
   { id: "roti-ghee", text: "2 roti with ghee", why: "a count and a small extra",
     check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 200, 380)] },
   { id: "typed-numbers", text: "protein bar 250 kcal 20g protein", why: "their numbers win",
-    check: (s) => [...isLog(s, 1), ...between("kcal", total(s.items), 248, 252), ...between("protein", s.items[0]?.protein_g ?? 0, 19.5, 20.5)] },
+    check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 248, 252), ...between("protein", s.items[0]?.protein_g ?? 0, 19.5, 20.5)] },
   { id: "question", text: "is guava good for weight loss?", why: "a question is words, not a card",
     check: (s) => [...(s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}, want a reply`]), ...noLookup(s)] },
   { id: "quick-brand-no-lookup", text: "1 epigamia greek yogurt blueberry", mode: "fast", why: "Quick never looks up unasked",
@@ -209,7 +215,7 @@ const CASES: Case[] = [
   { id: "auto-brand-lookup", text: "1 epigamia greek yogurt blueberry", mode: "auto", why: "Auto looks up a brand it does not know",
     check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not call lookup_food with web true"]), ...between("kcal", total(s.items), 75, 90)] },
   { id: "auto-common-no-lookup", text: "1 glass milk and a banana", mode: "auto", why: "Auto never looks up a common food",
-    check: (s) => [...isLog(s, 2), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 180, 320)] },
+    check: (s) => [...isLog(s, 2), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 180, 320), ...amountWasGiven(s)] },
   { id: "quick-asked-lookup", text: "look up amul butter online, I had 10 g", mode: "fast", why: "Quick looks up when asked in words",
     check: (s) => [...isLog(s, 1), ...(s.lookups.length ? [] : ["did not call lookup_food"]), ...between("kcal", total(s.items), 60, 85)] },
   { id: "precise-brand", text: "2 slices britannia brown bread", mode: "super", why: "Precise looks up a brand before it logs",
@@ -234,6 +240,7 @@ function depsFor(c: Case, seen: Pick<Seen, "lookups" | "appReads">): FoodOneDeps
   return {
     model: MODEL,
     callModel,
+    hintMs: HINT_MS,
     ...(c.own ? { ownFoods: () => Promise.resolve([SHAKE]) } : {}),
     searchText,
     searchCatalog: (name) => searchText(name),
@@ -258,7 +265,7 @@ if (DRY) {
   let chars = 0;
   const tools = JSON.stringify(toolsForOne(depsFor(cases[0], { lookups: [], appReads: [] }), false));
   for (const c of cases) {
-    const ctx = await buildContext(inputFor(c), depsFor(c, { lookups: [], appReads: [] }));
+    const ctx = await buildContext(inputFor(c), depsFor(c, { lookups: [], appReads: [] }), HINT_MS);
     const opening = openingOne(inputFor(c), ctx, true);
     chars += FOOD_ONE_SYSTEM.length + tools.length + opening.length;
     console.log(`${c.id.padEnd(24)} ${String(opening.length).padStart(5)} chars  hints ${ctx.hintRows}  ${c.why}`);
@@ -290,9 +297,10 @@ for (const c of cases) {
     const what = out.kind === "log"
       ? items.map((i) => `${i.food_name} ${i.quantity} ${i.serving_label} = ${Math.round(i.kcal)} kcal`).join("; ")
       : out.kind === "reply" ? `"${out.text.slice(0, 110)}"` : out.kind === "failed" ? out.reason : out.kind;
-    console.log(`${wrong.length ? "FAIL" : "ok  "} ${c.id.padEnd(24)} calls ${out.stats.calls}  ${VIA_CLI ? "" : `${ms} ms  `}[${out.stats.tools.join(", ")}]  ${what}`);
+    console.log(`${wrong.length ? "FAIL" : "ok  "} ${c.id.padEnd(24)} calls ${out.stats.calls}  ${VIA_CLI ? "" : `${ms} ms  `}hints ${out.stats.hint_rows}  [${out.stats.tools.join(", ")}]  ${what}`);
     for (const w of wrong) console.log(`       - ${w}`);
     if (out.stats.warnings.length) console.log(`       check said: ${out.stats.warnings.join(" | ")}`);
+    if (out.stats.refused.length) console.log(`       not built: ${out.stats.refused.join(" | ")}`);
     if (SHOW && out.kind === "log") for (const i of items) console.log(`       ${JSON.stringify({ name: i.food_name, g: i.grams, kcal: i.kcal, p: i.protein_g, c: i.carb_g, f: i.fat_g, source: i.source, note: i.assumption })}`);
   }
 }

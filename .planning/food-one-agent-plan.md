@@ -199,6 +199,23 @@ is deployed and the switch is set nowhere.
   `DRY=1` is free. **A real model has not seen this prompt yet**: no paid run
   was made (owner rule of 2026-12-20: no API credit without a yes).
 
+First real-model run (2026-12-20, API, Haiku 5.5, 18 messages, $0.0072):
+17 of 18 passed. Guava 300 g = 204 kcal and skyr 150 g = 95 kcal, each in one
+call. Quick did not look up a brand; Auto did, and not for milk and a banana;
+Precise did. Card edits moved one line. A plain log took 1.6 to 2.1 s from a
+laptop (not the server's time). What it showed, and what was changed after it:
+
+- The laptop's slow network gave that run NO catalog hints, so hints are not
+  tested yet. The eval now waits 4 s for them (`HINT_MS`).
+- "2 roti with ghee" took two calls: the app refused a line. The reason was
+  not kept. It is kept now (`stats.refused`, trace step `one_refused`).
+- "Amount is a usual serving, not one you gave" stood on lines where a count
+  was given ("1 bowl dal", "a banana"). The tool text now says a count or a
+  measure is an amount. Not run again yet.
+- Typed calories with some macros missing took two calls (the check asked for
+  the rest). The prompt now asks for them in the first call. Not run again yet.
+- A note ran into the next sentence with no full stop. Fixed in code.
+
 Differences from the plan below:
 
 - The on-demand tool is `load_app_data` with six topics (profile, nutrition,

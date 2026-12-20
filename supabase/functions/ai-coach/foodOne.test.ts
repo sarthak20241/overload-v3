@@ -676,6 +676,32 @@ Deno.test("their own foods may take longer than the catalog hints before the cal
   assertEquals(ctx.hintRows, 0);
 });
 
+Deno.test("a note and the assumed-amount sentence are two sentences, never run together", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Dal", quantity: 1, unit: "bowl", grams: 180, amount_assumed: true, kcal: 110, protein_g: 6.5, carb_g: 15, fat_g: 3, note: "cooked lentil dal, usual bowl of about 180 g" })] } }]]);
+  const items = logged(await runFoodOne(input({ text: "dal" }), deps(m)));
+  assertEquals(items[0].assumption, "cooked lentil dal, usual bowl of about 180 g. Amount is a usual serving, not one you gave.");
+});
+
+Deno.test("a line the app could not build is kept in the stats and the trace, so a second call has a reason on record", async () => {
+  const m = scripted([
+    [{ name: "log_meal", input: { lines: [est({ name: "Ghee", quantity: 1, unit: "tsp", grams: null, kcal: 900, protein_g: 0, carb_g: 0, fat_g: 100 })] } }],
+    [{ name: "log_meal", input: { lines: [est({ name: "Ghee", quantity: 1, unit: "tsp", grams: 5, kcal: 900, protein_g: 0, carb_g: 0, fat_g: 100 })] } }],
+  ]);
+  const out = await runFoodOne(input({ text: "ghee" }), deps(m));
+  assertEquals(logged(out)[0].kcal, 45);
+  assertEquals(out.stats.calls, 2);
+  assertStringIncludes(out.stats.refused.join(" "), "a fact per 100g needs grams");
+  assert(out.kind === "log");
+  assert((out.result.steps ?? []).some((st) => st.tool === "one_refused"));
+});
+
+Deno.test("the wait for catalog hints can be set for a run (the eval waits longer than the app)", async () => {
+  const slow = () => new Promise<CandidateFood[]>((r) => setTimeout(() => r([row()]), 50));
+  const short = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: slow, hintMs: 10 }));
+  const long = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: slow, hintMs: 300 }));
+  assertEquals([short.stats.hint_rows, long.stats.hint_rows], [0, 1]);
+});
+
 // ── Words, questions, saves ──────────────────────────────────────────────────
 
 Deno.test("reply and ask_user end the run in words, with no card", async () => {
