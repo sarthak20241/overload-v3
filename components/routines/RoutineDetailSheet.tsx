@@ -234,6 +234,7 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
                 original={swaps[slotKey(swapSlot)] ? (catalogById.get(swapSlot.exercise_id) ?? swapSlot.exercises) : null}
                 exercises={swapCatalog.exercises}
                 doneIds={swapCatalog.doneIds}
+                kit={swapCatalog.kit}
                 excludeIds={new Set(sortedExercises.flatMap((re) => [shownOf(re).id, re.exercise_id]))}
                 onPick={(row, tier) => {
                   const key = slotKey(swapSlot);

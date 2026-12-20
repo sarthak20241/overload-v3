@@ -268,7 +268,7 @@ export function exercisePool(b: BriefInput, catalog: EngineExercise[]): Map<stri
   const done = b.sessions.flatMap((s) => s.exercises.filter((e) => e.sets.length > 0).map((e) => e.exercise));
   done.forEach(add);
   const doneIds = new Set(done.map((e) => e.id));
-  for (const e of plan) for (const o of rankSwaps({ from: e, exercises: catalog, doneIds, limit: 5 })) add(o.exercise);
+  for (const e of plan) for (const o of rankSwaps({ from: e, exercises: catalog, doneIds, kit: b.profile.equipment, limit: 5 })) add(o.exercise);
   homeMoves(catalog).forEach(add);
   return pool;
 }

@@ -4350,6 +4350,7 @@ export default function ActiveWorkoutScreen() {
             : null}
           exercises={swapCatalog.exercises}
           doneIds={swapCatalog.doneIds}
+          kit={swapCatalog.kit}
           excludeIds={new Set(exercises.map((e) => e.exercise.id))}
           onPick={(row, tier) => swapCurrentExercise(row, tier)}
           onRestore={() => {

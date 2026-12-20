@@ -5,11 +5,13 @@
  * Each case runs the two calls a new account gets, with today's code: the
  * program (generate_program, the anonymous brief) and then phase 1's workouts
  * (runGeneratePlan on the anonymous phase brief). Every exercise in the built
- * plan is then checked against the live catalog's equipment category, or the
- * template of an invented exercise.
+ * plan is then checked by its equipment label (exercises.equipment, read from
+ * the migration so it runs before the column is live), or by name and template
+ * when it is an invented one.
  *
  *   none     no dumbbell, barbell, cable or machine exercise, nothing on a bar
- *   weights  no barbell, cable or machine exercise, nothing on a bar
+ *   weights  no barbell, cable or machine exercise, nothing on a bar, no bench
+ *   mixed    the kit they list (dumbbells and a pull-up bar), all of it used, no bench
  *   gym      the control: gym equipment is still used
  *   yoga     in the plan when their words name it, in no other plan
  *   wishes   every exercise or style they name is in the plan, in the catalog or
@@ -18,7 +20,7 @@
  *            cardio goal; they are no fixed day, and no other sport turns up.
  *            Built the signed-in way (lib/phaseBuildPrompt.ts), but sports-guest
  *
- * Run (API credit; 14 cases, about 6 Sonnet calls and 8 cents each):
+ * Run (API credit; 15 cases, about 6 Sonnet calls and 8 cents each):
  *   ANTHROPIC_API_KEY=... npx tsx scripts/plan-kit-eval/run.mts     # ONLY=id  REPEAT=2  SHOW=1
  * Reads EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY for the catalog.
  */
@@ -26,7 +28,9 @@ import { buildSystemPrompt } from "../../supabase/functions/ai-coach/prompt.ts";
 import {
   buildAnonPhaseMessage, buildAnonProgramMessage, sanitizeAnonIntake, sanitizeAnonPhase, type AnonIntake,
 } from "../../supabase/functions/ai-coach/anonOnboarding.ts";
-import { catalogFor, kitOf } from "../../supabase/functions/ai-coach/planCatalog.ts";
+import { readFileSync } from "node:fs";
+import { catalogFor, type CatalogRow } from "../../supabase/functions/ai-coach/planCatalog.ts";
+import { askedFor, kitFromWords, kitMissing } from "../../supabase/functions/_shared/exerciseKit.ts";
 import { runGeneratePlan, type TextCaller } from "../../supabase/functions/ai-coach/generatePlan.ts";
 import { phaseBuildPrompt, phaseBuildSeed } from "../../lib/phaseBuildPrompt.ts";
 import { requireTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../../supabase/functions/_shared/sonnet.ts";
@@ -40,7 +44,8 @@ const ONLY = (process.env.ONLY ?? "").split(",").map((s) => s.trim()).filter(Boo
 const SHOW = process.env.SHOW === "1";
 const TODAY = "2026-12-04";
 
-type Kit = "none" | "weights" | "gym";
+type Kit = "none" | "weights" | "mixed" | "gym";
+const HAS: Record<Kit, string[] | null> = { none: [], weights: ["dumbbells"], mixed: ["dumbbells", "pull_up_bar"], gym: null };
 interface Case { id: string; kit: Kit; yoga: boolean; intake: AnonIntake; want?: RegExp[]; avoid?: RegExp[]; sports?: string[]; guest?: boolean }
 
 const person = { experience: "beginner", frequency: 3, sessionMinutes: 45, gender: "F", ageYears: 34, heightCm: 162, weightKg: 74 };
@@ -54,6 +59,8 @@ const CASES: Case[] = [
     intake: { ...person, ...cut, goal: "fat_loss", goals: ["fat_loss"], routinePrefs: "Equipment: none, bodyweight only. Yoga once a week, slow pace" } },
   { id: "home-weights-muscle", kit: "weights", yoga: false,
     intake: { ...person, gender: "M", weightKg: 68, goal: "hypertrophy", goals: ["hypertrophy", "fat_loss"], frequency: 4, routinePrefs: "Equipment: at home, with some weights." } },
+  { id: "mixed-bar-no-bench", kit: "mixed", yoga: false, want: [/pull[- ]?up|chin[- ]?up/i, /dumbbell|goblet/i],
+    intake: { ...person, gender: "M", weightKg: 68, experience: "intermediate", goal: "hypertrophy", goals: ["hypertrophy"], frequency: 4, routinePrefs: "Equipment: at home, with some weights. I have dumbbells and a pull-up bar, no bench" } },
   // An account from before the step: only their own words.
   { id: "old-bare-home", kit: "none", yoga: false,
     intake: { ...person, ...cut, goal: "hypertrophy", goals: ["hypertrophy", "fat_loss", "general"], routinePrefs: "Home" } },
@@ -97,10 +104,13 @@ if (unknown.length) { console.error(`ONLY names no case: ${unknown.join(", ")}. 
 const catRes = await fetch(`${SB_URL}/rest/v1/exercises?select=name,category,metric_type&created_by=is.null&limit=2000`, {
   headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` },
 });
-const catRows = await catRes.json() as { name: string; category: string | null; metric_type: string | null }[];
+const catRows = await catRes.json() as CatalogRow[];
 if (!Array.isArray(catRows) || catRows.length < 100) { console.error("Catalog read failed:", JSON.stringify(catRows).slice(0, 200)); process.exit(2); }
 // Rows of 20261219180000_tennis_yoga_rows.sql, for a run before it is applied.
 for (const name of ["Tennis", "Yoga Flow"]) if (!catRows.some((r) => r.name === name)) catRows.push({ name, category: "Other", metric_type: "duration" });
+const labels = new Map([...readFileSync(new URL("../../supabase/migrations/20261221100000_equipment_labels.sql", import.meta.url), "utf8")
+  .matchAll(/^  \('((?:[^']|'')+)', '([a-z_|,]*)'\),?$/gm)].map((m) => [m[1].replaceAll("''", "'"), m[2] ? m[2].split(",") : []]));
+for (const r of catRows) r.equipment = labels.get(r.name.toLowerCase()) ?? null;
 const catalog = catRows.map((r) => r.name);
 const categoryOf = new Map(catRows.map((r) => [r.name.toLowerCase(), r.category ?? "Other"]));
 
@@ -115,11 +125,14 @@ const NO_KIT_WORD = /dumbbell|kettlebell|medicine ball|\bbench\b(?! dips?\b)|gob
 const FINE_UNLOADED = /split squat|lunge|step[- ]?up|calf raise|squat|glute bridge|hip thrust/i;
 function breaks(kit: Kit, name: string, category: string): string | null {
   if (kit === "gym") return null;
+  const needs = labels.get(name.toLowerCase());
+  if (needs) return kitMissing(needs, HAS[kit]).length ? `${name} (needs ${kitMissing(needs, HAS[kit]).join(", ")})` : null;
+  // Invented: the name and the template are all there is.
   // A row under a table or on a towel in a door is a home move, not a bar.
-  if (BAR.test(name) && !/table|towel|door/i.test(name)) return `${name} (needs a bar)`;
+  if (kit !== "mixed" && BAR.test(name) && !/table|towel|door/i.test(name)) return `${name} (needs a bar)`;
   if (GYM_WORD.test(name) || BARBELL_STAPLE.test(name)) return `${name} (gym gear)`;
   if (["Cable", "Machine"].includes(category) && !FINE_UNLOADED.test(name)) return `${name} (${category})`;
-  if (kit === "weights") return null;
+  if (kit !== "none") return /\bbench\b(?! dips?\b)|kettlebell/i.test(name) && !/with no .*bench|no[- ]bench/i.test(name) ? `${name} (needs a bench or kettlebell)` : null;
   // "Hyperextensions With No Hyperextension Bench" is the floor version.
   if (NO_KIT_WORD.test(name) && !/with no .*bench/i.test(name)) return `${name} (needs weights)`;
   if (["Barbell", "Dumbbell"].includes(category) && !FINE_UNLOADED.test(name)) return `${name} (${category})`;
@@ -176,7 +189,7 @@ async function runCase(c: Case): Promise<{ ok: boolean; note: string; detail: st
     ? phaseBuildPrompt(phaseBuildSeed(p1 as never).note ?? "")
     : buildAnonPhaseMessage(sane, phase);
   const built = await runGeneratePlan(message, {
-    call, catalog, shown: catalogFor(catRows, kitOf({ training_preferences: sane.routinePrefs }, message)), system: system as unknown[], model: SONNET_MODEL, sessionMinutes: sane.sessionMinutes,
+    call, catalog, shown: catalogFor(catRows, kitFromWords(sane.routinePrefs), sane.routinePrefs ?? ""), system: system as unknown[], model: SONNET_MODEL, sessionMinutes: sane.sessionMinutes,
   });
   if (!built.plan) return { ok: false, note: `no plan: ${built.error}`, detail: "" };
 
@@ -191,7 +204,7 @@ async function runCase(c: Case): Promise<{ ok: boolean; note: string; detail: st
       if (["Barbell", "Cable", "Machine"].includes(category)) gymGear++;
       if (/yoga/i.test(e.name)) yoga++;
       const b = breaks(c.kit, e.name, category);
-      if (b) bad.push(b);
+      if (b && !askedFor(e.name, sane.routinePrefs ?? "")) bad.push(b);
     }
   }
   const fails: string[] = [];

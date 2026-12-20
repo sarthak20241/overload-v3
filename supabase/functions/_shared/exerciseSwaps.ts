@@ -29,6 +29,7 @@
  * Shared by the app (lib/exerciseSwaps.ts re-exports it) and the Today engine
  * (dayPlan.ts). Pure. Unit-tested in lib/exerciseSwaps.test.ts.
  */
+import { type Kit, kitAllows } from './exerciseKit.ts';
 import { muscleParent } from './todayPick.ts';
 
 export interface SwapExercise {
@@ -41,6 +42,8 @@ export interface SwapExercise {
   created_by?: string | null;
   target_muscle?: string | null;
   swap_pattern?: string | null;
+  /** All the kit it needs (exerciseKit.ts). Null = not labelled: always offered. */
+  equipment?: string[] | null;
 }
 
 export type SwapTier = 'exact' | 'muscle' | 'movement' | 'group';
@@ -63,6 +66,8 @@ export interface SwapInput<E extends SwapExercise> {
   commonNames?: ReadonlySet<string> | null;
   /** Ids that must not be offered, such as the rest of this session. */
   excludeIds?: ReadonlySet<string> | null;
+  /** What the person can train with: nothing they lack the kit for is offered. Null = not known. */
+  kit?: Kit;
   /** The most options to return. Absent = all of them. */
   limit?: number;
 }
@@ -104,7 +109,7 @@ export function rankSwaps<E extends SwapExercise>(input: SwapInput<E>): SwapOpti
 
   const options: SwapOption<E>[] = [];
   for (const e of input.exercises) {
-    if (e.id === from.id || excluded.has(e.id) || lower(e.name) === fromName) continue;
+    if (e.id === from.id || excluded.has(e.id) || lower(e.name) === fromName || !kitAllows(e.equipment, input.kit)) continue;
     const tier = swapTier(from, e);
     if (tier) options.push({ exercise: e, tier, done: done.has(e.id) });
   }

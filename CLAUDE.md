@@ -55,6 +55,7 @@ EVAL_VIA_CLI=1 npx tsx scripts/program-activity-eval/run.mts
 # Plan equipment: a sign-up plan stays inside the kit the person has (none / weights
 # at home / gym), and has yoga only when their words name it. Runs the program and
 # phase 1 build with today's code against the live catalog. API credit. ONLY=id REPEAT=2 SHOW=1
+# mixed-bar-no-bench: dumbbells and a pull-up bar, no bench: both used, no bench exercise.
 # wish-* cases: exercises and styles the catalog lacks (Jefferson curl, steel mace, L-sit, Pilates) must be in the plan.
 # sports-* cases: a sport they name is an optional cardio choice for the week in the phase note, never a fixed day; nobody gets one they did not name.
 ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
@@ -365,7 +366,9 @@ deno test --allow-all lib/weightWheel.test.ts    # onboarding weight wheels: who
 deno test --allow-all lib/trainingPlace.test.ts   # sign-up's equipment step: the answer leads the training preferences, once
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/onboardingSave.test-import-map.json lib/onboardingSave.test.ts # the profile save on a fake table: a kit answer never loses saved training notes (failed read, 500 characters)
 deno test --allow-all lib/sessionLength.test.ts   # onboarding session length: saved number survives a coach form build
-deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts # the exercise list a plan build is shown: shorter for "no equipment" or "weights at home", whole when anything else names equipment
+deno test --allow-all supabase/functions/_shared/exerciseKit.test.ts # equipment labels (exercises.equipment: all a row needs, 'a|b' = either, {} = nothing, NULL = not known) against what a person has (user_profiles.equipment): one check for plans, chat and swaps; fails when a catalog row has no label. A migration that adds catalog exercises must set equipment
+deno test --allow-all supabase/functions/ai-coach/planCatalog.test.ts supabase/functions/ai-coach/kitCheck.test.ts # what a plan build is shown for a kit list; a chat card with exercises they lack the kit for goes back to Drona once; "I bought bands" changes the saved list, a hotel day does not
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/equipment_labels.check.ts # both equipment columns + coach_change_equipment on PGlite: own row only, a new sign-up answer starts the list again (not in CI)
 deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session time limit: "20 minutes" in free text or profile, every built session trimmed to it
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it
 deno test --allow-all supabase/functions/ai-coach/regionRules.test.ts # FOOD_REGION_RULES: each region gets only its block, no rule lost, off = today
