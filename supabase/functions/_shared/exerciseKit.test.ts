@@ -164,3 +164,10 @@ Deno.test("a list with only unknown names is not known, not nothing", () => {
   assertEquals(readKit([]), []);
   assertEquals(readKit(["sofa", "bench"]), ["bench"]);
 });
+
+Deno.test("common misspellings count: a missed word would hide what they own", () => {
+  assertEquals(kitFromWords("At home: rower, dumbells"), ["cardio_machine", "dumbbells"]);
+  for (const w of ["dumbell", "dumbel", "dumbbels", "dumb bells", "dumb-bells"]) assertEquals(kitFromWords(`Home, ${w}`), ["dumbbells"], w);
+  assertEquals(kitFromWords("Home, barbel and kettlebel"), ["barbell", "kettlebell"]);
+  assertEquals(kitFromWords("Home with zero equipment"), []);
+});

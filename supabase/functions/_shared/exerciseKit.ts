@@ -109,11 +109,11 @@ export function factKitArgs(f: { category?: unknown; value?: unknown; kind?: unk
 // ── The list from their own words ────────────────────────────────────────────
 
 const ITEM_WORDS: Record<string, string> = {
-  barbell: String.raw`barbells?|olympic bar|ez[- ]?bar|curl bar`,
+  barbell: String.raw`bar-?bell?s?|olympic bar|ez[- ]?bar|curl bar`,
   rack: String.raw`(?:(?:squat|power|half) )?(?:rack|cage)`,
   bench: String.raw`bench(?:es)?(?![- ]?(?:press|dips?|jump))`,
-  dumbbells: String.raw`dumb-?bells?|dbs?|hand weights`,
-  kettlebell: String.raw`kettle-?bells?`,
+  dumbbells: String.raw`dumb?[- ]?bb?ell?s?|dbs?|hand weights`,
+  kettlebell: String.raw`kettle?[- ]?bell?s?`,
   plates: String.raw`(?:weight |bumper )?plates`,
   pull_up_bar: String.raw`(?:pull|chin)[- ]?up (?:bar|station)|power tower`,
   dip_bars: String.raw`dip(?:ping)? (?:bars?|station|stand)|parallel bars|parallettes|power tower`,
@@ -134,7 +134,7 @@ const ITEM_WORDS: Record<string, string> = {
 };
 // What the words around an item do to it. The first that matches wins.
 const TURNS: [string, 'has' | 'lacks' | 'skip'][] = [
-  [String.raw`(?:do(?:es)?n'?t|do(?:es)? not|did(?:n'?t| not)|no longer|never|can'?t|cannot|without|no|not|sold|lost|broke|returned|gave away|got rid of|left|quit|cancell?ed)(?: (?:have|has|own|use|using|go(?:ing)? to|access|any|a|the|my))*`, 'lacks'],
+  [String.raw`(?:do(?:es)?n'?t|do(?:es)? not|did(?:n'?t| not)|no longer|never|can'?t|cannot|without|zero|no|not|sold|lost|broke|returned|gave away|got rid of|left|quit|cancell?ed)(?: (?:have|has|own|use|using|go(?:ing)? to|access|any|a|the|my))*`, 'lacks'],
   [String.raw`want|wants|wish|hate|hates|dislikes?|avoid|prefers?|likes?|loves?|enjoys?|need|buy|buying|used to|instead of|thinking of|planning|might|if`, 'skip'],
   [String.raw`have|has|had|got|own|owns|bought|joined|use|uses|using|with|only|just|but|except|plus`, 'has'],
   [String.raw`[.;!?\n]`, 'has'],

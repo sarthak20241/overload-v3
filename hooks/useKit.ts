@@ -19,8 +19,7 @@ import { unlessSame } from '@/lib/sameJson';
 async function kitNow(supabase: ReturnType<typeof useSupabaseClient>, userId: string): Promise<Kit> {
   const row = await loadProfileRow(supabase, userId);
   const saved = readKit(row?.equipment);
-  const start = saved ?? kitFromWords(row?.training_preferences);
-  if (saved || !start || start.includes('gym')) return start;
+  if (saved) return saved;
   const { data, error } = await supabase.from('coach_memory')
     .select('category, value, kind, updated_at').eq('user_id', userId).eq('status', 'active');
   if (error) throw error;

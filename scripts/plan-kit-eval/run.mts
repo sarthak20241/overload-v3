@@ -110,6 +110,7 @@ if (!Array.isArray(catRows) || catRows.length < 100) { console.error("Catalog re
 for (const name of ["Tennis", "Yoga Flow"]) if (!catRows.some((r) => r.name === name)) catRows.push({ name, category: "Other", metric_type: "duration" });
 const labels = new Map([...readFileSync(new URL("../../supabase/migrations/20261221100000_equipment_labels.sql", import.meta.url), "utf8")
   .matchAll(/^  \('((?:[^']|'')+)', '([a-z_|,]*)'\),?$/gm)].map((m) => [m[1].replaceAll("''", "'"), m[2] ? m[2].split(",") : []]));
+if (labels.size < 800) throw new Error(`only ${labels.size} equipment labels read from the migration`);
 for (const r of catRows) r.equipment = labels.get(r.name.toLowerCase()) ?? null;
 const catalog = catRows.map((r) => r.name);
 const categoryOf = new Map(catRows.map((r) => [r.name.toLowerCase(), r.category ?? "Other"]));

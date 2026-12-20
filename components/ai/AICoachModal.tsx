@@ -4461,7 +4461,8 @@ function GenerateWorkoutScreen({
   const [duration, setDuration] = useState('45 min');
   // Starts on the equipment they have (hooks/useKit), until they pick.
   const [pickedEquipment, setEquipment] = useState<string | null>(null);
-  const equipment = pickedEquipment ?? formAnswer(useKit(true));
+  const kit = useKit(true);
+  const equipment = pickedEquipment ?? formAnswer(kit);
   const [loading, setLoading] = useState(false);
   // Kept for back-compat with the runGeneration signature; the inline
   // refine UI it used to drive has been replaced by the conversational
