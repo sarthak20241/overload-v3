@@ -41,7 +41,15 @@ if (!SUPABASE_URL || !SERVICE_KEY || !VOYAGE_API_KEY) {
 }
 
 const VOYAGE_BATCH = 128;          // voyage-3 max inputs per request
-const UPDATE_CONCURRENCY = 16;
+// Every write also updates the vector index. On the small database, 16 at once made writes time
+// out and slowed the app's search (Dec 2026), so stay low unless the instance is bigger.
+const UPDATE_CONCURRENCY = Number(process.env.UPDATE_CONCURRENCY || "2");
+if (!Number.isInteger(UPDATE_CONCURRENCY) || UPDATE_CONCURRENCY < 1) {
+  console.error(`UPDATE_CONCURRENCY must be a whole number above 0, got ${JSON.stringify(process.env.UPDATE_CONCURRENCY)}.`);
+  process.exit(1);
+}
+// Optional cap, to try a small run first: MAX_FOODS=128.
+const MAX_FOODS = Number(process.env.MAX_FOODS || "0") || Infinity;
 // Free-tier voyage keys are limited to 3 RPM / 10K TPM; a paid key takes
 // VOYAGE_RPM=60 or higher. Batches of 128 short names stay well under TPM.
 // A bad value here silently disables pacing (NaN gap) and turns the 429 retry
@@ -143,6 +151,10 @@ async function main() {
         failed += results.filter((r) => !r).length;
       }
       process.stdout.write(`\r[embed] ${done} done, ${failed} failed`);
+      if (done + failed >= MAX_FOODS) {
+        console.log(`\n[embed] stopped at MAX_FOODS: ${done} embedded, ${failed} failed`);
+        return;
+      }
     }
     lastId = rows[rows.length - 1].id;
   }
