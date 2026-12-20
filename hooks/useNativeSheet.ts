@@ -28,16 +28,28 @@ import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
  * than its own height to be gone.
  * `onSlideIn` runs just after the slide up has begun: what it redraws does not
  * keep the sheet waiting.
+ *
+ * `warm`: the owner keeps the closed sheet built, below the screen, so a tap only
+ * has to move it. Building it after the tap kept the Today preview still for
+ * 250 to 300 ms (trace on a OnePlus, 2026-12-20). Then give `onSheetLayout` the
+ * key of what is in the sheet, put `dimStyle` on the dim, and call `begin(key)`
+ * in the tap itself: true when the slide could start at once.
  */
-export function useNativeSheet(open: boolean, { lifts = false, onSlideIn }: { lifts?: boolean; onSlideIn?: () => void } = {}) {
+export function useNativeSheet(open: boolean, { lifts = false, warm = false, onSlideIn }: { lifts?: boolean; warm?: boolean; onSlideIn?: () => void } = {}) {
   const { height } = useWindowDimensions();
   // Below the screen until the sheet is measured, so it never flashes in place.
   const y = useRef(new Animated.Value(height)).current;
+  // 0 = no dim. Only the owners that keep the sheet built need it.
+  const dim = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(open);
   const [slid, setSlid] = useState(false);
   const onScreen = useRef(false);
   const waitsForLayout = useRef(false);
   const sheetHeight = useRef(height);
+  // What was in the sheet when it was last measured, and whether begin() has
+  // started this opening already.
+  const measured = useRef<string | null>(null);
+  const begun = useRef(false);
   const raf = useRef<number | null>(null);
   const reduceMotion = useReducedMotion();
 
@@ -50,27 +62,49 @@ export function useNativeSheet(open: boolean, { lifts = false, onSlideIn }: { li
     // A task of its own, so the spring reaches the native side first.
     setTimeout(() => { if (wanted.current) tellSlideIn.current?.(); }, 0);
     const done = ({ finished }: { finished: boolean }) => { if (finished) setSlid(true); };
-    if (reduceMotion) { y.setValue(0); done({ finished: true }); return; }
+    if (reduceMotion) { dim.setValue(1); y.setValue(0); done({ finished: true }); return; }
+    Animated.timing(dim, { toValue: 1, duration: 160, useNativeDriver: true }).start();
     Animated.spring(y, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start(done);
-  }, [y, reduceMotion]);
+  }, [y, dim, reduceMotion]);
+
+  const begin = useCallback((key: string) => {
+    if (onScreen.current || measured.current !== key) return false;
+    onScreen.current = true;
+    begun.current = true;
+    wanted.current = true;
+    y.setValue(sheetHeight.current);
+    slideIn();
+    return true;
+  }, [y, slideIn]);
 
   // A layout effect, so it runs before the sheet's first onLayout arrives.
   useLayoutEffect(() => {
     if (open) {
       setMounted(true);
       // Opened again before the close ended: up again from where it is.
-      if (onScreen.current) slideIn();
-      else { onScreen.current = true; waitsForLayout.current = true; y.setValue(height); }
+      if (begun.current) begun.current = false;
+      else if (onScreen.current) slideIn();
+      else {
+        onScreen.current = true;
+        waitsForLayout.current = true;
+        y.setValue(height);
+        // The dim is the answer to the tap while the sheet is built.
+        dim.setValue(1);
+      }
     } else if (onScreen.current) {
       waitsForLayout.current = false;
       const done = ({ finished }: { finished: boolean }) => {
         if (!finished) return;
         onScreen.current = false;
+        dim.setValue(0);
+        // Kept built: out of sight also when it grows.
+        if (warm) y.setValue(height);
         setMounted(false);
         setSlid(false);
       };
       if (reduceMotion) done({ finished: true });
       else {
+        Animated.timing(dim, { toValue: 0, duration: 160, useNativeDriver: true }).start();
         Animated.spring(y, { toValue: lifts ? height : sheetHeight.current, ...SHEET_OUT, useNativeDriver: true }).start(done);
       }
     }
@@ -80,7 +114,8 @@ export function useNativeSheet(open: boolean, { lifts = false, onSlideIn }: { li
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a turn of the phone must not slide it again
   }, [open]);
 
-  const onSheetLayout = useCallback((e: LayoutChangeEvent) => {
+  const onSheetLayout = useCallback((e: LayoutChangeEvent, key?: string) => {
+    measured.current = key ?? null;
     sheetHeight.current = e.nativeEvent.layout.height;
     if (!waitsForLayout.current) return;
     waitsForLayout.current = false;
@@ -91,5 +126,5 @@ export function useNativeSheet(open: boolean, { lifts = false, onSlideIn }: { li
     });
   }, [slideIn, y]);
 
-  return { mounted, slid, onSheetLayout, slideStyle: { transform: [{ translateY: y }] } };
+  return { mounted, slid, onSheetLayout, begin, dimStyle: { opacity: dim }, slideStyle: { transform: [{ translateY: y }] } };
 }

@@ -1083,6 +1083,10 @@ function DashboardScreen() {
     });
   }, [trainingKnown, todaySuggestion, today.view, routines, workouts, program, bodyGender, historyRoutine]);
 
+  // What a tap on the Today card opens: its drawer is built before the tap.
+  const warmPreview = (todaySuggestion.kind === 'planned' ? todaySuggestion.routine
+    : todaySuggestion.kind === 'rest' ? todaySuggestion.next : null) as RoutineRaw | null ?? null;
+
   const closeDoneSheet = useCallback(() => setDoneSheetOpen(false), []);
 
   const handleUpNextPress = () => {
@@ -2207,6 +2211,7 @@ function DashboardScreen() {
           in the Routines tab (where the editor is), so no Edit action here. */}
       <TodayPreview
         ref={preview}
+        warm={warmPreview}
         onClose={() => { previewRecommendation.current = null; }}
         onStart={(r, swaps) => {
           const visit = previewRecommendation.current;
