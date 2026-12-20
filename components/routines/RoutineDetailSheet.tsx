@@ -84,6 +84,8 @@ interface Props {
   onAskCoach?: () => void;
   /** Show a swap button on each exercise (signed-in only; guests have no catalog to rank). */
   allowSwap?: boolean;
+  /** True as the sheet starts to slide up, false once it is down. */
+  onUpChange?: (up: boolean) => void;
 }
 
 /** "0:45 · " for a timed slot with a target, "8-12 reps · " for a rep slot, and
@@ -101,10 +103,10 @@ function routineSlotLabel(re: RoutineExerciseRaw, unit: DistanceUnit): string {
 // (trace on a OnePlus, 2026-12-20). Until then a row shows the clip's still.
 const CLIP_STEP_MS = 70;
 
-export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap }: Props) {
+export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap, onUpChange }: Props) {
   const { C } = useTheme();
   // The routine stays on the sheet until the sheet is down.
-  const { mounted, slid, onSheetLayout, slideStyle } = useNativeSheet(!!openRoutine);
+  const { mounted, slid, onSheetLayout, slideStyle } = useNativeSheet(!!openRoutine, { onSlideIn: () => onUpChange?.(true) });
   const lastRoutine = useRef(openRoutine);
   if (openRoutine) lastRoutine.current = openRoutine;
   const routine = openRoutine ?? (mounted ? lastRoutine.current : null);
@@ -124,9 +126,15 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
     return () => clearTimeout(timer);
   }, [openRoutine, slid, clipsOn, rowCount]);
   useBodyPause(!!routine);
+  const tellUp = useRef(onUpChange);
+  tellUp.current = onUpChange;
+  useEffect(() => { if (!mounted) tellUp.current?.(false); }, [mounted]);
   const units = useUnits();
   const insets = useSafeAreaInsets();
-  const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, routine?.id);
+  // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
+  const [swaps, setSwaps] = useState<SessionSwaps>({});
+  const [swapping, setSwapping] = useState<string | null>(null);
+  const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, !!swapping, routine?.id);
   const canSwap = !!allowSwap && swapCatalog.available;
   // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.
   useClipManifestVersion();
@@ -142,9 +150,6 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
     const y = rowTops.current.get(i);
     return y != null && y + 80 > clipWin.top - 40 && y < clipWin.top + clipWin.height + 40;
   };
-  // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
-  const [swaps, setSwaps] = useState<SessionSwaps>({});
-  const [swapping, setSwapping] = useState<string | null>(null);
   // The exercise list remounts at the top when another routine opens or the
   // swap list closes, and a fresh ScrollView sends no onScroll: start the clip
   // window (and the row positions it reads) over, so the rows on screen play.
@@ -308,7 +313,9 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
                       const y = e.nativeEvent.layout.y;
                       if (rowTops.current.get(i) !== y) {
                         rowTops.current.set(i, y);
-                        setClipWin((w) => ({ ...w }));
+                        // No clip plays before the sheet is up, so a redraw
+                        // then would only take time from the slide.
+                        if (slid) setClipWin((w) => ({ ...w }));
                       }
                     }}
                   >

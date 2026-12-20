@@ -34,16 +34,18 @@ const readThisRun = new Set<string>();
 export const COMMON_EXERCISE_NAMES: ReadonlySet<string> = new Set(EXERCISE_LIBRARY.map((e) => e.name.toLowerCase()));
 
 /**
- * `refreshKey`: when it changes, "done before" is worked out again from this
- * device's workouts, so a session finished earlier in the same app run counts.
- * Pass what opens the list (the routine in the preview, the sheet's open flag).
+ * `listOpen`: the swap list itself is on screen. "Done before" is worked out
+ * each time it opens, and only then: it goes through every workout on this
+ * device, and the Today preview did that before its drawer could move
+ * (2026-12-20). A session finished earlier in the same app run counts too.
+ * `kitKey`: when it changes, the equipment is read again (useKit).
  */
-export function useSwapCatalog(enabled: boolean, refreshKey?: unknown) {
+export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unknown) {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const isGuest = useIsGuestSession();
   const userId = isGuest ? null : (user?.id ?? null);
-  const kit = useKit(enabled, refreshKey);
+  const kit = useKit(enabled, kitKey);
   const [rows, setRows] = useState<SwapCatalogRow[]>(() => (userId ? readCache<SwapCatalogRow[]>('swapCatalog', userId) ?? [] : []));
 
   useEffect(() => {
@@ -92,11 +94,11 @@ export function useSwapCatalog(enabled: boolean, refreshKey?: unknown) {
   // Ids of rows whose name the person has logged before, from this device's
   // workouts (no network). Worked out only while the list is wanted.
   const doneIds = useMemo(() => {
-    if (!enabled || !userId || rows.length === 0) return new Set<string>();
+    if (!enabled || !listOpen || !userId || rows.length === 0) return new Set<string>();
     const logged = getLocalPreviousPerformance(userId, rows.map((r) => r.name));
     const names = new Set(Object.keys(logged));
-    return new Set(rows.filter((r) => names.has(r.name.trim().toLowerCase())).map((r) => r.id));
-  }, [enabled, userId, rows, refreshKey]);
+    return new Set(rows.filter((r) => names.has(r.name)).map((r) => r.id));
+  }, [enabled, listOpen, userId, rows]);
 
   return { exercises: rows, doneIds, kit, available: !!userId && rows.length > 0 };
 }

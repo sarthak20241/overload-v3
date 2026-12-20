@@ -86,7 +86,8 @@ import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/work
 import { groupSetsByExercise } from '@/lib/workoutSummary';
 import { useTodayNutrition, useNutritionTargets } from '@/lib/dietData';
 import { fuelOn } from '@/lib/fuelDays';
-import { RoutineDetailSheet, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
+import type { RoutineRaw } from '@/components/routines/RoutineDetailSheet';
+import { TodayPreview, type TodayPreviewHandle } from '@/components/routines/TodayPreview';
 import { setSessionSwaps } from '@/lib/sessionSwaps';
 import { useWidgetFuel } from '@/hooks/useWidgetFuel';
 import { updateWidgets } from '@/lib/glance';
@@ -200,7 +201,10 @@ function DashboardScreen() {
   // The session-preview sheet opened from the "today" card (planned suggestion).
   const previewRecommendation = useRef<RecommendationVisit | null>(null);
   const recommendationCardRef = useRef<View>(null);
-  const [detailRoutine, setDetailRoutine] = useState<RoutineRaw | null>(null);
+  // It keeps its own routine: opening it does not redraw this screen.
+  const preview = useRef<TodayPreviewHandle>(null);
+  const [previewUp, setPreviewUp] = useState(false);
+  const previewCovers = useCallback(() => preview.current?.isOpen() ?? false, []);
   // The sheet opened from the "today" card once the day's session is done.
   // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -1086,9 +1090,9 @@ function DashboardScreen() {
     track('today_up_next_tapped', { kind: upNext?.kind ?? null });
     setDoneSheetOpen(false);
     if (upNext?.kind === 'planned') {
-      setDetailRoutine(upNext.routine as RoutineRaw);
+      preview.current?.open(upNext.routine as RoutineRaw);
     } else if (upNext?.kind === 'rest') {
-      setDetailRoutine(upNext.next as RoutineRaw);
+      preview.current?.open(upNext.next as RoutineRaw);
     } else if (upNext?.kind === 'new') {
       setAiCoachTopic(undefined);
       setAiCoachInitialScreen('workout');
@@ -1141,11 +1145,11 @@ function DashboardScreen() {
       return;
     }
     if (todaySuggestion.kind === 'rest' && todaySuggestion.next) {
-      setDetailRoutine(todaySuggestion.next as RoutineRaw);
+      preview.current?.open(todaySuggestion.next as RoutineRaw);
       return;
     }
     if (todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
-      setDetailRoutine(todaySuggestion.routine as RoutineRaw);
+      preview.current?.open(todaySuggestion.routine as RoutineRaw);
     }
   };
 
@@ -1189,7 +1193,7 @@ function DashboardScreen() {
   // Open Coach Drona on the previewed routine. Drona opens on it; the coach
   // already has the user's training as server-side context.
   const askCoachAboutRoutine = (routine: RoutineRaw) => {
-    setDetailRoutine(null);
+    preview.current?.close();
     setAiCoachSource('routine_preview');
     setAiCoachTopic({
       source: 'routine_preview',
@@ -1415,7 +1419,7 @@ function DashboardScreen() {
     doneSheetOpen,
     workoutMinimized: workoutActive,
     introUp,
-  }) && !feedbackOpen && !reminderAskOpen && !detailRoutine && !resumeAsking && (introUp || !phasePopup);
+  }) && !feedbackOpen && !reminderAskOpen && !previewUp && !resumeAsking && (introUp || !phasePopup);
   useSpotlightTour('intro', introReady);
   // Not while the session preview sheet is up (it has its own guide).
   // Before the tiles are measured, the dashboard scrolls so the whole stats
@@ -1522,16 +1526,16 @@ function DashboardScreen() {
   // only count the foreground Today card at the top, with no modal covering it.
   const canRecordImpression = !loading && !popupShowing && !splitPromptShowing &&
     !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
-    !detailRoutine && !workoutActive && !phasePopup;
+    !previewUp && !workoutActive && !phasePopup;
   const measureRecommendation = useCallback(() => {
-    if (!recommendationVisit || !canRecordImpression || AppState.currentState !== 'active' || dashY.current > 24) return;
+    if (!recommendationVisit || !canRecordImpression || previewCovers() || AppState.currentState !== 'active' || dashY.current > 24) return;
     recommendationCardRef.current?.measureInWindow((_x, y, width, height) => {
       if (screenFocusedRef.current && AppState.currentState === 'active' && dashY.current <= 24 &&
           width > 0 && height > 0 && y >= 0 && y + height <= windowHeight) {
         void recordRecommendationVisit(supabase, recommendationVisit, 'seen');
       }
     });
-  }, [recommendationVisit, canRecordImpression, windowHeight, supabase]);
+  }, [recommendationVisit, canRecordImpression, previewCovers, windowHeight, supabase]);
   // On focus, not from a "focused" value read here: that redraws the dashboard.
   useFocusEffect(useCallback(() => {
     if (!canRecordImpression || !recommendationVisit) return;
@@ -2201,26 +2205,25 @@ function DashboardScreen() {
       {/* Session preview — the shared routine-detail sheet, opened from the
           "today" card. Start the session, or ask Drona about it. Editing lives
           in the Routines tab (where the editor is), so no Edit action here. */}
-      <RoutineDetailSheet
-        routine={detailRoutine}
-        onClose={() => { previewRecommendation.current = null; setDetailRoutine(null); }}
-        onStartWorkout={(swaps) => {
-          const r = detailRoutine;
+      <TodayPreview
+        ref={preview}
+        onClose={() => { previewRecommendation.current = null; }}
+        onStart={(r, swaps) => {
           const visit = previewRecommendation.current;
           previewRecommendation.current = null;
-          setDetailRoutine(null);
-          if (r) startSession(r, swaps, 'today_card', visit);
+          startSession(r, swaps, 'today_card', visit);
         }}
-        onAskCoach={detailRoutine ? () => askCoachAboutRoutine(detailRoutine) : undefined}
-        allowSwap
+        onAskCoach={askCoachAboutRoutine}
+        onUpChange={setPreviewUp}
       />
 
       <WhenFocused>{(screenFocused) => (
       <WorkoutReminderAsk
         ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen && !feedbackOpen
-          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+          && !doneSheetOpen && !previewUp && !workoutActive && !phasePopup}
         popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
+        covered={previewCovers}
         onVisibleChange={setReminderAskOpen}
       />
       )}</WhenFocused>
@@ -2230,8 +2233,9 @@ function DashboardScreen() {
       <FeedbackAsk
         ready={screenFocused && !isGuestSession && todaySuggestion.kind !== 'preparing'
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen
-          && !doneSheetOpen && !detailRoutine && !workoutActive && !phasePopup}
+          && !doneSheetOpen && !previewUp && !workoutActive && !phasePopup}
         popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup || reminderAskOpen}
+        covered={previewCovers}
         onVisibleChange={setFeedbackOpen}
       />
       )}</WhenFocused>
