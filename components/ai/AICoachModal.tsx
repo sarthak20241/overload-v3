@@ -3853,7 +3853,7 @@ function GeneratePlanScreen({
   // preview (lib/planSwap.ts). The swap is the plan's: the draft keeps it and
   // Save writes it. Guests have no catalog, so they get no swap button.
   const [swapping, setSwapping] = useState<{ day: number; index: number } | null>(null);
-  const swapCatalog = useSwapCatalog(!!result, !!swapping);
+  const swapCatalog = useSwapCatalog(!!result, !!swapping, phaseId);
   const openPlanSwap = (day: number, index: number) => {
     track('plan_swap_opened', { signup: !!signup, swapped_already: !!result?.workouts[day]?.exercises[index]?.planned });
     setSwapping({ day, index });

@@ -134,7 +134,7 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
   // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
   const [swaps, setSwaps] = useState<SessionSwaps>({});
   const [swapping, setSwapping] = useState<string | null>(null);
-  const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, !!swapping);
+  const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, !!swapping, routine?.id);
   const canSwap = !!allowSwap && swapCatalog.available;
   // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.
   useClipManifestVersion();

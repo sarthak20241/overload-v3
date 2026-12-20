@@ -4,7 +4,8 @@
  * known, and then nothing is hidden: no session, no signal, or no clear answer.
  *
  * Read while the screen behind a list is open, so the list does not change
- * under a finger. `refreshKey` as in useSwapCatalog.
+ * under a finger. It is read again when
+ * `refreshKey` changes.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';

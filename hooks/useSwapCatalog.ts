@@ -38,13 +38,14 @@ export const COMMON_EXERCISE_NAMES: ReadonlySet<string> = new Set(EXERCISE_LIBRA
  * each time it opens, and only then: it goes through every workout on this
  * device, and the Today preview did that before its drawer could move
  * (2026-12-20). A session finished earlier in the same app run counts too.
+ * `kitKey`: when it changes, the equipment is read again (useKit).
  */
-export function useSwapCatalog(enabled: boolean, listOpen: boolean) {
+export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unknown) {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const isGuest = useIsGuestSession();
   const userId = isGuest ? null : (user?.id ?? null);
-  const kit = useKit(enabled, refreshKey);
+  const kit = useKit(enabled, kitKey);
   const [rows, setRows] = useState<SwapCatalogRow[]>(() => (userId ? readCache<SwapCatalogRow[]>('swapCatalog', userId) ?? [] : []));
 
   useEffect(() => {
