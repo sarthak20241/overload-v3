@@ -39,13 +39,15 @@ export const COMMON_EXERCISE_NAMES: ReadonlySet<string> = new Set(EXERCISE_LIBRA
  * device, and the Today preview did that before its drawer could move
  * (2026-12-20). A session finished earlier in the same app run counts too.
  * `kitKey`: when it changes, the equipment is read again (useKit).
+ * `read`: false = only what this phone has saved, no network (a drawer that is
+ * built before it is opened).
  */
-export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unknown) {
+export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unknown, read = enabled) {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const isGuest = useIsGuestSession();
   const userId = isGuest ? null : (user?.id ?? null);
-  const kit = useKit(enabled, kitKey);
+  const kit = useKit(read, kitKey);
   const [rows, setRows] = useState<SwapCatalogRow[]>(() => (userId ? readCache<SwapCatalogRow[]>('swapCatalog', userId) ?? [] : []));
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unk
       await hydrateCache(userId);
       const cached = readCache<SwapCatalogRow[]>('swapCatalog', userId);
       if (!cancelled && cached?.length) setRows(cached);
-      if (readThisRun.has(userId) && cached?.length) return;
+      if (!read || (readThisRun.has(userId) && cached?.length)) return;
       try {
         // RLS returns the catalog and this account's own rows, nobody else's.
         const all: SwapCatalogRow[] = [];
@@ -89,7 +91,7 @@ export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unk
       }
     })();
     return () => { cancelled = true; };
-  }, [enabled, userId]);
+  }, [enabled, read, userId]);
 
   // Ids of rows whose name the person has logged before, from this device's
   // workouts (no network). Worked out only while the list is wanted.

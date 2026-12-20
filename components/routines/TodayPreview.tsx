@@ -5,37 +5,75 @@
  * hears `onUpChange(true)` as the slide begins and `false` once it is down, and
  * keeps its popups and guides back in between. What can start by itself in the
  * moment before that asks `isOpen()`, true from the tap.
+ *
+ * `warm` is today's session. Its drawer is built once, below the screen, a
+ * moment after the dashboard is there: the tap then only moves it.
  */
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
-import { RoutineDetailSheet, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { RoutineDetailSheet, type RoutineDetailSheetHandle, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
 import type { SessionSwaps } from '@/lib/sessionSwaps';
 
 export type TodayPreviewHandle = { open: (routine: RoutineRaw) => void; close: () => void; isOpen: () => boolean };
 
-export const TodayPreview = forwardRef<TodayPreviewHandle, {
+interface Props {
+  warm: RoutineRaw | null;
   onClose: () => void;
   onStart: (routine: RoutineRaw, swaps: SessionSwaps) => void;
   onAskCoach: (routine: RoutineRaw) => void;
   onUpChange: (up: boolean) => void;
-}>(function TodayPreview({ onClose, onStart, onAskCoach, onUpChange }, ref) {
+}
+
+/** The dashboard draws itself first; building the drawer takes about 0.2 s. */
+const WARM_AFTER_MS = 1500;
+
+export const TodayPreview = memo(forwardRef<TodayPreviewHandle, Props>(function TodayPreview(props, ref) {
+  const { warm } = props;
   const [routine, setRoutine] = useState<RoutineRaw | null>(null);
+  const sheet = useRef<RoutineDetailSheetHandle>(null);
   const busy = useRef(false);
+  // The newest handlers: a redraw of the dashboard must not redraw the drawer.
+  const latest = useRef(props);
+  latest.current = props;
+
+  const [settled, setSettled] = useState(false);
+  const hasWarm = !!warm;
+  useEffect(() => {
+    if (!hasWarm) return;
+    const timer = setTimeout(() => setSettled(true), WARM_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [hasWarm]);
+  const kept = settled ? warm : null;
+  const keptRef = useRef(kept);
+  keptRef.current = kept;
+
   useImperativeHandle(ref, () => ({
-    open: (r) => { busy.current = true; setRoutine(r); },
+    open: (r) => {
+      busy.current = true;
+      // The slide first, then the redraw, in a task of its own: the sheet takes
+      // taps before it.
+      if (r.id === keptRef.current?.id && sheet.current?.begin(r.id)) setTimeout(() => setRoutine(r), 0);
+      else setRoutine(r);
+    },
     close: () => setRoutine(null),
     isOpen: () => busy.current,
   }), []);
-  return (
-    <RoutineDetailSheet
-      routine={routine}
-      onClose={() => { onClose(); setRoutine(null); }}
-      onStartWorkout={(swaps) => {
-        setRoutine(null);
-        if (routine) onStart(routine, swaps);
-      }}
-      onAskCoach={routine ? () => onAskCoach(routine) : undefined}
-      onUpChange={(up) => { if (!up) busy.current = false; onUpChange(up); }}
-      allowSwap
-    />
-  );
-});
+
+  return useMemo(() => {
+    const shown = routine ?? kept;
+    return (
+      <RoutineDetailSheet
+        ref={sheet}
+        routine={routine}
+        warm={kept}
+        onClose={() => { latest.current.onClose(); setRoutine(null); }}
+        onStartWorkout={(swaps) => {
+          setRoutine(null);
+          if (routine) latest.current.onStart(routine, swaps);
+        }}
+        onAskCoach={shown ? () => latest.current.onAskCoach(shown) : undefined}
+        onUpChange={(up) => { if (!up) busy.current = false; latest.current.onUpChange(up); }}
+        allowSwap
+      />
+    );
+  }, [routine, kept]);
+}));
