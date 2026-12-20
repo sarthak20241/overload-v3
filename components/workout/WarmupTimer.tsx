@@ -24,7 +24,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { exerciseClipId, exerciseClipIsDark } from '@/lib/exerciseClips';
 import { haptics } from '@/lib/haptics';
 import { endRestEndCue, startRestEndCue } from '@/lib/restCue';
-import { moveFill, nextStep, previousStep, timerSteps, tipAt, type WarmupKind, type WarmupMove } from '@/lib/warmup';
+import { mirrored, moveFill, nextStep, previousStep, timerSteps, tipAt, type WarmupKind, type WarmupMove } from '@/lib/warmup';
 
 interface Props {
   kind: WarmupKind;
@@ -142,7 +142,7 @@ export function WarmupTimer({ kind, moves: open, cue, onMoveDone, onClose }: Pro
           onLayout={(e) => setRoom(Math.min(width, e.nativeEvent.layout.height))}
         >
           {clipId ? (
-            <View style={[{ width: size, height: size, opacity: go ? 1 : 0.55 }, !dark && s.light]}>
+            <View style={[{ width: size, height: size, opacity: go ? 1 : 0.55 }, !dark && s.light, mirrored(step, leftMs / 1000) && s.mirrored]}>
               <ExerciseClipLoop key={clipId} clipId={clipId} hd paused={paused} />
               {dark ? (
                 <LinearGradient colors={[`${STAGE}00`, STAGE]} style={s.foot} pointerEvents="none" />
@@ -205,6 +205,8 @@ const s = StyleSheet.create({
   fill: { height: 3, backgroundColor: '#ffffff' },
   clip: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 40 },
+  // The clip shows one side. Turned around, it shows the other.
+  mirrored: { transform: [{ scaleX: -1 }] },
   light: { borderRadius: Radius.xl, overflow: 'hidden' },
   shade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(27,28,28,0.14)' },
   tipBox: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xl },

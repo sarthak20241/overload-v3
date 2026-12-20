@@ -91,21 +91,21 @@ export const YOGA_FLOWS: readonly (readonly WarmupMove[])[] = [[
 
 /** Three short lines a move, in the order they show while it runs (tipAt). The full steps: lib/exerciseSteps.ts. */
 export const WARMUP_TIPS: Record<string, readonly [string, string, string]> = {
-  'March in Place': ['Lift your knee to hip height', 'Swing the other arm forward', 'Land softly, keep an easy pace'],
+  'March in Place': ['Lift one knee, then the other', 'Swing the other arm forward', 'Land softly, keep an easy pace'],
   'Jumping Jacks': ['Jump your feet apart, arms up', 'Land softly', 'Keep your knees loose'],
   'Arm Circles': ['Start with small circles', 'Halfway, turn the circles around', 'Keep your shoulders down'],
   'Arm Swings': ['Swing your arms across in a hug', 'Open them wide again', 'Change which arm is on top'],
-  'Ankle Rocks': ['Push your knee over your toes', 'Halfway, change sides', 'Keep your heel on the floor'],
-  'Standing Knee Hug': ['Pull one knee to your chest', 'Change sides each time', 'Stand tall for a moment'],
-  'Leg Swings': ['Start small, like a pendulum', 'Halfway, change legs', 'Keep your body tall and still'],
+  'Ankle Rocks': ['Push your knee over your toes', 'Keep your heel on the floor', 'Go slowly, there and back'],
+  'Standing Knee Hug': ['Pull one knee to your chest', 'Stand tall for a moment', 'Lower it with control'],
+  'Leg Swings': ['Start small, like a pendulum', 'Swing a little higher', 'Keep your body tall and still'],
   'Bodyweight Squat': ['Sit down between your hips', 'Keep your heels on the floor', 'Push the floor away, go slowly'],
-  'Leg Circles': ['Draw slow, small circles', 'Halfway, change legs', 'Keep your hips level'],
+  'Leg Circles': ['Draw slow, small circles', 'Make them a little bigger', 'Keep your hips level'],
   'Side Lunge': ['Sit back over one foot', 'Keep the other leg straight', 'Keep both feet flat'],
   Inchworm: ['Fold and walk your hands out', 'Make one straight line', 'Walk your feet up, then stand'],
   "World's Greatest Stretch": ['Take a long step into a lunge', 'Reach one arm to the ceiling', 'Look up at your hand'],
   'Scapular Push-up': ['Keep your arms straight', 'Let your chest sink', 'Push until your upper back is round'],
   'Kneeling Back Rotation': ['Open one arm to the ceiling', 'Follow your hand with your eyes', 'Keep your hips still'],
-  'Bird Dog': ['Reach one arm and the other leg', 'Keep your back flat', 'Hold for a moment, then change'],
+  'Bird Dog': ['Reach one arm and the other leg', 'Keep your back flat', 'Hold for a moment, then lower'],
   'Glute Bridge': ['Push through your heels', 'Squeeze your glutes at the top', 'Lower slowly'],
   'Mountain Pose': ['Breathe in and reach up', 'Keep your shoulders down', 'Breathe out, lower your arms'],
   'Cat-Cow': ['Breathe in and lift your chest', 'Breathe out, round your back', 'Move with your breath'],
@@ -202,16 +202,23 @@ export interface TimerStep {
   move: WarmupMove;
   kind: 'ready' | 'go';
   seconds: number;
-  /** Only for a hold that is done once on each side. */
+  /** Only for a move done on one side first, then on the other. */
   side?: 'First side' | 'Other side';
   /** The move is over when this part ends. */
   last: boolean;
 }
 
-/** The moves as the timer runs them: 5 s to get in place, and 3 s to change sides in a hold. */
+/** Its clip shows both sides by itself, so it runs as one countdown. */
+const BOTH_SIDES_IN_CLIP = new Set(['Side Lunge']);
+
+/** True for a move whose clip shows one side only: the timer runs it side by side, and mirrors the clip for the second. */
+export const oneSided = (move: WarmupMove): boolean =>
+  /each side/.test(move.dose) && !BOTH_SIDES_IN_CLIP.has(move.name);
+
+/** The moves as the timer runs them: 5 s to get in place, and 3 s to change sides. */
 export function timerSteps(moves: readonly WarmupMove[]): TimerStep[] {
   return moves.flatMap((move): TimerStep[] => {
-    if (!/sec each side/.test(move.dose)) {
+    if (!oneSided(move)) {
       return [{ move, kind: 'ready', seconds: 5, last: false }, { move, kind: 'go', seconds: move.seconds, last: true }];
     }
     const seconds = move.seconds / 2;
@@ -223,6 +230,14 @@ export function timerSteps(moves: readonly WarmupMove[]): TimerStep[] {
     ];
   });
 }
+
+/**
+ * True when the clip is turned around, to show the other side. A march changes legs at every
+ * step, so it stays one countdown, and the second half shows the other leg. The clip is 4 s and
+ * starts with the 5 s of getting ready: one second past the middle he stands still, so the turn is calm.
+ */
+export const mirrored = (step: TimerStep, left: number): boolean =>
+  step.side === 'Other side' || (step.move.name === 'March in Place' && step.kind === 'go' && left <= step.seconds / 2 - 1);
 
 /** The one line under the clip: what to do now, then the move's three tips, each for a third of the hold. */
 export function tipAt(step: TimerStep, left: number): string {
