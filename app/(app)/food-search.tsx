@@ -220,7 +220,7 @@ export default function FoodSearchScreen() {
   );
   const showPhoto = canAskDrona && photoButtonShows({
     flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__,
-    signedIn: !!isSignedIn, cardOnScreen: false,
+    signedIn: !!isSignedIn, busy: false,
   });
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
