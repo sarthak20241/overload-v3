@@ -12,7 +12,7 @@
 // because buildDecideSystemPrompt tells decide to weigh pieces; Fast
 // skips the decide call, so the refusal has to live in the conversion itself.
 
-import { assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   applyLabelChain,
   type CandidateFood,
@@ -453,6 +453,19 @@ Deno.test("fallback: a row whose numbers are all 0 is no answer: the model's own
   const blank = { ...row([{ label: "100 g", grams: 100, is_default: true }]), ...empty };
   const none = fallbackFromResolved(resolved({ name: "skyr", quantity: 150, unit: "g", candidates: [blank] }), new Map<string, Per100>([["f1", empty]]));
   assertEquals([none.kcal, none.confidence], [0, "low"]);
+});
+
+Deno.test("fallback: the model's estimate in place of a row's numbers is shown as an estimate, never as the row's match", () => {
+  const empty = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, fiber_g: null };
+  const est = { kcal: 130, protein_g: 16, carb_g: 9, fat_g: 3, total_g: 150 };
+  const blank = { ...row([{ label: "100 g", grams: 100, is_default: true }]), ...empty };
+  const known = resolved({ name: "skyr", quantity: 150, unit: "g", candidates: [blank], est, resolvedIdentity: true });
+  const guessed = fallbackFromResolved(known, new Map<string, Per100>([["f1", empty]]));
+  assertEquals([guessed.kcal, guessed.source, guessed.confidence, guessed.food_id], [130, "estimate", "low", null]);
+  assert(guessed.assumption);
+  // The same food with the row's real numbers stays the row's match.
+  const real = fallbackFromResolved({ ...known, candidates: [row([{ label: "100 g", grams: 100, is_default: true }])] }, per100Map());
+  assertEquals([real.source, real.confidence, real.food_id], ["catalog", "high", "f1"]);
 });
 
 Deno.test("decide's for_item that is not the item's exact name falls back to the name check", () => {

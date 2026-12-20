@@ -1047,12 +1047,16 @@ export function fallbackFromResolved(r: ResolvedItem, candidatePer100: Map<strin
     : undefined;
   const hasNumbers = (x: Per100 | undefined): x is Per100 => !!x && (x.kcal > 0 || x.protein_g > 0 || x.carb_g > 0 || x.fat_g > 0);
   const p: Per100 | undefined = [mapped, fromEst, onRow].find(hasNumbers);
+  // The row is their food, and it has no numbers, so the numbers are the
+  // model's. The line must say so: an estimate, low confidence, and no row id
+  // (a line with the row's id reads as the row's own numbers).
+  const guessed = !!r.resolvedIdentity && !!top && p !== undefined && p === fromEst;
   const f = grams / 100;
   return {
     // Confirmed memory/stated/cache/web matches have already resolved identity.
     // Keep that id until stripEphemeralIds stamps provenance and verification.
     // Ordinary ranked candidates remain estimates when decide omitted them.
-    food_id: r.resolvedIdentity ? top?.food_id ?? null : null,
+    food_id: r.resolvedIdentity && !guessed ? top?.food_id ?? null : null,
     // The user's words unless the row is confirmed to be their food. An
     // unconfirmed first row is only the search's best guess, and its name on
     // the card reads as an answer: "poha + vegetable dalia" showed as
@@ -1070,9 +1074,11 @@ export function fallbackFromResolved(r: ResolvedItem, candidatePer100: Map<strin
     carb_g: p ? round1(p.carb_g * f) : 0,
     fat_g: p ? round1(p.fat_g * f) : 0,
     fiber_g: p && p.fiber_g !== null ? round1(p.fiber_g * f) : null,
-    source: r.resolvedIdentity && top ? top.source : "estimate",
-    assumption: r.resolvedIdentity && MASS_UNITS.has(unit) ? null : "I may have missed this item, tap to check it",
-    confidence: r.resolvedIdentity && MASS_UNITS.has(unit) && top?.verified !== false ? "high" : "low",
+    source: r.resolvedIdentity && top && !guessed ? top.source : "estimate",
+    assumption: guessed
+      ? "I have no label numbers for this one, so this is my estimate. Tap to check it."
+      : r.resolvedIdentity && MASS_UNITS.has(unit) ? null : "I may have missed this item, tap to check it",
+    confidence: !guessed && r.resolvedIdentity && MASS_UNITS.has(unit) && top?.verified !== false ? "high" : "low",
   };
 }
 
@@ -6854,8 +6860,11 @@ export async function runParseMeal(
   input: ParseMealInput,
 ): Promise<ParseMealResult> {
   const result = await runParseMealOnce(deps, input);
-  if (result.parsed) result.parsed.items = result.parsed.items.map(unitWeightMatchesGrams).map(amountMatchesGrams);
-  if (result.proposal) result.proposal.items = result.proposal.items.map(unitWeightMatchesGrams).map(amountMatchesGrams);
+  // Decide's for_item is for the server's own checks. runParseMealCore takes
+  // it off when the checks are done; this is the door every result leaves by,
+  // so a path added later cannot serve it.
+  if (result.parsed) result.parsed.items = withoutForItem(result.parsed.items).map(unitWeightMatchesGrams).map(amountMatchesGrams);
+  if (result.proposal) result.proposal.items = withoutForItem(result.proposal.items).map(unitWeightMatchesGrams).map(amountMatchesGrams);
   if (input.variantChips && result.parsed) result.parsed.items = result.parsed.items.map(forSwapChips);
   if (result.parsed) result.parsed.items = finishOrigins(result.parsed.items, input.text);
   if (result.proposal) result.proposal.items = finishOrigins(result.proposal.items, input.text);
