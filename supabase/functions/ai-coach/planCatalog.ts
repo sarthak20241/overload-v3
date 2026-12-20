@@ -14,7 +14,7 @@
 //
 // Pure: no I/O. Covered by planCatalog.test.ts.
 
-export interface CatalogRow { name: string; category: string | null }
+export interface CatalogRow { name: string; category: string | null; metric_type?: string | null }
 
 export type Kit = "none" | "weights";
 
@@ -25,13 +25,38 @@ const KIT_LINES: Record<Kit, string> = {
 
 /** Kit named in their own words: the sentence may no longer be the whole story. */
 const KIT_WORDS =
-  /\b(gym|barbells?|dumb-?bells?|db|kettle-?bells?|bands?|cables?|machines?|rack|bench|pull-?up bar|chin-?up bar|bar|rings?|trx|straps?|smith|treadmill|bike|rower|plates?|medicine ball|equipment|weights)\b/i;
+  /\b(gym|barbells?|dumb-?bells?|db|kettle-?bells?|bands?|cables?|machines?|rack|bench|pull-?up bar|chin-?up bar|bar|rings?|trx|straps?|smith|treadmill|(?:exercise|stationary|spin|assault|air|indoor) bike|rower|plates?|medicine ball|equipment|weights)\b/i;
 
-/** Categories a kit can use. "Other" and an unlabelled row stay in: they mix. */
+/** Categories a kit can use. "Other" and an unlabelled row are mixed: usable() reads them one by one. */
 const ALLOWED: Record<Kit, ReadonlySet<string>> = {
   none: new Set(["Bodyweight", "Other"]),
   weights: new Set(["Bodyweight", "Dumbbell", "Other"]),
 };
+
+/**
+ * "Other" is where the catalog keeps strongman, sled, strap and throwing work
+ * next to swimming and cycling. A row there that is measured with a weight
+ * needs something to lift, so only the ones done with no load stay.
+ */
+const UNLOADED = new Set(["bodyweight_reps", "duration", "distance_duration"]);
+const HAND_WEIGHT = /dumbbell|goblet/i;
+
+/** Kit in the name of an unloaded row: nobody with no equipment, or only some weights, has it. */
+const NAMED_KIT =
+  /\b(suspended|suspension|trx|straps?|rings?|bands?|cables?|machines?|kettle-?bells?|barbells?|sled|prowler|battl(?:e|ing) ropes?|rope climb|muscle[- ]?ups?|chest dips?|exercise ball|physioball|weighted|medicine ball|ball leg curl|downward facing balance|balance board|hanging|parallel bars?|inverted row|pull[- ]?ups?|pullups?|chin[- ]?ups?|chins?|flat bench|decline (?:\w+ )?crunch)\b|^dips?\b|^hyperextensions?\b(?! with no)/i;
+/** What someone with no equipment lacks on top of that. */
+const NEEDS_SOMETHING = /dumbbell|\b(?:jump rope|rope jumping)\b/i;
+
+function usable(row: CatalogRow, kit: Kit): boolean {
+  const category = row.category ?? "Other";
+  if (!ALLOWED[kit].has(category)) return false;
+  // The category already says what a dumbbell row needs.
+  if (category === "Dumbbell") return true;
+  if (NAMED_KIT.test(row.name)) return false;
+  if (kit === "none" && NEEDS_SOMETHING.test(row.name)) return false;
+  if (category !== "Other" || !row.metric_type || UNLOADED.has(row.metric_type)) return true;
+  return kit === "weights" && HAND_WEIGHT.test(row.name);
+}
 
 /** The kit the sign-up answer gives, or null when the full list is the safe one. */
 export function kitOf(userContext: unknown, message: string): Kit | null {
@@ -51,6 +76,6 @@ export function kitOf(userContext: unknown, message: string): Kit | null {
 export function catalogFor(rows: CatalogRow[], kit: Kit | null): string[] {
   const all = rows.map((r) => r.name);
   if (!kit) return all;
-  const some = rows.filter((r) => ALLOWED[kit].has(r.category ?? "Other")).map((r) => r.name);
+  const some = rows.filter((r) => usable(r, kit)).map((r) => r.name);
   return some.length > 0 ? some : all;
 }

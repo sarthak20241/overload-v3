@@ -26,6 +26,7 @@ import { track, markWorkoutSource } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useUnits } from '@/hooks/useBasicInfo';
+import { phaseBuildSeed, type PhaseBuildSeed } from '@/lib/phaseBuildPrompt';
 import { programInUnits } from '@/lib/programUnits';
 import { invalidateProgram, loadActiveProgram, peekActiveProgram, phaseFor, daysBetweenISO, todayLocalISO, type ActiveProgram, type ActiveProgramPhaseRow } from '@/lib/programData';
 import {
@@ -170,7 +171,7 @@ export default function GoalPlanPillarScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
-  const [buildSeed, setBuildSeed] = useState<{ goal?: string; note?: string } | null>(null);
+  const [buildSeed, setBuildSeed] = useState<PhaseBuildSeed | null>(null);
   const [buildPhaseId, setBuildPhaseId] = useState<string | null>(null);
   const [detailRoutine, setDetailRoutine] = useState<RoutineRaw | null>(null);
   // "Adjust with Drona": the program chat opens with this typed in, unsent.
@@ -246,14 +247,9 @@ export default function GoalPlanPillarScreen() {
   const live = liveFrom(week, nights);
 
   const buildSplitFor = useCallback((ph: ActiveProgramPhaseRow) => {
-    const b = ph.training_block;
-    const desc = [b?.split_type, b?.emphasis].filter(Boolean).join(', ');
-    setBuildSeed({
-      goal: b?.emphasis || b?.split_type || undefined,
-      note: `Build the training split for the "${ph.name}" phase of my current program${desc ? `: ${desc}` : ''}.${ph.training_directive ? ` ${ph.training_directive}` : ''} Follow that exact split and cadence.`,
-    });
+    setBuildSeed(phaseBuildSeed(ph));
     setBuildPhaseId(ph.id);
-    track('program_split_build_started', { phase_seq: ph.seq, has_training_block: !!b });
+    track('program_split_build_started', { phase_seq: ph.seq, has_training_block: !!ph.training_block });
     setCoachOpen(true);
   }, []);
 

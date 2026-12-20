@@ -207,7 +207,11 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
 
   return (
     <Portal>
-      <View style={s.backdrop} pointerEvents={openRoutine ? 'auto' : 'none'}>
+      {/* collapsable={false}: a view with only a layout gets no native view of
+          its own on Android, until pointerEvents turns 'none'. It was then put
+          in at the start of the close, and every view of the sheet moved into
+          it, clips too: one picture of 150 ms (trace on a OnePlus, 2026-12-20). */}
+      <View collapsable={false} style={s.backdrop} pointerEvents={openRoutine ? 'auto' : 'none'}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
           onPress={onClose}

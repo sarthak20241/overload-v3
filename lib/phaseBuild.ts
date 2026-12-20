@@ -14,31 +14,9 @@ import type { ActiveProgramPhaseRow } from '@/lib/programData';
 import { writePhaseDraft } from '@/lib/phaseDraft';
 import { announceReady } from '@/lib/readyNotice';
 import { withBackgroundTime } from '@/lib/backgroundTime';
+import { phaseBuildPrompt, phaseBuildSeed, type PhaseBuildSeed } from '@/lib/phaseBuildPrompt';
 
-export interface PhaseBuildSeed {
-  goal?: string;
-  days?: string;
-  note?: string;
-}
-
-/** What the plan screen and the background build ask Drona for. */
-export function phaseBuildSeed(ph: Pick<ActiveProgramPhaseRow, 'name' | 'training_block' | 'training_directive'>): PhaseBuildSeed {
-  const b = ph.training_block;
-  const desc = [b?.split_type, b?.emphasis].filter(Boolean).join(', ');
-  return {
-    goal: b?.emphasis || b?.split_type || undefined,
-    note: `Build the training split for the "${ph.name}" phase of my current program${desc ? `: ${desc}` : ''}.${ph.training_directive ? ` ${ph.training_directive}` : ''} Follow that exact split and cadence.`,
-  };
-}
-
-/**
- * The opening request of an automatic build, where nobody filled in the form:
- * experience and session length come from what Drona already knows about the
- * user (onboarding wrote both), not from the form's defaults.
- */
-export function phaseBuildPrompt(note: string): string {
-  return `Design my training split. ${note} Use my profile for my experience level and session length; if they are not set, keep sessions about 45-60 minutes. Match that split and cadence exactly, do not convert it into a generic fixed number of days per week. Use my training data for exercise selection, volume, and progression. Give each day a short "note" with its theme. Before calling generate_plan, write one short sentence (5-15 words) signaling your intent.`;
-}
+export { phaseBuildPrompt, phaseBuildSeed, type PhaseBuildSeed };
 
 /**
  * Build a phase's plan in the background and keep it as a draft. Resolves to

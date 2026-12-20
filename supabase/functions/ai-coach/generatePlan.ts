@@ -478,7 +478,7 @@ Not every slot has to be a lift. When the lifter's goals, preferences, or limita
  * back as the nearest one it has.
  */
 export const WISHES_RULE =
-  `What the lifter asks for comes first, the catalog second. Read their training preferences, their notes and this request for anything they name: an exercise, a style (kettlebells, calisthenics, Olympic lifts, Pilates), a piece of kit, a skill, something they dislike. Every exercise or style they name is in the plan, as a SLOT when the catalog has that exercise and as a NEW line when it does not. Never put the nearest catalog exercise in its place, and never leave it out because the catalog lacks it. What they dislike stays out. Only an injury they told you about, or kit they do not have, comes before their wish; then use the closest thing that is safe and possible for them.`;
+  `What the lifter asks for comes first, the catalog second. Read their training preferences, their notes and this request for anything they name: an exercise, a style (kettlebells, calisthenics, Olympic lifts, Pilates), a piece of kit, a skill, something they dislike. Every exercise or style they name is in the plan (a sport they play or cardio they do elsewhere has its own rule below), as a SLOT when the catalog has that exercise and as a NEW line when it does not. Never put the nearest catalog exercise in its place, and never leave it out because the catalog lacks it. What they dislike stays out. Only an injury they told you about, or kit they do not have, comes before their wish; then use the closest thing that is safe and possible for them.`;
 
 /**
  * What the lifter can train with, and what the plan is for. Before this rule a
@@ -491,15 +491,26 @@ export const WISHES_RULE =
 export const EQUIPMENT_RULE =
   `Equipment is a hard limit, not a preference. Before you assign anything, settle what the lifter has, from their training preferences and this request:
 - They say home and say nothing about equipment: they have none. Bodyweight only.
-- No equipment, or bodyweight only: exercises done with the body alone on the floor, a wall, a chair or a step. No dumbbells, bands, barbells, benches, machines or cables, and nothing that hangs from a bar or straps: no pull-ups, chin-ups, inverted rows or hanging work.
+- No equipment, or bodyweight only: exercises done with the body alone on the floor, a wall, a chair or a step. No dumbbells, bands, barbells, benches, machines or cables, and nothing that hangs from a bar or straps: no pull-ups, chin-ups, inverted or bodyweight rows, or hanging work. Train the back lying face down on the floor instead.
 - Weights at home, without saying which: dumbbells and bodyweight. No barbells, machines, cables or bands, and nothing that hangs from a bar.
 - Equipment they list by name: that equipment and bodyweight, nothing else.
 - A gym, or nothing said about place or equipment: everything is available.
 Then hold every SLOT and NEW line to it. A catalog exercise whose name carries equipment they lack is out, even when it could be done without it (with no equipment, a catalog split squat named for dumbbells is out), and so is a lift that only means something under a load they do not have. Use the catalog's bodyweight or dumbbell version when it has one; when it has none, write a NEW line (a bodyweight split squat, a floor press) rather than break the limit. A note from the program that asks for equipment they lack gives way to this.
 
-When their preferences name an activity of their own, such as yoga, walking or running, it has to be in the plan, the way they asked: its own slot inside a session, or its own day when they ask for a day of it. The program's split does not remove it. Write such a session as one or two timed slots (a 20 minute yoga flow, a 30 minute walk), not move by move. Never add yoga when their own words do not name it.
+When their preferences name activities of their own, sort each one by itself, also when they come in one list:
+- Yoga, Pilates or stretching they named: write it in this plan. One timed slot (a 10 to 20 minute yoga flow) at the end of one session, or as often as they ask, or its own day when they ask for a day of it; not move by move. The program's split and note do not remove it, even when they say nothing about it. Never add yoga when their own words do not name it.
+- A sport or cardio they do outside these sessions (swimming, a ball or racket game, climbing, cycling, running, walking): leave it out of this plan. It belongs to the week: it is their optional cardio on any day they like, and the program already offers it. Do not write a SLOT or NEW line for it and do not give it a day, unless they ask for it inside a session or on a day of its own. Never add a sport they did not name.
 
 When fat loss is the lifter's only goal, with no muscle or strength goal beside it, the sessions exist to keep muscle while the diet does the work: a few basic movements that cover the whole body, nothing that takes skill to learn. Do not plan it like a bodybuilding program.`;
+
+/**
+ * Read last, right before the model writes. The preferences sit far up in the
+ * profile, and in plan-kit-eval (2026-12-19) a yoga named in one list with four
+ * sports was left out in two builds of three without this line. It repeats
+ * WISHES_RULE and EQUIPMENT_RULE on purpose: change it with them.
+ */
+const LAST_LOOK =
+  `Before you write, read their training preferences once more. Every exercise, style and floor practice (yoga, Pilates, stretching) they name has a line in this plan; every sport or outside cardio they name has none, unless they asked for it in a session.`;
 
 /**
  * The fill never sees the catalog or the NEW template, so without this it has
@@ -571,7 +582,7 @@ export async function runGeneratePlan(
   const skelTime = cap
     ? `\n\n${timeRule} That leaves room for about ${maxExercisesFor(cap)} exercises a session at most; assign no more.`
     : "";
-  const skelPrompt = `${stripRationaleDirective(intake)}${skelTime}\n\n${VARIANT_RULE}\n\n${WISHES_RULE}\n\n${EQUIPMENT_RULE}\n\n${SKELETON_FORMAT_SPEC}`;
+  const skelPrompt = `${stripRationaleDirective(intake)}${skelTime}\n\n${VARIANT_RULE}\n\n${WISHES_RULE}\n\n${EQUIPMENT_RULE}\n\n${SKELETON_FORMAT_SPEC}\n\n${LAST_LOOK}`;
   const runSkeleton = async (label: "skeleton" | "skeleton_retry") => {
     const started = now();
     const r = await deps.call({
@@ -716,7 +727,7 @@ export async function runGeneratePlan(
           ``,
           intake,
           ``,
-          `Write ONLY the rationale: 1-2 short sentences, 25 words at most, plain prose, no lists, no headings, no preamble, no em dashes. Why this split at this frequency fits their goal.`,
+          `Write ONLY the rationale: 1-2 short sentences, 25 words at most, plain prose, no lists, no headings, no preamble, no em dashes. Why this split at this frequency fits their goal. Only when their training preferences name a sport or cardio that is not in the plan above, add one more short sentence that offers those, by name, as optional cardio on any day.`,
         ].join("\n"),
       }],
       // Already over 2x: since #327 (25 words, live 2026-11-01) rationales

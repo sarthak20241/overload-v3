@@ -3,7 +3,7 @@
 // One drona-push run against an in-memory database and a fake Expo.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { type Candidate, type FoodDayCandidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
+import { type Candidate, type CardioCandidate, type FoodDayCandidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
 import type { PushMessage } from "../_shared/expoPush.ts";
 
 const NOW = new Date("2026-11-21T05:30:00Z"); // 11:00 in Kolkata
@@ -20,7 +20,7 @@ const person = (over: Partial<Candidate> = {}): Candidate => ({
   days: daily(30, 3), last_push_at: null, tokens: ["ExponentPushToken[a]"], ...over,
 });
 
-function fakeDb(people: Candidate[], pending: { id: number; tickets: Ticket[] }[] = [], reminders: WorkoutCandidate[] = [], evening: FoodDayCandidate[] = []) {
+function fakeDb(people: Candidate[], pending: { id: number; tickets: Ticket[] }[] = [], reminders: WorkoutCandidate[] = [], evening: FoodDayCandidate[] = [], cardio: CardioCandidate[] = []) {
   const sends = new Map<string, { title: string; body: string; tickets: Ticket[]; status: string }>();
   const deleted: string[] = [];
   const marked: number[] = [];
@@ -28,6 +28,7 @@ function fakeDb(people: Candidate[], pending: { id: number; tickets: Ticket[] }[
     candidates: async () => people,
     workoutCandidates: async () => reminders,
     foodDayCandidates: async () => evening,
+    cardioCandidates: async () => cardio,
     claim: async (u, k, title, body) => {
       if (sends.has(`${u}|${k}`)) return false;
       sends.set(`${u}|${k}`, { title, body, tickets: [], status: "claimed" });
@@ -325,4 +326,30 @@ Deno.test("evening: not in the same run as the workout reminder, and a failed re
   g.db.foodDayCandidates = async () => { throw new Error("no such function"); };
   const r2 = await runPush(g.db, api, NOW);
   assertEquals([r2.sent, r2.foodDay.skipped], [1, { read_failed: 1 }]);
+});
+
+const openCardio = (over: Partial<CardioCandidate> = {}): CardioCandidate => ({
+  user_id: "c1", week: "2026-11-16", goal: 2, done: 1, done_today: false, tokens: ["ExponentPushToken[c]"], ...over,
+});
+
+Deno.test("cardio: one message a week while the goal is open, and the tap opens home", async () => {
+  const f = fakeDb([], [], [], [], [openCardio(), openCardio({ user_id: "c2", done: 2 }), openCardio({ user_id: "c3", done_today: true })]);
+  const { api, sent } = fakeApi();
+  const r = await runPush(f.db, api, NOW);
+  assertEquals([r.cardio.sent, r.cardio.skipped], [1, { goal_met: 1, done_today: 1 }]);
+  assertEquals(sent[0].title, "One cardio session left this week");
+  assertEquals(sent[0].data, { type: "drona", kind: "cardio", screen: "home", key: "2026-11-16" });
+  assertEquals((await runPush(f.db, api, NOW)).cardio.skipped.already_sent, 1);
+  assertEquals(sent.length, 1);
+});
+
+Deno.test("cardio: never a second push in one run, and a failed read stops nothing", async () => {
+  const f = fakeDb([person()], [], [reminder()], [], [openCardio({ user_id: "w1" }), openCardio({ user_id: "u1" })]);
+  const { api, sent } = fakeApi();
+  const r = await runPush(f.db, api, NOW);
+  assertEquals([r.workout.sent, r.sent, r.cardio.sent, r.cardio.skipped, sent.length], [1, 1, 0, { daily_limit: 2 }, 2]);
+  const g = fakeDb([person()]);
+  g.db.cardioCandidates = async () => { throw new Error("no such function"); };
+  const r2 = await runPush(g.db, api, NOW);
+  assertEquals([r2.sent, r2.cardio.skipped], [1, { read_failed: 1 }]);
 });

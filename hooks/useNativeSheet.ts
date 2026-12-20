@@ -3,14 +3,15 @@ import { Animated, useWindowDimensions, type LayoutChangeEvent } from 'react-nat
 import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
 
 /**
- * The slide of a bottom sheet with no keyboard in it, moved by React Native's
- * native driver. On Android a Reanimated slide (components/ui/SheetSlide)
+ * The slide of a bottom sheet, moved by React Native's native driver. A sheet
+ * that lifts above the keyboard puts its marginBottom on the inner View.
+ * On Android a Reanimated slide (components/ui/SheetSlide)
  * waits while React puts other work on screen, so a sheet with much to draw
  * stands still or jumps (trace on a OnePlus, 2026-12-20).
  *
  *   const sheet = useNativeSheet(open);
  *   if (!open && !sheet.mounted) return null;
- *   <View style={{ flex: 1 }} pointerEvents={open ? 'auto' : 'none'}>
+ *   <View collapsable={false} style={{ flex: 1 }} pointerEvents={open ? 'auto' : 'none'}>
  *     <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />   // the dim
  *     <Animated.View style={[{ flex: 1, justifyContent: 'flex-end' }, sheet.slideStyle]} pointerEvents="box-none">
  *       <View onLayout={sheet.onSheetLayout}>...</View>
@@ -19,6 +20,8 @@ import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
  *
  * Build first, slide second: the slide starts two frames after the sheet's own
  * first layout. Keep heavy parts (video players, long lists) out until `slid`.
+ * Keep `collapsable={false}`: without it Android rebuilds the whole sheet when
+ * pointerEvents changes, right as the close starts.
  * `mounted` stays true until the sheet is down, so keep its content till then.
  */
 export function useNativeSheet(open: boolean) {

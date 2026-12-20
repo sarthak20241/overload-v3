@@ -19,7 +19,7 @@ import { useWorkout } from '@/hooks/useWorkout';
 import { haptics } from '@/lib/haptics';
 import { showTab } from '@/lib/tabShown';
 import { TAB_NAV_WAIT_MS, TAB_SLIDE_MS } from '@/components/ui/TabScene';
-import { useSpotlightComplete, useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
+import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { useEffect, useRef, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
@@ -250,13 +250,11 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
     router.push(`/workout/${workout.routineId}` as any);
   };
 
-  // The dashboard's "Start any workout" tip lights this button (lib/spotlight).
+  // The dashboard guide's last stop lights this button (lib/spotlight). Not with
+  // a workout open: the button goes back to it then, and the stop is skipped.
   const startTarget = useSpotlightTarget('start_button');
-  // Shown or not: someone who taps Start does not need the tip later.
-  const startTipUsed = useSpotlightComplete('start_workout');
   const handleCenterPress = () => {
     if (!workout.isActive) {
-      startTipUsed();
       onOpenModal?.();
     } else if (isOnWorkout) {
       workout.togglePause();
@@ -385,8 +383,10 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
         <NavButton icon="routines" label="Routines" active={isActive('/(app)/routines')} onPress={() => goTab('/(app)/routines')} />
 
         {/* Center play button */}
-        <View ref={startTarget} collapsable={false} style={styles.centerBtnWrap}>
+        <View style={styles.centerBtnWrap}>
+          {/* The disc itself is the target: it stands half out of its wrap. */}
           <TouchableOpacity
+            ref={workout.isActive ? undefined : startTarget}
             onPress={handleCenterPress}
             style={[styles.playBtn, { borderColor: C.background, shadowColor: centerPaused ? Colors.paused : C.accent }]}
             activeOpacity={0.85}

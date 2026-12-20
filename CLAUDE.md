@@ -56,6 +56,7 @@ EVAL_VIA_CLI=1 npx tsx scripts/program-activity-eval/run.mts
 # at home / gym), and has yoga only when their words name it. Runs the program and
 # phase 1 build with today's code against the live catalog. API credit. ONLY=id REPEAT=2 SHOW=1
 # wish-* cases: exercises and styles the catalog lacks (Jefferson curl, steel mace, L-sit, Pilates) must be in the plan.
+# sports-* cases: a sport they name is an optional cardio choice for the week in the phase note, never a fixed day; nobody gets one they did not name.
 ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/plan-kit-eval/run.mts
 
 # Lean chat context: does Drona fetch a held-back section (routines, volume,
@@ -148,6 +149,8 @@ deno test --allow-all lib/pushAsk.test.ts      # push permission ask after a foo
 deno test --allow-all lib/pushPrefs.test.ts # notification switches: the workout reminder is on until switched off, when the dashboard asks for permission, the time it suggests, which server row a tapped push came from
 deno test --allow-all supabase/functions/_shared/workoutPush.test.ts # workout reminder (drona-push): never after training or on a day they do not train, 2 for a first session, a 30 day pause after 3 unused; on a weekend with one session left in their week it says so
 deno test --allow-all supabase/functions/_shared/foodDayPush.test.ts # evening food message (drona-push): 20:00 their time when today has no food, three quiet evenings at most
+deno test --allow-all supabase/functions/_shared/cardioPush.test.ts # open cardio goal (drona-push): once a week, Saturday or Sunday 16:00 to 19:00 their time, one or two sessions left, never "missed"; follows the workout reminder's switch, list and limits
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/tennis_yoga_rows.check.ts # catalog rows Tennis (Cardio) and Yoga Flow (not Cardio) on PGlite (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_prefs.check.ts # push_prefs + push_blocks on PGlite: switches, access, one a day and four a week, who is due (not in CI)
 # Who can have the workout reminder: private.runtime_config push_workout_people = 'all' or account ids with commas. No row = nobody.
 deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too
@@ -239,7 +242,7 @@ deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note wh
 deno test --allow-all lib/mealReady.test.ts   # AI food log: open the result or toast when it lands; a waiting meal survives a restart; - / + amounts
 deno test --allow-all lib/sampleCharts.test.ts # Analytics for a new user: faded example charts (components/ui/SampleChart) only after a finished read found nothing, never while loading or after a failed read
 deno test --allow-all lib/calorieBars.test.ts  # Analytics calorie bars: each day against its own goal ±10%
-deno test --allow-all lib/pendingEntries.test.ts # an added suggestion or copy shows at once, swapped for the saved row
+deno test --allow-all lib/foodOutbox.test.ts # logged food is in the diary at the tap (one normal row, no "saving" look); the write runs behind it with ids made on the phone, is tried again after no internet or a closed app, and never logs twice; a change of a logged line works the same way
 deno test --allow-all lib/pendingParse.test.ts  # food search "Log it with Drona": handed to Nutrition once, with its meal and day; the search box asks for the meal
 deno test --allow-all lib/foodBarCard.test.ts   # food box: a save card sits beside the meal card, never replaces it
 deno test --allow-all lib/foodBoxRow.test.ts    # food box row: one round button, mic while empty and send with text; a clip in progress keeps the mic
@@ -312,7 +315,8 @@ deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coac
 deno test --allow-all lib/sheetText.test.ts     # text boxes in Portal sheets: late owner values never put old text back (Android letter drops)
 deno test --allow-all lib/firstOpenUpdate.test.ts # fresh store install: newest update before onboarding, 5 s cap; a later one reloads only the untouched welcome screen, never after the first tap
 deno test --allow-all lib/signupTour.test.ts    # the film tour after sign-up: its words, the tap rules, no promise the plan is done
-deno test --allow-all lib/spotlight.test.ts     # spotlight intro + hints (new accounts only), what's-new tours per OTA, and the guides for everyone (food example that is never saved, start/blank/swap, fuel and readiness); how to add one: top of lib/spotlight.ts
+deno test --allow-all lib/spotlight.test.ts     # spotlight guides: the dashboard has ONE (intro: today, log food, goal, recovery, play button), hints on the other screens, what's-new tours per OTA; each shows once in the life of the account; how to add one: top of lib/spotlight.ts
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guides_seen.check.ts # user_profiles.guides_seen on PGlite: a guide seen on one phone is seen on all, own account only (not in CI)
 deno test --allow-all --unstable-sloppy-imports lib/spotlightServer.test.ts # guides we start from the server for one person: a built-in guide again, or our own words on a screen's controls; ours go first on that screen
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/guide_requests.check.ts # guide_requests on PGlite: own rows only, ends once, expires, no table rights for the app (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/admin_activity.check.ts # admin Activity page reads on PGlite: admins only (a NULL is_admin() is a no), one person, time bound capped, anon cannot call (not in CI)
