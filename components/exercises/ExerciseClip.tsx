@@ -4,6 +4,8 @@
  *
  * - <ExerciseClipLoop> plays the clip: no controls, no sound, never stops. It
  *   reads as a moving picture, not a video player.
+ *   The still is always there under it: the clip only covers it once it has a
+ *   picture of its own, so there is never an empty or black moment.
  * - <ExerciseClipThumb> is the small tile in rows (library, Today preview,
  *   live workout). It plays the loop while `live`, and shows the still
  *   otherwise: a long list passes live only for the rows on screen, so it
@@ -28,6 +30,7 @@ import {
   type ExerciseRef,
 } from '@/lib/exerciseClips';
 import type { ClipSource } from '@/lib/exerciseClipPick';
+import { CLIP_SETTLE_MS } from '@/lib/clipWindow';
 import { openExerciseClip, type ClipSubject } from '@/lib/exerciseClipViewer';
 
 type VideoModule = typeof import('expo-video');
@@ -104,16 +107,61 @@ function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; 
       contentFit="contain"
       nativeControls={false}
       allowsVideoFrameAnalysis={false}
+      // Android's default, a SurfaceView, sits behind the app and cuts a hole
+      // in it to be seen. Until its first frame is there the hole is black, and
+      // it goes through our still too: tiles flashed black in a drawer (video
+      // from a user, 2026-12-19). A TextureView is drawn inside the app.
+      surfaceType="textureView"
       pointerEvents="none"
     />
   );
 }
 
+/** True once `live` has held for CLIP_SETTLE_MS; false again at once. */
+function useSettled(live: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!live) return;
+    const timer = setTimeout(() => setSettled(true), CLIP_SETTLE_MS);
+    return () => { clearTimeout(timer); setSettled(false); };
+  }, [live]);
+  return live && settled;
+}
+
 /**
- * The playing clip. Fills its parent (give the parent a square). `hd` asks for
- * the sharp copy where one exists; `slow` plays at half speed.
+ * The still, and the clip on top of it. Fills its parent (give the parent a
+ * square). `live` false keeps the still only. The clip starts a moment after
+ * `live` (CLIP_SETTLE_MS). `hd` asks for the sharp copy where one exists;
+ * `slow` plays at half speed; `markSize` is the film mark's, for a clip that
+ * has no still.
  */
-export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId: string; hd?: boolean; slow?: boolean }) {
+export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false, markSize = 20 }: {
+  clipId: string; live?: boolean; hd?: boolean; slow?: boolean; markSize?: number;
+}) {
+  const settled = useSettled(live);
+  const poster = exerciseClipPoster(clipId);
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
+      {/* No fade: Android fades a picture in over 300 ms, and the tile is bare until then. */}
+      {poster != null ? (
+        <Image source={poster} style={t.fill} resizeMode="contain" fadeDuration={0} />
+      ) : (
+        // No bundled poster (an R2-only clip): the film mark, so the stage is
+        // never blank. The clip covers it once it has a picture.
+        <View style={t.noPoster}>
+          <Icon name="film" size={markSize} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
+        </View>
+      )}
+      {Video && settled ? <MovingClip clipId={clipId} hd={hd} slow={slow} /> : null}
+    </View>
+  );
+}
+
+/**
+ * Picks the clip's source and plays it. Its own component, so a row that only
+ * shows its still (most of a long list) has none of these hooks.
+ */
+function MovingClip({ clipId, hd, slow }: { clipId: string; hd: boolean; slow: boolean }) {
   const reduced = useReduceMotionLive();
   useClipManifestVersion();
   const sources = exerciseClipSources(clipId, hd);
@@ -125,29 +173,16 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
   const [at, setAt] = useState(0);
   useEffect(() => { setAt(0); }, [sourcesKey]);
   const source = sources[at];
-  const poster = exerciseClipPoster(clipId);
   // Stable, so the player's statusChange listener is not re-added every render.
   const nextSource = useCallback(() => setAt((i) => i + 1), []);
-  const playing = !!(Video && source && !reduced);
+  if (!source || reduced) return null;
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
-      {poster != null ? <Image source={poster} style={t.fill} resizeMode="contain" /> : null}
-      {/* No player (Reduce Motion, no video module, no source) and no bundled
-          poster (an R2-only clip): the film mark, so the stage is never blank. */}
-      {!playing && poster == null ? (
-        <View style={t.noPoster}>
-          <Icon name="film" size={20} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
-        </View>
-      ) : null}
-      {playing ? (
-        <Player
-          key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
-          source={source!}
-          slow={slow}
-          onError={nextSource}
-        />
-      ) : null}
-    </View>
+    <Player
+      key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
+      source={source}
+      slow={slow}
+      onError={nextSource}
+    />
   );
 }
 
@@ -215,9 +250,6 @@ export function ExerciseClipThumb({
       </Pressable>
     );
   }
-  // A clip added after the build (R2) has no bundled poster: while the row is
-  // off screen its tile is the bare stage with a film mark.
-  const poster = exerciseClipPoster(clipId);
   const name = exercise?.name ?? '';
   return (
     <Pressable
@@ -234,15 +266,7 @@ export function ExerciseClipThumb({
         style,
       ]}
     >
-      {live ? (
-        <ExerciseClipLoop clipId={clipId} />
-      ) : poster != null ? (
-        <Image source={poster} style={t.fill} resizeMode="cover" />
-      ) : (
-        <View style={t.noPoster}>
-          <Icon name="film" size={Math.round(size * 0.32)} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
-        </View>
-      )}
+      <ExerciseClipLoop clipId={clipId} live={live} markSize={Math.round(size * 0.32)} />
       {/* The tile already moves, so the mark says "tap for the big view". */}
       <View style={t.badge}>
         <Icon name="maximize-2" size={7} color="#ffffff" />
