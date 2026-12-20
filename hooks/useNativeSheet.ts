@@ -33,7 +33,8 @@ import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
  * has to move it. Building it after the tap kept the Today preview still for
  * 250 to 300 ms (trace on a OnePlus, 2026-12-20). Then give `onSheetLayout` the
  * key of what is in the sheet, put `dimStyle` on the dim, and call `begin(key)`
- * in the tap itself: true when the slide could start at once.
+ * in the tap itself: true when the slide could start at once. Put the sheet in a
+ * <SheetLayer> (components/ui) and call its `wake()` then.
  */
 export function useNativeSheet(open: boolean, { lifts = false, warm = false, onSlideIn }: { lifts?: boolean; warm?: boolean; onSlideIn?: () => void } = {}) {
   const { height } = useWindowDimensions();
@@ -77,6 +78,30 @@ export function useNativeSheet(open: boolean, { lifts = false, warm = false, onS
     return true;
   }, [y, slideIn]);
 
+  const slideOut = useCallback(() => {
+    waitsForLayout.current = false;
+    const done = ({ finished }: { finished: boolean }) => {
+      if (!finished) return;
+      onScreen.current = false;
+      dim.setValue(0);
+      // Kept built: out of sight also when it grows.
+      if (warm) y.setValue(height);
+      setMounted(false);
+      setSlid(false);
+    };
+    if (reduceMotion) { done({ finished: true }); return; }
+    Animated.timing(dim, { toValue: 0, duration: 160, useNativeDriver: true }).start();
+    Animated.spring(y, { toValue: lifts ? height : sheetHeight.current, ...SHEET_OUT, useNativeDriver: true }).start(done);
+  }, [y, dim, warm, lifts, height, reduceMotion]);
+
+  /** Takes a `begin` back that `open` has not followed yet (lib/lateOpen). */
+  const undoBegin = useCallback(() => {
+    if (!begun.current) return;
+    begun.current = false;
+    wanted.current = false;
+    slideOut();
+  }, [slideOut]);
+
   // A layout effect, so it runs before the sheet's first onLayout arrives.
   useLayoutEffect(() => {
     if (open) {
@@ -92,21 +117,7 @@ export function useNativeSheet(open: boolean, { lifts = false, warm = false, onS
         dim.setValue(1);
       }
     } else if (onScreen.current) {
-      waitsForLayout.current = false;
-      const done = ({ finished }: { finished: boolean }) => {
-        if (!finished) return;
-        onScreen.current = false;
-        dim.setValue(0);
-        // Kept built: out of sight also when it grows.
-        if (warm) y.setValue(height);
-        setMounted(false);
-        setSlid(false);
-      };
-      if (reduceMotion) done({ finished: true });
-      else {
-        Animated.timing(dim, { toValue: 0, duration: 160, useNativeDriver: true }).start();
-        Animated.spring(y, { toValue: lifts ? height : sheetHeight.current, ...SHEET_OUT, useNativeDriver: true }).start(done);
-      }
+      slideOut();
     }
     return () => {
       if (raf.current !== null) { cancelAnimationFrame(raf.current); raf.current = null; }
@@ -117,6 +128,8 @@ export function useNativeSheet(open: boolean, { lifts = false, warm = false, onS
   const onSheetLayout = useCallback((e: LayoutChangeEvent, key?: string) => {
     measured.current = key ?? null;
     sheetHeight.current = e.nativeEvent.layout.height;
+    // Kept built and the window got taller (a foldable): still out of sight.
+    if (!onScreen.current) y.setValue(height);
     if (!waitsForLayout.current) return;
     waitsForLayout.current = false;
     // From its own top edge: a short sheet does not cross empty screen first.
@@ -124,7 +137,7 @@ export function useNativeSheet(open: boolean, { lifts = false, warm = false, onS
     raf.current = requestAnimationFrame(() => {
       raf.current = requestAnimationFrame(() => { raf.current = null; slideIn(); });
     });
-  }, [slideIn, y]);
+  }, [slideIn, y, height]);
 
-  return { mounted, slid, onSheetLayout, begin, dimStyle: { opacity: dim }, slideStyle: { transform: [{ translateY: y }] } };
+  return { mounted, slid, onSheetLayout, begin, undoBegin, dimStyle: { opacity: dim }, slideStyle: { transform: [{ translateY: y }] } };
 }

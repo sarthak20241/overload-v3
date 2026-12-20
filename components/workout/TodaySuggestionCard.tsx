@@ -31,9 +31,12 @@ export interface TodaySuggestion {
   /** One line on WHY this session today (lib/todayReason). Absent until the
    *  user has history to reason from; the card just drops the line. */
   reason?: string | null;
-  /** A short line that says why this pick: shown whole, however big the text. Others stop at two lines until tapped. */
+  /** A short line that says why this pick: shown whole, however big the text. Others show their first sentence (two lines on a rest day) until tapped. */
   reasonWhole?: boolean;
 }
+
+/** "3 days since Push. Bench opens at 62.5 kg." -> "3 days since Push." */
+const firstSentence = (text: string): string => /^.*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text;
 
 interface Props {
   suggestion: TodaySuggestion;
@@ -43,7 +46,7 @@ interface Props {
   /** Today's session came from the person's own sessions (no routines yet):
    *  a quiet line under Start offers to save that split as routines. */
   saveSplit?: { days: number; onPress: () => void } | null;
-  /** One small line under the name (components/workout/TodayLine), on a session day or a rest day. */
+  /** One small line under the note (components/workout/TodayLine), on a session day or a rest day. */
   line?: ReactNode;
 }
 
@@ -190,7 +193,6 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
         <View style={s.heroText}>
           <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
           <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize('Rest day', column, fontScale)]} allowFontScaling={false}>Rest day</Text>
-          {line}
           {reason ? (
             <Text
               style={[s.heroReason, { color: C.textSecondary }]}
@@ -204,9 +206,11 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
           ) : (
             <Text style={[s.heroMeta, { color: C.textSecondary }]}>Recover</Text>
           )}
+          {line}
           {next ? (
             <View style={[s.heroPill, s.heroPillQuiet, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
-              <Text style={[s.heroPillText, { color: C.foreground }]}>See what is next</Text>
+              {/* Its words nearly fill the column: big text or a 360 px phone cut them. */}
+              <Text style={[s.heroPillText, s.heroPillFit, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>See what is next</Text>
               <Icon name="chevron-right" size={14} color={C.foreground} />
             </View>
           ) : null}
@@ -231,7 +235,6 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
 
   const isNew = kind === 'new';
   const exercises: any[] = (routine?.routine_exercises ?? []).map((re: any) => re?.exercises).filter(Boolean);
-  const exCount = routine?.routine_exercises?.length ?? 0;
   const title = isNew ? 'Build a session' : (routine?.name || "Today's session");
   const parts = splitTodayTitle(title);
   // The picture: a spinning body with every area this session trains lit. A new
@@ -255,22 +258,20 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
           {parts.main}
         </Text>
         {parts.note ? <Text style={[s.heroNote, { color: C.textSecondary }]} numberOfLines={2}>{parts.note}</Text> : null}
-        {isNew ? null : line}
-        {!isNew && exCount > 0 ? (
-          <Text style={[s.heroMeta, { color: C.textSecondary }]}>{exCount} exercises</Text>
-        ) : null}
-        {/* The coaching, not the label: why this one, today. */}
+        {/* The coaching, not the label: why this one, today. Its first sentence, so the
+            card stays short: a tap opens the rest, and the exercises are in the preview. */}
         {!isNew && reason ? (
           <Text
               style={[s.heroReason, { color: C.textSecondary }]}
-              numberOfLines={reasonOpen || reasonWhole ? undefined : 2}
+              numberOfLines={reasonOpen || reasonWhole ? undefined : 1}
               onPress={reasonWhole ? undefined : () => setReasonOpen((o) => !o)}
               suppressHighlighting
               accessibilityHint={reasonWhole ? undefined : 'Shows the full note'}
             >
-              {reason}
+              {reasonOpen || reasonWhole ? reason : firstSentence(reason)}
             </Text>
         ) : null}
+        {isNew ? null : line}
         {/* The one filled action of the screen. */}
         <View style={s.actions}>
           <View style={[s.heroPill, s.heroPillInRow, { backgroundColor: C.accent }]}>
@@ -326,7 +327,7 @@ const s = StyleSheet.create({
   heroEyebrow: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: TITLE_LETTER_SPACING, marginTop: 4 },
   heroMeta: { fontSize: FontSize.base, fontWeight: FontWeight.medium, marginTop: 4 },
-  heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 8 },
+  heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 4 },
   heroPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -338,6 +339,7 @@ const s = StyleSheet.create({
     marginTop: 18,
   },
   heroPillText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
+  heroPillFit: { flexShrink: 1 },
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
   heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginRight: -TICK_BLEED },
   heroTitleDone: { flexShrink: 1, marginTop: 0 },

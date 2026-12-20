@@ -11,6 +11,7 @@
  */
 import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { RoutineDetailSheet, type RoutineDetailSheetHandle, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
+import { createLateOpen } from '@/lib/lateOpen';
 import type { SessionSwaps } from '@/lib/sessionSwaps';
 
 export type TodayPreviewHandle = { open: (routine: RoutineRaw) => void; close: () => void; isOpen: () => boolean };
@@ -46,15 +47,22 @@ export const TodayPreview = memo(forwardRef<TodayPreviewHandle, Props>(function 
   const keptRef = useRef(kept);
   keptRef.current = kept;
 
+  const late = useRef(createLateOpen(() => {
+    sheet.current?.undoBegin();
+    busy.current = false;
+    latest.current.onUpChange(false);
+  })).current;
+  const close = useRef(() => late.close(() => setRoutine(null))).current;
+
   useImperativeHandle(ref, () => ({
     open: (r) => {
       busy.current = true;
       // The slide first, then the redraw, in a task of its own: the sheet takes
       // taps before it.
-      if (r.id === keptRef.current?.id && sheet.current?.begin(r.id)) setTimeout(() => setRoutine(r), 0);
-      else setRoutine(r);
+      const begun = r.id === keptRef.current?.id && !!sheet.current?.begin(r.id);
+      late.open(begun, () => setRoutine(r));
     },
-    close: () => setRoutine(null),
+    close,
     isOpen: () => busy.current,
   }), []);
 
@@ -65,7 +73,7 @@ export const TodayPreview = memo(forwardRef<TodayPreviewHandle, Props>(function 
         ref={sheet}
         routine={routine}
         warm={kept}
-        onClose={() => { latest.current.onClose(); setRoutine(null); }}
+        onClose={() => { latest.current.onClose(); close(); }}
         onStartWorkout={(swaps) => {
           setRoutine(null);
           if (routine) latest.current.onStart(routine, swaps);
