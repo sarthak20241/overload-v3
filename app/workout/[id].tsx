@@ -751,7 +751,10 @@ export default function ActiveWorkoutScreen() {
     const warmupFor = async (exs: ActiveWorkoutExercise[]) => {
       await warmupStoreRead;
       const { warmupBlock } = prefsReady ? prefs : await readPreferences();
-      return newWarmup(exs.map((e) => e.exercise), { on: warmupBlock, yoga: yogaOnToday(user?.id) });
+      const list = exs.map((e) => e.exercise);
+      // A run or a ride takes no yoga, so it gets the moves that fit it.
+      return (yogaOnToday(user?.id) ? newWarmup(list, { on: warmupBlock, yoga: true }) : null)
+        ?? newWarmup(list, { on: warmupBlock, yoga: false });
     };
 
     const load = async () => {

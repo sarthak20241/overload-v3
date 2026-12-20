@@ -3018,5 +3018,184 @@
    "T0": "2",
    "T1": "60"
   }
+ },
+ "f0d1812c-80ad-5f03-8100-3599dc030994": {
+  "name": "Knee Circles",
+  "src": "stretch/Circles_Knee_Stretch.mp4",
+  "style": "white"
+ },
+ "5ae3b31a-950b-5783-a7ec-e17b8063775c": {
+  "name": "Wrist Circles",
+  "src": "stretch/Wrist_Circles.mp4",
+  "style": "white"
+ },
+ "9a7e12d2-ffb9-5ea8-acf8-b101135cc170": {
+  "name": "Chest Opener",
+  "src": "stretch/Dynamic_Chest_Stretch.mp4",
+  "style": "white"
+ },
+ "ad51a0e1-1b0d-5cb0-b6e4-a466c684ffb4": {
+  "name": "Overhead Reach",
+  "src": "stretch/Dynamic_Back_Stretch.mp4",
+  "style": "white"
+ },
+ "3b584b5b-6c00-5553-8564-025732b5e924": {
+  "name": "Side Bend",
+  "src": "stretch/Standing_Side_Bend_bent_arm.mp4",
+  "style": "white"
+ },
+ "b2aa4244-637d-501c-9eee-683fa4313b0d": {
+  "name": "Toe Touch",
+  "src": "stretch/Front_Toe_Touch.mp4",
+  "style": "white"
+ },
+ "eb5a272b-9037-541f-a231-cc8cf87dbecc": {
+  "name": "Torso Twist",
+  "src": "stretch/Middle_Back_Stretch.mp4",
+  "style": "white"
+ },
+ "2be75b44-c03c-5287-a68f-14418cf1472f": {
+  "name": "Butterfly Pose",
+  "src": "stretch/Butterfly_Yoga_Pose.mp4",
+  "style": "white"
+ },
+ "ddd6aa6b-7254-5b22-8b46-5060abbbf912": {
+  "name": "Wide-Leg Seated Fold",
+  "src": "stretch/Seated_Wide_Angle_Pose_Sequence.mp4",
+  "style": "white"
+ },
+ "45ea86a2-17ca-5a62-93b4-1574623b7307": {
+  "name": "Knee to Chest",
+  "src": "stretch/Single_Leg_Stretch_bent_knee.mp4",
+  "style": "white"
+ },
+ "f00181f7-9291-5066-ba47-9a7352cadf40": {
+  "name": "Upward-Facing Dog",
+  "src": "stretch/Reverse_Dip.mp4",
+  "style": "white"
+ },
+ "6e7286d9-9a61-5b90-be27-28643a59473a": {
+  "name": "Hip Hinge",
+  "style": "gen",
+  "src": "gen/pairs/w-hip-hinge_warrior-1.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "170",
+   "EASE": "0.5"
+  }
+ },
+ "ed900a82-6b31-58e2-8b5c-1cf2f4c85bb6": {
+  "name": "Warrior I",
+  "style": "gen",
+  "src": "gen/pairs/w-hip-hinge_warrior-1.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "170",
+   "EASE": "0.5"
+  }
+ },
+ "85db0ff8-4cf7-5558-b4a1-007b04e5e964": {
+  "name": "Fire Hydrant",
+  "style": "gen",
+  "src": "gen/pairs/w-fire-hydrant_high-knees.mp4",
+  "side": "L",
+  "env": {
+   "T0": "124",
+   "T1": "232",
+   "EASE": "0.5",
+   "EVEN": "1"
+  }
+ },
+ "5960a5a6-6619-5ec9-9546-fffe5d199a79": {
+  "name": "High Knees",
+  "style": "gen",
+  "src": "gen/pairs/w-fire-hydrant_high-knees.mp4",
+  "side": "R",
+  "env": {
+   "T0": "57",
+   "T1": "92",
+   "EASE": "0.6",
+   "REPSEC": "1.5",
+   "CYCLES": "3"
+  }
+ },
+ "81b24736-40c2-5c11-a9e8-87f3af6556ea": {
+  "name": "Floor Y Raise",
+  "style": "gen",
+  "src": "gen/pairs/w-y-raise_pogo-hops.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "122",
+   "EASE": "0.5",
+   "EVEN": "1"
+  }
+ },
+ "c6dcd85a-7fee-59d4-95d6-7b94c88fae1f": {
+  "name": "Pogo Hops",
+  "style": "gen",
+  "src": "gen/pairs/w-y-raise_pogo-hops.mp4",
+  "side": "R",
+  "env": {
+   "T0": "62",
+   "T1": "130",
+   "EASE": "0.6",
+   "REPSEC": "1",
+   "CYCLES": "4"
+  }
+ },
+ "f73ff0d9-21dd-5c35-8971-8f01084e9b98": {
+  "name": "Pigeon Pose",
+  "style": "gen",
+  "src": "gen/pairs/w-pigeon-pose_tree-pose.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "232",
+   "EASE": "0.5",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
+ },
+ "8387d7b4-9f81-5e3a-8112-5d344d62da12": {
+  "name": "Tree Pose",
+  "style": "gen",
+  "src": "gen/pairs/w-pigeon-pose_tree-pose.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "205",
+   "EASE": "0.5",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
+ },
+ "51059672-00fb-51d1-bdb4-80b6e10973c3": {
+  "name": "Shoulder Taps",
+  "style": "gen",
+  "src": "gen/pairs/w-shoulder-taps_butt-kicks.mp4",
+  "side": "L",
+  "env": {
+   "T0": "34",
+   "T1": "206",
+   "EASE": "0.5",
+   "EVEN": "1"
+  }
+ },
+ "79ca359d-0420-52f7-be5d-9dbc35d3b26c": {
+  "name": "Butt Kicks",
+  "style": "gen",
+  "src": "gen/pairs/w-shoulder-taps_butt-kicks.mp4",
+  "side": "R",
+  "env": {
+   "T0": "1",
+   "T1": "143",
+   "DROP": "27-130",
+   "EASE": "0.5",
+   "REPSEC": "1.5",
+   "CYCLES": "3"
+  }
  }
 }

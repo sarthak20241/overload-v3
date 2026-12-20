@@ -93,9 +93,14 @@ export function exerciseClipId(ex: ExerciseRef | null | undefined): string | nul
 }
 
 /** The still shown in lists and before the clip's first frame. Null for an R2-only clip. */
-export function exerciseClipPoster(clipId: string): number | null {
-  return BUNDLED_POSTERS[clipId] ?? null;
+export function exerciseClipPoster(clipId: string): ClipPoster | null {
+  const still = BUNDLED_POSTERS[clipId];
+  if (still == null) return null;
+  return typeof still === 'number' ? { source: still, cell: null } : { source: still[0], cell: still[1] };
 }
+
+/** One picture, or one cell of a sheet with 4 x 4 of them. Draw it with <ClipStill>. */
+export type ClipPoster = { source: number; cell: number | null };
 
 /** The clip's catalog name, for labels when the caller has none. */
 export function exerciseClipName(clipId: string): string | null {

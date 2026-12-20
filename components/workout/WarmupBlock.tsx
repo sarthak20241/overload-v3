@@ -1,5 +1,5 @@
 /**
- * The warm-up at the top of a workout's first page: 4 or 5 easy moves (or the
+ * The warm-up at the top of a workout's first page: 4 to 6 easy moves (or the
  * yoga flow), Done and Skip. Nothing to type and nothing to wait for: the first
  * exercise sits right under it, and starting that one puts this away. A move can
  * be ticked by itself, and the timer (WarmupTimer) runs the ones still open.
@@ -15,7 +15,7 @@ import { openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
-import { warmupLabel, warmupMinutes, warmupMovesToSave, type WarmupState } from '@/lib/warmup';
+import { warmupLabel, warmupMinutes, warmupMovesToSave, warmupTitle, type WarmupState } from '@/lib/warmup';
 
 interface Props {
   warmup: WarmupState;
@@ -57,7 +57,7 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <View style={s.head}>
         <Text style={[s.title, { color: C.foreground }]}>
-          {kind === 'yoga' ? 'Yoga warm-up' : 'Warm-up'}
+          {warmupTitle(warmup)}
           <Text style={{ color: C.textMuted, fontWeight: FontWeight.medium }}>{`  ${warmupMinutes(moves)} min`}</Text>
         </Text>
         <View style={s.buttons}>
