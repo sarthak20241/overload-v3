@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { todayLocalISO } from '@/lib/programDates';
 import { countSkip } from '@/lib/warmup';
-import { NEW_OFFER, seeYoga, tapYoga, yogaOn, type YogaOffer } from '@/lib/yogaOffer';
+import { NEW_OFFER, seeYoga, tapFlow, tapYoga, yogaOn, type YogaOffer } from '@/lib/yogaOffer';
 
 const KEY = 'warmup_v1';
 
@@ -58,6 +58,11 @@ export function yogaLineSeen(userId: string): void {
   const now = offerOf(userId);
   const next = seeYoga(now, todayLocalISO());
   if (next !== now) setOffer(userId, next);
+}
+
+/** The rest-day flow was closed, done or not. */
+export function yogaFlowClosed(userId: string, done: boolean): void {
+  setOffer(userId, tapFlow(offerOf(userId), todayLocalISO(), done));
 }
 
 /** One more workout whose warm-up was skipped. True = stop opening with it (yoga that stays on ends too). */

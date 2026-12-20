@@ -78,6 +78,18 @@ export function cardioChoices(
   return out.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
 }
 
+/** The catalog name for a sport as lib/namedActivities says it. */
+const SPORT_ROW: Record<string, string> = {
+  swim: "Swimming", ride: "Cycling", run: "Outdoor Run", walk: "Outdoor Walk",
+  hike: "Trail Running/Walking", row: "Rowing Machine", "tennis game": "Tennis",
+};
+
+/** The sports this person named go first, in their order; the rest stay as they were. */
+export function sportsFirst(choices: CardioExercise[], sports: readonly string[]): CardioExercise[] {
+  const mine = [...new Set(sports)].flatMap((x) => choices.filter((c) => c.name === SPORT_ROW[x]));
+  return mine.length ? [...mine, ...choices.filter((c) => !mine.includes(c))] : choices;
+}
+
 export const usesDistance = (ex: CardioExercise) => ex.metric_type === "distance_duration";
 
 export const MIN_MINUTES = 5;

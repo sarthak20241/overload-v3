@@ -43,7 +43,7 @@ interface Props {
   /** Today's session came from the person's own sessions (no routines yet):
    *  a quiet line under Start offers to save that split as routines. */
   saveSplit?: { days: number; onPress: () => void } | null;
-  /** One small line under the name (components/workout/TodayLines), on a session day or a rest day. */
+  /** One small line under the name (components/workout/TodayLine), on a session day or a rest day. */
   line?: ReactNode;
 }
 

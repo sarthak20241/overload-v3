@@ -1,6 +1,6 @@
 // deno test --allow-all lib/namedActivities.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { namedCardio, namesYoga, restCardioLine } from './namedActivities.ts';
+import { cardioLine, namedCardio, namesYoga, sportsTitle, yogaAndCardioLine } from './namedActivities.ts';
 
 const yoga = (t: string) => namesYoga([t]);
 const cardio = (t: string) => namedCardio([t]);
@@ -41,7 +41,18 @@ Deno.test('sports, in the order they are offered', () => {
 });
 
 Deno.test('the rest-day line', () => {
-  assertEquals(restCardioLine(['swim', 'ride', 'run']), 'A swim or ride fits today.');
-  assertEquals(restCardioLine(['run']), 'A run fits today.');
-  assertEquals(restCardioLine([]), 'A walk fits today.');
+  assertEquals(cardioLine(['swim', 'ride', 'run']), 'A swim or ride fits today.');
+  assertEquals(cardioLine(['run']), 'A run fits today.');
+  assertEquals(cardioLine([]), 'A walk fits today.');
+  assertEquals(cardioLine(['swim', 'ride'], true), 'A swim or ride fits too.');
+});
+
+Deno.test('yoga and a sport share one line', () => {
+  assertEquals(yogaAndCardioLine(['swim', 'ride', 'walk'], false), 'Add yoga, swim or ride');
+  assertEquals(yogaAndCardioLine(['swim', 'tennis game'], true), 'Yoga, swim or tennis today');
+  assertEquals(yogaAndCardioLine([], true), 'Yoga or a walk today');
+  assertEquals(yogaAndCardioLine(['tennis game'], false), 'Add yoga or a tennis game');
+  assertEquals(sportsTitle(['swim', 'ride', 'tennis game', 'walk']), 'Swim, ride or tennis');
+  assertEquals(sportsTitle(['run', 'walk']), 'Run or walk');
+  assertEquals(sportsTitle([]), 'Walk');
 });
