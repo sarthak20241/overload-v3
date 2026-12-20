@@ -215,9 +215,10 @@ Deno.test("delete: two steps; nothing is deleted without the exact title", async
   assert(missing.isError);
 });
 
-Deno.test("annotations: delete is destructive; create, update and end are not; list is read-only", () => {
+Deno.test("annotations: every program write is destructive; list is read-only", () => {
   assertEquals(tool("delete_program").annotations?.destructiveHint, true);
-  for (const n of ["create_program", "update_program", "end_program"]) assertEquals(tool(n).annotations?.destructiveHint, false, n);
+  // OpenAI review (1.0.1, Dec 15): a program edit can drop phases, so every program write is destructive.
+  for (const n of ["create_program", "update_program", "end_program"]) assertEquals(tool(n).annotations?.destructiveHint, true, n);
   assertEquals(tool("list_programs").annotations?.readOnlyHint, true);
   for (const n of ["create_program", "update_program", "end_program", "delete_program"]) {
     assert(/yes/.test(tool(n).description), `${n} asks for the user's yes`);
