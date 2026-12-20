@@ -9,14 +9,14 @@
  * switched on or off on the line itself, because it starts nothing.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { AppState, Pressable, StyleSheet, Text } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { CardioSheet } from '@/components/program/CardioSheet';
 import { useSync } from '@/components/SyncProvider';
 import { Icon } from '@/components/ui/Icon';
 import { TodayExtrasSheet, type ExtraRow } from '@/components/workout/TodayExtrasSheet';
 import { WarmupTimer } from '@/components/workout/WarmupTimer';
-import { FontSize, FontWeight, Spacing } from '@/constants/theme';
+import { FontSize, FontWeight } from '@/constants/theme';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useTheme } from '@/hooks/useTheme';
 import { loadActivityProgress } from '@/lib/activityProgress';
@@ -45,6 +45,9 @@ interface Props {
   scrollY: RefObject<number>;
 }
 
+/** One line of the text. The mark beside it has the same height, so both must grow the same with big text. */
+const LINE_HEIGHT = 19;
+
 /** How long the line waits for the cardio goal. */
 const READ_WAIT_MS = 4000;
 
@@ -53,6 +56,7 @@ const reported = new Map<string, string>();
 
 export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, sports, visible, scrollY }: Props) {
   const { C } = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { prefs } = usePreferences();
   const supabase = useSupabaseClient();
   const { pendingCount } = useSync();
@@ -173,8 +177,14 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
           accessibilityState={isSwitch ? { checked: on } : undefined}
           accessibilityLabel={isSwitch ? '5 minute yoga warm-up' : text}
         >
+          {/* Beside the text, not in it: an icon in the text changes the line's height,
+              and a tap then moved all that is below. */}
+          {on || isSwitch ? (
+            <View style={[s.mark, { height: LINE_HEIGHT * fontScale }]}>
+              <Icon name={on ? 'check' : 'plus'} size={12} color={on ? C.successText : C.textSecondary} />
+            </View>
+          ) : null}
           <Text style={[s.text, { color: isSwitch && !on ? C.textSecondary : C.foreground }]}>
-            {on ? <><Icon name="check" size={12} color={C.successText} />{'\u00A0'}</> : isSwitch ? '+\u00A0' : null}
             {text}
             {isSwitch ? null : <>{'\u00A0'}<Icon name="chevron-right" size={12} color={C.textSecondary} /></>}
           </Text>
@@ -191,6 +201,7 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
 }
 
 const s = StyleSheet.create({
-  line: { alignSelf: 'flex-start', marginTop: Spacing.sm },
-  text: { fontSize: FontSize.md, lineHeight: 19, fontWeight: FontWeight.semibold },
+  line: { alignSelf: 'flex-start', flexDirection: 'row', marginTop: 6 },
+  mark: { justifyContent: 'center', marginRight: 4 },
+  text: { flexShrink: 1, fontSize: FontSize.md, lineHeight: LINE_HEIGHT, fontWeight: FontWeight.semibold },
 });
