@@ -4265,7 +4265,7 @@ async function handleParseMealRequest(args: {
   const readCoachContext = () =>
     (coachContextP ??= Promise.resolve(userClient.rpc("get_user_coach_context"))
       .then((r: { data: unknown; error: { message: string } | null }) => (r.error ? null : r.data ?? null), () => null));
-  const runOne = (o: { savedMealsP: Promise<SavedMealForParse[]>; supportsCreate: boolean; onStatus?: (label: string) => void }) =>
+  const runOne = (o: { savedMealsP: Promise<SavedMealForParse[]>; supportsCreate: boolean; coach: FoodBarCoach | null; onStatus?: (label: string) => void }) =>
     runOneMessage({
       text, mealHint, localHour, localDate,
       // A Precise correction carries no speed (tier "precise").
@@ -4284,6 +4284,8 @@ async function handleParseMealRequest(args: {
       thread: threadP,
       ...(foodWarm ? { warm: foodWarm } : {}),
       app: { topics: APP_TOPICS, read: async (topic) => readAppTopic(await readCoachContext(), topic) },
+      // FOOD_COACH on: the agent holds ask_coach, and not the plain read above.
+      coach: o.coach,
       logUsage: (row) => void logTokenUsage(admin, row),
       userId,
       onStatus: o.onStatus,
@@ -4363,7 +4365,7 @@ async function handleParseMealRequest(args: {
             // FOOD_ONE_AGENT: the one agent answers. Null (it failed, or the
             // card was cut): today's parse and router below, as if it were off.
             const one = oneAgent
-              ? await runOne({ savedMealsP, supportsCreate, onStatus: (label) => send("status", { label }) })
+              ? await runOne({ savedMealsP, supportsCreate, coach, onStatus: (label) => send("status", { label }) })
               : null;
             const pendingMeal = !one && foodContext.pendingMeal && continuesPendingMeal(await intentP)
               ? foodContext.pendingMeal : null;
@@ -4697,7 +4699,7 @@ async function handleParseMealRequest(args: {
       if (oneAgent) {
         // FOOD_ONE_AGENT: the one agent answers. Null (it failed, or the card
         // was cut): today's paths below, as if the switch were off.
-        const one = await runOne({ savedMealsP, supportsCreate });
+        const one = await runOne({ savedMealsP, supportsCreate, coach });
         if (one) {
           outcomeSeen = one.outcome;
           const autoRes = one.outcome.action === "log" ? await finishAutoLog(one.result) : null;

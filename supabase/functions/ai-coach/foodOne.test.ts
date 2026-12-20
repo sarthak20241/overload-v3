@@ -750,6 +750,51 @@ Deno.test("lines that are not a list go back with that reason, so the record say
   assertStringIncludes(out.stats.refused.join(" "), "log_meal: lines was text, not a list");
 });
 
+// ── ask_coach: the rest of the app, by Drona's full coach (askCoach.ts) ──
+
+const coachOf = (answer: { text: string; card: { name: string; input: Record<string, unknown> } | null } | null) => {
+  const asked: { question: string; whole: boolean }[] = [];
+  return { asked, coach: (ask: { question: string; whole: boolean }) => { asked.push(ask); return Promise.resolve(answer); } };
+};
+const APP = { topics: [{ id: "workouts", about: "their recent sessions" }], read: () => Promise.resolve({}) };
+
+Deno.test("with the app coach, the agent holds ask_coach and not the plain read of app data", () => {
+  const m = scripted([]);
+  const withCoach = toolsForOne(deps(m, { coach: coachOf(null).coach, app: APP }), false).map((t) => t.name);
+  const without = toolsForOne(deps(m, { app: APP }), false).map((t) => t.name);
+  assertEquals([withCoach.includes("ask_coach"), withCoach.includes("load_app_data")], [true, false]);
+  assertEquals([without.includes("ask_coach"), without.includes("load_app_data")], [false, true]);
+});
+
+Deno.test("a message that is all for the app coach: the coach answers the person, with the change it offers", async () => {
+  const c = coachOf({ text: "Done when you confirm: 2,000 kcal a day.", card: { name: "set_targets", input: { kcal: 2000 } } });
+  const m = scripted([[{ name: "ask_coach", input: { question: "set my calories to 2000", whole_message: true } }]]);
+  const out = await runFoodOne(input({ text: "set my calories to 2000" }), deps(m, { coach: c.coach }));
+  assert(out.kind === "reply");
+  assertEquals([out.text, out.coach, out.card?.name, out.stats.calls], ["Done when you confirm: 2,000 kcal a day.", true, "set_targets", 1]);
+  assertEquals(c.asked, [{ question: "set my calories to 2000", whole: true }]);
+});
+
+Deno.test("the app coach could not answer: the person is told so, and nothing is made up", async () => {
+  const m = scripted([[{ name: "ask_coach", input: { question: "how many calories left?", whole_message: true } }]]);
+  const out = await runFoodOne(input({ text: "how many calories left?" }), deps(m, { coach: coachOf(null).coach }));
+  assert(out.kind === "reply");
+  assertEquals([out.text, out.coach], ["I could not get to that just now. Ask me again in a moment.", true]);
+});
+
+Deno.test("food and an app question in one message: the coach's answer comes back as data, and the food is still logged", async () => {
+  const c = coachOf({ text: "You have 1,200 kcal left.", card: null });
+  const m = scripted([
+    [{ name: "ask_coach", input: { question: "how many calories do I have left?", whole_message: false } }],
+    [{ name: "log_meal", input: { lines: [est({})], say: "You have 1,200 kcal left." } }],
+  ]);
+  const out = await runFoodOne(input({ text: "300 gram guava, how many calories do I have left?" }), deps(m, { coach: c.coach }));
+  assert(out.kind === "log");
+  assertEquals([out.result.parsed?.items[0].kcal, out.result.parsed?.drona_line], [204, "You have 1,200 kcal left."]);
+  assertEquals(c.asked.map((a) => a.whole), [false]);
+  assertStringIncludes(JSON.stringify(m.bodies[1].messages), "You have 1,200 kcal left.");
+});
+
 // ── Words, questions, saves ──────────────────────────────────────────────────
 
 Deno.test("reply and ask_user end the run in words, with no card", async () => {

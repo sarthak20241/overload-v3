@@ -102,6 +102,13 @@ Deno.test("a reply has no card to carry its tokens, so the food_one row counts t
   assertEquals([row.input_tokens, row.output_tokens, row.cache_read_tokens], [1000, 50, 800]);
 });
 
+Deno.test("the app coach's answer reaches the app as the coach's: its words, and the change it offers", async () => {
+  configure([[{ name: "ask_coach", input: { question: "set my calories to 2000", whole_message: true } }]]);
+  const coach = () => Promise.resolve({ text: "2,000 kcal a day, when you confirm.", card: { name: "set_targets", input: { kcal: 2000 } } });
+  const got = await runOneMessage(args({ text: "set my calories to 2000", coach }));
+  assertEquals([got?.outcome.action, got?.outcome.reply, got?.outcome.coach, got?.outcome.coachCard?.name], ["reply", "2,000 kcal a day, when you confirm.", true, "set_targets"]);
+});
+
 Deno.test("a save card maps to the create outcome", async () => {
   configure([[{ name: "save_card_as_meal", input: { name: "Lunch", log_now: false, summary: "Lunch, 1 item. Want it in My Meals?" } }]]);
   const got = await runOneMessage(args({ text: "save this as lunch", card: { lines: [line], total: 1, previousItems: [prev] } }));

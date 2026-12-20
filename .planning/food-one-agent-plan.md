@@ -297,6 +297,14 @@ time is a search function that applies the "public or mine" rule itself
 
 Spent on the four runs: 4.1 cents.
 
+Merged with main on 2026-12-20. Main had gained `ask_coach` (askCoach.ts):
+the food box hands an app question or change to Drona's full coach, who can
+offer a change card. The one agent now holds that tool when FOOD_COACH is on
+(a message that is all for the coach: the coach answers the person; beside
+food: its answer comes back as data and the food is still logged). The plain
+read `load_app_data` is the door only when there is no coach. This wiring has
+unit tests; no real model has run it.
+
 Differences from the plan below:
 
 - The on-demand tool is `load_app_data` with six topics (profile, nutrition,

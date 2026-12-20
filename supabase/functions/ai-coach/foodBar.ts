@@ -1187,6 +1187,9 @@ export async function runOneMessage(args: {
   warm?: FoodBarWarm;
   /** The rest of the app, read on demand (foodOneApp.ts). */
   app?: { topics: AppTopic[]; read(topic: string): Promise<unknown> };
+  /** ask_coach (askCoach.ts): Drona's full coach for the rest of the app. With
+   *  it the agent holds ask_coach in place of the plain read. */
+  coach?: FoodBarCoach | null;
   logUsage: (row: FoodBarUsageRow) => void;
   userId: string;
   onStatus?: (label: string) => void;
@@ -1275,6 +1278,7 @@ export async function runOneMessage(args: {
           }
           : {}),
         ...(args.app ? { app: { topics: args.app.topics.map((t) => ({ id: t.id, about: t.about })), read: args.app.read } } : {}),
+        ...(args.coach ? { coach: args.coach } : {}),
         canSave: args.supportsCreate,
         onStatus: args.onStatus,
         log: (m) => console.log(m),
@@ -1329,7 +1333,7 @@ export async function runOneMessage(args: {
     return { outcome: { ...base, action: "log", result: out.result, ...(out.answered ? { answered: true } : {}) }, result: out.result, firstParse: null, one: out };
   }
   if (out.kind === "create") return { outcome: { ...base, action: "create", create: out.create }, result: noParseResult(), firstParse: null, one: out };
-  return { outcome: { ...base, action: "reply", reply: out.text }, result: noParseResult(), firstParse: null, one: out };
+  return { outcome: { ...base, action: "reply", reply: out.text, ...coachPart(out) }, result: noParseResult(), firstParse: null, one: out };
 }
 
 // ── The first message (FOOD_FIRST_GATE) ─────────────────────────────────────
