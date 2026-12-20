@@ -326,7 +326,7 @@ const s = StyleSheet.create({
   heroEyebrow: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   heroTitle: { fontSize: 40, lineHeight: 44, fontFamily: FontFamily.display, letterSpacing: TITLE_LETTER_SPACING, marginTop: 4 },
   heroMeta: { fontSize: FontSize.base, fontWeight: FontWeight.medium, marginTop: 4 },
-  heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 8 },
+  heroReason: { fontSize: FontSize.md, lineHeight: 19, marginTop: 4 },
   heroPill: {
     flexDirection: 'row',
     alignItems: 'center',

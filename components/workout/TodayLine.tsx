@@ -16,7 +16,7 @@ import { useSync } from '@/components/SyncProvider';
 import { Icon } from '@/components/ui/Icon';
 import { TodayExtrasSheet, type ExtraRow } from '@/components/workout/TodayExtrasSheet';
 import { WarmupTimer } from '@/components/workout/WarmupTimer';
-import { FontSize, FontWeight, Spacing } from '@/constants/theme';
+import { FontSize, FontWeight } from '@/constants/theme';
 import { usePreferences } from '@/hooks/usePreferences';
 import { useTheme } from '@/hooks/useTheme';
 import { loadActivityProgress } from '@/lib/activityProgress';
@@ -201,7 +201,8 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
 }
 
 const s = StyleSheet.create({
-  line: { alignSelf: 'flex-start', flexDirection: 'row', marginTop: Spacing.sm },
+  // Close to the name above and the texts below: they read as one block.
+  line: { alignSelf: 'flex-start', flexDirection: 'row', marginTop: 2, marginBottom: -3 },
   mark: { justifyContent: 'center', marginRight: 4 },
   text: { flexShrink: 1, fontSize: FontSize.md, lineHeight: LINE_HEIGHT, fontWeight: FontWeight.semibold },
 });
