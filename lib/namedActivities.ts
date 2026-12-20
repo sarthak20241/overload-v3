@@ -88,8 +88,8 @@ export function cardioLine(sports: readonly string[], too = false): string {
 /** The line when yoga is on offer too. "game" goes, so it stays short: "Add yoga, tennis or run". */
 export function yogaAndCardioLine(sports: readonly string[], rest: boolean): string {
   const [a = 'walk', b] = sports;
-  const what = b ? `oga, ${a.replace(' game', '')} or ${b.replace(' game', '')}` : `oga or a ${a}`;
-  return rest ? `Y${what} today` : `Add y${what}`;
+  const others = b ? `, ${a.replace(' game', '')} or ${b.replace(' game', '')}` : ` or a ${a}`;
+  return rest ? `Yoga${others} today` : `Add yoga${others}`;
 }
 
 /** "Swim, ride or walk": up to three of them, for the sheet. */
