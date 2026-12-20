@@ -168,6 +168,7 @@ deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Ico
 deno test --allow-all lib/themeNames.test.ts # app themes: dark (default, white on black), light, and volt (trial); an unknown stored name keeps the default
 deno test --allow-all lib/tabShown.test.ts # bottom tabs: a built tab slides in on the tap itself (from its side of the bar), an unbuilt one waits for the library and cuts; two quick taps never flick back; a tap that led nowhere goes back; tap-to-focus time for the tab_switch event; a tab settles (its body and Drona ring may move) only after its slide
 deno test --allow-all lib/startSheetList.test.ts # Start Workout sheet: the saved list and the network list show in one order (oldest first), so no row jumps
+deno test --allow-all lib/lateOpen.test.ts # a drawer that is built before the tap: the slide starts in the tap, React hears it one task later, and a close in between is not lost
 deno test --allow-all lib/sheetSpring.test.ts # a drawer moved by the native driver: a spring with no bounce moves in every picture at 60, 90 and 120 Hz (a timing has only 60 steps a second)
 deno test --allow-all lib/sameJson.test.ts # unlessSame: a refresh that reads the same data keeps the old value, so the screen does not redraw
 deno test --allow-all lib/keyboardCover.test.ts # keyboard lift: on Android RN's keyboard height leaves out the nav bar (edge-to-edge), so lifts add it back; iOS unchanged

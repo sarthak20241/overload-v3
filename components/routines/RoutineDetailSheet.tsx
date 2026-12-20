@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useBodyPause } from '@/hooks/useBodyPause';
 import { useSpotlightComplete, useSpotlightTarget, useSpotlightTour } from '@/components/spotlight/SpotlightProvider';
 import {
@@ -27,6 +27,7 @@ import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { SheetLayer, type SheetLayerHandle } from '@/components/ui/SheetLayer';
 import { useNativeSheet } from '@/hooks/useNativeSheet';
 
 // Shared routine-detail / session-preview sheet. Used by the Routines screen
@@ -91,8 +92,9 @@ interface Props {
   warm?: RoutineRaw | null;
 }
 
-/** `begin(id)`: start the slide of the sheet that is kept built, before React draws. */
-export type RoutineDetailSheetHandle = { begin: (routineId: string) => boolean };
+/** `begin(id)`: start the slide of the sheet that is kept built, before React draws.
+ *  `undoBegin`: closed again before `routine` was set. */
+export type RoutineDetailSheetHandle = { begin: (routineId: string) => boolean; undoBegin: () => void };
 
 /** "0:45 · " for a timed slot with a target, "8-12 reps · " for a rep slot, and
  *  nothing for a timed slot without one (its stored 8-12 reps is only the
@@ -112,46 +114,19 @@ const CLIP_STEP_MS = 70;
 /** Same object when there is nothing to clear, so no redraw. */
 const noSwaps = (prev: SessionSwaps): SessionSwaps => (Object.keys(prev).length ? {} : prev);
 
-/**
- * The full-screen layer of the sheet. It holds "takes taps" itself, so a sheet
- * that slides before React has drawn it (`begin`) takes them after one small
- * redraw. Without it a tap on the moving sheet went to the screen behind.
- */
-const SheetLayer = forwardRef<{ wake: () => void }, { open: boolean; children: ReactNode }>(function SheetLayer({ open, children }, ref) {
-  const [awake, setAwake] = useState(false);
-  useImperativeHandle(ref, () => ({ wake: () => setAwake(true) }), []);
-  useEffect(() => { if (open) setAwake(false); }, [open]);
-  const on = open || awake;
-  return (
-    <View
-      // A view with only a layout gets no native view of its own on Android,
-      // until pointerEvents turns 'none'. It was then put in at the start of the
-      // close, and every view of the sheet moved into it, clips too: one picture
-      // of 150 ms (trace on a OnePlus, 2026-12-20).
-      collapsable={false}
-      style={s.backdrop}
-      pointerEvents={on ? 'auto' : 'none'}
-      // Built but not open: a screen reader must not find it.
-      accessibilityElementsHidden={!on}
-      importantForAccessibility={on ? 'auto' : 'no-hide-descendants'}
-    >
-      {children}
-    </View>
-  );
-});
-
 export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap, onUpChange, warm = null }, handle) {
   const { C } = useTheme();
   // The routine stays on the sheet until the sheet is down.
-  const { mounted, slid, onSheetLayout, begin, slideStyle, dimStyle } = useNativeSheet(!!openRoutine, { warm: !!warm, onSlideIn: () => onUpChange?.(true) });
-  const layer = useRef<{ wake: () => void }>(null);
+  const { mounted, slid, onSheetLayout, begin, undoBegin, slideStyle, dimStyle } = useNativeSheet(!!openRoutine, { warm: !!warm, onSlideIn: () => onUpChange?.(true) });
+  const layer = useRef<SheetLayerHandle>(null);
   useImperativeHandle(handle, () => ({
     begin: (id) => {
       const started = begin(id);
       if (started) layer.current?.wake();
       return started;
     },
-  }), [begin]);
+    undoBegin: () => { layer.current?.rest(); undoBegin(); },
+  }), [begin, undoBegin]);
   const lastRoutine = useRef(openRoutine);
   if (openRoutine) lastRoutine.current = openRoutine;
   const routine = openRoutine ?? (mounted ? lastRoutine.current : warm);
@@ -478,9 +453,6 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
 });
 
 const s = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-  },
   slide: {
     flex: 1,
     justifyContent: 'flex-end',
