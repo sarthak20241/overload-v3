@@ -26,8 +26,10 @@ import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
  * `mounted` stays true until the sheet is down, so keep its content till then.
  * `lifts`: the sheet can stand above the keyboard, so it must go down further
  * than its own height to be gone.
+ * `onSlideIn` runs just after the slide up has begun: what it redraws does not
+ * keep the sheet waiting.
  */
-export function useNativeSheet(open: boolean, { lifts = false }: { lifts?: boolean } = {}) {
+export function useNativeSheet(open: boolean, { lifts = false, onSlideIn }: { lifts?: boolean; onSlideIn?: () => void } = {}) {
   const { height } = useWindowDimensions();
   // Below the screen until the sheet is measured, so it never flashes in place.
   const y = useRef(new Animated.Value(height)).current;
@@ -39,7 +41,12 @@ export function useNativeSheet(open: boolean, { lifts = false }: { lifts?: boole
   const raf = useRef<number | null>(null);
   const reduceMotion = useReducedMotion();
 
+  const tellSlideIn = useRef(onSlideIn);
+  tellSlideIn.current = onSlideIn;
+
   const slideIn = useCallback(() => {
+    // A task of its own, so the spring reaches the native side first.
+    setTimeout(() => tellSlideIn.current?.(), 0);
     const done = ({ finished }: { finished: boolean }) => { if (finished) setSlid(true); };
     if (reduceMotion) { y.setValue(0); done({ finished: true }); return; }
     Animated.spring(y, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start(done);

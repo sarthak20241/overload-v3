@@ -84,7 +84,7 @@ interface Props {
   onAskCoach?: () => void;
   /** Show a swap button on each exercise (signed-in only; guests have no catalog to rank). */
   allowSwap?: boolean;
-  /** True once the sheet is up, false once it is down: never during a slide. */
+  /** True as the sheet starts to slide up, false once it is down. */
   onUpChange?: (up: boolean) => void;
 }
 
@@ -106,7 +106,7 @@ const CLIP_STEP_MS = 70;
 export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap, onUpChange }: Props) {
   const { C } = useTheme();
   // The routine stays on the sheet until the sheet is down.
-  const { mounted, slid, onSheetLayout, slideStyle } = useNativeSheet(!!openRoutine);
+  const { mounted, slid, onSheetLayout, slideStyle } = useNativeSheet(!!openRoutine, { onSlideIn: () => onUpChange?.(true) });
   const lastRoutine = useRef(openRoutine);
   if (openRoutine) lastRoutine.current = openRoutine;
   const routine = openRoutine ?? (mounted ? lastRoutine.current : null);
@@ -128,7 +128,7 @@ export function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorko
   useBodyPause(!!routine);
   const tellUp = useRef(onUpChange);
   tellUp.current = onUpChange;
-  useEffect(() => { tellUp.current?.(slid); }, [slid]);
+  useEffect(() => { if (!mounted) tellUp.current?.(false); }, [mounted]);
   const units = useUnits();
   const insets = useSafeAreaInsets();
   // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
