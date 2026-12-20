@@ -3,7 +3,6 @@ import { useBodyPause } from '@/hooks/useBodyPause';
 import {
   View, Text, TouchableOpacity, Pressable, ScrollView, StyleSheet, BackHandler, useWindowDimensions,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
@@ -11,6 +10,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { BodyHeatmap } from '@/components/ui/BodyHeatmap';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { useTheme } from '@/hooks/useTheme';
 import { abbreviateNumber } from '@/lib/format';
 import { metricTypeOf } from '@/lib/exercises';
@@ -64,7 +64,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
   const insets = useSafeAreaInsets();
   const units = useUnits();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { mounted, slideStyle } = useSheetSlide(visible, 320, 200);
+  const { mounted, slide } = useSheetSlide(visible);
 
   // <Portal> has no onRequestClose, so the Android back button closes it here.
   useEffect(() => {
@@ -99,14 +99,14 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
 
   return (
     <Portal>
-      <View style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
+      <View collapsable={false} style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
         {visible && (
           <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} />
         )}
-        <Animated.View
+        <SheetView
+          slide={slide}
           style={[
             s.sheet,
-            slideStyle,
             { backgroundColor: C.elevated, maxHeight: windowHeight * 0.88, paddingBottom: insets.bottom + Spacing.md },
           ]}
         >
@@ -234,7 +234,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
               </PressableScale>
             </View>
           ) : null}
-        </Animated.View>
+        </SheetView>
       </View>
     </Portal>
   );

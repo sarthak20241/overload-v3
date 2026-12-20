@@ -19,6 +19,7 @@ import { track } from '@/lib/analytics';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { haptics } from '@/lib/haptics';
 import { saveFuelDays, savePlannedFuelDays } from '@/lib/dietData';
 import { loadActiveProgram } from '@/lib/programData';
@@ -74,7 +75,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const { mounted, slideStyle } = useSheetSlide(open);
+  const { mounted, slide } = useSheetSlide(open);
   const [kbHeight, setKbHeight] = useState(0);
 
   useEffect(() => {
@@ -184,7 +185,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
 
   return (
     <Portal>
-      <View style={s.backdrop} pointerEvents={open ? 'auto' : 'none'}>
+      <View collapsable={false} style={s.backdrop} pointerEvents={open ? 'auto' : 'none'}>
         {open && (
           <Animated.View
             entering={FadeIn.duration(200)}
@@ -194,8 +195,9 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
             <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
           </Animated.View>
         )}
-        <Animated.View
-          style={[s.sheet, slideStyle, {
+        <SheetView
+          slide={slide}
+          style={[s.sheet, {
             backgroundColor: C.elevated,
             paddingBottom: kbHeight > 0 ? Spacing.md : insets.bottom + Spacing.md,
             marginBottom: kbHeight,
@@ -303,7 +305,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
           <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy ? 0.5 : 1 }]}>
             <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save fuel days'}</Text>
           </Pressable>
-        </Animated.View>
+        </SheetView>
       </View>
     </Portal>
   );

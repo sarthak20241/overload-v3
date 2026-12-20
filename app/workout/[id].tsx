@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TouchableOpacity, TextInput, ScrollView, FlatList,
   StyleSheet, Pressable, BackHandler,
-  Keyboard, Platform, useWindowDimensions, AppState,
+  Keyboard, Platform, useWindowDimensions,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -66,6 +66,7 @@ import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { useToast } from '@/components/ui/Toast';
 import { openMusicApp } from '@/lib/musicLinks';
 import { useClerkUser } from '@/hooks/useClerkUser';
@@ -681,8 +682,8 @@ export default function ActiveWorkoutScreen() {
 
   // Transform-driven slide for the finish sheet — Reanimated's entering/exiting
   // would pin its frame and swallow the keyboard lift. See useSheetSlide.
-  const { mounted: finishSheetMounted, slideStyle: finishSlideStyle } =
-    useSheetSlide(showFinishSheet, 350, 200);
+  const { mounted: finishSheetMounted, slide: finishSlide } =
+    useSheetSlide(showFinishSheet);
 
   // Load routine on mount
   useEffect(() => {
@@ -4268,7 +4269,7 @@ export default function ActiveWorkoutScreen() {
           sessions only — one-tap save the performed exercises as a reusable routine. */}
       <Portal>
         {finishSheetMounted && (
-        <View style={styles.modalBackdrop} pointerEvents={showFinishSheet ? 'auto' : 'none'}>
+        <View collapsable={false} style={styles.modalBackdrop} pointerEvents={showFinishSheet ? 'auto' : 'none'}>
           {/* Backdrop tracks `showFinishSheet`, so the dim clears the moment the
               sheet is dismissed instead of lingering through the slide-out. */}
           {showFinishSheet && (
@@ -4277,10 +4278,10 @@ export default function ActiveWorkoutScreen() {
               onPress={() => setShowFinishSheet(false)}
             />
           )}
-          <Animated.View
+          <SheetView
+            slide={finishSlide}
             style={[
               styles.modalSheet,
-              finishSlideStyle,
               {
                 backgroundColor: C.elevated,
                 // Same keyboard handling as the custom-exercise sheet: <Portal>
@@ -4456,7 +4457,7 @@ export default function ActiveWorkoutScreen() {
                 </TouchableOpacity>
               </View>
             </Pressable>
-          </Animated.View>
+          </SheetView>
         </View>
         )}
       </Portal>

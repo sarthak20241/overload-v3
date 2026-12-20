@@ -24,6 +24,7 @@ import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { useBasicInfo, useUnits } from '@/hooks/useBasicInfo';
 import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { liftTextIn, tapeUnit, typedNumber, weightIn, weightText, type UnitKind } from '@/lib/unitPrefs';
@@ -375,7 +376,7 @@ function BottomDrawer({
 
   // Transform-driven slide — see useSheetSlide for why this can't be
   // Reanimated's entering/exiting (they would pin the keyboard lift below).
-  const { mounted, slideStyle } = useSheetSlide(visible, 320, 200);
+  const { mounted, slide } = useSheetSlide(visible);
 
   // <Portal> has no onRequestClose, so wire the Android hardware back button.
   useEffect(() => {
@@ -412,16 +413,16 @@ function BottomDrawer({
   return (
     <Portal>
       {mounted && (
-      <View style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents={visible ? 'auto' : 'none'}>
+      <View collapsable={false} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents={visible ? 'auto' : 'none'}>
         {/* Backdrop tracks `visible`, so it clears the moment the sheet is
             dismissed instead of lingering through the slide-out. */}
         {visible && (
           <Pressable style={[StyleSheet.absoluteFillObject, { backgroundColor: C.overlay }]} onPress={onClose} />
         )}
-        <Animated.View
+        <SheetView
+          slide={slide}
           style={[
             styles.drawerSheet,
-            slideStyle,
             {
               // Lift above the keyboard: this sheet renders in the app's own
               // window via <Portal>, which is not resized for the keyboard.
@@ -440,7 +441,7 @@ function BottomDrawer({
             <View style={[styles.drawerHandle, { backgroundColor: C.handle }]} />
             {children}
           </View>
-        </Animated.View>
+        </SheetView>
       </View>
       )}
     </Portal>

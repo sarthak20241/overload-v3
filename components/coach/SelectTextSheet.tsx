@@ -76,7 +76,7 @@ export function SelectTextSheet({
   return (
     <Portal>
       <Pressable style={[s.backdrop, { backgroundColor: C.overlay }]} onPress={onClose}>
-        <SheetSlide inMs={280} outMs={180}>
+        <SheetSlide outMs={180}>
           <View
             style={[s.sheet, { backgroundColor: C.elevated, paddingBottom: insets.bottom + Spacing.lg }]}
           >

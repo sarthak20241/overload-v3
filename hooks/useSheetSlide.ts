@@ -1,73 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
-import {
-  Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming,
-} from 'react-native-reanimated';
+import { useMemo } from 'react';
+import { useNativeSheet } from '@/hooks/useNativeSheet';
 
 /**
- * Slide-up/slide-down animation for a bottom sheet, driven by a transform we
- * own rather than by Reanimated's `entering`/`exiting` layout animations.
+ * The slide of a bottom sheet that lifts itself above the keyboard.
  *
- * Why this exists: a view carrying `entering`/`exiting` keeps the native frame
- * Reanimated gave it, so every later layout change on that view is dropped —
- * including a plain layout change on a parent. Our sheets render through
- * <Portal> (the app's own window, which the OS does not resize for the
- * keyboard), so they lift themselves with `marginBottom: kbHeight` and cap
- * themselves with `maxHeight`. Both are layout, so both were silently ignored:
- * the sheet stayed flush to the screen bottom and the keyboard buried its input
- * and its primary button. A transform leaves the sheet under normal layout, so
- * the lift and the cap work again.
+ * Our sheets render through <Portal>, in the app's own window, which the OS
+ * does not resize for the keyboard. So they lift with `marginBottom: kbHeight`
+ * and cap themselves with `maxHeight`. Both are layout. Never give the sheet
+ * Reanimated's `entering`/`exiting`: that pins its frame, the lift is dropped,
+ * and the keyboard covers the sheet's input and its main button. This slide is
+ * a transform on the native driver (hooks/useNativeSheet), so the lift works.
  *
- * Usage:
- *   const { mounted, slideStyle } = useSheetSlide(visible);
+ *   const { mounted, slide } = useSheetSlide(visible);
  *   <Portal>{mounted && (
- *     <View style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents={visible ? 'auto' : 'none'}>
+ *     <View collapsable={false} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents={visible ? 'auto' : 'none'}>
  *       {visible && <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />}
- *       <Animated.View style={[styles.sheet, slideStyle, { marginBottom: kbHeight }]}>…</Animated.View>
+ *       <SheetView slide={slide} style={[styles.sheet, { marginBottom: kbHeight }]}>...</SheetView>
  *     </View>
  *   )}</Portal>
  *
- * `mounted` stays true through the closing animation so the sheet can slide
- * back out before it unmounts — gate the sheet on it, and the backdrop on
- * `visible` so the dim clears the moment the user dismisses.
- *
- * @param visible Whether the sheet should be open.
- * @param inDuration Slide-in duration, to match whatever each sheet used before.
- * @param outDuration Slide-out duration.
+ * `mounted` stays true until the sheet is down: gate the sheet on it, and the
+ * dim on `visible`, so the dim clears the moment the person closes it.
+ * Keep `collapsable={false}`: without it Android rebuilds the whole sheet when
+ * pointerEvents changes, right as the close starts.
  */
-export function useSheetSlide(visible: boolean, inDuration = 320, outDuration = 200) {
-  const { height } = useWindowDimensions();
-  // Starts off-screen so the first frame after mount is already below the fold,
-  // never a flash of the sheet in its resting place.
-  const translateY = useSharedValue(height);
-  const [mounted, setMounted] = useState(visible);
-  // The close animation's callback lands later, on the JS thread. A sheet that
-  // was opened again in the meantime must not be unmounted by it: that left
-  // `visible` true with nothing drawn, so the sheet could not be opened at
-  // all. It happened to a sheet opened right as its screen first mounted (the
-  // mount's own close ran late) and after a Fast Refresh.
-  const visibleRef = useRef(visible);
-  const unmountIfClosed = useCallback(() => {
-    if (!visibleRef.current) setMounted(false);
-  }, []);
-
-  useEffect(() => {
-    visibleRef.current = visible;
-    if (visible) {
-      // Two steps: the sheet first, and the slide only once it is there. A
-      // slide started before a heavy sheet was drawn had
-      // run out by the time it showed, so the sheet jumped up (video from a
-      // user's Android phone, 2026-12-19).
-      if (!mounted) { setMounted(true); return; }
-      translateY.value = withTiming(0, { duration: inDuration, easing: Easing.out(Easing.cubic) });
-    } else if (mounted) {
-      translateY.value = withTiming(height, { duration: outDuration }, (finished) => {
-        if (finished) runOnJS(unmountIfClosed)();
-      });
-    }
-  }, [visible, mounted, height, inDuration, outDuration, translateY, unmountIfClosed]);
-
-  const slideStyle = useAnimatedStyle(() => ({ transform: [{ translateY: translateY.value }] }));
-
-  return { mounted, slideStyle };
+export function useSheetSlide(visible: boolean) {
+  const { mounted, onSheetLayout, slideStyle } = useNativeSheet(visible, { lifts: true });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- slideStyle always holds the same Animated.Value
+  const slide = useMemo(() => ({ onLayout: onSheetLayout, style: slideStyle }), [onSheetLayout]);
+  return { mounted, slide };
 }
+
+export type SheetSlideProps = ReturnType<typeof useSheetSlide>['slide'];
