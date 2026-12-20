@@ -18,7 +18,7 @@
     "food log",
     "calories"
   ],
-  "icon": "./assets/icon.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://tryoverload.app/chatgpt-claude",
   "supportUrl": "https://tryoverload.app/chatgpt-claude",
   "privacyPolicyUrl": "https://tryoverload.app/privacy.html",
