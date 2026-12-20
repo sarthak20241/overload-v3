@@ -89,6 +89,43 @@ export const YOGA_FLOWS: readonly (readonly WarmupMove[])[] = [[
   { name: "Child's Pose", dose: '45 sec', seconds: 45 },
 ]];
 
+/** Three short lines a move, in the order they show while it runs (tipAt). The full steps: lib/exerciseSteps.ts. */
+export const WARMUP_TIPS: Record<string, readonly [string, string, string]> = {
+  'March in Place': ['Lift your knee to hip height', 'Swing the other arm forward', 'Land softly, keep an easy pace'],
+  'Jumping Jacks': ['Jump your feet apart, arms up', 'Land softly', 'Keep your knees loose'],
+  'Arm Circles': ['Start with small circles', 'Halfway, turn the circles around', 'Keep your shoulders down'],
+  'Arm Swings': ['Swing your arms across in a hug', 'Open them wide again', 'Change which arm is on top'],
+  'Ankle Rocks': ['Push your knee over your toes', 'Halfway, change sides', 'Keep your heel on the floor'],
+  'Standing Knee Hug': ['Pull one knee to your chest', 'Change sides each time', 'Stand tall for a moment'],
+  'Leg Swings': ['Start small, like a pendulum', 'Halfway, change legs', 'Keep your body tall and still'],
+  'Bodyweight Squat': ['Sit down between your hips', 'Keep your heels on the floor', 'Push the floor away, go slowly'],
+  'Leg Circles': ['Draw slow, small circles', 'Halfway, change legs', 'Keep your hips level'],
+  'Side Lunge': ['Sit back over one foot', 'Keep the other leg straight', 'Keep both feet flat'],
+  Inchworm: ['Fold and walk your hands out', 'Make one straight line', 'Walk your feet up, then stand'],
+  "World's Greatest Stretch": ['Take a long step into a lunge', 'Reach one arm to the ceiling', 'Look up at your hand'],
+  'Scapular Push-up': ['Keep your arms straight', 'Let your chest sink', 'Push until your upper back is round'],
+  'Kneeling Back Rotation': ['Open one arm to the ceiling', 'Follow your hand with your eyes', 'Keep your hips still'],
+  'Bird Dog': ['Reach one arm and the other leg', 'Keep your back flat', 'Hold for a moment, then change'],
+  'Glute Bridge': ['Push through your heels', 'Squeeze your glutes at the top', 'Lower slowly'],
+  'Mountain Pose': ['Breathe in and reach up', 'Keep your shoulders down', 'Breathe out, lower your arms'],
+  'Cat-Cow': ['Breathe in and lift your chest', 'Breathe out, round your back', 'Move with your breath'],
+  'Thread the Needle': ['Slide one arm under the other', 'Rest your shoulder on the floor', 'Keep your hips over your knees'],
+  'Downward-Facing Dog': ['Push the floor away', 'Keep your knees a little bent', 'Press one heel down, then the other'],
+  'Low Lunge': ['Let your hips sink forward', 'Keep your knee over the ankle', 'Lift your chest'],
+  'Cobra Pose': ['Lift your chest slowly', 'Keep your elbows bent', 'Shoulders away from your ears'],
+  'Standing Forward Fold': ['Fold from your hips', 'Keep your knees soft', 'Let your head hang'],
+  "Child's Pose": ['Sit back to your heels', 'Rest your forehead on the floor', 'Breathe slowly into your back'],
+  'Warrior II': ['Bend the front knee over the ankle', 'Reach both arms out level', 'Look over your front hand'],
+  'Triangle Pose': ['Keep both legs straight', 'Rest your hand on your shin', 'Open your chest to the side'],
+  'Chair Pose': ['Sit back as if there is a chair', 'Keep your heels down', 'Lift your chest'],
+  'Seated Twist': ['Sit tall', 'Breathe in and grow', 'Breathe out and turn a little more'],
+  'Puppy Pose': ['Let your chest sink', 'Keep your hips over your knees', 'Breathe into your upper back'],
+  'Camel Pose': ['Lift your chest up', 'Push your hips forward', 'Stop if your lower back pinches'],
+  'Boat Pose': ['Keep your chest lifted', 'Bend your knees if it is hard', 'Keep breathing'],
+  'Seated Forward Fold': ['Reach forward along your legs', 'Let your head relax', 'Breathe out and fold a little more'],
+  'Supine Twist': ['Let your knees sink to one side', 'Keep both shoulders down', 'Breathe and let go'],
+};
+
 /** What the app's muscle groups mean here, the finer custom ones too ("Upper Chest", "Lats"). First match wins. */
 const AREA_WORDS: [RegExp, Area][] = [
   [/chest/i, 'chest'],
@@ -187,6 +224,33 @@ export function timerSteps(moves: readonly WarmupMove[]): TimerStep[] {
   });
 }
 
+/** The one line under the clip: what to do now, then the move's three tips, each for a third of the hold. */
+export function tipAt(step: TimerStep, left: number): string {
+  if (step.kind === 'ready') return step.side === 'Other side' ? 'Change sides' : 'Get in place';
+  return WARMUP_TIPS[step.move.name]?.[Math.min(2, Math.floor((1 - left / step.seconds) * 3))] ?? '';
+}
+
+/** How much of the move at `at` is done, 0 to 1, both sides together. The getting ready does not count. */
+export function moveFill(steps: readonly TimerStep[], at: number, left: number): number {
+  const { move } = steps[at];
+  const done = steps.reduce((n, x, i) => (
+    x.move !== move || x.kind !== 'go' || i > at ? n : n + x.seconds - (i === at ? left : 0)), 0);
+  return done / move.seconds;
+}
+
+/** Where Previous goes: the start of this move, or of the one before when this one has not begun. */
+export function previousStep(steps: readonly TimerStep[], at: number): number {
+  const startOf = (i: number) => steps.findIndex((x) => x.move === steps[i].move);
+  const start = startOf(at);
+  return at > start || at === 0 ? start : startOf(at - 1);
+}
+
+/** Where Next goes: the start of the move after this one; steps.length after the last one. */
+export function nextStep(steps: readonly TimerStep[], at: number): number {
+  const i = steps.findIndex((x, n) => n > at && x.move !== steps[at].move);
+  return i < 0 ? steps.length : i;
+}
+
 /**
  * The warm-up a new workout starts with. null = none: a session that is all
  * cardio starts easy by itself, and a yoga session needs no yoga first.
@@ -200,7 +264,7 @@ export function newWarmup(
   const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
   // Yoga was asked for by name, so it shows also for someone who turned the block off.
   return opts.yoga
-    ? { kind: 'yoga', moves: [...YOGA_FLOWS[day % YOGA_FLOWS.length]], status: 'open' }
+    ? { kind: 'yoga', moves: [...YOGA_FLOWS[Math.abs(day) % YOGA_FLOWS.length]], status: 'open' }
     : { kind: 'moves', moves: pickWarmup(exercises.map((e) => e.muscle_group), day), status: opts.on ? 'open' : 'off' };
 }
 

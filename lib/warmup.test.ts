@@ -1,7 +1,8 @@
 // deno test --allow-all lib/warmup.test.ts
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
-  countSkip, newWarmup, pickWarmup, SKIPS_TO_STOP, WARMUP_MOVES, warmupLabel, warmupMinutes, warmupToSave, YOGA_FLOWS, YOGA_POSES, tickMove, timerSteps, warmupMovesToSave } from './warmup.ts';
+  countSkip, newWarmup, pickWarmup, SKIPS_TO_STOP, WARMUP_MOVES, warmupLabel, warmupMinutes, warmupToSave, YOGA_FLOWS, YOGA_POSES, tickMove, timerSteps, warmupMovesToSave,
+  moveFill, nextStep, previousStep, tipAt, WARMUP_TIPS } from './warmup.ts';
 import { everydaySteps } from './exerciseSteps.ts';
 import { findClipId, normClipName } from './exerciseClipPick.ts';
 
@@ -70,6 +71,7 @@ Deno.test('a new workout: open, off when turned off, yoga when asked for, none f
 Deno.test('the yoga flows take turns, and one day has one flow', () => {
   const first = (d: Date) => newWarmup([], { on: true, yoga: true, now: d })!.moves[0].name;
   assertEquals([20, 21, 22, 23].map((d) => first(new Date(2026, 11, d))), ['Chair Pose', 'Cat-Cow', 'Supine Twist', 'Chair Pose']);
+  assert(first(new Date(1969, 11, 30))); // a phone with a wrong clock still gets a flow
   assertEquals(first(new Date(2026, 11, 20, 0, 5)), first(new Date(2026, 11, 20, 23, 55)));
 });
 
@@ -133,4 +135,36 @@ Deno.test('the timer runs every move for its full time, and a hold once on each 
   );
   // Counted moves change sides by themselves: one countdown.
   assertEquals(timerSteps(WARMUP_MOVES.filter((m) => m.name === 'Bird Dog')).map((x) => x.kind), ['ready', 'go']);
+});
+
+Deno.test('every move and pose has three short tips, and no tip is for a move that is gone', () => {
+  const all = [...WARMUP_MOVES.map((m) => m.name), ...YOGA_POSES];
+  assertEquals(Object.keys(WARMUP_TIPS).sort(), [...all].sort());
+  for (const [name, tips] of Object.entries(WARMUP_TIPS)) {
+    assertEquals(new Set(tips).size, 3, name);
+    // One line on a 360 px phone.
+    for (const t of tips) assert(t.length > 0 && t.length <= 36, `${name}: ${t}`);
+  }
+});
+
+Deno.test('the line under the clip: get in place, three tips over the hold, change sides', () => {
+  const steps = timerSteps(YOGA_FLOW.filter((m) => m.name === 'Low Lunge'));
+  const [a, b, c] = WARMUP_TIPS['Low Lunge'];
+  assertEquals(tipAt(steps[0], 5), 'Get in place');
+  assertEquals([30, 21, 19, 11, 9, 0].map((left) => tipAt(steps[1], left)), [a, a, b, b, c, c]);
+  assertEquals(tipAt(steps[2], 3), 'Change sides');
+  assertEquals(tipAt(steps[3], 30), a);
+});
+
+Deno.test('a bar fills over the whole move, both sides together, and not while getting ready', () => {
+  const steps = timerSteps(YOGA_FLOW.filter((m) => m.name === 'Low Lunge' || m.name === 'Cobra Pose'));
+  assertEquals([[0, 2], [1, 30], [1, 15], [2, 3], [3, 15], [3, 0], [4, 5], [5, 15]].map(([at, left]) => moveFill(steps, at, left)),
+    [0, 0, 0.25, 0.5, 0.75, 1, 0, 0.5]);
+});
+
+Deno.test('Previous restarts a move that has begun, else goes to the one before; Next goes to the following move', () => {
+  const steps = timerSteps(YOGA_FLOW.filter((m) => m.name === 'Low Lunge' || m.name === 'Cobra Pose'));
+  // 0 to 3: Low Lunge (ready, first side, change, other side). 4 and 5: Cobra Pose.
+  assertEquals([0, 1, 2, 3, 4, 5].map((at) => previousStep(steps, at)), [0, 0, 0, 0, 0, 4]);
+  assertEquals([0, 1, 2, 3, 4, 5].map((at) => nextStep(steps, at)), [4, 4, 4, 4, 6, 6]);
 });

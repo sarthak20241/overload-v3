@@ -126,6 +126,7 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
       ) : null}
       {timing && ticked.length < moves.length ? (
         <WarmupTimer
+          kind={kind}
           moves={moves.filter((m) => !ticked.includes(m.name))}
           cue={cue}
           onMoveDone={(name) => onTick(name, true)}

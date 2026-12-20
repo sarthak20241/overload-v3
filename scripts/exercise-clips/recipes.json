@@ -1105,14 +1105,10 @@
   "style": "white"
  },
  "c12b7b70-d239-4571-858b-a74143d5fc09": {
-  "end": 10.5,
-  "env": {
-   "CY": "0.65"
-  },
   "name": "Butt Lift (Bridge)",
-  "src": "rawC/c083.mp4",
-  "start": 7.5,
-  "style": "dark"
+  "src": "gen/pairs/y4.mp4",
+  "style": "gen",
+  "side": "L"
  },
  "c133eb99-9878-46b2-a538-57cd4ea06936": {
   "name": "Push Up to Side Plank",

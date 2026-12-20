@@ -70,7 +70,7 @@ function toVideoSource(s: ClipSource) {
 const REMOTE_LOAD_TIMEOUT_MS = 6000;
 
 /** Only mounted when expo-video resolved, so its hooks are never conditional. */
-function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; onError: () => void }) {
+function Player({ source, slow, paused, onError }: { source: ClipSource; slow: boolean; paused: boolean; onError: () => void }) {
   const player = Video!.useVideoPlayer(toVideoSource(source), (p) => {
     p.loop = true;
     p.muted = true;
@@ -79,6 +79,9 @@ function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; 
   useEffect(() => {
     try { player.playbackRate = slow ? 0.5 : 1; } catch { /* player released */ }
   }, [player, slow]);
+  useEffect(() => {
+    try { if (paused) player.pause(); else player.play(); } catch { /* player released */ }
+  }, [player, paused]);
   useEffect(() => {
     // A remote copy that stalls never reports an error, so it gets a deadline:
     // not ready in time means the next source (the bundled clip) takes over.
@@ -111,9 +114,12 @@ function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; 
 
 /**
  * The playing clip. Fills its parent (give the parent a square). `hd` asks for
- * the sharp copy where one exists; `slow` plays at half speed.
+ * the sharp copy where one exists; `slow` plays at half speed; `paused` holds the
+ * picture where it is.
  */
-export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId: string; hd?: boolean; slow?: boolean }) {
+export function ExerciseClipLoop({ clipId, hd = false, slow = false, paused = false }: {
+  clipId: string; hd?: boolean; slow?: boolean; paused?: boolean;
+}) {
   const reduced = useReduceMotionLive();
   useClipManifestVersion();
   const sources = exerciseClipSources(clipId, hd);
@@ -144,6 +150,7 @@ export function ExerciseClipLoop({ clipId, hd = false, slow = false }: { clipId:
           key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
           source={source!}
           slow={slow}
+          paused={paused}
           onError={nextSource}
         />
       ) : null}

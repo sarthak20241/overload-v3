@@ -19,6 +19,10 @@ for i,f in enumerate(F):
     o[:,p:p+w]=o[:,p:p+w]*(1-a)+f*a; out.append(np.clip(o+.5,0,255).astype(np.uint8))
 if mode!='cycle': out+=out[::-1]
 k=sec*24/len(out)
-subprocess.run(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{H}x{H}','-r','24','-i','pipe:0','-vf',
- f'setpts=N/24/TB*{k:.4f},fps=24,scale={size}:{size}:flags=lanczos,setsar=1','-an','-c:v','libx264','-preset','slow','-crf',os.environ.get('CRF','28'),'-pix_fmt','yuv420p','-movflags','+faststart',dst],input=b''.join(o.tobytes() for o in out),check=True)
+# One frame at a time: joined, a long clip takes over 1 GB.
+p=subprocess.Popen(['ffmpeg','-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{H}x{H}','-r','24','-i','pipe:0','-vf',
+ f'setpts=N/24/TB*{k:.4f},fps=24,scale={size}:{size}:flags=lanczos,setsar=1','-an','-c:v','libx264','-preset','slow','-crf',os.environ.get('CRF','28'),'-pix_fmt','yuv420p','-movflags','+faststart',dst],stdin=subprocess.PIPE)
+for o in out: p.stdin.write(o.tobytes())
+p.stdin.close()
+if p.wait(): raise SystemExit(p.returncode)
 print(dst,len(out),'frames, slow',round(k,2))
