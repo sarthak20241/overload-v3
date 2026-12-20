@@ -193,8 +193,25 @@ those fixes reach every user when `ai-coach` deploys: the decide step's tool
 has a new required field `for_item` (Thorough, Precise, and Auto when it looks
 a brand up; Quick has no decide step), `representsFood` trusts it first,
 `fallbackFromResolved` is never a silent 0 kcal, and `withoutForItem` takes the
-field off every result. They have unit tests. No real model has run them, so
-the effect of the changed tool on today's parses is not measured.
+field off every result. They have unit tests.
+
+Measured 2026-12-20 with `EVAL_VIA_CLI=1 EVAL_CONCURRENCY=6 npx tsx
+scripts/parse-meal-eval/run.ts` (Claude CLI, the subscription, no API credit;
+a CLI run says nothing about latency or tokens):
+
+- All 109 messages, switch off: **105 pass**. No CLI time-outs.
+- The 4 that failed, run again on this branch and on main's code: 3 of 4 on
+  both. Two were CLI errors (`claude -p failed`), one is the known unsteady
+  `audit-no-sugar-tea`. The one left, `accept-brand-on-formulated` (a Quest
+  bar's catalog row gives 160 kcal, the case wants 170 to 230), fails the same
+  way on main, so it is not from this change.
+- The full run was made before the last three small fixes (the all-zero row,
+  the estimate label, the name match by letters). The 16 messages with three
+  or more foods, where those checks do their work, were run again on the final
+  code: 16 of 16.
+
+Not measured: latency and the one-time cold cache of the changed tool (a CLI
+run cannot show them).
 
 - `supabase/functions/ai-coach/foodOne.ts`: the context builder, the tools,
   fact x amount, the checks, the loop. `foodOneApp.ts`: the app topics.
