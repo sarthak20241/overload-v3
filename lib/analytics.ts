@@ -164,6 +164,11 @@ export type AnalyticsEvent =
   | 'warmup_done'
   | 'warmup_skipped'
   | 'yoga_warmup_toggled'
+  // The TODAY card's one small line: seen (once a day), its sheet opened, and the yoga flow done by itself on a rest day.
+  | 'today_line_seen'
+  | 'today_line_opened'
+  | 'yoga_flow_opened'
+  | 'yoga_flow_closed'
   | 'workout_paused'
   | 'workout_resumed'
   | 'workout_minimized'

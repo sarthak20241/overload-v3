@@ -55,7 +55,7 @@ import { useIsGuestSession } from '@/lib/guestMode';
 import { FIRST_SCREEN_ENTITIES, hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TodaySuggestionCard } from '@/components/workout/TodaySuggestionCard';
-import { RestCardioLine, YogaLine } from '@/components/workout/TodayLines';
+import { TodayLine } from '@/components/workout/TodayLine';
 import { useNamedActivities } from '@/hooks/useNamedActivities';
 import { newWarmup } from '@/lib/warmup';
 import { HologramHold } from '@/components/workout/BodyHologram';
@@ -1566,18 +1566,34 @@ function DashboardScreen() {
     setAiCoachOpen(true);
     setTellText('');
   };
-  // The TODAY card's one small line: a yoga warm-up for people who like yoga, or,
-  // on a rest day, a sport while the week's cardio goal is open.
+  // The TODAY card's one small line: yoga for people who named it, and a sport while
+  // the week's cardio goal is open. A session that has cardio in it needs no sport.
   const named = useNamedActivities(isGuestSession ? null : user?.id);
   const todayLine = (() => {
-    if (!user?.id || isGuestSession || !named) return null;
-    if (todaySuggestion.kind === 'planned') {
-      const exercises = (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
-      return newWarmup(exercises, { on: true, yoga: true })
-        ? <WhenFocused>{(focused) => <YogaLine userId={user.id} named={named.yoga} visible={focused && canRecordImpression} scrollY={dashY} />}</WhenFocused> : null;
-    }
-    const target = todaySuggestion.kind === 'rest' ? activityTargetsFrom(activeProgram)?.cardioTarget : null;
-    return target ? <RestCardioLine userId={user.id} target={target} sports={named.cardio} /> : null;
+    const { kind } = todaySuggestion;
+    if (!user?.id || isGuestSession || !named || (kind !== 'planned' && kind !== 'rest')) return null;
+    const exercises: any[] = kind === 'rest' ? [] : (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
+    const yoga = !!newWarmup(exercises, { on: true, yoga: true });
+    const target = activityTargetsFrom(activeProgram)?.cardioTarget;
+    const cardio = !!target && (kind === 'rest' || (named.cardio.length > 0 && !exercises.some((e) => e.muscle_group === 'Cardio')));
+    if (!yoga && !cardio) return null;
+    const userId = user.id;
+    return (
+      <WhenFocused>
+        {(focused) => (
+          <TodayLine
+            userId={userId}
+            rest={kind === 'rest'}
+            yogaFits={yoga}
+            namesYoga={named.yoga}
+            cardioTarget={cardio ? target : null}
+            sports={named.cardio}
+            visible={focused && canRecordImpression}
+            scrollY={dashY}
+          />
+        )}
+      </WhenFocused>
+    );
   })();
 
   // Calories still to eat today.

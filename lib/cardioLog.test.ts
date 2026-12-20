@@ -5,7 +5,7 @@
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
-  buildCardioLogEntry, cardioChoices, cardioDays, cardioStartedAt, queuedCardioRows,
+  buildCardioLogEntry, cardioChoices, cardioDays, cardioStartedAt, queuedCardioRows, sportsFirst,
   takeCardioStart, setCardioStart, CARDIO_START_TTL_MS, usesDistance, type CardioExercise,
 } from "./cardioLog.ts";
 import { countCardioSessions, isCardioSet } from "./activityGoals.ts";
@@ -117,4 +117,14 @@ Deno.test("a start hand-off nobody took goes stale: a later new workout starts e
   // Still taken in time when the workout screen opens right away.
   setCardioStart(RUN, 1_000);
   assertEquals(takeCardioStart(1_000 + 2_000)?.name, "Outdoor Run");
+});
+
+Deno.test("sports the person named go first, each once", () => {
+  const rows = ["Outdoor Run", "Outdoor Walk", "Cycling", "Swimming", "Tennis"]
+    .map((name) => ({ name, muscle_group: "Cardio", metric_type: "duration" }));
+  const all = cardioChoices(rows);
+  const names = (sports: string[]) => sportsFirst(all, sports).map((c) => c.name);
+  assertEquals(names(["swim", "ride", "tennis game", "walk"]), ["Swimming", "Cycling", "Tennis", "Outdoor Walk", "Outdoor Run"]);
+  assertEquals(names(["squash game"]), all.map((c) => c.name));
+  assertEquals(names([]), all.map((c) => c.name));
 });

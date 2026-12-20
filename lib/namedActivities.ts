@@ -79,8 +79,22 @@ export const namesYoga = (texts: readonly (string | null | undefined)[]): boolea
 export const namedCardio = (texts: readonly (string | null | undefined)[]): string[] =>
   named(texts).filter((n) => n !== 'yoga');
 
-/** The rest-day line. Two sports at most; none named = a walk, which anyone can do. */
-export function restCardioLine(sports: readonly string[]): string {
+/** The sport line. Two sports at most; none named = a walk, which anyone can do. `too` = beside a session. */
+export function cardioLine(sports: readonly string[], too = false): string {
   const [a = 'walk', b] = sports;
-  return `A ${b ? `${a} or ${b}` : a} fits today.`;
+  return `A ${b ? `${a} or ${b}` : a} fits ${too ? 'too' : 'today'}.`;
+}
+
+/** The line when yoga is on offer too. "game" goes, so it stays short: "Add yoga, tennis or run". */
+export function yogaAndCardioLine(sports: readonly string[], rest: boolean): string {
+  const [a = 'walk', b] = sports;
+  const what = b ? `oga, ${a.replace(' game', '')} or ${b.replace(' game', '')}` : `oga or a ${a}`;
+  return rest ? `Y${what} today` : `Add y${what}`;
+}
+
+/** "Swim, ride or walk": up to three of them, for the sheet. */
+export function sportsTitle(sports: readonly string[]): string {
+  const names = (sports.length ? sports : ['walk']).slice(0, 3).map((x) => x.replace(' game', ''));
+  const text = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
+  return text[0].toUpperCase() + text.slice(1);
 }

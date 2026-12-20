@@ -1,5 +1,6 @@
 /**
- * The TODAY card's line "+ Add a 5 min yoga warm-up": when it is on, when it
+ * The TODAY card's yoga line. A session day: "+ Add a 5 min yoga warm-up". A
+ * rest day: "+ Do a 5 min yoga flow", by itself. This file: when it is on, when it
  * stays on by itself, and when it goes away. Days are the phone's own
  * ('YYYY-MM-DD'). Who sees it at all: people who named yoga (lib/namedActivities).
  *
@@ -16,6 +17,8 @@ export interface YogaOffer {
   /** Days it was seen since then. */
   seen: number;
   lastSeen: string | null;
+  /** The last day the flow was done by itself, on a rest day. Absent on older phones. */
+  flow?: string | null;
 }
 
 export const NEW_OFFER: YogaOffer = { day: null, taps: 0, always: false, since: null, seen: 0, lastSeen: null };
@@ -40,6 +43,13 @@ export function tapYoga(o: YogaOffer, today: string): YogaOffer {
   const taps = o.taps + 1;
   return { ...fresh, day: today, taps, always: taps >= TAPS_TO_KEEP };
 }
+
+/** Was the rest-day flow done today? */
+export const flowDone = (o: YogaOffer, today: string): boolean => o.flow === today;
+
+/** The rest-day line was tapped, and the flow was done or closed early. A tap is interest: the three weeks start again. */
+export const tapFlow = (o: YogaOffer, today: string, done: boolean): YogaOffer =>
+  ({ ...o, since: today, seen: 0, lastSeen: today, flow: done ? today : o.flow });
 
 /** The line was on screen today. The same object when today is already counted, or it is on. */
 export function seeYoga(o: YogaOffer, today: string): YogaOffer {
