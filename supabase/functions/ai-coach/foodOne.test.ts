@@ -901,6 +901,17 @@ Deno.test("the diary is a read: its result goes to the model, then the model ans
   assertStringIncludes(JSON.stringify(m.bodies[1].messages), "1850");
 });
 
+Deno.test("a run that throws part-way is a failed run that keeps its count: the tokens already spent are not lost", async () => {
+  const m = scripted([[{ name: "coach_list_logged_meals", input: { date: "2026-12-19" } }]]);
+  let n = 0;
+  const callModel = (b: Record<string, unknown>) => {
+    if (n++ > 0) throw new Error("network");
+    return m.callModel(b);
+  };
+  const out = await runFoodOne(input({ text: "what did I eat yesterday?" }), deps({ ...m, callModel }, { readDiary: () => Promise.resolve({ total_kcal: 1850 }) }));
+  assertEquals([out.kind, out.kind === "failed" && out.reason, out.stats.calls, out.stats.usage.input_tokens, out.turns.length], ["failed", "threw", 1, 100, 1]);
+});
+
 Deno.test("build_recipe: the parts are added up by code, and the dish is one line", async () => {
   const part = (name: string, grams: number, kcal: number, p: number, c: number, f: number, assumed = false) =>
     est({ name, quantity: grams, unit: "g", grams, kcal, protein_g: p, carb_g: c, fat_g: f, amount_assumed: assumed });

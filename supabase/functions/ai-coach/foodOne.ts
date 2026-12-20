@@ -994,10 +994,25 @@ export function rescaleLine(old: ParsedItem, change: { quantity: number | null; 
   };
 }
 
+/**
+ * One message, one agent. It never throws: a fault part-way (a model call or a
+ * tool that throws) is a failed run that keeps what it counted so far, so the
+ * tokens already spent reach the usage row and today's path answers.
+ */
 export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promise<FoodOneOutcome> {
   const usage = usageZero();
   const stats: FoodOneStats = { calls: 0, context_ms: 0, own_foods: 0, hint_pieces: 0, hint_rows: 0, hints_late: 0, lookups: 0, web_lookups: 0, warnings: [], refused: [], tools: [], usage };
   const turns: AgentTurn[] = [];
+  try {
+    return await runFoodOneBody(input, deps, stats, turns);
+  } catch (e) {
+    deps.log?.(`[food_one] threw: ${String(e).slice(0, 160)}`);
+    return { kind: "failed", reason: "threw", turns, stats };
+  }
+}
+
+async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: FoodOneStats, turns: AgentTurn[]): Promise<FoodOneOutcome> {
+  const usage = stats.usage;
   const steps: ParseStep[] = [];
   const tier: ParseTier = input.mode === "super" ? "precise" : "fast";
   const cardOpen = !!input.card?.length && !!input.cardItems?.length && input.cardItems.length === input.card.length;

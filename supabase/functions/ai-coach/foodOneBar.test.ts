@@ -132,9 +132,12 @@ Deno.test("a failed model call is null, so the handler runs today's path", async
   assertEquals(rows.find((r) => r.pipeline === "food_one")?.status, "error");
 });
 
-Deno.test("a model call that throws is null, never an error to the person", async () => {
+Deno.test("a model call that throws is null, never an error to the person, and the try is on record", async () => {
   configure("throw");
-  assertEquals(await runOneMessage(args()), null);
+  const rows: FoodBarUsageRow[] = [];
+  assertEquals(await runOneMessage(args({}, rows)), null);
+  const row = rows.find((r) => r.pipeline === "food_one");
+  assertEquals([row?.status, row?.metadata?.kind, row?.metadata?.tokens_on], ["error", "failed", "this_row"]);
 });
 
 Deno.test("a card the app cut short is never reworked: null, and no model call", async () => {

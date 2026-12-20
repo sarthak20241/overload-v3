@@ -1,6 +1,7 @@
 # Food box: one agent with tools
 
-Decided 2026-12-20 with the owner. Not built yet.
+Decided 2026-12-20 with the owner. Built the same day, behind the server switch
+`FOOD_ONE_AGENT` (off, set nowhere). What is built and measured: "Build status" below.
 
 ## Why
 
