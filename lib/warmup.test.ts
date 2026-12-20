@@ -144,6 +144,15 @@ Deno.test('the timer runs every move for its full time, and a one-sided move onc
   assertEquals([mirrored(march[0], 1), mirrored(march[1], 30), mirrored(march[1], 29), mirrored(march[1], 0)], [false, false, true, true]);
 });
 
+// Each of these clips was looked at: it shows one side only. A new "each side" move fails here until its clip is looked at too.
+Deno.test('the moves whose clip is mirrored for the other side', () => {
+  const all = [...WARMUP_MOVES, ...YOGA_FLOWS.flat()].filter(oneSided).map((m) => m.name);
+  assertEquals([...new Set(all)].sort(), [
+    'Ankle Rocks', 'Bird Dog', 'Kneeling Back Rotation', 'Leg Circles', 'Leg Swings', 'Low Lunge', 'Seated Twist',
+    'Standing Knee Hug', 'Supine Twist', 'Thread the Needle', 'Triangle Pose', 'Warrior II', "World's Greatest Stretch",
+  ]);
+});
+
 Deno.test('a tip never tells you to change sides when the timer does it', () => {
   for (const m of [...WARMUP_MOVES, ...YOGA_FLOWS.flat()].filter(oneSided)) {
     for (const t of WARMUP_TIPS[m.name]) assert(!/change|halfway/i.test(t), `${m.name}: ${t}`);

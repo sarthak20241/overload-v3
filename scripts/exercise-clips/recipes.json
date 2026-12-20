@@ -1111,7 +1111,10 @@
   "name": "Butt Lift (Bridge)",
   "src": "gen/pairs/y4.mp4",
   "style": "gen",
-  "side": "L"
+  "side": "L",
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "c133eb99-9878-46b2-a538-57cd4ea06936": {
   "name": "Push Up to Side Plank",
