@@ -31,6 +31,9 @@
 -- runs past the row rules.
 --
 -- Check: supabase/migrations/checks/search_foods_index.check.ts
+--
+-- Applied to live 2026-12-20. Still slow there: "milk" with no person (436 ms).
+-- It matches 6,166 foods, so the planner picks a full read.
 
 create or replace function public.search_foods_ranked(q text, lim integer default 40)
  returns table(id uuid, name text, brand text, food_category text, base_unit text, kcal numeric, protein_g numeric, carb_g numeric, fat_g numeric, fiber_g numeric, sugar_g numeric, sat_fat_g numeric, sodium_mg numeric)
