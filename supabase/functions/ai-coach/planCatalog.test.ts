@@ -16,10 +16,11 @@ const NEEDS_KIT = [
   "cable row", "calf raises on leg press", "farmer's walk", "prowler sprint", "battle ropes", "exercise ball crunch",
   "physioball hip bridge", "downward facing balance", "pull-ups", "dips", "hyperextension", "hanging leg raise", "chin-up",
   "v-bar pullup", "inverted row", "crunch - legs on exercise ball", "jump rope", "goblet squat",
+  "hyperextensions with no hyperextension bench", "body tricep press", "weighted squat", "wind sprints", "flutter kicks", "seated leg tucks",
 ];
 const FREE = [
   "swimming", "cycling", "tennis", "yoga flow", "hiit", "abs crunches", "outdoor walk", "bench dips",
-  "hyperextensions with no hyperextension bench", "glute bridge",
+  "glute bridge",
 ];
 
 Deno.test("no equipment: nothing that needs kit, all that needs none", () => {

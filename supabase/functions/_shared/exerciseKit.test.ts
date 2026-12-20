@@ -53,7 +53,17 @@ Deno.test("odd ones out: labels a name rule would get wrong", () => {
     "suspended row": ["straps"],
     "face pull": ["cable|bands"],
     "squats - with bands": ["bands"],
-    "hyperextensions with no hyperextension bench": [],
+    // From the steps in the catalog: the name alone misleads.
+    "body tricep press": ["barbell", "rack"],
+    "hyperextensions with no hyperextension bench": ["bench"],
+    "weighted squat": ["bench", "special"],
+    "wind sprints": ["pull_up_bar"],
+    "flutter kicks": ["bench"],
+    "seated leg tucks": ["bench"],
+    "dumbbell lying pronation": ["dumbbells", "bench"],
+    "reverse flyes": ["dumbbells", "bench"],
+    "hip lift with band": ["bands", "rack|dumbbells"],
+    "single-leg high box squat": ["box", "rack"],
     "car drivers": ["plates"],
     "tennis": [],
   };
