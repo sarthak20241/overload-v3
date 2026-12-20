@@ -94,6 +94,25 @@ Deno.test("add, remove and replace; an unknown list stays unknown", async () => 
   assertEquals(await kit("user_2"), null);
 });
 
+Deno.test("the database function and changeKit give the same list", async () => {
+  const { pg, q, kit } = await db();
+  const arr = (v?: string[] | null) => v ? `array[${v.map((x) => `'${x}'`).join(",")}]::text[]` : "null";
+  const lists = [[], ["bands"], ["gym"], ["gym", "rack"], ["bench", "rack"]];
+  const some = [undefined, ["bands"], ["gym"], ["rack", "bench"]];
+  for (const start of [null, ...lists]) {
+    for (const all of [undefined, ...lists]) {
+      for (const add of some) {
+        for (const remove of some) {
+          if (!all && !add && !remove) continue;
+          await pg.exec(`update user_profiles set equipment = ${arr(start)} where clerk_user_id = 'user_1'`);
+          await q(`select coach_change_equipment(${arr(all)}, ${arr(add)}, ${arr(remove)}, 'user_1')`);
+          assertEquals(await kit(), changeKit(start, { all, add, remove }), JSON.stringify({ start, all, add, remove }));
+        }
+      }
+    }
+  }
+});
+
 Deno.test("a new sign-up answer starts the list again; other edits keep it", async () => {
   const { pg, kit } = await db();
   const set = (s: string) => pg.exec(`update user_profiles set ${s} where clerk_user_id = 'user_1'`);

@@ -6,7 +6,7 @@
  * Read while the screen behind a list is open, so the list does not change
  * under a finger. `refreshKey` as in useSwapCatalog.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
@@ -31,16 +31,21 @@ export function useKit(enabled: boolean, refreshKey?: unknown): Kit {
   const { user } = useClerkUser();
   const isGuest = useIsGuestSession();
   const userId = isGuest ? null : (user?.id ?? null);
-  const [kit, setKit] = useState<Kit>(() => (userId ? readKit(peek<Record<string, unknown> | null>(`profile:${userId}`)?.equipment) : null));
+  // Kept with its account: after a switch the last person's list is never used.
+  const [read, setRead] = useState<{ userId: string; kit: Kit } | null>(null);
 
   useEffect(() => {
     if (!enabled || !userId || !isSupabaseConfigured) return;
     let cancelled = false;
     kitNow(supabase, userId)
-      .then((now) => { if (!cancelled) setKit(unlessSame(now)); })
+      .then((now) => { if (!cancelled) setRead(unlessSame({ userId, kit: now })); })
       .catch(() => { /* offline: what we had stands */ });
     return () => { cancelled = true; };
   }, [enabled, userId, refreshKey]);
 
-  return userId ? kit : null;
+  const cached = useMemo(
+    () => (userId ? readKit(peek<Record<string, unknown> | null>(`profile:${userId}`)?.equipment) : null),
+    [userId],
+  );
+  return read && read.userId === userId ? read.kit : cached;
 }
