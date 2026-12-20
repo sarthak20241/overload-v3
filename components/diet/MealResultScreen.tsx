@@ -36,7 +36,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   View, Text, Pressable, StyleSheet, ScrollView, TextInput, BackHandler,
 } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, Easing, FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import { useTheme } from '@/hooks/useTheme';
@@ -341,9 +342,8 @@ export function MealResultScreen(props: Props) {
 
   return (
     <Portal>
-      <Animated.View
-        entering={SlideInDown.duration(360).easing(Easing.out(Easing.cubic))}
-        exiting={SlideOutDown.duration(220)}
+      <SheetSlide outMs={220}>
+      <View
         style={[s.root, { paddingTop: insets.top }]}
       >
         {/* A full-screen Portal page: iOS gives it no swipe back, so the
@@ -413,7 +413,7 @@ export function MealResultScreen(props: Props) {
             <UnitSwitch kind="food" surface="meal_result" />
           </View>
 
-          <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
+          <View collapsable={false} style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
             {/* 2. The numbers, in the Drona card's proof strip */}
             <View
               style={s.facts}
@@ -478,7 +478,7 @@ export function MealResultScreen(props: Props) {
             <Text style={s.drona}>{meal.drona_line}</Text>
           ) : null}
 
-          <View style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
+          <View collapsable={false} style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
             {/* 4. The foods */}
             <View ref={linesRef} collapsable={false}>
             <View style={s.listHead}>
@@ -596,7 +596,8 @@ export function MealResultScreen(props: Props) {
             </View>
           )}
         </View>
-      </Animated.View>
+      </View>
+      </SheetSlide>
     </Portal>
   );
 }

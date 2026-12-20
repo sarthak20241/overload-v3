@@ -51,7 +51,7 @@ export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds,
     <Portal>
       <View style={s.backdrop}>
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} />
-        <SheetSlide inMs={300} outMs={200}>
+        <SheetSlide outMs={200}>
           <View
             style={[s.sheet, { backgroundColor: C.card, borderColor: C.border, paddingBottom: insets.bottom + Spacing.md }]}
           >

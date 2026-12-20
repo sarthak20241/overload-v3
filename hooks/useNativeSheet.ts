@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
 
 /**
@@ -23,8 +24,10 @@ import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
  * Keep `collapsable={false}`: without it Android rebuilds the whole sheet when
  * pointerEvents changes, right as the close starts.
  * `mounted` stays true until the sheet is down, so keep its content till then.
+ * `lifts`: the sheet can stand above the keyboard, so it must go down further
+ * than its own height to be gone.
  */
-export function useNativeSheet(open: boolean) {
+export function useNativeSheet(open: boolean, { lifts = false }: { lifts?: boolean } = {}) {
   const { height } = useWindowDimensions();
   // Below the screen until the sheet is measured, so it never flashes in place.
   const y = useRef(new Animated.Value(height)).current;
@@ -34,11 +37,13 @@ export function useNativeSheet(open: boolean) {
   const waitsForLayout = useRef(false);
   const sheetHeight = useRef(height);
   const raf = useRef<number | null>(null);
+  const reduceMotion = useReducedMotion();
 
   const slideIn = useCallback(() => {
-    Animated.spring(y, { toValue: 0, ...SHEET_IN, useNativeDriver: true })
-      .start(({ finished }) => { if (finished) setSlid(true); });
-  }, [y]);
+    const done = ({ finished }: { finished: boolean }) => { if (finished) setSlid(true); };
+    if (reduceMotion) { y.setValue(0); done({ finished: true }); return; }
+    Animated.spring(y, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start(done);
+  }, [y, reduceMotion]);
 
   // A layout effect, so it runs before the sheet's first onLayout arrives.
   useLayoutEffect(() => {
@@ -49,13 +54,16 @@ export function useNativeSheet(open: boolean) {
       else { onScreen.current = true; waitsForLayout.current = true; y.setValue(height); }
     } else if (onScreen.current) {
       waitsForLayout.current = false;
-      Animated.spring(y, { toValue: sheetHeight.current, ...SHEET_OUT, useNativeDriver: true })
-        .start(({ finished }) => {
-          if (!finished) return;
-          onScreen.current = false;
-          setMounted(false);
-          setSlid(false);
-        });
+      const done = ({ finished }: { finished: boolean }) => {
+        if (!finished) return;
+        onScreen.current = false;
+        setMounted(false);
+        setSlid(false);
+      };
+      if (reduceMotion) done({ finished: true });
+      else {
+        Animated.spring(y, { toValue: lifts ? height : sheetHeight.current, ...SHEET_OUT, useNativeDriver: true }).start(done);
+      }
     }
     return () => {
       if (raf.current !== null) { cancelAnimationFrame(raf.current); raf.current = null; }

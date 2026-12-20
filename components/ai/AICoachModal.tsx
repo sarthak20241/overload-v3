@@ -16,13 +16,14 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Animated, {
-  SlideInDown, SlideOutDown, FadeIn, FadeInDown, Easing,
+  FadeIn, FadeInDown, Easing,
   useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, runOnJS,
 } from 'react-native-reanimated';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Portal } from '@/components/ui/Portal';
+import { SheetSlide } from '@/components/ui/SheetSlide';
 import { GoalIntake } from '@/components/program/GoalIntake';
 import { ClampedText, ProgramRoad } from '@/components/program/ProgramRoad';
 import { ProjectedCurve } from '@/components/onboarding/ProjectedCurve';
@@ -6383,9 +6384,8 @@ export function CoachSheet({
         <CoachBusyContext.Provider value={reportBusy}>
         <CoachCloseContext.Provider value={handleClose}>
         <CoachSessionIdContext.Provider value={sessionId}>
-        <Animated.View
-          entering={SlideInDown.duration(350).easing(Easing.out(Easing.cubic))}
-          exiting={SlideOutDown.duration(200)}
+        <SheetSlide outMs={200}>
+        <View
           style={[
             s.modalContainer,
             {
@@ -6600,7 +6600,8 @@ export function CoachSheet({
               )}
             </>
           )}
-        </Animated.View>
+        </View>
+        </SheetSlide>
         </CoachSessionIdContext.Provider>
         </CoachCloseContext.Provider>
         </CoachBusyContext.Provider>

@@ -169,6 +169,7 @@ deno test --allow-all lib/startSheetList.test.ts # Start Workout sheet: the save
 deno test --allow-all lib/sheetSpring.test.ts # a drawer moved by the native driver: a spring with no bounce moves in every picture at 60, 90 and 120 Hz (a timing has only 60 steps a second)
 deno test --allow-all lib/sameJson.test.ts # unlessSame: a refresh that reads the same data keeps the old value, so the screen does not redraw
 deno test --allow-all lib/keyboardCover.test.ts # keyboard lift: on Android RN's keyboard height leaves out the nav bar (edge-to-edge), so lifts add it back; iOS unchanged
+deno test --allow-all lib/clock.test.ts # running clocks (workout, rest, stopwatch): the number lives outside React, so a second redraws one text and not the screen
 deno test --allow-all lib/renderCost.test.ts # what a tab switch costs by screen: render time summed per screen, list rows counted; sent with tab_switch as `renders` and `after`
 deno test --allow-all lib/growList.test.ts # long lists (Routines, History) are drawn a few cards at a time: the first 8 with the screen, then 10 a step; a month keeps its place and its real count
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/coachConversations.test-import-map.json lib/localCache.test.ts # saved data at launch: the first screen's entries are read first, a named wait ends on its own entries, one read per key, sign-out reads again
@@ -562,4 +563,6 @@ The same five widgets and the same card, in Kotlin: `modules/glance/android`. Re
 - Animations use Reanimated 3 (`withSpring`, `withTiming`, `FadeIn`, `SlideInDown`). The Reanimated babel plugin is required and configured in `babel.config.js`.
 - Typed routes are enabled (`experiments.typedRoutes: true` in `app.json`), so route strings are type-checked.
 - An on/off switch is `<Toggle value onChange label />` (`components/ui/Toggle.tsx`), not React Native's `Switch`: iOS 26 keeps that one's knob white, so in the dark theme "on" is one white pill.
+- Import `useFocusEffect` and `useNavigation` from `@/hooks/useFocusEffect`, never from `expo-router`: expo-router's own redraw the whole screen on every tab switch, also a hidden one. A screen that shows something about today calls `useFocusDay()`. On a main tab, read a link value with `<RouteParam>` (`components/ui/RouteParam.tsx`), not `useLocalSearchParams`, and ask "am I in front?" in a small child, not in the screen: both redraw on every switch too.
+- Never keep a running number (a timer, a stopwatch) in `useState` of a screen or in a context. Put it in a `createClock()` (`lib/clock.ts`) and show it with `<ClockText>` (`components/workout/ClockText.tsx`).
 - `components/ui/` holds the shared parts (`Icon`, `HeroWash`, `PageSheet`, `Portal`, `Toast`, and more). Look there before you build a new one.

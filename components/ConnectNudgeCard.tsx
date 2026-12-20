@@ -6,7 +6,8 @@
  */
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, type ViewStyle } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { Icon } from '@/components/ui/Icon';
 import { FontFamily } from '@/constants/theme';
 import { useGlass } from '@/components/paywall/PaywallParts';

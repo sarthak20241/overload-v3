@@ -30,7 +30,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 // The safe accessor: ClerkProvider is not mounted when the key is missing,
 // and this provider wraps the whole Stack, including that guard screen.
 import { useClerkUser } from '@/hooks/useClerkUser';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { Portal } from '@/components/ui/Portal';
 import { track, trackError } from '@/lib/analytics';
 import {

@@ -31,6 +31,7 @@ import { useAdminCheck } from '@/hooks/useAdminCheck';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
+import { SheetView } from '@/components/ui/SheetView';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb } from '@/components/ui/OrbRefresh';
 import { SheetHandle } from '@/components/ui/SheetHandle';
@@ -323,7 +324,7 @@ function PaperDetailSheet({
   const { C } = useTheme();
   // Transform-driven slide — Reanimated's entering/exiting would pin the sheet's
   // frame and swallow the keyboard lift below. See useSheetSlide.
-  const { mounted, slideStyle } = useSheetSlide(!!openPaper, 350, 200);
+  const { mounted, slide } = useSheetSlide(!!openPaper);
   // The sheet outlives the prop by one slide-out, so keep rendering the paper it
   // was opened with until the animation finishes. Committed state rather than a
   // ref written during render: React may discard a render, and that would leave
@@ -396,7 +397,7 @@ function PaperDetailSheet({
     // a <Modal> is a separate Dialog window inset by the system nav bar, so a
     // bottom sheet floats above it with a gap (see components/ui/Portal.tsx).
     <Portal>
-      <View style={s.backdrop} pointerEvents={openPaper ? 'auto' : 'none'}>
+      <View collapsable={false} style={s.backdrop} pointerEvents={openPaper ? 'auto' : 'none'}>
         {/* Backdrop tracks the open prop, so the dim clears the moment the sheet
             is dismissed instead of lingering through the slide-out. */}
         {openPaper && (
@@ -405,10 +406,10 @@ function PaperDetailSheet({
             onPress={onClose}
           />
         )}
-        <Animated.View
+        <SheetView
+          slide={slide}
           style={[
             s.sheet,
-            slideStyle,
             {
               backgroundColor: C.background,
               // Lift above the keyboard on both platforms — the portal window
@@ -583,7 +584,7 @@ function PaperDetailSheet({
               </View>
             )}
           </View>
-        </Animated.View>
+        </SheetView>
       </View>
     </Portal>
   );

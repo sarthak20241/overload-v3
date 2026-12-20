@@ -105,7 +105,7 @@ export function ThemedAlert({
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         {/* Sheet */}
-        <SheetSlide inMs={300} outMs={200}>
+        <SheetSlide outMs={200}>
           <View
             style={[
               styles.sheet,

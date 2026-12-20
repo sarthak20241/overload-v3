@@ -4,7 +4,7 @@
  * read; a failed read stays null, so a line that depends on it stays away.
  */
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { useSupabaseClient } from '@/lib/supabase';
 import { loadProfileRow } from '@/lib/profileReads';
 import { todayLocalISO } from '@/lib/programDates';
