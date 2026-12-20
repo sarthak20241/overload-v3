@@ -13,11 +13,13 @@
 //   4. send, record tickets, delete tokens reported dead on the spot.
 // The workout reminder goes first (it has a time), with the same steps and the
 // rules of _shared/workoutPush.ts. Its claim is one per local day. The evening
-// food message (_shared/foodDayPush.ts) goes last, also one per local day.
+// food message (_shared/foodDayPush.ts) goes after that, also one per local day.
+// Last, the weekend's open cardio goal (_shared/cardioPush.ts), one per week.
 
 import { decideFoodLapse, lapseWords, pushTarget } from "../_shared/lapsePush.ts";
 import { decideWorkout, type Session, weekLeft, type WorkoutFacts, workoutWords } from "../_shared/workoutPush.ts";
 import { decideFoodDay, foodDayTarget, foodDayWords } from "../_shared/foodDayPush.ts";
+import { type CardioFacts, cardioTarget, cardioWords, decideCardio } from "../_shared/cardioPush.ts";
 import { deadTokens, type PushMessage, type PushResult } from "../_shared/expoPush.ts";
 
 export type Candidate = {
@@ -38,13 +40,17 @@ export type WorkoutCandidate = Omit<WorkoutFacts, "now"> & Session & { user_id: 
 /** One row of get_food_day_candidates: no food on today; `last` is their last food day. */
 export type FoodDayCandidate = { user_id: string; today: string; last: string; tokens: string[] };
 
-/** push_sends.kind: the food nudge, the evening food message, the workout reminder, or our own message (manual.ts). */
-export type PushKind = "food_lapse" | "food_day" | "workout" | "manual";
+/** One row of get_cardio_push_candidates. */
+export type CardioCandidate = CardioFacts & { user_id: string; tokens: string[] };
+
+/** push_sends.kind: the food nudge, the evening food message, the workout reminder, the open cardio goal, or our own message (manual.ts). */
+export type PushKind = "food_lapse" | "food_day" | "workout" | "cardio" | "manual";
 
 export interface PushDb {
   candidates(now: string): Promise<Candidate[]>;
   workoutCandidates(now: string): Promise<WorkoutCandidate[]>;
   foodDayCandidates(now: string): Promise<FoodDayCandidate[]>;
+  cardioCandidates(now: string): Promise<CardioCandidate[]>;
   /** Insert the push_sends row. false when this lapse already has one. */
   claim(userId: string, lapseKey: string, title: string, body: string, kind?: PushKind): Promise<boolean>;
   record(userId: string, lapseKey: string, tickets: Ticket[], status: "sent" | "failed", kind?: PushKind): Promise<void>;
@@ -69,6 +75,7 @@ export type RunReport = {
   skipped: Record<string, number>;
   workout: { candidates: number; sent: number; skipped: Record<string, number> };
   foodDay: { candidates: number; sent: number; skipped: Record<string, number> };
+  cardio: { candidates: number; sent: number; skipped: Record<string, number> };
   deadTokens: number;
   receiptsRead: number;
   staleClaims: number;
@@ -90,7 +97,7 @@ export const RUN_BUDGET_MS = 40_000;
 type RunOpts = { dryRun?: boolean; clock?: () => number; budgetMs?: number };
 
 export async function runPush(db: PushDb, api: PushApi, now: Date, opts: RunOpts = {}): Promise<RunReport> {
-  const report: RunReport = { candidates: 0, sent: 0, skipped: {}, workout: { candidates: 0, sent: 0, skipped: {} }, foodDay: { candidates: 0, sent: 0, skipped: {} }, deadTokens: 0, receiptsRead: 0, staleClaims: 0 };
+  const report: RunReport = { candidates: 0, sent: 0, skipped: {}, workout: { candidates: 0, sent: 0, skipped: {} }, foodDay: { candidates: 0, sent: 0, skipped: {} }, cardio: { candidates: 0, sent: 0, skipped: {} }, deadTokens: 0, receiptsRead: 0, staleClaims: 0 };
   const clock = opts.clock ?? Date.now;
   const started = clock(); // the budget covers the whole run, receipts too
   // A run that died between claim and record left 'claimed' rows. Every
@@ -202,6 +209,7 @@ async function sendAll(
     if (report.workout.sent > before) reminded.add(c.user_id);
   }
 
+  const nudged = new Set<string>();
   const people = await db.candidates(iso);
   report.candidates = people.length;
   for (const c of people) {
@@ -209,10 +217,12 @@ async function sendAll(
     if (!d.send || !d.lapseKey) { skip(report, d.reason); continue; }
     // Never two at once.
     if (reminded.has(c.user_id)) { skip(report, "daily_limit"); continue; }
+    const before = report.sent;
     await deliver(report, {
       userId: c.user_id, tokens: c.tokens, kind: "food_lapse", key: d.lapseKey, ...lapseWords(c.user_id, d.lapseKey),
       data: { ...pushTarget(), key: d.lapseKey },
     });
+    if (report.sent > before) nudged.add(c.user_id);
   }
 
   let evening: FoodDayCandidate[] = [];
@@ -231,6 +241,25 @@ async function sendAll(
     await deliver(report.foodDay, {
       userId: c.user_id, tokens: c.tokens, kind: "food_day", key: c.today, ...foodDayWords(c.today),
       data: { ...foodDayTarget(), key: c.today },
+    });
+  }
+
+  let open: CardioCandidate[] = [];
+  try {
+    open = await db.cardioCandidates(iso);
+  } catch (e) {
+    console.error(`drona-push cardio candidates: ${(e as Error).message}`);
+    skip(report.cardio, "read_failed");
+  }
+  report.cardio.candidates = open.length;
+  for (const c of open) {
+    const d = decideCardio(c);
+    if (d !== "send") { skip(report.cardio, d); continue; }
+    // SQL read the day's limit before this run sent anything.
+    if (reminded.has(c.user_id) || nudged.has(c.user_id)) { skip(report.cardio, "daily_limit"); continue; }
+    await deliver(report.cardio, {
+      userId: c.user_id, tokens: c.tokens, kind: "cardio", key: c.week, ...cardioWords(c),
+      data: { ...cardioTarget(), key: c.week },
     });
   }
 }

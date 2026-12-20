@@ -65,6 +65,7 @@ Deno.test("copy: one Continue button, no dashes, short", () => {
 Deno.test("tap: the server row it came from; a campaign sent before keys still counts", () => {
   assertEquals(tappedPush({ type: "workout", key: "2026-12-18" }), { kind: "workout", key: "2026-12-18" });
   assertEquals(tappedPush({ type: "drona", campaign: "nov-checkin" }), { kind: "manual", key: "nov-checkin" });
+  assertEquals(tappedPush({ type: "drona", kind: "cardio", screen: "home", key: "2026-12-14" }), { kind: "cardio", key: "2026-12-14" });
   assertEquals(tappedPush({ type: "food_lapse" }), null);
   assertEquals(tappedPush({ type: "widget_guide", key: "x" }), null);
 });

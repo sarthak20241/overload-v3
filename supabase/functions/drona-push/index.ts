@@ -23,9 +23,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { readReceipts, sendExpoPush } from "../_shared/expoPush.ts";
 import { EVENING_FROM_HOUR, EVENING_UNTIL_HOUR } from "../_shared/foodDayPush.ts";
+import { CARDIO_FROM_HOUR, CARDIO_UNTIL_HOUR } from "../_shared/cardioPush.ts";
 import { SEND_FROM_HOUR, SEND_UNTIL_HOUR } from "../_shared/lapsePush.ts";
 import { retried } from "../_shared/retried.ts";
-import { type Candidate, type FoodDayCandidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
+import { type Candidate, type CardioCandidate, type FoodDayCandidate, type PushApi, type PushDb, runPush, type Ticket, type WorkoutCandidate } from "./run.ts";
 import { type ManualDb, parseSendRequest, runManualSend, type Target } from "./manual.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -51,6 +52,11 @@ function realDb(db: SupabaseClient): PushDb {
       const { data, error } = await retried(() => db.rpc("get_food_day_candidates", { p_now: now, p_from_hour: EVENING_FROM_HOUR, p_until_hour: EVENING_UNTIL_HOUR }));
       if (error) throw new Error(error.message);
       return (data ?? []) as FoodDayCandidate[];
+    },
+    async cardioCandidates(now) {
+      const { data, error } = await retried(() => db.rpc("get_cardio_push_candidates", { p_now: now, p_from_hour: CARDIO_FROM_HOUR, p_until_hour: CARDIO_UNTIL_HOUR }));
+      if (error) throw new Error(error.message);
+      return (data ?? []) as CardioCandidate[];
     },
     async claim(userId, lapseKey, title, body, kind = "food_lapse") {
       // Not retried: an insert is not idempotent. A retry after a lost reply
