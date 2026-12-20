@@ -36,6 +36,7 @@ import {
   relevantOwnFoods,
   rescaleLine,
   runFoodOne,
+  catalogTextSearch,
   oneRunMode,
   toolsForOne,
 } from "./foodOne.ts";
@@ -709,6 +710,18 @@ Deno.test("a catalog search that did not answer in time is counted, apart from o
   const empty = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: () => Promise.resolve([]) }));
   assertEquals([late.stats.hint_pieces, late.stats.hints_late, late.stats.hint_rows], [1, 1, 0]);
   assertEquals([empty.stats.hint_pieces, empty.stats.hints_late, empty.stats.hint_rows], [1, 0, 0]);
+});
+
+Deno.test("a catalog search that failed is counted too: it never reads as 'the catalog has no such food'", async () => {
+  const toRow = () => row();
+  const failed = catalogTextSearch({ rpc: () => Promise.resolve({ data: null, error: { message: "statement timeout" } }) }, toRow);
+  const threw = catalogTextSearch({ rpc: () => Promise.reject(new Error("network")) }, toRow);
+  const fine = catalogTextSearch({ rpc: () => Promise.resolve({ data: [{}], error: null }) }, toRow);
+  const run = (searchText: (p: string) => Promise<CandidateFood[]>) =>
+    runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText }));
+  const [a, b, c] = [await run(failed), await run(threw), await run(fine)];
+  assertEquals([a.stats.hints_late, b.stats.hints_late, c.stats.hints_late], [1, 1, 0]);
+  assertEquals([a.kind, b.kind, c.stats.hint_rows], ["log", "log", 1]);
 });
 
 Deno.test("the mode of a run: no speed from the app is Auto only where Auto is on, and paid lookups follow their own switch", () => {

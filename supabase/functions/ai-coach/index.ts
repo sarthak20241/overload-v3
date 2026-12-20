@@ -130,7 +130,7 @@ import {
 import { type CardLine, cardMayBeCut, cardOriginsOf, readFoodContext, readPreviousItems, type FoodConversationContext, type PendingFoodMeal } from "./foodContext.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import { type FoodAgentOutcome, historyMessages, runFoodAgent } from "./foodAgent.ts";
-import { foodOneFor, oneRunMode, parseFoodOneSwitch } from "./foodOne.ts";
+import { catalogTextSearch, foodOneFor, oneRunMode, parseFoodOneSwitch } from "./foodOne.ts";
 import { APP_TOPICS, readAppTopic } from "./foodOneApp.ts";
 import { startHeartbeat } from "./streamHeartbeat.ts";
 import {
@@ -2792,24 +2792,6 @@ async function embedCacheDocument(text: string, admin: SupabaseClient): Promise<
   }
 }
 
-/** The catalog TEXT search alone, for the one agent's hints (foodOne.ts): no
- *  embedding call. About 220 ms in the database for an app user (the row rules
- *  on foods; 15 to 75 ms without them), and foodOne.ts stops waiting at
- *  FOOD_ONE_CONTEXT_MS. A failed search is no hints, never an error. */
-async function searchCatalogText(userClient: SupabaseClient, query: string, lim = 3): Promise<CandidateFood[]> {
-  try {
-    const { data, error } = await userClient.rpc("search_foods_ranked_with_servings", { q: query, lim });
-    if (error) {
-      console.log("[food_one] text search error:", error.message);
-      return [];
-    }
-    return ((Array.isArray(data) ? data : []) as Array<Record<string, unknown>>).map(catalogRowToCandidate);
-  } catch (e) {
-    console.log("[food_one] text search threw:", String(e).slice(0, 120));
-    return [];
-  }
-}
-
 async function searchCatalogWithServings(
   userClient: SupabaseClient,
   admin: SupabaseClient,
@@ -4282,7 +4264,7 @@ async function handleParseMealRequest(args: {
       readDiary,
       readDiaryLines,
       ...(USER_FOOD_MEMORY ? { memory: memoryEntriesOnce, byOrigin: FOOD_ORIGIN_TRUST === "on" } : {}),
-      searchText: (piece) => searchCatalogText(userClient, piece),
+      searchText: catalogTextSearch(userClient, catalogRowToCandidate),
       parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
       web: oneMode.web,
       supportsCreate: o.supportsCreate,

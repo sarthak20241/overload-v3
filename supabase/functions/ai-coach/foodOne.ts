@@ -92,6 +92,30 @@ export function parseFoodOneSwitch(raw: string | undefined | null): FoodOneSwitc
 }
 
 /**
+ * The catalog's text search for one piece of the message (the hints): no
+ * embedding call. About 220 ms in the database for an app user (the row rules
+ * on foods; 15 to 75 ms without them), and buildContext stops waiting at
+ * FOOD_ONE_CONTEXT_MS. A search
+ * that fails THROWS: buildContext then counts the piece in hints_late, and the
+ * run goes on with no hint for it. It must never answer [] for a failure: that
+ * reads as "the catalog has no such food".
+ */
+export function catalogTextSearch(
+  client: { rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message: string } | null }> },
+  toCandidate: (row: Record<string, unknown>) => CandidateFood,
+  lim = 3,
+): (piece: string) => Promise<CandidateFood[]> {
+  return async (piece) => {
+    const { data, error } = await client.rpc("search_foods_ranked_with_servings", { q: piece, lim });
+    if (error) {
+      console.log("[food_one] text search error:", error.message);
+      throw new Error(`text search: ${error.message}`.slice(0, 160));
+    }
+    return ((Array.isArray(data) ? data : []) as Array<Record<string, unknown>>).map(toCandidate);
+  };
+}
+
+/**
  * The mode a run is in, and whether it may read the web, from what the handler
  * knows. `parseMode` is parseModeOf's answer: null when the app sent no speed
  * (an old build) or a switch turned the asked tier off. There is no Thorough
