@@ -111,15 +111,14 @@ export function getLocalPreviousPerformance(
 
   // Most recent first; for each wanted exercise take the newest workout with it.
   candidates.sort((a, b) => b.time - a.time);
+  const newest = new Map<string, Sets>();
+  for (const c of candidates) {
+    for (const key of Object.keys(c.perEx)) if (!newest.has(key)) newest.set(key, c.perEx[key]);
+  }
   const result: Record<string, Sets> = {};
   for (const name of names) {
-    const key = name.trim().toLowerCase();
-    for (const c of candidates) {
-      if (c.perEx[key]) {
-        result[name] = c.perEx[key];
-        break;
-      }
-    }
+    const sets = newest.get(name.trim().toLowerCase());
+    if (sets) result[name] = sets;
   }
   return result;
 }
