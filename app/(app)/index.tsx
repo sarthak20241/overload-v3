@@ -204,6 +204,7 @@ function DashboardScreen() {
   // It keeps its own routine: opening it does not redraw this screen.
   const preview = useRef<TodayPreviewHandle>(null);
   const [previewUp, setPreviewUp] = useState(false);
+  const previewCovers = useCallback(() => preview.current?.isOpen() ?? false, []);
   // The sheet opened from the "today" card once the day's session is done.
   // The feedback sheet the app opened by itself (components/feedback/FeedbackAsk).
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -1527,14 +1528,14 @@ function DashboardScreen() {
     !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
     !previewUp && !workoutActive && !phasePopup;
   const measureRecommendation = useCallback(() => {
-    if (!recommendationVisit || !canRecordImpression || AppState.currentState !== 'active' || dashY.current > 24) return;
+    if (!recommendationVisit || !canRecordImpression || previewCovers() || AppState.currentState !== 'active' || dashY.current > 24) return;
     recommendationCardRef.current?.measureInWindow((_x, y, width, height) => {
       if (screenFocusedRef.current && AppState.currentState === 'active' && dashY.current <= 24 &&
           width > 0 && height > 0 && y >= 0 && y + height <= windowHeight) {
         void recordRecommendationVisit(supabase, recommendationVisit, 'seen');
       }
     });
-  }, [recommendationVisit, canRecordImpression, windowHeight, supabase]);
+  }, [recommendationVisit, canRecordImpression, previewCovers, windowHeight, supabase]);
   // On focus, not from a "focused" value read here: that redraws the dashboard.
   useFocusEffect(useCallback(() => {
     if (!canRecordImpression || !recommendationVisit) return;
@@ -2222,6 +2223,7 @@ function DashboardScreen() {
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen && !feedbackOpen
           && !doneSheetOpen && !previewUp && !workoutActive && !phasePopup}
         popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup}
+        covered={previewCovers}
         onVisibleChange={setReminderAskOpen}
       />
       )}</WhenFocused>
@@ -2233,6 +2235,7 @@ function DashboardScreen() {
           && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen
           && !doneSheetOpen && !previewUp && !workoutActive && !phasePopup}
         popup={popupShowing || splitPromptShowing || splitAskOpen || phasePopup || reminderAskOpen}
+        covered={previewCovers}
         onVisibleChange={setFeedbackOpen}
       />
       )}</WhenFocused>

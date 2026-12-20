@@ -43,10 +43,12 @@ export function useNativeSheet(open: boolean, { lifts = false, onSlideIn }: { li
 
   const tellSlideIn = useRef(onSlideIn);
   tellSlideIn.current = onSlideIn;
+  const wanted = useRef(open);
+  wanted.current = open;
 
   const slideIn = useCallback(() => {
     // A task of its own, so the spring reaches the native side first.
-    setTimeout(() => tellSlideIn.current?.(), 0);
+    setTimeout(() => { if (wanted.current) tellSlideIn.current?.(); }, 0);
     const done = ({ finished }: { finished: boolean }) => { if (finished) setSlid(true); };
     if (reduceMotion) { y.setValue(0); done({ finished: true }); return; }
     Animated.spring(y, { toValue: 0, ...SHEET_IN, useNativeDriver: true }).start(done);

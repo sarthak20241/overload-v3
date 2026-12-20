@@ -97,7 +97,7 @@ export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unk
     if (!enabled || !listOpen || !userId || rows.length === 0) return new Set<string>();
     const logged = getLocalPreviousPerformance(userId, rows.map((r) => r.name));
     const names = new Set(Object.keys(logged));
-    return new Set(rows.filter((r) => names.has(r.name.trim().toLowerCase())).map((r) => r.id));
+    return new Set(rows.filter((r) => names.has(r.name)).map((r) => r.id));
   }, [enabled, listOpen, userId, rows]);
 
   return { exercises: rows, doneIds, kit, available: !!userId && rows.length > 0 };
