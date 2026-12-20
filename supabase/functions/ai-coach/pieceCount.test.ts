@@ -468,6 +468,28 @@ Deno.test("fallback: the model's estimate in place of a row's numbers is shown a
   assertEquals([real.source, real.confidence, real.food_id], ["catalog", "high", "f1"]);
 });
 
+Deno.test("decide's for_item: the same name with other spacing, case or punctuation is the same food", () => {
+  const r = resolved({ name: "icelandic provisions skyr slur", candidates: [] });
+  const [line] = sanitizeItems([{
+    food_id: null, food_name: "Skyr slurp", for_item: "Icelandic  Provisions Skyr-Slur.", quantity: 1, serving_label: "serving", grams: 150,
+    source: "estimate", confidence: "medium",
+  }]);
+  assertEquals(representsFood(line, r), true);
+  assertEquals(reconcileExtracted([line], [r], new Map()).length, 1);
+});
+
+Deno.test("fallback: a food that truly has no calories stays at 0 (water, black coffee)", () => {
+  const empty = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, fiber_g: null };
+  for (const name of ["water", "black coffee"]) {
+    const blank = { ...row([{ label: "100 g", grams: 100, is_default: true }]), name, ...empty };
+    const it = fallbackFromResolved(
+      resolved({ name, quantity: 250, unit: "ml", candidates: [blank], est: { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, total_g: 250 }, resolvedIdentity: true }),
+      new Map<string, Per100>([["f1", empty]]),
+    );
+    assertEquals([name, it.kcal, it.grams, it.source, it.food_id], [name, 0, 250, "catalog", "f1"]);
+  }
+});
+
 Deno.test("decide's for_item that is not the item's exact name falls back to the name check", () => {
   const r = resolved({ name: "skyr slur", candidates: [] });
   const line = (food_name: string) => sanitizeItems([{

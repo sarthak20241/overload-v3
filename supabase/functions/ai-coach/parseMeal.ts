@@ -560,8 +560,11 @@ export function reconcileExtracted(
  *  line: "skyr slur" came back as "skyr slurp", the names no longer matched,
  *  and the food was added a second time at 0 kcal (live, 2026-12-19). */
 export function representsFood(it: ParsedItem, r: ResolvedItem): boolean {
-  const said = it.for_item?.trim().toLowerCase();
-  if (said && said === r.name.trim().toLowerCase()) return true;
+  // The same name, whatever its case, spacing or punctuation: decide copies
+  // the name, and a copy can gain a full stop or lose a hyphen.
+  const plain = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const said = it.for_item ? plain(it.for_item) : "";
+  if (said && said === plain(r.name)) return true;
   const candIds = new Set(r.candidates.map((c) => c.food_id).filter(Boolean) as string[]);
   return (!!it.food_id && candIds.has(it.food_id)) || wordsOverlap(it.food_name, r.name);
 }

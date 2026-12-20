@@ -1,6 +1,9 @@
 // The food box as ONE agent with tools. Plan: .planning/food-one-agent-plan.md.
 //
-// Behind FOOD_ONE_AGENT (off by default). The shape, and why:
+// Behind FOOD_ONE_AGENT (off by default): nothing in THIS file runs with the
+// switch off. The same PR also fixed today's path in parseMeal.ts (for_item,
+// fallbackFromResolved), and those fixes are live for everyone, switch or not.
+// The shape, and why:
 //
 // - Code builds the context first: the person's own foods, catalog rows from a
 //   rough text search of the message, the card on screen. The search is the
