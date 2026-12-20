@@ -1,6 +1,6 @@
 // Run with: deno test --allow-all supabase/functions/_shared/exerciseKit.test.ts
 import { assertEquals } from "jsr:@std/assert@1";
-import { askedFor, changeKit, KIT_ITEMS, kitAllows, kitFromWords, kitMissing, kitNamed, kitWord, readKit, readKitChange } from "./exerciseKit.ts";
+import { askedFor, changeKit, fromSignUpAnswer, KIT_ITEMS, kitAllows, kitFromWords, kitMissing, kitNamed, kitWord, readKit, readKitChange } from "./exerciseKit.ts";
 import { prefsWithPlace } from "../../../lib/trainingPlace.ts";
 
 const MIGRATIONS = new URL("../../migrations/", import.meta.url);
@@ -148,4 +148,19 @@ Deno.test("an exercise asked for by name wins; a refused one does not", () => {
   assertEquals(askedFor("Squat", "I like squats"), false);
   assertEquals(askedFor("Cable Crossover", "chest"), false);
   assertEquals(askedFor("Deadlift", ""), false);
+});
+
+Deno.test("only the plain sign-up answer is saved unasked; a list read out of free text is not", () => {
+  const saved = (prefs: string, memory?: unknown) => fromSignUpAnswer(prefs, kitFromWords(prefs, memory));
+  for (const place of ["gym", "home", "bodyweight"] as const) assertEquals(saved(prefsWithPlace(place, "I like mornings")!), true);
+  assertEquals(saved(prefsWithPlace("home", "I have a bench")!), false);
+  assertEquals(saved("Only dumbbells at home"), false);
+  assertEquals(saved(prefsWithPlace("home", "")!, [{ category: "equipment", value: "Bought bands" }]), false);
+  assertEquals(saved("I like mornings"), false);
+});
+
+Deno.test("a list with only unknown names is not known, not nothing", () => {
+  assertEquals(readKit(["sofa"]), null);
+  assertEquals(readKit([]), []);
+  assertEquals(readKit(["sofa", "bench"]), ["bench"]);
 });

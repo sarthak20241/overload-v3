@@ -26,9 +26,11 @@ export type Kit = string[] | null;
 
 const KNOWN: ReadonlySet<string> = new Set<string>(['gym', ...KIT_ITEMS]);
 
-/** A saved or sent list, cleaned. Not a list = not known. */
+/** A saved or sent list, cleaned. Not a list, or only names we do not know = not known. */
 export function readKit(v: unknown): Kit {
-  return Array.isArray(v) ? [...new Set(v.filter((x): x is string => KNOWN.has(x as string)))].sort() : null;
+  if (!Array.isArray(v)) return null;
+  const kit = [...new Set(v.filter((x): x is string => KNOWN.has(x as string)))].sort();
+  return kit.length === 0 && v.length > 0 ? null : kit;
 }
 
 /** What the exercise needs and the person lacks. Empty = they can do it. */
@@ -220,6 +222,18 @@ export function kitFromWords(trainingPreferences: unknown, memory?: unknown): Ki
     else kit = changeKit(kit, { add: has, remove: s.lacks });
   }
   return readKit(kit);
+}
+
+/**
+ * Is this list just the sign-up answer, with nothing read out of free text? Only
+ * then is it saved without being asked: a wrong reading of their words must not
+ * stick. Any other first list is worked out again each time, from their words
+ * and notes as they are then.
+ */
+export function fromSignUpAnswer(trainingPreferences: unknown, kit: Kit): boolean {
+  const prefs = typeof trainingPreferences === 'string' ? trainingPreferences : '';
+  const place = PLACE_KITS.find(([line]) => prefs.includes(line));
+  return !!place && !!kit && place[1].join() === kit.join();
 }
 
 /** The answer the "Generate a workout" form starts on. "Home Gym" = the saved list as it is. */

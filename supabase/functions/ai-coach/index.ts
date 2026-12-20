@@ -186,7 +186,7 @@ import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
 import { catalogFor, type CatalogRow } from "./planCatalog.ts";
 import { hasExercises, type KitState, markSearch, outsideKit, requestKit, sendBack, typedPart } from "./kitCheck.ts";
-import { factKitArgs, type Kit, kitFromWords, readKit } from "../_shared/exerciseKit.ts";
+import { changeKit, factKitArgs, fromSignUpAnswer, type Kit, kitFromWords, readKit } from "../_shared/exerciseKit.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
 import { MEMORY_DAYS, type MemoryEntry, type OriginTrustMode } from "./userFoodMemory.ts";
@@ -1255,6 +1255,8 @@ async function executeTool(
       if (change) {
         const { data: list, error: listError } = await userClient.rpc("coach_change_equipment", change);
         if (!listError && Array.isArray(list)) return { ...(data as object), equipment: list };
+        // No saved list: the note carries it, and this turn's list changes with it.
+        return { ...(data as object), equipment_change: { all: change.p_all, add: change.p_add, remove: change.p_remove } };
       }
       return data ?? { saved: false, reason: "no response" };
     } catch (e) {
@@ -1524,6 +1526,10 @@ function recordToolCall(trace: CoachTrace, name: string, result: unknown): void 
   const kitState = KIT_STATE.get(trace);
   const changed = name === "remember_fact" ? readKit((result as { equipment?: unknown } | null)?.equipment) : null;
   if (kitState && changed) kitState.kit = changed;
+  else if (kitState && name === "remember_fact") {
+    const change = (result as { equipment_change?: Parameters<typeof changeKit>[1] } | null)?.equipment_change;
+    if (change) kitState.kit = changeKit(kitState.kit, change);
+  }
   const err = toolErrorOf(result);
   // A memory RPC that refused (bad key, blocked value, not signed in) returns
   // normally, so without this it would log as a save that happened.
@@ -6081,14 +6087,14 @@ Deno.serve(async (req) => {
   }
 
   // 4f. What they can train with. The saved list, or for someone with none yet,
-  // the one their sign-up answer and clear words give, which is then saved so
-  // Drona can change it. Not clear = null: nothing is hidden.
+  // the one their sign-up answer, clear words and notes give. Only the plain
+  // sign-up answer is saved (fromSignUpAnswer). Not clear = null: nothing is hidden.
   const savedKit = await equipmentRead;
   const kit: Kit = savedKit ?? kitFromWords(profilePreferences, (userContext as Record<string, unknown> | null)?.memory);
   if (kit) {
     if (!userContext || typeof userContext !== "object") userContext = {};
     (userContext as Record<string, unknown>).equipment = kit;
-    if (savedKit === null) {
+    if (savedKit === null && fromSignUpAnswer(profilePreferences, kit)) {
       keepAlive(Promise.resolve(
         userClient.from("user_profiles").update({ equipment: kit }).eq("clerk_user_id", userId).is("equipment", null),
       ).then(({ error }) => {
