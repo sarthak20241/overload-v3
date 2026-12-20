@@ -201,8 +201,7 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
 }
 
 const s = StyleSheet.create({
-  // Close to the name above and the texts below: they read as one block.
-  line: { alignSelf: 'flex-start', flexDirection: 'row', marginTop: 2, marginBottom: -3 },
+  line: { alignSelf: 'flex-start', flexDirection: 'row', marginTop: 6 },
   mark: { justifyContent: 'center', marginRight: 4 },
   text: { flexShrink: 1, fontSize: FontSize.md, lineHeight: LINE_HEIGHT, fontWeight: FontWeight.semibold },
 });

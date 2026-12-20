@@ -895,8 +895,8 @@ function DashboardScreen() {
         fromProgram: false,
         // Drona's own morning plan says why this is today's session.
         reason: dayPlan?.workout.why ? dayPlan.workout.why : dayRoutine.id === 'new'
-          ? 'Set for today with Drona. Your saved routines stay as they are.'
-          : 'Changed for today with Drona. Your saved routine stays as it is.',
+          ? 'Set with Drona'
+          : 'Changed for today with Drona',
       };
     }
     const pick = today.view;
@@ -918,7 +918,7 @@ function DashboardScreen() {
         routine: null as any,
         next: pick.next,
         fromProgram: true,
-        reason: `Recovery is part of the plan. ${name} is up ${whenFrom(pick.resumesOn, new Date())}.`,
+        reason: `${name} is up ${whenFrom(pick.resumesOn, new Date())}.`,
       };
     }
     if (pick.kind === 'history') {
