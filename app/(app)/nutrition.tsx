@@ -175,7 +175,7 @@ type ParseFlow =
     }
   // `fromPhoto`: the meal waiting on this question was read from a photo, so
   // its answer is never auto-logged (its portions are a read to check).
-  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean; seed?: CoachSeed | null }
+  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean; seed?: CoachSeed | null; logged?: boolean }
   // On an add (write) failure we keep the reviewed meal so Retry re-attempts the
   // WRITE, not the whole AI parse (which would burn an API call + could differ).
   // `clientId`/`logDate`: a "Just log it" send that failed in transport. Retry
@@ -1586,7 +1586,7 @@ export default function NutritionScreen() {
       turnsRef.current = [];
       autoLandedRef.current = sectionsOf(res.meal);
       // The answer to a question asked beside the food still has to be read.
-      setFlow(res.answers ? { status: 'declined', raw: t, message: res.meal.drona_line } : { status: 'idle' });
+      setFlow(res.answers ? { status: 'declined', raw: t, message: res.meal.drona_line, logged: true } : { status: 'idle' });
       return;
     }
     // Asked to log, and the server sent it back for review instead. Say why
@@ -2398,7 +2398,8 @@ export default function NutritionScreen() {
     return { ...f, meal: { ...f.meal, items }, notice: null, proposal: null };
   });
   const dismissNotice = () => setFlow((f) => (f.status === 'review' ? { ...f, notice: null, proposal: null } : f));
-  const editWordsBlocked = parseInFlight || flow.status === 'sent' || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
+  // `logged`: the food is in the diary, so its words sent again would log it twice.
+  const editWordsBlocked = parseInFlight || flow.status === 'sent' || (flow.status === 'declined' && !!flow.logged) || (flow.status === 'error' && (!!flow.clientId || !!flow.meal || !!flow.photo));
   const editWords = () => {
     if (flow.status === 'idle') return;
     // The example's words go back to the box: sent again unchanged, they are

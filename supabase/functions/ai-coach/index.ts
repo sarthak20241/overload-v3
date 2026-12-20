@@ -5828,7 +5828,8 @@ function makeFoodCoach(a: {
     onStart: () => a.onStatus?.("Checking your numbers and plan"),
     onDone: (run) => {
       a.fbTrace.step({ src: "coach", tool: "ask_coach", result: run });
-      if (!run.error) a.onAnswer?.();
+      // A refusal ("you have used your 3 questions") is words to read too.
+      if (!run.error || run.error === "refused") a.onAnswer?.();
       if (run.turns === 0) return;
       void logTokenUsage(a.admin, {
         pipeline: "food_bar_coach",

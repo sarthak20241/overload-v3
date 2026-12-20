@@ -20,6 +20,7 @@
 
 import { type CardLine, cardLines } from "./foodContext.ts";
 import { claimsAction } from "./foodIntent.ts";
+import { memoryRefusalOf } from "./memory.ts";
 import { historyMessages } from "./foodAgent.ts";
 import { OnDemandLoader, type OnDemandPacks } from "./onDemandTools.ts";
 import type { CoachAnswer, CoachAsk, FoodBarCoach } from "./askCoach.ts";
@@ -238,7 +239,7 @@ async function answer(
       run.tools.push(b.name ?? "");
       let out: unknown;
       try { out = await deps.runTool(b.name ?? "", b.input ?? {}, prompt.held); } catch (e) { out = { error: String(e).slice(0, 200) }; }
-      if ((MEMORY_TOOL_NAMES.has(b.name ?? "")) && !(out as { error?: unknown } | null)?.error) savedMemory = true;
+      if (MEMORY_TOOL_NAMES.has(b.name ?? "") && !(out as { error?: unknown } | null)?.error && !memoryRefusalOf(b.name ?? "", out)) savedMemory = true;
       return { type: "tool_result", tool_use_id: b.id ?? "", content: JSON.stringify(out ?? null) };
     }));
 
@@ -254,12 +255,16 @@ async function answer(
       const text = plainAnswer(raw, { savedMemory });
       return text ? end({ text, card: null }) : end(null, "empty_reply");
     }
-    const loads = loader.load(uses.filter((b) => loader.handles(b.name)));
+    // Sorted before the load: loading changes what handles() says, and a call
+    // made without its rules must not also run in this turn.
+    const loadUses = uses.filter((b) => loader.handles(b.name));
+    const rest = uses.filter((b) => !loadUses.includes(b));
+    const loads = loader.load(loadUses);
     run.tools.push(...loads.topics.map((t) => `load_tools:${t}`));
-    const blocked = uses.filter((b) => isCard(b)).map((b) => ({
+    const blocked = rest.filter((b) => isCard(b)).map((b) => ({
       type: "tool_result", tool_use_id: b.id ?? "", is_error: true, content: "No card can be shown for this reply. Follow the food_box rules.",
     }));
-    const done = await runTools(uses.filter((b) => !loader.handles(b.name) && !isCard(b) && b.name !== "load_tools"));
+    const done = await runTools(rest.filter((b) => !isCard(b) && b.name !== "load_tools"));
     messages.push({ role: "assistant", content: blocks }, { role: "user", content: [...loads.results, ...blocked, ...done, ...loads.rules] });
   }
   return end(null, "no_answer");

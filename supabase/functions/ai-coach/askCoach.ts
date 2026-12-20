@@ -75,9 +75,15 @@ export const ASK_COACH_AGENT_NOTE = ASK_COACH_RULE +
  */
 export function asksBesideFood(text: string): boolean {
   // A change asked for beside the food ("I weigh 78.2, log it. Ate 3 idli").
-  if (/\bi weigh(?:ed)?\b(?! (?:it|the|out|them|my)\b)|\bmy weight\b|\b(?:move|change|set|update|skip|raise|lower) (?:my|today['’]?s|tomorrow['’]?s) (?:\w+ )?(?:workout|session|goal|target|calories|plan|routine)\b/i.test(text)) return true;
+  if (/\bi weigh(?:ed)?\b(?! (?:it|the|out|them|my|(?:about |around |~)?\d+(?:[.,]\d+)? ?(?:g|gms?|grams?|ml|oz))\b)|\bmy weight\b|\b(?:move|change|set|update|skip|raise|lower) (?:my|today['’]?s|tomorrow['’]?s) (?:\w+ )?(?:workout|session|goal|target|calories|plan|routine)\b/i.test(text)) return true;
   const asks = /\?|\bhow (?:many|much)\b|\bkitn[aie]\b/i.test(text);
   return asks && /\b(?:left|remaining|remain|goal|target|limit|budget|over|enough|macros?|workout|train(?:ing)?|gym|weigh(?:t|ing)?|plan|phase|bach[aie])\b/i.test(text);
+}
+
+/** The question for the coach when this message's food is on a new card. */
+export function besideFoodQuestion(text: string, items: { food_name: string; kcal: number; protein_g: number }[]): string {
+  const foods = items.map((i) => `${i.food_name} ${Math.round(i.kcal)} kcal, ${Math.round(i.protein_g)} g protein`).join("; ");
+  return `${text}\n(The box has put the food in this message on a card, not yet counted in today's numbers: ${foods}. Answer only the rest of the message, with this food counted. Do not say if the food is in the diary or not.)`;
 }
 
 /** The coach could not answer: true, and it says what to do. */

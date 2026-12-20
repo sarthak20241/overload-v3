@@ -53,7 +53,7 @@ import { type FoodAgentWarm, type RecallFood, recallFoods } from "./foodWarmMemo
 import type { MemoryEntry } from "./userFoodMemory.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import type { ThreadHit, ThreadLine, ThreadTurn, WarmThread } from "./foodThreads.ts";
-import { ASK_COACH, asksBesideFood, ASK_COACH_RULE, ASK_COACH_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach } from "./askCoach.ts";
+import { ASK_COACH, asksBesideFood, besideFoodQuestion, ASK_COACH_RULE, ASK_COACH_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach } from "./askCoach.ts";
 import { CREATE_CUSTOM_FOOD_TOOL, CREATE_CUSTOM_MEAL_TOOL, LIST_LOGGED_MEALS_TOOL } from "./prompt.ts";
 
 /** Whether this message could use the thread's earlier cards. With no card
@@ -994,9 +994,8 @@ export async function resolveFoodBarOutcome(args: {
   // it. `result` is this request's own parse, so its line is set in place.
   const parsed = args.result.parsed;
   if (action === "log" && args.coach && !args.cardOpen && parsed?.items.length && asksBesideFood(args.text)) {
-    const foods = parsed.items.map((i) => `${i.food_name} ${Math.round(i.kcal)} kcal, ${Math.round(i.protein_g)} g protein`).join("; ");
     const a = await args.coach({
-      question: `${args.text}\n(The box has put the food in this message on a card, not yet counted in today's numbers: ${foods}. Answer only the rest of the message, with this food counted. Do not say if the food is in the diary or not.)`,
+      question: besideFoodQuestion(args.text, parsed.items),
       whole: false,
     });
     if (a) {

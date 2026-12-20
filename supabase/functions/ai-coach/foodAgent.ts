@@ -18,7 +18,7 @@
 // Deps are injected so the loop is testable without the network.
 
 import {
-  ASK_COACH, ASK_COACH_AGENT_NOTE, ASK_COACH_AGENT_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach,
+  ASK_COACH, besideFoodQuestion, ASK_COACH_AGENT_NOTE, ASK_COACH_AGENT_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach,
 } from "./askCoach.ts";
 import { energyUnitKcal, fitPortionToStated, isWeightLabel, lineAmountNamed, totalNote, userNumbersOnLine } from "./statedNumbers.ts";
 import { dishName, type FoodOrigin, ORIGIN_RANK, originOf, parseRecipe } from "../_shared/foodOrigin.ts";
@@ -1116,14 +1116,28 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
     // turn: its answer is the answer, with any change card it offers. The
     // user's own words go over, not the agent's summary of them. On the last
     // turn too, even with whole_message false: there is no later turn to read
-    // the answer in, so it goes straight to the user, and a card may come with it.
+    // the answer in, so it goes straight to the user.
     const coachUses = uses.filter(isCoach);
     if (coachUses.length && coachUses.length === uses.length && !staged.items.length && (last || coachUses.some((u) => u.input?.whole_message === true))) {
-      const a = await coach!({ question: input.text, whole: true });
+      // whole_message false on the last turn: food work was still open. With no
+      // card, their whole message is parsed, so the food lands with the answer.
+      // A card on screen stays as it is, and the reply says so: what to change
+      // on it was never worked out.
+      const open = !coachUses.some((u) => u.input?.whole_message === true);
+      const food = open && !cardOnScreen ? await parse(input.text).catch(() => null) : null;
+      if (food?.parsed?.items.length) {
+        const a = await coach!({ question: besideFoodQuestion(input.text, food.parsed.items), whole: false });
+        thisTurn.results = uses.map((u) => ({ name: u.name, summary: summarize(a ?? { error: "no answer" }) }));
+        return {
+          kind: "log", turns, answered: true,
+          result: { ...food, parsed: { ...food.parsed, drona_line: a?.text ?? COACH_FAILED_REPLY }, tool_calls: ["food_agent", ...food.tool_calls] },
+        };
+      }
+      const a = await coach!({ question: input.text, whole: !(open && cardOnScreen) });
       thisTurn.results = uses.map((u) => ({ name: u.name, summary: summarize(a ?? { error: "no answer" }) }));
       if (!a) return { kind: "reply", text: COACH_FAILED_REPLY, turns, coach: true };
       if (a.card && SAVE_TOOLS.has(a.card.name)) return { kind: "create", create: { tool: a.card.name, input: a.card.input }, turns };
-      return { kind: "reply", text: a.text, turns, coach: true, card: a.card };
+      return { kind: "reply", text: open && cardOnScreen ? `${a.text} The meal card is as it was.` : a.text, turns, coach: true, card: a.card };
     }
 
     // restore_card with a card on screen is refused HERE, not only by leaving
