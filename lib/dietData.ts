@@ -20,7 +20,7 @@ import { missingColumn, withoutColumns } from './missingColumn';
 import { sourceBeforeOrigin } from './recipeLine';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { unlessSame } from '@/lib/sameJson';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { FunctionRegion } from '@supabase/supabase-js';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useSupabaseClient, getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';

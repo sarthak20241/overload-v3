@@ -1,7 +1,8 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { keyboardCover } from '@/hooks/keyboardCover';
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
+import { RouteParam } from '@/components/ui/RouteParam';
 import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, BackHandler, Pressable, TextInput, useWindowDimensions,
@@ -1531,7 +1532,7 @@ function AnalyticsScreen() {
   // param so a remount cannot open it again (the stamp ref covers the moment
   // before the cleared param lands). Only once loaded and focused, so the
   // drawer slides up where the user can see it.
-  const { logWeight } = useLocalSearchParams<{ logWeight?: string }>();
+  const [logWeight, setLogWeight] = useState<string | undefined>(undefined); // <RouteParam> below
   const weighInAsked = useRef<string | undefined>(undefined);
   const [addBfOpen, setAddBfOpen] = useState(false);
   // Picks the body silhouette in the distribution card. Null just means "not
@@ -1996,6 +1997,7 @@ function AnalyticsScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
       <HeroWash />
+      <RouteParam name="logWeight" onValue={setLogWeight} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 0 }}

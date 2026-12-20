@@ -6,7 +6,8 @@ import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform, useWindowDimensions,
   Animated as RNAnimated, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
+import { RouteParam } from '@/components/ui/RouteParam';
 import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
 import { WorkoutReminderAsk } from '@/components/push/WorkoutReminderAsk';
@@ -1168,12 +1169,13 @@ function DashboardScreen() {
   // A tap on a widget or on the live workout card (lib/widgetLinks). It waits
   // until today's session is known, and is then used up: this screen stays
   // mounted, and the next tap must work too.
-  const { today: widgetTap } = useLocalSearchParams<{ today?: string }>();
+  const [widgetTap, setWidgetTap] = useState<string | undefined>(undefined); // <RouteParam> below
   const widgetTapReady = workoutActive
     || (widgetTap === 'live' ? !getActiveWorkoutSnapshot() : trainingKnown && todaySuggestion.kind !== 'preparing');
   useFocusEffect(useCallback(() => {
     if (!widgetTap || !widgetTapReady) return;
     router.setParams({ today: undefined });
+    setWidgetTap(undefined); // used up now, not a render later
     // 'push' is a tapped workout reminder, which PushTaps counted.
     if (widgetTap !== 'push') track('widget_opened', { target: widgetTap, workout_active: workoutActive });
     // A workout that runs is always what they came for.
@@ -1515,11 +1517,10 @@ function DashboardScreen() {
   }, [tellLift]);
   const heroLift = useAnimatedStyle(() => ({ transform: [{ translateY: -tellLift.value }] }));
   const dashViewH = useRef(0);
-  const recommendationFocused = useIsFocused();
   const { height: windowHeight } = useWindowDimensions();
   // The hero is pinned and covered by the sheet when scrolled. Be conservative:
   // only count the foreground Today card at the top, with no modal covering it.
-  const canRecordImpression = recommendationFocused && !loading && !popupShowing && !splitPromptShowing &&
+  const canRecordImpression = !loading && !popupShowing && !splitPromptShowing &&
     !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen && !doneSheetOpen &&
     !detailRoutine && !workoutActive && !phasePopup;
   const measureRecommendation = useCallback(() => {
@@ -1531,14 +1532,15 @@ function DashboardScreen() {
       }
     });
   }, [recommendationVisit, canRecordImpression, windowHeight, supabase]);
-  useEffect(() => {
+  // On focus, not from a "focused" value read here: that redraws the dashboard.
+  useFocusEffect(useCallback(() => {
     if (!canRecordImpression || !recommendationVisit) return;
     const timer = setTimeout(measureRecommendation, 350);
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') measureRecommendation();
     });
     return () => { clearTimeout(timer); sub.remove(); };
-  }, [canRecordImpression, recommendationVisit, measureRecommendation]);
+  }, [canRecordImpression, recommendationVisit, measureRecommendation]));
   const statsGridBox = useRef<{ y: number; height: number } | null>(null);
   // The box under today's session: the words go to Drona as a chat topic.
   const [tellText, setTellText] = useState('');
@@ -1568,7 +1570,7 @@ function DashboardScreen() {
     if (todaySuggestion.kind === 'planned') {
       const exercises = (todaySuggestion.routine?.routine_exercises ?? []).map((re: any) => re?.exercises ?? {});
       return newWarmup(exercises, { on: true, yoga: true })
-        ? <YogaLine userId={user.id} named={named.yoga} visible={canRecordImpression} scrollY={dashY} /> : null;
+        ? <WhenFocused>{(focused) => <YogaLine userId={user.id} named={named.yoga} visible={focused && canRecordImpression} scrollY={dashY} />}</WhenFocused> : null;
     }
     const target = todaySuggestion.kind === 'rest' ? activityTargetsFrom(activeProgram)?.cardioTarget : null;
     return target ? <RestCardioLine userId={user.id} target={target} sports={named.cardio} /> : null;
@@ -1593,6 +1595,7 @@ function DashboardScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background }]} edges={['top']}>
+      <RouteParam name="today" onValue={setWidgetTap} />
       {/* The hero: a lighter surface behind the top of the screen. It stays
           put; the page's sheet (below) scrolls up over it. */}
       <LinearGradient

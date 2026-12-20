@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, usePathname } from 'expo-router';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import Animated, {
-  useSharedValue, useAnimatedStyle, withRepeat, withTiming, withSequence,
+  useSharedValue, useAnimatedStyle, withTiming,
   Easing, SlideInUp, SlideOutDown, FadeIn, FadeOut, useReducedMotion,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,7 +21,7 @@ import { haptics } from '@/lib/haptics';
 import { showTab } from '@/lib/tabShown';
 import { TAB_NAV_WAIT_MS, TAB_SLIDE_MS } from '@/components/ui/TabScene';
 import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
@@ -76,7 +76,10 @@ function TabGlyph({ name, active, color, cut }: { name: TabGlyphName; active: bo
   );
 }
 
-function NavButton({
+// Kept between redraws of the bar (three for each tab tap): a button redraws
+// only when its own light changes. onPress is left out of the check: each one only
+// names its own route and calls things that stay the same (the router, refs, setters).
+const NavButton = memo(function NavButton({
   icon, label, active, onPress,
 }: { icon: TabGlyphName; label: string; active: boolean; onPress: () => void }) {
   const { C } = useTheme();
@@ -93,44 +96,7 @@ function NavButton({
       <TabGlyph name={icon} active={active} color={C.foreground} cut={C.background} />
     </TouchableOpacity>
   );
-}
-
-function PulsingDot({ color }: { color?: string }) {
-  const { C } = useTheme();
-  const scale = useSharedValue(1);
-  const opacity = useSharedValue(0.4);
-
-  useEffect(() => {
-    scale.value = withRepeat(
-      withSequence(
-        withTiming(1.8, { duration: 800, easing: Easing.out(Easing.ease) }),
-        withTiming(1, { duration: 400, easing: Easing.in(Easing.ease) }),
-      ),
-      -1,
-    );
-    opacity.value = withRepeat(
-      withSequence(
-        withTiming(0, { duration: 800, easing: Easing.out(Easing.ease) }),
-        withTiming(0.4, { duration: 400, easing: Easing.in(Easing.ease) }),
-      ),
-      -1,
-    );
-  }, []);
-
-  const pingStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    opacity: opacity.value,
-  }));
-
-  const dotColor = color || C.primary;
-
-  return (
-    <View style={styles.pulseDotWrap}>
-      <View style={[styles.pulseDot, { backgroundColor: dotColor }]} />
-      <Animated.View style={[styles.pulseDotPing, { backgroundColor: dotColor }, pingStyle]} />
-    </View>
-  );
-}
+}, (a, b) => a.icon === b.icon && a.label === b.label && a.active === b.active);
 
 interface BottomNavProps {
   onOpenModal?: () => void;
@@ -502,15 +468,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  pulseDotWrap: {
-    width: 10,
-    height: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  pulseDot: { width: 10, height: 10, borderRadius: 5, position: 'absolute' },
-  pulseDotPing: { width: 10, height: 10, borderRadius: 5, position: 'absolute' },
   miniBarName: { fontSize: FontSize.xs, fontWeight: FontWeight.bold },
   miniBarMeta: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   miniBarTime: { fontSize: 10, fontWeight: FontWeight.semibold, fontVariant: ['tabular-nums'] },
