@@ -12,6 +12,7 @@ import {
   Pressable,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useUser } from '@clerk/clerk-expo';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
@@ -21,8 +22,12 @@ import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
 import { useUnits } from '@/hooks/useBasicInfo';
 import type { DistanceUnit } from '@/lib/unitPrefs';
 import { track } from '@/lib/analytics';
-import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
-import { useClipManifestVersion } from '@/lib/exerciseClips';
+import { ExerciseClipLoop, ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
+import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
+import { todayLocalISO } from '@/lib/programDates';
+import { newWarmup, warmupMinutes, type WarmupMove } from '@/lib/warmup';
+import { useYogaOffer } from '@/lib/warmupStore';
+import { yogaOn } from '@/lib/yogaOffer';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
@@ -114,6 +119,21 @@ const CLIP_STEP_MS = 70;
 /** Same object when there is nothing to clear, so no redraw. */
 const noSwaps = (prev: SessionSwaps): SessionSwaps => (Object.keys(prev).length ? {} : prev);
 
+/** How many of the yoga poses show their clip, each over the edge of the one before. */
+const YOGA_CLIPS = 4;
+const NO_POSES: WarmupMove[] = [];
+
+/** The yoga warm-up this session opens with when it starts today (app/workout/[id].tsx). Empty = none. */
+function useYogaWarmup(routine: RoutineRaw | null): WarmupMove[] {
+  const { user } = useUser();
+  const offer = useYogaOffer(user?.id);
+  const today = todayLocalISO();
+  return useMemo(() => {
+    if (!routine || !offer || !yogaOn(offer, today)) return NO_POSES;
+    return newWarmup(routine.routine_exercises.map((re) => re.exercises ?? {}), { on: true, yoga: true })?.moves ?? NO_POSES;
+  }, [routine, offer, today]);
+}
+
 export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap, onUpChange, warm = null }, handle) {
   const { C } = useTheme();
   // The routine stays on the sheet until the sheet is down.
@@ -136,15 +156,17 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
   if (openRoutine) lastAsk.current = onAskCoach;
   const askCoach = onAskCoach ?? (openRoutine ? undefined : lastAsk.current);
   const rowCount = routine?.routine_exercises.length ?? 0;
+  const poses = useYogaWarmup(routine);
+  const clipCount = rowCount + Math.min(poses.length, YOGA_CLIPS);
   const [clipsOn, setClipsOn] = useState(0);
   useEffect(() => { if (!slid) setClipsOn(0); }, [slid]);
   useEffect(() => {
     // None starts while the sheet goes down. The ones that play go on: taking
     // them all away would cost the close its first picture.
-    if (!openRoutine || !slid || clipsOn >= rowCount) return;
+    if (!openRoutine || !slid || clipsOn >= clipCount) return;
     const timer = setTimeout(() => setClipsOn((n) => n + 1), CLIP_STEP_MS);
     return () => clearTimeout(timer);
-  }, [openRoutine, slid, clipsOn, rowCount]);
+  }, [openRoutine, slid, clipsOn, clipCount]);
   const inUse = !!openRoutine || mounted;
   useBodyPause(inUse);
   const tellUp = useRef(onUpChange);
@@ -323,6 +345,25 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
               onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.layoutMeasurement.height)}
               onLayout={(e) => { const h = e.nativeEvent.layout.height; setClipWin((w) => (w.height === h ? w : { ...w, height: h })); }}
             >
+              {poses.length > 0 ? (
+                <View style={[s.detailExRow, { borderBottomColor: C.borderSubtle }]} accessible>
+                  <View style={s.yogaClips}>
+                    {poses.slice(0, YOGA_CLIPS).map((m, i) => {
+                      const clipId = exerciseClipId({ name: m.name });
+                      return clipId ? (
+                        <View key={m.name} style={[s.yogaClip, { borderColor: C.card }, i > 0 && s.yogaClipNext]}>
+                          {/* They start after the exercises' own clips. */}
+                          <ExerciseClipLoop clipId={clipId} live={clipsOn > rowCount + i && clipWin.top < 80} />
+                        </View>
+                      ) : null;
+                    })}
+                  </View>
+                  <View style={s.detailExMain}>
+                    <Text style={[s.detailExName, { color: C.foreground }]}>{warmupMinutes(poses)} min yoga warm-up</Text>
+                    <Text style={[s.detailExMeta, { color: C.textMuted }]}>{poses.length} easy poses</Text>
+                  </View>
+                </View>
+              ) : null}
               {sortedExercises.map((re, i) => {
                 const { grouped, isFirstInGroup } = supersetRows[i];
                 const shown = shownOf(re);
@@ -388,7 +429,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                           </Text>
                         ) : null}
                         <Text style={[s.detailExMeta, { color: C.textMuted }]}>
-                          {re.sets} sets · {routineSlotLabel(re, units.distance)}{re.rest_seconds}s rest
+                          {re.sets} {re.sets === 1 ? 'set' : 'sets'} · {routineSlotLabel(re, units.distance)}{re.rest_seconds}s rest
                         </Text>
                       </Pressable>
                       {canSwap ? (
@@ -453,6 +494,10 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
 });
 
 const s = StyleSheet.create({
+  yogaClips: { flexDirection: 'row' },
+  // The border is the card's own colour: it cuts each clip free from the one under it.
+  yogaClip: { width: 44, height: 44, borderRadius: 13, borderWidth: 2, overflow: 'hidden' },
+  yogaClipNext: { marginLeft: -18 },
   slide: {
     flex: 1,
     justifyContent: 'flex-end',

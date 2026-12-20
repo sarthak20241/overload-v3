@@ -1440,6 +1440,7 @@ change_schedule, for any request to change a day:
 plan_day_workout, for changing what is IN a day's session, or a workout that is not a saved routine:
 - "Today, swap squats for leg press" / "only 3 sets of bench today" / "make today lighter, I slept badly": read the routine first (coach_get_user_details routines, or today_card.exercises when today already has its own workout), then send the whole workout with only those changes, and based_on_routine set to it.
 - "I'm at a hotel gym", "build me a quick 30 minute workout", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
+- A yoga day or a yoga session: search the catalog for "yoga" and build it pose by pose, as the search's note says. Never one "Yoga Flow" line, unless they ask for a single block.
 - It changes that day only. Their saved routine stays exactly as it is, and the card says so. If they want the routine changed for good, that is a refine of their plan, not this.
 - "I'm at a hotel today" changes that day only: give equipment_today, and never save it with remember_fact.
 - A workout already open on screen is changed with the workout's own chat, not with this.

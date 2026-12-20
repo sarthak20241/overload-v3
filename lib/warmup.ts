@@ -14,6 +14,7 @@
  *
  * Pure: no React, no storage. Covered by lib/warmup.test.ts.
  */
+import { isYoga, YOGA_POSES } from '../supabase/functions/_shared/yogaPoses.ts';
 
 export type WarmupKind = 'moves' | 'yoga';
 
@@ -54,11 +55,7 @@ export const WARMUP_MOVES: readonly PickMove[] = [
 ];
 
 /** Every pose with steps in the app. The flows below use all of them. */
-export const YOGA_POSES = [
-  'Mountain Pose', 'Cat-Cow', 'Thread the Needle', 'Downward-Facing Dog', 'Low Lunge', 'Cobra Pose',
-  'Standing Forward Fold', "Child's Pose", 'Warrior II', 'Triangle Pose', 'Chair Pose', 'Seated Twist',
-  'Puppy Pose', 'Camel Pose', 'Boat Pose', 'Seated Forward Fold', 'Supine Twist',
-] as const;
+export { YOGA_POSES };
 
 /** Three flows of 5 minutes. They take turns, one day each, so it is not always the same. */
 export const YOGA_FLOWS: readonly (readonly WarmupMove[])[] = [[
@@ -274,7 +271,7 @@ export function newWarmup(
   exercises: readonly { name?: string | null; muscle_group?: string | null }[],
   opts: { on: boolean; yoga: boolean; now?: Date },
 ): WarmupState | null {
-  if (exercises.length > 0 && exercises.every((e) => e.muscle_group === 'Cardio' || /\byoga\b/i.test(e.name ?? ''))) return null;
+  if (exercises.length > 0 && exercises.every((e) => e.muscle_group === 'Cardio' || isYoga(e.name))) return null;
   const d = opts.now ?? new Date();
   const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
   // Yoga was asked for by name, so it shows also for someone who turned the block off.

@@ -211,6 +211,7 @@ import { scheduleForContext, weekForContext } from "./schedule.ts";
 import { readWeekPlan } from "./weekPlanRead.ts";
 import type { HistorySplit } from "../_shared/historySplit.ts";
 import { pickOwnDay } from "../_shared/ownPattern.ts";
+import { isYogaSearch, YOGA_SEARCH_FILTER, YOGA_SEARCH_NOTE } from "../_shared/yogaPoses.ts";
 import {
   buildFoodBarTraceRow,
   createFoodBarTrace,
@@ -1399,13 +1400,15 @@ async function executeTool(
         .select("id, name, muscle_group, category, metric_type");
       // Escape PostgREST's LIKE wildcards so a query like "50%" searches for
       // the literal string instead of matching everything.
-      if (q) query = query.ilike("name", `%${q.replace(/[%_]/g, "\\$&")}%`);
-      if (muscle) query = query.ilike("muscle_group", muscle);
+      const yoga = isYogaSearch(q);
+      if (yoga) query = query.or(YOGA_SEARCH_FILTER);
+      else if (q) query = query.ilike("name", `%${q.replace(/[%_]/g, "\\$&")}%`);
+      if (muscle && !yoga) query = query.ilike("muscle_group", muscle);
       const { data, error } = await query.order("name").limit(limit);
       if (error) return { error: error.message };
       const rows = data ?? [];
       return rows.length > 0
-        ? { matches: rows }
+        ? { matches: rows, ...(yoga ? { note: YOGA_SEARCH_NOTE } : {}) }
         : {
           matches: [],
           note:

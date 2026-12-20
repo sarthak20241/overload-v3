@@ -33,6 +33,7 @@ import { OnDemandLoader } from "../../supabase/functions/ai-coach/onDemandTools.
 import { leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
 import { coachTopicContext, todayEditTopic } from "../../lib/coachTopic.ts";
+import { isYoga, isYogaSearch, YOGA_POSES, YOGA_SEARCH_NOTE } from "../../supabase/functions/_shared/yogaPoses.ts";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 
@@ -97,13 +98,20 @@ const CATALOG = [
   row("Dumbbell Romanian Deadlift", "Hamstrings"), row("Hip Thrust", "Glutes"),
   row("Dumbbell Curl", "Biceps"), row("Hammer Curl", "Biceps"),
   row("Dumbbell Overhead Triceps Extension", "Triceps"), row("Bench Dip", "Triceps", "strength", "bodyweight_reps"),
+  row("Yoga Flow", "Other", "Other", "duration"), ...YOGA_POSES.map((p) => row(p, "Other", "Bodyweight", "duration")),
   row("Plank", "Core", "strength", "duration"), row("Dumbbell Calf Raise", "Calves"),
 ];
+const isPose = (n: unknown) => YOGA_POSES.some((p) => p === n);
+function yogaDay(i: Record<string, unknown>): boolean {
+  const list = (Array.isArray(i.exercises) ? i.exercises : []) as Record<string, unknown>[];
+  return list.length >= 6 && list.every((e) => isPose(e.name) && e.metric_type === "duration" && Number(e.duration_seconds) >= 20);
+}
 function fakeTool(name: string, input: Record<string, unknown>, held: Parameters<typeof readHeldSections>[0]): unknown {
   if (name === "coach_get_user_details") return readHeldSections(held, input);
   if (name === "coach_search_exercise_catalog") {
     const q = String(input.query ?? "").toLowerCase();
     const m = String(input.muscle ?? "").toLowerCase();
+    if (isYogaSearch(q)) return { matches: CATALOG.filter((r) => isYoga(r.name)), note: YOGA_SEARCH_NOTE };
     const hits = CATALOG.filter((r) => (!q || r.name.toLowerCase().includes(q)) && (!m || r.muscle_group.toLowerCase() === m));
     return { exercises: hits.slice(0, 25) };
   }
@@ -154,6 +162,9 @@ const CASES: Case[] = [
   { id: "box-tired", door: "box", expect: "card", said: "slept awful, zero energy" },
   // A plain ask. Should pass before and after any rule for hints.
   { id: "chat-ask", door: "chat", expect: "card", said: "Make today Pull instead." },
+  // A yoga day is a list of timed poses, never one "Yoga Flow" line.
+  { id: "chat-yoga", door: "chat", expect: "card", cards: ["plan_day_workout"], check: yogaDay, said: "i want some yoga for today" },
+  { id: "box-yoga", door: "box", expect: "card", cards: ["plan_day_workout"], check: yogaDay, said: "gentle yoga instead, 20 min" },
   { id: "box-ask", door: "box", expect: "card", said: "do legs today" },
   // Nothing that touches a day's session. No card.
   { id: "none-protein", door: "chat", expect: "none", said: "What's my protein target again?" },
