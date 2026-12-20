@@ -1015,7 +1015,10 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
     ].filter(Boolean).join("\n")
     : [FOOD_AGENT_SYSTEM, cardOnScreen ? CARD_NOTE : null, canCopy ? COPY_NOTE : null].filter(Boolean).join("\n");
   const systemBase = input.regionRules ? regionalizePrompt("agent", systemToday, input.regionRules.region) : systemToday;
-  const system = coach ? `${systemBase}\n${ASK_COACH_AGENT_NOTE}` : systemBase;
+  // Before the food rules, not after them: as the last thing it read, this note
+  // made the agent change a doubted number without explaining it, or leave it
+  // wrong (food-box-eval nov5-why-so-low and nov7-bread-m3).
+  const system = coach ? `${ASK_COACH_AGENT_NOTE}\n\n${systemBase}` : systemBase;
   const foodTools = later
     ? [
       ...toolsForLater(input.card, canRestore, { thread: canCopyThread, diary: canCopyDiary }, canLabel, input.cardTotal),

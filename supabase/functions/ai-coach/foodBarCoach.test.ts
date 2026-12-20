@@ -268,3 +268,13 @@ Deno.test("agent: no coach, no tool and no rule", async () => {
   await a.run;
   assertFalse(JSON.stringify(a.bodies[0]).includes(ASK_COACH));
 });
+
+Deno.test("agent: the coach rule comes before the food rules, never last", async () => {
+  for (const later of [false, true]) {
+    const a = agent([ok(use("reply", { text: "Hi" }))], fake({ text: "", card: null }).coach, { later });
+    await a.run;
+    const sys = JSON.stringify(a.bodies[0].system);
+    const note = sys.indexOf("call ask_coach"), food = sys.indexOf("You are Coach Drona inside the food logging box");
+    assert(note >= 0 && note < food, `later=${later}: note at ${note}, food rules at ${food}`);
+  }
+});
