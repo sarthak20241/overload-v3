@@ -167,11 +167,11 @@ Deno.test("food and a question in Quick: the meal stays, its line answers", asyn
   });
   assertEquals([o.action, result.parsed.items.length, result.parsed.drona_line], ["log", 1, "About 856 kcal left after the eggs."]);
   assertEquals(f.asks[0].whole, false);
-  for (const t of ["I weigh 78.2 now, log it. ate 3 idli", "I weigh 78 kg today, had 2 eggs", "had idli, move today’s workout to friday", "chicken rice, and move today's workout to friday"]) assert(asksBesideFood(t), t);
-  for (const t of ["I weighed the rice, 150g cooked", "I weighed 150g cooked rice", "I weighed about 80 g oats", "I weighed it, 80g oats", "change my dal to 2 bowls", "2 eggs and toast", "poha, not sure how much", "half a left over pizza", "is dal makhani 300 kcal?", "2 rotis, how many calories?", "gym shake, 1 scoop whey", "how much protein in 100g tofu?", "paneer tikka 200g?"]) assertFalse(asksBesideFood(t), t);
+  for (const t of ["I weigh 78.2 now, log it. ate 3 idli", "I weigh 78 kg today, had 2 eggs", "had a pizza, am I over?", "2 samosas, did that put me over?", "had idli, move today’s workout to friday", "chicken rice, and move today's workout to friday"]) assert(asksBesideFood(t), t);
+  for (const t of ["I weighed the rice, 150g cooked", "I weighed 150g cooked rice", "had rice over dal, how much is that?", "I weighed about 80 g oats", "I weighed it, 80g oats", "change my dal to 2 bowls", "2 eggs and toast", "poha, not sure how much", "half a left over pizza", "is dal makhani 300 kcal?", "2 rotis, how many calories?", "gym shake, 1 scoop whey", "how much protein in 100g tofu?", "paneer tikka 200g?"]) assertFalse(asksBesideFood(t), t);
 });
 
-function agent(replies: Json[], coach: FoodBarCoach | undefined, input: Json = {}) {
+function agent(replies: Json[], coach: FoodBarCoach | undefined, input: Json = {}, over: Json = {}) {
   const bodies: Json[] = [];
   const deps = {
     model: "sonnet", coach,
@@ -181,6 +181,7 @@ function agent(replies: Json[], coach: FoodBarCoach | undefined, input: Json = {
       parsed: { meal_type: "snack", items: [{ food_name: "Egg", quantity: 1, serving_label: "egg", grams: 50, kcal: 72, protein_g: 6, carb_g: 0, fat_g: 5 }], drona_line: "Egg.", corrects_previous: false },
       declined: null, usage: {}, tool_calls: [], steps: [], iterations: 1,
     }),
+    ...over,
   } as unknown as FoodAgentDeps;
   return { bodies, run: runFoodAgent({ text: "add an egg, and how many calories left?", defaultMeal: "snack", ...input }, deps) };
 }
@@ -216,6 +217,31 @@ Deno.test("agent: food still open on the last turn is not lost to the answer", a
   const card = [{ food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 200, protein_g: 10, carb_g: 30, fat_g: 4 }];
   const r = await agent(Array(6).fill(ask), g.coach, { later: true, card }).run as Json;
   assertEquals([r.kind, r.text, g.asks.at(-1).whole], ["reply", "1,000 kcal left. The meal card is as it was.", false]);
+});
+
+Deno.test("agent: foods parsed earlier are kept when the whole message finds none", async () => {
+  const ask = ok(use(ASK_COACH, { question: "calories left?", whole_message: false }));
+  const food = (t: string) => ok(use("parse_food", { text: t }));
+  const item = (n: string) => ({ food_name: n, quantity: 1, serving_label: "x", grams: 50, kcal: 72, protein_g: 6, carb_g: 0, fat_g: 5 });
+  for (const whole of ["none", "throws"]) {
+    const f = fake({ text: "1,000 kcal left.", card: null });
+    const o = await agent([food("egg"), food("toast"), ask, ask, ask, ask], f.coach, { later: true }, {
+      parseFood: (t: string) => {
+        if (t !== "egg" && t !== "toast" && whole === "throws") return Promise.reject(new Error("down"));
+        const items = t === "egg" || t === "toast" ? [item(t)] : [];
+        return Promise.resolve({ parsed: items.length ? { meal_type: "snack", items, drona_line: "", corrects_previous: false } : null, declined: null, usage: {}, tool_calls: [], steps: [], iterations: 1 });
+      },
+    }).run as Json;
+    assertEquals([o.kind, o.result?.parsed.items.map((i: Json) => i.food_name)], ["log", ["egg", "toast"]]);
+  }
+});
+
+Deno.test("out of diary reads with no answer written: the coach answers", async () => {
+  const read = ok(use("coach_list_logged_meals"));
+  box(Array(6).fill(read));
+  const f = fake({ text: "You ate 775 kcal.", card: null });
+  const r = await replyToFoodBarChat("what did I eat?", true, () => Promise.resolve([]) as Json, [], undefined, f.coach);
+  assertEquals([r.reply, f.asks.length], ["You ate 775 kcal.", 1]);
 });
 
 Deno.test("a tool called before its rules are loaded does not run in that turn", async () => {

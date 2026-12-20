@@ -1124,7 +1124,9 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
       // A card on screen stays as it is, and the reply says so: what to change
       // on it was never worked out.
       const open = !coachUses.some((u) => u.input?.whole_message === true);
-      const food = open && !cardOnScreen ? await parse(input.text).catch(() => null) : null;
+      // If that finds nothing, the foods parsed earlier in this run count.
+      let food = open && !cardOnScreen ? await parse(input.text).catch(() => null) : null;
+      if (open && !cardOnScreen && !food?.parsed?.items.length) food = parsedSoFar(parses);
       if (food?.parsed?.items.length) {
         const a = await coach!({ question: besideFoodQuestion(input.text, food.parsed.items), whole: false });
         thisTurn.results = uses.map((u) => ({ name: u.name, summary: summarize(a ?? { error: "no answer" }) }));
@@ -1522,6 +1524,15 @@ function checkedCreateInput(input: Record<string, unknown>, seen: Seen): Record<
     return o;
   });
   return { ...input, items };
+}
+
+/** Every food parsed in this run as one result, the newest line per name. */
+function parsedSoFar(parses: Map<string, ParseMealResult>): ParseMealResult | null {
+  const found = [...parses.values()].filter((r) => r.parsed?.items.length);
+  const newest = found.at(-1);
+  if (!newest?.parsed) return null;
+  const byName = new Map(found.flatMap((r) => r.parsed!.items).map((i) => [i.food_name.toLowerCase(), i]));
+  return { ...newest, parsed: { ...newest.parsed, items: [...byName.values()] } };
 }
 
 async function finishWith(

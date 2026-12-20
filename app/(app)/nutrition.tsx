@@ -1181,6 +1181,9 @@ export default function NutritionScreen() {
     weekListRef.current?.scrollToOffset({ offset: weekIndex * winW, animated });
   }, [weekIndex, winW]);
 
+  // The day on screen before a message moved it. Kept past a failed send, so its Retry can go back too.
+  const dayBeforeRef = useRef<{ from: Date; to: Date } | null>(null);
+
   /** `retry`: re-send a "Just log it" send with its ORIGINAL id and day (from
    *  the error card or a "Drona didn't get" line). Forces auto mode even if the
    *  toggle has since been flipped: the user is retrying that send, not making
@@ -1218,6 +1221,7 @@ export default function NutritionScreen() {
     const sendText = named ? named.rest : t;
     const logDay = !retry && named ? named.date : (from?.day ?? viewDate);
     if (!retry && ymd(logDay) !== ymd(viewDate)) {
+      if (named) dayBeforeRef.current = { from: viewDate, to: logDay };
       if (named) track('nutrition_day_changed', { direction: named.date > viewDate ? 'forward' : 'back', source: 'text' });
       setViewDate(logDay);
     }
@@ -1415,10 +1419,12 @@ export default function NutritionScreen() {
     // A reply that is not a meal (an answer, or a failure) must NOT discard a
     // meal still under review — that is unlogged work the user would have to
     // retype. Keep the card and show the reply as a notice on it.
+    const moved = dayBeforeRef.current;
+    if (res.kind !== 'error') dayBeforeRef.current = null;
     if (res.kind === 'declined') {
       // "Move my workout to tomorrow" named a day, but not for food: back to
       // the day that was on screen, unless the user has moved on since.
-      if (res.answers && named && !retry) setViewDate((cur) => (ymd(cur) === ymd(logDay) ? viewDate : cur));
+      if (res.answers && named && moved) setViewDate((cur) => (ymd(cur) === ymd(moved.to) ? moved.from : cur));
       settleThread(res.cleared ? 'cleared' : 'unchanged');
       // A photo with nothing to log leaves no turns: the next typed message
       // must not carry a photo the server never logged. One that asks a
