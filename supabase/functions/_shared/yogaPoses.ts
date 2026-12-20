@@ -1,18 +1,20 @@
 /**
  * The yoga poses the app has a clip and how-to steps for. One list for three
  * readers: the app's 5 minute flows (lib/warmup.ts), Drona's exercise search,
- * and the catalog rows (migration 20261221120000; a test keeps them in step).
+ * and the catalog rows (migrations 20261221120000 and 20261222120000; a test keeps them in step).
  * Pure: no imports.
  */
 export const YOGA_POSES = [
   'Mountain Pose', 'Cat-Cow', 'Thread the Needle', 'Downward-Facing Dog', 'Low Lunge', 'Cobra Pose',
   'Standing Forward Fold', "Child's Pose", 'Warrior II', 'Triangle Pose', 'Chair Pose', 'Seated Twist',
   'Puppy Pose', 'Camel Pose', 'Boat Pose', 'Seated Forward Fold', 'Supine Twist',
+  'Warrior I', 'Tree Pose', 'Pigeon Pose', 'Butterfly Pose', 'Wide-Leg Seated Fold', 'Knee to Chest', 'Upward-Facing Dog',
 ] as const;
 
 /** Held on one side, then on the other. */
 export const TWO_SIDED_POSES: readonly (typeof YOGA_POSES)[number][] = [
   'Thread the Needle', 'Low Lunge', 'Warrior II', 'Triangle Pose', 'Seated Twist', 'Supine Twist',
+  'Warrior I', 'Tree Pose', 'Pigeon Pose', 'Wide-Leg Seated Fold', 'Knee to Chest',
 ];
 
 const POSES = new Set<string>(YOGA_POSES.map((p) => p.toLowerCase()));

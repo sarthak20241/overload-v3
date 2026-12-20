@@ -4,7 +4,8 @@ import { isYoga, isYogaSearch, TWO_SIDED_POSES, YOGA_POSES, YOGA_SEARCH_FILTER }
 import { YOGA_FLOWS } from "../../../lib/warmup.ts";
 
 Deno.test("the catalog rows are the app's poses, each one once", async () => {
-  const sql = await Deno.readTextFile(new URL("../../migrations/20261221120000_yoga_pose_rows.sql", import.meta.url));
+  const sql = (await Promise.all(["20261221120000_yoga_pose_rows", "20261222120000_yoga_pose_rows_2"]
+    .map((f) => Deno.readTextFile(new URL(`../../migrations/${f}.sql`, import.meta.url))))).join("\n");
   const rows = [...sql.matchAll(/^  \('((?:[^']|'')+)'\),?$/gm)].map((m) => m[1].replaceAll("''", "'"));
   assertEquals(rows, [...YOGA_POSES]);
 });

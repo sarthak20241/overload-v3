@@ -11,7 +11,7 @@ For exercises with no source clip. One 3-credit video gives two exercises.
 3. **Frames.** Put two good charts side by side: one START frame (both start halves), one END frame.
 4. **Movement (3 credits).** Flow, Video mode, Frames, Omni Flash, 360p, 3 s. Say how each figure moves.
    Download "720p Upscaled" (no extra credits).
-5. **Loop.** A recipe with `"side": "L"` or `"R"` runs `pairloop.py`: it plays the half forward and back.
+5. **Loop.** A recipe with `"side": "L"` or `"R"` runs `pairloop.py`: it plays the half forward and back. `EVEN=1` takes out a pause half way, `DROP=a-b` takes out extra steps, `CYCLES=3` puts quick reps in one file (see the header of `pairloop.py`).
 6. **Check the movement.** Look at frames from start to end. Reject a limb that changes length, and a figure
    that goes past its end pose (or cut the clip shorter with `"env": {"T1": "<last frame>"}`).
 

@@ -15,7 +15,7 @@ import { useTheme } from '@/hooks/useTheme';
 import type { ChartBlock, ChartPoint, CoachBlock, ProgressItem, StatItem } from '@/lib/coachBlocks';
 import { PulsingStatus } from './OrbStage';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
-import { CLIP_STAGE, ExerciseClipLoop, clipStageColor, openExerciseDetails } from '@/components/exercises/ExerciseClip';
+import { CLIP_STAGE, ClipStill, ExerciseClipLoop, clipStageColor, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { exerciseClipId, exerciseClipName, exerciseClipPoster, useClipManifestVersion } from '@/lib/exerciseClips';
 import { openFormVideos } from '@/components/exercises/openFormSearch';
 import { formPictureUrl } from '@/lib/formPicture';
@@ -535,7 +535,7 @@ export function ClipsView({ names }: { names: string[] }) {
                 {live ? (
                   <ExerciseClipLoop clipId={clipId} />
                 ) : exerciseClipPoster(clipId) != null ? (
-                  <Image source={exerciseClipPoster(clipId)!} style={s.clipStill} resizeMode="contain" />
+                  <ClipStill poster={exerciseClipPoster(clipId)!} />
                 ) : (
                   // An older reply's R2-only clip (no bundled still): a film mark,
                   // never a player, so only the newest reply ever plays.
@@ -672,7 +672,6 @@ const s = StyleSheet.create({
   clipsRow: { gap: 8 },
   clipCard: { width: CLIP_CARD, borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.lg, overflow: 'hidden' },
   clipStage: { width: CLIP_CARD, height: CLIP_CARD },
-  clipStill: { width: CLIP_CARD, height: CLIP_CARD },
   clipMark: { width: CLIP_CARD, height: CLIP_CARD, alignItems: 'center', justifyContent: 'center' },
   clipCaption: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: 10, paddingVertical: 8 },
   clipName: { flex: 1, fontSize: FontSize.sm, fontWeight: FontWeight.semibold, lineHeight: 16 },

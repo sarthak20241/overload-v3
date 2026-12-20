@@ -154,3 +154,13 @@ Deno.test('every other name leads to a clip the build has, and to one exercise o
   assertEquals(findClipId({ name: 'Jefferson Curl' }, () => false, index), null);
   assertEquals(findClipId({ name: 'Dumbbell Romanian Deadlift' }, () => false, index), null);
 });
+
+Deno.test('a still on a sheet belongs to one clip, inside the 4 x 4 of a picture the app holds', async () => {
+  const src = await Deno.readTextFile(new URL('./exerciseClips.bundled.ts', import.meta.url));
+  const sheets = [...src.matchAll(/require\('\.\.\/(assets\/exercise-clips\/posters\/moves-\d+\.jpg)'\)/g)].map((m) => m[1]);
+  for (const s of sheets) assert((await Deno.stat(new URL(`../${s}`, import.meta.url))).isFile, s);
+  const cells = [...src.matchAll(/'([0-9a-f-]{36})': \[SHEETS\[(\d+)\], (\d+)\]/g)];
+  assert(cells.length >= 48, `${cells.length} stills on sheets`);
+  for (const [, id, sheet, cell] of cells) assert(+sheet < sheets.length && +cell < 16, id);
+  assertEquals(new Set(cells.map(([, , sheet, cell]) => `${sheet}/${cell}`)).size, cells.length);
+});

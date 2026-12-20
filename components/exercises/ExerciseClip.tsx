@@ -27,6 +27,7 @@ import {
   exerciseClipPoster,
   exerciseClipSources,
   useClipManifestVersion,
+  type ClipPoster,
   type ExerciseRef,
 } from '@/lib/exerciseClips';
 import type { ClipSource } from '@/lib/exerciseClipPick';
@@ -132,6 +133,22 @@ function useSettled(live: boolean): boolean {
 }
 
 /**
+ * A clip's still. Fills its parent (give the parent a square that hides what is
+ * outside it). The still of a warm-up move is one cell of a sheet of 4 x 4, so
+ * the sheet is drawn four times as large and moved until that cell shows.
+ */
+export function ClipStill({ poster }: { poster: ClipPoster }) {
+  if (poster.cell == null) return <Image source={poster.source} style={t.fill} resizeMode="contain" fadeDuration={0} />;
+  const left = `${-100 * (poster.cell % 4)}%` as const;
+  const top = `${-100 * Math.floor(poster.cell / 4)}%` as const;
+  return (
+    <View style={[t.fill, t.hide]}>
+      <Image source={poster.source} style={[t.sheet, { left, top }]} resizeMode="stretch" fadeDuration={0} />
+    </View>
+  );
+}
+
+/**
  * The still, and the clip on top of it. Fills its parent (give the parent a
  * square). `live` false keeps the still only. The clip starts a moment after
  * `live` (CLIP_SETTLE_MS). `hd` asks for the sharp copy where one exists;
@@ -147,7 +164,7 @@ export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false
     <View style={[StyleSheet.absoluteFill, { backgroundColor: clipStageColor(clipId) }]}>
       {/* No fade: Android fades a picture in over 300 ms, and the tile is bare until then. */}
       {poster != null ? (
-        <Image source={poster} style={t.fill} resizeMode="contain" fadeDuration={0} />
+        <ClipStill poster={poster} />
       ) : (
         // No bundled poster (an R2-only clip): the film mark, so the stage is
         // never blank. The clip covers it once it has a picture.
@@ -297,6 +314,8 @@ const t = StyleSheet.create({
   // A bundled image takes its own pixel size unless told otherwise, so
   // absoluteFill alone leaves it at 200 px inside a 44 px tile.
   fill: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
+  hide: { overflow: 'hidden' },
+  sheet: { position: 'absolute', width: '400%', height: '400%' },
   noPoster: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // A dark dot reads on both the white and the dark stage.
   badge: {

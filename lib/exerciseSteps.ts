@@ -545,6 +545,111 @@ const STEPS: [names: string[], steps: string[]][] = [
     'Put one hand on the opposite knee and the other hand on the floor behind you.',
     'Grow tall as you breathe in and turn a little more as you breathe out. Then change sides.',
   ]],
+  [['wrist circles', 'wrist circle'], [
+    'Stand tall with your elbows bent at your sides.',
+    'Turn your hands in slow, full circles. Keep your arms still.',
+    'Do half one way, then half the other way.',
+  ]],
+  [['chest opener', 'dynamic chest stretch'], [
+    'Stand tall and hold both arms straight in front of you, palms together.',
+    'Open your arms wide until you feel a stretch across your chest.',
+    'Bring your hands back together. Keep your shoulders down.',
+  ]],
+  [['overhead reach', 'dynamic back stretch'], [
+    'Stand tall with your arms at your sides.',
+    'Swing both arms up in front of you until they are over your head.',
+    'Reach tall for a moment, then let them swing back down.',
+  ]],
+  [['standing side bend', 'side bend'], [
+    'Stand with your feet about hip width and one arm over your head.',
+    'Bend straight to the other side. Do not lean forward or back.',
+    'Come back up slowly. Then do the other side.',
+  ]],
+  [['torso twist', 'standing torso twist'], [
+    'Stand tall with your hands on your hips.',
+    'Turn your chest and shoulders slowly to one side. Keep your feet still.',
+    'Come back to the front. Then do the other side.',
+  ]],
+  [['toe touch', 'toe touches'], [
+    'Stand tall and reach both arms over your head.',
+    'Fold from your hips and reach down toward your toes. Keep your knees soft.',
+    'Roll back up and reach tall again.',
+  ]],
+  [['knee circles', 'knee circle'], [
+    'Stand with your feet together, knees a little bent, hands on your hips.',
+    'Move your knees in small, slow circles. Keep your feet flat.',
+    'Do half one way, then half the other way.',
+  ]],
+  [['hip hinge'], [
+    'Stand with your feet hip width, knees soft, hands on your hips.',
+    'Push your hips back and lean forward with a flat back.',
+    'Stop when you feel the back of your thighs, then stand tall and squeeze your glutes.',
+  ]],
+  [['high knees', 'high knee'], [
+    'Run on the spot and lift each knee to about hip height.',
+    'Swing your arms like in a run. Keep your body tall.',
+    'Land softly on the front of your feet.',
+  ]],
+  [['butt kicks', 'butt kick'], [
+    'Run on the spot and kick each heel up toward your glutes.',
+    'Keep your knees pointing down and your body tall.',
+    'Stay light on your feet.',
+  ]],
+  [['pogo hops', 'pogo hop', 'pogo jumps'], [
+    'Stand tall with your feet hip width and your elbows bent.',
+    'Hop low with both feet. Bounce from your ankles, your knees stay almost straight.',
+    'Land softly on the front of your feet and hop again at once.',
+  ]],
+  [['shoulder taps', 'shoulder tap', 'plank shoulder taps'], [
+    'Start at the top of a push-up with your feet wide. Knees down makes it easier.',
+    'Lift one hand and touch the other shoulder.',
+    'Put it down and change hands. Keep your hips still and level.',
+  ]],
+  [['fire hydrant', 'fire hydrants'], [
+    'Start on your hands and knees with a flat back.',
+    'Lift one bent knee out to the side until it is about hip height.',
+    'Lower it slowly. Finish one side, then do the other.',
+  ]],
+  [['floor y raise', 'prone y raise'], [
+    'Lie on your belly with your arms long in front of you in a Y, thumbs up.',
+    'Lift both arms with your upper back. Keep looking at the floor.',
+    'Hold for a moment, then lower slowly.',
+  ]],
+  [['warrior i', 'warrior 1'], [
+    'Take a long step back and bend your front knee. Keep it over the ankle.',
+    'Press the back heel down and turn your hips to the front.',
+    'Reach both arms up and breathe. Then change sides.',
+  ]],
+  [['tree pose'], [
+    'Stand tall and put your weight on one leg.',
+    'Put the other foot on your inner thigh or your calf. Never on the knee.',
+    'Bring your palms together and reach up. Look at one point. Then change sides.',
+  ]],
+  [['pigeon pose', 'pigeon'], [
+    'From your hands and knees, bring one knee forward behind your wrist and slide the other leg back.',
+    'Keep your hips level. Put a pillow under the hip if it does not reach the floor.',
+    'Fold forward over the front leg and breathe. Ease off if your knee hurts. Then change sides.',
+  ]],
+  [['butterfly pose', 'butterfly stretch'], [
+    'Sit tall, put the soles of your feet together and let your knees open.',
+    'Hold your feet and grow tall.',
+    'Let your knees sink by themselves. Do not push them down.',
+  ]],
+  [['wide leg seated fold', 'wide leg seated forward fold'], [
+    'Sit tall with your legs wide and your toes up.',
+    'Reach both hands along one leg and fold from your hips.',
+    'Breathe out and go a little lower. Then do the other side.',
+  ]],
+  [['knee to chest', 'knee to chest stretch'], [
+    'Lie on your back with both legs long.',
+    'Hug one knee to your chest with both hands.',
+    'Keep the other leg and your shoulders on the floor. Then change sides.',
+  ]],
+  [['upward facing dog', 'upward dog'], [
+    'Lie on your belly with your hands beside your ribs.',
+    'Press your hands down, straighten your arms and lift your chest and hips.',
+    'Keep your shoulders away from your ears. Stay low with bent elbows if your back pinches.',
+  ]],
 ];
 
 const key = (name: string): string =>

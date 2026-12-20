@@ -4,6 +4,9 @@
 # it forward and backward, so the loop has no seam and shows the full range.
 # env: CRF, REPSEC = seconds for one rep (default 4), T0/T1 = first/last source frame (default: found from motion),
 # EASE = 0 to 1, how much to slow down into both turns, for a move that is still fast where it is cut (else it looks like a jump),
+# CYCLES = how many reps one file holds (default 1): a quick move repeats inside the file, so the player starts over less often,
+# DROP = "a-b": leave these frames out, for extra steps half way (frames a-1 and b+1 must show the same moment of the move),
+# EVEN = 1: leave out frames where the figure almost stands still half way, so the whole way has one even speed,
 # ANCHOR = L or R: put all the padding on the other side, for a weight that leaves the picture on that side.
 import os,subprocess,sys
 import numpy as np
@@ -16,9 +19,16 @@ f=np.frombuffer(raw,np.uint8).reshape(-1,180,160).astype(np.int16)
 a=np.abs(f-f[0]).mean((1,2)); z=np.abs(f-f[-1]).mean((1,2)); n=len(f)
 t0=int(E.get('T0',max([0]+[i for i in range(n//2) if a[i]<a.max()*.06])))
 t1=int(E.get('T1',min([n-1]+[i for i in range(n//2,n) if z[i]<z.max()*.06])))
-k=t1-t0+1
+d0,d1=(int(v) for v in E.get('DROP','1-0').split('-'))
+keep=[i for i in range(t0,t1+1) if not d0<=i<=d1]
+if E.get('EVEN'):   # frames an even amount of movement apart; the small noise of a still picture does not count as movement
+    step=np.abs(np.diff(f[t0:t1+1],axis=0)).mean((1,2)); step=np.maximum(step-np.percentile(step,5),0)
+    way=np.concatenate([[0],np.cumsum(step)]); want=np.linspace(0,way[-1],max(12,int(way[-1]/np.percentile(step,85))))
+    keep=sorted({t0+int(np.abs(way-w).argmin()) for w in want}|{t0,t1})
+k=len(keep)
+pick=[f'eq(n,{i})' for i in keep]; pick='+'.join('('+'+'.join(pick[i:i+40])+')' for i in range(0,k,40))   # in groups: ffmpeg refuses one sum of 100
 if k<12: sys.exit(f'{src} {side}: only {k} frames of movement ({t0} to {t1}), set T0 and T1 by hand')
-rep=float(E.get('REPSEC','4')); slow=rep*FPS/(2*k)
+rep=float(E.get('REPSEC','4')); cyc=int(E.get('CYCLES','1')); slow=rep*FPS/(2*k)
 pts=f"N/{FPS}/TB*{slow:.4f}"
 if ease:=float(E.get('EASE',0)):   # x = how far along its way a frame is, u(x) = when it shows: later near both ends, so the body slows down
     u=lambda x:f"({1-ease:.2f}*{x}+{ease}*acos(1-2*{x})/PI)"
@@ -38,8 +48,8 @@ A=E.get('ANCHOR',''); w=half-10; x=2*round({'L':0,'R':H-w}.get(A,pad+2)/2); X=np
 l=np.where(A=='L',1,(X-x+1)/14); r=np.where(A=='R',1,(x+w-X)/14)
 alpha=np.broadcast_to(255*(1-np.clip(np.minimum(l,r),0,1)),(H,H))
 png=np.concatenate([np.clip(plate,0,255).transpose(2,0,1),alpha[None]]).astype(np.uint8).tobytes()
-vf=(f"[0:v]{c},trim=start_frame={t0}:end_frame={t1+1},setpts=PTS-STARTPTS,split[a][b];[b]reverse[r];[a][r]concat,"
-    f"setpts='{pts}',fps={FPS},crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
+vf=(f"[0:v]{c},select='{pick}',setpts=N/{FPS}/TB,split[a][b];[b]reverse[r];[a][r]concat,"
+    f"setpts='{pts}',fps={FPS},loop={cyc-1}:{round(rep*FPS)}:0,setpts=N/{FPS}/TB,crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
     f"[1:v]loop=-1:1:0,setpts=N/{FPS}/TB[p];[h][p]overlay=0:0:format=yuv444:shortest=1,"
     f"scale={size}:{size}:flags=lanczos,setsar=1[v]")
 subprocess.run(['ffmpeg','-v','error','-y','-i',src,'-f','rawvideo','-pix_fmt','yuva444p','-s',f'{H}x{H}','-i','pipe:0',
