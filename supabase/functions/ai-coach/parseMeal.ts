@@ -211,6 +211,11 @@ export interface ParsedItem {
   numbers_tier?: ParseTier;
   /** A proposed personal alias. Learned only when this food is saved. */
   memory_input_name?: string;
+  /** Decide's own word on which extracted food this line answers (the item's
+   *  name as decide was given it). Decide may rename a line ("skyr slur" ->
+   *  "skyr slurp"), so the name alone cannot say. Server only: withoutForItem
+   *  takes it off before a result leaves. */
+  for_item?: string;
   /** The brand this line's food is sold under, when known: the row it was
    *  filled from, else the brand extract read in the user's words. Read off
    *  the trace by the saved-food trigger (user_food_cache.brand), so a saved
@@ -549,9 +554,14 @@ export function reconcileExtracted(
   return missing.length > 0 ? [...items, ...missing] : items;
 }
 
-/** A logged line stands for this extracted food: it carries one of the food's
- *  candidate rows, or every word of the shorter name is in the longer. */
+/** A logged line stands for this extracted food: decide says so (for_item),
+ *  it carries one of the food's candidate rows, or every word of the shorter
+ *  name is in the longer. Decide's word comes first because it may rename the
+ *  line: "skyr slur" came back as "skyr slurp", the names no longer matched,
+ *  and the food was added a second time at 0 kcal (live, 2026-12-19). */
 export function representsFood(it: ParsedItem, r: ResolvedItem): boolean {
+  const said = it.for_item?.trim().toLowerCase();
+  if (said && said === r.name.trim().toLowerCase()) return true;
   const candIds = new Set(r.candidates.map((c) => c.food_id).filter(Boolean) as string[]);
   return (!!it.food_id && candIds.has(it.food_id)) || wordsOverlap(it.food_name, r.name);
 }
@@ -989,7 +999,7 @@ export function groundDronaLine(
  *  reads (and refines) as the estimate it is. */
 export function fallbackFromResolved(r: ResolvedItem, candidatePer100: Map<string, Per100>): ParsedItem {
   const top = r.candidates[0];
-  const p = top?.food_id ? candidatePer100.get(top.food_id) : undefined;
+  const mapped = top?.food_id ? candidatePer100.get(top.food_id) : undefined;
   const unit = r.unit.trim().toLowerCase();
   const qty = r.quantity > 0 ? r.quantity : 1;
   // MASS_UNITS, not a hand-written subset. The old inline list missed "gm",
@@ -1020,6 +1030,18 @@ export function fallbackFromResolved(r: ResolvedItem, candidatePer100: Map<strin
     // basis and let the low confidence say the rest.
     grams = 100;
   }
+  // Never a silent 0. A row with no id (FatSecret) is not in the map, and that
+  // is how a real food was logged at 0 kcal (live, 2026-12-19). So after the
+  // map: the model's own estimate for this food, moved to the line's grams,
+  // then the numbers the row itself carries.
+  const fromEst = !mapped && r.est && r.est.total_g > 0
+    ? (() => {
+      const k = 100 / r.est!.total_g;
+      return { kcal: r.est!.kcal * k, protein_g: r.est!.protein_g * k, carb_g: r.est!.carb_g * k, fat_g: r.est!.fat_g * k, fiber_g: null };
+    })()
+    : undefined;
+  const p: Per100 | undefined = mapped ?? fromEst ??
+    (top ? { kcal: top.kcal, protein_g: top.protein_g, carb_g: top.carb_g, fat_g: top.fat_g, fiber_g: top.fiber_g } : undefined);
   const f = grams / 100;
   return {
     // Confirmed memory/stated/cache/web matches have already resolved identity.
@@ -1720,6 +1742,13 @@ const LOG_MEAL_TOOL = {
                 "null ONLY for web-sourced or estimated items.",
             },
             food_name: { type: "string", description: "Display name for the log." },
+            for_item: {
+              type: "string",
+              description:
+                "Which entry of the input `items` this line answers: that entry's name, copied " +
+                "EXACTLY as given, also when food_name corrects its spelling or names the product. " +
+                "For a line you keep from the meal already on the card, that line's name on the card.",
+            },
             quantity: {
               type: "number",
               description: 'How many serving_labels the user ate: 2 for "2 roti", 150 for "150 g".',
@@ -1765,7 +1794,7 @@ const LOG_MEAL_TOOL = {
           // just burns output tokens (latency). The prompt requires them for
           // estimate/web items, which have no food row to recompute from.
           required: [
-            "food_id", "food_name", "quantity", "serving_label", "grams",
+            "food_id", "food_name", "for_item", "quantity", "serving_label", "grams",
             "source", "confidence",
           ],
         },
@@ -6105,9 +6134,19 @@ export function sanitizeItems(raw: unknown): ParsedItem[] {
       confidence: o.confidence === "high" || o.confidence === "medium" || o.confidence === "low"
         ? o.confidence
         : "medium",
+      ...(typeof o.for_item === "string" && o.for_item.trim() ? { for_item: o.for_item.trim().slice(0, 120) } : {}),
     });
   }
   return items;
+}
+
+/** Lines without decide's for_item: it is for the server's own checks. */
+export function withoutForItem(items: ParsedItem[]): ParsedItem[] {
+  return items.map((it) => {
+    if (it.for_item === undefined) return it;
+    const { for_item: _for, ...rest } = it;
+    return rest;
+  });
 }
 
 // ── Nutrient plausibility ───────────────────────────────────────────────────
@@ -8885,6 +8924,8 @@ async function runParseMealCore(
     // decide forgot to emit one.
     items = reconcileExtracted(items, resolved, candidatePer100);
   }
+  // Decide's for_item has done its work (the checks above).
+  items = withoutForItem(items);
 
   items = stampBrands(stampSaidNames(
     flagPrepMismatch(
