@@ -1,7 +1,8 @@
 import { useRenderCost } from '@/hooks/useRenderCost';
 import { keyboardCover } from '@/hooks/keyboardCover';
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, BackHandler, Pressable, TextInput, useWindowDimensions,
   Platform, Keyboard, AppState,
@@ -1478,6 +1479,7 @@ function get7DayDuration(workouts: WorkoutRaw[]): { data: number[]; labels: stri
 // ─── Main Screen ──────────────────────────────────────────────────────────────
 function AnalyticsScreen() {
   useRenderCost('analytics');
+  useFocusDay(); // the charts count back from today
   const { C } = useTheme();
   // Read from the hook: it is right on the first frame. SafeAreaView's own
   // inset comes one frame late, so a tab's first open drew the title under the clock.

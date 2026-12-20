@@ -6,7 +6,8 @@ import {
   View, Text, TextInput, Image, ScrollView, TouchableOpacity, StyleSheet, AppState, Keyboard, Platform, useWindowDimensions,
   Animated as RNAnimated, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
-import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusDay, useFocusEffect } from '@/hooks/useFocusEffect';
 import { FeedbackAsk } from '@/components/feedback/FeedbackAsk';
 import { WorkoutReminderAsk } from '@/components/push/WorkoutReminderAsk';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -173,6 +174,7 @@ function DashboardScreen() {
   const router = useRouter();
   const { C } = useTheme();
   const units = useUnits();
+  useFocusDay(); // today's card, fuel and week are read from the clock at render
   const fuel = useTodayNutrition();
   // `reload` too: a calories card changes the targets underneath this ring,
   // and so does a chat with Drona on another screen. Re-read on every focus

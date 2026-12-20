@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { AppState, Pressable, StyleSheet, Text } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect } from '@/hooks/useFocusEffect';
 import { CardioSheet } from '@/components/program/CardioSheet';
 import { useSync } from '@/components/SyncProvider';
 import { Icon } from '@/components/ui/Icon';
