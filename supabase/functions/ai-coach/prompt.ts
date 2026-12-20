@@ -1246,7 +1246,7 @@ export const OUTSIDE_WORKOUT_DAYS_BACK = 30;
 export const CHANGE_SCHEDULE_TOOL: AnthropicTool = {
   name: 'change_schedule',
   description:
-    `Change which session the user trains on a day, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead. This is how you answer "make today Pull", "swap today for legs", "move today's session to tomorrow", "skip Saturday", "plan my next week". A day can get one of their saved routines (session), become a rest day (rest), or go back to the normal rotation (clear). The TODAY card on the home screen shows the new day the moment the user taps the card this tool shows, so emit it as soon as you know what they want; the card is the confirmation. Moving a session is two changes: rest on the old day and the session on the new one. A session they already DID somewhere else is not a schedule change: log it with log_outside_workout, which is what moves the rotation on. No em dashes in any field.`,
+    `Change which session the user trains on a day, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead. This is how you answer "make today Pull", "swap today for legs", "move today's session to tomorrow", "skip Saturday", "plan my next week". A day can get one of their saved routines (session), become a rest day (rest), or go back to the normal rotation (clear). The TODAY card on the home screen shows the new day the moment the user taps the card this tool shows, so emit it as soon as you know what they want; the card is the confirmation. Moving a saved routine is two changes: rest on the old day and the session on the new one. A session that is not one of their saved routines cannot be moved with this: use plan_day_workout for the new day. A session they already DID somewhere else is not a schedule change: log it with log_outside_workout, which is what moves the rotation on. No em dashes in any field.`,
   input_schema: {
     type: 'object',
     properties: {
@@ -1282,13 +1282,13 @@ export const CHANGE_SCHEDULE_TOOL: AnthropicTool = {
 export const PLAN_DAY_WORKOUT_TOOL: AnthropicTool = {
   name: 'plan_day_workout',
   description:
-    `Set exactly what the user trains on ONE day, for that day only, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead: a changed version of one of their saved routines ("today, swap squats for leg press and do 3 sets of bench") or a brand-new one-off workout ("I'm at a hotel gym today", "build me a quick 30 minute session"). Their saved routines are NEVER changed by it; the day shows this workout on the TODAY card and starts it when they tap Start. To change a routine, first read it (coach_get_user_details routines, or user_context.schedule.today_card.exercises when the day already has its own workout), then send the WHOLE workout with your changes in it, not only the changed lines. Search the catalog for any exercise you bring in. The user taps a card to apply, so emit it as soon as you know what they want. If they want the saved routine itself changed for good, that is a plan refine, not this. No em dashes in any field.`,
+    `Set exactly what the user trains on ONE day, for that day only, from today up to ${SCHEDULE_DAYS_AHEAD} days ahead: a changed version of one of their saved routines ("today, swap squats for leg press and do 3 sets of bench") or a brand-new one-off workout ("I'm at a hotel gym today", "build me a quick 30 minute session"). Their saved routines are NEVER changed by it; the day shows this workout on the TODAY card and starts it when they tap Start. The card sets that one date and no other: never say, in the summary or in your words, that another day changes or becomes rest. To change a routine, first read it (coach_get_user_details routines, or user_context.schedule.today_card.exercises when the day already has its own workout), then send the WHOLE workout with your changes in it, not only the changed lines. Search the catalog for any exercise you bring in. The user taps a card to apply, so emit it as soon as you know what they want. If they want the saved routine itself changed for good, that is a plan refine, not this. No em dashes in any field.`,
   input_schema: {
     type: 'object',
     properties: {
       summary: {
         type: 'string',
-        description: 'One short line for the card, written as an OFFER: "Today\'s Push with leg press in for squats and 3 sets of bench. Your saved Push stays as it is." No em dashes.',
+        description: 'One short line for the card, written as an OFFER: "Today\'s Push with leg press in for squats and 3 sets of bench. Your saved Push stays as it is." When it puts today\'s session on a later day, end with: "Today still shows it until you make today a rest day." That line is for today only: a session taken from a coming day gets no line about its old day. No em dashes.',
       },
       date: { type: 'string', description: 'The user\'s local day, YYYY-MM-DD, from user_context.today. Never before today.' },
       based_on_routine: {
@@ -1423,7 +1423,7 @@ What the user sees: the TODAY card on the home screen offers one session a day, 
 
 change_schedule, for any request to change a day:
 - "Make today Pull" / "swap today for legs": one change, today, session, that routine.
-- "Move today's session to tomorrow": two changes: today rest, tomorrow session with today's routine (today_card.session).
+- "Move today's session to tomorrow": two changes: today rest, tomorrow session with today's routine (today_card.session). When today_card is a one_off it is no saved routine: show one plan_day_workout card for tomorrow with its name and exercises, say that today still shows the session, and offer to make today a rest day next.
 - "Skip today" / "I'm resting Saturday": rest on that day. The session stays due and comes back after the rest.
 - "Plan my week": one change per day they named. Leave the other days to the rotation.
 - "Undo that" / "back to normal": clear on those days.
