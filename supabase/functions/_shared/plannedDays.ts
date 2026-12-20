@@ -141,6 +141,47 @@ export function cleanDayWorkout(raw: unknown): { workout: DayWorkout } | { error
   return { workout: { name, exercises } };
 }
 
+/** The parts of an `exercises` row fillMuscles reads. */
+export interface MuscleRow {
+  name: string;
+  muscle_group: string | null;
+  category: string | null;
+  /** The owner of a person's own exercise. Null: the catalog's. */
+  created_by?: string | null;
+}
+
+const noMuscle = (m: string | null | undefined) => !m || m === 'Other';
+
+/** True when an exercise has no real muscle: Drona left it out, so it was saved as "Other". */
+export const missingMuscle = (w: DayWorkout): boolean => w.exercises.some((e) => noMuscle(e.muscle_group));
+
+/**
+ * Give each exercise Drona sent with no muscle the one its `exercises` row
+ * has, by name (and the category, when that is missing too). Without it the
+ * dashboard's body lights nothing for the day. The person's own row wins over
+ * the catalog's. What Drona did send, and a name in no list, stay as they are.
+ */
+export function fillMuscles(workout: DayWorkout, rows: ReadonlyArray<MuscleRow>): DayWorkout {
+  const key = (n: string) => n.trim().replace(/\s+/g, ' ').toLowerCase();
+  const byName = new Map<string, MuscleRow>();
+  for (const r of rows) {
+    if (noMuscle(r.muscle_group)) continue;
+    if (r.created_by || !byName.has(key(r.name))) byName.set(key(r.name), r);
+  }
+  return {
+    ...workout,
+    exercises: workout.exercises.map((e) => {
+      const row = noMuscle(e.muscle_group) ? byName.get(key(e.name)) : undefined;
+      if (!row?.muscle_group) return e;
+      return {
+        ...e,
+        muscle_group: row.muscle_group,
+        category: e.category === 'Other' && row.category ? row.category : e.category,
+      };
+    }),
+  };
+}
+
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** A real calendar day as YYYY-MM-DD, or false. "2026-02-30" is not one. */
