@@ -78,7 +78,7 @@ which tool to use and when to ask first. It is the Claude twin of the ChatGPT
 plugin below and carries the same version number.
 
 Folder: `docs/connector-directory/claude-plugin/` (`.claude-plugin/plugin.json`,
-`.mcp.json`, `skills/`, `assets/icon.png`, `README.md`, `LICENSE`). The
+`.mcp.json`, `skills/`, `.claude-plugin/icon.png`, `README.md`, `LICENSE`). The
 README is the listing's description, and `plugin.json` gives the name, short
 description, icon and links. `.mcp.json` points at `https://mcp.tryoverload.app`,
 the connector's URL, so someone with both sees one set of tools.
