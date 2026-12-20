@@ -16,6 +16,7 @@ import { Colors, Radius, FontSize, FontWeight, Spacing, Shadow, colorWithAlpha }
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useWorkout } from '@/hooks/useWorkout';
+import { ClockText } from '@/components/workout/ClockText';
 import { haptics } from '@/lib/haptics';
 import { showTab } from '@/lib/tabShown';
 import { TAB_NAV_WAIT_MS, TAB_SLIDE_MS } from '@/components/ui/TabScene';
@@ -35,15 +36,6 @@ const SLOT_COUNT = 5;
 const TAB_ROUTES = ['/(app)', '/(app)/routines', '/(app)/history', '/(app)/analytics'];
 // The tab library's name for a route: '/(app)' is 'index'.
 const tabName = (route: string) => route.replace('/(app)', '').replace('/', '') || 'index';
-
-function fmt(seconds: number) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  // Roll into hours so long sessions don't overflow as "588:34".
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-}
 
 type TabGlyphName = 'home' | 'routines' | 'history' | 'analytics';
 
@@ -246,7 +238,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
   // Three taps return to a minimized session (center button, mini-bar body,
   // Return chip). One handler so the event fires once with a source.
   const reopenWorkout = (source: 'center_button' | 'mini_bar' | 'return_button') => {
-    track('workout_reopened', { source, elapsed_seconds: workout.elapsed, is_paused: workout.isPaused });
+    track('workout_reopened', { source, elapsed_seconds: workout.elapsedClock.get(), is_paused: workout.isPaused });
     router.push(`/workout/${workout.routineId}` as any);
   };
 
@@ -331,12 +323,10 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
                   size={9}
                   color={workout.isPaused ? Colors.paused : C.textMuted}
                 />
-                <Text style={[
-                  styles.miniBarTime,
-                  { color: workout.isPaused ? Colors.paused : C.textMuted },
-                ]}>
-                  {fmt(workout.elapsed)}
-                </Text>
+                <ClockText
+                  clock={workout.elapsedClock}
+                  style={[styles.miniBarTime, { color: workout.isPaused ? Colors.paused : C.textMuted }]}
+                />
                 {workout.isPaused && (
                   <Text style={[styles.pausedBadge, { color: Colors.paused }]}>PAUSED</Text>
                 )}
