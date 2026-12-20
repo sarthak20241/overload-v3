@@ -236,6 +236,31 @@ one time, and the rule made clearer after it (not run again yet):
 Times in the second run (1.9 to 3.8 s) include the eval's long wait for hints
 on a slow network. They say nothing about the server.
 
+Third run (same day, API, 8 messages x 3, $0.0107, with hints): 7 of 24
+passed. Three tries a message showed what one try hid:
+
+- **A line was lost.** "also had 100 g curd" on a card of roti and dal: the
+  model sent edit_line on the roti line with curd, 2 times of 3. Roti left the
+  card. Fix: a check answers the model when edit_line turns a line into
+  another food that their message does not name ("... so Roti leaves the
+  card. If they had Curd as well, use add_lines"). The model may still stand
+  by it. The tool texts also say which tool is for more food.
+- **The model sets amount_assumed for "1 bowl dal", "1 glass milk" and
+  "1 serving"** (12 of 12), not only for a food with no amount. So the fixed
+  sentence "not one you gave" was false there. It is now "Serving size is a
+  usual one.", which is true for both, and the tool text says what the model
+  does.
+- **"skyr" with no brand: 3 of 3 right** after the brand rule.
+- **Their own food took two calls, 2 of 3**, and the reason was not on
+  record (only refused lines were). Every reason is kept now. Not known yet.
+- **Catalog hints move Quick's numbers.** "1 bowl dal" was 198 kcal with no
+  hints (run 1) and 265, 348, 348 with hints: the row "Dal" is 145 kcal per
+  100 g and its "1 cup" is 240 g. Names on the card also become the rows'
+  names ("Milk, NFS", "Banana, raw"). Open decision: hints in Quick, or only
+  in Auto and Precise. The eval can run both ways (`HINT_MS=0` = no hints).
+
+Spent on the three runs: 2.5 cents.
+
 Differences from the plan below:
 
 - The on-demand tool is `load_app_data` with six topics (profile, nutrition,

@@ -72,7 +72,8 @@ const REPEAT = Math.max(1, Number(env("REPEAT")) || 1);
 // The app waits 400 ms for the catalog hints, beside the database. From a
 // laptop the same search is far slower, so the eval waits longer: it measures
 // what the model does WITH hints. HINT_MS=400 measures the app's own wait.
-const HINT_MS = Math.max(0, Number(env("HINT_MS")) || 4000);
+// HINT_MS=0: no catalog hints at all (the model's own knowledge, and their own foods).
+const HINT_MS = env("HINT_MS") === "" ? 4000 : Math.max(0, Number(env("HINT_MS")) || 0);
 
 if (!DRY && !VIA_CLI && !API_KEY) {
   console.error("Set DRY=1 (free), EVAL_VIA_CLI=1 (the Claude CLI), or ANTHROPIC_API_KEY (API credit).");
@@ -192,8 +193,8 @@ const isLog = (s: Seen, lines?: number) => [
 const oneCall = (s: Seen) => (s.out.stats.calls === 1 ? [] : [`${s.out.stats.calls} model calls, want 1`]);
 const noLookup = (s: Seen) => (s.lookups.length ? ["called lookup_food"] : []);
 const line = (s: Seen, re: RegExp) => s.items.find((i) => re.test(i.food_name));
-/** They gave an amount ("1 bowl", "a banana"): no line may say they did not. */
-const amountWasGiven = (s: Seen) => s.items.filter((i) => /not one you gave/i.test(i.assumption ?? "")).map((i) => `"${i.food_name}" says the amount was not given, and it was`);
+/** A weight they typed is never "a usual serving". */
+const weightWasGiven = (s: Seen, re: RegExp) => (/usual one/i.test(line(s, re)?.assumption ?? "") ? [`"${line(s, re)?.food_name}" says its serving size was assumed, and they gave a weight`] : []);
 
 const CASES: Case[] = [
   { id: "guava-300g", text: "300 gram guava", why: "the log that came out at 69 kcal",
@@ -201,9 +202,9 @@ const CASES: Case[] = [
   { id: "skyr-150g", text: "150 g skyr", why: "the log that came out at 0 kcal",
     check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 80, 120), ...(s.items[0]?.brand ? [`took a row of the brand ${s.items[0].brand}, and they named no brand`] : [])] },
   { id: "chicken-dal", text: "200g chicken curry and 1 bowl dal", why: "two foods, one call",
-    check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("kcal", total(s.items), 350, 750), ...amountWasGiven(s)] },
+    check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("kcal", total(s.items), 350, 750), ...weightWasGiven(s, /chicken/i)] },
   { id: "no-amount", text: "dal chawal", why: "no amount: a usual serving, and the card says so",
-    check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 250, 650), ...(s.items.some((i) => /usual serving/i.test(i.assumption ?? "")) ? [] : ["no line says the amount was assumed"])] },
+    check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 250, 650), ...(s.items.every((i) => /usual one/i.test(i.assumption ?? "")) ? [] : ["a line does not say its serving size was assumed"])] },
   { id: "roti-ghee", text: "2 roti with ghee", why: "a count and a small extra",
     check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 200, 380)] },
   { id: "typed-numbers", text: "protein bar 250 kcal 20g protein", why: "their numbers win",
@@ -211,11 +212,11 @@ const CASES: Case[] = [
   { id: "question", text: "is guava good for weight loss?", why: "a question is words, not a card",
     check: (s) => [...(s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}, want a reply`]), ...noLookup(s)] },
   { id: "quick-brand-no-lookup", text: "1 epigamia greek yogurt blueberry", mode: "fast", why: "Quick never looks up unasked",
-    check: (s) => [...isLog(s, 1), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 60, 160), ...amountWasGiven(s)] },
+    check: (s) => [...isLog(s, 1), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 60, 160)] },
   { id: "auto-brand-lookup", text: "1 epigamia greek yogurt blueberry", mode: "auto", why: "Auto looks up a brand it does not know",
-    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not call lookup_food with web true"]), ...between("kcal", total(s.items), 75, 90), ...amountWasGiven(s)] },
+    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not call lookup_food with web true"]), ...between("kcal", total(s.items), 75, 90)] },
   { id: "auto-common-no-lookup", text: "1 glass milk and a banana", mode: "auto", why: "Auto never looks up a common food",
-    check: (s) => [...isLog(s, 2), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 180, 320), ...amountWasGiven(s)] },
+    check: (s) => [...isLog(s, 2), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 180, 320)] },
   { id: "quick-asked-lookup", text: "look up amul butter online, I had 10 g", mode: "fast", why: "Quick looks up when asked in words",
     check: (s) => [...isLog(s, 1), ...(s.lookups.length ? [] : ["did not call lookup_food"]), ...between("kcal", total(s.items), 60, 85)] },
   { id: "precise-brand", text: "2 slices britannia brown bread", mode: "super", why: "Precise looks up a brand before it logs",
@@ -279,7 +280,7 @@ if (DRY) {
   process.exit(0);
 }
 
-console.log(`[eval] ${VIA_CLI ? "Claude CLI (one tool a turn; timings mean nothing)" : "API credit"}; ${cases.length} cases x ${REPEAT}`);
+console.log(`[eval] ${VIA_CLI ? "Claude CLI (one tool a turn; timings mean nothing)" : "API credit"}; ${cases.length} cases x ${REPEAT}; ${HINT_MS ? `waits ${HINT_MS} ms for catalog hints` : "NO catalog hints"}`);
 let failed = 0;
 for (const c of cases) {
   for (let r = 0; r < REPEAT; r++) {

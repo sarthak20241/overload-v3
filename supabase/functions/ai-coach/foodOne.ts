@@ -166,8 +166,9 @@ export interface FoodOneStats {
   lookups: number;
   web_lookups: number;
   warnings: string[];
-  /** Lines the app could not build (a fact with no weight, an unknown ref),
-   *  as they were sent back to the model. Each one cost a model call. */
+  /** Why a finish was sent back to the model, other than a check's warning
+   *  (a line that could not be built, an unknown ref, an empty card). Each
+   *  one cost a model call. */
   refused: string[];
   tools: string[];
   /** Every model call of the run, added up. */
@@ -450,7 +451,33 @@ export function readFactLine(raw: unknown): FactLine | { error: string } {
   };
 }
 
-const ASSUMED = "Amount is a usual serving, not one you gave.";
+/** On a line whose serving the model chose. True for "dal chawal" (no amount)
+ *  and for "1 bowl dal" (a bowl of no fixed size): a real model sets the flag
+ *  for both, whatever the tool text says (eval of 2026-12-20). */
+const ASSUMED = "Serving size is a usual one.";
+
+/** A tool's `lines`. A small model sometimes sends the array as JSON text. */
+function linesOf(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== "string") return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+/** edit_line made `now` from `old`: is it another food, and not one their
+ *  message corrects by name? "it was curd, not roti" names the old food. */
+function otherFood(old: ParsedItem, now: ParsedItem, text: string): boolean {
+  const words = (v: string) => memoryKey(v).split(" ").filter((w) => w.length > 2);
+  const a = words(old.food_name);
+  const b = new Set(words(now.said_name ?? now.food_name));
+  if (!a.length || a.some((w) => b.has(w))) return false;
+  const said = new Set(words(text));
+  return !a.some((w) => said.has(w));
+}
 
 function noteOf(line: FactLine, extra: string | null = null): string | null {
   const parts = [extra, line.note, line.amount_assumed ? ASSUMED : null].filter((x): x is string => !!x);
@@ -581,9 +608,14 @@ export function checkLines(
      *  already is named with its line id. */
     added?: ParsedItem[];
     card?: ParsedItem[];
+    /** edit_line calls that turned a line into another food. */
+    replaced?: { id: string; from: string; to: string }[];
   },
 ): string[] {
   const out: string[] = [];
+  for (const r of ctx.replaced ?? []) {
+    out.push(`edit_line ${r.id} turns "${r.from}" into "${r.to}", so "${r.from}" leaves the card. If they had ${r.to} as well, leave ${r.id} alone and use add_lines. If ${r.id} really was ${r.to}, send the same again.`);
+  }
   for (const it of ctx.added ?? []) {
     const at = (ctx.card ?? []).findIndex((c) => memoryKey(c.food_name) === memoryKey(it.food_name));
     if (at >= 0) {
@@ -636,7 +668,7 @@ const LINE_PROPS = {
   quantity: { type: "number", description: 'The amount as they said it: 2 for "2 roti", 300 for "300 g".' },
   unit: { type: "string", description: 'The unit of that amount: "g", "ml", "piece", "roti", "bowl", "cup", "slice", "serving".' },
   grams: { type: "number", description: "The weight of the WHOLE line as eaten, in g (ml for a drink). For an amount in g or ml it is that amount." },
-  amount_assumed: { type: "boolean", description: "Whose amount is it? true: their words have no amount for this food (\"dal chawal\", \"roti with ghee\" for the ghee) and the quantity is your choice. false: the quantity is from their words (\"a banana\", \"1 bowl dal\", \"2 slices\", \"1 yogurt\"), also when you chose the weight of that bowl or piece." },
+  amount_assumed: { type: "boolean", description: "True when you chose how much it was: they gave no amount (\"dal chawal\"), or a measure of no fixed size (\"1 bowl dal\", \"a glass of milk\", \"1 serving\"). False for a weight, a volume, or a counted food of a known size (\"300 g\", \"2 eggs\", \"a banana\")." },
   source: {
     type: "string",
     enum: ["estimate", "own_food", "catalog", "label", "saved_meal", "user_typed"],
@@ -671,7 +703,7 @@ export const LOG_MEAL_ONE_TOOL: AnthropicTool = {
 
 export const ADD_LINES_ONE_TOOL: AnthropicTool = {
   name: "add_lines",
-  description: "FINISH: add foods to the card on screen. The same line shape as log_meal. The lines already there stay as they are.",
+  description: "FINISH: they had MORE food than the card shows (\"also had\", \"and\", \"plus\"): add it to the card on screen. The same line shape as log_meal. The lines already there stay as they are.",
   input_schema: { type: "object", properties: { lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["lines"] },
 };
 
@@ -681,8 +713,8 @@ export const EDIT_LINE_ONE_TOOL: AnthropicTool = {
     "FINISH: change ONE line of the card on screen, named by its id (L2). For a new amount give quantity and unit " +
     "(and grams when the unit is not g or ml and differs from the line's own): the app rescales the line's own " +
     "numbers. When the FOOD itself changes, or its numbers were wrong, also give source and the fact as in log_meal. " +
-    "Call it once per line; the other lines are not touched. Only for a line that is on the card: a food that is " +
-    "not on it yet is add_lines.",
+    "Call it once per line; the other lines are not touched. It REPLACES what that line says: a food they had as " +
+    "well as the card's foods is add_lines, never edit_line.",
   input_schema: {
     type: "object",
     properties: { line: { type: "string", description: "The line's id on the card, e.g. L2." }, ...LINE_PROPS, say: SAY },
@@ -788,13 +820,13 @@ export const FOOD_ONE_SYSTEM = `You are Drona, the coach inside a food tracking 
 
 WHAT YOU DO
 - They report food and no card is on screen: call log_meal at once, one line per food. Most messages are this, and that one call is the whole answer.
-- A card is on screen and they change it: edit_line, remove_lines, add_lines. Send every change in one turn.
+- A card is on screen. More food ("also had curd", "and a banana") is add_lines: the lines on the card stay. A change to a line that is on it (its amount, or what the food really was) is edit_line. A line to take off is remove_lines. Send every change in one turn.
 - They ask something, greet you, or report no food: reply.
 - Something else this screen does (their diary, a saved meal, a home dish, an earlier card, saving a meal): the tool for it.
 
 NUMBERS
 You never write a line's total. For each line you give the amount and ONE fact, and the app multiplies.
-- The amount: quantity and unit as they said them ("2" and "roti"; "300" and "g"). When their words have no amount for a food ("dal chawal"), choose a usual serving for one adult and set amount_assumed true: the quantity is then yours, not theirs. When the quantity is theirs ("a banana", "1 bowl dal"), amount_assumed is false, also when you chose the weight of that bowl or piece.
+- The amount: quantity and unit as they said them ("2" and "roti"; "300" and "g"). When they gave none ("dal chawal"), or a measure of no fixed size ("1 bowl", "a glass"), choose a usual serving for one adult and set amount_assumed true.
 - grams: the weight of the whole line as eaten (ml for a drink). For an amount in g or ml it is that amount.
 - Your own fact (source "estimate"):
   per "100g": kcal, protein, carbs and fat in 100 g (or 100 ml) of the food AS EATEN (cooked when it is eaten cooked).
@@ -984,6 +1016,12 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
     } else if (finishes.length) {
       const out = await finish(finishes);
       if ("outcome" in out) return out.outcome;
+      // Why a finish went back, for the trace: each one cost a model call.
+      const why = (out.again as { error?: unknown } | null)?.error;
+      if (typeof why === "string") {
+        stats.refused.push(why);
+        steps.push({ iter: turns.length, tool: "one_refused", result: { error: why } });
+      }
       for (const x of finishes) answer(x, out.again);
     }
     rec.results = uses.map((x) => ({ name: x.name, summary: summarize(answers.get(x.id)) }));
@@ -1149,6 +1187,8 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
     let touched: ParsedItem[] = [];
     /** Lines this turn adds beside a card on screen. */
     let addedToCard: ParsedItem[] = [];
+    /** Lines whose food this turn changes to another food. */
+    const replaced: { id: string; from: string; to: string }[] = [];
     let corrects = false;
 
     if (uses.some((x) => CARD_CHANGE.has(x.name)) && cardOpen) {
@@ -1169,6 +1209,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
           next[i] = built.items[0];
           touched.push(...built.items);
           if (built.items.length > 1) staged.push(...built.items.slice(1));
+          if (otherFood(old, built.items[0], input.text)) replaced.push({ id: `L${i + 1}`, from: old.food_name, to: built.items[0].food_name });
           continue;
         }
         const scaled = rescaleLine(old, { quantity: num(x.input.quantity), unit: typeof x.input.unit === "string" && x.input.unit.trim() ? flat(x.input.unit) : null, grams: num(x.input.grams) });
@@ -1183,7 +1224,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
         touched.push(next[i]!);
       }
       for (const x of by("remove_lines")) {
-        for (const raw of Array.isArray(x.input.lines) ? x.input.lines : []) {
+        for (const raw of linesOf(x.input.lines)) {
           const i = lineIndexOf(raw, card.length);
           if (i === null) errors.push(`remove_lines: ${String(raw)} is not a line of the card.`);
           else next[i] = null;
@@ -1191,7 +1232,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
       }
       const added: ParsedItem[] = [];
       for (const x of by("add_lines")) {
-        for (const raw of Array.isArray(x.input.lines) ? x.input.lines : []) {
+        for (const raw of linesOf(x.input.lines)) {
           const line = readFactLine(raw);
           if ("error" in line) { errors.push(line.error); continue; }
           const built = buildLines(line, ctx.refs, { ...build, defaultMeal: line.meal ?? card[0]?.meal_type ?? input.defaultMeal });
@@ -1205,7 +1246,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
     } else if (by("log_meal").length || by("add_lines").length) {
       const built: ParsedItem[] = [];
       for (const x of [...by("log_meal"), ...by("add_lines")]) {
-        for (const raw of Array.isArray(x.input.lines) ? x.input.lines : []) {
+        for (const raw of linesOf(x.input.lines)) {
           const line = readFactLine(raw);
           if ("error" in line) { errors.push(line.error); continue; }
           const b = buildLines(line, ctx.refs, build);
@@ -1230,11 +1271,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
       return { again: { error: "Nothing to do: the card tools need a card on screen. Use log_meal." } };
     }
 
-    if (errors.length) {
-      stats.refused.push(...errors);
-      steps.push({ iter: turns.length, tool: "one_refused", result: { errors } });
-      return { again: { error: "Not applied. " + errors.join(" ") } };
-    }
+    if (errors.length) return { again: { error: "Not applied. " + errors.join(" ") } };
     if (!items.length) {
       if (corrects) {
         return {
@@ -1248,7 +1285,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
       return { again: { error: "The card has no lines. Give at least one line, or use reply or ask_user." } };
     }
     if (!warned) {
-      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card });
+      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced });
       if (warnings.length) {
         warned = true;
         stats.warnings = warnings;

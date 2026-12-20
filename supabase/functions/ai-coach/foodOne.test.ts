@@ -262,7 +262,7 @@ Deno.test("an amount the person did not give is marked on the line", async () =>
   const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Dal", quantity: 1, unit: "bowl", grams: 200, amount_assumed: true, kcal: 105, protein_g: 6, carb_g: 15, fat_g: 2.5 })] } }]]);
   const [dal] = logged(await runFoodOne(input({ text: "dal" }), deps(m)));
   assertEquals(dal.kcal, 210);
-  assertStringIncludes(dal.assumption ?? "", "usual serving");
+  assertStringIncludes(dal.assumption ?? "", "Serving size is a usual one.");
 });
 
 Deno.test("the model's note is the line's assumption (the chicken cut)", async () => {
@@ -679,7 +679,7 @@ Deno.test("their own foods may take longer than the catalog hints before the cal
 Deno.test("a note and the assumed-amount sentence are two sentences, never run together", async () => {
   const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Dal", quantity: 1, unit: "bowl", grams: 180, amount_assumed: true, kcal: 110, protein_g: 6.5, carb_g: 15, fat_g: 3, note: "cooked lentil dal, usual bowl of about 180 g" })] } }]]);
   const items = logged(await runFoodOne(input({ text: "dal" }), deps(m)));
-  assertEquals(items[0].assumption, "cooked lentil dal, usual bowl of about 180 g. Amount is a usual serving, not one you gave.");
+  assertEquals(items[0].assumption, "cooked lentil dal, usual bowl of about 180 g. Serving size is a usual one.");
 });
 
 Deno.test("a line the app could not build is kept in the stats and the trace, so a second call has a reason on record", async () => {
@@ -700,6 +700,47 @@ Deno.test("the wait for catalog hints can be set for a run (the eval waits longe
   const short = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: slow, hintMs: 10 }));
   const long = await runFoodOne(input(), deps(scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]), { searchText: slow, hintMs: 300 }));
   assertEquals([short.stats.hint_rows, long.stats.hint_rows], [0, 1]);
+});
+
+const CURD = { name: "Curd", quantity: 100, unit: "g", grams: 100, source: "estimate", per: "100g", kcal: 60, protein_g: 3.5, carb_g: 4.7, fat_g: 3.3 };
+
+Deno.test("a new food sent as edit_line on another food's line: a warning names the food that would leave the card", async () => {
+  const card = [cardItem(), cardItem({ food_name: "Dal", kcal: 210 })];
+  const m = scripted([
+    [{ name: "edit_line", input: { line: "L1", ...CURD } }],
+    [{ name: "add_lines", input: { lines: [est(CURD)] } }],
+  ]);
+  const out = await runFoodOne(withCard(card, { text: "also had 100 g curd" }), deps(m));
+  assertEquals(logged(out).map((i) => i.food_name), ["Roti", "Dal", "Curd"]);
+  assertStringIncludes(out.stats.warnings.join(" "), 'edit_line L1 turns "Roti" into "Curd"');
+});
+
+Deno.test("the model stands by a replaced food: the line is replaced, by its word", async () => {
+  const card = [cardItem(), cardItem({ food_name: "Dal", kcal: 210 })];
+  const m = scripted([[{ name: "edit_line", input: { line: "L1", ...CURD } }], [{ name: "edit_line", input: { line: "L1", ...CURD } }]]);
+  const out = await runFoodOne(withCard(card, { text: "that first one was curd, 100 g" }), deps(m));
+  assertEquals(logged(out).map((i) => i.food_name), ["Curd", "Dal"]);
+});
+
+Deno.test("a correction that names the old food is one call: no warning", async () => {
+  const card = [cardItem(), cardItem({ food_name: "Dal", kcal: 210 })];
+  const m = scripted([[{ name: "edit_line", input: { line: "L1", ...CURD } }]]);
+  const out = await runFoodOne(withCard(card, { text: "it was curd not roti, 100 g" }), deps(m));
+  assertEquals([out.stats.calls, out.stats.warnings.length], [1, 0]);
+  assertEquals(logged(out).map((i) => i.food_name), ["Curd", "Dal"]);
+});
+
+Deno.test("every reason a finish was sent back is on record, not only a line that could not be built", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [] } }], [{ name: "log_meal", input: { lines: [est({})] } }]]);
+  const out = await runFoodOne(input(), deps(m));
+  assertEquals(out.stats.calls, 2);
+  assertStringIncludes(out.stats.refused.join(" "), "The card has no lines");
+});
+
+Deno.test("lines that arrive as JSON text are read as lines", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: JSON.stringify([est({})]) } }]]);
+  const out = await runFoodOne(input(), deps(m));
+  assertEquals([out.stats.calls, logged(out)[0].kcal], [1, 204]);
 });
 
 // ── Words, questions, saves ──────────────────────────────────────────────────
