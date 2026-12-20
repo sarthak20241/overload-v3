@@ -190,3 +190,9 @@ Deno.test('Previous restarts a move that has begun, else goes to the one before;
   assertEquals([0, 1, 2, 3, 4, 5].map((at) => previousStep(steps, at)), [0, 0, 0, 0, 0, 4]);
   assertEquals([0, 1, 2, 3, 4, 5].map((at) => nextStep(steps, at)), [4, 4, 4, 4, 6, 6]);
 });
+
+Deno.test("a yoga day built pose by pose opens with no warm-up", () => {
+  const poses = ["Cat-Cow", "Warrior II", "Child's Pose"].map((name) => ({ name, muscle_group: "Other" }));
+  assertEquals(newWarmup(poses, { on: true, yoga: true }), null);
+  assert(newWarmup([...poses, { name: "Plank", muscle_group: "Core" }], { on: true, yoga: false }));
+});
