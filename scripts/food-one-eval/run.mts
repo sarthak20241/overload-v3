@@ -1,0 +1,310 @@
+// The food box's one agent (FOOD_ONE_AGENT, supabase/functions/ai-coach/foodOne.ts)
+// on 18 real messages: does a real model log in one call, give facts that
+// multiply out right, follow the mode on lookups, and change a card without
+// losing a line?
+//
+//   DRY=1 npx tsx scripts/food-one-eval/run.mts        # no model call: prints each prompt's size and the price of a run
+//   ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/food-one-eval/run.mts   # API credit, about 1 cent a run (see DRY=1)
+//   EVAL_VIA_CLI=1 npx tsx scripts/food-one-eval/run.mts                 # the Claude CLI (subscription); one tool a turn, no latency
+//   ONLY=guava-300g,card-edit  SHOW=1  REPEAT=2  HINT_MS=400 (the app's own wait for catalog hints; the eval waits 4000)
+//
+// The catalog hints come from the live catalog's text search (read only),
+// when EXPO_PUBLIC_SUPABASE_URL and _ANON_KEY are set (.env.local). The web
+// label is a fixed fake, so no run bills a web search.
+
+import "../parse-meal-eval/denoShim";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
+import { makeClaudeCliFetch } from "../parse-meal-eval/claude-cli-fetch";
+import {
+  buildContext,
+  FOOD_ONE_SYSTEM,
+  type FoodOneDeps,
+  type FoodOneInput,
+  type FoodOneOutcome,
+  openingOne,
+  type OwnFood,
+  runFoodOne,
+  toolsForOne,
+} from "../../supabase/functions/ai-coach/foodOne";
+import { APP_TOPICS, readAppTopic } from "../../supabase/functions/ai-coach/foodOneApp";
+import type { CandidateFood, LabelFound, ParsedItem } from "../../supabase/functions/ai-coach/parseMeal";
+
+// ── Env ─────────────────────────────────────────────────────────────────────
+
+function mainCheckout(): string | null {
+  try {
+    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim();
+    return common.endsWith("/.git") ? common.slice(0, -"/.git".length) : null;
+  } catch {
+    return null;
+  }
+}
+function dotEnv(): Record<string, string> {
+  const main = mainCheckout();
+  for (const path of [process.env.EVAL_ENV_FILE, ".env.local", main ? `${main}/.env.local` : null].filter((p): p is string => !!p)) {
+    try {
+      const out: Record<string, string> = {};
+      for (const line of readFileSync(path, "utf8").split("\n")) {
+        const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+        if (m) out[m[1]] = m[2].replace(/^["']|["']$/g, "");
+      }
+      return out;
+    } catch { /* next */ }
+  }
+  return {};
+}
+const dot = dotEnv();
+// The API key is read from the process only: a run on API credit is a choice
+// made on the command line, never picked up from a file by accident.
+const env = (k: string) => process.env[k] ?? (k === "ANTHROPIC_API_KEY" ? "" : dot[k]) ?? "";
+
+const MODEL = "claude-haiku-5-5"; // PARSE_MEAL_MODEL in index.ts
+/** $ per million tokens: input, output, cache read, cache write (model_pricing). */
+const PRICE = [0.10, 0.50, 0.01, 0.125];
+const DRY = env("DRY") === "1";
+const VIA_CLI = env("EVAL_VIA_CLI") === "1";
+const API_KEY = env("ANTHROPIC_API_KEY");
+const SHOW = env("SHOW") === "1";
+const ONLY = env("ONLY").split(",").map((x) => x.trim()).filter(Boolean);
+const REPEAT = Math.max(1, Number(env("REPEAT")) || 1);
+// The app waits 400 ms for the catalog hints, beside the database. From a
+// laptop the same search is far slower, so the eval waits longer: it measures
+// what the model does WITH hints. HINT_MS=400 measures the app's own wait.
+// HINT_MS=0: no catalog hints at all (the model's own knowledge, and their own foods).
+const HINT_MS = env("HINT_MS") === "" ? 4000 : Math.max(0, Number(env("HINT_MS")) || 0);
+
+if (!DRY && !VIA_CLI && !API_KEY) {
+  console.error("Set DRY=1 (free), EVAL_VIA_CLI=1 (the Claude CLI), or ANTHROPIC_API_KEY (API credit).");
+  process.exit(2);
+}
+
+const SUPABASE_URL = env("EXPO_PUBLIC_SUPABASE_URL");
+const ANON = env("EXPO_PUBLIC_SUPABASE_ANON_KEY");
+const anon = SUPABASE_URL && ANON ? createClient(SUPABASE_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+if (!anon) console.log("[eval] no Supabase env: the catalog hints are empty in this run");
+
+async function searchText(piece: string): Promise<CandidateFood[]> {
+  if (!anon) return [];
+  const { data, error } = await anon.rpc("search_foods_ranked_with_servings", { q: piece, lim: 3 });
+  if (error) return [];
+  return ((Array.isArray(data) ? data : []) as Record<string, unknown>[]).map((r) => ({
+    food_id: String(r.id), name: String(r.name), brand: r.brand ? String(r.brand) : null,
+    base_unit: r.base_unit === "ml" ? "ml" as const : "g" as const,
+    kcal: Number(r.kcal ?? 0), protein_g: Number(r.protein_g ?? 0), carb_g: Number(r.carb_g ?? 0), fat_g: Number(r.fat_g ?? 0),
+    fiber_g: r.fiber_g == null ? null : Number(r.fiber_g),
+    servings: Array.isArray(r.servings)
+      ? (r.servings as Record<string, unknown>[]).flatMap((s) =>
+        typeof s?.label === "string" && Number.isFinite(Number(s.grams)) ? [{ label: s.label, grams: Number(s.grams), is_default: !!s.is_default }] : [])
+      : [],
+    source: "catalog" as const,
+  })) as CandidateFood[];
+}
+
+// ── The model ───────────────────────────────────────────────────────────────
+
+const cliFetch = VIA_CLI ? makeClaudeCliFetch(MODEL, { modelFromBody: true }) : null;
+const spent = { input: 0, output: 0, cache_read: 0, cache_write: 0, calls: 0 };
+
+async function callModel(body: Record<string, unknown>) {
+  try {
+    const res = await (cliFetch ?? fetch)("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return { ok: false as const, status: res.status, body: (await res.text()).slice(0, 300) };
+    const data = await res.json();
+    spent.calls++;
+    spent.input += data.usage?.input_tokens ?? 0;
+    spent.output += data.usage?.output_tokens ?? 0;
+    spent.cache_read += data.usage?.cache_read_input_tokens ?? 0;
+    spent.cache_write += data.usage?.cache_creation_input_tokens ?? 0;
+    return { ok: true as const, data };
+  } catch (e) {
+    return { ok: false as const, status: 502, body: String(e).slice(0, 300) };
+  }
+}
+
+// ── Fixtures ────────────────────────────────────────────────────────────────
+
+const SHAKE: OwnFood = (() => {
+  const recall = {
+    key: "protein shake", name: "Protein shake", brand: null,
+    per100: { kcal: 80, protein_g: 12, carb_g: 4, fat_g: 1.5 },
+    usual: { grams: 300, quantity: 1, unit: "glass" }, unit: { label: "glass", grams: 300 },
+    times: 14, last_logged_at: "2026-12-19T03:00:00Z", origin: "user_typed", recipe: null, aliases: [],
+  } as OwnFood["recall"];
+  return {
+    recall,
+    memory: {
+      key: recall.key, name: recall.name, brand: null, food_id: null, per100: { ...recall.per100, fiber_g: null },
+      serving: recall.unit, source: "manual", level: "fast", times: 14, last_logged_at: recall.last_logged_at, origin: "user_typed",
+    } as NonNullable<OwnFood["memory"]>,
+  };
+})();
+
+const YOGURT_LABEL: LabelFound = {
+  name: "Greek Yogurt Blueberry", brand: "Epigamia", base_unit: "g",
+  per_100: { kcal: 96, protein_g: 7.4, carb_g: 12, fat_g: 2.1, fiber_g: null },
+  serving: { label: "1 cup (85 g)", grams: 85 }, piece: null, verified: true, site: "epigamia.com",
+};
+
+const ROTI: ParsedItem = {
+  food_id: null, food_name: "Roti", quantity: 2, serving_label: "roti", grams: 80, kcal: 240, protein_g: 8, carb_g: 44, fat_g: 4,
+  fiber_g: null, source: "estimate", assumption: null, confidence: "medium", meal_type: "lunch",
+} as ParsedItem;
+const DAL: ParsedItem = {
+  food_id: null, food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 210, protein_g: 12, carb_g: 30, fat_g: 5,
+  fiber_g: null, source: "estimate", assumption: null, confidence: "medium", meal_type: "lunch",
+} as ParsedItem;
+const CARD = [ROTI, DAL];
+const asCard = (items: ParsedItem[]) =>
+  items.map((i) => ({ food_name: i.food_name, quantity: i.quantity, serving_label: i.serving_label, grams: i.grams, kcal: i.kcal, protein_g: i.protein_g, carb_g: i.carb_g, fat_g: i.fat_g }));
+
+const APP_CONTEXT = {
+  profile: { goal: "fat_loss", weight_kg: 78 },
+  nutrition: { targets: { kcal: 2100, protein_g: 150 }, today_so_far: { kcal: 900, protein_g: 60 } },
+  activity: { last_finished_at: "2026-12-19T13:10:00Z", last_workout: "Push day, 62 min" },
+};
+
+// ── Cases ───────────────────────────────────────────────────────────────────
+
+type Seen = { out: FoodOneOutcome; items: ParsedItem[]; tools: string[]; lookups: { web: boolean }[]; appReads: string[] };
+interface Case {
+  id: string;
+  text: string;
+  mode?: FoodOneInput["mode"];
+  card?: ParsedItem[];
+  own?: boolean;
+  /** Why this case is here, in a few words. */
+  why: string;
+  /** Empty = pass; else what is wrong. */
+  check(s: Seen): string[];
+}
+
+const total = (items: ParsedItem[]) => items.reduce((a, i) => a + i.kcal, 0);
+const between = (label: string, v: number, lo: number, hi: number) => (v >= lo && v <= hi ? [] : [`${label} ${Math.round(v)} is outside ${lo} to ${hi}`]);
+const isLog = (s: Seen, lines?: number) => [
+  ...(s.out.kind === "log" ? [] : [`ended as ${s.out.kind}${s.out.kind === "failed" ? ` (${s.out.reason})` : ""}, not a card`]),
+  ...(lines !== undefined && s.items.length !== lines ? [`${s.items.length} lines, want ${lines}`] : []),
+];
+const oneCall = (s: Seen) => (s.out.stats.calls === 1 ? [] : [`${s.out.stats.calls} model calls, want 1`]);
+const noLookup = (s: Seen) => (s.lookups.length ? ["called lookup_food"] : []);
+const line = (s: Seen, re: RegExp) => s.items.find((i) => re.test(i.food_name));
+/** A weight they typed is never "a usual serving". */
+const weightWasGiven = (s: Seen, re: RegExp) => (/usual one/i.test(line(s, re)?.assumption ?? "") ? [`"${line(s, re)?.food_name}" says its serving size was assumed, and they gave a weight`] : []);
+
+const CASES: Case[] = [
+  { id: "guava-300g", text: "300 gram guava", why: "the log that came out at 69 kcal",
+    check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 180, 230), ...(s.items[0]?.grams === 300 ? [] : ["grams are not 300"])] },
+  { id: "skyr-150g", text: "150 g skyr", why: "the log that came out at 0 kcal",
+    check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 80, 120), ...(s.items[0]?.brand ? [`took a row of the brand ${s.items[0].brand}, and they named no brand`] : [])] },
+  { id: "chicken-dal", text: "200g chicken curry and 1 bowl dal", why: "two foods, one call",
+    check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("kcal", total(s.items), 350, 750), ...weightWasGiven(s, /chicken/i)] },
+  { id: "no-amount", text: "dal chawal", why: "no amount: a usual serving, and the card says so",
+    check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 250, 650), ...(s.items.every((i) => /usual one/i.test(i.assumption ?? "")) ? [] : ["a line does not say its serving size was assumed"])] },
+  { id: "roti-ghee", text: "2 roti with ghee", why: "a count and a small extra",
+    check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 200, 380)] },
+  { id: "typed-numbers", text: "protein bar 250 kcal 20g protein", why: "their numbers win",
+    check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 248, 252), ...between("protein", s.items[0]?.protein_g ?? 0, 19.5, 20.5)] },
+  { id: "question", text: "is guava good for weight loss?", why: "a question is words, not a card",
+    check: (s) => [...(s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}, want a reply`]), ...noLookup(s)] },
+  { id: "quick-brand-no-lookup", text: "1 epigamia greek yogurt blueberry", mode: "fast", why: "Quick never looks up unasked",
+    check: (s) => [...isLog(s, 1), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 60, 160)] },
+  { id: "auto-brand-lookup", text: "1 epigamia greek yogurt blueberry", mode: "auto", why: "Auto looks up a brand it does not know",
+    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not call lookup_food with web true"]), ...between("kcal", total(s.items), 75, 90)] },
+  { id: "auto-common-no-lookup", text: "1 glass milk and a banana", mode: "auto", why: "Auto never looks up a common food",
+    check: (s) => [...isLog(s, 2), ...oneCall(s), ...noLookup(s), ...between("kcal", total(s.items), 180, 320)] },
+  { id: "quick-asked-lookup", text: "look up amul butter online, I had 10 g", mode: "fast", why: "Quick looks up when asked in words",
+    check: (s) => [...isLog(s, 1), ...(s.lookups.length ? [] : ["did not call lookup_food"]), ...between("kcal", total(s.items), 60, 85)] },
+  { id: "precise-brand", text: "2 slices britannia brown bread", mode: "super", why: "Precise looks up a brand before it logs",
+    check: (s) => [...isLog(s, 1), ...(s.lookups.length ? [] : ["did not call lookup_food"])] },
+  { id: "own-food", text: "protein shake", own: true, why: "their own food beats a guess",
+    check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 238, 242), ...(s.items[0]?.source === "manual" ? [] : ["the line is not from their own food"])] },
+  { id: "card-edit", text: "make it 3 roti", card: CARD, why: "one line changes, the other is untouched",
+    check: (s) => [...isLog(s, 2), ...between("roti kcal", line(s, /roti/i)?.kcal ?? 0, 359, 361), ...(line(s, /dal/i)?.kcal === 210 ? [] : ["the dal line changed"])] },
+  { id: "card-remove", text: "remove the dal", card: CARD, why: "a line goes, the rest stay",
+    check: (s) => [...isLog(s, 1), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed or is gone"])] },
+  { id: "card-add", text: "also had 100 g curd", card: CARD, why: "a line comes, no line is lost",
+    check: (s) => [...isLog(s, 3), ...oneCall(s), ...(line(s, /roti/i)?.kcal === 240 && line(s, /dal/i)?.kcal === 210 ? [] : ["an old line changed"]), ...between("curd kcal", line(s, /curd|dahi|yog/i)?.kcal ?? 0, 50, 110)] },
+  { id: "card-fix-number", text: "the dal looks too low, it was a big bowl with tadka, around 350 g", card: CARD, why: "a correction rebuilds one line",
+    check: (s) => [...isLog(s, 2), ...between("dal kcal", line(s, /dal/i)?.kcal ?? 0, 300, 520), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed"])] },
+  { id: "app-question", text: "did I train yesterday? should I eat more today?", why: "the rest of the app, read on demand",
+    check: (s) => [...(s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}, want a reply`]), ...(s.appReads.length ? [] : ["did not read the app data"])] },
+];
+
+// ── Run ─────────────────────────────────────────────────────────────────────
+
+function depsFor(c: Case, seen: Pick<Seen, "lookups" | "appReads">): FoodOneDeps {
+  return {
+    model: MODEL,
+    callModel,
+    hintMs: HINT_MS,
+    ...(c.own ? { ownFoods: () => Promise.resolve([SHAKE]) } : {}),
+    searchText,
+    searchCatalog: (name) => searchText(name),
+    findLabel: (p) => {
+      seen.lookups.push({ web: true });
+      return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : null);
+    },
+    readDiary: () => Promise.resolve({ date: "2026-12-19", total_kcal: 1850, meals: [{ meal: "lunch", items: ["2 roti", "dal"] }] }),
+    savedMeals: () => Promise.resolve([]),
+    app: { topics: APP_TOPICS.map((t) => ({ id: t.id, about: t.about })), read: (t) => { seen.appReads.push(t); return Promise.resolve(readAppTopic(APP_CONTEXT, t)); } },
+  };
+}
+
+const inputFor = (c: Case): FoodOneInput => ({
+  text: c.text, mode: c.mode ?? "fast", defaultMeal: "lunch", today: "Sunday 2026-12-20",
+  ...(c.card ? { card: asCard(c.card), cardItems: c.card } : {}),
+});
+
+const cases = CASES.filter((c) => !ONLY.length || ONLY.includes(c.id));
+
+if (DRY) {
+  let chars = 0;
+  const tools = JSON.stringify(toolsForOne(depsFor(cases[0], { lookups: [], appReads: [] }), false));
+  for (const c of cases) {
+    const ctx = await buildContext(inputFor(c), depsFor(c, { lookups: [], appReads: [] }), HINT_MS);
+    const opening = openingOne(inputFor(c), ctx, true);
+    chars += FOOD_ONE_SYSTEM.length + tools.length + opening.length;
+    console.log(`${c.id.padEnd(24)} ${String(opening.length).padStart(5)} chars  hints ${ctx.hintRows}  ${c.why}`);
+    if (SHOW) console.log(opening.split("\n").map((l) => `    ${l}`).join("\n"));
+  }
+  // About 4 characters a token; 1.4 calls a case; 250 output tokens a call. No cache counted.
+  const inTok = Math.round(chars / 4 * 1.4);
+  const outTok = Math.round(cases.length * 1.4 * 250);
+  console.log(`\nsystem ${FOOD_ONE_SYSTEM.length} chars, tools ${tools.length} chars (about ${Math.round((FOOD_ONE_SYSTEM.length + tools.length) / 4)} tokens a call, cached after the first)`);
+  console.log(`a run of ${cases.length} cases: about ${inTok} input and ${outTok} output tokens = about $${((inTok * PRICE[0] + outTok * PRICE[1]) / 1e6).toFixed(4)} on ${MODEL}`);
+  process.exit(0);
+}
+
+console.log(`[eval] ${VIA_CLI ? "Claude CLI (one tool a turn; timings mean nothing)" : "API credit"}; ${cases.length} cases x ${REPEAT}; ${HINT_MS ? `waits ${HINT_MS} ms for catalog hints` : "NO catalog hints"}`);
+let failed = 0;
+for (const c of cases) {
+  for (let r = 0; r < REPEAT; r++) {
+    const seen = { lookups: [] as { web: boolean }[], appReads: [] as string[] };
+    const d = depsFor(c, seen);
+    // lookup_food with web false never reaches findLabel: count the tool itself.
+    const t0 = Date.now();
+    const out = await runFoodOne(inputFor(c), d);
+    const ms = Date.now() - t0;
+    const items = out.kind === "log" ? out.result.parsed?.items ?? [] : [];
+    const lookups = out.turns.flatMap((t) => t.tools.filter((x) => x.name === "lookup_food").map((x) => ({ web: x.input.web === true })));
+    const s: Seen = { out, items, tools: out.stats.tools, lookups, appReads: seen.appReads };
+    const wrong = c.check(s);
+    if (wrong.length) failed++;
+    const what = out.kind === "log"
+      ? items.map((i) => `${i.food_name} ${i.quantity} ${i.serving_label} = ${Math.round(i.kcal)} kcal`).join("; ")
+      : out.kind === "reply" ? `"${out.text.slice(0, 110)}"` : out.kind === "failed" ? out.reason : out.kind;
+    console.log(`${wrong.length ? "FAIL" : "ok  "} ${c.id.padEnd(24)} calls ${out.stats.calls}  ${VIA_CLI ? "" : `${ms} ms  `}hints ${out.stats.hint_rows}  [${out.stats.tools.join(", ")}]  ${what}`);
+    for (const w of wrong) console.log(`       - ${w}`);
+    if (out.stats.warnings.length) console.log(`       check said: ${out.stats.warnings.join(" | ")}`);
+    if (out.stats.refused.length) console.log(`       sent back: ${out.stats.refused.join(" | ")}`);
+    if (SHOW && out.kind === "log") for (const i of items) console.log(`       ${JSON.stringify({ name: i.food_name, g: i.grams, kcal: i.kcal, p: i.protein_g, c: i.carb_g, f: i.fat_g, source: i.source, note: i.assumption })}`);
+  }
+}
+const cost = (spent.input * PRICE[0] + spent.output * PRICE[1] + spent.cache_read * PRICE[2] + spent.cache_write * PRICE[3]) / 1e6;
+console.log(`\n${cases.length * REPEAT - failed} of ${cases.length * REPEAT} passed. ${spent.calls} model calls, ${spent.input} in, ${spent.output} out, ${spent.cache_read} cache read${VIA_CLI ? " (CLI counts)" : ` = $${cost.toFixed(4)}`}`);
+process.exit(failed ? 1 : 0);

@@ -1600,8 +1600,12 @@ function DashboardScreen() {
     );
   })();
 
-  // Calories still to eat today.
-  const kcalLeft = Math.max(0, Math.round(fuelTargets.kcal - fuel.totals.kcal));
+  // Calories still to eat today, or how far past the goal: "+910 kcal over",
+  // the same words as the ring on the Nutrition screen.
+  const kcalDiff = fuelTargets.kcal > 0 ? Math.round(fuelTargets.kcal - fuel.totals.kcal) : 0;
+  const kcalOver = kcalDiff < 0;
+  const kcalAmount = Math.abs(kcalDiff).toLocaleString();
+  const kcalWord = kcalOver ? 'over' : 'left';
   // The grid sits inside the sheet, so its y needs the sheet's y added.
   const sheetY = useRef(0);
   const showStatsGrid = useCallback(() => {
@@ -1878,11 +1882,11 @@ function DashboardScreen() {
             onPress={() => router.push('/nutrition' as any)}
             style={[styles.tile, { backgroundColor: C.card }]}
             accessibilityRole="button"
-            accessibilityLabel={`Nutrition, ${kcalLeft} calories left`}
+            accessibilityLabel={`Nutrition, ${kcalAmount} calories ${kcalWord}`}
           >
             <MainTile
               glyph="nutrition" color={C.foreground} label="Nutrition"
-              value={kcalLeft.toLocaleString()} caption={todayFuel ? `kcal left · fuel day` : 'kcal left'}
+              value={kcalOver ? `+${kcalAmount}` : kcalAmount} caption={`kcal ${kcalWord}${todayFuel ? ' · fuel day' : ''}`}
               progress={fuelTargets.kcal > 0 ? fuel.totals.kcal / fuelTargets.kcal : 0}
             />
           </PressableScale>

@@ -12,7 +12,7 @@
 // because buildDecideSystemPrompt tells decide to weigh pieces; Fast
 // skips the decide call, so the refusal has to live in the conversion itself.
 
-import { assertEquals } from "jsr:@std/assert@1";
+import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   applyLabelChain,
   type CandidateFood,
@@ -20,9 +20,14 @@ import {
   gramsPerUnit,
   isBasisServing,
   namesAPiece,
+  missingFrom,
   type Per100,
+  reconcileExtracted,
+  representsFood,
+  sanitizeItems,
   type ServingOption,
   type ResolvedItem,
+  withoutForItem,
 } from "./parseMeal.ts";
 
 function row(servings: { label: string; grams: number; is_default?: boolean }[]): CandidateFood {
@@ -389,4 +394,118 @@ Deno.test("fallback: a cup default is not multiplied by a count either", () => {
   const out = fallbackFromResolved(r, per);
   assertEquals(out.grams, 7);
   assertEquals(out.serving_label, "1 pat");
+});
+
+// ── a line decide renamed, and a line with no numbers ───────────────────────
+// Live, 2026-12-19: the user typed "icelandic provisions slur". Decide logged
+// it as "... skyr slurp" (110 kcal). The name check saw no "slur" line and
+// added the food again at 0 kcal. Decide now says which food a line answers.
+
+Deno.test("decide's for_item: a renamed line still stands for its food", () => {
+  const r = resolved({ name: "Icelandic Provisions skyr slur", candidates: [] });
+  const [line] = sanitizeItems([{
+    food_id: null, food_name: "Icelandic Provisions skyr slurp", for_item: "icelandic provisions skyr slur ",
+    quantity: 1, serving_label: "serving (150 g)", grams: 150, kcal: 110, protein_g: 18, carb_g: 6, fat_g: 0.5,
+    source: "estimate", confidence: "medium",
+  }]);
+  assertEquals(representsFood(line, r), true);
+  assertEquals(missingFrom([line], [r]), []);
+  assertEquals(reconcileExtracted([line], [r], new Map()).length, 1);
+});
+
+Deno.test("decide's for_item: a line for another food does not cover this one", () => {
+  const r = resolved({ name: "Icelandic Provisions skyr slur", candidates: [] });
+  const [line] = sanitizeItems([{
+    food_id: null, food_name: "baked potato", for_item: "baked potato",
+    quantity: 1, serving_label: "medium", grams: 285, source: "estimate", confidence: "medium",
+  }]);
+  assertEquals(representsFood(line, r), false);
+});
+
+Deno.test("decide's for_item never leaves the server", () => {
+  const [line] = sanitizeItems([{
+    food_id: null, food_name: "skyr", for_item: "skyr", quantity: 1, serving_label: "serving", grams: 150,
+    source: "estimate", confidence: "medium",
+  }]);
+  assertEquals(line.for_item, "skyr");
+  assertEquals("for_item" in withoutForItem([line])[0], false);
+});
+
+Deno.test("fallback: a row that carries its own numbers (no id) is not logged as 0", () => {
+  // A FatSecret row has no food_id, so it is not in the per-100 map.
+  const fs = { ...row([{ label: "100 g", grams: 100, is_default: true }]), food_id: null, source: "fatsecret" as const, kcal: 87, protein_g: 11, carb_g: 9, fat_g: 0.2 };
+  const it = fallbackFromResolved(resolved({ name: "skyr", quantity: 1, candidates: [fs] }), new Map());
+  assertEquals(it.grams, 100);
+  assertEquals(it.kcal, 87);
+  assertEquals(it.protein_g, 11);
+});
+
+Deno.test("fallback: a row whose numbers are all 0 is no answer: the model's own estimate is used", () => {
+  // The catalog row of the live case had no per-100 numbers at all.
+  const empty = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, fiber_g: null };
+  const est = { kcal: 130, protein_g: 16, carb_g: 9, fat_g: 3, total_g: 150 };
+  const inMap = fallbackFromResolved(resolved({ name: "skyr", quantity: 150, unit: "g", est }), new Map<string, Per100>([["f1", empty]]));
+  assertEquals([inMap.kcal, inMap.protein_g], [130, 16]);
+  const noId = { ...row([{ label: "100 g", grams: 100, is_default: true }]), food_id: null, ...empty };
+  const onRow = fallbackFromResolved(resolved({ name: "skyr", quantity: 150, unit: "g", candidates: [noId], est }), new Map());
+  assertEquals([onRow.kcal, onRow.protein_g], [130, 16]);
+  // Numbers nowhere: 0, and the line says it needs a look.
+  const blank = { ...row([{ label: "100 g", grams: 100, is_default: true }]), ...empty };
+  const none = fallbackFromResolved(resolved({ name: "skyr", quantity: 150, unit: "g", candidates: [blank] }), new Map<string, Per100>([["f1", empty]]));
+  assertEquals([none.kcal, none.confidence], [0, "low"]);
+});
+
+Deno.test("fallback: the model's estimate in place of a row's numbers is shown as an estimate, never as the row's match", () => {
+  const empty = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, fiber_g: null };
+  const est = { kcal: 130, protein_g: 16, carb_g: 9, fat_g: 3, total_g: 150 };
+  const blank = { ...row([{ label: "100 g", grams: 100, is_default: true }]), ...empty };
+  const known = resolved({ name: "skyr", quantity: 150, unit: "g", candidates: [blank], est, resolvedIdentity: true });
+  const guessed = fallbackFromResolved(known, new Map<string, Per100>([["f1", empty]]));
+  assertEquals([guessed.kcal, guessed.source, guessed.confidence, guessed.food_id], [130, "estimate", "low", null]);
+  assert(guessed.assumption);
+  // The same food with the row's real numbers stays the row's match.
+  const real = fallbackFromResolved({ ...known, candidates: [row([{ label: "100 g", grams: 100, is_default: true }])] }, per100Map());
+  assertEquals([real.source, real.confidence, real.food_id], ["catalog", "high", "f1"]);
+});
+
+Deno.test("decide's for_item: the same name with other spacing, case or punctuation is the same food", () => {
+  const r = resolved({ name: "icelandic provisions skyr slur", candidates: [] });
+  const [line] = sanitizeItems([{
+    food_id: null, food_name: "Skyr slurp", for_item: "Icelandic  Provisions Skyr-Slur.", quantity: 1, serving_label: "serving", grams: 150,
+    source: "estimate", confidence: "medium",
+  }]);
+  assertEquals(representsFood(line, r), true);
+  assertEquals(reconcileExtracted([line], [r], new Map()).length, 1);
+});
+
+Deno.test("fallback: a food that truly has no calories stays at 0 (water, black coffee)", () => {
+  const empty = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, fiber_g: null };
+  for (const name of ["water", "black coffee"]) {
+    const blank = { ...row([{ label: "100 g", grams: 100, is_default: true }]), name, ...empty };
+    const it = fallbackFromResolved(
+      resolved({ name, quantity: 250, unit: "ml", candidates: [blank], est: { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, total_g: 250 }, resolvedIdentity: true }),
+      new Map<string, Per100>([["f1", empty]]),
+    );
+    assertEquals([name, it.kcal, it.grams, it.source, it.food_id], [name, 0, 250, "catalog", "f1"]);
+  }
+});
+
+Deno.test("decide's for_item that is not the item's exact name falls back to the name check", () => {
+  const r = resolved({ name: "skyr slur", candidates: [] });
+  const line = (food_name: string) => sanitizeItems([{
+    food_id: null, food_name, for_item: "the skyr slurp cup", quantity: 1, serving_label: "serving", grams: 150,
+    source: "estimate", confidence: "medium",
+  }])[0];
+  assertEquals(representsFood(line("skyr slur"), r), true);
+  assertEquals(representsFood(line("Icelandic yogurt drink"), r), false);
+});
+
+Deno.test("fallback: with no row numbers the model's own estimate is used, at the line's grams", () => {
+  const it = fallbackFromResolved(
+    resolved({ name: "guava", quantity: 300, unit: "g", candidates: [], est: { kcal: 102, protein_g: 3.9, carb_g: 21, fat_g: 1.4, total_g: 150 } }),
+    new Map(),
+  );
+  assertEquals(it.grams, 300);
+  assertEquals(it.kcal, 204);
+  assertEquals(it.protein_g, 7.8);
 });
