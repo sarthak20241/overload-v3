@@ -105,6 +105,8 @@ interface Props {
   onStepAmount: (i: number, dir: 1 | -1) => void;
   onAcceptProposal: () => void;
   onDismissNotice: () => void;
+  /** The button under a reply that came with a change to check (lib/coachSeed). */
+  replyAction?: { label: string; onPress: () => void } | null;
   onSave: () => void;
   /** Send a correction ("make it 2 rotis"). */
   onCorrect: (text: string) => void;
@@ -119,7 +121,7 @@ export function MealResultScreen(props: Props) {
   const {
     open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, saved, adding, checkingIndex, updating,
     onClose, onDiscard, onAdd, onMealTypeChange, onMoveGroup, onPickDay, onEditItem, onRemoveItem, onSwapItem,
-    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, onSave, onCorrect, onEditWords, linesRef, addRef,
+    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, replyAction, onSave, onCorrect, onEditWords, linesRef, addRef,
   } = props;
   const { C } = useTheme();
   const { food: foodUnit } = useUnits();
@@ -470,6 +472,17 @@ export function MealResultScreen(props: Props) {
                     accessibilityRole="button"
                   >
                     <Text style={s.useTxt}>{proposalLabel}</Text>
+                  </Pressable>
+                </View>
+              )}
+              {!!replyAction && (
+                <View style={s.proposalRow}>
+                  <Pressable
+                    onPress={replyAction.onPress}
+                    style={({ pressed }) => [s.useBtn, pressed && s.pressed]}
+                    accessibilityRole="button"
+                  >
+                    <Text style={s.useTxt}>{replyAction.label}</Text>
                   </Pressable>
                 </View>
               )}

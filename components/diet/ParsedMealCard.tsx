@@ -125,6 +125,8 @@ interface Props {
   proposalLabel?: string | null;
   onAcceptProposal?: () => void;
   onDismissNotice?: () => void;
+  /** The button under a reply that came with a change to check (lib/coachSeed). */
+  replyAction?: { label: string; onPress: () => void } | null;
   /** Tap a line to correct its serving/quantity/macros before adding. */
   onEditItem?: (index: number) => void;
   /** Remove a single line from the card before adding. */
@@ -227,7 +229,7 @@ export function provenance(source: ParsedMealItem['source']): string | null {
 export function ParsedMealCard({
   state, streamingRows, rawText, maxHeight, hardMaxHeight, meal, mealType, message, adding, saved, notice, proposalLabel,
   checkingIndex, onCheckItem,
-  onMealTypeChange, onMoveGroup, onAcceptProposal, onDismissNotice, onEditItem, onRemoveItem, onSwapItem, onAdd, onSave, onRetry, onDismiss, onEditWords,
+  onMealTypeChange, onMoveGroup, onAcceptProposal, onDismissNotice, replyAction, onEditItem, onRemoveItem, onSwapItem, onAdd, onSave, onRetry, onDismiss, onEditWords,
   minimized, onToggleMinimize,
   autoLogging, statusLabel,
   onExpand, expanded, onCollapse, onNaturalHeight, autoExpandKey,
@@ -843,6 +845,13 @@ export function ParsedMealCard({
                   </Pressable>
                 </View>
               )}
+              {!!replyAction && (
+                <View style={s.proposalRow}>
+                  <Pressable onPress={replyAction.onPress} hitSlop={6} style={s.useBtn} accessibilityRole="button">
+                    <Text style={s.useTxt}>{replyAction.label}</Text>
+                  </Pressable>
+                </View>
+              )}
             </View>
           ) : meal.drona_line ? (
             <View style={[s.coach, s.coachRow]}>
@@ -907,14 +916,24 @@ export function ParsedMealCard({
       )}
 
       {state === 'declined' && (
-        <View style={s.dronaRow}>
+        <View style={[s.dronaRow, { flexShrink: 1 }]}>
           <View style={s.avatar}><DronaMark size={10} state="static" /></View>
-          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? "That did not look like food. Tell me what you ate."}</Text>
+          {/* A long answer scrolls in here, so the button below stays on the card. */}
+          <ScrollView style={s.replyScroll} contentContainerStyle={s.replyBody} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+            <Text style={[s.dronaTxt, { flex: 0 }]}>{message ?? "That did not look like food. Tell me what you ate."}</Text>
+          </ScrollView>
           {onDismiss && (
             <Pressable onPress={onDismiss} hitSlop={10} style={s.dismiss}>
               <Icon name="x" size={15} color={C.textMuted} />
             </Pressable>
           )}
+        </View>
+      )}
+      {state === 'declined' && !!replyAction && (
+        <View style={s.proposalRow}>
+          <Pressable onPress={replyAction.onPress} hitSlop={6} style={s.useBtn} accessibilityRole="button">
+            <Text style={s.useTxt}>{replyAction.label}</Text>
+          </Pressable>
         </View>
       )}
 
@@ -1167,6 +1186,8 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     notice: { padding: Spacing.sm, flexShrink: 0.01 },
     // One line always shows; the rest scrolls when the card is short.
     noticeScroll: { flexGrow: 0, flexShrink: 1, minHeight: NOTICE_FLOOR },
+    replyScroll: { flex: 1, alignSelf: 'stretch' },
+    replyBody: { flexGrow: 1, justifyContent: 'center' },
     noticeHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
     proposalRow: { flexDirection: 'row', gap: 8, marginTop: Spacing.sm, justifyContent: 'flex-end' },
     keepBtn: { paddingVertical: 7, paddingHorizontal: Spacing.md },

@@ -334,6 +334,7 @@ export type AnalyticsEvent =
   | 'coach_workout_edit_proposed'
   | 'coach_workout_edit_applied'
   | 'coach_targets_applied'
+  | 'food_box_card_opened'
   | 'coach_targets_dismissed'
   | 'coach_routines_saved'
   // That save failed, or was still running after 15 s (lib/routineSave.ts).
