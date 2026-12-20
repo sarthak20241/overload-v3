@@ -148,6 +148,7 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Standing Cable Wood Chop': ['Cable Woodchop', 'Cable Wood Chop', 'Cable Woodchopper'],
   'Thigh Abductor': ['Hip Abduction Machine', 'Machine Hip Abduction'],
   'Thigh Adductor': ['Hip Adduction Machine', 'Machine Hip Adduction'],
+  'Cat-Cow Stretch': ['Cat-Cow'],
   "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry'],
 };
 

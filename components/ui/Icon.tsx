@@ -137,6 +137,8 @@ import IShare from 'lucide-react-native/icons/share';
 import IShield from 'lucide-react-native/icons/shield';
 import IShoppingBag from 'lucide-react-native/icons/shopping-bag';
 import IShuffle from 'lucide-react-native/icons/shuffle';
+import ISkipBack from 'lucide-react-native/icons/skip-back';
+import ISkipForward from 'lucide-react-native/icons/skip-forward';
 import ISliders from 'lucide-react-native/icons/sliders';
 import ISmartphone from 'lucide-react-native/icons/smartphone';
 import ISquare from 'lucide-react-native/icons/square';
@@ -289,6 +291,8 @@ const ICONS = {
   'shield': IShield,
   'shopping-bag': IShoppingBag,
   'shuffle': IShuffle,
+  'skip-back': ISkipBack,
+  'skip-forward': ISkipForward,
   'sliders': ISliders,
   'smartphone': ISmartphone,
   'square': ISquare,

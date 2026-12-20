@@ -73,7 +73,7 @@ function toVideoSource(s: ClipSource) {
 const REMOTE_LOAD_TIMEOUT_MS = 6000;
 
 /** Only mounted when expo-video resolved, so its hooks are never conditional. */
-function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; onError: () => void }) {
+function Player({ source, slow, paused, onError }: { source: ClipSource; slow: boolean; paused: boolean; onError: () => void }) {
   const player = Video!.useVideoPlayer(toVideoSource(source), (p) => {
     p.loop = true;
     p.muted = true;
@@ -82,6 +82,9 @@ function Player({ source, slow, onError }: { source: ClipSource; slow: boolean; 
   useEffect(() => {
     try { player.playbackRate = slow ? 0.5 : 1; } catch { /* player released */ }
   }, [player, slow]);
+  useEffect(() => {
+    try { if (paused) player.pause(); else player.play(); } catch { /* player released */ }
+  }, [player, paused]);
   useEffect(() => {
     // A remote copy that stalls never reports an error, so it gets a deadline:
     // not ready in time means the next source (the bundled clip) takes over.
@@ -132,11 +135,11 @@ function useSettled(live: boolean): boolean {
  * The still, and the clip on top of it. Fills its parent (give the parent a
  * square). `live` false keeps the still only. The clip starts a moment after
  * `live` (CLIP_SETTLE_MS). `hd` asks for the sharp copy where one exists;
- * `slow` plays at half speed; `markSize` is the film mark's, for a clip that
+ * `slow` plays at half speed; `paused` holds the picture; `markSize` is the film mark's, for a clip that
  * has no still.
  */
-export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false, markSize = 20 }: {
-  clipId: string; live?: boolean; hd?: boolean; slow?: boolean; markSize?: number;
+export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false, paused = false, markSize = 20 }: {
+  clipId: string; live?: boolean; hd?: boolean; slow?: boolean; paused?: boolean; markSize?: number;
 }) {
   const settled = useSettled(live);
   const poster = exerciseClipPoster(clipId);
@@ -152,7 +155,7 @@ export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false
           <Icon name="film" size={markSize} color={exerciseClipIsDark(clipId) ? '#ffffff88' : '#00000055'} />
         </View>
       )}
-      {Video && settled ? <MovingClip clipId={clipId} hd={hd} slow={slow} /> : null}
+      {Video && settled ? <MovingClip clipId={clipId} hd={hd} slow={slow} paused={paused} /> : null}
     </View>
   );
 }
@@ -161,7 +164,7 @@ export function ExerciseClipLoop({ clipId, live = true, hd = false, slow = false
  * Picks the clip's source and plays it. Its own component, so a row that only
  * shows its still (most of a long list) has none of these hooks.
  */
-function MovingClip({ clipId, hd, slow }: { clipId: string; hd: boolean; slow: boolean }) {
+function MovingClip({ clipId, hd, slow, paused }: { clipId: string; hd: boolean; slow: boolean; paused: boolean }) {
   const reduced = useReduceMotionLive();
   useClipManifestVersion();
   const sources = exerciseClipSources(clipId, hd);
@@ -181,6 +184,7 @@ function MovingClip({ clipId, hd, slow }: { clipId: string; hd: boolean; slow: b
       key={source.kind === 'bundled' ? `b${source.asset}` : source.uri}
       source={source}
       slow={slow}
+      paused={paused}
       onError={nextSource}
     />
   );
