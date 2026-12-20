@@ -637,9 +637,11 @@ const PARSE_PRECISE_CACHE = Deno.env.get("PARSE_PRECISE_CACHE") !== "false";
 const FOOD_AUTO = Deno.env.get("FOOD_AUTO");
 // The food box as one agent with tools (.planning/food-one-agent-plan.md,
 // foodOne.ts): context from code, one model call for a plain log, the model
-// gives facts and code multiplies. Unset or "off" = nobody (today's paths,
-// untouched); "on" = everyone; or account ids with commas. A run that fails
-// falls back to today's path for that message.
+// gives facts and code multiplies. Unset or "off" = nobody: the agent does not
+// run, and today's paths answer. "on" = everyone; or account ids with commas.
+// A run that fails falls back to today's path for that message. The switch
+// covers the agent only: the same change fixed today's path in parseMeal.ts
+// (for_item, fallbackFromResolved), and those fixes run for everyone.
 const FOOD_ONE_AGENT = parseFoodOneSwitch(Deno.env.get("FOOD_ONE_AGENT"));
 /** The food box hands app questions and changes to Drona (askCoach.ts). "off" stops it. */
 const FOOD_COACH = Deno.env.get("FOOD_COACH");

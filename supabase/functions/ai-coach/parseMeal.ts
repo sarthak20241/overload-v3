@@ -554,6 +554,10 @@ export function reconcileExtracted(
   return missing.length > 0 ? [...items, ...missing] : items;
 }
 
+/** A name by its letters and digits only: case, spacing and punctuation gone. */
+const NOT_LETTER_OR_DIGIT = /[^\p{L}\p{N}]+/gu;
+const plainName = (x: string) => x.toLowerCase().replace(NOT_LETTER_OR_DIGIT, " ").trim();
+
 /** A logged line stands for this extracted food: decide says so (for_item),
  *  it carries one of the food's candidate rows, or every word of the shorter
  *  name is in the longer. Decide's word comes first because it may rename the
@@ -562,9 +566,8 @@ export function reconcileExtracted(
 export function representsFood(it: ParsedItem, r: ResolvedItem): boolean {
   // The same name, whatever its case, spacing or punctuation: decide copies
   // the name, and a copy can gain a full stop or lose a hyphen.
-  const plain = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const said = it.for_item ? plain(it.for_item) : "";
-  if (said && said === plain(r.name)) return true;
+  const said = it.for_item ? plainName(it.for_item) : "";
+  if (said && said === plainName(r.name)) return true;
   const candIds = new Set(r.candidates.map((c) => c.food_id).filter(Boolean) as string[]);
   return (!!it.food_id && candIds.has(it.food_id)) || wordsOverlap(it.food_name, r.name);
 }
@@ -1049,11 +1052,12 @@ export function fallbackFromResolved(r: ResolvedItem, candidatePer100: Map<strin
     ? { kcal: top.kcal, protein_g: top.protein_g, carb_g: top.carb_g, fat_g: top.fat_g, fiber_g: top.fiber_g }
     : undefined;
   const hasNumbers = (x: Per100 | undefined): x is Per100 => !!x && (x.kcal > 0 || x.protein_g > 0 || x.carb_g > 0 || x.fat_g > 0);
-  const p: Per100 | undefined = [mapped, fromEst, onRow].find(hasNumbers);
+  const from = hasNumbers(mapped) ? "map" : hasNumbers(fromEst) ? "estimate" : hasNumbers(onRow) ? "row" : null;
+  const p: Per100 | undefined = from === "map" ? mapped : from === "estimate" ? fromEst : from === "row" ? onRow : undefined;
   // The row is their food, and it has no numbers, so the numbers are the
   // model's. The line must say so: an estimate, low confidence, and no row id
   // (a line with the row's id reads as the row's own numbers).
-  const guessed = !!r.resolvedIdentity && !!top && p !== undefined && p === fromEst;
+  const guessed = !!r.resolvedIdentity && !!top && from === "estimate";
   const f = grams / 100;
   return {
     // Confirmed memory/stated/cache/web matches have already resolved identity.
