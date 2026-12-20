@@ -4,7 +4,7 @@
 // routines, each day once. Everything is checked before anything is written.
 
 import { assertEquals } from "jsr:@std/assert@1";
-import { addDaysISO, cleanDayWorkout, cleanPlanChanges, isISODay, MAX_DAY_EXERCISES, MAX_PLAN_CHANGES, plannedFor, repRange } from "./plannedDays.ts";
+import { addDaysISO, cleanDayWorkout, cleanPlanChanges, fillMuscles, isISODay, MAX_DAY_EXERCISES, MAX_PLAN_CHANGES, missingMuscle, plannedFor, repRange } from "./plannedDays.ts";
 
 const TODAY = "2026-12-09";
 const mine = new Set(["push", "pull", "legs"]);
@@ -109,4 +109,37 @@ Deno.test("a one-off workout applies without a routine; an edited routine needs 
   assertEquals(plannedFor([{ day: TODAY, kind: "session", routine_id: null, workout: w }], TODAY, mine)?.workout?.name, "Hotel gym");
   assertEquals(plannedFor([{ day: TODAY, kind: "session", routine_id: null }], TODAY, mine), null);
   assertEquals(plannedFor([{ day: TODAY, kind: "session", routine_id: "gone", workout: w }], TODAY, mine), null);
+});
+
+Deno.test("a muscle Drona left out comes from the catalog, so the dashboard body lights up", () => {
+  const cleaned = cleanDayWorkout({
+    name: "Legs Home",
+    exercises: [
+      { name: "barbell squats", sets: 3, reps: "5-8" },
+      { name: "Seated Calf Raise", sets: 4, reps: "10-15", muscle_group: "Calves", category: "Machine" },
+      { name: "Sandbag walk", sets: 2, reps: "10" },
+      { name: "Hams Curls", sets: 3, reps: "10", category: "Cable" },
+    ],
+  });
+  if ("error" in cleaned) throw new Error(cleaned.error);
+  const before = structuredClone(cleaned.workout);
+  assertEquals(missingMuscle(cleaned.workout), true);
+  const filled = fillMuscles(cleaned.workout, [
+    { name: "Barbell Squats", muscle_group: "Quads", category: "Barbell" },
+    { name: "Seated Calf Raise", muscle_group: "Wrong", category: "Wrong" },
+    { name: "Hams Curls", muscle_group: "Hamstrings", category: "Machine" },
+    // Their own copy with no real muscle never hides the catalog's.
+    { name: "Barbell Squats", muscle_group: "Other", category: "Other", created_by: "u1" },
+    // Their own row wins over the catalog's.
+    { name: "Hams Curls", muscle_group: "Glutes", category: "Machine", created_by: "u1" },
+  ]);
+  assertEquals(filled.exercises.map((e) => [e.name, e.muscle_group, e.category]), [
+    ["barbell squats", "Quads", "Barbell"],
+    ["Seated Calf Raise", "Calves", "Machine"], // what Drona sent stays
+    ["Sandbag walk", "Other", "Other"], // not in any list
+    ["Hams Curls", "Glutes", "Cable"], // the category Drona sent stays
+  ]);
+  assertEquals(cleaned.workout, before); // the input is not changed
+  assertEquals(filled.exercises[0].reps_max, 8);
+  assertEquals(missingMuscle({ name: "x", exercises: [filled.exercises[1]] }), false);
 });
