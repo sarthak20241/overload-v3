@@ -1030,18 +1030,23 @@ export function fallbackFromResolved(r: ResolvedItem, candidatePer100: Map<strin
     // basis and let the low confidence say the rest.
     grams = 100;
   }
-  // Never a silent 0. A row with no id (FatSecret) is not in the map, and that
-  // is how a real food was logged at 0 kcal (live, 2026-12-19). So after the
-  // map: the model's own estimate for this food, moved to the line's grams,
-  // then the numbers the row itself carries.
-  const fromEst = !mapped && r.est && r.est.total_g > 0
+  // Never a silent 0 where a number exists. A row with no id (FatSecret) is
+  // not in the map, and a catalog row can carry no numbers at all: that is how
+  // a real food was logged at 0 kcal (live, 2026-12-19). So, in order: the
+  // map, the model's own estimate for this food moved to the line's grams,
+  // then the numbers the row itself carries. A source whose numbers are all 0
+  // is no answer, and the next one is asked.
+  const fromEst: Per100 | undefined = r.est && r.est.total_g > 0
     ? (() => {
       const k = 100 / r.est!.total_g;
       return { kcal: r.est!.kcal * k, protein_g: r.est!.protein_g * k, carb_g: r.est!.carb_g * k, fat_g: r.est!.fat_g * k, fiber_g: null };
     })()
     : undefined;
-  const p: Per100 | undefined = mapped ?? fromEst ??
-    (top ? { kcal: top.kcal, protein_g: top.protein_g, carb_g: top.carb_g, fat_g: top.fat_g, fiber_g: top.fiber_g } : undefined);
+  const onRow: Per100 | undefined = top
+    ? { kcal: top.kcal, protein_g: top.protein_g, carb_g: top.carb_g, fat_g: top.fat_g, fiber_g: top.fiber_g }
+    : undefined;
+  const hasNumbers = (x: Per100 | undefined): x is Per100 => !!x && (x.kcal > 0 || x.protein_g > 0 || x.carb_g > 0 || x.fat_g > 0);
+  const p: Per100 | undefined = [mapped, fromEst, onRow].find(hasNumbers);
   const f = grams / 100;
   return {
     // Confirmed memory/stated/cache/web matches have already resolved identity.

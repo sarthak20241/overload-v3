@@ -440,6 +440,31 @@ Deno.test("fallback: a row that carries its own numbers (no id) is not logged as
   assertEquals(it.protein_g, 11);
 });
 
+Deno.test("fallback: a row whose numbers are all 0 is no answer: the model's own estimate is used", () => {
+  // The catalog row of the live case had no per-100 numbers at all.
+  const empty = { kcal: 0, protein_g: 0, carb_g: 0, fat_g: 0, fiber_g: null };
+  const est = { kcal: 130, protein_g: 16, carb_g: 9, fat_g: 3, total_g: 150 };
+  const inMap = fallbackFromResolved(resolved({ name: "skyr", quantity: 150, unit: "g", est }), new Map<string, Per100>([["f1", empty]]));
+  assertEquals([inMap.kcal, inMap.protein_g], [130, 16]);
+  const noId = { ...row([{ label: "100 g", grams: 100, is_default: true }]), food_id: null, ...empty };
+  const onRow = fallbackFromResolved(resolved({ name: "skyr", quantity: 150, unit: "g", candidates: [noId], est }), new Map());
+  assertEquals([onRow.kcal, onRow.protein_g], [130, 16]);
+  // Numbers nowhere: 0, and the line says it needs a look.
+  const blank = { ...row([{ label: "100 g", grams: 100, is_default: true }]), ...empty };
+  const none = fallbackFromResolved(resolved({ name: "skyr", quantity: 150, unit: "g", candidates: [blank] }), new Map<string, Per100>([["f1", empty]]));
+  assertEquals([none.kcal, none.confidence], [0, "low"]);
+});
+
+Deno.test("decide's for_item that is not the item's exact name falls back to the name check", () => {
+  const r = resolved({ name: "skyr slur", candidates: [] });
+  const line = (food_name: string) => sanitizeItems([{
+    food_id: null, food_name, for_item: "the skyr slurp cup", quantity: 1, serving_label: "serving", grams: 150,
+    source: "estimate", confidence: "medium",
+  }])[0];
+  assertEquals(representsFood(line("skyr slur"), r), true);
+  assertEquals(representsFood(line("Icelandic yogurt drink"), r), false);
+});
+
 Deno.test("fallback: with no row numbers the model's own estimate is used, at the line's grams", () => {
   const it = fallbackFromResolved(
     resolved({ name: "guava", quantity: 300, unit: "g", candidates: [], est: { kcal: 102, protein_g: 3.9, carb_g: 21, fat_g: 1.4, total_g: 150 } }),

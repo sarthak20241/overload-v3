@@ -199,6 +199,8 @@ export interface FoodOneDeps {
   /** How long this run waits for the catalog hints. Absent: FOOD_ONE_CONTEXT_MS.
    *  The eval sets it longer, so a slow network does not hide the hints. */
   hintMs?: number;
+  /** The run's time limit, in place of FOOD_ONE_TOTAL_MS (tests). */
+  totalMs?: number;
   log?(msg: string): void;
 }
 
@@ -228,6 +230,10 @@ export interface FoodOneStats {
 export type FoodOneOutcome = FoodAgentOutcome & { stats: FoodOneStats };
 
 export const FOOD_ONE_MAX_TURNS = 5;
+/** The time one run may take before it starts another model call. Past it the
+ *  run is a failed one and today's path answers, so a slow run cannot hold the
+ *  person for every turn's own limit in a row. A call under way is not cut. */
+export const FOOD_ONE_TOTAL_MS = 30000;
 export const FOOD_ONE_MAX_LOOKUPS = 4;
 export const FOOD_ONE_MAX_WEB = 2;
 /** How long the context reads may take before the call starts without them.
@@ -1027,6 +1033,7 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
 }
 
 async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: FoodOneStats, turns: AgentTurn[]): Promise<FoodOneOutcome> {
+  const started = Date.now();
   const usage = stats.usage;
   const steps: ParseStep[] = [];
   const tier: ParseTier = input.mode === "super" ? "precise" : "fast";
@@ -1064,6 +1071,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   };
 
   for (let turn = 1; turn <= FOOD_ONE_MAX_TURNS; turn++) {
+    if (turn > 1 && Date.now() - started > (deps.totalMs ?? FOOD_ONE_TOTAL_MS)) return failed("time_limit");
     const last = turn === FOOD_ONE_MAX_TURNS;
     if (last) {
       const tail = messages[messages.length - 1];

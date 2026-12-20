@@ -932,6 +932,22 @@ Deno.test("the diary is a read: its result goes to the model, then the model ans
   assertStringIncludes(JSON.stringify(m.bodies[1].messages), "1850");
 });
 
+Deno.test("a run has one time limit for all its calls: past it, no new call is made and today's path answers", async () => {
+  const m = scripted([
+    [{ name: "coach_list_logged_meals", input: { date: "2026-12-19" } }],
+    [{ name: "reply", input: { text: "Yesterday you had 1,850 kcal." } }],
+  ]);
+  const slowRead = () => new Promise<unknown>((r) => setTimeout(() => r({ total_kcal: 1850 }), 30));
+  const late = await runFoodOne(input({ text: "what did I eat yesterday?" }), deps(m, { readDiary: slowRead, totalMs: 10 }));
+  assertEquals([late.kind, late.kind === "failed" && late.reason, m.calls(), late.stats.usage.input_tokens], ["failed", "time_limit", 1, 100]);
+  const m2 = scripted([
+    [{ name: "coach_list_logged_meals", input: { date: "2026-12-19" } }],
+    [{ name: "reply", input: { text: "Yesterday you had 1,850 kcal." } }],
+  ]);
+  const inTime = await runFoodOne(input({ text: "what did I eat yesterday?" }), deps(m2, { readDiary: slowRead }));
+  assertEquals([inTime.kind, m2.calls()], ["reply", 2]);
+});
+
 Deno.test("a run that throws part-way is a failed run that keeps its count: the tokens already spent are not lost", async () => {
   const m = scripted([[{ name: "coach_list_logged_meals", input: { date: "2026-12-19" } }]]);
   let n = 0;
