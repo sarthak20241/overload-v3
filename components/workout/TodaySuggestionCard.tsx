@@ -209,7 +209,8 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
           {line}
           {next ? (
             <View style={[s.heroPill, s.heroPillQuiet, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
-              <Text style={[s.heroPillText, { color: C.foreground }]}>See what is next</Text>
+              {/* Its words nearly fill the column: big text or a 360 px phone cut them. */}
+              <Text style={[s.heroPillText, s.heroPillFit, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>See what is next</Text>
               <Icon name="chevron-right" size={14} color={C.foreground} />
             </View>
           ) : null}
@@ -338,6 +339,7 @@ const s = StyleSheet.create({
     marginTop: 18,
   },
   heroPillText: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
+  heroPillFit: { flexShrink: 1 },
   heroPillQuiet: { borderWidth: 1, backgroundColor: 'transparent', paddingHorizontal: 20 },
   heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4, marginRight: -TICK_BLEED },
   heroTitleDone: { flexShrink: 1, marginTop: 0 },
