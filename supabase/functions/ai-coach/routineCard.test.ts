@@ -165,3 +165,12 @@ Deno.test("update with an empty note removes the note", async () => {
   assert(r.ok);
   assertEquals((r.input.slots as Record<string, unknown>[])[1], { exercise_id: id(2), sets: 3, reps_min: 8, reps_max: 12, rest_seconds: 90 });
 });
+
+Deno.test("a routine with a very short name is found only by that exact name", async () => {
+  const short: RoutineRow[] = [{ id: id(300), name: "A", slots: [slot(1, "Overhead Press")] }, ...ROUTINES];
+  const r = await prepareRoutineCard({ action: "edit_routine", routine: "a day with legs", changes: [{ op: "remove", exercise: "Overhead Press" }] }, store(short), ME);
+  assert(!r.ok);
+  const exact = await prepareRoutineCard({ action: "edit_routine", routine: "a", name: "A2" }, store(short), ME);
+  assert(exact.ok);
+  assertEquals(exact.input.id, id(300));
+});
