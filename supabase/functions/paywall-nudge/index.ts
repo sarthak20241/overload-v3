@@ -17,9 +17,10 @@
 //   who signed up before it is emailed. PAYWALL_NUDGE_FROM (env) is used only
 //   when that row is missing.
 //   PAYWALL_NUDGE_SENDER      default "Sarthak from Overload <sarthak@tryoverload.app>"
-//   PAYWALL_NUDGE_REPLY_TO    an inbox that is read. Unset = no reply-to, and
-//                             the "reply here" line is left out of both emails
-//                             (tryoverload.app does not receive mail).
+//   Reply-To: private.runtime_config 'paywall_nudge_reply_to' (through
+//   paywall_nudge_reply_to()), else PAYWALL_NUDGE_REPLY_TO (env). Neither = no
+//   Reply-To, and the "reply here" line is left out of both emails
+//   (tryoverload.app does not receive mail).
 //   PAYWALL_NUDGE_EXCLUDE     extra Clerk ids never emailed, comma separated
 //   PAYWALL_NUDGE_MAX_PER_RUN default 20
 //   PAYWALL_NUDGE_CODES_LAST_DAY  default 2027-01-31 (the codes' end at Apple).
@@ -38,7 +39,7 @@ const CLERK_SECRET_KEY = Deno.env.get("CLERK_SECRET_KEY") ?? "";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM = Deno.env.get("PAYWALL_NUDGE_FROM") ?? "";
 const SENDER = Deno.env.get("PAYWALL_NUDGE_SENDER") ?? "Sarthak from Overload <sarthak@tryoverload.app>";
-const REPLY_TO = (Deno.env.get("PAYWALL_NUDGE_REPLY_TO") ?? "").trim();
+const REPLY_TO_ENV = (Deno.env.get("PAYWALL_NUDGE_REPLY_TO") ?? "").trim();
 const EXTRA_EXCLUDE = (Deno.env.get("PAYWALL_NUDGE_EXCLUDE") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const MAX_PER_RUN = Math.max(0, Math.min(100, Number(Deno.env.get("PAYWALL_NUDGE_MAX_PER_RUN") ?? "20") || 20));
 const CODES_LAST_DAY = Deno.env.get("PAYWALL_NUDGE_CODES_LAST_DAY") ?? DEFAULT_CODES.lastDay;
@@ -85,7 +86,7 @@ async function clerkSignups(since: Date): Promise<Signup[]> {
   return out.filter((s) => s.createdAt >= since.getTime());
 }
 
-function realDeps(db: SupabaseClient): Deps {
+function realDeps(db: SupabaseClient, replyTo: string): Deps {
   return {
     signups: clerkSignups,
     async state(userIds) {
@@ -115,7 +116,7 @@ function realDeps(db: SupabaseClient): Deps {
         text,
         tags: [{ name: "campaign", value: "paywall_nudge" }, { name: "variant", value: variant }],
       };
-      if (REPLY_TO) body.reply_to = REPLY_TO;
+      if (replyTo) body.reply_to = replyTo;
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -162,6 +163,9 @@ Deno.serve(async (req) => {
   const fromRaw = (fromDb as string | null) ?? FROM;
   const from = fromRaw ? new Date(fromRaw) : null;
   if (from && Number.isNaN(from.getTime())) return json({ error: "switch time is not a date" }, 500);
+  const { data: replyDb, error: replyErr } = await retried(() => db.rpc("paywall_nudge_reply_to"));
+  if (replyErr) return json({ error: "reply-to read failed" }, 500);
+  const replyTo = ((replyDb as string | null) ?? REPLY_TO_ENV).trim();
   if (mode === "cron") {
     // The switch: no start time, no sends.
     if (!from) return json({ off: true, reason: "paywall_nudge_from is not set" });
@@ -178,11 +182,11 @@ Deno.serve(async (req) => {
     couponLastDay: CODES_LAST_DAY,
   };
   try {
-    const report = await runNudge(realDeps(db), {
+    const report = await runNudge(realDeps(db, replyTo), {
       now: new Date(),
       cfg,
       codes: { ...DEFAULT_CODES, lastDay: CODES_LAST_DAY },
-      canReply: !!REPLY_TO,
+      canReply: !!replyTo,
       dry: mode === "dry",
       maxSends: MAX_PER_RUN,
     });
@@ -190,7 +194,7 @@ Deno.serve(async (req) => {
     // Whether the settings a real run needs are readable (never their values).
     return json({
       ...report,
-      setup: { resend_key_set: !!RESEND_API_KEY, reply_to_set: !!REPLY_TO, switched_on_from: from?.toISOString() ?? null },
+      setup: { resend_key_set: !!RESEND_API_KEY, reply_to_set: !!replyTo, switched_on_from: from?.toISOString() ?? null },
     });
   } catch (err) {
     console.error(`paywall-nudge ${mode} failed: ${err instanceof Error ? err.message : String(err)}`);
