@@ -64,6 +64,14 @@ Deno.test("picking before the newer search lands sends nothing stale", () => {
   assertEquals(sent.length, 0);
 });
 
+Deno.test("the same words searched again keep their wait", () => {
+  const { sent, clock, log, search } = setup();
+  search("oats");
+  log.typing("oats"); // a re-run whose search then fails
+  clock.run();
+  assertEquals(sent.map((p) => p.query), ["oats"]);
+});
+
 Deno.test("picking a food sends the search at once, and only once", () => {
   const { sent, clock, log, search } = setup();
   search("paneer");

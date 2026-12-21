@@ -477,7 +477,7 @@ function describe(e: Ev, foods: DbFood[], workouts: DbWorkout[], usedFoods: Set<
     case 'parse_proposal_edited': return { at, text: 'edited the AI guess', tone: 'food' };
     case 'parse_proposal_rejected': return { at, text: 'rejected the AI guess', tone: 'bad' };
     case 'food_searched': {
-      // The words come with searches from app builds after Dec 21 2026; older
+      // The words come with searches from builds that have PR 612; older
       // events carry only the counts.
       const q = str(p.query);
       const empty = p.no_results != null ? String(p.no_results) === 'true' : num(p.result_count) === 0;

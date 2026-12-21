@@ -115,12 +115,15 @@ export function createSearchLog(
     typing(query) {
       const q = cleanSearchQuery(query);
       if (q !== sentQuery) { sentKey = null; sentQuery = null; }
-      stopTimer();
       // An empty box: they gave up on what was there, which still counts.
       if (!q) { flush(); return; }
       // Other words: the waiting search no longer matches the box, and the
-      // one on its way replaces it when it lands.
-      if (waiting && cleanSearchQuery(waiting.query) !== q) waiting = null;
+      // one on its way replaces it when it lands. The same words (a re-run)
+      // keep their wait, so a re-run that fails does not lose the search.
+      if (waiting && cleanSearchQuery(waiting.query) !== q) {
+        waiting = null;
+        stopTimer();
+      }
     },
     finished(search) {
       waiting = search;
