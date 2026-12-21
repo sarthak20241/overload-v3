@@ -94,7 +94,11 @@ export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
   // Oldest first, so a capped run reaches the people who have waited longest.
   for (const s of [...signups].sort((a, b) => a.createdAt - b.createdAt)) {
     const arm = await armFor(s.id);
-    const d = decide(s, byId.get(s.id), now, arm, cfg);
+    // Each account is decided at its own moment, so a run that crosses the
+    // codes' last day mid-way gives the later accounts the trial. The
+    // window (30 min to 3 h) still counts from the run's start.
+    const at = opts.clock ? new Date(Math.max(now.getTime(), clock())) : now;
+    const d = decide(s, byId.get(s.id), at, arm, cfg);
     if (!d.send) {
       // too_new and too_old are the window itself, not news: count, don't list.
       if (d.reason === "too_new" || d.reason === "too_old") {

@@ -5,9 +5,8 @@
 -- repo:
 --   insert into private.runtime_config (key, value) values ('paywall_nudge_reply_to', '<inbox>')
 --     on conflict (key) do update set value = excluded.value;
--- No row (or a blank one) = no Reply-To, and both emails leave out the
--- "reply here" line. PAYWALL_NUDGE_REPLY_TO (env) is used only when there is
--- no row.
+-- A blank row = no Reply-To, and both emails leave out the "reply here"
+-- line. PAYWALL_NUDGE_REPLY_TO (env) is used only when there is no row.
 create or replace function public.paywall_nudge_reply_to()
 returns text
 language sql
@@ -15,7 +14,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select nullif(btrim(value), '')
+  select btrim(value)
     from private.runtime_config
    where key = 'paywall_nudge_reply_to';
 $$;

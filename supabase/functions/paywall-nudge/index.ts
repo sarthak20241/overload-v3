@@ -41,7 +41,9 @@ const FROM = Deno.env.get("PAYWALL_NUDGE_FROM") ?? "";
 const SENDER = Deno.env.get("PAYWALL_NUDGE_SENDER") ?? "Sarthak from Overload <sarthak@tryoverload.app>";
 const REPLY_TO_ENV = (Deno.env.get("PAYWALL_NUDGE_REPLY_TO") ?? "").trim();
 const EXTRA_EXCLUDE = (Deno.env.get("PAYWALL_NUDGE_EXCLUDE") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-const MAX_PER_RUN = Math.max(0, Math.min(100, Number(Deno.env.get("PAYWALL_NUDGE_MAX_PER_RUN") ?? "20") || 20));
+const MAX_RAW = Number(Deno.env.get("PAYWALL_NUDGE_MAX_PER_RUN") ?? "20");
+// 0 is a real setting (send nothing); only a missing or bad value means 20.
+const MAX_PER_RUN = Number.isInteger(MAX_RAW) ? Math.max(0, Math.min(100, MAX_RAW)) : 20;
 const CODES_LAST_DAY = Deno.env.get("PAYWALL_NUDGE_CODES_LAST_DAY") ?? DEFAULT_CODES.lastDay;
 
 const json = (body: unknown, status = 200) =>
@@ -165,14 +167,19 @@ Deno.serve(async (req) => {
   if (from && Number.isNaN(from.getTime())) return json({ error: "switch time is not a date" }, 500);
   const { data: replyDb, error: replyErr } = await retried(() => db.rpc("paywall_nudge_reply_to"));
   if (replyErr) return json({ error: "reply-to read failed" }, 500);
-  const replyTo = ((replyDb as string | null) ?? REPLY_TO_ENV).trim();
+  // A row (even a blank one) wins over the env value; blank = no Reply-To.
+  const replyTo = (replyDb === null || replyDb === undefined ? REPLY_TO_ENV : String(replyDb)).trim();
   if (mode === "cron") {
     // The switch: no start time, no sends.
     if (!from) return json({ off: true, reason: "paywall_nudge_from is not set" });
     if (!RESEND_API_KEY) return json({ error: "RESEND_API_KEY is not set" }, 503);
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(CODES_LAST_DAY)) {
+  const lastDay = new Date(`${CODES_LAST_DAY}T00:00:00Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(CODES_LAST_DAY) || Number.isNaN(lastDay.getTime()) ||
+    lastDay.toISOString().slice(0, 10) !== CODES_LAST_DAY
+  ) {
     return json({ error: "PAYWALL_NUDGE_CODES_LAST_DAY must be YYYY-MM-DD" }, 500);
   }
   const cfg: Config = {
@@ -184,6 +191,7 @@ Deno.serve(async (req) => {
   try {
     const report = await runNudge(realDeps(db, replyTo), {
       now: new Date(),
+      clock: Date.now,
       cfg,
       codes: { ...DEFAULT_CODES, lastDay: CODES_LAST_DAY },
       canReply: !!replyTo,

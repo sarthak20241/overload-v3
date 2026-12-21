@@ -234,6 +234,8 @@ grant execute on function public.paywall_nudge_cron_ok(text) to service_role;
 --   insert into private.runtime_config (key, value) values ('paywall_nudge_from', now()::text)
 --     on conflict (key) do update set value = excluded.value;
 --   delete from private.runtime_config where key = 'paywall_nudge_from';  -- off
+-- (If the PAYWALL_NUDGE_FROM env fallback is set, unset it too, or stop the
+-- runs with cron.unschedule('paywall-nudge').)
 create or replace function public.paywall_nudge_from()
 returns timestamptz
 language plpgsql
