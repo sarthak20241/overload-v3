@@ -118,15 +118,23 @@ export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
       continue;
     }
 
-    const claimed = await deps.claim({
-      user_id: s.id,
-      arm: d.arm,
-      variant: d.variant,
-      platform: d.platform,
-      apple_relay: d.appleRelay,
-      signed_up_at: new Date(s.createdAt).toISOString(),
-      detail: d.note,
-    });
+    let claimed: boolean;
+    try {
+      claimed = await deps.claim({
+        user_id: s.id,
+        arm: d.arm,
+        variant: d.variant,
+        platform: d.platform,
+        apple_relay: d.appleRelay,
+        signed_up_at: new Date(s.createdAt).toISOString(),
+        detail: d.note,
+      });
+    } catch {
+      // Nothing was written for this account; the rest of the run goes on.
+      report.failed++;
+      report.rows.push({ user_id: s.id, outcome: "claim_failed", arm: d.arm, variant: d.variant, platform: d.platform });
+      continue;
+    }
     if (!claimed) {
       skip(s.id, "claimed_elsewhere");
       continue;

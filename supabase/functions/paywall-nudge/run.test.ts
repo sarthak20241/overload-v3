@@ -111,3 +111,11 @@ Deno.test("an account claimed by another run does not use a slot in the cap", as
   assertEquals(r.sent.coupon, 1);
   assertEquals(r.skipped.claimed_elsewhere, 1);
 });
+
+Deno.test("a claim that errors skips that account and the run goes on", async () => {
+  const f = fake([su("user_test_a", 90), su("user_test_c", 40)], [st("user_test_a"), st("user_test_c")]);
+  const deps = { ...f.deps, claim: (row: Claim) => row.user_id === "user_test_a" ? Promise.reject(new Error("check")) : f.deps.claim(row) };
+  const r = await runNudge(deps, base);
+  assertEquals(r.failed, 1);
+  assertEquals(r.sent.coupon, 1);
+});
