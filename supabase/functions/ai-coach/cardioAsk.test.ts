@@ -14,6 +14,8 @@ Deno.test("cardio put in the sessions is heard, in the ways people write it", ()
     "put a 15 min incline walk on Monday and Friday",
     "No days off, 30 min treadmill after every session",
     "no more than 30 min treadmill after weights",
+    "treadmill after leg day",
+    "HIIT at the end, 20 min",
   ]) assert(cardioAsk([t]), t);
 });
 
@@ -22,6 +24,8 @@ Deno.test("cardio away from the sessions, refused, or only a mention is not an a
     "I run outside twice a week on my own", "no cardio please, just weights", "I hate running after lifting",
     "I do cardio on my rest days", "remove the treadmill from every session", "I like running", "more rows for my back in every session",
     "swap barbell row for cable row", "",
+    "I run after work", "I walk before breakfast", "I run out of time before the session",
+    "remove the 30 min treadmill after lifting", "no 30 min treadmill after lifting", "no cardio, I just walk the dog after",
   ]) assertEquals(cardioAsk([t]), null, t);
 });
 
@@ -73,4 +77,21 @@ Deno.test("a run asked for by distance is kept too, and stays a distance", () =>
     assert(estimateWorkoutMinutes(workout) <= cap, `${cap} min fits`);
   }
   assertEquals(fitWorkoutToMinutes(w, 60, isLongCardio).workout.exercises.at(-1)!.reps, "5km");
+});
+
+Deno.test("a junk entry from the model is skipped, never a crash", () => {
+  assertEquals(cardioLeftOut("generate_workout", { exercises: [null, "x"] }, ["add a run after each session"]), null);
+  assertEquals(cardioLeftOut("generate_plan", { workouts: [null, { exercises: [null, { name: "Squat", reps: "5" }] }] }, ["add a run after each session"]), "add a run after each session");
+});
+
+Deno.test("the time limit still wins: no kept cardio takes a session past it", () => {
+  const lift = { name: "Squat", sets: 1, reps: "10", rest_seconds: 60 };
+  const run = (reps: string) => ({ name: "Treadmill Run", sets: 1, reps, rest_seconds: 30 });
+  for (const [exercises, cap] of [
+    [[lift, run("30min")], 10], [[lift, run("10min"), run("10min")], 20], [[lift, run("5km")], 10], [[lift, run("10min"), run("3km")], 15],
+  ] as const) {
+    const { workout } = fitWorkoutToMinutes({ exercises: [...exercises] }, cap, isLongCardio);
+    assert(estimateWorkoutMinutes(workout) <= cap, `${cap}: ${JSON.stringify(workout)}`);
+    assertEquals(workout.exercises.length, exercises.length);
+  }
 });

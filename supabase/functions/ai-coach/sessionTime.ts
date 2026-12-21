@@ -182,8 +182,9 @@ export function maxExercisesFor(capMinutes: number): number {
  *
  * `keep` marks a line the user asked for by name (30 min of treadmill after the
  * lifting). It sits last, so it used to be the first to go. Now the lifts are
- * trimmed around it, then its time or distance is shortened (never under 10 minutes or 1 km), and
- * it is not dropped.
+ * trimmed around it, then its time or distance is shortened: to 10 minutes or
+ * 1 km first, and under that only when one short lift is all that is left
+ * beside it. It is not dropped.
  */
 export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWorkout<E>>(
   w: W,
@@ -213,19 +214,25 @@ export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWork
   const free = () => exercises.filter((e) => !keep(e)).length;
   while (over() && dropSet(2)) { /* trim */ }
   while (over() && exercises.length > 3 && drop()) { /* trim */ }
-  for (const e of exercises) {
-    if (!over() || !keep(e)) continue;
-    const now = setWorkSeconds(e.reps) / 60;
-    const spare = now - (estimateWorkoutMinutes({ exercises }) - capMinutes) / e.sets;
-    if (now <= 10) continue;
-    const minutes = Math.max(10, Math.floor(spare));
-    // A distance stays a distance: they asked for a run of 5 km, not 30 min.
-    const unit = /(km|mi)\s*$/i.exec(e.reps)?.[1].toLowerCase();
-    const perUnit = (SECONDS_PER_KM * (unit === "mi" ? 1.6 : 1)) / 60;
-    e.reps = unit ? `${Math.max(1, Math.floor((minutes / perUnit) * 2) / 2)}${unit}` : `${minutes}min`;
-  }
+  const kept = exercises.filter(keep);
+  // A distance stays a distance: they asked for a run of 5 km, not 30 min.
+  const shorten = (floorMinutes: number, floorDistance: number) => {
+    for (const e of kept) {
+      if (!over()) return;
+      const now = setWorkSeconds(e.reps) / 60;
+      const spare = now - (estimateWorkoutMinutes({ exercises }) - capMinutes) / e.sets;
+      if (now <= floorMinutes) continue;
+      const minutes = Math.max(floorMinutes, Math.floor(spare));
+      const unit = /(km|mi)\s*$/i.exec(e.reps)?.[1].toLowerCase();
+      const perUnit = (SECONDS_PER_KM * (unit === "mi" ? 1.6 : 1)) / 60;
+      e.reps = unit ? `${Math.max(floorDistance, Math.floor((minutes / perUnit) * 2) / 2)}${unit}` : `${minutes}min`;
+    }
+  };
+  shorten(10, 1);
   while (over() && dropSet(1)) { /* trim */ }
-  while (over() && exercises.length > 1 && free() > (exercises.some(keep) ? 1 : 0) && drop()) { /* trim */ }
+  while (over() && exercises.length > 1 && free() > (kept.length > 0 ? 1 : 0) && drop()) { /* trim */ }
+  // Still over: the limit wins over the 10 minutes.
+  shorten(1, 0.5);
   // One timed exercise longer than the whole session ("1 x 30min" under a 20
   // minute cap): no set or exercise is left to drop, so shorten its time.
   const last = exercises[0];

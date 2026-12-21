@@ -46,7 +46,7 @@ export function durationText(seconds: unknown): string {
 
 export function distanceText(meters: unknown): string {
   const m = pos(meters);
-  return !m ? "" : m >= 1000 ? `${short(m / 1000)} km` : `${short(m)} m`;
+  return !m ? "" : m >= 1000 ? `${Math.round(m / 10) / 100} km` : `${short(m)} m`;
 }
 
 /** One set's target, or "" when the slot sets none. */

@@ -71,7 +71,7 @@ async function db() {
 Deno.test("SQL and TypeScript say the same target, for all nine types", async () => {
   const { q } = await db();
   for (const { value } of METRIC_TYPES) {
-    for (const [lo, hi, s, m] of [[8, 8, null, null], [8, 12, null, null], [8, 8, 1800, null], [8, 12, 45, null], [8, 8, 90, 5000], [8, 8, null, 5500], [8, 8, null, 40.5], [0, 0, null, null]]) {
+    for (const [lo, hi, s, m] of [[8, 8, null, null], [8, 12, null, null], [8, 8, 1800, null], [8, 12, 45, null], [8, 8, 90, 5000], [8, 8, null, 5500], [8, 8, null, 1000], [8, 8, null, 1005], [8, 8, null, 40.5], [0, 0, null, null]]) {
       const [{ t }] = await q(`select private.slot_target($1, $2, $3, $4, $5) t`, [value, lo, hi, s, m]);
       const ts = slotTarget({ metric_type: value, reps_min: lo, reps_max: hi, target_duration_seconds: s, target_distance_m: m });
       assertEquals(t, ts || "none set", `${value} ${lo}-${hi} ${s}s ${m}m`);

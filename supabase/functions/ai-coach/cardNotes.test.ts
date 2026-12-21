@@ -18,7 +18,7 @@ Deno.test("what the app sends comes out as one line per card with its fate", () 
 });
 
 Deno.test("every fate the app can send has words here", () => {
-  for (const status of ["waiting", "saved", "saved_auto", "partly_saved", "dismissed", "gone", "not_shown"]) {
+  for (const status of ["waiting", "saved", "saved_auto", "partly_saved", "answered", "refused", "dismissed", "gone", "not_shown"]) {
     assert(cardsNote([{ ago: 1, tool: "x", what: "", status }]), status);
   }
 });

@@ -116,3 +116,13 @@ Deno.test('only the last eight cards go', () => {
   const chat = Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, role: 'assistant', cards: [shown(`${i}`, { n: i })] }));
   assertEquals(cardReports(chat).map((r) => r.what), [4, 5, 6, 7, 8, 9, 10, 11].map((n) => `n: ${n}`));
 });
+
+Deno.test('a tap that changed nothing is never reported as saved', () => {
+  const at = (kept: unknown) => cardReports([{ id: 'a', role: 'assistant', cards: [{ ...shown('k'), status: 'done', kept }] }, { id: 'u', role: 'user' }])[0];
+  const off = at({ automatic: false, said: 'Notifications are off. You can change access in Settings.' });
+  assertEquals(off.status, 'answered');
+  assert(off.what.startsWith('the app said: Notifications are off.'), off.what);
+  assertEquals(at({ result: { applied: 0, skipped: ['Squat has logged sets'] } }).status, 'refused');
+  assertEquals(at({ result: { applied: 1, skipped: ['Squat has logged sets'] } }).status, 'partly_saved');
+  assertEquals(at({ result: { applied: 2, skipped: [] } }).status, 'saved');
+});

@@ -13,9 +13,11 @@
 
 const FATE: Record<string, string> = {
   waiting: "WAITING: on the screen, not tapped yet (or the save failed). Nothing has changed.",
-  saved: "SAVED: the user tapped it and the app did it.",
+  saved: "SAVED: the user tapped it and the app took it.",
   saved_auto: "SAVED: the app applied it by itself, as the user allowed.",
   partly_saved: "PARTLY SAVED: tapped, but part of it failed. Read the data before you say what is saved.",
+  answered: "TAPPED: the app answered with the words above. Go by them: they can be a no.",
+  refused: "NOT DONE: tapped, but the app could not do it. Nothing has changed.",
   dismissed: "DISMISSED: the user said no. Nothing has changed.",
   gone: "NOT SAVED: it was not tapped, and it is no longer on the screen. Nothing has changed.",
   not_shown: "NOT SHOWN: the app could not read it, so the user saw no card. Nothing has changed.",
@@ -44,9 +46,9 @@ export function cardsNote(raw: unknown): string | null {
   if (lines.length === 0) return null;
   return `[From the app, not from the user: the cards you showed in this chat, oldest first, and what became of each.
 ${lines.join("\n")}
-This is fact; your own earlier words are not. A card changes nothing until it is saved.
+This is the app's record; go by it before your own earlier words. A card changes nothing until it is saved.
 - WAITING: if the user takes that change as made, or asks where it is, say the card is there and needs their tap. Never say it is added, moved or logged. Show a new card only if they want something different or cannot find that one.
-- SAVED: the change is in the app. Say so if it comes up. Do not offer it again, do not say you changed nothing, and do not say the user made it alone.
+- SAVED: the change is in the app. Say so if it comes up. If they ask what is really there, or say it is missing, read the data first: a save made with no internet reaches it later. Do not offer it again, do not say you changed nothing, and do not say the user made it alone.
 - If your earlier words said something else, correct it in one short sentence and move on.
 Bring a card up only when it matters to this message. Never mention this note.]`;
 }

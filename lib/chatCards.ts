@@ -107,7 +107,7 @@ export interface CardReport {
   tool: string;
   /** What was on it, in a few words. */
   what: string;
-  status: 'waiting' | 'saved' | 'saved_auto' | 'partly_saved' | 'dismissed' | 'gone' | 'not_shown';
+  status: 'waiting' | 'saved' | 'saved_auto' | 'partly_saved' | 'answered' | 'refused' | 'dismissed' | 'gone' | 'not_shown';
 }
 
 const REPORT_MAX = 8;
@@ -128,6 +128,30 @@ function inShort(input: Record<string, unknown>): string {
     else parts.push(`${k}: ${String(v).replace(/\s+/g, ' ').slice(0, 60)}`);
   }
   return parts.join(', ').slice(0, WHAT_MAX);
+}
+
+/** What a used card kept: how it went, in the words of the screen that did it. */
+interface Kept {
+  automatic?: unknown;
+  /** The phone's answer to a device action ("Notifications are off"). */
+  said?: unknown;
+  /** `applied` and `skipped`: a change to the live workout (lib/workoutCoachEdit). */
+  result?: { error?: unknown; applied?: unknown; skipped?: unknown } | null;
+}
+
+/** A used card is not always a change made: the phone or the workout can refuse. */
+function used(kept: Kept): CardReport['status'] {
+  const { result } = kept;
+  if (result?.applied === 0) return 'refused';
+  if (result?.error || (Array.isArray(result?.skipped) && result.skipped.length > 0)) return 'partly_saved';
+  if (typeof kept.said === 'string' && kept.said) return 'answered';
+  return kept.automatic === true ? 'saved_auto' : 'saved';
+}
+
+function said(kept: Kept): string {
+  const words = typeof kept.said === 'string' ? kept.said
+    : Array.isArray(kept.result?.skipped) ? kept.result.skipped.filter((s) => typeof s === 'string').join(' ') : '';
+  return words ? `the app said: ${words.replace(/\s+/g, ' ').slice(0, 120)}` : '';
 }
 
 /**
@@ -152,13 +176,13 @@ export function cardReports(
     const own = (m.cards ?? []).map((card) => ({ card, gone: false }));
     const more = (opts.extra ?? []).filter((e) => e.messageId === m.id).map((e) => ({ card: e.card, gone: !!e.gone }));
     for (const { card, gone } of [...own, ...more].reverse()) {
-      const kept = (card.kept ?? {}) as { automatic?: unknown; result?: { error?: unknown } | null };
+      const kept = (card.kept ?? {}) as Kept;
       out.push({
         ago,
         tool: card.name,
-        what: inShort(card.input),
+        what: [said(kept), inShort(card.input)].filter(Boolean).join('; ').slice(0, WHAT_MAX),
         status: card.status === 'dismissed' ? 'dismissed'
-          : card.status === 'done' ? (kept.result?.error ? 'partly_saved' : kept.automatic === true ? 'saved_auto' : 'saved')
+          : card.status === 'done' ? used(kept)
           : opts.canShow && !opts.canShow(card) ? 'not_shown'
           : gone ? 'gone' : 'waiting',
       });

@@ -1548,10 +1548,6 @@ function ChatScreen({
   }, []);
   const showTargets = useCallback((messageId: string, input: Record<string, unknown>) => {
     if (typeof input.calories !== 'number') return;
-    targetCardsRef.current = [
-      ...targetCardsRef.current.filter((t) => t.messageId !== messageId),
-      { messageId, card: { key: `${messageId}#targets`, name: TARGETS_CARD, input } },
-    ];
     // Clamp: the tool schema's minimum/maximum only steer the model, and
     // these numbers go straight to user_profiles on Apply.
     const c = clampDiet({
@@ -1560,6 +1556,11 @@ function ChatScreen({
       carb_g: input.carb_g != null ? Math.round(Number(input.carb_g)) : undefined,
       fat_g: input.fat_g != null ? Math.round(Number(input.fat_g)) : undefined,
     });
+    // The numbers on the card, not the ones asked for: those are what it saves.
+    targetCardsRef.current = [
+      ...targetCardsRef.current.filter((t) => t.messageId !== messageId),
+      { messageId, card: { key: `${messageId}#targets`, name: TARGETS_CARD, input: { ...c } } },
+    ];
     setTargetProposal({
       messageId,
       calories: c.calories!,
@@ -2977,8 +2978,8 @@ function ChatScreen({
                     action={appAction}
                     initialStatus={proposal.status}
                     initialAutomatic={proposal.automatic}
-                    onSettled={(st, automatic) => setMessages((prev) =>
-                      withCardDone(prev, proposal.cardKey, st, { action: appAction, automatic }))}
+                    onSettled={(st, automatic, said) => setMessages((prev) =>
+                      withCardDone(prev, proposal.cardKey, st, { action: appAction, automatic, ...(said ? { said } : {}) }))}
                     db={supabase}
                     userId={userId}
                     claimAutomatic={() => claimAutomatic(msg.id, dronaAppActionApproval(appAction))}

@@ -13,19 +13,21 @@
  * Pure: no I/O. Covered by cardioAsk.test.ts.
  */
 
-const CARDIO = String.raw`(?:cardio|hiit|treadmill|run|runs|running|jog|jogging|sprints?|incline walk|walk|walking|bike|cycling|spin|elliptical|cross ?trainer|stair ?master|stair climber|stepper|rower|rowing machine|skipping|jump rope|conditioning)`;
+const CARDIO = String.raw`(?:cardio|hiit|treadmill|runs?(?! (?:out|late|short|through|into))|running|jog|jogging|sprints?|incline walk|walk|walking|bike|cycling|spin|elliptical|cross ?trainer|stair ?master|stair climber|stepper|rower|rowing machine|skipping|jump rope|conditioning)`;
 const LIFT = String.raw`(?:strength|weights?|lift(?:s|ing)?|sessions?|workouts?|training|resistance)`;
 /** Words that put the cardio in the same visit as the lifting. */
 const INSIDE = [
-  new RegExp(String.raw`\b${CARDIO}\b[^.!?\n]{0,60}\b(?:after|before|following|at the (?:end|start) of|to finish)\b`),
+  // After what matters: "treadmill after weights", never "I run after work".
+  new RegExp(String.raw`\b${CARDIO}\b[^.!?\n]{0,60}\b(?:after|before|following)\b[^.!?\n]{0,30}\b(?:${LIFT}|(?:leg|arm|push|pull|upper|lower|chest|back|gym) day)\b`),
+  new RegExp(String.raw`\b${CARDIO}\b[^.!?\n]{0,60}\b(?:at the end|at the start of|to finish)\b`),
   new RegExp(String.raw`\b(?:after|before|following|finish(?:ing)?|end|start)\b[^.!?\n]{0,60}\b${LIFT}\b[^.!?\n]{0,60}\b${CARDIO}\b`),
   new RegExp(String.raw`\b${LIFT}\b[^.!?\n]{0,60}\b(?:then|followed by|plus|and then|finish(?:ing)? with|ending? with)\b[^.!?\n]{0,60}\b${CARDIO}\b`),
   new RegExp(String.raw`\b(?:add|include|put|want|need|with|have)\b[^.!?\n]{0,60}\b${CARDIO}\b[^.!?\n]{0,60}\b(?:in|into|to|on|at)\b[^.!?\n]{0,30}\b(?:each|every|all|both|the plan|my plan|the (?:session|workout|routine)s?|my (?:session|workout|routine)s?|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b`),
   new RegExp(String.raw`\b${CARDIO}\b[^.!?\n]{0,40}\b(?:each|every|all (?:\w+ )?)\s?(?:session|workout|training day|gym day|days|sessions)\b`),
 ];
-/** Words that take it out again, or keep it out of these sessions. A comma or a
- *  number ends a "no": "no days off, 30 min treadmill" asks for the treadmill. */
-const NOT = new RegExp(String.raw`\b(?:no|without|skip|drop|remove|delete|take out|leave out|less|don'?t want|do not want|don'?t need|hate|instead of)\b[^.,;:!?\n\d]{0,30}\b${CARDIO}\b|\b${CARDIO}\b[^.!?\n]{0,60}\b(?:outside (?:of )?(?:the|my|these)|separately|on my own|by myself|on (?:my )?(?:rest|off|other|non)[ -]|elsewhere)`);
+/** Words that take it out again, or keep it out of these sessions. A comma ends
+ *  a "no" ("no days off, 30 min treadmill"), and "no more than 30 min" is a limit. */
+const NOT = new RegExp(String.raw`\b(?:no(?! (?:more|less|longer) than)|without|skip|drop|remove|delete|take out|leave out|less(?! than)|don'?t want|do not want|don'?t need|hate|instead of)\b[^.,;:!?\n]{0,30}\b${CARDIO}\b|\b${CARDIO}\b[^.!?\n]{0,60}\b(?:outside (?:of )?(?:the|my|these)|separately|on my own|by myself|on (?:my )?(?:rest|off|other|non)[ -]|elsewhere)`);
 
 /** The words that ask for cardio in the sessions, or null. Oldest message first. */
 export function cardioAsk(messages: (string | null | undefined)[]): string | null {
@@ -61,7 +63,8 @@ type Exercise = { name?: unknown; reps?: unknown };
 const exercisesOf = (input: Record<string, unknown>): Exercise[] => {
   const one = (w: unknown) => {
     const list = (w as { exercises?: unknown } | null)?.exercises;
-    return Array.isArray(list) ? list as Exercise[] : [];
+    // Straight from the model: an entry can be null.
+    return Array.isArray(list) ? list.filter((e): e is Exercise => !!e && typeof e === "object") : [];
   };
   return Array.isArray(input.workouts) ? input.workouts.flatMap(one) : one(input);
 };

@@ -26,8 +26,10 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
   /** A card brought back from a stored chat that was already used or
    *  dismissed (lib/chatCards): it comes back that way, with no button. */
   initialStatus?: 'done' | 'dismissed';
-  /** The card was used or dismissed, so the chat can keep it that way. */
-  onSettled?: (status: 'done' | 'dismissed', automatic: boolean) => void;
+  /** The card was used or dismissed, so the chat can keep it that way. `said`
+   *  is the phone's own answer to a device action: it can be a no
+   *  ("Notifications are off"), and the card still counts as used. */
+  onSettled?: (status: 'done' | 'dismissed', automatic: boolean, said?: string) => void;
   initialAutomatic?: boolean;
 }) {
   const runDeviceAction = useCoachDeviceAction(db, userId);
@@ -39,6 +41,7 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
   const [attempt, setAttempt] = useState(0);
   const [automatic, setAutomatic] = useState(initialAutomatic ?? false);
   const [status, setStatus] = useState<'pending' | 'saving' | 'done' | 'queued' | 'dismissed' | 'error'>(initialStatus ?? 'pending');
+  const [applyMessage, setApplyMessage] = useState('');
   // Saved on this device and waiting to sync counts as used.
   const settledAs = status === 'queued' ? 'done' : status === 'done' || status === 'dismissed' ? status : null;
   const reported = useRef<'done' | 'dismissed' | null>(initialStatus ?? null);
@@ -47,9 +50,8 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
   useEffect(() => {
     if (!settledAs || reported.current === settledAs) return;
     reported.current = settledAs;
-    onSettledRef.current?.(settledAs, automatic);
-  }, [settledAs, automatic]);
-  const [applyMessage, setApplyMessage] = useState('');
+    onSettledRef.current?.(settledAs, automatic, action.kind === 'device_action' && applyMessage ? applyMessage : undefined);
+  }, [settledAs, automatic, action.kind, applyMessage]);
   const [showSettings, setShowSettings] = useState(false);
   const inFlight = useRef(false);
   useEffect(() => {
