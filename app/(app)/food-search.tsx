@@ -53,6 +53,7 @@ import { foodAmountIn, servingLabelIn } from '@/lib/unitPrefs';
 import { matchYourFoods, mergeYourFoods, portionText, type YourFood } from '@/lib/yourFoods';
 import { haptics } from '@/lib/haptics';
 import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
+import { createSearchLog, type SearchLog } from '@/lib/foodSearchLog';
 import { FOOD_PHOTO_FLAG, photoButtonShows } from '@/lib/foodPhoto';
 import { roundSlot } from '@/lib/foodBoxRow';
 import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
@@ -130,6 +131,16 @@ export default function FoodSearchScreen() {
   );
   const [results, setResults] = useState<PickerFood[]>([]);
   const [yourFoods, setYourFoods] = useState<YourFood[]>([]);
+  // Read by the search effect, which runs on the query alone.
+  const yourFoodsNow = useRef<YourFood[]>([]);
+  yourFoodsNow.current = yourFoods;
+  // food_searched goes out once per search they stopped on, with its words
+  // (lib/foodSearchLog), not once per 140 ms search while they type.
+  const searchLogRef = useRef<SearchLog | null>(null);
+  if (!searchLogRef.current) searchLogRef.current = createSearchLog((p) => track('food_searched', p));
+  const searchLog = searchLogRef.current;
+  // Leaving the screen sends the search they were on.
+  useFocusEffect(useCallback(() => () => searchLog.flush(), [searchLog]));
   // Focus and a quick add can both reload the list; only the latest read lands.
   const yourFoodsRead = useRef(0);
   function refreshYourFoods() {
@@ -162,6 +173,7 @@ export default function FoodSearchScreen() {
 
   useEffect(() => {
     const qq = query.trim();
+    searchLog.typing(qq);
     if (!qq) { setResults([]); setSearching(false); return; }
     setSearching(true);
     let cancelled = false;
@@ -174,9 +186,12 @@ export default function FoodSearchScreen() {
         const r = await searchCatalog(supabase, qq);
         if (!cancelled) {
           setResults(r);
-          // Once per settled query, never the query itself. Zero-result
-          // searches are the catalog's gap list.
-          track('food_searched', { query_length: qq.length, result_count: r.length, bundled_count: bundled.length, tab });
+          // Waits until they stop typing (lib/foodSearchLog). Searches that
+          // found nothing, with their words, are the catalog's gap list.
+          searchLog.finished({
+            query: qq, resultCount: r.length, bundledCount: bundled.length,
+            yoursCount: matchYourFoods(yourFoodsNow.current, qq).length, tab,
+          });
         }
       } finally {
         // Always clear the spinner, even if searchCatalog rejects — otherwise
@@ -243,6 +258,7 @@ export default function FoodSearchScreen() {
 
   function openDetail(food: PickerFood) {
     Keyboard.dismiss();
+    searchLog.flush();
     track('food_picked', { action: 'open_detail', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours });
     setLogMeal(meal); // detail reads the target meal from the store on focus
     router.push({
@@ -271,6 +287,7 @@ export default function FoodSearchScreen() {
   // up empty is not typed twice.
   function openQuickAdd(from: 'tab' | 'no_match') {
     Keyboard.dismiss();
+    searchLog.flush();
     track('quick_add_opened', { from, meal, query_length: query.trim().length });
     setLogMeal(meal);
     setQuickAddSeed(query.trim());
@@ -288,6 +305,7 @@ export default function FoodSearchScreen() {
     if (!text) return;
     Keyboard.dismiss();
     haptics.tick();
+    searchLog.flush();
     track('food_search_ai_log', {
       meal, query_len: text.length, from, tier: runningSpeed, result_count: results.length,
     });
@@ -315,6 +333,7 @@ export default function FoodSearchScreen() {
   }
   async function quickAdd(food: PickerFood, key: string) {
     if (!supabase || isDoubleTap(key)) return;
+    searchLog.flush();
     track('food_picked', { action: 'quick_add', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours });
     try {
       const ds = defaultServing(food);
