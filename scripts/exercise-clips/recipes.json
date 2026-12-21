@@ -3197,5 +3197,101 @@
    "REPSEC": "1.5",
    "CYCLES": "3"
   }
+ },
+ "75858228-b69a-575c-927e-0bf75ef1a1e1": {
+  "name": "Dragon Flag",
+  "style": "gen",
+  "src": "gen/pairs/l-dragon-flag_single-leg-rdl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "229",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
+ },
+ "06afba0a-c45d-5901-bb29-ff1d36efad3c": {
+  "name": "Single Leg Romanian Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/l-dragon-flag_single-leg-rdl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "150",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
+ },
+ "26ba8a9e-fb0e-5fe5-ab86-fbc382efc27d": {
+  "name": "Chest Supported Lateral Raise",
+  "style": "gen",
+  "src": "gen/pairs/l-chest-supported-lateral-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "62",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
+ },
+ "5845fc64-273d-54c9-ab81-f61726b79312": {
+  "name": "Neutral Grip Pull-up",
+  "style": "gen",
+  "src": "gen/pairs/l-neutral-grip-pull-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "54",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
+ },
+ "d7902979-4f54-5dc8-bd49-6da35bffab36": {
+  "name": "Wall Push-Up",
+  "style": "gen",
+  "src": "gen/pairs/l-wall-push-up_bayesian-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "7",
+   "T1": "106",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
+ },
+ "cd21acda-e2d6-5f76-9ccc-50e89d4ae2b8": {
+  "name": "Bayesian Curl",
+  "style": "gen",
+  "src": "gen/pairs/l-wall-push-up_bayesian-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "5",
+   "T1": "88",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
+ },
+ "554e7cfb-1f1f-5be7-82b8-9b69d2251f1b": {
+  "name": "Lying Leg Raise",
+  "style": "gen",
+  "src": "gen/pairs/l-lying-leg-raise_hip-flexor-stretch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "165",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
+ },
+ "effa7725-363e-5803-b845-ba3ff0763f2a": {
+  "name": "Hip Flexor Stretch",
+  "style": "gen",
+  "src": "gen/pairs/l-lying-leg-raise_hip-flexor-stretch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "5",
+   "T1": "155",
+   "EVEN": "1",
+   "CYCLES": "3"
+  }
  }
 }

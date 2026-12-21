@@ -20,5 +20,5 @@ Jumps, throws, cleans, walks and alternating moves do not suit this method: they
 The tools for steps 1 to 3, all charts, and the list of what is done or failed are outside the repo, in
 `~/.config/overload/exercise-videos/gen` (`STATUS.md` there). Google's star mark stays on the right half.
 
-A move with no catalog row (most warm-up moves and yoga poses) has an id of its own in `recipes.json`:
+A move with no catalog row (most warm-up moves and yoga poses, and moves people type in by hand, such as Dragon Flag) has an id of its own in `recipes.json`:
 `uuid5(NAMESPACE_URL, 'overload-move:<name>')`. The app finds its clip by the name.
