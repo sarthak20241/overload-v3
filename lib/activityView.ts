@@ -12,15 +12,13 @@
  * Pure on purpose, so `deno test lib/activityView.test.ts` reaches it.
  */
 import { METERS_PER_MILE, type DistanceUnit } from './unitPrefs.ts';
-
-/** workouts.source values for a session brought in from a health hub. */
-const HUB_SOURCES = new Set(['healthkit', 'health_connect']);
+import { HUB_SOURCES, isHubImport } from '../supabase/functions/_shared/todayPick.ts';
 /**
  * The same split as a filter for a read of `workouts` that counts sessions
  * against the weekly goal: pass it to `.or()`. A walk the watch sent is not one
  * of the sessions the plan asks for (get_workout_push_candidates counts so too).
  */
-export const SESSIONS_ONLY = `source.is.null,source.not.in.(${[...HUB_SOURCES].join(',')})`;
+export const SESSIONS_ONLY = `source.is.null,source.not.in.(${HUB_SOURCES.join(',')})`;
 const CARDIO = 'cardio';
 
 /** Muscle groups a workout row names, from any of the shapes the screens hold. */
@@ -47,7 +45,7 @@ function muscleGroups(w: any): string[] {
  */
 export function isActivityWorkout(w: any): boolean {
   if (!w) return false;
-  if (HUB_SOURCES.has(w.source)) return true;
+  if (isHubImport(w)) return true;
   const groups = muscleGroups(w);
   return groups.length > 0 && groups.every((g) => g.toLowerCase() === CARDIO);
 }
