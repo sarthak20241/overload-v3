@@ -6,7 +6,13 @@
 -- account: the first byte of sha256(clerk id), even = trial, odd = coupon
 -- (paywall-nudge/plan.ts). The codes work on iPhone only, so an account in the
 -- coupon half that is not known to be on iPhone gets the trial instead; `arm`
--- keeps the half it was dealt and `variant` what it was sent.
+-- keeps the half it was dealt and `variant` what it was sent. Compare the two
+-- halves by `arm` among platform = 'ios' rows: comparing by `variant` would
+-- count the non-iPhone coupon half as trials and bias the split.
+--
+-- Rows to watch: status 'failed' with variant 'trial' (Pro granted, email not
+-- sent) and status 'claimed' older than an hour (a run died mid-way). Neither
+-- is retried, by design: one missed email beats two.
 --
 -- The edge function paywall-nudge does the work every 10 minutes. This file
 -- holds:

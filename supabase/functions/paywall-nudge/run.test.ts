@@ -95,3 +95,12 @@ Deno.test("the run cap stops sends, oldest sign-up first", async () => {
   assertEquals(f.log[0], "claim user_test_c coupon");
   assertEquals(r.skipped.run_cap, 1);
 });
+
+Deno.test("out of time: no new sends start, the rest wait for the next run", async () => {
+  let t = 0;
+  const f = fake([su("user_test_a", 40), su("user_test_c", 90)], [st("user_test_a"), st("user_test_c")]);
+  const slow = { ...f.deps, send: (...a: Parameters<Deps["send"]>) => { t += 40_000; return f.deps.send(...a); } };
+  const r = await runNudge(slow, { ...base, budgetMs: 35_000, clock: () => t });
+  assertEquals(r.sent.coupon, 1);
+  assertEquals(r.skipped.out_of_time, 1);
+});

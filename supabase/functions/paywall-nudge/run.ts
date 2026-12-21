@@ -47,12 +47,18 @@ export interface Options {
   canReply: boolean;
   dry: boolean;
   maxSends: number;
+  /**
+   * Stop starting new sends after this many ms (pg_net waits 55 s; a send can
+   * take up to 15 s). Whoever is left goes out on the next run.
+   */
+  budgetMs?: number;
+  clock?: () => number;
 }
 
 export interface Report {
   dry: boolean;
   looked_at: number;
-  skipped: Partial<Record<Skip | "claimed_elsewhere" | "not_eligible_at_grant" | "run_cap", number>>;
+  skipped: Partial<Record<Skip | "claimed_elsewhere" | "not_eligible_at_grant" | "run_cap" | "out_of_time", number>>;
   would_send?: { trial: number; coupon: number };
   sent: { trial: number; coupon: number };
   failed: number;
@@ -81,6 +87,8 @@ export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
     report.rows.push({ user_id: userId, outcome: reason });
   };
 
+  const clock = opts.clock ?? Date.now;
+  const deadline = clock() + (opts.budgetMs ?? 35_000);
   let sends = 0;
   // Oldest first, so a capped run reaches the people who have waited longest.
   for (const s of [...signups].sort((a, b) => a.createdAt - b.createdAt)) {
@@ -95,6 +103,10 @@ export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
     }
     if (sends >= opts.maxSends) {
       skip(s.id, "run_cap");
+      continue;
+    }
+    if (!opts.dry && clock() > deadline) {
+      skip(s.id, "out_of_time");
       continue;
     }
     sends++;
