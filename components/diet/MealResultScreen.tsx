@@ -11,7 +11,8 @@
  *   4. the foods, two quiet lines each: name and kcal, then the amount
  *      control and the macros. Notes and actions only when a line has them;
  *   5. one compact "Snack ▾ · Today ▾" row for where it goes;
- *   6. a pinned footer: the box to tell Drona what to change, then Discard
+ *   6. a pinned footer: the box to tell Drona what to change (type it, or talk
+ *      with the mic in its round button), then Discard
  *      as plain text and Add as the single filled button.
  * Four type sizes (22 / 16 / 14 / 12) and an 8 pt rhythm.
  *
@@ -48,11 +49,14 @@ import { Colors, Spacing, Radius, FontWeight, LetterSpacing } from '@/constants/
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
+import { useMicDraft } from '@/components/voice/useMicDraft';
 import { PulsingStatus } from '@/components/coach/OrbStage';
 import { sectionsOfItems, type ParsedMeal, type ParsedMealItem } from '@/lib/dietData';
 import { formatServing, formatMacroGrams, type MealType } from '@/lib/foods';
 import { optionAt, swapLabel } from '@/lib/variantSwap';
 import { addLabel } from '@/lib/mealReady';
+import { roundSlot } from '@/lib/foodBoxRow';
 import { PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { uncertain, provenance } from './ParsedMealCard';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
@@ -134,6 +138,11 @@ export function MealResultScreen(props: Props) {
   const insets = useSafeAreaInsets();
   const { kbHeight } = useKeyboardAwareScroll();
   const [fix, setFix] = useState('');
+  // The change can be spoken: one round button, as in the food box (lib/foodBoxRow).
+  const micAvailable = useMicAvailable();
+  const [micBusy, setMicBusy] = useState(false);
+  const draft = useMicDraft(fix, setFix, { tail: 90 }); // the words as they talk
+  const slot = roundSlot({ hasText: fix.trim().length > 0, micAvailable, micBusy });
   // Which meal picker is open: the whole meal's ('all') or one group's.
   const [picker, setPicker] = useState<MealType | 'all' | null>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -562,12 +571,10 @@ export function MealResultScreen(props: Props) {
 
         {/* 6. The footer: tell Drona, then the one decision */}
         <View style={[s.footer, { paddingBottom: kbHeight > 0 ? Spacing.sm : insets.bottom + Spacing.sm, marginBottom: kbHeight }]}>
-          {/* Voice comes later: the mic will sit left of the send circle, so
-              the field keeps that room now. */}
           <View style={s.fixBox}>
-            {/* Gone once there are words: the camera leaves this screen, and
-                a half-typed change would be lost. */}
-            {onPhoto && !fix.trim() && (
+            {/* Gone once there are words, typed or being said: the camera leaves
+                this screen, and a half-made change would be lost. */}
+            {onPhoto && !fix.trim() && !micBusy && (
               <Pressable
                 onPress={onPhoto}
                 disabled={frozen}
@@ -581,26 +588,38 @@ export function MealResultScreen(props: Props) {
             )}
             <SheetTextInput
               style={s.fixInput}
-              value={fix}
-              onChangeText={setFix}
+              value={draft.value}
+              onChangeText={draft.onChangeText}
               placeholder="Tell Drona AI what to change"
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
-              onSubmitEditing={sendFix}
+              onSubmitEditing={() => { if (!draft.drafting) sendFix(); }}
               blurOnSubmit={false}
               multiline
               editable={!busy}
             />
-            <Pressable
-              onPress={sendFix}
-              disabled={!fix.trim() || busy}
-              hitSlop={8}
-              style={[s.fixSend, { opacity: !fix.trim() || busy ? 0.35 : 1 }]}
-              accessibilityRole="button"
-              accessibilityLabel="Send the change to Drona AI"
-            >
-              <Icon name="arrow-up" size={14} color={C.background} />
-            </Pressable>
+            {/* The mic while the box is empty, send once there are words. */}
+            {slot === 'mic' ? (
+              <MicButton
+                purpose="food"
+                disabled={frozen}
+                fill={C.foreground}
+                onBusyChange={setMicBusy}
+                onLive={draft.onLive}
+                onText={draft.onText}
+              />
+            ) : (
+              <Pressable
+                onPress={sendFix}
+                disabled={!fix.trim() || busy}
+                hitSlop={8}
+                style={[s.fixSend, { opacity: !fix.trim() || busy ? 0.35 : 1 }]}
+                accessibilityRole="button"
+                accessibilityLabel="Send the change to Drona AI"
+              >
+                <Icon name="arrow-up" size={14} color={C.background} />
+              </Pressable>
+            )}
           </View>
           {kbHeight === 0 && (
             <View style={s.actions}>
@@ -614,10 +633,11 @@ export function MealResultScreen(props: Props) {
               <Pressable
                 ref={addRef}
                 onPress={onAdd}
-                disabled={frozen}
-                style={({ pressed }) => [s.primary, { opacity: frozen ? 0.5 : pressed ? 0.85 : 1 }]}
+                // Waits for the mic too: Add would drop the change being said.
+                disabled={frozen || micBusy}
+                style={({ pressed }) => [s.primary, { opacity: frozen || micBusy ? 0.5 : pressed ? 0.85 : 1 }]}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: frozen }}
+                accessibilityState={{ disabled: frozen || micBusy }}
                 accessibilityLabel={addLabel(destination, dayLabel)}
               >
                 <Text style={s.primaryText} numberOfLines={1}>{adding ? 'Adding...' : addLabel(destination, dayLabel)}</Text>
