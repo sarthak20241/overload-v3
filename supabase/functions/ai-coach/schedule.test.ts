@@ -3,7 +3,7 @@
 // What Drona is told about the TODAY card and the days set by hand.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { scheduleForContext, weekForContext } from "./schedule.ts";
+import { dayWorkoutLines, scheduleForContext, weekForContext } from "./schedule.ts";
 import { dailyPlanStory, HOW_IT_WORKS } from "./dailyPlan.ts";
 import { FROM_HOUR, UNTIL_HOUR } from "../drona-today/run.ts";
 import { readWeekPlan } from "./weekPlanRead.ts";
@@ -229,4 +229,16 @@ Deno.test("the story: why each morning decided what it did, without the planning
   assertEquals([changed.session, changed.why, changed.you_wanted_to_ask, "week" in changed], ["Legs", "Short Legs.", "Is Tuesday free?", true]);
   assertEquals([rest.session, hand.session, "how_you_read_the_last_days" in safe], ["rest", undefined, false]);
   assert(!/\[S\d|M3|30 sets/.test(JSON.stringify(s)));
+});
+
+Deno.test("a run or a hold in a day's workout shows its time or distance, not its filler reps", () => {
+  assertEquals(dayWorkoutLines({ exercises: [
+    { name: "Treadmill Run", metric_type: "distance_duration", sets: 1, reps_min: 8, reps_max: 8, rest_seconds: 15, target_duration_seconds: 1800 },
+    { name: "Farmer Carry", metric_type: "weight_distance", sets: 3, reps_min: 8, reps_max: 12, rest_seconds: 60, target_distance_m: 40, weight_kg: 24 },
+    { name: "Plank", metric_type: "duration", sets: 3, reps_min: 8, reps_max: 12, rest_seconds: 60 },
+  ] } as never), [
+    "Treadmill Run 1x30 min, rest 15s",
+    "Farmer Carry 3x40 m @24kg, rest 60s",
+    "Plank 3 sets, no time or distance set, rest 60s",
+  ]);
 });

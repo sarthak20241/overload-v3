@@ -79,7 +79,7 @@ export async function applyCoachRoutine(db: SupabaseClient, userId: string, prev
     schema: 1, routineId: id, ownerId: userId, name, description, exercises,
     createdAtIso: before?.created_at ?? new Date().toISOString(),
     color: before?.color ?? null, programPhaseId: before?.program_phase_id ?? null,
-    phase: 'queued', attempts: 0, nextAttemptAt: 0, createdAt: Date.now(),
+    source: 'chat', phase: 'queued', attempts: 0, nextAttemptAt: 0, createdAt: Date.now(),
   };
   await enqueueRoutine(userId, entry);
   if (cached) {

@@ -414,3 +414,13 @@ Deno.test("no builder is told to write tips, and each can take an exercise the c
   assert(!live.includes("MUST be an exact name returned by"));
   assert(!live.includes("the catalog has no such exercise"));
 });
+
+Deno.test('a plan chat can write timed cardio, and is told to put it in the session', () => {
+  for (const mode of ['refine_plan', 'discuss_plan', 'refine_workout', 'discuss_workout'] as const) {
+    const { system, tools } = buildSystemPrompt({ mode, userContext: null });
+    const text = system.map((b) => b.text).join('\n');
+    assert(text.includes('Cardio the user wants before or after their lifting is part of the session'), mode);
+    const schema = JSON.stringify(tools.find((t) => t.name === (mode.endsWith('plan') ? 'generate_plan' : 'generate_workout'))!.input_schema);
+    assert(schema.includes('\\"30min\\"') && !schema.includes('plain numbers only'), mode);
+  }
+});

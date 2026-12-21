@@ -8,6 +8,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import {
   cardKey,
+  cardReports,
   cardsSignature,
   cardsToRestore,
   isKeptTool,
@@ -80,4 +81,38 @@ Deno.test("cardsSignature: changes when a card is added or used, not when text g
   assert(s0 !== s1 && s1 !== s2);
   const grown = a.map((m) => (m.id === "a1" ? { ...m, content: m.content + " more" } : m));
   assertEquals(cardsSignature(grown), s1);
+});
+
+const shown = (key: string, input: Record<string, unknown> = { action: 'edit_routine' }) => ({ key, name: 'propose_app_action', input });
+
+Deno.test('a card nobody tapped is waiting, a tapped one is saved, a closed one is dismissed', () => {
+  let chat = [
+    { id: 'a1', role: 'assistant', cards: [shown('a1#0')] }, { id: 'u1', role: 'user' },
+    { id: 'a2', role: 'assistant', cards: [shown('a2#0')] }, { id: 'u2', role: 'user' },
+    { id: 'a3', role: 'assistant', cards: [shown('a3#0')] }, { id: 'u3', role: 'user' },
+  ] as { id: string; role: string; cards?: StoredCard[] }[];
+  chat = withCardDone(chat, 'a1#0', 'done', {});
+  chat = withCardDone(chat, 'a2#0', 'dismissed');
+  assertEquals(cardReports(chat).map((r) => [r.ago, r.status]), [[3, 'saved'], [2, 'dismissed'], [1, 'waiting']]);
+});
+
+Deno.test('a reply that was only a card is reported too; a chat with no cards reports nothing', () => {
+  assertEquals(cardReports([{ id: 'a', role: 'assistant', cards: [shown('a#0')] }, { id: 'u', role: 'user' }]).length, 1);
+  assertEquals(cardReports([{ id: 'a', role: 'assistant' }, { id: 'u', role: 'user' }]), []);
+});
+
+Deno.test('applied by itself, half failed, never shown and gone are told apart', () => {
+  const at = (card: StoredCard, opts = {}) =>
+    cardReports([{ id: 'a', role: 'assistant', cards: [card] }, { id: 'u', role: 'user' }], opts)[0].status;
+  assertEquals(at({ ...shown('k'), status: 'done', kept: { automatic: true } }), 'saved_auto');
+  assertEquals(at({ ...shown('k'), status: 'done', kept: { result: { error: 'log failed' } } }), 'partly_saved');
+  assertEquals(at(shown('k'), { canShow: () => false }), 'not_shown');
+  const targets = { messageId: 'a', card: { key: 't', name: 'propose_targets', input: { calories: 1800 } }, gone: true };
+  assertEquals(cardReports([{ id: 'a', role: 'assistant' }, { id: 'u', role: 'user' }], { extra: [targets] })[0],
+    { ago: 1, tool: 'propose_targets', what: 'calories: 1800', status: 'gone' });
+});
+
+Deno.test('only the last eight cards go', () => {
+  const chat = Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, role: 'assistant', cards: [shown(`${i}`, { n: i })] }));
+  assertEquals(cardReports(chat).map((r) => r.what), [4, 5, 6, 7, 8, 9, 10, 11].map((n) => `n: ${n}`));
 });

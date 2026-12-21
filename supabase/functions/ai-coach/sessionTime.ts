@@ -174,10 +174,16 @@ export function maxExercisesFor(capMinutes: number): number {
  * sets (above 2; the later one on a tie, so the main lifts keep theirs), then
  * the last exercise while more than 3 remain, then sets down to 1, then
  * exercises down to 1. A session that already fits comes back unchanged.
+ *
+ * `keep` marks a line the user asked for by name (30 min of treadmill after the
+ * lifting). It sits last, so it used to be the first to go. Now the lifts are
+ * trimmed around it, then its time is shortened, never under 10 minutes, and
+ * it is not dropped.
  */
 export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWorkout<E>>(
   w: W,
   capMinutes: number,
+  keep: (e: E) => boolean = () => false,
 ): { workout: W; trimmed: boolean } {
   if (estimateWorkoutMinutes(w) <= capMinutes) return { workout: w, trimmed: false };
   const exercises = w.exercises.map((e) => ({ ...e }));
@@ -193,10 +199,23 @@ export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWork
     exercises[pick].sets -= 1;
     return true;
   };
+  const drop = () => {
+    const i = exercises.findLastIndex((e) => !keep(e));
+    if (i < 0) return false;
+    exercises.splice(i, 1);
+    return true;
+  };
+  const free = () => exercises.filter((e) => !keep(e)).length;
   while (over() && dropSet(2)) { /* trim */ }
-  while (over() && exercises.length > 3) exercises.pop();
+  while (over() && exercises.length > 3 && drop()) { /* trim */ }
+  for (const e of exercises) {
+    if (!over() || !keep(e)) continue;
+    const now = setWorkSeconds(e.reps) / 60;
+    const spare = now - (estimateWorkoutMinutes({ exercises }) - capMinutes) / e.sets;
+    if (now > 10) e.reps = `${Math.max(10, Math.floor(spare))}min`;
+  }
   while (over() && dropSet(1)) { /* trim */ }
-  while (over() && exercises.length > 1) exercises.pop();
+  while (over() && exercises.length > 1 && free() > (exercises.some(keep) ? 1 : 0) && drop()) { /* trim */ }
   // One timed exercise longer than the whole session ("1 x 30min" under a 20
   // minute cap): no set or exercise is left to drop, so shorten its time.
   const last = exercises[0];

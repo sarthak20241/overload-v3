@@ -243,3 +243,14 @@ Deno.test("a kept save and other tools are not refusals", () => {
   assertEquals(memoryRefusalOf("forget_fact", { forgotten: 1 }), null);
   assertEquals(memoryRefusalOf("coach_get_body_log", { saved: false }), null);
 });
+
+Deno.test("a timed or distance exercise says its target in the plan log, never its filler reps", () => {
+  const line = (changes: Record<string, unknown>) =>
+    formatPlanChange({ occurred_at: "2026-12-20T20:02:45Z", entity: "routine_exercises", action: "changed", source: "chat", label: "Monday", changes });
+  const run = { name: "Treadmill Run", metric_type: "distance_duration", sets: 1, reps_min: 8, reps_max: 8 };
+  assertStringIncludes(line({ added: [{ ...run, target_duration_seconds: 1800 }] })!, "added Treadmill Run (30 min)");
+  assertStringIncludes(line({ added: [{ ...run, target_distance_m: 5000 }] })!, "added Treadmill Run (5 km)");
+  assertStringIncludes(line({ added: [{ name: "Bench Press", metric_type: "weight_reps", reps_min: 8, reps_max: 10 }] })!, "added Bench Press");
+  const changed = line({ changed: [{ ...run, fields: { reps_min: { from: 8, to: 1 }, target_duration_seconds: { from: 1800, to: 1200 } } }] })!;
+  assertStringIncludes(changed, "Treadmill Run (time s 1800→1200)");
+});

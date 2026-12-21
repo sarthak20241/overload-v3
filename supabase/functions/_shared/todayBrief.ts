@@ -14,6 +14,7 @@
  * a real one with scripts/today-engine/brief.mts.
  */
 import { addDaysISO } from './plannedDays.ts';
+import { setsTimesTarget } from './slotTarget.ts';
 import {
   daysApart, exerciseMuscle, type LoggedSet, type MuscleSets, type PlanRoutine, routineSets, sumSets,
 } from './weekPlan.ts';
@@ -154,9 +155,7 @@ export function setsText(sets: BriefSet[]): string {
 }
 
 const slotText = (s: PlanRoutine['slots'][number]) => {
-  const reps = s.reps_max > 0 ? (s.reps_min === s.reps_max || !s.reps_min ? `${s.reps_max}` : `${s.reps_min}-${s.reps_max}`)
-    : s.target_duration_seconds ? `${s.target_duration_seconds}s` : s.target_distance_m ? `${s.target_distance_m} m` : '?';
-  return `${s.exercise.name} ${s.sets}x${reps}, rest ${s.rest_seconds}s`;
+  return `${s.exercise.name} ${setsTimesTarget({ ...s, metric_type: s.exercise.metric_type })}, rest ${s.rest_seconds}s`;
 };
 
 /** The same session saved twice (a sync that ran again): one is enough to count. */

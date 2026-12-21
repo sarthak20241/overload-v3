@@ -54,6 +54,7 @@ import {
   normalizeNewExercise,
   type NewExerciseDef,
 } from "../_shared/exerciseVocab.ts";
+import { isLongCardio } from "./cardioAsk.ts";
 import { fitWorkoutToMinutes, maxExercisesFor, restCeiling } from "./sessionTime.ts";
 
 export interface PlanExercise {
@@ -152,6 +153,8 @@ export interface GeneratePlanDeps {
    * Undefined or null: no limit, the plan is what the model wrote.
    */
   sessionMinutes?: number | null;
+  /** They asked for cardio in their sessions (cardioAsk.ts): the trim keeps it. */
+  keepCardio?: boolean;
 }
 
 export interface GeneratePlanResult {
@@ -500,7 +503,7 @@ Then hold every SLOT and NEW line to it. A catalog exercise whose name carries e
 
 When their preferences name activities of their own, sort each one by itself, also when they come in one list:
 - Yoga, Pilates or stretching they named: write it in this plan. One timed slot (a 10 to 20 minute yoga flow) at the end of one session, or as often as they ask, or its own day when they ask for a day of it; not move by move. The program's split and note do not remove it, even when they say nothing about it. Never add yoga when their own words do not name it.
-- A sport or cardio they do outside these sessions (swimming, a ball or racket game, climbing, cycling, running, walking): leave it out of this plan. It belongs to the week: it is their optional cardio on any day they like, and the program already offers it. Do not write a SLOT or NEW line for it and do not give it a day, unless they ask for it inside a session or on a day of its own. Never add a sport they did not name.
+- A sport or cardio they do outside these sessions (swimming, a ball or racket game, climbing, cycling, running, walking): leave it out of this plan. It belongs to the week: it is their optional cardio on any day they like, and the program already offers it. Do not write a SLOT or NEW line for it and do not give it a day, unless they ask for it inside a session or on a day of its own. Before or after their lifting is inside the session ("strength, then 30 min on the treadmill", "cardio at the end of every session"): write it as its own line on every day they ask for, in the order they ask, with the time they gave. Never add a sport they did not name.
 
 When fat loss is the lifter's only goal, with no muscle or strength goal beside it, the sessions exist to keep muscle while the diet does the work: a few basic movements that cover the whole body, nothing that takes skill to learn. Do not plan it like a bodybuilding program.`;
 
@@ -670,7 +673,7 @@ export async function runGeneratePlan(
   // A day as the client sees it: assembled from the fill, then held to the cap.
   const finalDay = (i: number, filled: PlanExercise[] | null) => {
     const w = buildWorkout(sk.days[i], filled, sk.new_exercises);
-    return cap ? fitWorkoutToMinutes(w, cap).workout : w;
+    return cap ? fitWorkoutToMinutes(w, cap, deps.keepCardio ? isLongCardio : undefined).workout : w;
   };
 
   // ── Stage 2: fills + rationale, all in flight at once ─────────────────────

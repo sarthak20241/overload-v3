@@ -1,0 +1,60 @@
+// deno test --allow-all supabase/functions/ai-coach/cardioAsk.test.ts
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import { cardioAsk, cardioLeftOut, isCardioLine, isLongCardio } from "./cardioAsk.ts";
+import { fitWorkoutToMinutes } from "./sessionTime.ts";
+
+Deno.test("cardio put in the sessions is heard, in the ways people write it", () => {
+  for (const t of [
+    "I want to do strength first and then 30 minutes on the treadmill",
+    "Can you add 30 min HIIT to every session?",
+    "30 mins treadmill after weights, all 4 days",
+    "finish each workout with 20 min on the bike",
+    "Lifting followed by a run please",
+    "I’d like cardio at the end of each session",
+    "put a 15 min incline walk on Monday and Friday",
+  ]) assert(cardioAsk([t]), t);
+});
+
+Deno.test("cardio away from the sessions, refused, or only a mention is not an ask", () => {
+  for (const t of [
+    "I run outside twice a week on my own", "no cardio please, just weights", "I hate running after lifting",
+    "I do cardio on my rest days", "remove the treadmill from every session", "I like running", "more rows for my back in every session",
+    "swap barbell row for cable row", "",
+  ]) assertEquals(cardioAsk([t]), null, t);
+});
+
+Deno.test("the last word on cardio wins; a detail later does not cancel it", () => {
+  assertEquals(cardioAsk(["add a run after each session", "actually no cardio"]), null);
+  assertEquals(cardioAsk(["add a run after each session", "make the cardio 30 min", "yes, build it"]), "add a run after each session");
+});
+
+const plan = (...names: [string, string][]) => ({ workouts: [{ exercises: names.map(([name, reps]) => ({ name, reps })) }] });
+Deno.test("a plan with no cardio is caught; one with it, or nobody asking, is not", () => {
+  const ask = ["strength, then 30 min treadmill, all 4 days", "yes"];
+  assertEquals(cardioLeftOut("generate_plan", plan(["Leg Press", "8-12"], ["Walking Lunge", "10-12"]), ask), ask[0]);
+  assertEquals(cardioLeftOut("generate_plan", plan(["Leg Press", "8-12"], ["Treadmill Run", "30min"]), ask), null);
+  assertEquals(cardioLeftOut("generate_plan", plan(["Leg Press", "8-12"]), ["yes"]), null);
+  assertEquals(cardioLeftOut("generate_workout", { exercises: [{ name: "Bench Press", reps: "5" }] }, ask), ask[0]);
+  assertEquals(cardioLeftOut("generate_program", {}, ask), null);
+});
+
+Deno.test("what counts as a cardio line", () => {
+  for (const name of ["Treadmill Run", "Rowing, Stationary", "Bicycling (Bike)", "HIIT", "Rope Jumping", "Stairmaster"]) assert(isCardioLine({ name }), name);
+  for (const name of ["Barbell Row", "Walking Lunge", "Seated Cable Rows", "Farmer Walk Carry"]) assert(!isCardioLine({ name }), name);
+  assert(isLongCardio({ name: "Treadmill Run", reps: "30min" }));
+  assert(!isLongCardio({ name: "Treadmill Run", reps: "5min" }));
+});
+
+Deno.test("a time limit trims the lifts and shortens the run they asked for, but never drops it", () => {
+  const lifts = ["Squat", "Bench", "Row", "Curl", "Press"].map((name) => ({ name, sets: 3, reps: "8-12", rest_seconds: 90 }));
+  const w = { exercises: [...lifts, { name: "Treadmill Run", sets: 1, reps: "30min", rest_seconds: 30 }] };
+  for (const cap of [60, 45, 30, 20]) {
+    const { workout } = fitWorkoutToMinutes(w, cap, isLongCardio);
+    const run = workout.exercises.find((e) => e.name === "Treadmill Run");
+    assert(run, `${cap} min`);
+    assert(workout.exercises.length > 1, `${cap} min keeps lifting too`);
+  }
+  assertEquals(fitWorkoutToMinutes(w, 60, isLongCardio).workout.exercises.at(-1)!.reps, "30min");
+  // Not asked for: a finisher goes first, as before.
+  assertEquals(fitWorkoutToMinutes(w, 30).workout.exercises.some((e) => e.name === "Treadmill Run"), false);
+});

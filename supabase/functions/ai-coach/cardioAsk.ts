@@ -1,0 +1,81 @@
+/**
+ * Cardio a person asked for INSIDE their sessions, and a plan that lost it.
+ *
+ * A user asked in the plan chat for 30 minutes of treadmill after every lifting
+ * session. Drona agreed, saved it to memory, and built the plan three times
+ * without it. The prompt now says to write it as a line of the session; this is
+ * the check behind the prompt: a plan with no cardio at all goes back once.
+ *
+ * Cardio they do away from these sessions is not a miss: it stays out of the
+ * plan by design (generatePlan.ts EQUIPMENT_RULE). So only words that put it in
+ * the session count, and the last message about cardio wins.
+ *
+ * Pure: no I/O. Covered by cardioAsk.test.ts.
+ */
+
+const CARDIO = String.raw`(?:cardio|hiit|treadmill|run|runs|running|jog|jogging|sprints?|incline walk|walk|walking|bike|cycling|spin|elliptical|cross ?trainer|stair ?master|stair climber|stepper|rower|rowing machine|skipping|jump rope|conditioning)`;
+const LIFT = String.raw`(?:strength|weights?|lift(?:s|ing)?|sessions?|workouts?|training|resistance)`;
+/** Words that put the cardio in the same visit as the lifting. */
+const INSIDE = [
+  new RegExp(String.raw`\b${CARDIO}\b[^.!?\n]{0,60}\b(?:after|before|following|at the (?:end|start) of|to finish)\b`),
+  new RegExp(String.raw`\b(?:after|before|following|finish(?:ing)?|end|start)\b[^.!?\n]{0,60}\b${LIFT}\b[^.!?\n]{0,60}\b${CARDIO}\b`),
+  new RegExp(String.raw`\b${LIFT}\b[^.!?\n]{0,60}\b(?:then|followed by|plus|and then|finish(?:ing)? with|ending? with)\b[^.!?\n]{0,60}\b${CARDIO}\b`),
+  new RegExp(String.raw`\b(?:add|include|put|want|need|with|have)\b[^.!?\n]{0,60}\b${CARDIO}\b[^.!?\n]{0,60}\b(?:in|into|to|on|at)\b[^.!?\n]{0,30}\b(?:each|every|all|both|the plan|my plan|the (?:session|workout|routine)s?|my (?:session|workout|routine)s?|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b`),
+  new RegExp(String.raw`\b${CARDIO}\b[^.!?\n]{0,40}\b(?:each|every|all (?:\w+ )?)\s?(?:session|workout|training day|gym day|days|sessions)\b`),
+];
+/** Words that take it out again, or keep it out of these sessions. */
+const NOT = new RegExp(String.raw`\b(?:no|without|skip|drop|remove|delete|take out|leave out|less|don'?t want|do not want|don'?t need|hate|instead of)\b[^.!?\n]{0,30}\b${CARDIO}\b|\b${CARDIO}\b[^.!?\n]{0,60}\b(?:outside (?:of )?(?:the|my|these)|separately|on my own|by myself|on (?:my )?(?:rest|off|other|non)[ -]|elsewhere)`);
+
+/** The words that ask for cardio in the sessions, or null. Oldest message first. */
+export function cardioAsk(messages: (string | null | undefined)[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const text = (messages[i] ?? "").replace(/[’‘]/g, "'").toLowerCase();
+    if (!new RegExp(String.raw`\b${CARDIO}\b`).test(text)) continue;
+    if (NOT.test(text)) return null;
+    if (INSIDE.some((re) => re.test(text))) return (messages[i] as string).replace(/\s+/g, " ").trim().slice(0, 200);
+    // About cardio, but not where it goes ("make it 30 min"): look further back.
+  }
+  return null;
+}
+
+const CARDIO_NAME = /\b(?:cardio|hiit|treadmill|running|run|jog(?:ging)?|sprints?|walk(?:ing)?|bike|cycling|elliptical|stair ?(?:master|climber|mill)|stepmill|stepper|rower|rowing (?:machine|ergometer)|rowing, stationary|row erg|air ?bike|jump(?:ing)? rope|rope jumping|swim(?:ming)?)\b/i;
+const NOT_CARDIO_NAME = /\blunges?\b|\bcarry\b|\bwalkouts?\b|\bplank\b|\bcrab\b/i;
+const minutesOf = (reps: unknown): number => {
+  const m = /^\s*(\d+(?:\.\d+)?)(?:\s*-\s*\d+(?:\.\d+)?)?\s*(s|min)\b/i.exec(String(reps ?? ""));
+  return m ? Number(m[1]) / (m[2].toLowerCase() === "s" ? 60 : 1) : 0;
+};
+
+export function isCardioLine(e: { name?: unknown; reps?: unknown }): boolean {
+  const name = String(e.name ?? "");
+  return (CARDIO_NAME.test(name) && !NOT_CARDIO_NAME.test(name))
+    || (/^\s*\d+(?:\.\d+)?\s*(?:km|mi)\b/i.test(String(e.reps ?? "")));
+}
+
+/** A cardio line long enough to be the cardio they asked for, not a warm-up. */
+export const isLongCardio = (e: { name?: unknown; reps?: unknown }): boolean => isCardioLine(e) && minutesOf(e.reps) >= 10;
+
+type Exercise = { name?: unknown; reps?: unknown };
+const exercisesOf = (input: Record<string, unknown>): Exercise[] => {
+  const one = (w: unknown) => {
+    const list = (w as { exercises?: unknown } | null)?.exercises;
+    return Array.isArray(list) ? list as Exercise[] : [];
+  };
+  return Array.isArray(input.workouts) ? input.workouts.flatMap(one) : one(input);
+};
+
+/** What they asked for, when the plan or workout has no cardio at all. */
+export function cardioLeftOut(tool: string, input: Record<string, unknown>, messages: string[]): string | null {
+  if (tool !== "generate_plan" && tool !== "generate_workout") return null;
+  const list = exercisesOf(input);
+  if (list.length === 0 || list.some(isCardioLine)) return null;
+  return cardioAsk(messages);
+}
+
+/** The answer that goes back to the model with a plan that lost it. */
+export function cardioSendBack(tool: string, asked: string): Record<string, unknown> {
+  return {
+    shown: false,
+    reason: `The ${tool === "generate_plan" ? "plan" : "workout"} was not shown. It has no cardio, and the user asked for it in their sessions: "${asked}"`,
+    next: `Call ${tool} again now, the same, with that cardio as its own exercise line on every day they asked for, in the order they asked (after the lifting unless they said otherwise), its time or distance in reps ("30min", "5km"). If they have changed their mind since, send it again as it was. Do not repeat the sentence you already wrote, and do not mention this check.`,
+  };
+}

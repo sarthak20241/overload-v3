@@ -114,7 +114,7 @@ import { getDronaApproval, useDronaApproval } from '@/hooks/useDronaApproval';
 import { DRONA_APPROVAL_OPTIONS, DRONA_AUTO_RULES, dronaAppActionApproval,
   mayAutoApplyDronaAction, type DronaApprovalRule } from '@/lib/dronaApproval';
 import { parseCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
-import { cardKey, cardsToRestore, isKeptTool, withCard, withCardDone, type StoredCard } from '@/lib/chatCards';
+import { cardKey, cardReports, cardsToRestore, isKeptTool, withCard, withCardDone, type StoredCard } from '@/lib/chatCards';
 import { dayWorkoutChange, parseCoachDayWorkout, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { matchRoutine, parseCoachSchedule, planChangesForRequest, type CoachSchedule, type RoutineRef } from '@/lib/coachSchedule';
 import { buildOutsideWorkoutEntry, outsideSessionKey, parseCoachWorkoutLog, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
@@ -589,6 +589,9 @@ interface StreamingOptions {
   freshToken?: () => Promise<string | null>;
   // Photos and PDFs on this turn only (lib/chatAttach, ai-coach/chatAttachments.ts).
   attachments?: ReturnType<typeof attachmentsPayload>;
+  // The cards this chat showed and whether each was tapped (lib/chatCards).
+  // Its own field: an older server ignores it.
+  cards?: ReturnType<typeof cardReports>;
   appActions?: boolean;
   actionApprovalReceipts?: boolean;
 }
@@ -761,6 +764,7 @@ function callAICoachStreaming(
           ...(options.openedByApp ? { opened_by_app: true } : {}),
           ...(options.phaseId ? { phase_id: options.phaseId } : {}),
           ...(options.attachments?.length ? { attachments: options.attachments } : {}),
+          ...(options.cards?.length ? { cards: options.cards } : {}),
         }),
         signal: controller.signal,
       });
@@ -1535,8 +1539,19 @@ function ChatScreen({
   const [targetProposal, setTargetProposal] = useState<
     null | { messageId: string; calories: number; protein_g: number; carb_g?: number; fat_g?: number; rationale?: string }
   >(null);
+  // What became of each target card, so Drona can be told (cardReports). In
+  // memory only: the card itself does not outlive the screen either.
+  const targetCardsRef = useRef<{ messageId: string; card: StoredCard }[]>([]);
+  const settleTargetCard = useCallback((messageId: string, status: 'done' | 'dismissed') => {
+    targetCardsRef.current = targetCardsRef.current.map((t) =>
+      (t.messageId === messageId ? { ...t, card: { ...t.card, status } } : t));
+  }, []);
   const showTargets = useCallback((messageId: string, input: Record<string, unknown>) => {
     if (typeof input.calories !== 'number') return;
+    targetCardsRef.current = [
+      ...targetCardsRef.current.filter((t) => t.messageId !== messageId),
+      { messageId, card: { key: `${messageId}#targets`, name: TARGETS_CARD, input } },
+    ];
     // Clamp: the tool schema's minimum/maximum only steer the model, and
     // these numbers go straight to user_profiles on Apply.
     const c = clampDiet({
@@ -2064,9 +2079,20 @@ function ChatScreen({
       clientMsgId: workoutContext ? undefined : userMsg?.id,
       ...(opens ? { openedByApp: true } : {}),
       ...(files.length ? { attachments: attachmentsPayload(files) } : {}),
+      cards: cardReports([...before, ...added], {
+        canShow: (c) => c.name !== 'propose_app_action' || !!parseCoachAppAction(c.input, localDayISO()),
+        extra: [
+          ...targetCardsRef.current.map((t) => ({ ...t, gone: targetProposal?.messageId !== t.messageId })),
+          ...edits.map((e) => ({
+            messageId: e.messageId,
+            card: { key: `${e.messageId}#edit`, name: 'edit_active_workout', input: { operations: e.edit.operations },
+              ...(e.result ? { status: 'done' as const, kept: { result: e.result } } : {}) },
+          })),
+        ],
+      }),
       freshToken: freshTokenFrom(getToken),
     });
-  }, [input, pendingFiles, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId, loadRoutineRefs, coachSessionId]);
+  }, [input, pendingFiles, loading, messages, supabase, getToken, workoutContext, canEditWorkout, markStarted, setMessages, userId, loadRoutineRefs, coachSessionId, edits, targetProposal]);
 
   const micAvailable = useMicAvailable();
   const [micBusy, setMicBusy] = useState(false);
@@ -2242,6 +2268,7 @@ function ChatScreen({
         has_rationale: !!submitted.rationale,
       });
       toast.success('Targets updated');
+      settleTargetCard(submitted.messageId, 'done');
       setTargetProposal((cur) => (cur === submitted ? null : cur));
     } catch (e) {
       console.warn('[targets] apply failed:', e);
@@ -2249,7 +2276,7 @@ function ChatScreen({
     } finally {
       setApplyingTargets(false);
     }
-  }, [targetProposal, applyingTargets, supabase, userId, toast]);
+  }, [targetProposal, applyingTargets, supabase, userId, toast, settleTargetCard]);
 
   // Review mode: Drona opens the chat with his review of the session, so the
   // user doesn't have to type and no question appears in their name. The
@@ -3102,7 +3129,7 @@ function ChatScreen({
           )}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
             <TouchableOpacity
-              onPress={() => { track('coach_targets_dismissed'); setTargetProposal(null); }}
+              onPress={() => { track('coach_targets_dismissed'); settleTargetCard(targetProposal.messageId, 'dismissed'); setTargetProposal(null); }}
               disabled={applyingTargets}
               style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: C.muted }}
             >

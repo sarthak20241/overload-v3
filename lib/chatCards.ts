@@ -99,3 +99,70 @@ export function cardsSignature<M extends WithCards>(messages: M[]): string {
   }
   return sig;
 }
+
+/** One card of this chat, as Drona is told about it (ai-coach/cardNotes.ts). */
+export interface CardReport {
+  /** How many messages the user has sent since: 1 = the reply just before this one. */
+  ago: number;
+  tool: string;
+  /** What was on it, in a few words. */
+  what: string;
+  status: 'waiting' | 'saved' | 'saved_auto' | 'partly_saved' | 'dismissed' | 'gone' | 'not_shown';
+}
+
+const REPORT_MAX = 8;
+const WHAT_MAX = 220;
+
+/** A tool call in a few words: its plain values, and a count for each list. */
+function inShort(input: Record<string, unknown>): string {
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(input)) {
+    if (v === null || v === undefined || v === '') continue;
+    if (Array.isArray(v)) {
+      const names = v.map((x) => {
+        const o = (x ?? {}) as Record<string, unknown>;
+        return [o.day ?? o.date, o.action, o.routine_name ?? o.name].filter((s) => typeof s === 'string' && s).join(' ');
+      }).filter(Boolean);
+      parts.push(`${k}: ${v.length}${names.length ? ` (${names.slice(0, 6).join(', ')})` : ''}`);
+    } else if (typeof v === 'object') continue;
+    else parts.push(`${k}: ${String(v).replace(/\s+/g, ' ').slice(0, 60)}`);
+  }
+  return parts.join(', ').slice(0, WHAT_MAX);
+}
+
+/**
+ * The cards of this chat and what became of them, oldest first. The words of a
+ * chat never say if a card was tapped, so without this Drona guesses: he told
+ * a user a session was changed when the card still waited, and later that he
+ * had changed nothing when they had saved it.
+ *
+ * @param messages  the chat, this turn's user message last
+ * @param extra     cards that are not kept on a message (targets, live workout)
+ * @param canShow   false for a card the app could not read, so none was shown
+ */
+export function cardReports(
+  messages: { id: string; role: string; cards?: StoredCard[] }[],
+  opts: { extra?: { messageId: string; card: StoredCard; gone?: boolean }[]; canShow?: (card: StoredCard) => boolean } = {},
+): CardReport[] {
+  const out: CardReport[] = [];
+  let ago = 0;
+  for (let i = messages.length - 1; i >= 0 && out.length < REPORT_MAX; i--) {
+    const m = messages[i];
+    if (m.role === 'user') { ago += 1; continue; }
+    const own = (m.cards ?? []).map((card) => ({ card, gone: false }));
+    const more = (opts.extra ?? []).filter((e) => e.messageId === m.id).map((e) => ({ card: e.card, gone: !!e.gone }));
+    for (const { card, gone } of [...own, ...more].reverse()) {
+      const kept = (card.kept ?? {}) as { automatic?: unknown; result?: { error?: unknown } | null };
+      out.push({
+        ago,
+        tool: card.name,
+        what: inShort(card.input),
+        status: card.status === 'dismissed' ? 'dismissed'
+          : card.status === 'done' ? (kept.result?.error ? 'partly_saved' : kept.automatic === true ? 'saved_auto' : 'saved')
+          : opts.canShow && !opts.canShow(card) ? 'not_shown'
+          : gone ? 'gone' : 'waiting',
+      });
+    }
+  }
+  return out.slice(0, REPORT_MAX).reverse();
+}
