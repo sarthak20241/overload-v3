@@ -52,7 +52,7 @@ import { pendingToHistoryRow } from '@/lib/pendingAdapters';
 import { earnedXp, importedFromLabel } from '@/lib/healthCardio';
 import {
   activityItems, activityKind, activityStats, activityWeek, averageLabel, daysLogged, formatDistance, formatPace,
-  localDay, sameSteps, splitActivities, stepsAverage, stepsLevel, type ActivityKind, type StepsByDay, type StepsDay,
+  localDay, sameSteps, splitActivities, stepsAverage, stepsLevel, type StepsByDay, type StepsDay,
 } from '@/lib/activityView';
 import { loadStepsWeek, loadStepsYear, onStepsSynced, peekStepsWeek, peekStepsYear } from '@/lib/stepsWeek';
 import { shortSteps } from '@/lib/activityGoals';
@@ -61,6 +61,8 @@ import { useSync } from '@/components/SyncProvider';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { invalidateProfile } from '@/lib/profileReads';
 import { warmupLabel } from '@/lib/warmup';
+import { ACTIVITY_ICON } from '@/components/workout/ActivityTodayRow';
+import { RouteParam } from '@/components/ui/RouteParam';
 
 
 const WEEK_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -924,15 +926,6 @@ function SessionCardInner({
 
 
 // ─── Activity (walks, runs, rides) ────────────────────────────────────────────
-const ACTIVITY_ICON: Record<ActivityKind, 'footprints' | 'route' | 'bike' | 'activity' | 'navigation'> = {
-  walk: 'footprints',
-  hike: 'navigation',
-  run: 'route',
-  ride: 'bike',
-  swim: 'activity',
-  row: 'activity',
-  other: 'activity',
-};
 
 function formatClock(iso: string) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -1544,6 +1537,16 @@ function HistoryScreen() {
     setKindPick(k);
   }, [kind, split.activities.length, setKindPick]);
 
+  // The TODAY card's "Activity today" row links here with ?view=activity: show
+  // the Activity view once there is something in it, then clear the link.
+  const [viewLink, setViewLink] = useState<string | undefined>(undefined); // <RouteParam> below
+  useFocusEffect(useCallback(() => {
+    if (viewLink !== 'activity' || !hasActivities) return;
+    router.setParams({ view: undefined } as any);
+    setViewLink(undefined);
+    switchKind('activity');
+  }, [viewLink, hasActivities, switchKind, router]));
+
   const listRef = useRef<FlatList<HistoryRow>>(null);
   const goEdit = useCallback((id: string) => { track('history_workout_edit_opened'); router.push(`/workout/edit/${id}`); }, [router]);
   const goShare = useCallback((w: WorkoutRaw) => { track('workout_share_opened', { source: 'history' }); setShareWorkout(w); }, []);
@@ -1742,6 +1745,7 @@ function HistoryScreen() {
 
   return (
     <>
+    <RouteParam name="view" onValue={setViewLink} />
     <SafeAreaView style={[styles.safe, { backgroundColor: C.background, paddingTop: safeTop }]} edges={[]}>
       <HeroWash />
       {/* Header */}

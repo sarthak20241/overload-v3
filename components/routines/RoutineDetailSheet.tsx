@@ -16,6 +16,8 @@ import { useUser } from '@clerk/clerk-expo';
 import { Icon } from '@/components/ui/Icon';
 import { Portal } from '@/components/ui/Portal';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
+import { ActivityTodayRow } from '@/components/workout/ActivityTodayRow';
+import type { ActivityToday } from '@/lib/activityView';
 import { useTheme } from '@/hooks/useTheme';
 import { usesReps } from '@/lib/exercises';
 import { readRoutineTargets, slotTargetLabel } from '@/lib/routineTargets';
@@ -95,6 +97,9 @@ interface Props {
   /** Built below the screen while nothing is open, so opening this routine only
    *  has to move the sheet (hooks/useNativeSheet `warm`). Call `begin` in the tap. */
   warm?: RoutineRaw | null;
+  /** Today's walks and runs, above the buttons (the TODAY card's preview). Null hides the row. */
+  activityToday?: ActivityToday | null;
+  onActivityPress?: () => void;
 }
 
 /** `begin(id)`: start the slide of the sheet that is kept built, before React draws.
@@ -134,7 +139,7 @@ function useYogaWarmup(routine: RoutineRaw | null): WarmupMove[] {
   }, [routine, offer, today]);
 }
 
-export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap, onUpChange, warm = null }, handle) {
+export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(function RoutineDetailSheet({ routine: openRoutine, onClose, onStartWorkout, onEdit, onAskCoach, allowSwap, onUpChange, warm = null, activityToday = null, onActivityPress }, handle) {
   const { C } = useTheme();
   // The routine stays on the sheet until the sheet is down.
   const { mounted, slid, onSheetLayout, begin, undoBegin, slideStyle, dimStyle } = useNativeSheet(!!openRoutine, { warm: !!warm, onSlideIn: () => onUpChange?.(true) });
@@ -449,6 +454,12 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
               })}
             </ScrollView>
 
+            {activityToday && onActivityPress ? (
+              <View style={s.activityToday}>
+                <ActivityTodayRow line={activityToday} onPress={onActivityPress} />
+              </View>
+            ) : null}
+
             {/* Footer Actions */}
             <View style={s.detailFooter}>
               {onEdit ? (
@@ -620,6 +631,7 @@ const s = StyleSheet.create({
     fontSize: FontSize.xs,
     marginTop: 2,
   },
+  activityToday: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.md, flexShrink: 0 },
   detailFooter: {
     flexDirection: 'row',
     alignItems: 'stretch',
