@@ -1678,7 +1678,8 @@ function routineCardStore(userClient: any): RoutineCardStore {
       // The longest word finds the family ("back machine" -> "machine").
       const word = name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3).sort((a, b) => b.length - a.length)[0];
       if (!word) return [];
-      const { data } = await userClient.from("exercises").select("name").ilike("name", `%${escape(word)}%`).order("name").limit(8);
+      const { data, error } = await userClient.from("exercises").select("name").ilike("name", `%${escape(word)}%`).order("name").limit(8);
+      if (error) throw new Error(error.message);
       return [...new Set<string>((data ?? []).map((r: any) => String(r.name)))];
     },
   };

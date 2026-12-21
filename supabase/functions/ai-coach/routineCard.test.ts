@@ -174,3 +174,10 @@ Deno.test("a routine with a very short name is found only by that exact name", a
   assert(exact.ok);
   assertEquals(exact.input.id, id(300));
 });
+
+Deno.test("removing one half of a superset leaves the other as a plain exercise", async () => {
+  const paired: RoutineRow[] = [{ id: id(400), name: "Arms", slots: [slot(3, "Preacher Curl", { superset_group: 1 }), slot(2, "Lat Pulldown", { superset_group: 1 }), slot(1, "Overhead Press")] }];
+  const r = await prepareRoutineCard({ action: "edit_routine", routine: "Arms", changes: [{ op: "remove", exercise: "Lat Pulldown" }] }, store(paired), ME);
+  assert(r.ok);
+  assertEquals((r.input.slots as Record<string, unknown>[])[0].superset_group, undefined);
+});

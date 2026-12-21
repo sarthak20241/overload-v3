@@ -320,6 +320,10 @@ export async function prepareRoutineCard(
   }
 
   if (slots) {
+    // A superset left with one exercise (its partner removed or replaced) is no superset.
+    const groups = new Map<number, number>();
+    for (const sl of slots) if (sl.superset_group != null) groups.set(sl.superset_group, (groups.get(sl.superset_group) ?? 0) + 1);
+    for (const sl of slots) if (sl.superset_group != null && (groups.get(sl.superset_group) ?? 0) < 2) delete sl.superset_group;
     if (slots.length < 1 || slots.length > 30) problems.push(`A routine holds 1 to 30 exercises; this one would have ${slots.length}.`);
     const seen = new Set<string>();
     for (const s of slots) {
