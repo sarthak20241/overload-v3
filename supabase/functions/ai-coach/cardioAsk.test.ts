@@ -1,7 +1,7 @@
 // deno test --allow-all supabase/functions/ai-coach/cardioAsk.test.ts
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { cardioAsk, cardioLeftOut, isCardioLine, isLongCardio } from "./cardioAsk.ts";
-import { fitWorkoutToMinutes } from "./sessionTime.ts";
+import { estimateWorkoutMinutes, fitWorkoutToMinutes } from "./sessionTime.ts";
 
 Deno.test("cardio put in the sessions is heard, in the ways people write it", () => {
   for (const t of [
@@ -12,6 +12,8 @@ Deno.test("cardio put in the sessions is heard, in the ways people write it", ()
     "Lifting followed by a run please",
     "I’d like cardio at the end of each session",
     "put a 15 min incline walk on Monday and Friday",
+    "No days off, 30 min treadmill after every session",
+    "no more than 30 min treadmill after weights",
   ]) assert(cardioAsk([t]), t);
 });
 
@@ -39,8 +41,8 @@ Deno.test("a plan with no cardio is caught; one with it, or nobody asking, is no
 });
 
 Deno.test("what counts as a cardio line", () => {
-  for (const name of ["Treadmill Run", "Rowing, Stationary", "Bicycling (Bike)", "HIIT", "Rope Jumping", "Stairmaster"]) assert(isCardioLine({ name }), name);
-  for (const name of ["Barbell Row", "Walking Lunge", "Seated Cable Rows", "Farmer Walk Carry"]) assert(!isCardioLine({ name }), name);
+  for (const name of ["Treadmill Run", "Rowing, Stationary", "Bicycling (Bike)", "HIIT", "Rope Jumping", "Stairmaster", "Ski Erg", "Assault Bike", "Incline Treadmill Walk", "Outdoor Run"]) assert(isCardioLine({ name }), name);
+  for (const name of ["Barbell Row", "Walking Lunge", "Seated Cable Rows", "Farmer's Walk", "Farmers Walk", "Bear Crawl Walk", "Band Lateral Walk", "Air Bike", "Lunge Sprint", "Chest Push with Run Release", "Monster Walk", "Yoke Walk"]) assert(!isCardioLine({ name }), name);
   assert(isLongCardio({ name: "Treadmill Run", reps: "30min" }));
   assert(!isLongCardio({ name: "Treadmill Run", reps: "5min" }));
 });
@@ -57,4 +59,18 @@ Deno.test("a time limit trims the lifts and shortens the run they asked for, but
   assertEquals(fitWorkoutToMinutes(w, 60, isLongCardio).workout.exercises.at(-1)!.reps, "30min");
   // Not asked for: a finisher goes first, as before.
   assertEquals(fitWorkoutToMinutes(w, 30).workout.exercises.some((e) => e.name === "Treadmill Run"), false);
+});
+
+Deno.test("a run asked for by distance is kept too, and stays a distance", () => {
+  assert(isLongCardio({ name: "Treadmill Run", reps: "5km" }));
+  assert(!isLongCardio({ name: "Treadmill Run", reps: "0.5km" }));
+  const lifts = ["Squat", "Bench", "Row", "Curl", "Press"].map((name) => ({ name, sets: 3, reps: "8-12", rest_seconds: 90 }));
+  const w = { exercises: [...lifts, { name: "Treadmill Run", sets: 1, reps: "5km", rest_seconds: 30 }] };
+  for (const cap of [60, 45, 30, 20]) {
+    const { workout } = fitWorkoutToMinutes(w, cap, isLongCardio);
+    const run = workout.exercises.find((e) => e.name === "Treadmill Run");
+    assert(run && /^\d+(\.5)?km$/.test(run.reps), `${cap} min: ${run?.reps}`);
+    assert(estimateWorkoutMinutes(workout) <= cap, `${cap} min fits`);
+  }
+  assertEquals(fitWorkoutToMinutes(w, 60, isLongCardio).workout.exercises.at(-1)!.reps, "5km");
 });

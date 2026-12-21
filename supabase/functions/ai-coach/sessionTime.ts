@@ -126,6 +126,9 @@ export function sessionCap(input: {
   return profile;
 }
 
+/** An easy run, for a session that says "5km" and no time. */
+const SECONDS_PER_KM = 390;
+
 /** Seconds one set of this prescription takes, before its rest. */
 export function setWorkSeconds(reps: string): number {
   const r = (reps ?? "").trim().toLowerCase();
@@ -134,6 +137,8 @@ export function setWorkSeconds(reps: string): number {
   m = /^(\d+(?:\.\d+)?)\s*min$/.exec(r);
   if (m) return parseFloat(m[1]) * 60;
   if (/^\d+(?:\.\d+)?\s*m$/.test(r)) return 45; // a carry for distance
+  m = /^(\d+(?:\.\d+)?)\s*(km|mi)$/.exec(r);
+  if (m) return parseFloat(m[1]) * (m[2] === "mi" ? 1.6 : 1) * SECONDS_PER_KM;
   m = /^(\d+)\s*-\s*(\d+)$/.exec(r);
   // About 3 s a rep, from the middle of the range, and never under 20 s.
   if (m) return Math.max(20, ((parseInt(m[1], 10) + parseInt(m[2], 10)) / 2) * 3);
@@ -177,7 +182,7 @@ export function maxExercisesFor(capMinutes: number): number {
  *
  * `keep` marks a line the user asked for by name (30 min of treadmill after the
  * lifting). It sits last, so it used to be the first to go. Now the lifts are
- * trimmed around it, then its time is shortened, never under 10 minutes, and
+ * trimmed around it, then its time or distance is shortened (never under 10 minutes or 1 km), and
  * it is not dropped.
  */
 export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWorkout<E>>(
@@ -212,7 +217,12 @@ export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWork
     if (!over() || !keep(e)) continue;
     const now = setWorkSeconds(e.reps) / 60;
     const spare = now - (estimateWorkoutMinutes({ exercises }) - capMinutes) / e.sets;
-    if (now > 10) e.reps = `${Math.max(10, Math.floor(spare))}min`;
+    if (now <= 10) continue;
+    const minutes = Math.max(10, Math.floor(spare));
+    // A distance stays a distance: they asked for a run of 5 km, not 30 min.
+    const unit = /(km|mi)\s*$/i.exec(e.reps)?.[1].toLowerCase();
+    const perUnit = (SECONDS_PER_KM * (unit === "mi" ? 1.6 : 1)) / 60;
+    e.reps = unit ? `${Math.max(1, Math.floor((minutes / perUnit) * 2) / 2)}${unit}` : `${minutes}min`;
   }
   while (over() && dropSet(1)) { /* trim */ }
   while (over() && exercises.length > 1 && free() > (exercises.some(keep) ? 1 : 0) && drop()) { /* trim */ }

@@ -166,7 +166,7 @@ const CONTEXT = {
     current_phase: { name: "Deficit block 1", week_in_phase: 3, weeks_total: 5, diet_targets: TARGETS, training_directive: "Hold strength, 3 to 4 sessions a week.", activity: { steps_per_day: 8000 }, activity_this_week: { steps_avg: 6300, step_days_at_goal: 1, step_days_logged: 5 } },
     phases: [{ name: "Deficit block 1", weeks: 5, calories: 2100 }, { name: "Diet break", weeks: 2, calories: 2500 }, { name: "Deficit block 2", weeks: 5, calories: 2050 }],
   },
-  active_routines: ROUTINES.map((r) => ({ name: r.name, description: r.description, exercises: r.slots.map(([name, sets, lo, hi, rest_s]) => ({ name, muscle: CATALOG.find((c) => c[0] === name)![1].toLowerCase(), sets, reps: `${lo}-${hi}`, rest_s })) })),
+  active_routines: ROUTINES.map((r) => ({ name: r.name, description: r.description, exercises: r.slots.map(([name, sets, lo, hi, rest_s]) => ({ name, muscle: CATALOG.find((c) => c[0] === name)![1].toLowerCase(), sets, target: `${lo}-${hi} reps`, rest_s })) })),
   weekly_volume: VOLUME.map((v) => ({ week_start: v.week_start, muscle: v.muscle_group, working_sets: v.set_count })),
   recent_plan_changes: [`${dayBack(19)} (chat) targets: daily_calorie_target 2300 -> 2100`, `${dayBack(19)} (chat) program '12-Week Cut' created`],
   body_measurements: { latest_on: dayBack(2), days_logged: 2, sites: ["waist", "chest", "hips", "thighL", "neck"].map((site) => {
