@@ -341,8 +341,8 @@ function shortTime(seconds: number): string {
 
 /** 5230 -> "5.2 km", 640 -> "640 m", 21000 -> "21 km"; in miles "3.2 mi". */
 function shortDistance(m: number, unit: DistanceUnit): string {
-  if (unit === 'km' && m < 1000) return `${Math.round(m)} m`;
-  const d = m / (unit === 'mi' ? METERS_PER_MILE : 1000);
+  if (unit === 'km' && Math.round(m) < 1000) return `${Math.round(m)} m`;
+  const d = Math.round((m / (unit === 'mi' ? METERS_PER_MILE : 1000)) * 10) / 10;
   const n = d >= 100 ? String(Math.round(d)) : d.toFixed(1).replace(/\.0$/, '');
   return `${n} ${unit}`;
 }

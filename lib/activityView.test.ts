@@ -245,6 +245,9 @@ Deno.test("activityToday adds up two of a kind and names the count", () => {
 
 Deno.test("activityToday reads in miles for a miles person", () => {
   assertEquals(activityToday([hub("Run", at(7), 1800, 5150)], "mi", NOW)?.text, "3.2 mi run");
+  // Rounding never shows "1000 m" or "100.0 km".
+  assertEquals(activityToday([hub("Run", at(7), 300, 999.6)], "km", NOW)?.text, "1 km run");
+  assertEquals(activityToday([hub("Ride", at(7), 14400, 99960)], "km", NOW)?.text, "100 km ride");
 });
 
 Deno.test("activityToday: a ride in distance, an hour as 1h, named cardio by its own name", () => {

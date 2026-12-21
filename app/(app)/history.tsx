@@ -1537,15 +1537,16 @@ function HistoryScreen() {
     setKindPick(k);
   }, [kind, split.activities.length, setKindPick]);
 
-  // The TODAY card's "Activity today" row links here with ?view=activity: show
-  // the Activity view once there is something in it, then clear the link.
+  // The TODAY card's "Activity today" row links here with ?view=activity. Once
+  // the list has loaded the link is used up, so a later sync never switches the
+  // view by itself; it shows the Activity view when there is anything in it.
   const [viewLink, setViewLink] = useState<string | undefined>(undefined); // <RouteParam> below
   useFocusEffect(useCallback(() => {
-    if (viewLink !== 'activity' || !hasActivities) return;
+    if (!viewLink || loading) return;
     router.setParams({ view: undefined } as any);
     setViewLink(undefined);
-    switchKind('activity');
-  }, [viewLink, hasActivities, switchKind, router]));
+    if (viewLink === 'activity' && hasActivities) switchKind('activity');
+  }, [viewLink, loading, hasActivities, switchKind, router]));
 
   const listRef = useRef<FlatList<HistoryRow>>(null);
   const goEdit = useCallback((id: string) => { track('history_workout_edit_opened'); router.push(`/workout/edit/${id}`); }, [router]);
