@@ -144,3 +144,18 @@ Deno.test("header-only edits and other cards pass", async () => {
   const other = await prepareRoutineCard({ action: "log_weight", value: 70, unit: "kg" }, store(), ME);
   assert(other.ok && !other.changed);
 });
+
+Deno.test("an exercise name matches a slot one way only: 'barbell row' never means a slot called 'Row'", async () => {
+  const withRow: RoutineRow[] = [{ id: id(200), name: "Back", slots: [slot(6, "Row"), slot(2, "Lat Pulldown")] }];
+  const r = await prepareRoutineCard({ action: "edit_routine", routine: "Back", changes: [{ op: "remove", exercise: "Barbell Row" }] }, store(withRow), ME);
+  assert(!r.ok);
+  const part = await prepareRoutineCard({ action: "edit_routine", routine: "Back", changes: [{ op: "remove", exercise: "pulldown" }] }, store(withRow), ME);
+  assert(part.ok);
+  assertEquals((part.input.slots as { exercise_id: string }[]).map((s) => s.exercise_id), [id(6)]);
+});
+
+Deno.test("a routine named inside longer words is found ('upper b day')", async () => {
+  const r = await prepareRoutineCard({ action: "edit_routine", routine: "my upper b day", changes: [{ op: "remove", exercise: "Preacher Curl" }] }, store(), ME);
+  assert(r.ok);
+  assertEquals(r.input.id, id(100));
+});

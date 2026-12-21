@@ -130,7 +130,12 @@ function findRoutine(routines: RoutineRow[], id: unknown, name: unknown): { rout
   if (!wanted) return { problem: `Say which routine with routine (its name as the user sees it). Their routines: ${list}.` };
   const exact = routines.filter((r) => lower(r.name) === wanted);
   if (exact.length === 1) return { routine: exact[0] };
-  const part = exact.length > 1 ? exact : routines.filter((r) => lower(r.name).includes(wanted) || wanted.includes(lower(r.name)));
+  // The name inside theirs first ("monday" in "Monday: Full Body A"); then theirs
+  // inside the words ("upper b day"), the longest name when several fit.
+  const inside = routines.filter((r) => lower(r.name).includes(wanted));
+  const around = routines.filter((r) => wanted.includes(lower(r.name))).sort((x, y) => y.name.length - x.name.length);
+  const part = exact.length > 1 ? exact : inside.length ? inside
+    : around.length > 1 && around[0].name.length > around[1].name.length ? [around[0]] : around;
   if (part.length === 1) return { routine: part[0] };
   if (part.length > 1) {
     return { problem: `"${String(name ?? id)}" fits more than one routine: ${part.map((r) => r.name).join(", ")}. Pick the one their words point to; if they could mean either, ask them which with a choices block naming these routines.` };
@@ -146,7 +151,8 @@ function findSlot(slots: (CardSlot & { name: string })[], ref: unknown): number 
   if (byId >= 0) return byId;
   const exact = slots.findIndex((s) => lower(s.name) === want);
   if (exact >= 0) return exact;
-  const part = slots.map((s, i) => [s, i] as const).filter(([s]) => lower(s.name).includes(want) || want.includes(lower(s.name)));
+  // One way only: "press" may mean "Leg Press", but "barbell row" never means a slot called "Row".
+  const part = slots.map((s, i) => [s, i] as const).filter(([s]) => lower(s.name).includes(want));
   if (part.length === 1) return part[0][1];
   const names = slots.map((s) => s.name).join(", ");
   return part.length > 1

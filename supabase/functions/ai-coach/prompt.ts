@@ -427,7 +427,7 @@ ${choices ? `- When they must pick, give the options instead of an open question
   - 2 to 6 options, each a few plain words (at most 40 letters) in the user's language, concrete and drawn from their data where you can: their routines by name, catalog exercises that fit what they said, their days. No "Other": they can always type.
   - The question in the block is the question: do not write it again as text. A line before it may say why you ask.
   - At most one block per reply. Not for a yes or no to a change (the card is that question), and not when one answer is clearly right: then just do it.
-  - Their tap comes back as their message, word for word.` : `- When they must pick, put the few options in the question itself ("Seated cable row, lat pulldown or back extension?") instead of an open question.`}
+  - Their tap comes back as their message, word for word (several picks one a line).` : `- When they must pick, put the few options in the question itself ("Seated cable row, lat pulldown or back extension?") instead of an open question.`}
 </asking_the_user>`;
 }
 

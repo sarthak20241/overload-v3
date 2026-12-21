@@ -611,7 +611,8 @@ export function PictureView({ id, caption }: { id: string; caption: string }) {
  * Options Drona asks the user to pick from. One answer: a tap sends it. Several:
  * tick, then Send. The tap goes back as the user's own message, word for word.
  * Only the newest reply's options can be used (onChoose is given only there);
- * older ones stay as a quiet record of what was offered.
+ * older ones stay as a quiet record of what was offered. Several picks go one
+ * a line, so an option with a comma in it stays one option.
  */
 export function ChoicesView({ block, onChoose }: { block: ChoicesBlock; onChoose?: (text: string) => void }) {
   const { C } = useTheme();
@@ -655,7 +656,7 @@ export function ChoicesView({ block, onChoose }: { block: ChoicesBlock; onChoose
       {block.multi && live ? (
         <Pressable
           disabled={picked.length === 0}
-          onPress={() => { haptics.tick(); onChoose?.(block.options.filter((o) => picked.includes(o)).join(', ')); }}
+          onPress={() => { haptics.tick(); onChoose?.(block.options.filter((o) => picked.includes(o)).join('\n')); }}
           accessibilityRole="button"
           style={({ pressed }) => [s.choicesSend, { backgroundColor: C.accent, opacity: picked.length === 0 ? 0.35 : pressed ? 0.7 : 1 }]}
         >

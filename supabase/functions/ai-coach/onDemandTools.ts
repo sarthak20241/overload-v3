@@ -132,7 +132,7 @@ const HOLD_MAX = 200;
  * "I've added the treadmill block" came before any card existed. A line before
  * a tool call can never truthfully say a change is made: the card comes after.
  */
-const PLUMBING = /\b(ids?|uuids?|slots?|schema|tool|tools|tool call|exercise_id|routine_id|json|payload|the catalog|load(?:ing)? (?:the )?(?:tools|rules)|build (?:the|this|an?) (?:edit|card)|edit card)\b/i;
+const PLUMBING = /\b(ids?|uuids?|(?:exact|current|its|their|the routine['’]?s?) slots|schema|tools|tool call|exercise_id|routine_id|payload|load(?:ing)? (?:the )?(?:tools|rules)|build (?:the|this|an?) (?:edit|card)|edit card)\b/i;
 const CLAIMS_DONE = /\b(?:i['’]ve|i have|i just)\s+(?:now\s+)?(?:added|changed|updated|made|put|swapped|removed|saved|logged|fixed|moved|set|applied|cut)\b|\b(?:it['’]s|that['’]s|they['’]re)\s+(?:now\s+)?(?:in|done|saved|added|updated|logged)\b/i;
 export function isWorkingNote(text: string): boolean {
   const t = text.trim();

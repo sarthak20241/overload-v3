@@ -1685,36 +1685,50 @@ function routineCardStore(userClient: any): RoutineCardStore {
 }
 
 const ROUTINE_BACKS = new WeakMap<CoachTrace, number>();
+/** What the reply ends on when a routine card could not be built: never a card the app drops. */
+const ROUTINE_FALLBACK = "I couldn't put that routine change together just now, so nothing has changed. You can make it on the Routines screen, or tell me again and I'll have another go.";
+/** Names in place of ids: a card the app's parser would drop as it stands. */
+const routineCardUnresolved = (input: Record<string, unknown>) =>
+  input.routine !== undefined || input.changes !== undefined ||
+  (Array.isArray(input.slots) && (input.slots as Record<string, unknown>[]).some((s) => typeof s?.exercise_id !== "string"));
 /**
  * A routine card names the routine and exercises the user's way; resolve it
  * into the card the app reads (routineCard.ts). A card that cannot be built
- * goes back with what to fix, up to twice a reply, so the app is never handed
- * one it drops. Mutates the card's input when it resolves.
+ * goes back with what to fix, twice, then once more to say it in words; one
+ * that still cannot be built is dropped ("drop") and the reply ends on
+ * ROUTINE_FALLBACK. The app is never handed a card it would drop without a word.
+ * Mutates the card's input when it resolves.
  */
-async function routineBack(
+async function routineGate(
   trace: CoachTrace,
   userClient: any,
   userId: string | null,
   toolUses: Array<{ id?: string; name?: string; input?: Record<string, unknown> }>,
   card: { id?: string; name?: string; input?: Record<string, unknown> },
-): Promise<ReturnType<typeof answerCard> | null> {
+  canSendBack: boolean,
+): Promise<ReturnType<typeof answerCard> | "drop" | null> {
   if (!needsRoutineCard(card.name ?? "", card.input ?? {})) return null;
+  let problems: string[];
   try {
     const result = await prepareRoutineCard(card.input ?? {}, routineCardStore(userClient), userId);
     if (result.ok) {
       card.input = result.input;
       return null;
     }
-    const backs = ROUTINE_BACKS.get(trace) ?? 0;
-    trace.tool_calls.push(`${card.name}__routine_back`);
-    (trace.spans ??= {}).routine_card = { problems: result.problems.slice(0, 6).map((p) => p.slice(0, 200)) };
-    if (backs >= 2) return null;
-    ROUTINE_BACKS.set(trace, backs + 1);
-    return answerCard(toolUses, card, { shown: false, error: routineCardBackText(result.problems) }, MEMORY_TOOL_NAMES);
+    problems = result.problems;
   } catch (e) {
     console.log("[ai-coach] routine card check threw:", String(e).slice(0, 160));
-    return null;
+    return routineCardUnresolved(card.input ?? {}) ? "drop" : null;
   }
+  const backs = ROUTINE_BACKS.get(trace) ?? 0;
+  trace.tool_calls.push(`${card.name}__routine_back`);
+  (trace.spans ??= {}).routine_card = { backs, problems: problems.slice(0, 6).map((p) => p.slice(0, 200)) };
+  if (!canSendBack || backs >= 3) return "drop";
+  ROUTINE_BACKS.set(trace, backs + 1);
+  const error = backs < 2
+    ? routineCardBackText(problems)
+    : "NOT SHOWN, and this card cannot be built in this reply. Do not call propose_app_action again now. In one or two short sentences, tell the user what you could not do in their words (an exercise or routine you could not find), ask the one thing you need, with options if you can, or say they can make the change on the Routines screen. Never mention ids or slots.";
+  return answerCard(toolUses, card, { shown: false, error }, MEMORY_TOOL_NAMES);
 }
 
 /** A plan that lost the cardio they asked for goes back once, with the reason. Null = show it. */
@@ -2282,7 +2296,13 @@ async function runStreamingToolLoop(
       // emitted alongside it is the decision being saved; run it first so
       // the exit does not drop it.
       await runMemorySideEffects(userClient, toolUses, trace);
-      const back = iter < MAX_TOOL_ITERATIONS - 1 ? await routineBack(trace, userClient, trace.user_id ?? null, toolUses, terminalUse) ?? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null;
+      const routine = await routineGate(trace, userClient, trace.user_id ?? null, toolUses, terminalUse, iter < MAX_TOOL_ITERATIONS - 1);
+      if (routine === "drop") {
+        trace.tool_calls.push(`${terminalUse.name}__routine_dropped`);
+        say(ROUTINE_FALLBACK);
+        return { finalText: accumulatedText, totalInput, totalOutput, totalCacheCreation, totalCacheRead, hitIterationCap, structured };
+      }
+      const back = routine ?? (iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null);
       if (back) {
         conversation.push({ role: "assistant", content: cleanBlocks });
         conversation.push({ role: "user", content: back });
@@ -7064,7 +7084,14 @@ Deno.serve(async (req) => {
         // Same as the streaming branch: save any decision emitted alongside
         // the terminal tool before the loop exits.
         await runMemorySideEffects(userClient, toolUses, trace);
-        const back = iter < MAX_TOOL_ITERATIONS - 1 ? await routineBack(trace, userClient, trace.user_id ?? null, toolUses, terminalUse) ?? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null;
+        const routine = await routineGate(trace, userClient, trace.user_id ?? null, toolUses, terminalUse, iter < MAX_TOOL_ITERATIONS - 1);
+        if (routine === "drop") {
+          trace.tool_calls.push(`${terminalUse.name}__routine_dropped`);
+          const words = contentBlocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("\n").trim();
+          finalText = words ? `${words}\n\n${ROUTINE_FALLBACK}` : ROUTINE_FALLBACK;
+          break;
+        }
+        const back = routine ?? (iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null);
         if (back) {
           conversation.push({ role: "assistant", content: contentBlocks });
           conversation.push({ role: "user", content: back });

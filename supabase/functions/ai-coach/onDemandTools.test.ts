@@ -157,6 +157,11 @@ Deno.test("a working note about ids, or a change claimed before its card, is nev
   assert(isWorkingNote("Let me load the tools."));
   assert(!isWorkingNote("Your sets look good."));
   assert(!isWorkingNote("I'd do 3 sets of 12 to 15."));
+  // Ordinary words before a look-up stay.
+  assert(!isWorkingNote("Let me check which time slots you train in."));
+  assert(!isWorkingNote("Let me log that meal for you."));
+  assert(!isWorkingNote("Let me look at the catalog of rows you can do."));
+  assert(!isWorkingNote("A foam roller is a good tool for this."));
 });
 
 Deno.test("the line before a look at the details is hidden only for someone whose week Drona plans", () => {
