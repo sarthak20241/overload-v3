@@ -7,7 +7,8 @@
 // What it pins: a referral code is made once per account; a friend and the
 // sharer both get 30 days, with no cap; nobody redeems their own; a paying
 // sharer is not given a trial; campaign codes give their own days and respect
-// their cap and end date; old-app codes keep working as before.
+// their cap and end date; old-app codes keep working as before; a free Pro
+// grant (no store purchase) is not paying, and referral days start after it.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
@@ -16,13 +17,14 @@ const OLD = await Deno.readTextFile(new URL("../20261031150000_invite_codes.sql"
 const SQL = await Deno.readTextFile(new URL("../20261109120000_referral_codes.sql", import.meta.url));
 const SQL_LINK = await Deno.readTextFile(new URL("../20261109150000_referral_link_store.sql", import.meta.url));
 const SQL_OLD = await Deno.readTextFile(new URL("../20261109170000_referral_link_old_app.sql", import.meta.url));
+const SQL_GRANTS = await Deno.readTextFile(new URL("../20261222150000_referral_free_grants.sql", import.meta.url));
 
 async function db() {
   const pg = new PGlite();
   await pg.exec(`create role anon; create role authenticated; create role service_role;
     create table public.user_profiles (
       clerk_user_id text primary key, email text default '', tier text, tier_expires_at timestamptz,
-      created_at timestamptz default now());
+      purchase_provider text, purchase_id text, created_at timestamptz default now());
     create table public.workouts (id serial primary key, user_id text, created_at timestamptz default now());
     create table public.meals (id serial primary key, user_id text, created_at timestamptz default now());
     create table public.coach_trials (
@@ -37,6 +39,8 @@ async function db() {
   await pg.exec(SQL_LINK);
   await pg.exec(SQL_OLD);
   await pg.exec(SQL_OLD);
+  await pg.exec(SQL_GRANTS);
+  await pg.exec(SQL_GRANTS);
   const q = async <T = Record<string, unknown>>(s: string, p: unknown[] = []) => (await pg.query<T>(s, p)).rows;
   const as = async (user: string) => { await pg.exec(`select set_config('test.user', '${user}', false)`); };
   const user = (id: string, extra = "") => q(`insert into user_profiles (clerk_user_id ${extra ? ", tier, tier_expires_at" : ""}) values ($1 ${extra}) `, [id]);
@@ -98,8 +102,9 @@ Deno.test("nobody redeems their own referral code, and one code per account", as
 });
 
 Deno.test("a paying sharer gets no trial; a paying friend is refused", async () => {
-  const { as, user, myCode, redeem, trialDays } = await db();
+  const { q, as, user, myCode, redeem, trialDays } = await db();
   await user("payer", ", 'pro', now() + interval '1 year'");
+  await q(`update user_profiles set purchase_provider = 'apple' where clerk_user_id = 'payer'`);
   await as("payer");
   const code = String((await myCode()).code);
   assertEquals((await myCode()).paying, true);
@@ -113,6 +118,7 @@ Deno.test("a paying sharer gets no trial; a paying friend is refused", async () 
   assertEquals((await myCode()).friends, 1);
   assertEquals((await myCode()).months_earned, 0); // the tally must not claim a month
   await user("payer2", ", 'pro', null");
+  await q(`update user_profiles set purchase_id = 'appsumo-1' where clerk_user_id = 'payer2'`);
   await as("payer2");
   assertEquals((await redeem(code)).reason, "already_pro");
 });
@@ -270,4 +276,33 @@ Deno.test("grants: clients call the two RPCs, nothing else", async () => {
   assertEquals(await can("referral_watch(int)"), false);
   assertEquals(await can("link_referral(text)"), true);
   assertEquals(await can("referral_redeem_core(text,boolean)"), false);
+});
+
+Deno.test("a free grant is not paying: friend and sharer both get their month, after the grant", async () => {
+  const { q, as, user, myCode, redeem, trialDays } = await db();
+  // Sharer on a hand-given year of Pro, friend on a 7-day grant: no store.
+  await user("granted", ", 'annual', now() + interval '20 days'");
+  await as("granted");
+  const code = String((await myCode()).code);
+  assertEquals((await myCode()).paying, false);
+  await user("weekly", ", 'monthly', now() + interval '5 days'");
+  await as("weekly");
+  const r = await redeem(code);
+  assertEquals(r.ok, true);
+  assertEquals(r.days, 30);
+  assertEquals(r.owner_rewarded, true);
+  // The month starts when the grant ends, not alongside it.
+  assertEquals(await trialDays("weekly"), 35);
+  assertEquals(await trialDays("granted"), 50);
+  // A second friend stacks on the sharer's trial, which already runs past the grant.
+  await user("f2");
+  await as("f2");
+  assertEquals((await redeem(code)).owner_rewarded, true);
+  assertEquals(await trialDays("f2"), 30);
+  assertEquals(await trialDays("granted"), 80);
+  // An expired grant changes nothing.
+  await user("lapsed", ", 'monthly', now() - interval '1 day'");
+  await as("lapsed");
+  assertEquals((await redeem(code)).ok, true);
+  assertEquals(await trialDays("lapsed"), 30);
 });
