@@ -307,3 +307,119 @@ export function activityItems<W extends { started_at: string }>(activities: W[],
   // A stable sort: on one day the cards stay ahead of the steps row.
   return [...cards, ...days].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 }
+
+/** A walk shorter than this is left out of today's line: a stroll to the shop is not an activity. */
+export const SHORT_WALK_SECONDS = 10 * 60;
+/** A walk with no time counts from this far. */
+const SHORT_WALK_M = 1000;
+
+/** One kind in today's line: "27 min walk", "5.2 km run", "10.4 km in 2 runs". */
+export interface ActivityTodayPart {
+  kind: ActivityKind;
+  /** The word: "walk", "run"... For an `other` kind, the import's own name ("elliptical", "HIIT"). */
+  word: string;
+  count: number;
+  seconds: number;
+  distanceM: number;
+  text: string;
+}
+
+export interface ActivityToday {
+  parts: ActivityTodayPart[];
+  /** "27 min walk · 5.2 km run" */
+  text: string;
+  /** The kind of the first activity of the day, for the row's icon. */
+  kind: ActivityKind;
+}
+
+/** 1620 -> "27 min", 3900 -> "1h 5m". */
+function shortTime(seconds: number): string {
+  const m = Math.max(1, Math.round(seconds / 60));
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** 5230 -> "5.2 km", 640 -> "640 m", 21000 -> "21 km"; in miles "3.2 mi". */
+function shortDistance(m: number, unit: DistanceUnit): string {
+  if (unit === 'km' && Math.round(m) < 1000) return `${Math.round(m)} m`;
+  const d = Math.round((m / (unit === 'mi' ? METERS_PER_MILE : 1000)) * 10) / 10;
+  const n = d >= 100 ? String(Math.round(d)) : d.toFixed(1).replace(/\.0$/, '');
+  return `${n} ${unit}`;
+}
+
+const KIND_WORD: Record<Exclude<ActivityKind, 'other'>, [string, string]> = {
+  walk: ['walk', 'walks'],
+  hike: ['hike', 'hikes'],
+  run: ['run', 'runs'],
+  ride: ['ride', 'rides'],
+  swim: ['swim', 'swims'],
+  row: ['row', 'rows'],
+};
+
+/** "Elliptical" -> "elliptical", "Jump rope" -> "jump rope"; "HIIT" stays. */
+function otherWord(w: any): string {
+  const name = typeof w?.name === 'string' ? w.name.trim() : '';
+  if (!name) return 'activity';
+  return /[A-Z]/.test(name.slice(1)) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/** Walks (and named cardio like an elliptical) read best in time, the rest in distance (the time when there is none). */
+const BY_TIME: ReadonlySet<ActivityKind> = new Set(['walk', 'other']);
+
+/**
+ * Today's walks, runs and rides in one line for the TODAY card's sheets,
+ * totalled by kind in the order they happened: "27 min walk · 5.2 km run".
+ * A walk under 10 minutes is left out (with no time, one under 1 km). Null
+ * when nothing is left. `activities` are rows isActivityWorkout said yes to;
+ * only the ones that started on `now`'s local day count. It reads; it never
+ * decides what the day's session is (todayPick skips hub imports on its own).
+ */
+export function activityToday(
+  activities: readonly any[],
+  unit: DistanceUnit,
+  now: Date = new Date(),
+): ActivityToday | null {
+  const day = localDay(now);
+  const today = activities
+    .map((w) => ({ w, at: Date.parse(w?.started_at) }))
+    .filter(({ at }) => Number.isFinite(at) && at <= now.getTime() && localDay(new Date(at)) === day)
+    .sort((a, b) => a.at - b.at);
+  const parts = new Map<string, ActivityTodayPart>();
+  let firstKind: ActivityKind | null = null;
+  for (const { w } of today) {
+    const kind = activityKind(w);
+    const stats = activityStats(w);
+    if (kind === 'walk') {
+      const short = stats.seconds != null
+        ? stats.seconds < SHORT_WALK_SECONDS
+        : (stats.distanceM ?? 0) < SHORT_WALK_M;
+      if (short) continue;
+    }
+    const word = kind === 'other' ? otherWord(w) : KIND_WORD[kind][0];
+    const key = `${kind}:${word.toLowerCase()}`;
+    const part = parts.get(key) ?? { kind, word, count: 0, seconds: 0, distanceM: 0, text: '' };
+    part.count += 1;
+    part.seconds += stats.seconds ?? 0;
+    part.distanceM += stats.distanceM ?? 0;
+    parts.set(key, part);
+    firstKind ??= kind;
+  }
+  if (parts.size === 0 || firstKind == null) return null;
+  const list = [...parts.values()];
+  for (const p of list) {
+    const time = p.seconds > 0 ? shortTime(p.seconds) : null;
+    const dist = p.distanceM > 0 ? shortDistance(p.distanceM, unit) : null;
+    const amount = BY_TIME.has(p.kind) ? (time ?? dist) : (dist ?? time);
+    const many = p.count > 1;
+    if (p.kind === 'other') {
+      p.text = `${amount ? `${amount} ` : ''}${p.word}${many ? ` (${p.count})` : ''}`;
+    } else {
+      const plural = KIND_WORD[p.kind][1];
+      p.text = amount
+        ? (many ? `${amount} in ${p.count} ${plural}` : `${amount} ${p.word}`)
+        : (many ? `${p.count} ${plural}` : p.word);
+    }
+  }
+  const text = list.map((p) => p.text).join(' · ');
+  return { parts: list, text: text.charAt(0).toUpperCase() + text.slice(1), kind: firstKind };
+}

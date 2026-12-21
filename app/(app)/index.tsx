@@ -31,7 +31,7 @@ import { getGuestWorkoutsDetailed, getGuestRoutines, getGuestProfile } from '@/l
 import type { Workout } from '@/lib/types';
 import { getLevelInfo, getXpForWorkout, isMaxLevel, tierDisplayColor } from '@/lib/xp';
 import { ReadinessCard } from '@/components/ui/ReadinessCard';
-import { splitActivities } from '@/lib/activityView';
+import { activityToday, splitActivities } from '@/lib/activityView';
 import { ActivityGoalsCard } from '@/components/program/ActivityGoalsCard';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { dronaCardTopic, insightTopic, type CoachTopic } from '@/lib/coachTopic';
@@ -1088,6 +1088,24 @@ function DashboardScreen() {
     : todaySuggestion.kind === 'rest' ? todaySuggestion.next : null) as RoutineRaw | null ?? null;
 
   const closeDoneSheet = useCallback(() => setDoneSheetOpen(false), []);
+
+  // "Activity today" on both of the Today card's sheets: today's walks, runs
+  // and rides in one line (lib/activityView). It only reports them; the pick
+  // above never counts one as the day's session.
+  const activityDay = localDayISO();
+  const todayActivity = useMemo(
+    () => activityToday(splitActivities(workouts).activities, units.distance),
+    // activityDay: a new line at midnight.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workouts, units.distance, activityDay],
+  );
+  const openActivity = useCallback((from: 'preview' | 'done') => {
+    track('today_activity_tapped', { from, kinds: todayActivity?.parts.map((p) => p.kind).join(',') ?? null });
+    setDoneSheetOpen(false);
+    router.push({ pathname: '/(app)/history', params: { view: 'activity' } } as any);
+  }, [todayActivity, router]);
+  const openActivityFromDone = useCallback(() => openActivity('done'), [openActivity]);
+  const openActivityFromPreview = useCallback(() => openActivity('preview'), [openActivity]);
 
   const handleUpNextPress = () => {
     previewRecommendation.current = null;
@@ -2208,6 +2226,8 @@ function DashboardScreen() {
         upNext={upNext}
         onClose={closeDoneSheet}
         onUpNextPress={handleUpNextPress}
+        activityToday={todayActivity}
+        onActivityPress={openActivityFromDone}
       />
 
       {/* Save the split from history as routines: the one place they are written. */}
@@ -2240,6 +2260,8 @@ function DashboardScreen() {
         }}
         onAskCoach={askCoachAboutRoutine}
         onUpChange={setPreviewUp}
+        activityToday={todayActivity}
+        onActivityPress={openActivityFromPreview}
       />
 
       <WhenFocused>{(screenFocused) => (

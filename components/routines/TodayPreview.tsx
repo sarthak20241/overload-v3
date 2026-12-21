@@ -13,6 +13,7 @@ import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useS
 import { RoutineDetailSheet, type RoutineDetailSheetHandle, type RoutineRaw } from '@/components/routines/RoutineDetailSheet';
 import { createLateOpen } from '@/lib/lateOpen';
 import type { SessionSwaps } from '@/lib/sessionSwaps';
+import type { ActivityToday } from '@/lib/activityView';
 
 export type TodayPreviewHandle = { open: (routine: RoutineRaw) => void; close: () => void; isOpen: () => boolean };
 
@@ -22,6 +23,9 @@ interface Props {
   onStart: (routine: RoutineRaw, swaps: SessionSwaps) => void;
   onAskCoach: (routine: RoutineRaw) => void;
   onUpChange: (up: boolean) => void;
+  /** Today's walks and runs, shown above Start; a tap closes the drawer first. */
+  activityToday: ActivityToday | null;
+  onActivityPress: () => void;
 }
 
 /** The dashboard draws itself first; building the drawer takes about 0.2 s. */
@@ -81,7 +85,11 @@ export const TodayPreview = memo(forwardRef<TodayPreviewHandle, Props>(function 
         onAskCoach={shown ? () => latest.current.onAskCoach(shown) : undefined}
         onUpChange={(up) => { if (!up) busy.current = false; latest.current.onUpChange(up); }}
         allowSwap
+        activityToday={latest.current.activityToday}
+        onActivityPress={() => { latest.current.onClose(); close(); latest.current.onActivityPress(); }}
       />
     );
-  }, [routine, kept]);
+    // The line's text, not the object: a dashboard redraw makes a new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routine, kept, props.activityToday?.text]);
 }));
