@@ -162,5 +162,38 @@ Deno.test('a still on a sheet belongs to one clip, inside the 4 x 4 of a picture
   const cells = [...src.matchAll(/'([0-9a-f-]{36})': \[SHEETS\[(\d+)\], (\d+)\]/g)];
   assert(cells.length >= 48, `${cells.length} stills on sheets`);
   for (const [, id, sheet, cell] of cells) assert(+sheet < sheets.length && +cell < 16, id);
-  assertEquals(new Set(cells.map(([, , sheet, cell]) => `${sheet}/${cell}`)).size, cells.length);
+  // Two ids may share a cell only when they share the clip too (Hammer Curl, Hammer Curls).
+  const clip = new Map([...src.matchAll(/'([0-9a-f-]{36})': require\('[^']*\/([0-9a-f-]{36})\.mp4'\)/g)].map((m) => [m[1], m[2]]));
+  const clipOfCell = new Map<string, string>();
+  for (const [, id, sheet, cell] of cells) {
+    const at = `${sheet}/${cell}`;
+    assertEquals(clipOfCell.get(at) ?? clip.get(id), clip.get(id), `${at}: ${id}`);
+    clipOfCell.set(at, clip.get(id)!);
+  }
+  assertEquals(new Set(clipOfCell.values()).size, clipOfCell.size);
+});
+
+// Moves people log under a name of their own: no catalog row has them, so the
+// name is the only way to their clip (made 2026-12-21, ids from the name).
+Deno.test('moves people type in by hand find their clip by name', async () => {
+  const src = await Deno.readTextFile(new URL('./exerciseClips.bundled.ts', import.meta.url));
+  const names: Record<string, string> = {};
+  for (const m of src.slice(src.indexOf('CLIP_INFO')).matchAll(/['"]([^'"]+)['"]:\s*\["([^"]+)"/g)) names[m[1]] = m[2];
+  const index = clipNameIndex(names);
+  const want: Record<string, string[]> = {
+    'Dragon Flag': ['Dragon flags'],
+    'Single Leg Romanian Deadlift': ['Single-Leg Romanian Deadlifts', 'Single-Leg RDL'],
+    'Chest Supported Lateral Raise': ['Chest-Supported Lateral Raises'],
+    'Neutral Grip Pull-up': ['Neutral-Grip Pull-Ups'],
+    'Lying Leg Raise': ['Lying Leg Raises'],
+    'Hip Flexor Stretch': ['Kneeling Hip Flexor Stretch'],
+    'Wall Push-Up': ['Wall push ups'],
+    'Bayesian Curl': ['Bayesian curls', 'Behind the Back Curl (Cable)'],
+  };
+  for (const [clip, typed] of Object.entries(want)) {
+    for (const name of [clip, ...typed]) {
+      const id = findClipId({ id: 'a-row-of-their-own', name }, () => false, index);
+      assertEquals(id && names[id], clip, name);
+    }
+  }
 });

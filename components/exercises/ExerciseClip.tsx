@@ -134,7 +134,7 @@ function useSettled(live: boolean): boolean {
 
 /**
  * A clip's still. Fills its parent (give the parent a square that hides what is
- * outside it). The still of a warm-up move is one cell of a sheet of 4 x 4, so
+ * outside it). The still of an AI-made clip is one cell of a sheet of 4 x 4, so
  * the sheet is drawn four times as large and moved until that cell shows.
  */
 export function ClipStill({ poster }: { poster: ClipPoster }) {

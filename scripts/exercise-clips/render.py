@@ -20,8 +20,9 @@
 #   ffmpeg -v error -y -i assets/exercise-clips/<id>.mp4 -vf "select=eq(n\,19),scale=200:200:flags=lanczos" \
 #     -frames:v 1 -q:v 5 assets/exercise-clips/posters/<id>.jpg
 # The warm-up's moves and poses (lib/warmup.ts) fill the whole screen in the timer, so their bundled copy is the
-# 720 px one: python3 render.py 720 23 <ids>, then copy renders/720 for those ids. Their 200 px stills go to
-# scripts/exercise-clips/stills, not to assets: gen-bundled.mjs puts 16 of them on one picture.
+# 720 px one: python3 render.py 720 23 <ids>, then copy renders/720 for those ids.
+# The 200 px still of every "gen" clip goes to scripts/exercise-clips/stills, not to assets: gen-bundled.mjs
+# puts 16 of them on one picture.
 # A failed clip is never left behind: each encode writes a temp file and only a success replaces
 # <id>.mp4. The run exits 1 when any clip failed, so a script calling it stops there.
 # R2 size: python3 render.py 720 24, then manifest.mjs + upload.sh. PY= a python with numpy (loop/darkloop need it).

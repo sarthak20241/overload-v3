@@ -150,6 +150,11 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Thigh Abductor': ['Hip Abduction Machine', 'Machine Hip Abduction'],
   'Thigh Adductor': ['Hip Adduction Machine', 'Machine Hip Adduction'],
   'Cat-Cow Stretch': ['Cat-Cow'],
+  'Single Leg Romanian Deadlift': ['Single-Leg RDL', 'Dumbbell Single-Leg Romanian Deadlift', 'Single-Leg Dumbbell RDL'],
+  'Chest Supported Lateral Raise': ['Chest-Supported Dumbbell Lateral Raise'],
+  'Neutral Grip Pull-up': ['Hammer Grip Pull-Up'],
+  'Hip Flexor Stretch': ['Kneeling Hip Flexor Stretch', 'Half-Kneeling Hip Flexor Stretch'],
+  'Bayesian Curl': ['Bayesian Cable Curl', 'Cable Bayesian Curl', 'Behind the Back Curl (Cable)', 'Behind-the-Back Cable Curl'],
   "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry'],
 };
 
