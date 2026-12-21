@@ -199,6 +199,8 @@ export type AnalyticsEvent =
   | 'drona_card_deferred'
   | 'drona_inbox_opened'
   | 'today_up_next_tapped'
+  // The "Activity today" row on a TODAY sheet (from: preview | done; kinds) -> History's Activity view.
+  | 'today_activity_tapped'
   | 'today_suggestion_requested'
   // Swap an exercise in the Today session preview, for this session only.
   | 'today_swap_opened'
