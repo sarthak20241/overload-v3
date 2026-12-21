@@ -1665,12 +1665,12 @@ function routineCardStore(userClient: any): RoutineCardStore {
       }));
     },
     async exercisesByName(names) {
-      const { data, error } = await userClient.from("exercises").select("id, name, created_by").in("name_lower", names).limit(200);
+      const { data, error } = await userClient.from("exercises").select("id, name, created_by, metric_type").in("name_lower", names).limit(200);
       if (error) throw new Error(error.message);
       return data ?? [];
     },
     async exercisesById(ids) {
-      const { data, error } = await userClient.from("exercises").select("id, name, created_by").in("id", ids).limit(200);
+      const { data, error } = await userClient.from("exercises").select("id, name, created_by, metric_type").in("id", ids).limit(200);
       if (error) throw new Error(error.message);
       return data ?? [];
     },

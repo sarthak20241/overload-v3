@@ -113,8 +113,9 @@ export const APP_ACTION_TOOL_V2 = {
           additionalProperties: false,
         },
       },
+      replace_all: { type: 'boolean', description: 'edit_routine with slots: true only when the user asked for the whole routine to be replaced by a new list.' },
       slots: {
-        type: 'array', maxItems: 30, description: 'create_routine: the ordered exercise list. edit_routine: only to replace the WHOLE routine; for a few changes send changes instead. Omit to edit only the routine name or description.',
+        type: 'array', maxItems: 30, description: 'create_routine: the ordered exercise list. edit_routine: only to replace the WHOLE routine (with replace_all true); for a few changes send changes instead. Omit to edit only the routine name or description.',
         items: {
           type: 'object',
           properties: {

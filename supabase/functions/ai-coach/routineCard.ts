@@ -46,6 +46,8 @@ export interface ExerciseRow {
   name: string;
   /** Null for the app's own library, a user id for their own exercise. */
   created_by: string | null;
+  /** How it is recorded (lib/exercises.ts METRIC_TYPES); decides which targets fit. */
+  metric_type?: string | null;
 }
 
 export interface RoutineCardStore {
@@ -91,31 +93,58 @@ export function needsRoutineCard(name: string, input: Record<string, unknown>): 
   return name === "propose_app_action" && isRoutineCard(input);
 }
 
-/** A saved slot as a card slot, kept exactly, inside the app's limits. */
-export function slotFromRow(row: RoutineSlotRow): CardSlot {
-  const clamp = (v: number | null, key: string): number | undefined => {
-    if (v == null || !Number.isFinite(Number(v))) return undefined;
-    const [lo, hi] = LIMITS[key];
-    return Math.min(hi, Math.max(lo, Math.round(Number(v))));
-  };
+/**
+ * A saved slot as a card slot, kept exactly. A value the card cannot carry
+ * (a long note, more than 30 minutes of rest, made in the routine editor) is
+ * never shortened behind the user's back: it is reported, and the change is
+ * not made by card.
+ */
+export function slotFromRow(row: RoutineSlotRow, problems: string[] = []): CardSlot {
   const out: CardSlot = { exercise_id: row.exercise_id };
-  const sets = clamp(row.sets, "sets");
-  if (sets != null) out.sets = sets;
-  let lo = clamp(row.reps_min, "reps_min");
-  let hi = clamp(row.reps_max, "reps_max");
-  if (lo != null && hi != null && hi < lo) [lo, hi] = [hi, lo];
-  if (lo != null) out.reps_min = lo;
-  if (hi != null) out.reps_max = hi;
-  const rest = clamp(row.rest_seconds, "rest_seconds");
-  if (rest != null) out.rest_seconds = rest;
-  const dur = clamp(row.target_duration_seconds, "duration_seconds");
-  if (dur != null) out.duration_seconds = dur;
-  const dist = clamp(row.target_distance_m, "distance_m");
-  if (dist != null) out.distance_m = dist;
-  const group = clamp(row.superset_group, "superset_group");
-  if (group != null) out.superset_group = group;
-  if (row.note && row.note.trim()) out.note = row.note.trim().slice(0, 250);
+  const keep = (v: number | null, key: string, field: keyof CardSlot) => {
+    if (v == null || !Number.isFinite(Number(v))) return;
+    const n = Number(v);
+    const [lo, hi] = LIMITS[key];
+    if (!Number.isInteger(n) || n < lo || n > hi) {
+      // reps on a timed slot are filler the app always writes; they are never shown.
+      if (key === "reps_min" || key === "reps_max") return;
+      problems.push(`${row.name} has ${key} ${n} in the routine, which a card cannot carry, so this change cannot be made from chat. Say so in words and point them to the Routines screen.`);
+      return;
+    }
+    (out as unknown as Record<string, number>)[field] = n;
+  };
+  keep(row.sets, "sets", "sets");
+  keep(row.reps_min, "reps_min", "reps_min");
+  keep(row.reps_max, "reps_max", "reps_max");
+  if (out.reps_min != null && out.reps_max != null && out.reps_max < out.reps_min) {
+    problems.push(`${row.name} has reps ${out.reps_min} to ${out.reps_max} in the routine, which a card cannot carry, so this change cannot be made from chat. Say so in words and point them to the Routines screen.`);
+  }
+  keep(row.rest_seconds, "rest_seconds", "rest_seconds");
+  keep(row.target_duration_seconds, "duration_seconds", "duration_seconds");
+  keep(row.target_distance_m, "distance_m", "distance_m");
+  keep(row.superset_group, "superset_group", "superset_group");
+  if (row.note && row.note.trim()) {
+    if (row.note.trim().length > 250) {
+      problems.push(`${row.name} has a note longer than a card can carry, so this change cannot be made from chat. Say so in words and point them to the Routines screen.`);
+    } else out.note = row.note.trim();
+  }
   return out;
+}
+
+const DURATION_TYPES = new Set(["duration", "duration_weight", "distance_duration", "resistance_duration"]);
+const DISTANCE_TYPES = new Set(["distance_duration", "weight_distance"]);
+/** Drop a time or distance the exercise does not record (the app refuses the card otherwise). */
+function fitTargets(slot: Partial<CardSlot>, metric: string | null | undefined): void {
+  if (!metric) return;
+  if (!DURATION_TYPES.has(metric)) delete slot.duration_seconds;
+  if (!DISTANCE_TYPES.has(metric)) delete slot.distance_m;
+}
+/** A time or distance asked for an exercise that does not record one. */
+function targetProblem(label: string, ex: ExerciseRow, fields: Partial<CardSlot>): string | null {
+  if (!ex.metric_type) return null;
+  if (fields.duration_seconds != null && !DURATION_TYPES.has(ex.metric_type)) return `${label}: ${ex.name} is recorded without a time; give sets and reps, or pick a timed exercise.`;
+  if (fields.distance_m != null && !DISTANCE_TYPES.has(ex.metric_type)) return `${label}: ${ex.name} is recorded without a distance.`;
+  return null;
 }
 
 /** Pick one routine by id or by name. */
@@ -256,7 +285,7 @@ export async function prepareRoutineCard(
 
   if (changes && changes.length > 0) {
     if (editing && !routine) return { ok: false, problems };
-    slots = editing ? routine!.slots.map((r) => ({ ...slotFromRow(r), name: r.name })) : [];
+    slots = editing ? routine!.slots.map((r) => ({ ...slotFromRow(r, problems), name: r.name })) : [];
     // The exercises the changes bring in, resolved in one read.
     const incoming = changes
       .map((c, i) => ({ c, i }))
@@ -274,6 +303,8 @@ export async function prepareRoutineCard(
         if (slots!.some((s) => s.exercise_id === ex.id)) {
           return problems.push(`${label}: ${ex.name} is already in the routine; use update to change its sets or reps.`);
         }
+        const wrong = targetProblem(label, ex, fields);
+        if (wrong) return problems.push(wrong);
         const slot = { exercise_id: ex.id, name: ex.name, ...fields };
         const at = c.after != null ? findSlot(slots!, c.after) : c.position === "start" ? -1 : slots!.length - 1;
         if (typeof at === "string") return problems.push(`${label}: ${at}.`);
@@ -291,7 +322,11 @@ export async function prepareRoutineCard(
         if (!ex) return;
         if (slots!.some((s, j) => j !== at && s.exercise_id === ex.id)) return problems.push(`${label}: ${ex.name} is already in the routine.`);
         // The new exercise keeps the old one's place and prescription unless told otherwise.
+        const wrong = targetProblem(label, ex, fields);
+        if (wrong) return problems.push(wrong);
         const { name: _old, exercise_id: _id, ...kept } = slots![at];
+        // A time or distance the new exercise does not record goes; what was asked stays.
+        fitTargets(kept, ex.metric_type);
         slots![at] = { ...kept, ...fields, exercise_id: ex.id, name: ex.name };
       } else {
         problems.push(`${label}: op is add, remove, replace or update.`);
@@ -305,13 +340,16 @@ export async function prepareRoutineCard(
     fullList.forEach((s, i) => {
       const ex = map.get(refKey({ id: s?.exercise_id, name: s?.exercise }));
       const fields = prescription(s ?? {}, `slot ${i + 1}`, problems);
-      if (ex) slots!.push({ ...fields, exercise_id: ex.id, name: ex.name });
+      if (!ex) return;
+      const wrong = targetProblem(`slot ${i + 1}`, ex, fields);
+      if (wrong) return problems.push(wrong);
+      slots!.push({ ...fields, exercise_id: ex.id, name: ex.name });
     });
     // A "complete list" that keeps none of a routine's exercises was almost
     // always only the new part of an edit, which would wipe the rest.
-    if (routine && routine.slots.length >= 2 && slots.length > 0 &&
+    if (routine && input.replace_all !== true && routine.slots.length >= 2 && slots.length > 0 &&
       !slots.some((s) => routine!.slots.some((r) => r.exercise_id === s.exercise_id))) {
-      problems.push(`This list would replace all of ${routine.name} (${routine.slots.map((r) => r.name).join(", ")}). To add or change a few exercises send changes instead of slots; send slots only when they want the whole routine replaced.`);
+      problems.push(`This list would replace all of ${routine.name} (${routine.slots.map((r) => r.name).join(", ")}). To add or change a few exercises send changes instead of slots; send slots with replace_all true only when they asked for the whole routine to be replaced.`);
     }
   } else if (!editing || (name === undefined && description === undefined)) {
     problems.push(editing
@@ -340,6 +378,7 @@ export async function prepareRoutineCard(
   const out: Record<string, unknown> = { ...input };
   delete out.routine;
   delete out.changes;
+  delete out.replace_all;
   if (routine) out.id = routine.id;
   if (slots) out.slots = slots.map(({ name: _n, ...slot }) => (slot.note === "" ? (({ note: _x, ...rest }) => rest)(slot) : slot));
   return { ok: true, input: out, changed: true };

@@ -28,6 +28,10 @@ import { readHeldSections } from "../../supabase/functions/ai-coach/userContextL
 import { type Case, CASES } from "./cases.ts";
 import { HELD, makeWorld, ROUTINE_CARD_STORE, USER_CONTEXT, OWN_DAY_USER_CONTEXT, WEEK_HELD, WEEK_USER_CONTEXT } from "./world.ts";
 import { prepareRoutineCard, routineCardBackText } from "../../supabase/functions/ai-coach/routineCard.ts";
+import { parseCoachBlocks } from "../../lib/coachBlocks.ts";
+// Copies of index.ts's words for the last routine send-back and the dropped card (index.ts imports Deno-only code).
+const ROUTINE_WORDS = "NOT SHOWN, and this card cannot be built in this reply. Do not call propose_app_action again now. In one or two short sentences, tell the user what you could not do in their words (an exercise or routine you could not find), ask the one thing you need, with options if you can, or say they can make the change on the Routines screen. Never mention ids or slots.";
+const ROUTINE_FALLBACK = "I couldn't put that routine change together just now, so nothing has changed. You can make it on the Routines screen, or tell me again and I'll have another go.";
 
 const KEY = Deno.env.get("ANTHROPIC_API_KEY");
 if (!KEY) { console.error("Set ANTHROPIC_API_KEY. This run uses API credit."); Deno.exit(2); }
@@ -100,17 +104,24 @@ async function ask(c: Case): Promise<Result> {
     if (card) {
       // Routine cards are built by the server before the app sees them (index.ts routineBack).
       const made = card.name === "propose_app_action" ? await prepareRoutineCard(card.input ?? {}, ROUTINE_CARD_STORE, "u") : null;
-      if (made && !made.ok && backs < 2) {
+      // As index.ts routineGate: two sends back to fix it, one to say it in words, then the card is dropped.
+      if (made && !made.ok && backs < 3 && step < MAX_STEPS - 1) {
+        const error = backs < 2 ? routineCardBackText(made.problems) : ROUTINE_WORDS;
         backs++;
         r.calls.push("propose_app_action__routine_back");
         r.lookups += `propose_app_action(${JSON.stringify(card.input)}) -> NOT SHOWN: ${made.problems.join(" | ")}\n`;
         messages.push({ role: "assistant", content: data.content }, { role: "user", content: uses.map((u: Json) => ({
-          type: "tool_result", tool_use_id: u.id, content: JSON.stringify(u === card ? { shown: false, error: routineCardBackText(made.problems) } : { note: "Not run. Call it again if you still need it." }) })) });
+          type: "tool_result", tool_use_id: u.id, content: JSON.stringify(u === card ? { shown: false, error } : { note: "Not run. Call it again if you still need it." }) })) });
         continue;
       }
       r.calls.push(...uses.map((u: Json) => u.name));
+      if (made && !made.ok) {
+        // Dropped: the app gets no card, and the reply ends on the fallback line.
+        r.calls.push("propose_app_action__routine_dropped");
+        r.text += `${r.text ? "\n\n" : ""}${ROUTINE_FALLBACK}`;
+        break;
+      }
       r.card = { name: card.name, input: made?.ok ? made.input : card.input };
-      if (made && !made.ok) r.codeFails.push(`routine card the app would drop: ${made.problems.join(" | ").slice(0, 300)}`);
       break;
     }
     const loads = uses.filter((u: Json) => loader.handles(u.name));
@@ -143,7 +154,8 @@ function inCode(c: Case, r: Result) {
   // The user knows routines and exercises by name only (Cindy, Dec 21: "I need the routine's ID").
   const insides = r.text.match(/[^.\n]*\b(ids?|uuids?|slots?|exercise_id|routine_id)\b[^.\n]*/i);
   if (insides) r.codeFails.push(`talks about app ids or slots: "${insides[0].trim().slice(0, 120)}"`);
-  if (c.choices && !/```choices\s*\n/.test(r.text)) r.codeFails.push("no choices block for a question with options");
+  // The app must be able to draw it: a fence it cannot read shows no options.
+  if (c.choices && !parseCoachBlocks(r.text).some((b) => b.type === "choices")) r.codeFails.push("no choices block the app can draw");
   if (!r.text.trim() && !r.card) r.codeFails.push("empty reply");
 }
 
