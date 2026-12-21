@@ -19,6 +19,7 @@ import { resolveExerciseRow } from '@/lib/exerciseResolve';
 import type { MetricType } from '@/lib/exercises';
 import { readCache, writeCache } from '@/lib/localCache';
 import { invalidateUserProgram } from '@/lib/screenCache';
+import { withChangeSource, type ChangeSource } from '@/lib/planChangeSource';
 import { targetColumns, withoutTargetColumns, writeWithTargetFallback } from '@/lib/routineTargets';
 
 const KEY = (userId: string) => `pending_routines_v1::${userId}`;
@@ -56,6 +57,9 @@ export interface PendingRoutine {
   /** Program phase this routine was built for (routines.program_phase_id).
    *  Linked best-effort after the upsert; never blocks the save. */
   programPhaseId?: string | null;
+  /** Who made this change, for the plan log (lib/planChangeSource). Missing =
+   *  the user's own hand on a screen. */
+  source?: ChangeSource;
   phase: 'queued' | 'routine_upserted' | 'done';
   attempts: number;
   nextAttemptAt: number;
@@ -226,10 +230,13 @@ function backoffMs(attempts: number): number {
 }
 
 async function flushPendingRoutine(
-  supabase: SupabaseClient,
+  client: SupabaseClient,
   userId: string,
   entry: PendingRoutine,
 ): Promise<void> {
+  // A routine saved from Drona's card is Drona's change in the plan log. With
+  // no tag it read as "manual", and he told the user they had done it alone.
+  const supabase = entry.source ? withChangeSource(client, entry.source) : client;
   let phase = entry.phase;
 
   if (phase === 'queued') {

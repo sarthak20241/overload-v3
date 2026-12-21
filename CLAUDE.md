@@ -186,6 +186,11 @@ deno test --allow-all lib/exerciseProgress.test.ts # "Your progress" in the big 
 deno test --allow-all lib/tiers.test.ts
 deno test --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/readiness.test.ts
 deno test --allow-all lib/coachErrors.test.ts  # which bucket a failure lands in
+deno test --allow-all supabase/functions/ai-coach/cardNotes.test.ts # Drona is told which of his cards were tapped, dismissed or still wait (the app sends `cards`, lib/chatCards cardReports): a note after the user's words, never saved as theirs
+deno test --allow-all supabase/functions/_shared/slotTarget.test.ts supabase/functions/ai-coach/routineSlots.test.ts # what one set asks for, all 9 exercise types: reps, a time or a distance; a run's filler "8-8" is never shown to Drona
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/routine_targets_for_coach.check.ts # the same words from SQL on PGlite: get_user_coach_context and the plan log carry the real target (not in CI)
+deno test --allow-all supabase/functions/ai-coach/cardioAsk.test.ts # cardio asked for inside the sessions ("strength, then 30 min treadmill"): a plan with none goes back to Drona once, and the time limit never drops it
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/routineQueue.test-import-map.json lib/routineQueueSource.test.ts # a routine saved from Drona's card is logged as `chat` in the plan log, one saved on a screen as manual
 deno test --allow-all lib/chatCards.test.ts lib/coachTurns.test.ts # Drona's chat cards are kept with their message: back after the app is closed, tappable if unused, done if used, never applied twice; a reply with no words (a card only) is never sent to the model
 deno test --allow-all --unstable-sloppy-imports lib/netRetry.test.ts # a coach reply or food parse lost to a lock or the background: sent once more when the app is back on screen, never after a card was shown; why it failed goes to coach_failed / meal_parse_failed
 deno test --allow-all lib/ssoOutcome.test.ts   # Google/Apple sign-in with no session: next step + user copy; a new account counts as signed_up

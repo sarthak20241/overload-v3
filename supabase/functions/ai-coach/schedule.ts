@@ -20,6 +20,7 @@
  */
 import type { HistorySplit } from "../_shared/historySplit.ts";
 import { addDaysISO } from "../_shared/plannedDays.ts";
+import { setsTimesTarget } from "../_shared/slotTarget.ts";
 import { weekdayOf } from "./loggedMeals.ts";
 
 /** daily_suggestions as index.ts reads it, routine name embedded. */
@@ -45,12 +46,9 @@ export interface PlannedRow {
 export function dayWorkoutLines(workout: PlannedRow["workout"]): string[] {
   const list = Array.isArray(workout?.exercises) ? workout!.exercises as Record<string, unknown>[] : [];
   return list.slice(0, 20).map((e) => {
-    const reps = Number(e.reps_min) > 0
-      ? (e.reps_min === e.reps_max ? `${e.reps_min}` : `${e.reps_min}-${e.reps_max}`)
-      : Number(e.target_duration_seconds) > 0 ? `${e.target_duration_seconds}s` : "";
     const weight = Number(e.weight_kg) > 0 ? ` @${e.weight_kg}kg` : "";
     const note = typeof e.note === "string" && e.note ? ` (${e.note})` : "";
-    return `${String(e.name ?? "?")} ${e.sets}x${reps}${weight}, rest ${e.rest_seconds}s${note}`;
+    return `${String(e.name ?? "?")} ${setsTimesTarget(e)}${weight}, rest ${e.rest_seconds}s${note}`;
   });
 }
 

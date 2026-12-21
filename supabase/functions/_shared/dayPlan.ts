@@ -19,6 +19,7 @@ import { kitAllows as labelAllows } from './exerciseKit.ts';
 import { rankSwaps } from './exerciseSwaps.ts';
 import { HOME_MOVE_NAMES, homeMoves } from './homeMoves.ts';
 import type { DayWorkout, DayWorkoutExercise } from './plannedDays.ts';
+import { countsReps } from './slotTarget.ts';
 import { muscleParent } from './todayPick.ts';
 import {
   daysApart, type EngineExercise, exerciseMuscle, type LoggedSession, type MuscleSets, type PlanRoutine,
@@ -262,8 +263,9 @@ interface Row {
   added: boolean;
 }
 
+// A run or a plank carries filler reps: its time is what counts (slotTarget.ts).
 const repsText = (s: PlanSlot) =>
-  s.reps_max > 0 ? `${s.reps_min}-${s.reps_max}` : s.target_duration_seconds ? `${s.target_duration_seconds}s` : '';
+  s.reps_max > 0 && countsReps({ ...s, metric_type: s.exercise.metric_type }) ? `${s.reps_min}-${s.reps_max}` : s.target_duration_seconds ? `${s.target_duration_seconds}s` : '';
 const minutesOf = (rows: Row[]) =>
   estimateWorkoutMinutes({ exercises: rows.map((r) => ({ sets: r.sets, reps: repsText(r.slot), rest_seconds: r.slot.rest_seconds })) });
 const rowSets = (rows: Row[]) =>

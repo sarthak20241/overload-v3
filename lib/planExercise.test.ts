@@ -183,3 +183,16 @@ Deno.test('a name used for the ILIKE lookup has its wildcards escaped', () => {
   assertEquals(ilikeExact('a\\b'), 'a\\\\b');
   assertEquals(ilikeExact('Couch Stretch'), 'Couch Stretch');
 });
+
+Deno.test("every target Drona's plan tool is told to write lands in the right column", () => {
+  // ai-coach/prompt.ts EXERCISE_SCHEMA.reps. It once said "plain numbers only",
+  // so a 30 minute run had no way into a plan.
+  const at = (reps: string, metricType: string) => planRepsAndNote(reps, null, { metricType });
+  assertEquals(at('45s', 'duration').target_duration_seconds, 45);
+  assertEquals(at('45s', 'duration_weight').target_duration_seconds, 45);
+  assertEquals(at('30min', 'distance_duration').target_duration_seconds, 1800);
+  assertEquals(at('30min', 'resistance_duration').target_duration_seconds, 1800);
+  assertEquals(at('5km', 'distance_duration').target_distance_m, 5000);
+  assertEquals(at('40m', 'weight_distance').target_distance_m, 40);
+  assertEquals([at('6-8', 'weight_reps').reps_min, at('5', 'bodyweight_reps').reps_max], [6, 5]);
+});

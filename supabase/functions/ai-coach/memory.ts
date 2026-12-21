@@ -11,7 +11,9 @@
 //
 // Everything here is pure and compact on purpose: these ride the cached
 // user_context block on every turn, so a verbose shape is paid for on every
-// message. No imports, so `deno test` runs it without the edge runtime.
+// message. Only pure imports, so `deno test` runs it without the edge runtime.
+
+import { countsReps, slotTarget, type SlotTargets } from "../_shared/slotTarget.ts";
 
 // ── Memory facts ─────────────────────────────────────────────────────────────
 
@@ -132,6 +134,8 @@ const FIELD_LABELS: Record<string, string> = {
   reps_max: "reps max",
   rest_seconds: "rest s",
   superset_group: "superset",
+  target_duration_seconds: "time s",
+  target_distance_m: "distance m",
 };
 
 const label = (field: string): string => FIELD_LABELS[field] ?? field.replace(/_/g, " ");
@@ -213,7 +217,15 @@ function exerciseName(e: unknown): string {
 
 function routineExercisesText(c: Record<string, unknown>): string {
   const parts: string[] = [];
-  const added = Array.isArray(c.added) ? c.added.map(exerciseName) : [];
+  // A run or a plank says its time or distance: the name alone hid that a
+  // "Treadmill Run" was the 30 minutes the user had asked for.
+  const added = Array.isArray(c.added)
+    ? c.added.map((e) => {
+      const s = (e ?? {}) as SlotTargets;
+      const target = s.metric_type && !countsReps(s) ? slotTarget(s) : "";
+      return `${exerciseName(e)}${target ? ` (${target})` : ""}`;
+    })
+    : [];
   const removed = Array.isArray(c.removed) ? c.removed.map(exerciseName) : [];
   if (added.length) parts.push(`added ${added.join(", ")}`);
   if (removed.length) parts.push(`removed ${removed.join(", ")}`);
@@ -222,9 +234,15 @@ function routineExercisesText(c: Record<string, unknown>): string {
       .map((x) => {
         if (!x || typeof x !== "object") return null;
         const fields = (x as { fields?: unknown }).fields;
-        const inner = fields && typeof fields === "object"
-          ? diffText(fields as Record<string, unknown>)
-          : "";
+        const shown = { ...(fields && typeof fields === "object" ? fields as Record<string, unknown> : {}) };
+        // Filler reps on a timed or distance exercise are not a change.
+        const metric = (x as SlotTargets).metric_type;
+        if (metric && !countsReps({ metric_type: metric })) {
+          delete shown.reps_min;
+          delete shown.reps_max;
+          if (Object.keys(shown).length === 0) return null;
+        }
+        const inner = diffText(shown);
         return `${exerciseName(x)}${inner ? ` (${inner})` : ""}`;
       })
       .filter(Boolean);

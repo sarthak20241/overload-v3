@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@/lib/supabase": "./test-shims/supabase.ts",
+    "@/": "../",
+    "@react-native-async-storage/async-storage": "./test-shims/asyncStorage.ts"
+  }
+}

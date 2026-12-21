@@ -86,16 +86,24 @@ export function sendBack(
   found: { name: string; missing: string[] }[], done: ReadonlySet<string>,
 ): { type: "tool_result"; tool_use_id: string; content: string }[] {
   const lines = found.map((f) => `${f.name} needs ${f.missing.map(kitWord).join(" and ")}`).join("; ");
+  return answerCard(toolUses, card, {
+    shown: false,
+    reason: `The card was not shown. By their equipment list they do not have what this needs: ${lines}.`,
+    next: `Call ${card.name} again now, with exercises they can do. Keep a line as it is if they asked for it, it was already in their routine, or they have that equipment for this day. Do not repeat the sentence you already wrote, and do not mention this check.`,
+  }, done);
+}
+
+/** A card that goes back with `answer`: one result per tool call of the turn. */
+export function answerCard(
+  toolUses: { id?: string; name?: string }[], card: { id?: string; name?: string },
+  answer: Record<string, unknown>, done: ReadonlySet<string>,
+): { type: "tool_result"; tool_use_id: string; content: string }[] {
   return toolUses.map((b) => ({
     type: "tool_result" as const,
     tool_use_id: b.id ?? "",
     content: JSON.stringify(
       b === card
-        ? {
-          shown: false,
-          reason: `The card was not shown. By their equipment list they do not have what this needs: ${lines}.`,
-          next: `Call ${card.name} again now, with exercises they can do. Keep a line as it is if they asked for it, it was already in their routine, or they have that equipment for this day. Do not repeat the sentence you already wrote, and do not mention this check.`,
-        }
+        ? answer
         : done.has(b.name ?? "") ? { done: true } : { note: "Not run. Call it again if you still need it." },
     ),
   }));

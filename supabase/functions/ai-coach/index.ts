@@ -99,6 +99,8 @@ import {
 } from "./foodIntent.ts";
 import { parseFoodBuildRecipeMode } from "./recipe.ts";
 import { readJsonLimited } from "./bodyLimit.ts";
+import { withSlotTargets } from "./routineSlots.ts";
+import { cardsNote, withCardsNote } from "./cardNotes.ts";
 import { attachmentTraceView, attachRefusal, readChatAttachments, withAttachments } from "./chatAttachments.ts";
 import { dbGeminiGate, geminiLimits } from "./geminiBudget.ts";
 import {
@@ -190,7 +192,8 @@ import { unitsForContext } from "./userUnits.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
 import { catalogFor, type CatalogRow } from "./planCatalog.ts";
-import { hasExercises, type KitState, markSearch, outsideKit, requestKit, sendBack, typedPart } from "./kitCheck.ts";
+import { cardioAsk, cardioLeftOut, cardioSendBack } from "./cardioAsk.ts";
+import { answerCard, hasExercises, type KitState, markSearch, outsideKit, requestKit, sendBack, typedPart } from "./kitCheck.ts";
 import { changeKit, factKitArgs, fromSignUpAnswer, type Kit, kitFromWords, readKit } from "../_shared/exerciseKit.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
@@ -862,6 +865,8 @@ function newTrace(): CoachTrace {
 const FULL_USER_TEXT = new WeakMap<CoachTrace, string>();
 /** The equipment check of a request (kitCheck.ts). Set only when the person's list is known. */
 const KIT_STATE = new WeakMap<CoachTrace, KitState>();
+/** What they typed in a plan chat, for the cardio check (cardioAsk.ts). Gone once it has sent a plan back. */
+const PLAN_WORDS = new WeakMap<CoachTrace, string[]>();
 
 // ── Token usage logging (Phase 3 observability) ─────────────────────────────
 // Writes one row to token_usage_log per Anthropic / Voyage call. Best-effort:
@@ -1462,7 +1467,7 @@ async function executeTool(
       .select(columns)
       .ilike("name", `%${query.replace(/[%_\\]/g, "\\$&")}%`)
       .order("name").limit(20);
-    return error ? { error: error.message } : { routines: data ?? [] };
+    return error ? { error: error.message } : { routines: (data ?? []).map(withSlotTargets) };
   }
 
   if (name === "coach_list_logged_meals") {
@@ -1636,6 +1641,19 @@ async function kitSendBack(
     console.log("[ai-coach] kit check threw:", String(e).slice(0, 160));
     return null;
   }
+}
+
+/** A plan that lost the cardio they asked for goes back once, with the reason. Null = show it. */
+function cardioBack(
+  trace: CoachTrace,
+  toolUses: Array<{ id?: string; name?: string; input?: Record<string, unknown> }>,
+  card: { id?: string; name?: string; input?: Record<string, unknown> },
+): ReturnType<typeof answerCard> | null {
+  const asked = cardioLeftOut(card.name ?? "", card.input ?? {}, PLAN_WORDS.get(trace) ?? []);
+  if (!asked) return null;
+  PLAN_WORDS.delete(trace);
+  trace.tool_calls.push(`${card.name}__cardio`);
+  return answerCard(toolUses, card, cardioSendBack(card.name ?? "", asked), MEMORY_TOOL_NAMES);
 }
 
 /** The catalog search, with what the person lacks on each row. */
@@ -2188,7 +2206,7 @@ async function runStreamingToolLoop(
       // emitted alongside it is the decision being saved; run it first so
       // the exit does not drop it.
       await runMemorySideEffects(userClient, toolUses, trace);
-      const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) : null;
+      const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null;
       if (back) {
         conversation.push({ role: "assistant", content: cleanBlocks });
         conversation.push({ role: "user", content: back });
@@ -2410,6 +2428,7 @@ async function handleFanoutPlan(args: {
           system,
           model: MODEL,
           sessionMinutes,
+          keepCardio: !!cardioAsk([preferences, typedPart(userMessage)]),
           // Progressive reveal: the skeleton already carries every exercise
           // name, so the client can render the full plan structure at ~5s and
           // fill in prescriptions as each day lands, instead of showing
@@ -2458,6 +2477,7 @@ async function handleFanoutPlan(args: {
   try {
     const result = await runGeneratePlan(userMessage, {
       call: makeTextCaller(), catalog, shown, system, model: MODEL, sessionMinutes,
+      keepCardio: !!cardioAsk([preferences, typedPart(userMessage)]),
     });
     finish(result);
     if (!result.plan) {
@@ -5376,6 +5396,7 @@ async function handleAnonPhaseBuild(args: {
       model: MODEL,
       // Passed straight through: the brief is never re-read for a limit.
       sessionMinutes: capMinutes,
+      keepCardio: !!cardioAsk([sane.routinePrefs]),
     });
   } catch (e) {
     if (!modelStarted) await release();
@@ -6369,6 +6390,9 @@ Deno.serve(async (req) => {
   }
 
   trace.message_count = incomingMessages.length;
+  // Which cards of this chat were tapped: a note for the model only, never
+  // part of the user's words (cardNotes.ts).
+  const cardsShown = cardsNote((body as { cards?: unknown }).cards);
   const lastUser = [...incomingMessages].reverse().find((m) => m.role === "user");
   // The app wrote the last user turn (a topic chat's hidden context, or the
   // workout recap a review opens on): Drona speaks first and the user has said
@@ -6434,6 +6458,10 @@ Deno.serve(async (req) => {
   // force_tool), otherwise default to 'chat'.
   const mode: 'chat' | 'generate_workout' | 'generate_plan' | 'refine_workout' | 'refine_plan' | 'discuss_workout' | 'discuss_plan' | 'generate_program' | 'discuss_program' | 'refine_program' | 'live_workout' =
     explicitMode ?? forceTool ?? 'chat';
+  // The first user turn of a plan chat is the app's recap or opener, not their words.
+  if (mode.startsWith("refine_") || mode.startsWith("discuss_")) {
+    PLAN_WORDS.set(trace, incomingMessages.filter((m) => m.role === "user").slice(1).map((m) => typedPart(m.content)));
+  }
   // Cross-mode compatibility check: only honor force_tool when the tool
   // is actually exposed in the resolved mode's toolkit. Refine and discuss
   // modes both include the matching generate tool, so they can force it;
@@ -6644,11 +6672,11 @@ Deno.serve(async (req) => {
   // text deltas, tool-call status, and a final `done` event with citations.
   const streamMode = (body as { stream?: unknown }).stream === true;
   if (streamMode) {
-    const initialConversation: AnthropicMessage[] = withAttachments(incomingMessages.map((m) => ({
+    const initialConversation: AnthropicMessage[] = withCardsNote(withAttachments(incomingMessages.map((m) => ({
       role: m.role as "user" | "assistant",
       // A past picture goes back as what it showed, never as its fence.
       content: m.role === "assistant" ? hidePictures(m.content) : m.content,
-    })), attachedFiles) as AnthropicMessage[];
+    })), attachedFiles), cardsShown) as AnthropicMessage[];
     const { response: sseResponse, sse } = createSSEResponse();
 
     // Pick the right output budget. Multi-day plans easily push 2k+ tokens
@@ -6854,10 +6882,10 @@ Deno.serve(async (req) => {
   //  - terminal tools (generate_workout / generate_plan) are NOT executed;
   //    their input IS the structured response, returned in `structured`
   //    just like the streaming `done` event does
-  let conversation: AnthropicMessage[] = withAttachments(incomingMessages.map((m) => ({
+  let conversation: AnthropicMessage[] = withCardsNote(withAttachments(incomingMessages.map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
-  })), attachedFiles) as AnthropicMessage[];
+  })), attachedFiles), cardsShown) as AnthropicMessage[];
 
   // Same budget logic as the streaming branch — refine modes get the
   // generate-sized ceiling because the session ends with an emission of
@@ -6958,7 +6986,7 @@ Deno.serve(async (req) => {
         // Same as the streaming branch: save any decision emitted alongside
         // the terminal tool before the loop exits.
         await runMemorySideEffects(userClient, toolUses, trace);
-        const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) : null;
+        const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null;
         if (back) {
           conversation.push({ role: "assistant", content: contentBlocks });
           conversation.push({ role: "user", content: back });
