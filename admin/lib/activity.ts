@@ -476,7 +476,13 @@ function describe(e: Ev, foods: DbFood[], workouts: DbWorkout[], usedFoods: Set<
     case 'parse_proposal_accepted': return { at, text: `accepted the AI guess (${num(p.item_count)} foods${num(p.edit_count) ? `, ${num(p.edit_count)} edits` : ''})`, tone: 'good' };
     case 'parse_proposal_edited': return { at, text: 'edited the AI guess', tone: 'food' };
     case 'parse_proposal_rejected': return { at, text: 'rejected the AI guess', tone: 'bad' };
-    case 'food_searched': return { at, text: `searched food (${num(p.result_count)} results)`, tone: num(p.result_count) === 0 ? 'bad' : 'muted' };
+    case 'food_searched': {
+      // The words come with searches from app builds after Dec 21 2026; older
+      // events carry only the counts.
+      const q = str(p.query);
+      const empty = p.no_results != null ? String(p.no_results) === 'true' : num(p.result_count) === 0;
+      return { at, text: `searched ${q ? `"${q}"` : 'food'} (${num(p.result_count)} results)`, tone: empty ? 'bad' : 'muted' };
+    }
     case 'food_picked': return { at, text: `picked a food from ${str(p.from) ?? 'search'}${p.action === 'quick_add' ? ', quick add' : ''}`, tone: 'food' };
     case 'food_search_ai_log': return { at, text: 'asked Drona from food search', tone: 'food' };
     case 'food_suggestion_logged': return { at, text: 'added a suggested food', tone: 'food' };
