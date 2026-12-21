@@ -68,6 +68,9 @@ export interface Report {
 
 export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
   const { now, cfg } = opts;
+  // The clock starts before the Clerk and database reads, which count too.
+  const clock = opts.clock ?? Date.now;
+  const deadline = clock() + (opts.budgetMs ?? 35_000);
   const since = new Date(now.getTime() - NUDGE_WITHIN_MIN * 60_000);
   const signups = await deps.signups(since);
   const states = signups.length ? await deps.state(signups.map((s) => s.id)) : [];
@@ -87,8 +90,6 @@ export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
     report.rows.push({ user_id: userId, outcome: reason });
   };
 
-  const clock = opts.clock ?? Date.now;
-  const deadline = clock() + (opts.budgetMs ?? 35_000);
   let sends = 0;
   // Oldest first, so a capped run reaches the people who have waited longest.
   for (const s of [...signups].sort((a, b) => a.createdAt - b.createdAt)) {

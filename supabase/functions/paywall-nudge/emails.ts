@@ -7,15 +7,15 @@ export interface Codes {
   appId: string;
   monthly: string;
   yearly: string;
-  /** Shown to the reader, e.g. "Jan 31". */
-  until: string;
+  /** Last day the codes work at Apple, YYYY-MM-DD. The email shows it as "Jan 31". */
+  lastDay: string;
 }
 
 export const DEFAULT_CODES: Codes = {
   appId: "6773063775",
   monthly: "OVERLOAD20M",
   yearly: "OVERLOAD20Y",
-  until: "Jan 31",
+  lastDay: "2027-01-31",
 };
 
 export interface Email {
@@ -83,7 +83,7 @@ export function couponEmail(opts: { firstName: string | null; codes: Codes; canR
       `Monthly: 20% off your first month.\n${redeemLink(c.appId, c.monthly)}\n\n` +
       `Yearly: 20% off your first year.\n${redeemLink(c.appId, c.yearly)}\n\n` +
       `Tap either link on your iPhone and the App Store fills in the code and shows your price. ` +
-      `Both work until ${c.until}.\n\n` +
+      `Both work until ${shortDate(new Date(`${c.lastDay}T12:00:00Z`), "UTC")}.\n\n` +
       closing(opts.canReply) +
       `Sarthak` + FOOTER,
   };

@@ -21,7 +21,8 @@
 //   PAYWALL_NUDGE_EXCLUDE     extra Clerk ids never emailed, comma separated
 //   PAYWALL_NUDGE_MAX_PER_RUN default 20
 //   PAYWALL_NUDGE_CODES_LAST_DAY  default 2027-01-31 (the codes' end at Apple).
-//                             After it, the coupon half gets the trial.
+//                             The coupon email shows this date, and after it
+//                             the coupon half gets the trial.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { retried } from "../_shared/retried.ts";
@@ -38,7 +39,7 @@ const SENDER = Deno.env.get("PAYWALL_NUDGE_SENDER") ?? "Sarthak from Overload <s
 const REPLY_TO = (Deno.env.get("PAYWALL_NUDGE_REPLY_TO") ?? "").trim();
 const EXTRA_EXCLUDE = (Deno.env.get("PAYWALL_NUDGE_EXCLUDE") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 const MAX_PER_RUN = Math.max(0, Math.min(100, Number(Deno.env.get("PAYWALL_NUDGE_MAX_PER_RUN") ?? "20") || 20));
-const CODES_LAST_DAY = Deno.env.get("PAYWALL_NUDGE_CODES_LAST_DAY") ?? "2027-01-31";
+const CODES_LAST_DAY = Deno.env.get("PAYWALL_NUDGE_CODES_LAST_DAY") ?? DEFAULT_CODES.lastDay;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -162,6 +163,9 @@ Deno.serve(async (req) => {
     if (!RESEND_API_KEY) return json({ error: "RESEND_API_KEY is not set" }, 503);
   }
 
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(CODES_LAST_DAY)) {
+    return json({ error: "PAYWALL_NUDGE_CODES_LAST_DAY must be YYYY-MM-DD" }, 500);
+  }
   const cfg: Config = {
     // A dry run before the switch is on shows everyone in the window.
     from: from ?? new Date(0),
@@ -172,7 +176,7 @@ Deno.serve(async (req) => {
     const report = await runNudge(realDeps(db), {
       now: new Date(),
       cfg,
-      codes: DEFAULT_CODES,
+      codes: { ...DEFAULT_CODES, lastDay: CODES_LAST_DAY },
       canReply: !!REPLY_TO,
       dry: mode === "dry",
       maxSends: MAX_PER_RUN,
