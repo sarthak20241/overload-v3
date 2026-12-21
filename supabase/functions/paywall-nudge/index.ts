@@ -12,8 +12,10 @@
 // Secrets and settings (Supabase -> Edge Functions -> Secrets):
 //   RESEND_API_KEY            required to send
 //   CLERK_SECRET_KEY          already set (session-refresh, delete-account use it)
-//   PAYWALL_NUDGE_FROM        ISO time. The switch: unset = a cron run sends
-//                             nothing. Nobody who signed up before it is emailed.
+//   The switch: private.runtime_config 'paywall_nudge_from' (an ISO time, read
+//   through paywall_nudge_from()). No row = a cron run sends nothing. Nobody
+//   who signed up before it is emailed. PAYWALL_NUDGE_FROM (env) is used only
+//   when that row is missing.
 //   PAYWALL_NUDGE_SENDER      default "Sarthak from Overload <sarthak@tryoverload.app>"
 //   PAYWALL_NUDGE_REPLY_TO    an inbox that is read. Unset = no reply-to, and
 //                             the "reply here" line is left out of both emails
@@ -155,11 +157,14 @@ Deno.serve(async (req) => {
   if (ok !== true) return json({ error: "unauthorized" }, 401);
 
   if (!CLERK_SECRET_KEY) return json({ error: "CLERK_SECRET_KEY is not set" }, 503);
-  const from = FROM ? new Date(FROM) : null;
-  if (FROM && Number.isNaN(from!.getTime())) return json({ error: "PAYWALL_NUDGE_FROM is not a date" }, 500);
+  const { data: fromDb, error: fromErr } = await retried(() => db.rpc("paywall_nudge_from"));
+  if (fromErr) return json({ error: "switch read failed" }, 500);
+  const fromRaw = (fromDb as string | null) ?? FROM;
+  const from = fromRaw ? new Date(fromRaw) : null;
+  if (from && Number.isNaN(from.getTime())) return json({ error: "switch time is not a date" }, 500);
   if (mode === "cron") {
     // The switch: no start time, no sends.
-    if (!from) return json({ off: true, reason: "PAYWALL_NUDGE_FROM is not set" });
+    if (!from) return json({ off: true, reason: "paywall_nudge_from is not set" });
     if (!RESEND_API_KEY) return json({ error: "RESEND_API_KEY is not set" }, 503);
   }
 
@@ -182,7 +187,11 @@ Deno.serve(async (req) => {
       maxSends: MAX_PER_RUN,
     });
     console.log(`paywall-nudge ${mode}: ${JSON.stringify({ ...report, rows: undefined })}`);
-    return json(report);
+    // Whether the settings a real run needs are readable (never their values).
+    return json({
+      ...report,
+      setup: { resend_key_set: !!RESEND_API_KEY, reply_to_set: !!REPLY_TO, switched_on_from: from?.toISOString() ?? null },
+    });
   } catch (err) {
     console.error(`paywall-nudge ${mode} failed: ${err instanceof Error ? err.message : String(err)}`);
     return json({ error: "run failed" }, 500);

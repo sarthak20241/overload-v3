@@ -228,6 +228,35 @@ $$;
 revoke all on function public.paywall_nudge_cron_ok(text) from public, anon, authenticated;
 grant execute on function public.paywall_nudge_cron_ok(text) to service_role;
 
+-- The switch-on time: no account that signed up before it is ever emailed,
+-- and with no row a cron run sends nothing. A runtime_config row, so turning
+-- it on or off needs no redeploy:
+--   insert into private.runtime_config (key, value) values ('paywall_nudge_from', now()::text)
+--     on conflict (key) do update set value = excluded.value;
+--   delete from private.runtime_config where key = 'paywall_nudge_from';  -- off
+create or replace function public.paywall_nudge_from()
+returns timestamptz
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v text;
+begin
+  select value into v from private.runtime_config where key = 'paywall_nudge_from';
+  if v is null or btrim(v) = '' then
+    return null;
+  end if;
+  return v::timestamptz;
+exception when others then
+  return null;
+end;
+$$;
+
+revoke all on function public.paywall_nudge_from() from public, anon, authenticated;
+grant execute on function public.paywall_nudge_from() to service_role;
+
 -- Every 10 minutes. NOT scheduled until both runtime_config rows exist. Add
 -- them only after paywall-nudge is deployed with its secrets set, then re-run
 -- this DO block:

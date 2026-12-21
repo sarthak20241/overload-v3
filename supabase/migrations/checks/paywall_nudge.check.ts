@@ -86,3 +86,13 @@ Deno.test("state read, account delete and the cron secret", async () => {
   )).rows[0];
   assertEquals(ok, { a: true, b: false });
 });
+
+Deno.test("the switch reads the runtime_config row, and a bad value reads as off", async () => {
+  const pg = await db();
+  const read = async () => (await pg.query<{ f: Date | null }>(`select public.paywall_nudge_from() as f`)).rows[0].f;
+  assertEquals(await read(), null);
+  await pg.exec(`insert into private.runtime_config values ('paywall_nudge_from', '2026-12-21T05:30:00Z')`);
+  assertEquals((await read())?.toISOString(), "2026-12-21T05:30:00.000Z");
+  await pg.exec(`update private.runtime_config set value = 'soon' where key = 'paywall_nudge_from'`);
+  assertEquals(await read(), null);
+});
