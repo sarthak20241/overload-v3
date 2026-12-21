@@ -1651,7 +1651,7 @@ function routineCardStore(userClient: any): RoutineCardStore {
     async routines() {
       const { data, error } = await userClient.from("routines")
         .select("id, name, routine_exercises(exercise_id, order, sets, reps_min, reps_max, rest_seconds, note, superset_group, target_duration_seconds, target_distance_m, exercises(name))")
-        .order("name").limit(100);
+        .order("name").limit(500);
       if (error) throw new Error(error.message);
       return (data ?? []).map((r: any) => ({
         id: r.id,

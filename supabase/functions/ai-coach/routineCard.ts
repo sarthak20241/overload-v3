@@ -132,7 +132,8 @@ function findRoutine(routines: RoutineRow[], id: unknown, name: unknown): { rout
   if (exact.length === 1) return { routine: exact[0] };
   // The name inside theirs first ("monday" in "Monday: Full Body A"); then theirs
   // inside the words ("upper b day"), the longest name when several fit.
-  const inside = routines.filter((r) => lower(r.name).includes(wanted));
+  // Too short to mean one routine ("a", "le"): only an exact name counts.
+  const inside = wanted.length >= 3 ? routines.filter((r) => lower(r.name).includes(wanted)) : [];
   const around = routines.filter((r) => wanted.includes(lower(r.name))).sort((x, y) => y.name.length - x.name.length);
   const part = exact.length > 1 ? exact : inside.length ? inside
     : around.length > 1 && around[0].name.length > around[1].name.length ? [around[0]] : around;

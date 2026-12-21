@@ -162,6 +162,8 @@ Deno.test("a working note about ids, or a change claimed before its card, is nev
   assert(!isWorkingNote("Let me log that meal for you."));
   assert(!isWorkingNote("Let me look at the catalog of rows you can do."));
   assert(!isWorkingNote("A foam roller is a good tool for this."));
+  assert(!isWorkingNote("That's in a good range, let me check your logs."));
+  assert(!isWorkingNote("It's in your history from last week."));
 });
 
 Deno.test("the line before a look at the details is hidden only for someone whose week Drona plans", () => {
