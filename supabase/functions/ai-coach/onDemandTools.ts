@@ -123,6 +123,21 @@ export const hidesOpening = (isLoad: boolean, tool: string, hasDailyPlan: boolea
  * before anything else.
  */
 const HOLD_MAX = 200;
+
+/**
+ * A line written just before a tool call that is about the app's insides or
+ * claims a change that has not happened. Seen Dec 20-21: "I need the routine's
+ * ID and its exact slots before I can build the edit." reached a user as the
+ * first line of the reply; she took it as a question and answered it, and
+ * "I've added the treadmill block" came before any card existed. A line before
+ * a tool call can never truthfully say a change is made: the card comes after.
+ */
+const PLUMBING = /\b(ids?|uuids?|(?:exact|current|its|their|the routine['’]?s?) slots|schema|tools|tool call|exercise_id|routine_id|payload|load(?:ing)? (?:the )?(?:tools|rules)|build (?:the|this|an?) (?:edit|card)|edit card)\b/i;
+const CLAIMS_DONE = /\b(?:i['’]ve|i have|i just)\s+(?:now\s+)?(?:added|changed|updated|made|put|swapped|removed|saved|logged|fixed|moved|set|applied|cut)\b/i;
+export function isWorkingNote(text: string): boolean {
+  const t = text.trim();
+  return t.length > 0 && (PLUMBING.test(t) || CLAIMS_DONE.test(t));
+}
 export class OpeningLine {
   private held: string | null;
   /** Characters written before a load and never shown. A load note is short,
@@ -134,9 +149,10 @@ export class OpeningLine {
     this.held += text;
     if (this.held.length > HOLD_MAX) this.release();
   }
-  /** A tool call starts. */
+  /** A tool call starts. A line about our own plumbing, or one that claims a
+   *  change before the tool that would make it has even run, is never shown. */
   tool(isLoad: boolean) {
-    if (!isLoad) return this.release();
+    if (!isLoad && !isWorkingNote(this.held ?? "")) return this.release();
     this.dropped += this.held?.trim().length ?? 0;
     this.held = null;
   }

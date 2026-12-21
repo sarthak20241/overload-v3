@@ -194,6 +194,7 @@ import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, start
 import { catalogFor, type CatalogRow } from "./planCatalog.ts";
 import { cardioAsk, cardioLeftOut, cardioSendBack } from "./cardioAsk.ts";
 import { answerCard, hasExercises, type KitState, markSearch, outsideKit, requestKit, sendBack, typedPart } from "./kitCheck.ts";
+import { needsRoutineCard, prepareRoutineCard, routineCardBackText, type RoutineCardStore } from "./routineCard.ts";
 import { changeKit, factKitArgs, fromSignUpAnswer, type Kit, kitFromWords, readKit } from "../_shared/exerciseKit.ts";
 import { freeGoalTurnKind, freePhaseBuildCandidate, freePhaseRefineCandidate } from "./freePhaseBuild.ts";
 import { selectMatchRows } from "./ourSources.ts";
@@ -1643,6 +1644,94 @@ async function kitSendBack(
   }
 }
 
+/** The routine card store, read with the user's own client (RLS keeps it to their rows). */
+function routineCardStore(userClient: any): RoutineCardStore {
+  const escape = (v: string) => v.replace(/[%_\\]/g, "\\$&");
+  return {
+    async routines() {
+      const { data, error } = await userClient.from("routines")
+        .select("id, name, routine_exercises(exercise_id, order, sets, reps_min, reps_max, rest_seconds, note, superset_group, target_duration_seconds, target_distance_m, exercises(name))")
+        .order("name").limit(500);
+      if (error) throw new Error(error.message);
+      return (data ?? []).map((r: any) => ({
+        id: r.id,
+        name: r.name,
+        slots: [...(r.routine_exercises ?? [])]
+          .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
+          .map((x: any) => {
+            const ex = Array.isArray(x.exercises) ? x.exercises[0] : x.exercises;
+            return { ...x, name: ex?.name ?? "Exercise" };
+          }),
+      }));
+    },
+    async exercisesByName(names) {
+      const { data, error } = await userClient.from("exercises").select("id, name, created_by, metric_type").in("name_lower", names).limit(200);
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
+    async exercisesById(ids) {
+      const { data, error } = await userClient.from("exercises").select("id, name, created_by, metric_type").in("id", ids).limit(200);
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
+    async similar(name) {
+      // The longest word finds the family ("back machine" -> "machine").
+      const word = name.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3).sort((a, b) => b.length - a.length)[0];
+      if (!word) return [];
+      const { data, error } = await userClient.from("exercises").select("name").ilike("name", `%${escape(word)}%`).order("name").limit(8);
+      if (error) throw new Error(error.message);
+      return [...new Set<string>((data ?? []).map((r: any) => String(r.name)))];
+    },
+  };
+}
+
+const ROUTINE_BACKS = new WeakMap<CoachTrace, number>();
+/** What the reply ends on when a routine card could not be built: never a card the app drops. */
+const ROUTINE_FALLBACK = "I couldn't put that routine change together just now, so nothing has changed. You can make it on the Routines screen, or tell me again and I'll have another go.";
+/** Names in place of ids: a card the app's parser would drop as it stands. */
+const routineCardUnresolved = (input: Record<string, unknown>) =>
+  input.routine !== undefined || input.changes !== undefined ||
+  (Array.isArray(input.slots) && (input.slots as Record<string, unknown>[]).some((s) => typeof s?.exercise_id !== "string"));
+/**
+ * A routine card names the routine and exercises the user's way; resolve it
+ * into the card the app reads (routineCard.ts). A card that cannot be built
+ * goes back with what to fix, twice, then once more to say it in words; one
+ * that still cannot be built is dropped ("drop") and the reply ends on
+ * ROUTINE_FALLBACK. The app is never handed a card it would drop without a word.
+ * Mutates the card's input when it resolves.
+ */
+async function routineGate(
+  trace: CoachTrace,
+  userClient: any,
+  userId: string | null,
+  toolUses: Array<{ id?: string; name?: string; input?: Record<string, unknown> }>,
+  card: { id?: string; name?: string; input?: Record<string, unknown> },
+  canSendBack: boolean,
+): Promise<ReturnType<typeof answerCard> | "drop" | null> {
+  if (!needsRoutineCard(card.name ?? "", card.input ?? {})) return null;
+  let problems: string[];
+  try {
+    const result = await prepareRoutineCard(card.input ?? {}, routineCardStore(userClient), userId);
+    if (result.ok) {
+      card.input = result.input;
+      return null;
+    }
+    problems = result.problems;
+  } catch (e) {
+    console.log("[ai-coach] routine card check threw:", String(e).slice(0, 160));
+    return routineCardUnresolved(card.input ?? {}) ? "drop" : null;
+  }
+  const backs = ROUTINE_BACKS.get(trace) ?? 0;
+  trace.tool_calls.push(`${card.name}__routine_back`);
+  (trace.spans ??= {}).routine_card = { backs, problems: problems.slice(0, 6).map((p) => p.slice(0, 200)) };
+  if (!canSendBack || backs >= 3) return "drop";
+  ROUTINE_BACKS.set(trace, backs + 1);
+  const error = backs < 2
+    ? routineCardBackText(problems)
+    : "NOT SHOWN, and this card cannot be built in this reply. Do not call propose_app_action again now. In one or two short sentences, tell the user what you could not do in their words (an exercise or routine you could not find), ask the one thing you need, with options if you can, or say they can make the change on the Routines screen. Never mention ids or slots.";
+  return answerCard(toolUses, card, { shown: false, error }, MEMORY_TOOL_NAMES);
+}
+
 /** A plan that lost the cardio they asked for goes back once, with the reason. Null = show it. */
 function cardioBack(
   trace: CoachTrace,
@@ -2075,7 +2164,9 @@ async function runStreamingToolLoop(
       accumulatedText += text;
       sse.write("delta", { text });
     };
-    const opening = new OpeningLine(packs !== null || !!held?.daily_plan, say);
+    // Chat holds each model call's first line too: a working note about ids or a
+    // change claimed before its card must not reach the user (isWorkingNote).
+    const opening = new OpeningLine(packs !== null || !!held?.daily_plan || trace.mode === "chat", say);
 
     try {
       for await (const event of parseAnthropicStream(response.body)) {
@@ -2206,7 +2297,13 @@ async function runStreamingToolLoop(
       // emitted alongside it is the decision being saved; run it first so
       // the exit does not drop it.
       await runMemorySideEffects(userClient, toolUses, trace);
-      const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null;
+      const routine = await routineGate(trace, userClient, trace.user_id ?? null, toolUses, terminalUse, iter < MAX_TOOL_ITERATIONS - 1);
+      if (routine === "drop") {
+        trace.tool_calls.push(`${terminalUse.name}__routine_dropped`);
+        say(ROUTINE_FALLBACK);
+        return { finalText: accumulatedText, totalInput, totalOutput, totalCacheCreation, totalCacheRead, hitIterationCap, structured };
+      }
+      const back = routine ?? (iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null);
       if (back) {
         conversation.push({ role: "assistant", content: cleanBlocks });
         conversation.push({ role: "user", content: back });
@@ -6567,6 +6664,8 @@ Deno.serve(async (req) => {
   const appActionsV2 = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v2");
   const appActions = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("app_actions_v1");
   const richReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("blocks_v1");
+  // Options the app draws as taps (ui: choices_v1); never read out on a spoken turn.
+  const choiceReplies = richReplies && clientUi.includes("choices_v1");
   // Form clips for exercises Drona names (ui: ["clips_v1"]); never on a spoken turn.
   const clipReplies = !voiceTurn && Array.isArray(clientUi) && clientUi.includes("clips_v1");
   // ui clips_v2: every named exercise gets a card, with or without a clip.
@@ -6585,7 +6684,7 @@ Deno.serve(async (req) => {
   const toolsOnDemand = leanContext && !voiceTurn && !forceTool && onDemandFor(CHAT_ON_DEMAND, userId);
   let { system, tools, onDemand: onDemandPacks = null } = buildSystemPrompt({
     userContext: leaned ? leaned.summary : userContext,
-    retrievedResearch, mode, freeTier, richReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, appActionsV5, actionApprovalReceipts,
+    retrievedResearch, mode, freeTier, richReplies, choiceReplies, clipReplies, clipCards, formPictures, leanContext, onDemand: toolsOnDemand, appActions, appActionsV2, appActionsV3, appActionsV4, appActionsV5, actionApprovalReceipts,
   });
   // Free tier is chat-only: strip the terminal generation tools (plan /
   // workout emission is Pro) and tell Drona so it answers in coach voice
@@ -6986,7 +7085,14 @@ Deno.serve(async (req) => {
         // Same as the streaming branch: save any decision emitted alongside
         // the terminal tool before the loop exits.
         await runMemorySideEffects(userClient, toolUses, trace);
-        const back = iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null;
+        const routine = await routineGate(trace, userClient, trace.user_id ?? null, toolUses, terminalUse, iter < MAX_TOOL_ITERATIONS - 1);
+        if (routine === "drop") {
+          trace.tool_calls.push(`${terminalUse.name}__routine_dropped`);
+          const words = contentBlocks.filter((b) => b.type === "text").map((b) => b.text ?? "").join("\n").trim();
+          finalText = words ? `${words}\n\n${ROUTINE_FALLBACK}` : ROUTINE_FALLBACK;
+          break;
+        }
+        const back = routine ?? (iter < MAX_TOOL_ITERATIONS - 1 ? await kitSendBack(trace, toolUses, terminalUse) ?? cardioBack(trace, toolUses, terminalUse) : null);
         if (back) {
           conversation.push({ role: "assistant", content: contentBlocks });
           conversation.push({ role: "user", content: back });

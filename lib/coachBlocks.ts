@@ -28,6 +28,13 @@
  *   {"id":"<uuid>","caption":"Elbows about 45 degrees from your sides"}
  *   ```
  *
+ * And options to pick from (ui: choices_v1). A tap sends the option as the
+ * user's own message; multi lets them tick several and send once:
+ *
+ *   ```choices
+ *   {"question":"Which back machine is it?","multi":false,"options":["Seated cable row","Lat pulldown"]}
+ *   ```
+ *
  * A chart is a line (one trend, or two compared via "series"), a bar chart,
  * or a donut (a split of one whole). Drona can also write ordinary markdown
  * pipe tables. Everything else is a paragraph, a bullet or numbered list, or
@@ -75,6 +82,14 @@ export interface ProgressItem {
   unit?: string;
 }
 
+export interface ChoicesBlock {
+  type: 'choices';
+  question: string;
+  /** True: tick several, then Send. False: one tap sends. */
+  multi: boolean;
+  options: string[];
+}
+
 export type CoachBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'heading'; text: string }
@@ -87,7 +102,8 @@ export type CoachBlock =
   // up, plays its clip, or gives a card with the YouTube button alone.
   | { type: 'clips'; names: string[] }
   | { type: 'picture'; id: string; caption: string }
-  | { type: 'pending'; what: 'chart' | 'stats' | 'table' | 'progress' | 'picture' }
+  | ChoicesBlock
+  | { type: 'pending'; what: 'chart' | 'stats' | 'table' | 'progress' | 'picture' | 'choices' }
   // A block Drona wrote that could not be read (bad JSON). Shown as a quiet
   // note so the sentence pointing at it is not left pointing at nothing.
   | { type: 'broken'; what: 'chart' | 'stats' | 'progress' };
@@ -102,7 +118,39 @@ const MAX_SLICES = 6;
 const MAX_BARS = 16;
 const MAX_TABLE_COLS = 6;
 const MAX_TABLE_ROWS = 40;
-const FENCES = new Set(['chart', 'stats', 'progress', 'clip', 'picture']);
+const FENCES = new Set(['chart', 'stats', 'progress', 'clip', 'picture', 'choices']);
+const MAX_CHOICES = 6;
+const MAX_CHOICE_LEN = 60;
+
+/** Options to pick from: 2 to 6 distinct short labels. Null when unreadable. */
+export function parseChoices(raw: string): ChoicesBlock | null {
+  let j: unknown;
+  try { j = JSON.parse(raw); } catch { return null; }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null;
+  const o = j as Record<string, unknown>;
+  if (!Array.isArray(o.options)) return null;
+  const seen = new Set<string>();
+  const options: string[] = [];
+  for (const raw of o.options) {
+    const label = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim()
+      : raw && typeof raw === 'object' && typeof (raw as { label?: unknown }).label === 'string'
+        ? String((raw as { label: string }).label).replace(/\s+/g, ' ').trim() : '';
+    if (!label || label.length > MAX_CHOICE_LEN || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    options.push(label);
+    if (options.length === MAX_CHOICES) break;
+  }
+  if (options.length < 2) return null;
+  const question = typeof o.question === 'string' ? o.question.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  return { type: 'choices', question, multi: o.multi === true, options };
+}
+
+/** The choices of the reply's last block, or null: only the newest question can be answered. */
+export function replyChoices(content: string): ChoicesBlock | null {
+  const blocks = parseCoachBlocks(content);
+  const last = blocks[blocks.length - 1];
+  return last?.type === 'choices' ? last : null;
+}
 
 const isTableLine = (l: string) => /^\s*\|.*\|\s*$/.test(l);
 const isDividerLine = (l: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
@@ -309,6 +357,11 @@ export function parseCoachBlocks(content: string, streaming = false): CoachBlock
         // Still arriving: nothing yet, the card comes in whole.
         const names = closed ? parseClipNames(inner) : [];
         if (names.length) out.push({ type: 'clips', names });
+      } else if (lang === 'choices') {
+        const c = closed ? parseChoices(inner) : null;
+        // A block that cannot be read leaves the words before it: the user can type.
+        if (c) out.push(c);
+        else if (!closed) out.push({ type: 'pending', what: 'choices' });
       } else if (lang === 'picture') {
         const p = closed ? parsePicture(inner) : null;
         if (p) out.push({ type: 'picture', ...p });
@@ -426,6 +479,8 @@ export function coachBlocksPlainText(content: string): string {
           return b.items.map((s) => `${s.label}: ${s.value}${s.note ? ` (${s.note})` : ''}`).join('\n');
         case 'picture':
           return b.caption;
+        case 'choices':
+          return [b.question, ...b.options.map((o) => `- ${o}`)].filter(Boolean).join('\n');
         case 'clips':
         case 'pending':
         case 'broken':

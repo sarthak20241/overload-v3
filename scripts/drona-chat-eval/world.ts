@@ -20,6 +20,7 @@ import { scheduleForContext, weekForContext } from "../../supabase/functions/ai-
 import { dailyPlanStory } from "../../supabase/functions/ai-coach/dailyPlan.ts";
 import { lookupAppGuide } from "../../supabase/functions/ai-coach/appGuide.ts";
 import { type HeldSections, leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
+import type { RoutineCardStore } from "../../supabase/functions/ai-coach/routineCard.ts";
 
 const DAY = 86_400_000;
 const NOON = new Date(new Date().toISOString().slice(0, 10) + "T12:00:00Z").getTime();
@@ -46,6 +47,9 @@ const CATALOG: [string, string, string, string?][] = [
   ["Hammer Curl", "Biceps", "Dumbbell"], ["Incline Dumbbell Curl", "Biceps", "Dumbbell"], ["Bench Dip", "Triceps", "Bodyweight", "bodyweight_reps"],
   ["Dumbbell Lateral Raise", "Shoulders", "Dumbbell"], ["Plank", "Core", "Bodyweight", "duration"], ["Dead Bug", "Core", "Bodyweight", "bodyweight_reps"],
   ["Outdoor Run", "Cardio", "Other", "distance_duration"],
+  // For the routine-card cases (Cindy and Eilidh, Dec 20-21).
+  ["Ab Crunch Machine", "Core", "Machine"], ["Cable Crunch", "Core", "Cable"], ["Back Extension", "Back", "Machine"],
+  ["Stair Machine", "Cardio", "Machine", "duration"], ["Treadmill Run", "Cardio", "Machine", "distance_duration"],
 ];
 const exId = (name: string) => uid("e", CATALOG.findIndex((c) => c[0] === name) + 1);
 type Slot = [name: string, sets: number, min: number, max: number, rest: number];
@@ -55,6 +59,19 @@ export const ROUTINES: { id: string; name: string; description: string; slots: S
   { id: uid("a", 3), name: "Legs", description: "Quads, hamstrings, glutes, calves", slots: [["Back Squat", 4, 5, 7, 180], ["Romanian Deadlift", 3, 6, 8, 150], ["Leg Press", 3, 10, 12, 120], ["Glute Bridge", 3, 12, 15, 60], ["Standing Calf Raise", 4, 10, 15, 60]] },
   { id: uid("a", 4), name: "Hotel Full Body", description: "Travel, dumbbells only", slots: [["Goblet Squat", 3, 12, 15, 90], ["Dumbbell Bench Press", 3, 10, 12, 90], ["One-Arm Dumbbell Row", 3, 10, 12, 90]] },
 ];
+
+/** What the server reads to build a routine card (ai-coach routineCard.ts), from this made-up user. */
+export const ROUTINE_CARD_STORE: RoutineCardStore = {
+  routines: () => Promise.resolve(ROUTINES.map((r) => ({ id: r.id, name: r.name, slots: r.slots.map(([name, sets, reps_min, reps_max, rest_seconds]) => ({
+    exercise_id: exId(name), name, sets, reps_min, reps_max, rest_seconds, target_duration_seconds: null, target_distance_m: null, note: null, superset_group: null })) }))),
+  exercisesByName: (names) => Promise.resolve(CATALOG.filter((c) => names.includes(c[0].toLowerCase())).map((c) => ({ id: exId(c[0]), name: c[0], created_by: null }))),
+  exercisesById: (ids) => Promise.resolve(CATALOG.filter((c) => ids.includes(exId(c[0]))).map((c) => ({ id: exId(c[0]), name: c[0], created_by: null }))),
+  similar: (name) => {
+    const words = name.toLowerCase().split(/[^a-z]+/).filter((w) => w.length >= 3);
+    return Promise.resolve(CATALOG.filter((c) => words.some((w) => c[0].toLowerCase().includes(w))).map((c) => c[0]).slice(0, 8));
+  },
+};
+export const exerciseIdOf = exId;
 
 // ── Seven weeks of training, newest first: days back and the day trained ────
 const DAYS_BACK = [1, 3, 5, 8, 10, 12, 15, 17, 19, 22, 24, 26, 29, 31, 33, 36, 38, 40, 43, 45, 47];

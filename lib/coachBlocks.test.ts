@@ -1,6 +1,6 @@
 // deno test --allow-all lib/coachBlocks.test.ts
-import { assertEquals } from 'jsr:@std/assert@1';
-import { coachBlocksPlainText, parseCoachBlocks } from './coachBlocks.ts';
+import { assert, assertEquals } from 'jsr:@std/assert@1';
+import { coachBlocksPlainText, parseChoices, parseCoachBlocks, replyChoices } from './coachBlocks.ts';
 import { formPictureUrl } from './formPicture.ts';
 
 const BENCH_TABLE = `Your bench this month:
@@ -193,4 +193,24 @@ Deno.test('a picture fence can only name a file id, never an address', () => {
 Deno.test('a picture still arriving is a placeholder, and copies as its caption', () => {
   assertEquals(parseCoachBlocks('```picture\n{"id":"111', true), [{ type: 'pending', what: 'picture' }]);
   assertEquals(coachBlocksPlainText('Tuck.\n\n```picture\n{"id":"' + PIC + '","caption":"About 45 degrees"}\n```'), 'Tuck.\n\nAbout 45 degrees');
+});
+
+Deno.test("choices: options to tap, one or several, read whole or not at all", () => {
+  const reply = 'Which one is it?\n\n```choices\n{"question":"Which back machine is it?","multi":false,"options":["Seated cable row","Lat pulldown","Back extension","Lat pulldown"]}\n```';
+  const blocks = parseCoachBlocks(reply);
+  assertEquals(blocks[1], { type: "choices", question: "Which back machine is it?", multi: false, options: ["Seated cable row", "Lat pulldown", "Back extension"] });
+  assertEquals(replyChoices(reply)?.options.length, 3);
+  // Multi, with {label} objects too.
+  const multi = parseChoices('{"question":"Which days?","multi":true,"options":[{"label":"Mon"},{"label":"Wed"},"Fri"]}');
+  assertEquals(multi?.multi, true);
+  assertEquals(multi?.options, ["Mon", "Wed", "Fri"]);
+  // One option is no choice; bad JSON leaves the words, never raw JSON.
+  assertEquals(parseChoices('{"options":["Only"]}'), null);
+  assertEquals(parseCoachBlocks("Pick one.\n\n```choices\n{oops\n```").map((b) => b.type), ["paragraph"]);
+  // Still arriving: a placeholder.
+  assertEquals(parseCoachBlocks('```choices\n{"options":["a"', true).at(-1), { type: "pending", what: "choices" });
+  // Only the last block of a reply can be answered.
+  assertEquals(replyChoices('```choices\n{"options":["a","b"]}\n```\n\nMore words after.'), null);
+  // Copy text names the options.
+  assert(coachBlocksPlainText(reply).includes("- Back extension"));
 });

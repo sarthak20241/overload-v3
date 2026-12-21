@@ -6,7 +6,7 @@
 
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { buildSystemPrompt, STRUCTURED_TOOLS, TERMINAL_TOOLS } from "./prompt.ts";
-import { hidesOpening, LOAD_TOOLS, onDemandFor, OnDemandLoader, OpeningLine } from "./onDemandTools.ts";
+import { hidesOpening, isWorkingNote, LOAD_TOOLS, onDemandFor, OnDemandLoader, OpeningLine } from "./onDemandTools.ts";
 
 const APP = {
   userContext: { a: 1 }, mode: "chat" as const, leanContext: true, richReplies: true, clipReplies: true,
@@ -140,6 +140,30 @@ Deno.test("the line before a load is not shown; every other line is", () => {
   assertEquals(seen(true, "Let me check your bench.", "read").all, "Let me check your bench.");
   assertEquals(seen(true, "88 g to go.", "end").all, "88 g to go.");
   assertEquals(seen(false, "Let me check.", "load").all, "Let me check.");
+});
+
+Deno.test("a working note about ids, or a change claimed before its card, is never shown (Cindy, Eilidh)", () => {
+  // Word for word from their chats, Dec 20-21.
+  assertEquals(seen(true, "I need the routine's ID and its exact slots before I can build the edit.\n\n", "read").all, "");
+  assertEquals(seen(true, "I need the routine IDs and their current slots before I can build the edit card.", "read").all, "");
+  assertEquals(seen(true, "Next I need the routine's exact ID.", "read").all, "");
+  assertEquals(seen(true, "Now I have the exact order and IDs, so I can build the full list.", "read").all, "");
+  assertEquals(seen(true, "I've added the Treadmill Run HIIT block to the end of Monday's routine.", "read").all, "");
+  // Ordinary lines before a read still show.
+  assertEquals(seen(true, "Let me check your bench.", "read").all, "Let me check your bench.");
+  assertEquals(seen(true, "Here's what I'd do for Upper B.", "read").all, "Here's what I'd do for Upper B.");
+  // Only a line right before a tool call: a finished reply keeps its words.
+  assertEquals(seen(true, "I've added it before, so it's in your history.", "end").all, "I've added it before, so it's in your history.");
+  assert(isWorkingNote("Let me load the tools."));
+  assert(!isWorkingNote("Your sets look good."));
+  assert(!isWorkingNote("I'd do 3 sets of 12 to 15."));
+  // Ordinary words before a look-up stay.
+  assert(!isWorkingNote("Let me check which time slots you train in."));
+  assert(!isWorkingNote("Let me log that meal for you."));
+  assert(!isWorkingNote("Let me look at the catalog of rows you can do."));
+  assert(!isWorkingNote("A foam roller is a good tool for this."));
+  assert(!isWorkingNote("That's in a good range, let me check your logs."));
+  assert(!isWorkingNote("It's in your history from last week."));
 });
 
 Deno.test("the line before a look at the details is hidden only for someone whose week Drona plans", () => {
