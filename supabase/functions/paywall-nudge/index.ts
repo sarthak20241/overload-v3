@@ -8,6 +8,9 @@
 //         checked against the database (paywall_nudge_cron_ok).
 //   dry   same secret, {"mode":"dry"}: decides and reports who would get which
 //         email, and writes and sends nothing.
+//   test  same secret, {"mode":"test"}: sends one trial email and one coupon
+//         email, subjects marked [Test], to the Reply-To address only (the
+//         owner's own inbox). No Clerk, no grant, no rows written.
 //
 // Secrets and settings (Supabase -> Edge Functions -> Secrets):
 //   RESEND_API_KEY            required to send
@@ -30,7 +33,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { retried } from "../_shared/retried.ts";
 import { type Config, DEFAULT_EXCLUDE, type Signup, type State } from "./plan.ts";
-import { DEFAULT_CODES } from "./emails.ts";
+import { couponEmail, DEFAULT_CODES, trialEmail } from "./emails.ts";
 import { type Deps, runNudge } from "./run.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -88,6 +91,39 @@ async function clerkSignups(since: Date): Promise<Signup[]> {
   return out.filter((s) => s.createdAt >= since.getTime());
 }
 
+async function resendSend(
+  to: string,
+  subject: string,
+  text: string,
+  variant: string,
+  replyTo: string,
+  idempotencyKey: string,
+  campaign: string,
+): Promise<{ id: string }> {
+  const body: Record<string, unknown> = {
+    from: SENDER,
+    to: [to],
+    subject,
+    text,
+    tags: [{ name: "campaign", value: campaign }, { name: "variant", value: variant }],
+  };
+  if (replyTo) body.reply_to = replyTo;
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+      // One email per account, even if this request is retried.
+      "Idempotency-Key": idempotencyKey,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`resend ${r.status}: ${(out as { message?: string }).message ?? "send failed"}`);
+  return { id: (out as { id: string }).id };
+}
+
 function realDeps(db: SupabaseClient, replyTo: string): Deps {
   return {
     signups: clerkSignups,
@@ -110,30 +146,8 @@ function realDeps(db: SupabaseClient, replyTo: string): Deps {
       if (error) throw new Error(`grant: ${error.message}`);
       return data ? new Date(data as string) : null;
     },
-    async send(userId, to, subject, text, variant) {
-      const body: Record<string, unknown> = {
-        from: SENDER,
-        to: [to],
-        subject,
-        text,
-        tags: [{ name: "campaign", value: "paywall_nudge" }, { name: "variant", value: variant }],
-      };
-      if (replyTo) body.reply_to = replyTo;
-      const r = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${RESEND_API_KEY}`,
-          "Content-Type": "application/json",
-          // One email per account, even if this request is retried.
-          "Idempotency-Key": `paywall-nudge/${userId}`,
-        },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
-      });
-      const out = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(`resend ${r.status}: ${(out as { message?: string }).message ?? "send failed"}`);
-      return { id: (out as { id: string }).id };
-    },
+    send: (userId, to, subject, text, variant) =>
+      resendSend(to, subject, text, variant, replyTo, `paywall-nudge/${userId}`, "paywall_nudge"),
     async record(userId, patch) {
       const { error } = await retried(() =>
         db.from("paywall_nudges")
@@ -148,8 +162,8 @@ function realDeps(db: SupabaseClient, replyTo: string): Deps {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const body = await req.json().catch(() => ({})) as { mode?: string };
-  const mode = body.mode === "dry" ? "dry" : body.mode === "cron" ? "cron" : null;
-  if (!mode) return json({ error: "mode must be cron or dry" }, 400);
+  const mode = body.mode === "dry" || body.mode === "cron" || body.mode === "test" ? body.mode : null;
+  if (!mode) return json({ error: "mode must be cron, dry or test" }, 400);
 
   const db = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -181,6 +195,41 @@ Deno.serve(async (req) => {
     lastDay.toISOString().slice(0, 10) !== CODES_LAST_DAY
   ) {
     return json({ error: "PAYWALL_NUDGE_CODES_LAST_DAY must be YYYY-MM-DD" }, 500);
+  }
+  if (mode === "test") {
+    // Only ever the owner's own inbox: the configured Reply-To address.
+    if (!RESEND_API_KEY) return json({ error: "RESEND_API_KEY is not set" }, 503);
+    if (!replyTo) return json({ error: "no Reply-To address to send the test to" }, 400);
+    const codes = { ...DEFAULT_CODES, lastDay: CODES_LAST_DAY };
+    const emails = {
+      trial: trialEmail({
+        firstName: "Sarthak",
+        proUntil: new Date(Date.now() + 7 * 86_400_000),
+        timeZone: null,
+        canReply: true,
+      }),
+      coupon: couponEmail({ firstName: "Sarthak", codes, canReply: true }),
+    };
+    const stamp = new Date().toISOString().slice(0, 16);
+    const sent: Record<string, string> = {};
+    try {
+      for (const [variant, e] of Object.entries(emails)) {
+        const { id } = await resendSend(
+          replyTo,
+          `[Test] ${e.subject}`,
+          e.text,
+          variant,
+          replyTo,
+          `paywall-nudge-test/${variant}/${stamp}`,
+          "paywall_nudge_test",
+        );
+        sent[variant] = id;
+      }
+    } catch (err) {
+      console.error(`paywall-nudge test failed: ${err instanceof Error ? err.message : String(err)}`);
+      return json({ error: "test send failed", detail: err instanceof Error ? err.message : String(err), sent }, 502);
+    }
+    return json({ mode: "test", sent });
   }
   const cfg: Config = {
     // A dry run before the switch is on shows everyone in the window.
