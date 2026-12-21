@@ -7,6 +7,7 @@ import { assertEquals } from "jsr:@std/assert@1";
 import {
   activityItems,
   activityKind,
+  activityToday,
   activityStats,
   activityWeek,
   formatDistance,
@@ -200,4 +201,66 @@ Deno.test("past steps in the Activity view: the grid's shade, the days counted, 
   assertEquals(sameSteps(steps, new Map([...steps, ["2026-12-15", 100]])), false);
   // No recorded walk at all still fills the list: the person this was made for.
   assertEquals(activityItems([], steps).length, 3);
+});
+
+// ─── Today's line on the TODAY card's sheets ──────────────────────────────────
+const NOW = new Date(2026, 11, 21, 15, 30); // 3:30 PM local
+const at = (h: number, m = 0, dayOffset = 0) => new Date(2026, 11, 21 + dayOffset, h, m).toISOString();
+const hub = (name: string, startedAt: string, seconds: number | null, distanceM: number | null) => ({
+  name, source: "health_connect", started_at: startedAt, duration_seconds: seconds,
+  workout_sets: [cardioSet({ duration_seconds: seconds, distance_m: distanceM })],
+});
+
+Deno.test("activityToday totals today by kind, in the order they happened", () => {
+  const line = activityToday([
+    hub("Run", at(7), 1800, 5230),
+    hub("Walk", at(12), 1620, 2100),
+  ], "km", NOW);
+  assertEquals(line?.text, "5.2 km run · 27 min walk");
+  assertEquals(line?.kind, "run");
+});
+
+Deno.test("activityToday leaves out a walk under 10 minutes, and says nothing when that is all", () => {
+  assertEquals(activityToday([hub("Walk", at(9), 9 * 60, 700)], "km", NOW), null);
+  // With no time, a walk under 1 km is the short one.
+  assertEquals(activityToday([hub("Walk", at(9), null, 800)], "km", NOW), null);
+  assertEquals(activityToday([hub("Walk", at(9), null, 1500)], "km", NOW)?.text, "1.5 km walk");
+  const line = activityToday([hub("Walk", at(9), 5 * 60, 400), hub("Walk", at(13), 20 * 60, 1600)], "km", NOW);
+  assertEquals(line?.text, "20 min walk");
+  assertEquals(line?.parts[0].count, 1);
+});
+
+Deno.test("activityToday counts only today's local day, up to now", () => {
+  assertEquals(activityToday([hub("Run", at(20, 0, -1), 1800, 5000)], "km", NOW), null);
+  assertEquals(activityToday([hub("Run", at(18), 1800, 5000)], "km", NOW), null);
+  assertEquals(activityToday([], "km", NOW), null);
+});
+
+Deno.test("activityToday adds up two of a kind and names the count", () => {
+  const line = activityToday([hub("Run", at(6), 1500, 5000), hub("Run", at(14), 1600, 5400)], "km", NOW);
+  assertEquals(line?.text, "10.4 km in 2 runs");
+  const walks = activityToday([hub("Walk", at(8), 1200, null), hub("Walk", at(13), 900, null)], "km", NOW);
+  assertEquals(walks?.text, "35 min in 2 walks");
+});
+
+Deno.test("activityToday reads in miles for a miles person", () => {
+  assertEquals(activityToday([hub("Run", at(7), 1800, 5150)], "mi", NOW)?.text, "3.2 mi run");
+  // Rounding never shows "1000 m" or "100.0 km".
+  assertEquals(activityToday([hub("Run", at(7), 300, 999.6)], "km", NOW)?.text, "1 km run");
+  assertEquals(activityToday([hub("Ride", at(7), 14400, 99960)], "km", NOW)?.text, "100 km ride");
+});
+
+Deno.test("activityToday: a ride in distance, an hour as 1h, named cardio by its own name", () => {
+  assertEquals(activityToday([hub("Ride", at(7), 3900, 21000)], "km", NOW)?.text, "21 km ride");
+  assertEquals(activityToday([hub("Walk", at(7), 3900, null)], "km", NOW)?.text, "1h 5m walk");
+  assertEquals(activityToday([hub("Elliptical", at(7), 1500, null)], "km", NOW)?.text, "25 min elliptical");
+  assertEquals(activityToday([hub("HIIT", at(7), 1200, null)], "km", NOW)?.text, "20 min HIIT");
+  // Nothing to measure: the word alone, starting the line with a capital.
+  assertEquals(activityToday([{ name: "Run", source: "healthkit", started_at: at(7) }], "km", NOW)?.text, "Run");
+});
+
+Deno.test("activityToday: an in-app cardio session counts like an import", () => {
+  const w = { name: "Morning run", started_at: at(7), sets: [cardioSet({ distance_m: 3000, duration_seconds: 1000 })] };
+  assertEquals(isActivityWorkout(w), true);
+  assertEquals(activityToday([w], "km", NOW)?.text, "3 km run");
 });

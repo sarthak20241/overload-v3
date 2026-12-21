@@ -99,6 +99,9 @@ export interface PickWorkout {
   /** Null on a legacy row, or while a finished workout is still syncing. */
   finished_at?: string | null;
   created_at?: string | null;
+  /** workouts.source: 'healthkit' / 'health_connect' for a session the phone
+   *  brought in from Apple Health or Health Connect. Absent = not read. */
+  source?: string | null;
   /** Its sets: the app names them `sets`, the database `workout_sets`. */
   sets?: PickSet[] | null;
   workout_sets?: PickSet[] | null;
@@ -120,6 +123,18 @@ export interface PickProgram {
 }
 
 export const REST_LABEL = 'Rest';
+
+/** workouts.source values for a session brought in from a health hub. */
+export const HUB_SOURCES: readonly string[] = ['healthkit', 'health_connect'];
+
+/**
+ * A walk, run or ride the watch or phone sent in from Apple Health or Health
+ * Connect. It is an activity, not one of the sessions the plan asks for, so it
+ * never marks today done (get_workout_push_candidates and the dashboard's
+ * workout tiles count it the same way).
+ */
+export const isHubImport = (w: { source?: string | null } | null | undefined): boolean =>
+  !!w?.source && HUB_SOURCES.includes(w.source);
 
 export type TodayPick<R extends PickRoutine> =
   /** A rest day in the phase's week. `next` is the session due after it, on `resumesOn`. */
@@ -246,9 +261,12 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
 
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   // "Done today" means FINISHED today: a session that ran past midnight still
-  // counts. Rows without finished_at fall back to when they started.
+  // counts. Rows without finished_at fall back to when they started. A walk
+  // brought in from Apple Health or Health Connect is not today's session: the
+  // planned one still shows.
   const doneAt = (w: PickWorkout) => ms(w.finished_at || w.started_at || w.created_at);
   const completedWorkout = workouts.reduce<PickWorkout | null>((latest, workout) => {
+    if (isHubImport(workout)) return latest;
     const at = doneAt(workout);
     if (at < startOfToday) return latest;
     const latestAt = latest ? doneAt(latest) : -1;

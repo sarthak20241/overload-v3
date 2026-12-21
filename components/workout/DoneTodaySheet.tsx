@@ -20,6 +20,8 @@ import { weightIn } from '@/lib/unitPrefs';
 import { groupSetsByExercise, muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
 import { Spacing, Radius, FontSize, FontWeight, IconSize } from '@/constants/theme';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { ActivityTodayRow } from '@/components/workout/ActivityTodayRow';
+import type { ActivityToday } from '@/lib/activityView';
 
 // Opened from the TODAY card once the day's session is done: where it landed
 // on the body, what was actually done, and what comes next. Read-only except
@@ -50,6 +52,9 @@ interface Props {
   upNext: UpNext | null;
   onClose: () => void;
   onUpNextPress: () => void;
+  /** Today's walks and runs ("27 min walk · 5.2 km run"); null hides the row. */
+  activityToday?: ActivityToday | null;
+  onActivityPress?: () => void;
 }
 
 function formatDuration(sec: number) {
@@ -58,7 +63,7 @@ function formatDuration(sec: number) {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUpNextPress }: Props) {
+export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUpNextPress, activityToday = null, onActivityPress }: Props) {
   const { C } = useTheme();
   useBodyPause(visible);
   const insets = useSafeAreaInsets();
@@ -195,6 +200,13 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
             </View>
           </ScrollView>
 
+          {/* Today's walks and runs, pinned with the footer: a long session list never hides them. */}
+          {activityToday && onActivityPress ? (
+            <View style={s.activity}>
+              <ActivityTodayRow line={activityToday} onPress={onActivityPress} />
+            </View>
+          ) : null}
+
           {/* Pinned under the scroll, so the one action never needs a scroll to reach. */}
           {upNext ? (
             <View style={[s.footer, { borderTopColor: C.borderSubtle }]}>
@@ -253,6 +265,7 @@ const s = StyleSheet.create({
   section: { marginBottom: Spacing.lg },
   sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginBottom: Spacing.sm },
   card: { borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.md },
+  activity: { paddingBottom: Spacing.md },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.md },
   upNext: {
     flexDirection: 'row', alignItems: 'center', gap: Spacing.md,
