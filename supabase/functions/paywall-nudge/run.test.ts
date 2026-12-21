@@ -104,3 +104,10 @@ Deno.test("out of time: no new sends start, the rest wait for the next run", asy
   assertEquals(r.sent.coupon, 1);
   assertEquals(r.skipped.out_of_time, 1);
 });
+
+Deno.test("an account claimed by another run does not use a slot in the cap", async () => {
+  const f = fake([su("user_test_a", 90), su("user_test_c", 40)], [st("user_test_a"), st("user_test_c")], { taken: ["user_test_a"] });
+  const r = await runNudge(f.deps, { ...base, maxSends: 1 });
+  assertEquals(r.sent.coupon, 1);
+  assertEquals(r.skipped.claimed_elsewhere, 1);
+});

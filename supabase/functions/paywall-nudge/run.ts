@@ -110,9 +110,9 @@ export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
       skip(s.id, "out_of_time");
       continue;
     }
-    sends++;
 
     if (opts.dry) {
+      sends++;
       report.would_send![d.variant]++;
       report.rows.push({ user_id: s.id, outcome: "would_send", arm: d.arm, variant: d.variant, platform: d.platform });
       continue;
@@ -131,6 +131,8 @@ export async function runNudge(deps: Deps, opts: Options): Promise<Report> {
       skip(s.id, "claimed_elsewhere");
       continue;
     }
+    // Only a claim of our own uses a slot in the run cap.
+    sends++;
 
     try {
       let email;
