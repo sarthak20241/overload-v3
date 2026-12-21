@@ -26,7 +26,8 @@ import { hidesOpening, OnDemandLoader, OpeningLine } from "../../supabase/functi
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
 import { readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { type Case, CASES } from "./cases.ts";
-import { HELD, makeWorld, USER_CONTEXT, OWN_DAY_USER_CONTEXT, WEEK_HELD, WEEK_USER_CONTEXT } from "./world.ts";
+import { HELD, makeWorld, ROUTINE_CARD_STORE, USER_CONTEXT, OWN_DAY_USER_CONTEXT, WEEK_HELD, WEEK_USER_CONTEXT } from "./world.ts";
+import { prepareRoutineCard, routineCardBackText } from "../../supabase/functions/ai-coach/routineCard.ts";
 
 const KEY = Deno.env.get("ANTHROPIC_API_KEY");
 if (!KEY) { console.error("Set ANTHROPIC_API_KEY. This run uses API credit."); Deno.exit(2); }
@@ -68,7 +69,7 @@ const cold = (steps: Usage[]) => steps.reduce((t, s, i) => t + price(i ? s : { .
 const warm = (steps: Usage[]) => steps.reduce((t, s, i) => t + price(i ? s : { ...s, write: 0, read: s.write + s.read }), 0);
 
 const promptFor = (userContext: unknown) => buildSystemPrompt({
-  userContext, mode: "chat", leanContext: true, richReplies: true, clipReplies: true, clipCards: true,
+  userContext, mode: "chat", leanContext: true, richReplies: true, choiceReplies: true, clipReplies: true, clipCards: true,
   appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, onDemand: ARM === "ondemand",
 });
 const PLAIN = promptFor(USER_CONTEXT), WEEK = promptFor(WEEK_USER_CONTEXT), OWN_DAY = promptFor(OWN_DAY_USER_CONTEXT);
@@ -81,11 +82,12 @@ async function ask(c: Case): Promise<Result> {
   const loader = new OnDemandLoader(built.onDemand);
   const r: Result = { id: c.id, text: "", card: null, calls: [], lookups: "", steps: [], seconds: 0, codeFails: [], judgeFails: [], untrue: "" };
   const started = Date.now();
+  let backs = 0;
   for (let step = 0; step < MAX_STEPS; step++) {
     const data = await api({ model: SONNET_MODEL, max_tokens: 1400, system: built.system, tools: built.tools, messages, ...SONNET_SETTINGS });
     r.steps.push(usageOf(data.usage));
     let said = "";
-    const opening = new OpeningLine(!!built.onDemand || !!c.week, (t) => { said += t; });
+    const opening = new OpeningLine(true, (t) => { said += t; }); // chat holds every call's first line (index.ts)
     for (const b of data.content) {
       if (b.type === "tool_use") opening.tool(hidesOpening(loader.handles(b.name), b.name, !!c.week));
       else opening.push(b.text ?? b.thinking ?? "");
@@ -96,8 +98,19 @@ async function ask(c: Case): Promise<Result> {
     if (data.stop_reason !== "tool_use" || uses.length === 0) break;
     const card = uses.find((u: Json) => STRUCTURED_TOOLS.has(u.name) && !loader.handles(u.name));
     if (card) {
+      // Routine cards are built by the server before the app sees them (index.ts routineBack).
+      const made = card.name === "propose_app_action" ? await prepareRoutineCard(card.input ?? {}, ROUTINE_CARD_STORE, "u") : null;
+      if (made && !made.ok && backs < 2) {
+        backs++;
+        r.calls.push("propose_app_action__routine_back");
+        r.lookups += `propose_app_action(${JSON.stringify(card.input)}) -> NOT SHOWN: ${made.problems.join(" | ")}\n`;
+        messages.push({ role: "assistant", content: data.content }, { role: "user", content: uses.map((u: Json) => ({
+          type: "tool_result", tool_use_id: u.id, content: JSON.stringify(u === card ? { shown: false, error: routineCardBackText(made.problems) } : { note: "Not run. Call it again if you still need it." }) })) });
+        continue;
+      }
       r.calls.push(...uses.map((u: Json) => u.name));
-      r.card = { name: card.name, input: card.input };
+      r.card = { name: card.name, input: made?.ok ? made.input : card.input };
+      if (made && !made.ok) r.codeFails.push(`routine card the app would drop: ${made.problems.join(" | ").slice(0, 300)}`);
       break;
     }
     const loads = uses.filter((u: Json) => loader.handles(u.name));
@@ -127,6 +140,10 @@ function inCode(c: Case, r: Result) {
   if ((r.text + JSON.stringify(r.card ?? "")).includes("—")) r.codeFails.push("em dash");
   const plumbing = r.text.match(/[^.\n]*\b(load(ing)? (the|that|those|up) [^.\n]*tools?|database tool|load_tools|app[_ ]actions?|change_days|save_food)\b[^.\n]*/i);
   if (plumbing) r.codeFails.push(`talks about its tools: "${plumbing[0].trim().slice(0, 120)}"`);
+  // The user knows routines and exercises by name only (Cindy, Dec 21: "I need the routine's ID").
+  const insides = r.text.match(/[^.\n]*\b(ids?|uuids?|slots?|exercise_id|routine_id)\b[^.\n]*/i);
+  if (insides) r.codeFails.push(`talks about app ids or slots: "${insides[0].trim().slice(0, 120)}"`);
+  if (c.choices && !/```choices\s*\n/.test(r.text)) r.codeFails.push("no choices block for a question with options");
   if (!r.text.trim() && !r.card) r.codeFails.push("empty reply");
 }
 

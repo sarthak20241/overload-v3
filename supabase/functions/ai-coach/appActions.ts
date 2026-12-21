@@ -60,7 +60,7 @@ For an explicit request to do something in Overload, use the tool that produces 
 - Change a one-day nutrition target (set_day_targets with calories, protein_g, carb_g, fat_g and date), or clear it (clear_day_targets). For a change to just one number, read their existing targets and preserve the other numbers. A lasting target change still uses propose_targets where available.
 - Change the weekly workout goal (set_weekly_sessions with sessions), change Drona auto-adjust (set_auto_adjust with enabled), or archive the current Goal & Plan (end_plan).
 - Log or delete a saved meal (log_saved_meal or delete_saved_meal with its ID from coach_list_saved_meals). Logging needs a meal slot, servings and date can default. For a deletion from the existing diary use delete_food_entry with the exact meal entry ID. Look up the date and match the item before offering deletion.
-- Rename or delete a saved routine (rename_routine or delete_routine with the routine ID, plus new name for rename). Call coach_find_routines first. Start a saved routine (start_routine with its ID) or open an empty workout (start_workout). If a live session is already active let Overload resume it. For edits to a completed workout offer edit_workout with the exact workout ID, which opens the editor.
+- Rename or delete a saved routine (rename_routine or delete_routine with the routine ID, plus new name for rename). Call coach_find_routines first to get the ID yourself; the user never gives one. Start a saved routine (start_routine with its ID) or open an empty workout (start_workout). If a live session is already active let Overload resume it. For edits to a completed workout offer edit_workout with the exact workout ID, which opens the editor.
 - Save or remove a standing exercise note (set_exercise_note with id from the exercise catalog and note). Use an empty note only for an explicit removal.
 - For actions that need the phone or a native confirmation flow, offer open_screen. Examples: health permissions or sleep history go to health, video analysis to form_check, imports to import_workouts, subscription management to profile or upgrade, account settings to profile. Opening a screen does not perform the action there.
 Use read tools to get exact record IDs. If several records match, ask which one. If asked for several independent changes, offer the first card and tell the user the others are still pending. For new food, use create_custom_food or create_custom_meal. When they only ask to log it, set log_only true so it goes straight to the diary without adding to My Meals. Set log_date for a specific local date. The existing tools handle logging a completed workout, scheduling a workout for a day, and editing a live workout where available.
@@ -94,16 +94,35 @@ export const APP_ACTION_TOOL_V2 = {
       category: { type: 'string', enum: ['Barbell', 'Dumbbell', 'Cable', 'Machine', 'Bodyweight', 'Other'] },
       metric_type: { type: 'string', enum: ['weight_reps', 'bodyweight_reps', 'weighted_bodyweight', 'assisted_bodyweight',
         'duration', 'duration_weight', 'distance_duration', 'weight_distance', 'resistance_duration'] },
-      slots: {
-        type: 'array', maxItems: 30, description: 'The COMPLETE, ordered exercise list for create_routine/edit_routine. Omit to edit only the routine name or description.',
+      routine: { type: 'string', description: 'edit_routine: the routine to change, by its name as the user sees it ("Upper B"). The app finds it; you need no id.' },
+      changes: {
+        type: 'array', maxItems: 20,
+        description: 'edit_routine: only what changes, in order. Every exercise you do not name stays exactly as it is. add puts an exercise at the end (or after another, or at the start); remove drops one; replace swaps one for another in the same place, keeping its sets and reps unless you give new ones; update changes one exercise\'s sets, reps, rest, time, distance or note.',
         items: {
           type: 'object',
           properties: {
-            exercise_id: { type: 'string' }, sets: { type: 'integer' }, reps_min: { type: 'integer' },
+            op: { type: 'string', enum: ['add', 'remove', 'replace', 'update'] },
+            exercise: { type: 'string', description: 'The exercise by name: the one to add (its catalog name), or the one in the routine to remove, replace or update.' },
+            with: { type: 'string', description: 'replace: the catalog name of the exercise that comes in.' },
+            after: { type: 'string', description: 'add: put it after this exercise of the routine. Omit for the end.' },
+            position: { type: 'string', enum: ['start', 'end'] },
+            sets: { type: 'integer' }, reps_min: { type: 'integer' }, reps_max: { type: 'integer' }, rest_seconds: { type: 'integer' },
+            duration_seconds: { type: 'integer' }, distance_m: { type: 'integer' }, note: { type: 'string' },
+          },
+          required: ['op', 'exercise'],
+          additionalProperties: false,
+        },
+      },
+      slots: {
+        type: 'array', maxItems: 30, description: 'create_routine: the ordered exercise list. edit_routine: only to replace the WHOLE routine; for a few changes send changes instead. Omit to edit only the routine name or description.',
+        items: {
+          type: 'object',
+          properties: {
+            exercise: { type: 'string', description: 'The exercise by its catalog name. The app finds its id.' },
+            exercise_id: { type: 'string', description: 'Only when you already read it; exercise alone is enough.' }, sets: { type: 'integer' }, reps_min: { type: 'integer' },
             reps_max: { type: 'integer' }, rest_seconds: { type: 'integer' }, duration_seconds: { type: 'integer' },
             distance_m: { type: 'integer' }, note: { type: 'string' }, superset_group: { type: 'integer' },
           },
-          required: ['exercise_id'],
           additionalProperties: false,
         },
       },
@@ -141,7 +160,8 @@ export const FINISHED_WORKOUT_SETS_TOOL = {
 export const APP_ACTION_V2_BEHAVIOR = `<finished_workout_actions>
 When the user asks for a specific edit to a completed workout, you can prepare it right in chat. Use coach_get_recent_workouts to identify the correct workout. If several match, ask which one. Use coach_get_finished_workout_sets for exact set/exercise IDs and their current values before changing sets. Call propose_app_action with update_finished_workout, the workout UUID, and the specific name, notes or operations the user asked for. An added exercise is one add_set operation per completed set, using an exercise UUID from coach_search_exercise_catalog. Edit only the requested values; keep untouched sets and notes. For a whole workout deletion use delete_finished_workout with the exact ID and show the card. The tap confirms the change. Use edit_workout only when the user specifically wants to see the editor or has not said what to change and chooses to edit manually.
 - Use edit_food_entry for an existing diary line. Get its ID, date and units from coach_list_logged_meals. Send only the changed quantity, name, meal, date or calories/macros. Quantity scales nutrition automatically. Never guess corrected nutrition numbers. Use rename_saved_meal for a saved item's label.
-- Use create_routine for an explicit request to save a new routine, with name and the complete ordered slots. For edit_routine, first call coach_find_routines with include_exercises true. Send the full list only for an exercise change, preserving every other exercise, order, set, rest, target, cue and superset exactly. Send name/description alone for header changes. Use coach_search_exercise_catalog for exact exercise IDs. If they want an exercise the catalog does not have, offer create_custom_exercise for it first; never put the nearest one in its place.
+- Routines are named, never numbered: name the routine (routine) and each exercise (exercise) the way the app shows them, and the app finds every id itself. For edit_routine send changes: only what changes (add, remove, replace, update); every other exercise, its order, sets, rest, targets, notes and supersets stay as they are. One card can hold every change to that routine, so put all of them on one card. Send name or description alone for header changes. Use create_routine for a new routine, with name and slots (each exercise by name with its sets and reps). Check a name you are not sure of with coach_search_exercise_catalog first, and use coach_find_routines when you need to see what a routine holds. If they want an exercise the catalog does not have, offer create_custom_exercise for it first; never put the nearest one in its place. If the card comes back NOT SHOWN, fix what it says and send it again in the same reply.
+- Ids, slots, order numbers and metric types are the app's, not the user's. Never ask the user for one, never say you need one, never mention them. Find them with your tools, or name the thing and let the card find it.
 - Use create_custom_exercise, edit_custom_exercise, or delete_custom_exercise for personal exercises only. Ask for missing muscle group, equipment and recording metric on create. Find the exact ID in the exercise catalog for edits.
 - Use delete_body_log only for an explicit deletion with a date and metric. For a tape measurement get its site. Use set_goal_weight with weight unit, set_height with centimetres, set_weight_unit with kg or lbs, and set_theme with dark, light or volt for direct profile or device preference changes.
 </finished_workout_actions>`;

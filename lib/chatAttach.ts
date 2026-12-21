@@ -115,8 +115,12 @@ export function chatRoundSlot(s: {
   hasSendable: boolean;
   micAvailable: boolean;
   micBusy: boolean;
-}): 'stop' | 'mic' | 'send' {
-  if (s.loading) return 'stop';
+  /** Words typed while Drona replies send once the reply ends, instead of the
+   *  button turning into stop under the thumb (Dec 21: a user typed her answer
+   *  mid-reply and her tap stopped it, five times, so no card ever arrived). */
+  queue?: boolean;
+}): 'stop' | 'mic' | 'send' | 'queue' {
+  if (s.loading) return s.queue && s.hasSendable ? 'queue' : 'stop';
   if (!s.micAvailable) return 'send';
   // A clip in progress keeps the mic: swapping it out would end the clip.
   if (s.micBusy) return 'mic';

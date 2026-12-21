@@ -23,6 +23,9 @@ Deno.test("round button: mic when empty, send with words or a file, stop while r
   assertEquals(chatRoundSlot({ ...base, hasSendable: true }), "send");
   assertEquals(chatRoundSlot({ ...base, loading: true }), "stop");
   assertEquals(chatRoundSlot({ ...base, loading: true, hasSendable: true }), "stop");
+  // The main chat queues words typed mid-reply; with nothing typed it still stops.
+  assertEquals(chatRoundSlot({ ...base, loading: true, hasSendable: true, queue: true }), "queue");
+  assertEquals(chatRoundSlot({ ...base, loading: true, queue: true }), "stop");
   // No mic on this build: send stays (dim) so the row is never empty.
   assertEquals(chatRoundSlot({ ...base, micAvailable: false }), "send");
   // A clip in progress keeps the mic even once words land.

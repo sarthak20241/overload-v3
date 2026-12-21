@@ -271,7 +271,8 @@ function MessageContent({
   citations,
   textColor,
   streaming = false,
-}: { content: string; citations?: Citation[]; textColor: string; streaming?: boolean }) {
+  onChoose,
+}: { content: string; citations?: Citation[]; textColor: string; streaming?: boolean; onChoose?: (text: string) => void }) {
   const { C } = useTheme();
   // No em dashes in the coach's voice (user preference): the model still emits
   // them despite the system-prompt rule, so normalize at the render boundary.
@@ -367,7 +368,7 @@ function MessageContent({
             </View>
           );
         }
-        return <RichBlock key={bi} block={block} inline={(t) => renderInline(t)} />;
+        return <RichBlock key={bi} block={block} inline={(t) => renderInline(t)} onChoose={onChoose} />;
       })}
     </View>
   );
@@ -755,7 +756,7 @@ function callAICoachStreaming(
           // named exercise a card with a YouTube button (clips_v2), and shows a
           // form picture the server drew (pictures_v1). The
           // server teaches Drona each format only when its tag is present.
-          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4', 'app_actions_v5'] : []),
+          ui: ['blocks_v1', 'clips_v1', 'clips_v2', 'pictures_v1', ...(options.appActions ? ['choices_v1', 'app_actions_v1', 'app_actions_v2', 'app_actions_v3', 'app_actions_v4', 'app_actions_v5'] : []),
             ...(options.actionApprovalReceipts ? ['action_approval_receipts_v1'] : [])],
           ...(options.forceTool ? { force_tool: options.forceTool } : {}),
           ...(mode ? { mode } : {}),
@@ -2173,7 +2174,14 @@ function ChatScreen({
       return prev.filter((f) => f.id !== id);
     });
   }, []);
-  const roundSlot = chatRoundSlot({ loading, hasSendable: hasSendable(input, pendingFiles), micAvailable, micBusy });
+  const roundSlot = chatRoundSlot({ loading, hasSendable: hasSendable(input, pendingFiles), micAvailable, micBusy, queue: true });
+  // Words typed while Drona replies wait for the reply to end, then go (chatRoundSlot queue).
+  const [queuedSend, setQueuedSend] = useState(false);
+  useEffect(() => {
+    if (!queuedSend) return;
+    if (!hasSendable(input, pendingFiles)) { setQueuedSend(false); return; }
+    if (!loading) { setQueuedSend(false); handleSend(); }
+  }, [queuedSend, loading, input, pendingFiles, handleSend]);
 
   // Stop generating. Aborts the request (no more tokens billed), keeps whatever
   // the coach had already said, and drops the bubble if he had not started.
@@ -2946,6 +2954,8 @@ function ChatScreen({
                     citations={msg.citations}
                     textColor={C.foreground}
                     streaming={streaming}
+                    // Only the newest reply's options can be tapped; the tap is their message.
+                    onChoose={!loading && idx === messages.length - 1 ? (text) => handleSend(text) : undefined}
                   />
                 ) : (
                   <>
@@ -3215,13 +3225,25 @@ function ChatScreen({
               style={[s.chatInput, { color: C.foreground }]}
               multiline
               maxLength={500}
-              onSubmitEditing={() => { if (!draft.drafting) handleSend(); }}
+              onSubmitEditing={() => { if (!draft.drafting) { if (loading) setQueuedSend(true); else handleSend(); } }}
               blurOnSubmit
             />
             {/* One round button (lib/chatAttach chatRoundSlot): the mic while
                 there is nothing to send, send once there is, stop while Drona
-                replies. A clip in progress keeps the mic. */}
-            {roundSlot === 'stop' ? (
+                replies. Words typed while he replies wait and go when he is
+                done (a clock while they wait; tap it to keep them). A clip in
+                progress keeps the mic. */}
+            {roundSlot === 'queue' ? (
+              <TouchableOpacity
+                onPress={() => { haptics.tick(); setQueuedSend((q) => !q); }}
+                style={[s.sendBtn, { backgroundColor: queuedSend ? C.muted : C.primary }]}
+                accessibilityRole="button"
+                accessibilityLabel={queuedSend ? 'Sends when Drona finishes. Tap to hold it.' : 'Send when Drona finishes'}
+                hitSlop={6}
+              >
+                <Icon name={queuedSend ? 'clock' : 'arrow-up'} size={17} color={queuedSend ? C.textMuted : C.primaryFg} />
+              </TouchableOpacity>
+            ) : roundSlot === 'stop' ? (
               <TouchableOpacity
                 onPress={handleStop}
                 style={[s.sendBtn, { backgroundColor: C.foreground }]}

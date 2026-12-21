@@ -12,7 +12,8 @@ import { Icon } from '@/components/ui/Icon';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
-import type { ChartBlock, ChartPoint, CoachBlock, ProgressItem, StatItem } from '@/lib/coachBlocks';
+import type { ChartBlock, ChartPoint, ChoicesBlock, CoachBlock, ProgressItem, StatItem } from '@/lib/coachBlocks';
+import { haptics } from '@/lib/haptics';
 import { PulsingStatus } from './OrbStage';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
 import { CLIP_STAGE, ClipStill, ExerciseClipLoop, clipStageColor, openExerciseDetails } from '@/components/exercises/ExerciseClip';
@@ -434,6 +435,7 @@ const PENDING_LABEL = {
   table: 'Building a table',
   progress: 'Checking your progress',
   picture: 'Drawing it for you',
+  choices: 'Putting your options together',
 };
 
 export function PendingBlock({ what }: { what: keyof typeof PENDING_LABEL }) {
@@ -604,9 +606,71 @@ export function PictureView({ id, caption }: { id: string; caption: string }) {
   );
 }
 
+// ─── Choices ─────────────────────────────────────────────────────────────────
+/**
+ * Options Drona asks the user to pick from. One answer: a tap sends it. Several:
+ * tick, then Send. The tap goes back as the user's own message, word for word.
+ * Only the newest reply's options can be used (onChoose is given only there);
+ * older ones stay as a quiet record of what was offered.
+ */
+export function ChoicesView({ block, onChoose }: { block: ChoicesBlock; onChoose?: (text: string) => void }) {
+  const { C } = useTheme();
+  const [picked, setPicked] = useState<string[]>([]);
+  const live = !!onChoose;
+  const tap = (option: string) => {
+    if (!onChoose) return;
+    haptics.tick();
+    if (!block.multi) return onChoose(option);
+    setPicked((prev) => (prev.includes(option) ? prev.filter((o) => o !== option) : [...prev, option]));
+  };
+  return (
+    <View style={[s.frame, s.choices, { borderColor: C.borderSubtle, backgroundColor: C.card }]}>
+      {block.question ? <Text style={[s.choicesQuestion, { color: C.foreground }]}>{block.question}</Text> : null}
+      {block.multi && live ? <Text style={[s.choicesHint, { color: C.textMuted }]}>Pick any that fit</Text> : null}
+      <View style={s.choicesWrap}>
+        {block.options.map((option) => {
+          const on = picked.includes(option);
+          return (
+            <Pressable
+              key={option}
+              disabled={!live}
+              onPress={() => tap(option)}
+              accessibilityRole={block.multi ? 'checkbox' : 'button'}
+              accessibilityState={block.multi ? { checked: on, disabled: !live } : { disabled: !live }}
+              style={({ pressed }) => [
+                s.choice,
+                {
+                  borderColor: on ? C.accentText : C.borderSubtle,
+                  backgroundColor: on ? C.accent : C.background,
+                  opacity: !live ? 0.55 : pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              {block.multi ? <Icon name={on ? 'check' : 'plus'} size={14} color={on ? C.accentFg : C.textMuted} /> : null}
+              <Text style={[s.choiceText, { color: on ? C.accentFg : C.foreground }]}>{option}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {block.multi && live ? (
+        <Pressable
+          disabled={picked.length === 0}
+          onPress={() => { haptics.tick(); onChoose?.(block.options.filter((o) => picked.includes(o)).join(', ')); }}
+          accessibilityRole="button"
+          style={({ pressed }) => [s.choicesSend, { backgroundColor: C.accent, opacity: picked.length === 0 ? 0.35 : pressed ? 0.7 : 1 }]}
+        >
+          <Text style={[s.choicesSendText, { color: C.accentFg }]}>{picked.length > 1 ? `Send ${picked.length}` : 'Send'}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 /** One rich block. Text blocks stay with the caller (they need its inline renderer). */
-export function RichBlock({ block, inline }: { block: CoachBlock; inline: Inline }) {
+export function RichBlock({ block, inline, onChoose }: { block: CoachBlock; inline: Inline; onChoose?: (text: string) => void }) {
   switch (block.type) {
+    case 'choices':
+      return <ChoicesView block={block} onChoose={onChoose} />;
     case 'table':
       return <TableView header={block.header} rows={block.rows} align={block.align} inline={inline} />;
     case 'chart':
@@ -697,6 +761,17 @@ const s = StyleSheet.create({
   statLabel: { fontSize: 12, marginTop: 2 },
   statNote: { fontSize: 12, marginTop: 4, fontWeight: FontWeight.medium },
 
+  choices: { padding: Spacing.md, gap: 10 },
+  choicesQuestion: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, lineHeight: 19 },
+  choicesHint: { fontSize: 12, marginTop: -6 },
+  choicesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: Radius.full, paddingHorizontal: 14, paddingVertical: 9, maxWidth: '100%',
+  },
+  choiceText: { fontSize: FontSize.sm, fontWeight: FontWeight.medium, flexShrink: 1 },
+  choicesSend: { alignSelf: 'flex-start', borderRadius: Radius.full, paddingHorizontal: 18, paddingVertical: 9 },
+  choicesSendText: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
   pending: { height: 88, alignItems: 'center', justifyContent: 'center' },
   brokenText: { fontSize: FontSize.sm, fontStyle: 'italic' },
   pendingText: { fontSize: FontSize.sm, fontWeight: FontWeight.medium },

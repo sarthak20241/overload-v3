@@ -110,6 +110,8 @@ deno test --allow-all scripts/food-box-eval/grade.test.ts
 # Edge function unit tests (the one real test suite).
 deno test --allow-all supabase/functions/ai-coach/
 deno test --allow-all supabase/functions/revenuecat-webhook/
+deno test --allow-all supabase/functions/ai-coach/routineCard.test.ts # routine cards named the user's way (routine and exercises by name, edits as add/remove/replace/update) become the full card the app reads; anything unresolved goes back to Drona in the same reply, never to the user as a question about ids
+# Drona chat eval, routine cards and questions (Cindy, Eilidh Dec 20-21): ONLY=abs-to-push,treadmill-all,listed-routine,which-swap in drona-chat-eval
 deno test --allow-all supabase/functions/ai-coach/userInputs.test.ts # every message a person sends is kept in user_inputs when it arrives, before any limit, paywall or model call (a refused or failed message too)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/user_inputs.check.ts # user_inputs on PGlite: one row per message, profile answers keep their old text and date, a visitor's words move to their account, gone with the account (not in CI)
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket

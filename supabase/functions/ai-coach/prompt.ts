@@ -45,6 +45,8 @@ export interface PromptContext {
   // Only then is Drona taught the format: an older app would show the raw
   // fenced JSON, so the teaching rides on what the client says it can draw.
   richReplies?: boolean;
+  // The client draws a choices block as tappable options (ui: choices_v1).
+  choiceReplies?: boolean;
   appActions?: boolean;
   appActionsV2?: boolean;
   appActionsV3?: boolean;
@@ -406,6 +408,28 @@ Rules:
 - At most one chart and one table per reply. Inside a fence put valid JSON only, on its own lines.
 - A one-line lookup answer never gets a block.
 </showing_data>`;
+
+// What Drona may ask a person, and how (Dec 21: Cindy was asked for "the
+// routine's ID", answered a working note as if it were a question, and listed
+// her Upper B one line at a time while Drona read each line as a new topic).
+// Every chat gets it; the choices block only a client that draws it.
+export function askingBehavior(choices: boolean): string {
+  return `<asking_the_user>
+- Never ask the user for anything only the app knows: an id, a slot, an order number, a metric type, a table or field name. Find it with your tools, or name the thing on a card and let the app find it. Never mention these words to them, not even to explain what you are doing.
+- Ask only what they can answer from their own life: what they want, what they did, how it felt, what hurts, what kit and time they have.
+- Short lines with exercises and numbers ("3 sets leg press", "abs 3 reps", "2 minutes stair machine"), in one message or one after another, are most likely them telling you their routine or a session. Read them together, not each as a new question. Say back in one line what you understood ("So Upper B for you is overhead press, lat pulldown, ..., abs 3 sets and 2 minutes on the stairs") and offer the card that keeps it: edit_routine with changes for a routine they already have, create_routine for a new one, or log it if they say they did it today. If you cannot tell which they mean, ask with options.
+- One question at a time, and only one you need. When a turn does not tell you more than the last one, do not repeat your reading of it: ask.
+${choices ? `- When they must pick, give the options instead of an open question ("which exercise would you like?"). Write a fenced block tagged choices holding one JSON object, at the end of your reply:
+\`\`\`choices
+{"question":"Which back machine is it?","multi":false,"options":["Seated cable row","Lat pulldown","Back extension"]}
+\`\`\`
+  - multi false when one answer fits (which routine, which machine); true when several can (which days, which exercises to add). The app shows a Send button for multi.
+  - 2 to 6 options, each a few plain words (at most 40 letters) in the user's language, concrete and drawn from their data where you can: their routines by name, catalog exercises that fit what they said, their days. No "Other": they can always type.
+  - The question in the block is the question: do not write it again as text. A line before it may say why you ask.
+  - At most one block per reply. Not for a yes or no to a change (the card is that question), and not when one answer is clearly right: then just do it.
+  - Their tap comes back as their message, word for word.` : `- When they must pick, put the few options in the question itself ("Seated cable row, lat pulldown or back extension?") instead of an open question.`}
+</asking_the_user>`;
+}
 
 // Form clips in a reply (client: lib/coachBlocks.ts reads the fence,
 // components/coach/CoachBlocks.tsx plays the loops). Only sent to clients that
@@ -1810,6 +1834,8 @@ export function buildSystemPrompt(ctx: PromptContext): {
   // Drawn blocks only where the reply is shown as a chat message, and only to
   // a client that can draw them.
   const richBlock = ctx.richReplies && !forcedMode ? `\n\n${RICH_REPLY_BEHAVIOR}` : '';
+  // Chat and the builder chats: never ask for app details; options as a block where drawn.
+  const askBlock = !forcedMode ? `\n\n${askingBehavior(ctx.choiceReplies === true)}` : '';
   const clipBlock = ctx.clipReplies && !forcedMode ? `\n\n${ctx.clipCards ? CLIP_CARD_BEHAVIOR : CLIP_REPLY_BEHAVIOR}` : '';
   // Derived once for both the words and the tool, like carriesProposeTargets.
   const carriesFormPictures = ctx.formPictures === true && ctx.clipReplies === true && !forcedMode;
@@ -1847,8 +1873,8 @@ export function buildSystemPrompt(ctx: PromptContext): {
   } : undefined;
   const topics = ON_DEMAND_TOPICS.filter((t) => packs?.[t]);
   const staticText = forcedMode ? buildRules(mode) : packs
-    ? `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_READING}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_IN_CHAT}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${pictureBlock}\n\n${onDemandBehavior(topics)}${behaviorBlock}${approvalReceiptBlock}`
-    : `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${clipBlock}${pictureBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}${approvalReceiptBlock}`;
+    ? `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_READING}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_IN_CHAT}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${askBlock}${clipBlock}${pictureBlock}\n\n${onDemandBehavior(topics)}${behaviorBlock}${approvalReceiptBlock}`
+    : `<role>${ROLE}</role>\n\n${CORE_PRINCIPLES}\n\n${APP_FEATURES}\n\n${DATA_SCHEMA}\n\n${RECOVERY_COACHING}\n\n${NUTRITION_COACHING}\n\n${PROGRAM_COACHING}${targetBlock}\n\n${EXERCISE_NOTES}\n\n${PROFILE_NOTES}\n\n${MEMORY}${leanBlock}\n\n${ANSWER_POLICY}\n\n${WRITING_STYLE}\n\n${PERSONA_EXAMPLES}${richBlock}${askBlock}${clipBlock}${pictureBlock}${foodBlock}${scheduleBlock}${appActionBlock}${behaviorBlock}${approvalReceiptBlock}`;
   const blocks: AnthropicSystemBlock[] = [
     {
       type: 'text',
