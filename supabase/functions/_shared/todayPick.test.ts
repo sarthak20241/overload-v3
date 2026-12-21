@@ -101,6 +101,35 @@ Deno.test("a session that ran past midnight counts as done today", () => {
   assertEquals(pick.kind, "complete");
 });
 
+Deno.test("a walk from Health Connect or Apple Health does not mark today done", () => {
+  for (const source of ["health_connect", "healthkit"]) {
+    const walk = {
+      name: "Walk", source,
+      started_at: new Date("2026-09-13T08:12:00").toISOString(),
+      finished_at: new Date("2026-09-13T08:39:00").toISOString(),
+    };
+    const pick = pickToday({ routines: newestFirst, workouts: [walk], program, now: NOW });
+    assertEquals(pick.kind, "planned");
+    assertEquals(pick.routine?.id, "d1");
+  }
+});
+
+Deno.test("a session logged in the app after an imported walk still shows done", () => {
+  const workouts = [
+    { name: "Lower", started_at: new Date("2026-09-13T07:00:00").toISOString() },
+    { name: "Walk", source: "health_connect", started_at: new Date("2026-09-13T12:00:00").toISOString() },
+  ];
+  const pick = pickToday({ routines: newestFirst, workouts, program, now: NOW });
+  assertEquals(pick.kind, "complete");
+  if (pick.kind !== "complete") throw new Error("Expected today's workout to be complete");
+  assertEquals(pick.completedWorkout?.name, "Lower");
+});
+
+Deno.test("a session sent by Drona's connector (mcp) still marks today done", () => {
+  const w = { name: "Push", source: "mcp", started_at: new Date("2026-09-13T07:00:00").toISOString() };
+  assertEquals(pickToday({ routines: newestFirst, workouts: [w], program, now: NOW }).kind, "complete");
+});
+
 Deno.test("yesterday's session is not today's, even without finished_at", () => {
   const legacy = { name: "Arms", started_at: new Date("2026-09-12T20:00:00").toISOString(), finished_at: null };
   assertEquals(pickToday({ routines: newestFirst, workouts: [legacy], program, now: NOW }).kind, "planned");
@@ -449,4 +478,12 @@ Deno.test("own way: the tester's fortnight, replayed, moves on from Legs", () =>
   // The day after the full-body session trained all of Legs, Legs is not offered.
   assertEquals(on("2026-09-22"), "rest>Push");
   assertEquals(on("2026-09-23"), "Pull");
+});
+
+Deno.test("saved: a walk from Health Connect today keeps the saved session on the card", () => {
+  const walk = { name: "Walk", source: "health_connect", started_at: "2026-09-13T08:12:00", finished_at: "2026-09-13T08:39:00" };
+  const r = view({ workouts: [walk] });
+  assertEquals(r.view.kind, "planned");
+  assertEquals(r.view.routine?.id, "d2");
+  assertEquals(r.needsRequest, false);
 });
