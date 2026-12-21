@@ -184,7 +184,7 @@ export function maxExercisesFor(capMinutes: number): number {
  * lifting). It sits last, so it used to be the first to go. Now the lifts are
  * trimmed around it, then its time or distance is shortened: to 10 minutes or
  * 1 km first, and under that only when one short lift is all that is left
- * beside it. It is not dropped.
+ * beside it. It is dropped last, and only when even that does not fit.
  */
 export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWorkout<E>>(
   w: W,
@@ -220,7 +220,7 @@ export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWork
     for (const e of kept) {
       if (!over()) return;
       const now = setWorkSeconds(e.reps) / 60;
-      const spare = now - (estimateWorkoutMinutes({ exercises }) - capMinutes) / e.sets;
+      const spare = now - (estimateWorkoutMinutes({ exercises }) - capMinutes) / Math.max(1, e.sets);
       if (now <= floorMinutes) continue;
       const minutes = Math.max(floorMinutes, Math.floor(spare));
       const unit = /(km|mi)\s*$/i.exec(e.reps)?.[1].toLowerCase();
@@ -233,6 +233,8 @@ export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWork
   while (over() && exercises.length > 1 && free() > (kept.length > 0 ? 1 : 0) && drop()) { /* trim */ }
   // Still over: the limit wins over the 10 minutes.
   shorten(1, 0.5);
+  // Two runs in ten minutes: the last one goes.
+  while (kept.length > 0 && over() && exercises.length > 1) exercises.pop();
   // One timed exercise longer than the whole session ("1 x 30min" under a 20
   // minute cap): no set or exercise is left to drop, so shorten its time.
   const last = exercises[0];

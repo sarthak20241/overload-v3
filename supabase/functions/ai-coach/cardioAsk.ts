@@ -59,7 +59,7 @@ export function isCardioLine(e: { name?: unknown; reps?: unknown }): boolean {
 export const isLongCardio = (e: { name?: unknown; reps?: unknown }): boolean =>
   isCardioLine(e) && (minutesOf(e.reps) >= 10 || Number(/^\s*(\d+(?:\.\d+)?)\s*(?:km|mi)\b/i.exec(String(e.reps ?? ""))?.[1] ?? 0) >= 1);
 
-type Exercise = { name?: unknown; reps?: unknown };
+type Exercise = { name?: unknown; reps?: unknown; sets?: unknown };
 const exercisesOf = (input: Record<string, unknown>): Exercise[] => {
   const one = (w: unknown) => {
     const list = (w as { exercises?: unknown } | null)?.exercises;
@@ -69,19 +69,28 @@ const exercisesOf = (input: Record<string, unknown>): Exercise[] => {
   return Array.isArray(input.workouts) ? input.workouts.flatMap(one) : one(input);
 };
 
-/** What they asked for, when the plan or workout has no cardio at all. */
+/** A 5 minute warm-up walk is not the 30 minutes they asked for. A line with no time counts. */
+function answers(e: Exercise, asked: string): boolean {
+  if (!isCardioLine(e)) return false;
+  const total = minutesOf(e.reps) * Math.max(1, Number(e.sets) || 1);
+  const wanted = Number(/(\d+)\s*-?\s*min/i.exec(asked)?.[1] ?? 10);
+  return total === 0 || total >= Math.min(10, wanted);
+}
+
+/** What they asked for, when the plan or workout has none of it on any day. */
 export function cardioLeftOut(tool: string, input: Record<string, unknown>, messages: string[]): string | null {
   if (tool !== "generate_plan" && tool !== "generate_workout") return null;
   const list = exercisesOf(input);
-  if (list.length === 0 || list.some(isCardioLine)) return null;
-  return cardioAsk(messages);
+  if (list.length === 0) return null;
+  const asked = cardioAsk(messages);
+  return asked && !list.some((e) => answers(e, asked)) ? asked : null;
 }
 
 /** The answer that goes back to the model with a plan that lost it. */
 export function cardioSendBack(tool: string, asked: string): Record<string, unknown> {
   return {
     shown: false,
-    reason: `The ${tool === "generate_plan" ? "plan" : "workout"} was not shown. It has no cardio, and the user asked for it in their sessions: "${asked}"`,
+    reason: `The ${tool === "generate_plan" ? "plan" : "workout"} was not shown. It does not have the cardio the user asked for in their sessions: "${asked}"`,
     next: `Call ${tool} again now, the same, with that cardio as its own exercise line on every day they asked for, in the order they asked (after the lifting unless they said otherwise), its time or distance in reps ("30min", "5km"). If they have changed their mind since, send it again as it was. Do not repeat the sentence you already wrote, and do not mention this check.`,
   };
 }
