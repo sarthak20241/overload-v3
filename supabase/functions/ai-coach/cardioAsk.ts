@@ -48,6 +48,8 @@ const minutesOf = (reps: unknown): number => {
   const m = /^\s*(\d+(?:\.\d+)?)(?:\s*-\s*\d+(?:\.\d+)?)?\s*(s|min)\b/i.exec(String(reps ?? ""));
   return m ? Number(m[1]) / (m[2].toLowerCase() === "s" ? 60 : 1) : 0;
 };
+/** 12 x 1 min is 12 minutes of cardio. */
+const allMinutes = (e: { reps?: unknown; sets?: unknown }): number => minutesOf(e.reps) * Math.max(1, Number(e.sets) || 1);
 
 export function isCardioLine(e: { name?: unknown; reps?: unknown }): boolean {
   const name = String(e.name ?? "");
@@ -55,9 +57,9 @@ export function isCardioLine(e: { name?: unknown; reps?: unknown }): boolean {
     || (/^\s*\d+(?:\.\d+)?\s*(?:km|mi)\b/i.test(String(e.reps ?? "")));
 }
 
-/** A cardio line long enough to be the cardio they asked for, not a warm-up: 10 minutes, or a distance of 1 km or more. */
-export const isLongCardio = (e: { name?: unknown; reps?: unknown }): boolean =>
-  isCardioLine(e) && (minutesOf(e.reps) >= 10 || Number(/^\s*(\d+(?:\.\d+)?)\s*(?:km|mi)\b/i.exec(String(e.reps ?? ""))?.[1] ?? 0) >= 1);
+/** A cardio line long enough to be the cardio they asked for, not a warm-up: 10 minutes in all its sets, or a distance of 1 km or more. */
+export const isLongCardio = (e: { name?: unknown; reps?: unknown; sets?: unknown }): boolean =>
+  isCardioLine(e) && (allMinutes(e) >= 10 || Number(/^\s*(\d+(?:\.\d+)?)\s*(?:km|mi)\b/i.exec(String(e.reps ?? ""))?.[1] ?? 0) >= 1);
 
 type Exercise = { name?: unknown; reps?: unknown; sets?: unknown };
 const exercisesOf = (input: Record<string, unknown>): Exercise[] => {
@@ -72,7 +74,7 @@ const exercisesOf = (input: Record<string, unknown>): Exercise[] => {
 /** A 5 minute warm-up walk is not the 30 minutes they asked for. A line with no time counts. */
 function answers(e: Exercise, asked: string): boolean {
   if (!isCardioLine(e)) return false;
-  const total = minutesOf(e.reps) * Math.max(1, Number(e.sets) || 1);
+  const total = allMinutes(e);
   const wanted = Number(/(\d+)\s*-?\s*min/i.exec(asked)?.[1] ?? 10);
   return total === 0 || total >= Math.min(10, wanted);
 }

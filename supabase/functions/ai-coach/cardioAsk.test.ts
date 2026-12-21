@@ -108,3 +108,17 @@ Deno.test("a short warm-up is not the cardio they asked for", () => {
   assertEquals(cardioLeftOut("generate_workout", walk("30"), ask), null);
   assertEquals(cardioLeftOut("generate_workout", walk("5min"), ["add a 5 min walk before every session"]), null);
 });
+
+Deno.test("intervals are kept like one long run: 3 x 5 min and 12 x 1 min", () => {
+  const lifts = ["Squat", "Bench", "Row", "Curl", "Press"].map((name) => ({ name, sets: 3, reps: "8-12", rest_seconds: 90 }));
+  for (const [sets, reps] of [[3, "5min"], [12, "1min"]] as const) {
+    for (const cap of [20, 30, 45]) {
+      const { workout } = fitWorkoutToMinutes({ exercises: [...lifts, { name: "Treadmill Run", sets, reps, rest_seconds: 30 }] }, cap, isLongCardio);
+      const run = workout.exercises.at(-1)!;
+      assert(estimateWorkoutMinutes(workout) <= cap, `${cap}: ${JSON.stringify(workout)}`);
+      assertEquals(run.name, "Treadmill Run");
+      assert(workout.exercises.length > 1, "a lift stays too");
+      assert(isLongCardio(run), `${cap}: ${JSON.stringify(run)}`);
+    }
+  }
+});

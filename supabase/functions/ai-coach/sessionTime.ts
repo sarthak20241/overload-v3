@@ -196,25 +196,28 @@ export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWork
   const over = () => estimateWorkoutMinutes({ exercises }) > capMinutes;
   const ceiling = restCeiling(capMinutes);
   for (const e of exercises) e.rest_seconds = Math.min(e.rest_seconds, ceiling);
-  const dropSet = (floor: number) => {
+  // Read once: a line of 12 x 1 min is still theirs when it has lost a set.
+  const kept = exercises.filter(keep);
+  const dropSet = (floor: number, from = exercises.filter((e) => !kept.includes(e))) => {
     let pick = -1;
     for (let i = 0; i < exercises.length; i++) {
-      if (exercises[i].sets > floor && (pick < 0 || exercises[i].sets >= exercises[pick].sets)) pick = i;
+      if (from.includes(exercises[i]) && exercises[i].sets > floor && (pick < 0 || exercises[i].sets >= exercises[pick].sets)) pick = i;
     }
     if (pick < 0) return false;
     exercises[pick].sets -= 1;
     return true;
   };
   const drop = () => {
-    const i = exercises.findLastIndex((e) => !keep(e));
+    const i = exercises.findLastIndex((e) => !kept.includes(e));
     if (i < 0) return false;
     exercises.splice(i, 1);
     return true;
   };
-  const free = () => exercises.filter((e) => !keep(e)).length;
+  const free = () => exercises.filter((e) => !kept.includes(e)).length;
   while (over() && dropSet(2)) { /* trim */ }
   while (over() && exercises.length > 3 && drop()) { /* trim */ }
-  const kept = exercises.filter(keep);
+  // Intervals lose rounds first, down to 10 minutes in all.
+  for (const e of kept) while (over() && e.sets > 1 && ((e.sets - 1) * setWorkSeconds(e.reps)) / 60 >= 10) e.sets -= 1;
   // A distance stays a distance: they asked for a run of 5 km, not 30 min.
   const shorten = (floorMinutes: number, floorDistance: number) => {
     for (const e of kept) {
@@ -233,6 +236,7 @@ export function fitWorkoutToMinutes<E extends TimedExercise, W extends TimedWork
   while (over() && exercises.length > 1 && free() > (kept.length > 0 ? 1 : 0) && drop()) { /* trim */ }
   // Still over: the limit wins over the 10 minutes.
   shorten(1, 0.5);
+  while (over() && dropSet(1, kept)) { /* trim */ }
   // Two runs in ten minutes: the last one goes.
   while (kept.length > 0 && over() && exercises.length > 1) exercises.pop();
   // One timed exercise longer than the whole session ("1 x 30min" under a 20
