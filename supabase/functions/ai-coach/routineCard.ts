@@ -168,7 +168,7 @@ function prescription(src: Record<string, unknown>, label: string, problems: str
     if (v == null) continue;
     if (key === "note") {
       if (typeof v !== "string" || v.trim().length > 250) problems.push(`${label}: a note is text of at most 250 characters.`);
-      else if (v.trim()) out.note = v.trim();
+      else out.note = v.trim(); // "" clears a note (update); dropped before the card goes out
       continue;
     }
     const n = Number(v);
@@ -336,7 +336,7 @@ export async function prepareRoutineCard(
   delete out.routine;
   delete out.changes;
   if (routine) out.id = routine.id;
-  if (slots) out.slots = slots.map(({ name: _n, ...slot }) => slot);
+  if (slots) out.slots = slots.map(({ name: _n, ...slot }) => (slot.note === "" ? (({ note: _x, ...rest }) => rest)(slot) : slot));
   return { ok: true, input: out, changed: true };
 }
 

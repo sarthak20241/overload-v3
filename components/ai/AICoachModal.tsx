@@ -2189,6 +2189,8 @@ function ChatScreen({
   // send is still well-formed.
   const handleStop = useCallback(() => {
     setAutoTurn(null);
+    // A stop is a stop: words waiting for the reply to end stay in the box.
+    setQueuedSend(false);
     if (!loading) return;
     // A reply cut short is not read aloud.
     skipReadAloudFor(pendingAssistantIdRef.current);

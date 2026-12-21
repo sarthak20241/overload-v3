@@ -107,7 +107,7 @@ export const APP_ACTION_TOOL_V2 = {
             after: { type: 'string', description: 'add: put it after this exercise of the routine. Omit for the end.' },
             position: { type: 'string', enum: ['start', 'end'] },
             sets: { type: 'integer' }, reps_min: { type: 'integer' }, reps_max: { type: 'integer' }, rest_seconds: { type: 'integer' },
-            duration_seconds: { type: 'integer' }, distance_m: { type: 'integer' }, note: { type: 'string' },
+            duration_seconds: { type: 'integer' }, distance_m: { type: 'integer' }, note: { type: 'string', description: 'The exercise note; an empty string removes it.' },
           },
           required: ['op', 'exercise'],
           additionalProperties: false,

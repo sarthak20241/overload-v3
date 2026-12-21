@@ -159,3 +159,9 @@ Deno.test("a routine named inside longer words is found ('upper b day')", async 
   assert(r.ok);
   assertEquals(r.input.id, id(100));
 });
+
+Deno.test("update with an empty note removes the note", async () => {
+  const r = await prepareRoutineCard({ action: "edit_routine", routine: "Upper B", changes: [{ op: "update", exercise: "Lat Pulldown", note: "" }] }, store(), ME);
+  assert(r.ok);
+  assertEquals((r.input.slots as Record<string, unknown>[])[1], { exercise_id: id(2), sets: 3, reps_min: 8, reps_max: 12, rest_seconds: 90 });
+});
