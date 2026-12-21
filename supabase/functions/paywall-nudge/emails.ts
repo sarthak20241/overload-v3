@@ -30,6 +30,15 @@ function greeting(firstName: string | null): string {
   return "Hi there,";
 }
 
+function isZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** "Dec 27" in the reader's own zone, or UTC when the zone is missing or bad. */
 export function shortDate(at: Date, timeZone: string | null): string {
   const fmt = (tz: string) =>
@@ -56,13 +65,17 @@ export function trialEmail(opts: {
   timeZone: string | null;
   canReply: boolean;
 }): Email {
-  const until = shortDate(opts.proUntil, opts.timeZone);
+  // A date only when the reader's zone is known: most brand-new accounts have
+  // none saved yet, and a UTC date can be a day off for them.
+  const when = opts.timeZone && isZone(opts.timeZone)
+    ? `until ${shortDate(opts.proUntil, opts.timeZone)}`
+    : "for the next 7 days";
   return {
     subject: "Your free 7 days of Overload Pro",
     text: `${greeting(opts.firstName)}\n\n` +
       `Thanks for signing up for Overload. We'd love for you to see what it can really do, ` +
       `so we've turned on a free 7-day Pro trial for you, no payment needed.\n\n` +
-      `It's already active on your account until ${until}. Just open the app and Drona, ` +
+      `It's already active on your account ${when}. Just open the app and Drona, ` +
       `food logging and your full plan are unlocked.\n\n` +
       closing(opts.canReply) +
       `Sarthak` + FOOTER,

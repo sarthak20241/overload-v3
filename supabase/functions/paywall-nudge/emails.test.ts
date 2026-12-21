@@ -13,6 +13,8 @@ Deno.test("no reply-to: the reply line is left out", () => {
   const e = trialEmail({ firstName: null, proUntil: new Date("2026-12-27T00:00:00Z"), timeZone: null, canReply: false });
   assert(e.text.startsWith("Hi there,"));
   assert(!e.text.includes("reply here"));
+  // No saved zone: no date that could be a day off.
+  assertStringIncludes(e.text, "active on your account for the next 7 days.");
 });
 
 Deno.test("a typed name that is not a plain word becomes Hi there", () => {
