@@ -90,6 +90,7 @@ export function createSearchLog(
   // The last search sent, so the same search coming back again (a re-render,
   // a new client) is not counted twice. Cleared once the words change.
   let sentKey: string | null = null;
+  let sentQuery: string | null = null;
 
   const stopTimer = () => {
     if (timer !== null) timers.clear(timer);
@@ -106,17 +107,20 @@ export function createSearchLog(
     const key = `${props.tab}\n${props.query}`;
     if (key === sentKey) return;
     sentKey = key;
+    sentQuery = props.query;
     send(props);
   };
 
   return {
     typing(query) {
       const q = cleanSearchQuery(query);
-      if (sentKey !== null && !sentKey.endsWith(`\n${q}`)) sentKey = null;
-      // A search still on its way is not final until it lands; the next
-      // finished() starts the wait again.
+      if (q !== sentQuery) { sentKey = null; sentQuery = null; }
       stopTimer();
-      if (!q) flush();
+      // An empty box: they gave up on what was there, which still counts.
+      if (!q) { flush(); return; }
+      // Other words: the waiting search no longer matches the box, and the
+      // one on its way replaces it when it lands.
+      if (waiting && cleanSearchQuery(waiting.query) !== q) waiting = null;
     },
     finished(search) {
       waiting = search;

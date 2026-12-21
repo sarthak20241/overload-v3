@@ -56,6 +56,14 @@ Deno.test("a search still on its way does not send the shorter one early", () =>
   assertEquals(sent.map((p) => p.query), ["chicken"]);
 });
 
+Deno.test("picking before the newer search lands sends nothing stale", () => {
+  const { sent, log, search } = setup();
+  search("chick");
+  log.typing("chicken"); // picked or left before "chicken" came back
+  log.flush();
+  assertEquals(sent.length, 0);
+});
+
 Deno.test("picking a food sends the search at once, and only once", () => {
   const { sent, clock, log, search } = setup();
   search("paneer");
