@@ -7,7 +7,8 @@
 // like a manual grant, making the profile row when there is none; a store
 // buyer, an existing Pro, an open server trial or a second call gets nothing;
 // the state read reports a nudge and the push platform; an account delete
-// takes the row; the cron secret check.
+// takes the row; the cron secret check. paywall_pro_grants comes from the
+// migration itself (it is not created anywhere else in this folder).
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
@@ -24,7 +25,6 @@ async function db() {
       tier_started_at timestamptz, tier_expires_at timestamptz, purchase_provider text, purchase_id text,
       timezone text, connect_plan text, connect_expires_at timestamptz, created_at timestamptz default now());
     create table public.coach_trials (clerk_user_id text, expires_at timestamptz, ended_at timestamptz);
-    create table public.paywall_pro_grants (clerk_user_id text primary key);
     create table public.push_tokens (token text, user_id text, platform text, updated_at timestamptz);`);
   await pg.exec(SQL);
   return pg;

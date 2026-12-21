@@ -28,6 +28,20 @@
 -- RLS on with no policies: only the service role reads or writes. An account
 -- delete takes the row (trigger, as quick_offer_starts has).
 
+-- paywall_pro_grants (the paywall-pro-grant function's ledger) was made in
+-- production outside this folder. The functions below read it, so a fresh
+-- database needs it too. Same shape as production; a no-op there.
+create table if not exists public.paywall_pro_grants (
+  clerk_user_id    text primary key references public.user_profiles(clerk_user_id) on delete cascade,
+  paywall_event_id uuid not null,
+  granted_at       timestamptz not null,
+  expires_at       timestamptz not null
+);
+alter table public.paywall_pro_grants enable row level security;
+revoke all on public.paywall_pro_grants from anon, authenticated;
+
+-- Once only is this table's job, not paywall_pro_grants': a nudge grant is
+-- recorded here (pro_until) and an account has at most one row.
 create table if not exists public.paywall_nudges (
   user_id       text primary key,
   arm           text not null check (arm in ('trial', 'coupon')),
