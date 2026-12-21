@@ -124,6 +124,7 @@ jobs:
           deno test --allow-all supabase/functions/_shared/
           deno test --allow-all supabase/functions/drona-cards/
           deno test --allow-all supabase/functions/drona-push/
+          deno test --allow-all supabase/functions/paywall-nudge/
           deno test --allow-all supabase/functions/drona-today/
           deno test --allow-all supabase/functions/revenuecat-webhook/
           deno test --allow-all supabase/functions/session-refresh/
