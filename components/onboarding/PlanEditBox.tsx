@@ -20,7 +20,7 @@
  * text is safe on Android.
  */
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
 import { Radius } from '@/constants/theme';
@@ -70,8 +70,11 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
   // the send arrow once there are words. No account here: visitor limits.
   const micReady = useMicAvailable(true);
   const [micBusy, setMicBusy] = useState(false);
-  // The words as they talk. One line fits about 28 letters, so it shows the end.
-  const draft = useMicDraft(text, setText, { max: PLAN_EDIT_MAX_CHARS, tail: 28 });
+  // The words as they talk: the box grows, so all of them show.
+  const draft = useMicDraft(text, setText, { max: PLAN_EDIT_MAX_CHARS, tail: PLAN_EDIT_MAX_CHARS });
+  // Room for a full message at normal text size. With big text on a short
+  // phone it stops here and scrolls, so the box stays above the keyboard.
+  const inputMaxHeight = Math.round(useWindowDimensions().height * 0.34);
   const showMic = micReady && (micBusy || text.trim().length === 0);
 
   if (signUpText && !busy) {
@@ -136,7 +139,7 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
       >
         <View style={[s.field, { backgroundColor: well.fill, borderColor: well.edge }]}>
           <TextInput
-            style={[s.input, { color: C.foreground }]}
+            style={[s.input, { color: C.foreground, maxHeight: inputMaxHeight }]}
             value={draft.value}
             onChangeText={draft.onChangeText}
             onFocus={() => { setFocused(true); onFocus?.(); }}
@@ -146,39 +149,44 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
             // textMuted, not textDim: small text has to pass 4.5:1.
             placeholderTextColor={C.textMuted}
             maxLength={PLAN_EDIT_MAX_CHARS}
+            // Long text wraps and the box grows, so every word stays in view.
+            // The return key still sends; it never adds a line.
+            multiline
             returnKeyType="send"
-            blurOnSubmit
+            submitBehavior="blurAndSubmit"
             editable={!busy}
             accessibilityLabel="Tell Drona AI what to change in your plan"
           />
-          {busy ? (
-            // The app's own "Drona is thinking" mark, where the send arrow was.
-            <View style={s.sendBtn} accessibilityLiveRegion="polite">
-              <OrbLoader size={24} state="working" accessibilityLabel={PLAN_EDIT_WORKING} />
-            </View>
-          ) : showMic ? (
-            <MicButton
-              purpose="chat"
-              visitor
-              size={34}
-              fill={C.foreground}
-              onBusyChange={setMicBusy}
-              onLive={draft.onLive}
-              onText={draft.onText}
-            />
-          ) : (
-            <TouchableOpacity
-              onPress={() => send(text)}
-              disabled={!canSend}
-              // 34 pt to the eye, 44 pt to the thumb.
-              hitSlop={SEND_SLOP}
-              style={[s.sendBtn, { backgroundColor: canSend ? C.foreground : C.muted }]}
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-            >
-              <Icon name="arrow-up" size={16} color={canSend ? C.background : C.textMuted} />
-            </TouchableOpacity>
-          )}
+          <View style={s.slot}>
+            {busy ? (
+              // The app's own "Drona is thinking" mark, where the send arrow was.
+              <View style={s.sendBtn} accessibilityLiveRegion="polite">
+                <OrbLoader size={24} state="working" accessibilityLabel={PLAN_EDIT_WORKING} />
+              </View>
+            ) : showMic ? (
+              <MicButton
+                purpose="chat"
+                visitor
+                size={34}
+                fill={C.foreground}
+                onBusyChange={setMicBusy}
+                onLive={draft.onLive}
+                onText={draft.onText}
+              />
+            ) : (
+              <TouchableOpacity
+                onPress={() => send(text)}
+                disabled={!canSend}
+                // 34 pt to the eye, 44 pt to the thumb.
+                hitSlop={SEND_SLOP}
+                style={[s.sendBtn, { backgroundColor: canSend ? C.foreground : C.muted }]}
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+              >
+                <Icon name="arrow-up" size={16} color={canSend ? C.background : C.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </BorderBeam>
     </View>
@@ -193,7 +201,9 @@ const IDEA_SLOP = { top: 6, bottom: 6 };
 const s = StyleSheet.create({
   wrap: { marginBottom: 10 },
   field: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, borderRadius: PILL_RADIUS, borderWidth: 1, paddingLeft: 20, paddingRight: 8 },
-  input: { flex: 1, fontSize: 16, lineHeight: 21, paddingVertical: 10 },
+  input: { flex: 1, fontSize: 16, lineHeight: 21, paddingVertical: 10, textAlignVertical: 'center' },
+  // The round button stays on the last line as the box grows.
+  slot: { alignSelf: 'flex-end', marginBottom: 8 },
   sendBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
 
   // Above the field: Drona's answer sits next to the plan it changed.
