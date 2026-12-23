@@ -811,3 +811,56 @@ Deno.test("the reader's serving count and piece word reach the finding", async (
   const out = await runExaLookup(deps, DAHI);
   assertEquals([out.finding?.serving_count, out.finding?.serving_unit], [2, "slices"]);
 });
+
+// ── The second look for a photo's branded food (webSecondLook) ──────────────
+
+/** Exa finds no page; the server-side search answers with `sources`. */
+function emptyExaNet(systems: string[], sources: unknown[] | null): typeof fetch {
+  const web = fakeNet({ searches: [{ results: [] }], cost: 0.007 }, newCalls());
+  return (async (url: string | URL | Request, init?: RequestInit) => {
+    if (!String(url).includes("anthropic")) return web(url, init);
+    const body = JSON.parse(String(init?.body));
+    const isSources = (body.tools ?? []).some((t: { name: string }) => t.name === "report_sources");
+    if (!isSources) return Response.json({ stop_reason: "end_turn", usage: {}, content: [] });
+    systems.push(body.system);
+    return Response.json({
+      stop_reason: "tool_use",
+      usage: { input_tokens: 1, output_tokens: 1, server_tool_use: { web_search_requests: 1 } },
+      content: [{
+        type: "tool_use", name: "report_sources",
+        input: { results: [{ for_item: "masti dahi", found: !!sources, readings: sources ?? [] }] },
+      }],
+    });
+  }) as typeof fetch;
+}
+const SOURCE = { url: "https://amul.com/x", per_100: { kcal: 70, protein_g: 3, carb_g: 4.5, fat_g: 4.3 } };
+
+Deno.test("second look: a photo's branded food Exa has no label for goes to the server-side search", async () => {
+  const systems: string[] = [];
+  const steps: string[] = [];
+  const usage: any[] = [];
+  const deps = { ...preciseDeps(emptyExaNet(systems, [SOURCE]), "exa"), webSecondLook: true };
+  const found = await superLookupOne(deps, ITEM, (d) => usage.push(d), () => {}, (s) => steps.push(s.tool));
+  assertEquals(found?.kcal, 70);
+  assertEquals(systems.length, 1);
+  // The same product only: a similar one must not be saved under this brand.
+  assert(systems[0].includes("same product of that same brand"));
+  assert(steps.includes("web_second_look"));
+  assert(usage.some((d) => d.usage?.server_tool_use?.web_search_requests === 1));
+});
+
+Deno.test("second look: not for a typed meal, and not for a food with no brand", async () => {
+  const systems: string[] = [];
+  const base = preciseDeps(emptyExaNet(systems, [SOURCE]), "exa");
+  assertEquals(await superLookupOne(base, ITEM, () => {}, () => {}), null);
+  const plain = { name: "masti dahi", brand: null, quantity: 1, unit: "cup" } as never;
+  assertEquals(await superLookupOne({ ...base, webSecondLook: true }, plain, () => {}, () => {}), null);
+  assertEquals(systems.length, 0);
+});
+
+Deno.test("second look: nothing found there either is still no label", async () => {
+  const systems: string[] = [];
+  const deps = { ...preciseDeps(emptyExaNet(systems, null), "exa"), webSecondLook: true };
+  assertEquals(await superLookupOne(deps, ITEM, () => {}, () => {}), null);
+  assertEquals(systems.length, 1);
+});

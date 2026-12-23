@@ -20,9 +20,11 @@ import {
   PHOTO_READ_SCHEMA,
   photoDecline,
   photoDronaLine,
+  photoParseMode,
   photoRefusal,
   type PhotoRead,
   photoToText,
+  photoWebOn,
   readFoodPhoto,
   readMealPhoto,
   FOOD_PHOTO_FALLBACK_MODEL,
@@ -1122,4 +1124,14 @@ Deno.test("gemini limits: a broken or slow counter never blocks the read; Gemini
     assertEquals(res.model, "gemini-3.1-flash-lite");
     assert(Date.now() - t0 < 1000, `took ${Date.now() - t0} ms`);
   }
+});
+
+Deno.test("photo web: a Quick photo runs as Auto, so a packet in it is looked up", () => {
+  const on = { web: true, auto: true, freeTier: false };
+  assertEquals(photoParseMode("fast", on), "auto");
+  assertEquals([photoParseMode("auto", on), photoParseMode("super", on), photoParseMode(null, on)], ["auto", "super", null]);
+  assertEquals(photoParseMode("fast", { ...on, web: false }), "fast");
+  assertEquals(photoParseMode("fast", { ...on, auto: false }), "fast");
+  assertEquals(photoParseMode("fast", { ...on, freeTier: true }), "fast");
+  assertEquals([photoWebOn(undefined), photoWebOn(""), photoWebOn("on"), photoWebOn(" OFF ")], [true, true, true, false]);
 });
