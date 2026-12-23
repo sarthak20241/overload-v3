@@ -122,10 +122,12 @@ import {
   parseFoodPhotoMode,
   photoDecline,
   photoDronaLine,
+  photoParseMode,
   type PhotoRead,
   photoRefusal,
   photoToText,
   photoTraceView,
+  photoWebOn,
   readMealPhoto,
   readPhotoRequest,
 } from "./foodPhoto.ts";
@@ -425,6 +427,11 @@ const FOOD_BUILD_RECIPE = parseFoodBuildRecipeMode(Deno.env.get("FOOD_BUILD_RECI
  *  request with images gets a plain "type it" reply and costs nothing; a
  *  request without images is exactly today's either way. */
 const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
+/** A photo's branded foods are looked up on the web, in Quick too, with a second
+ *  search when the first finds no label (Pro). FOOD_PHOTO_WEB=off stops both. */
+const FOOD_PHOTO_WEB = photoWebOn(Deno.env.get("FOOD_PHOTO_WEB"));
+/** At most this many second searches for one photo meal. */
+const PHOTO_SECOND_LOOKS = 3;
 /** The photo read's model, switched by measurement (scripts/food-photo-eval).
  *  Default Gemini 3.1 Flash-Lite; Haiku reads when Gemini fails, and when
  *  GEMINI_API_KEY is not set. */
@@ -4334,11 +4341,16 @@ async function handleParseMealRequest(args: {
   // for anything calling the function directly. It refuses the TIER, never the
   // parse - `pro_required` opens the upgrade sheet, and the free user's own
   // FREE_PARSE_LIMIT logging is untouched.
-  const parseMode = parseModeOf(body.speed, {
+  const pickedMode = parseModeOf(body.speed, {
     fast: PARSE_FAST_MODE !== "off",
     superOn: PARSE_SUPER_MODE !== "off",
     auto: foodAutoFor(FOOD_AUTO, userId),
   });
+  const parseMode = photoMark
+    ? photoParseMode(pickedMode, {
+      web: FOOD_PHOTO_WEB, auto: foodAutoFor(FOOD_AUTO, userId) && PARSE_SUPER_MODE !== "off", freeTier: parseFreeTier,
+    })
+    : pickedMode;
   // The tier the user PICKED, by its name in the app. Logged beside the tier
   // that answered (result.tier) because the two differ: a correction runs
   // Thorough, and a kill switch above turns Fast or Precise off. An old build
@@ -4781,7 +4793,10 @@ async function handleParseMealRequest(args: {
       const pendingMeal = foodContext.pendingMeal && continuesPendingMeal(await intentP)
         ? foodContext.pendingMeal : null;
       return await runParseMeal(
-        makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
+        {
+          ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
+          ...(photoMark && FOOD_PHOTO_WEB && !parseFreeTier ? { webSecondLook: { left: PHOTO_SECOND_LOOKS } } : {}),
+        },
         {
           text,
           localHour,
