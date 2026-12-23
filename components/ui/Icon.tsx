@@ -149,6 +149,7 @@ import ISunset from 'lucide-react-native/icons/sunset';
 import ITarget from 'lucide-react-native/icons/target';
 import IThumbsDown from 'lucide-react-native/icons/thumbs-down';
 import IThumbsUp from 'lucide-react-native/icons/thumbs-up';
+import ISwitchCamera from 'lucide-react-native/icons/switch-camera';
 import ITimer from 'lucide-react-native/icons/timer';
 import ITrash from 'lucide-react-native/icons/trash';
 import ITrash2 from 'lucide-react-native/icons/trash-2';
@@ -309,6 +310,7 @@ const ICONS = {
   'target': ITarget,
   'thumbs-down': IThumbsDown,
   'thumbs-up': IThumbsUp,
+  'switch-camera': ISwitchCamera,
   'timer': ITimer,
   'trash': ITrash,
   'trash-2': ITrash2,

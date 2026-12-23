@@ -1,17 +1,16 @@
 /**
- * Drona's popup for a progress photo, on the days lib/progressAsk.ts picks: a
+ * The ask for a progress photo (PhotoAskCard), on the days lib/progressAsk.ts picks: a
  * new plan (the before photo), or four weeks since the last one. Drawn on the
  * dashboard, which says when nothing else owns the screen. A visit that had a
  * popup of its own is left alone: one question a visit.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { DronaCardPopup } from '@/components/coach/DronaCardPopup';
+import { PhotoAskCard } from '@/components/progress/PhotoAskCard';
 import { useSpotlightShowing } from '@/components/spotlight/SpotlightProvider';
 import { useProgressPhotos } from '@/hooks/useProgressPhotos';
 import { track } from '@/lib/analytics';
 import { localDayISO } from '@/lib/bodyLog';
-import type { SavedDronaCard } from '@/lib/dronaCard';
 import { haptics } from '@/lib/haptics';
 import { asked, photoAsk, photoAskWords, type PhotoAskKind } from '@/lib/progressAsk';
 import { canAddPhoto, readAsks, writeAsks } from '@/lib/progressPhotoStore';
@@ -19,7 +18,6 @@ import { widgetGuideShown } from '@/lib/widgetGuideHost';
 
 /** Long enough for the dashboard's other popups to arrive first. */
 const SETTLE_MS = 5000;
-const noop = () => {};
 
 export function PhotoAsk({ program, ready, focused, popup, covered, onUp }: {
   program: { id: string; startDate: string } | null;
@@ -33,7 +31,7 @@ export function PhotoAsk({ program, ready, focused, popup, covered, onUp }: {
 }) {
   const { userId, photos, ready: read, failed } = useProgressPhotos();
   const tourShowing = useSpotlightShowing();
-  const [up, setUp] = useState<{ userId: string; kind: PhotoAskKind; title: string; body: string } | null>(null);
+  const [up, setUp] = useState<{ userId: string; kind: PhotoAskKind; title: string; line: string } | null>(null);
   const hadPopup = useRef(false);
   if (popup) hadPopup.current = true;
   // Once per app run, also on a phone whose storage fails to save.
@@ -64,40 +62,17 @@ export function PhotoAsk({ program, ready, focused, popup, covered, onUp }: {
     return () => { gone = true; clearTimeout(timer); };
   }, [ready, userId, read, failed, up, photos, programId, startDate, covered, tourShowing]);
 
-  if (!showing || !focused) return null;
-  const answer = (add: boolean) => {
-    track('progress_ask_answered', { ask: showing.kind, add });
+  const kind = showing?.kind;
+  const answer = useCallback((add: boolean) => {
+    if (!kind) return;
+    track('progress_ask_answered', { ask: kind, add });
     setUp(null);
     if (!add) return;
     haptics.tap();
-    router.push({ pathname: '/progress-photos', params: { add: showing.kind } });
-  };
-  const card: SavedDronaCard = {
-    id: `progress-photo-${showing.kind}`,
-    week_start: '',
-    slot: 'moment',
-    kind: 'request',
-    topic: 'progress_photo',
-    title: showing.title,
-    body: showing.body,
-    evidence: [],
-    payload: {},
-    status: 'pending',
-    deferred_at: null,
-    expires_at: null,
-    decided_at: null,
-    created_at: null,
-  };
-  return (
-    <DronaCardPopup
-      card={card}
-      primaryLabel="Add a photo"
-      secondary={null}
-      flyToBell={false}
-      onAct={() => answer(true)}
-      onDismiss={noop}
-      onUndo={noop}
-      onLater={() => answer(false)}
-    />
-  );
+    router.push({ pathname: '/progress-photos', params: { add: kind } });
+  }, [kind]);
+  const later = useCallback(() => answer(false), [answer]);
+
+  if (!showing || !focused) return null;
+  return <PhotoAskCard title={showing.title} line={showing.line} onAdd={() => answer(true)} onLater={later} />;
 }

@@ -2,6 +2,7 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { PhotoPane } from '@/components/progress/PhotoPane';
+import { Viewfinder } from '@/components/progress/Viewfinder';
 import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
@@ -19,7 +20,7 @@ export function ProgressPhotosCard({ chartWidth }: { chartWidth: number }) {
   const width = (chartWidth - Spacing.sm) / 2;
   return (
     <PressableScale
-      onPress={() => router.push('/progress-photos')}
+      onPress={() => router.push(pair.length === 0 ? { pathname: '/progress-photos', params: { add: 'card' } } : '/progress-photos')}
       accessibilityRole="button"
       accessibilityLabel="Progress photos"
       style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
@@ -31,7 +32,15 @@ export function ProgressPhotosCard({ chartWidth }: { chartWidth: number }) {
         <Icon name="chevron-right" size={16} color={C.textMuted} />
       </View>
       {pair.length === 0 ? (
-        <Text style={[s.text, { color: C.textMuted }]}>Take a before photo. You will want it later. {PRIVATE_LINE}</Text>
+        <View style={[s.row, s.first]}>
+          <Viewfinder width={66} background={C.muted} line={C.textSecondary} figure={C.handle} />
+          <View style={s.firstText}>
+            <Text style={[s.title, s.firstTitle, { color: C.foreground }]}>Your before photo</Text>
+            <Text style={[s.small, { color: C.textSecondary }]}>You'll want it later.</Text>
+            <Text style={[s.small, { color: C.textMuted }]}><Icon name="lock" size={12} color={C.textMuted} />{'\u00A0'}{PRIVATE_LINE}</Text>
+          </View>
+          <View style={[s.shoot, { backgroundColor: C.accent }]}><Icon name="camera" size={20} color={C.primaryFg} /></View>
+        </View>
       ) : (
         <View style={s.row}>
           {pair.map((p) => (
@@ -57,6 +66,11 @@ const s = StyleSheet.create({
   text: { fontSize: FontSize.sm, lineHeight: 18, marginTop: Spacing.sm },
   next: { flex: 1, alignSelf: 'center' },
   row: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md },
+  first: { alignItems: 'center', gap: Spacing.md },
+  firstText: { flex: 1, gap: 3 },
+  firstTitle: { flex: 0 },
+  small: { fontSize: FontSize.sm, lineHeight: 17 },
+  shoot: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   photo: { borderRadius: Radius.md, overflow: 'hidden' },
   day: { fontSize: FontSize.sm, textAlign: 'center', marginTop: 6 },
 });

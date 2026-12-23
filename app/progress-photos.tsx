@@ -13,6 +13,8 @@ import { Chip } from '@/components/progress/Chip';
 import { CloudSheet } from '@/components/progress/CloudSheet';
 import { CompareSlider } from '@/components/progress/CompareSlider';
 import { PhotoPane, type Cover } from '@/components/progress/PhotoPane';
+import { ProgressCamera } from '@/components/progress/ProgressCamera';
+import { Viewfinder } from '@/components/progress/Viewfinder';
 import { PhotoSheet, type PhotoDetails, type PhotoDraft } from '@/components/progress/PhotoSheet';
 import { ProgressShareCard } from '@/components/progress/ProgressShareCard';
 import { ShareSheet } from '@/components/share/ShareSheet';
@@ -35,7 +37,7 @@ import {
   askForCloud, dayText, gapText, keepPair, ofPose, openPose, POSE_LABEL, POSES,
   type Frame, type Pose, type ProgressPhoto,
 } from '@/lib/progressPhotos';
-import { bookFor, canAddPhoto, photoUri, pickProgressPhoto, weighIns } from '@/lib/progressPhotoStore';
+import { bookFor, canAddPhoto, canUseCamera, photoUri, pickProgressPhoto, weighIns, type PickedShot } from '@/lib/progressPhotoStore';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { useSupabaseClient } from '@/lib/supabase';
 import { weightText } from '@/lib/unitPrefs';
@@ -63,12 +65,15 @@ export default function ProgressPhotosScreen() {
   const [draft, setDraft] = useState<PhotoDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
+  // The camera is open, for this pose. It stays under the details sheet, so
+  // closing the sheet is "take it again".
+  const [camera, setCamera] = useState<Pose | null>(null);
   const [weights, setWeights] = useState<{ day: string; kg: number }[]>([]);
   const [askCloud, setAskCloud] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [showWeight, setShowWeight] = useState(false);
 
-  // Opened by "Add a photo" elsewhere: the gallery comes up by itself, once.
+  // Opened by "Add a photo" elsewhere: the camera comes up by itself, once.
   const { add: asked } = useLocalSearchParams<{ add?: string }>();
   useEffect(() => { track('progress_photos_opened', { from: asked ?? null }); }, [asked]);
   useEffect(() => {
@@ -94,6 +99,7 @@ export default function ProgressPhotosScreen() {
   const add = async (p: Pose) => {
     if (picking || !userId) return;
     if (!canAddPhoto()) { toast.error('Update the app to add photos.'); return; }
+    if (canUseCamera()) { setCamera(p); return; }
     setPicking(true);
     try {
       const shot = await pickProgressPhoto();
@@ -112,12 +118,14 @@ export default function ProgressPhotosScreen() {
   const canOpen = !!asked && !!userId && ready && !failed;
   useEffect(() => {
     if (!canOpen || opened.current) return;
-    // After the screen has slid in: iOS drops a picker opened during the slide.
-    const t = setTimeout(() => { opened.current = true; void addRef.current(openPose(photos)); }, 600);
+    // The gallery only after the screen has slid in: iOS drops a picker opened during the slide.
+    const t = setTimeout(() => { opened.current = true; void addRef.current(openPose(photos)); }, canUseCamera() ? 0 : 600);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the photos at that moment are enough
   }, [canOpen]);
 
+  const closeCamera = useCallback(() => setCamera(null), []);
+  const fromCamera = (shot: PickedShot, p: Pose) => setDraft({ ...shot, pose: p });
   const edit = (p: ProgressPhoto) => setDraft({ uri: uri(p), width: p.width, height: p.height, day: p.day, pose: p.pose, editing: p });
 
   const closeDraft = useCallback(() => {
@@ -135,7 +143,7 @@ export default function ProgressPhotosScreen() {
       } else {
         const made = await book.add({ ...d, width: draft.width, height: draft.height }, draft.uri);
         discardShots([draft]);
-        track('progress_photo_added', { pose: d.pose, count: photos.length + 1, day_in_file: draft.day !== null, has_weight: d.weightKg !== null });
+        track('progress_photo_added', { pose: d.pose, count: photos.length + 1, day_in_file: draft.day !== null, has_weight: d.weightKg !== null, from: draft.from ?? null });
         // Shown at once, next to the photo already there.
         const others = ofPose(photos, d.pose);
         if (others.length) setChosen([others[0].id, made.id]);
@@ -143,6 +151,7 @@ export default function ProgressPhotosScreen() {
       }
       setPose(d.pose);
       setDraft(null);
+      setCamera(null);
       haptics.success();
     } catch {
       track('progress_photo_failed', { step: 'save' });
@@ -260,7 +269,7 @@ export default function ProgressPhotosScreen() {
   ) : (
     <Pressable onPress={() => add(pose)} accessibilityRole="button" style={[s.pane, s.empty, { width: half, height: (half * 4) / 3, borderColor: C.border }]}>
       <Icon name="plus" size={24} color={C.textSecondary} />
-      <Text style={[s.emptyText, { color: C.textSecondary }]}>Add the next one in a few weeks, or an old photo now.</Text>
+      <Text style={[s.emptyText, { color: C.textSecondary }]}>Next one in a few weeks, or an old photo now</Text>
     </Pressable>
   );
 
@@ -288,17 +297,18 @@ export default function ProgressPhotosScreen() {
                 <>
                   <View style={s.row}>
                     {['Today', 'In a few weeks'].map((t) => (
-                      <View key={t} style={[s.pane, s.empty, { width: half, height: (half * 4) / 3, borderColor: C.border }]}>
-                        <Icon name="user" size={40} color={C.textDim} />
+                      <View key={t} style={s.soon}>
+                        <Viewfinder width={half} background={C.card} line={C.textMuted} figure={C.handle} />
                         <Text style={[s.emptyText, { color: C.textSecondary }]}>{t}</Text>
                       </View>
                     ))}
                   </View>
                   <Text style={[s.intro, { color: C.textSecondary }]}>
-                    The mirror hides slow change. Two photos show it. Use the same place, light and pose each time. Old photos count too. {PRIVATE_LINE}
+                    {PRIVATE_LINE}
                   </Text>
                   <PressableScale onPress={() => add('front')} disabled={picking || !userId} accessibilityRole="button" style={[s.main, { backgroundColor: C.accent, opacity: picking ? 0.5 : 1 }]}>
-                    <Text style={[s.mainText, { color: C.primaryFg }]}>Add your first photo</Text>
+                    <Icon name="camera" size={20} color={C.primaryFg} />
+                    <Text style={[s.mainText, { color: C.primaryFg }]}>Take your first photo</Text>
                   </PressableScale>
                 </>
               )
@@ -382,6 +392,8 @@ export default function ProgressPhotosScreen() {
         </PageSheet>
       </ScrollView>
 
+      {/* Before the sheet, so the sheet opens over it. */}
+      <ProgressCamera open={camera !== null} userId={userId} photos={photos} pose={camera ?? 'front'} paused={!!draft} onShot={fromCamera} onClose={closeCamera} />
       <PhotoSheet draft={draft} weights={weights} saving={saving} onClose={closeDraft} onSave={save} onDelete={remove} />
       <CloudSheet visible={askCloud} busy={cloud.busy} onYes={cloudOn} onPhone={() => { void answerCloud('phone'); }} onClose={closeCloud} />
       {before && after && (
@@ -416,7 +428,8 @@ const s = StyleSheet.create({
   noPose: { height: 220 },
   emptyText: { fontSize: FontSize.md, lineHeight: 18, textAlign: 'center' },
   intro: { fontSize: FontSize.base, lineHeight: 20, textAlign: 'center' },
-  main: { borderRadius: Radius.md, alignItems: 'center', paddingVertical: 15 },
+  soon: { gap: Spacing.sm },
+  main: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, borderRadius: Radius.md, alignItems: 'center', paddingVertical: 15 },
   mainText: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
   label: { flexDirection: 'row', alignItems: 'center', borderRadius: Radius.md, borderWidth: 1.5, paddingRight: Spacing.md },
   labelText: { flex: 1, paddingVertical: 9, paddingLeft: Spacing.md },

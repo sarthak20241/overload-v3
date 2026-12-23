@@ -67,10 +67,12 @@ Deno.test("the weigh-in line: every two weeks, three times, not beside a fresh p
 });
 
 Deno.test("the words", () => {
-  assert(photoAskWords("goal", [], "2026-12-21").body.includes(PRIVATE_LINE));
-  assert(photoAskWords("due", [photo("a", "2026-10-01")], "2026-10-29").body.startsWith("4 weeks since your last photo."));
+  assertEquals(photoAskWords("goal", [], "2026-12-21").line, "You'll want it later.");
+  assertEquals(photoAskWords("due", [photo("a", "2026-10-01")], "2026-10-29").title, "4 weeks later");
+  assert(/phone/.test(PRIVATE_LINE) && /eyes/.test(PRIVATE_LINE));
   for (const k of ["goal", "due"] as const) {
     const w = photoAskWords(k, [photo("a", "2026-10-01")], "2026-10-29");
-    assert(!/—/.test(w.title + w.body));
+    assert(!/—/.test(w.title + w.line));
+    assert((w.title + " " + w.line).split(" ").length <= 8, "the picture says the rest");
   }
 });

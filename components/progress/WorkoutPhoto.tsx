@@ -2,8 +2,9 @@
  * The photo after a workout: it goes into the share picture, and the person can
  * keep it as a progress photo. Nothing is kept without that tap.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ProgressCamera } from '@/components/progress/ProgressCamera';
 import { PhotoSheet, type PhotoDetails, type PhotoDraft } from '@/components/progress/PhotoSheet';
 import { Icon } from '@/components/ui/Icon';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -15,7 +16,7 @@ import { track } from '@/lib/analytics';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { haptics } from '@/lib/haptics';
 import { openPose } from '@/lib/progressPhotos';
-import { bookFor, canAddPhoto, pickProgressPhoto, weighIns, type PickedShot } from '@/lib/progressPhotoStore';
+import { bookFor, canAddPhoto, canUseCamera, pickProgressPhoto, weighIns, type PickedShot } from '@/lib/progressPhotoStore';
 import { useSupabaseClient } from '@/lib/supabase';
 
 /** The row under the share picture. `onShot`: the photo the picture shows, null = none. */
@@ -29,6 +30,8 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
   const [draft, setDraft] = useState<PhotoDraft | null>(null);
   const [weights, setWeights] = useState<{ day: string; kg: number }[]>([]);
   const [busy, setBusy] = useState<'pick' | 'save' | null>(null);
+  const [camera, setCamera] = useState(false);
+  const closeCamera = useCallback(() => setCamera(false), []);
   // The share picture reads this file, so it goes only with the row or the photo.
   const file = useRef<PickedShot | null>(null);
   useEffect(() => () => { if (file.current) discardShots([file.current]); }, []);
@@ -39,12 +42,14 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
     setShot(next); setKept(false); onShot(next);
     if (old) discardShots([old]);
   };
+  const fromCamera = (next: PickedShot) => { setCamera(false); show(next); track('workout_photo_added', { from: next.from }); };
   const pick = async () => {
     if (busy) return;
+    if (canUseCamera()) { setCamera(true); return; }
     setBusy('pick');
     try {
       const next = await pickProgressPhoto();
-      if (next) { show(next); track('workout_photo_added'); }
+      if (next) fromCamera(next);
     } catch {
       track('progress_photo_failed', { step: 'pick' });
       toast.error("That photo couldn't be opened. Try another one.");
@@ -76,7 +81,7 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
       <View style={s.row}>
         {!shot ? (
           <Pressable onPress={pick} disabled={!!busy} accessibilityRole="button" style={[s.btn, { borderColor: C.border }]}>
-            {busy ? <OrbLoader size="small" color={C.textMuted} /> : <Icon name="image" size={16} color={C.foreground} />}
+            {busy ? <OrbLoader size="small" color={C.textMuted} /> : <Icon name="camera" size={16} color={C.foreground} />}
             <Text style={[s.text, { color: C.foreground }]} maxFontSizeMultiplier={1.2}>Add your photo</Text>
           </Pressable>
         ) : (
@@ -99,6 +104,7 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
           </>
         )}
       </View>
+      <ProgressCamera open={camera} userId={userId} photos={photos} pose={openPose(photos)} onShot={fromCamera} onClose={closeCamera} />
       <PhotoSheet draft={draft} weights={weights} saving={busy === 'save'} onClose={() => setDraft(null)} onSave={save} onDelete={() => {}} />
     </>
   );

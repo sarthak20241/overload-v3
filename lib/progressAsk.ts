@@ -77,14 +77,10 @@ export function asked(kind: PhotoAskKind | 'weighIn', f: Facts, programId?: stri
 }
 
 /** Said at the first ask and wherever there is no photo yet. True with a cloud copy too: that one is private. */
-export const PRIVATE_LINE = 'It is saved on your phone, only for your eyes.';
+export const PRIVATE_LINE = 'Saved on your phone. Only for your eyes.';
 
-export function photoAskWords(kind: PhotoAskKind, photos: ProgressPhoto[], today: string): { title: string; body: string } {
-  if (kind === 'goal') {
-    return { title: 'Take a before photo', body: `You will want it later. Take one with your camera, then add it here. ${PRIVATE_LINE}` };
-  }
-  return {
-    title: 'Time for a new photo',
-    body: `${gapText(lastDay(photos), today)} since your last photo. Take one from the same spot, in the same light.`,
-  };
+/** Few words: the picture on the card says the rest. */
+export function photoAskWords(kind: PhotoAskKind, photos: ProgressPhoto[], today: string): { title: string; line: string } {
+  if (kind === 'goal') return { title: 'Your before photo', line: "You'll want it later." };
+  return { title: `${gapText(lastDay(photos), today)} later`, line: 'See what changed.' };
 }

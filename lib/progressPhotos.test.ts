@@ -1,7 +1,7 @@
 // Run: deno test --allow-all lib/progressPhotos.test.ts
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1";
 import {
-  askForCloud, clampFrame, type CloudRow, type CloudState, dayNumber, firstPair, FULL_FRAME, gapText, keepPair, openPose,
+  askForCloud, clampFrame, type CloudRow, type CloudState, dayNumber, firstPair, FULL_FRAME, gapText, keepPair, lastOfPose, nextTimer, openPose,
   photoBook, type PhotoCloud, photoFromRow, type Pose, type ProgressPhoto, rowFromPhoto, takenDay, weightNear,
 } from "./progressPhotos.ts";
 
@@ -257,4 +257,10 @@ Deno.test("an account delete that failed halfway: with the rows dropped too, the
   await a.book.sync(a.cloud);
   await b.book.sync(b.cloud);
   assertEquals([[...cloud.c.files], await idsOf(b)], [[p.id], [p.id]]);
+});
+
+Deno.test("the camera: the newest photo of that pose is the one to match, and the timer goes round", () => {
+  const l = [ph("b", "2026-05-01"), ph("a", "2026-01-01"), ph("s", "2026-06-01", "side")];
+  assertEquals([lastOfPose(l, "front")?.id, lastOfPose(l, "side")?.id, lastOfPose(l, "back")], ["b", "s", null]);
+  assertEquals([nextTimer(0), nextTimer(3), nextTimer(10)], [3, 10, 0]);
 });

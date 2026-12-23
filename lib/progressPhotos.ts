@@ -133,6 +133,13 @@ export const byDay = (a: ProgressPhoto, b: ProgressPhoto): number =>
 export const ofPose = (photos: ProgressPhoto[], pose: Pose): ProgressPhoto[] =>
   photos.filter((p) => p.pose === pose).sort(byDay);
 
+/** The photo a new one should match: the newest of that pose. */
+export const lastOfPose = (photos: ProgressPhoto[], pose: Pose): ProgressPhoto | null => ofPose(photos, pose).pop() ?? null;
+
+/** The camera's timer, in seconds. A phone that stands on a shelf needs one. */
+export const TIMERS = [0, 3, 10] as const;
+export const nextTimer = (now: number): number => TIMERS[(TIMERS.findIndex((t) => t === now) + 1) % TIMERS.length];
+
 /** The oldest and the newest of a pose. */
 export function firstPair(photos: ProgressPhoto[], pose: Pose): [string | null, string | null] {
   const l = ofPose(photos, pose);

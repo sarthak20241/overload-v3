@@ -21,6 +21,7 @@ export interface PhotoDraft {
   /** Null: the file does not say when it was taken. */
   day: string | null;
   pose: Pose;
+  from?: 'camera' | 'gallery';
   /** The photo being changed. Without it, this is a new one. */
   editing?: ProgressPhoto;
 }

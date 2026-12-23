@@ -8,13 +8,16 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import * as Application from 'expo-application';
 import { Directory, File, Paths } from 'expo-file-system';
-import { loadImage } from 'react-native-nitro-image';
+import { Platform } from 'react-native';
+import { loadImage, type Image as NitroImage } from 'react-native-nitro-image';
+import type { Photo } from 'react-native-vision-camera';
 
 import { getFlagVariant } from '@/lib/analytics';
 import { dailyMetricDb, localDayISO } from '@/lib/bodyLogSync';
 import { discardShots, loadPicker } from '@/lib/foodPhotoCapture';
-import { fitLongEdge, pickedPhoto } from '@/lib/foodPhoto';
+import { fitLongEdge, photoCameraAllowed, pickedPhoto } from '@/lib/foodPhoto';
 import type { Asks } from '@/lib/progressAsk';
 import {
   photoBook, photoFromRow, rowFromPhoto, takenDay,
@@ -87,17 +90,42 @@ export async function writeAsks(userId: string, asks: Asks): Promise<void> {
   try { await AsyncStorage.setItem(askKey(userId), JSON.stringify(asks)); } catch { /* asked again at worst */ }
 }
 
-// ─── A photo from the gallery ────────────────────────────────────────────────
+// ─── A new photo: our camera, or the gallery ─────────────────────────────────
 
-export interface PickedShot { uri: string; width: number; height: number; day: string | null }
+export interface PickedShot { uri: string; width: number; height: number; day: string | null; from: 'camera' | 'gallery' }
 
 /** This binary has the phone's own picker (it needs no permission). */
-export const canAddPhoto = (): boolean => loadPicker() !== null;
+export const canPickPhoto = (): boolean => loadPicker() !== null;
+/** This binary's camera prompt covers photos (the same check as meal photos). */
+export const canUseCamera = (): boolean =>
+  photoCameraAllowed({ os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__ });
+export const canAddPhoto = (): boolean => canUseCamera() || canPickPhoto();
+
+/** Drawn again upright at our size, so no place or camera data stays in the file. */
+async function shotFrom(image: NitroImage, day: string | null, from: PickedShot['from']): Promise<PickedShot> {
+  const size = fitLongEdge(image.width, image.height);
+  if (!size) throw new Error('empty photo');
+  const small = await image.resizeAsync(size.width, size.height);
+  try {
+    const path = await small.saveToTemporaryFileAsync('jpg', JPEG_QUALITY);
+    return {
+      uri: path.startsWith('file://') ? path : `file://${path}`,
+      width: Math.round(small.width), height: Math.round(small.height), day, from,
+    };
+  } finally { small.dispose(); }
+}
+
+/** A photo our camera just took. Nothing goes to the person's gallery. */
+export async function cameraShot(photo: Photo): Promise<PickedShot> {
+  try {
+    const image = await photo.toImageAsync();
+    try { return await shotFrom(image, localDayISO(), 'camera'); } finally { image.dispose(); }
+  } finally { photo.dispose(); }
+}
 
 /**
  * One photo from the gallery, upright and at our size, with the day it was
- * taken. null when the person closed the picker. The new file is drawn again
- * from the pixels, so the place where the photo was taken is not in it.
+ * taken. null when the person closed the picker.
  */
 export async function pickProgressPhoto(): Promise<PickedShot | null> {
   const picker = loadPicker();
@@ -108,19 +136,7 @@ export async function pickProgressPhoto(): Promise<PickedShot | null> {
   const exif = result.assets?.[0]?.exif ?? null;
   try {
     const image = await loadImage({ filePath: picked.uri });
-    try {
-      const size = fitLongEdge(image.width, image.height);
-      if (!size) throw new Error('empty photo');
-      const small = await image.resizeAsync(size.width, size.height);
-      try {
-        const path = await small.saveToTemporaryFileAsync('jpg', JPEG_QUALITY);
-        return {
-          uri: path.startsWith('file://') ? path : `file://${path}`,
-          width: Math.round(small.width), height: Math.round(small.height),
-          day: takenDay(exif, localDayISO()),
-        };
-      } finally { small.dispose(); }
-    } finally { image.dispose(); }
+    try { return await shotFrom(image, takenDay(exif, localDayISO()), 'gallery'); } finally { image.dispose(); }
   } finally {
     discardShots([picked]);
   }
