@@ -22,14 +22,20 @@ function withPending(clerkId: string, rows: any[]): any[] {
   return applyEditsToDashboardRows(clerkId, [...pending.map(pendingToDashboardWorkout), ...rows]);
 }
 
-/** The dashboard's saved pick and Drona's workout for today, when they are today's. */
+/** The planned days of the last good read. In memory only: right after an app
+ *  start the first paint knows today's plan alone, until the read lands. */
+let lastPlanned: { clerkId: string; rows: PlannedDay[] } | null = null;
+
+/** The dashboard's saved pick and Drona's workout for today, when they are
+ *  today's, and the later days as last read. */
 function cachedToday(clerkId: string): { saved: SavedSuggestion | null; planned: PlannedDay[] } {
   const day = localDayISO();
   const row = readCache<{ row: SavedSuggestion | null }>('todayPick', clerkId)?.row ?? null;
   const plan = readCache<{ day: string; plan: Omit<PlannedDay, 'kind'> | null }>('todayPlan', clerkId);
+  const later = lastPlanned?.clerkId === clerkId ? lastPlanned.rows.filter((p) => p.day > day) : [];
   return {
     saved: row?.day === day ? row : null,
-    planned: plan?.day === day && plan.plan ? [{ ...plan.plan, kind: 'session' }] : [],
+    planned: plan?.day === day && plan.plan ? [{ ...plan.plan, kind: 'session' }, ...later] : later,
   };
 }
 
@@ -63,6 +69,7 @@ export async function loadTrainWeek(
   if (rts.error) throw rts.error;
   // The two small reads fail soft, onto what the dashboard last had.
   const cached = cachedToday(clerkId);
+  if (!plan.error) lastPlanned = { clerkId, rows: (plan.data as PlannedDay[]) ?? [] };
   return trainWeek({
     routines: mergePendingRoutines((rts.data as any[]) ?? [], clerkId),
     workouts: withPending(clerkId, workouts),
