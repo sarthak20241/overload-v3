@@ -259,6 +259,7 @@ export type AnalyticsEvent =
   | 'progress_compared'
   | 'progress_cloud_asked'
   | 'progress_cloud_changed'
+  | 'progress_ai_changed'
   // ── Nutrition ────────────────────────────────────────────────────────────
   | 'meal_logged'
   | 'food_save_lost'

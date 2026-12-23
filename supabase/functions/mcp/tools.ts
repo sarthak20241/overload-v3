@@ -20,6 +20,8 @@ export interface Ctx extends ToolContext {
   data: Data;
   /** Only the write tools use it. */
   writes?: Writes;
+  /** One progress photo file of this user, as base64 JPEG (photoTools.ts). */
+  photoFile?: (userId: string, id: string) => Promise<string>;
   profile: Row | null;
   tz: string;
   now: Date;

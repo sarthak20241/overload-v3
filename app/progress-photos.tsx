@@ -17,6 +17,7 @@ import { ProgressCamera } from '@/components/progress/ProgressCamera';
 import { Viewfinder } from '@/components/progress/Viewfinder';
 import { PhotoSheet, type PhotoDetails, type PhotoDraft } from '@/components/progress/PhotoSheet';
 import { ProgressShareCard } from '@/components/progress/ProgressShareCard';
+import { StorageCard } from '@/components/progress/StorageCard';
 import { ShareSheet } from '@/components/share/ShareSheet';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { Icon } from '@/components/ui/Icon';
@@ -197,19 +198,31 @@ export default function ProgressPhotosScreen() {
   const cloudOn = async () => {
     const ok = await cloud.turnOn();
     setAskCloud(false);
-    if (ok) { track('progress_cloud_changed', { on: true }); toast.success('Your photos are backed up.'); }
-    else toast.error("The backup didn't start. Try again.");
+    if (ok) { track('progress_cloud_changed', { on: true }); toast.success('Your photos are synced.'); }
+    else toast.error("The sync didn't start. Try again.");
   };
-  const cloudOff = () => Alert.alert('Turn off the backup?', 'Your photos stay on this phone. We delete the cloud copies.', [
+  const cloudOff = () => Alert.alert('Turn off the sync?', 'Your photos stay on this phone. We delete the cloud copies.', [
     { text: 'Cancel', style: 'cancel' },
     {
       text: 'Turn off', style: 'destructive',
       onPress: async () => {
-        if (await cloud.turnOff()) { track('progress_cloud_changed', { on: false, from: 'switch' }); toast.success('The backup is off.'); }
-        else toast.error("The backup isn't fully off yet. Check your internet and try again.");
+        if (await cloud.turnOff()) { track('progress_cloud_changed', { on: false, from: 'switch' }); toast.success('The sync is off. Your photos are on this phone.'); }
+        else toast.error("The sync isn't fully off yet. Check your internet and try again.");
       },
     },
   ]);
+
+  const changeAi = (v: boolean) => {
+    const go = async () => {
+      if (await cloud.changeAi(v)) track('progress_ai_changed', { on: v });
+      else toast.error("That didn't save. Check your internet and try again.");
+    };
+    if (!v) { void go(); return; }
+    Alert.alert('Let your AI see your photos?', 'The ChatGPT or Claude you connect to Overload can then open your progress photos, and that company gets the photos it opens. You can switch this off any time.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Allow', onPress: () => { void go(); } },
+    ]);
+  };
 
   // ── Compare ──
   const compared = useRef('');
@@ -375,20 +388,11 @@ export default function ProgressPhotosScreen() {
             </>
           )}
 
-          <View style={[s.safe, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-            <Icon name={cloud.on ? 'cloud' : 'lock'} size={16} color={C.textSecondary} />
-            <View style={{ flex: 1 }}>
-              <Text style={[s.safeTitle, { color: C.foreground }]}>{cloud.on ? 'Private cloud backup' : 'Saved on this phone'}</Text>
-              <Text style={[s.safeText, { color: C.textMuted }]}>
-                {cloud.on
-                  ? cloud.failed > 0 ? 'Some photos are not backed up yet. We will try again.' : 'Your photos are on this phone and in your account.'
-                  : 'To keep them private, your photos are not on our servers and no AI sees them. If you delete the app, they go too.'}
-              </Text>
-            </View>
-            {cloud.offered && cloud.known && (cloud.busy
-              ? <OrbLoader size="small" color={C.textMuted} />
-              : <Toggle value={cloud.on} onChange={(v) => (v ? setAskCloud(true) : cloudOff())} label="Private cloud backup" />)}
-          </View>
+          <StorageCard
+            offered={cloud.offered && cloud.known} on={cloud.on} busy={cloud.busy} failed={cloud.failed} ai={cloud.ai}
+            onSync={() => setAskCloud(true)} onOff={cloudOff} onAi={changeAi}
+            onConnect={() => router.push({ pathname: '/connect-ai', params: { from: 'progress_photos' } })}
+          />
         </PageSheet>
       </ScrollView>
 
@@ -445,8 +449,6 @@ const s = StyleSheet.create({
   stripIn: { paddingHorizontal: Spacing.xl, gap: Spacing.sm },
   thumb: { borderRadius: Radius.md, borderWidth: 2, overflow: 'hidden' },
   thumbDay: { width: 76, fontSize: 11, textAlign: 'center', marginTop: 4 },
-  safe: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, padding: Spacing.lg, marginTop: Spacing.xl },
   safeTitle: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
-  safeText: { fontSize: FontSize.sm, lineHeight: 17, marginTop: 2 },
   option: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.lg },
 });

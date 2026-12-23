@@ -47,7 +47,7 @@ const SAMPLE_ARGS: Record<string, unknown[]> = {
   maintenance: [U, "2026-11-09"], memory: [U], planChanges: [U, "2026-10-01"],
   weekFacts: [U, "2026-10-01", "2026-11-09"], dayFacts: [U, "drona_day_facts", "2026-11-01", "2026-11-09"],
   exerciseWeekFacts: [U, "2026-10-01", "2026-11-09"], muscleWeekFacts: [U, "2026-10-01", "2026-11-09"],
-  readiness: [U, "2026-11-01", "2026-11-09"],
+  readiness: [U, "2026-11-01", "2026-11-09"], photoYes: [U], progressPhotos: [U],
 };
 
 Deno.test("data: every query is filtered to the user (or the shared catalog + theirs)", async () => {

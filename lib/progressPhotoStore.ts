@@ -165,7 +165,11 @@ export function photoCloud(supabase: SupabaseClient, userId: string): PhotoCloud
     },
     async setState(state) {
       if (state === null) must(await supabase.from('progress_photo_cloud').delete().eq('user_id', userId));
-      else must(await supabase.from('progress_photo_cloud').upsert({ user_id: userId, state, updated_at: new Date().toISOString() }));
+      else must(await supabase.from('progress_photo_cloud').upsert({
+        user_id: userId, state, updated_at: new Date().toISOString(),
+        // The yes for AI ends with the cloud copy.
+        ...(state === 'closing' ? { ai: false } : {}),
+      }));
     },
     async rows() {
       const out: Record<string, unknown>[] = [];
@@ -213,4 +217,15 @@ export function photoCloud(supabase: SupabaseClient, userId: string): PhotoCloud
       must(await supabase.from('progress_photos').delete().eq('user_id', userId));
     },
   };
+}
+
+/** The second yes: the person's own connected ChatGPT or Claude may open the
+ *  cloud copies (supabase/functions/mcp/photoTools.ts). Off until they say so. */
+export async function readPhotoAi(supabase: SupabaseClient, userId: string): Promise<boolean> {
+  const row = must(await supabase.from('progress_photo_cloud').select('ai').eq('user_id', userId).maybeSingle());
+  return (row as { ai?: boolean } | null)?.ai === true;
+}
+export async function setPhotoAi(supabase: SupabaseClient, userId: string, ai: boolean): Promise<void> {
+  const rows = must(await supabase.from('progress_photo_cloud').update({ ai }).eq('user_id', userId).eq('state', 'on').select('ai'));
+  if (ai && !(rows as unknown[] | null)?.length) throw new Error('the cloud is not on');
 }

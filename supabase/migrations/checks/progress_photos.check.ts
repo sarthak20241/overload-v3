@@ -91,3 +91,18 @@ Deno.test("the bucket is private, and the rows go with the account", async () =>
   await pg.exec(`delete from user_profiles where clerk_user_id = 'u1'`);
   assertEquals([await n("progress_photos"), await n("progress_photo_cloud")], [1, 1]);
 });
+
+Deno.test("AI access is a second yes: off by default, only with the cloud on, and gone with a turn-off", async () => {
+  const { pg, as, on } = await db();
+  const ai = async () => (await pg.query<{ ai: boolean }>(`select ai from progress_photo_cloud`)).rows[0].ai;
+  await as("u1"); await on("u1");
+  assertEquals(await ai(), false);
+  await pg.exec(`update progress_photo_cloud set ai = true`);
+  await assertRejects(() => pg.exec(`update progress_photo_cloud set state = 'closing'`), Error, "progress_photo_cloud_ai");
+  await pg.exec(`update progress_photo_cloud set state = 'closing', ai = false`);
+  await as("u2"); await on("u2");
+  await pg.exec(`update progress_photo_cloud set ai = true`); // own row only
+  assertEquals(await ai(), true);
+  await as("u1");
+  assertEquals(await ai(), false);
+});

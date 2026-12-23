@@ -49,6 +49,8 @@ export interface ToolResult {
   text: string;
   /** Machine-readable copy of the answer, sent as structuredContent. */
   data?: Record<string, unknown>;
+  /** Pictures for the assistant to look at (base64). */
+  images?: { data: string; mimeType: string }[];
   isError?: boolean;
 }
 
@@ -162,7 +164,7 @@ export async function handleMessage(
       const t0 = performance.now();
       const toReply = (r: ToolResult) =>
         ok(id, {
-          content: [{ type: "text", text: r.text }],
+          content: [{ type: "text", text: r.text }, ...(r.images ?? []).map((i) => ({ type: "image", ...i }))],
           ...(r.data ? { structuredContent: r.data } : {}),
           isError: r.isError ?? false,
         });

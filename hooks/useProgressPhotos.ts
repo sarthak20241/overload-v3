@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import type { ProgressPhoto } from '@/lib/progressPhotos';
-import { bookFor, cloudOffered, onPhotosChanged, photoCloud } from '@/lib/progressPhotoStore';
+import { bookFor, cloudOffered, onPhotosChanged, photoCloud, readPhotoAi, setPhotoAi } from '@/lib/progressPhotoStore';
 import { useSupabaseClient } from '@/lib/supabase';
 
 export function useProgressPhotos() {
@@ -41,6 +41,7 @@ export function useProgressCloud(userId: string | null, photos: ProgressPhoto[])
   const [known, setKnown] = useState(false);
   const [failed, setFailed] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [ai, setAi] = useState(false);
 
   const run = useCallback(async (job: 'sync' | 'on' | 'off'): Promise<boolean> => {
     if (!userId) return false;
@@ -48,9 +49,9 @@ export function useProgressCloud(userId: string | null, photos: ProgressPhoto[])
     const book = bookFor(userId);
     if (job !== 'sync') setBusy(true);
     try {
-      if (job === 'off') { await book.turnOff(cloud); setOn(false); setFailed(0); }
+      if (job === 'off') { await book.turnOff(cloud); setOn(false); setAi(false); setFailed(0); }
       else if (job === 'on') { setFailed((await book.turnOn(cloud)).failed); setOn(true); }
-      else { const r = await book.sync(cloud); setOn(r.state === 'on'); setFailed(r.failed); }
+      else { const r = await book.sync(cloud); setOn(r.state === 'on'); setFailed(r.failed); setAi(r.state === 'on' && await readPhotoAi(supabase, userId)); }
       setKnown(true);
       return true;
     } catch {
@@ -66,7 +67,7 @@ export function useProgressCloud(userId: string | null, photos: ProgressPhoto[])
 
   useEffect(() => {
     let live = true;
-    setOn(false); setKnown(false); setFailed(0); setOffered(false);
+    setOn(false); setAi(false); setKnown(false); setFailed(0); setOffered(false);
     if (userId) void cloudOffered().then((v) => { if (live) setOffered(v); });
     return () => { live = false; };
   }, [userId]);
@@ -81,5 +82,12 @@ export function useProgressCloud(userId: string | null, photos: ProgressPhoto[])
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `known` only picks the wait
   }, [offered, busy, run, stamp, photos.length]);
 
-  return { offered, on, known, failed, busy, turnOn: () => run('on'), turnOff: () => run('off') };
+  /** The switch moves at once, and back when the server did not take it. */
+  const changeAi = async (v: boolean): Promise<boolean> => {
+    if (!userId) return false;
+    setAi(v);
+    try { await setPhotoAi(supabase, userId, v); return true; } catch { setAi(!v); return false; }
+  };
+
+  return { offered, on, known, failed, busy, ai, changeAi, turnOn: () => run('on'), turnOff: () => run('off') };
 }

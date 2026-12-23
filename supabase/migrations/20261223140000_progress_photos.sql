@@ -11,7 +11,9 @@
 --   bucket progress-photos  PRIVATE. File name: <user id>/<photo id>.jpg. Read
 --                         by the owner only, through a short-lived signed link.
 --
--- No AI reads these. A later connector tool needs its own yes, not this one.
+-- AI: the person's own ChatGPT or Claude (the mcp function) may open the photos
+-- only with a SECOND yes, progress_photo_cloud.ai. It is false until they say so,
+-- and it ends with the cloud copy. No AI of ours reads them.
 --
 -- Rows go with the account (cascade). FILES DO NOT: the delete-account function
 -- deletes them first. So deploy delete-account before the app flag
@@ -20,7 +22,9 @@
 create table if not exists public.progress_photo_cloud (
   user_id    text primary key references public.user_profiles (clerk_user_id) on delete cascade,
   state      text not null check (state in ('on', 'closing')),
-  updated_at timestamptz not null default now()
+  ai         boolean not null default false,
+  updated_at timestamptz not null default now(),
+  constraint progress_photo_cloud_ai check (not ai or state = 'on')
 );
 
 create table if not exists public.progress_photos (

@@ -16,8 +16,10 @@ import { useBodyPause } from '@/hooks/useBodyPause';
 import { useTheme } from '@/hooks/useTheme';
 import { PRIVATE_LINE } from '@/lib/progressAsk';
 
-export function PhotoAskCard({ title, line, onAdd, onLater }: {
-  title: string; line: string; onAdd: () => void; onLater: () => void;
+export function PhotoAskCard({ title, line, first, onAdd, onLater }: {
+  title: string; line: string;
+  /** No photo yet: say where it goes. Later it can be synced or shared with their AI. */
+  first: boolean; onAdd: () => void; onLater: () => void;
 }) {
   const { C } = useTheme();
   useBodyPause(true); // mounted only while it shows
@@ -36,10 +38,12 @@ export function PhotoAskCard({ title, line, onAdd, onLater }: {
           </PressableScale>
           <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">{title}</Text>
           <Text style={[s.line, { color: C.textSecondary }]}>{line}</Text>
-          <View style={s.private}>
-            <Icon name="lock" size={12} color={C.textMuted} />
-            <Text style={[s.privateText, { color: C.textMuted }]}>{PRIVATE_LINE}</Text>
-          </View>
+          {first && (
+            <View style={s.private}>
+              <Icon name="lock" size={12} color={C.textMuted} />
+              <Text style={[s.privateText, { color: C.textMuted }]}>{PRIVATE_LINE}</Text>
+            </View>
+          )}
           <Pressable onPress={onLater} hitSlop={10} accessibilityRole="button" accessibilityLabel="Not now" style={s.x}><Icon name="x" size={18} color={C.textMuted} /></Pressable>
         </Animated.View>
       </Animated.View>

@@ -74,5 +74,5 @@ export function PhotoAsk({ program, ready, focused, popup, covered, onUp }: {
   const later = useCallback(() => answer(false), [answer]);
 
   if (!showing || !focused) return null;
-  return <PhotoAskCard title={showing.title} line={showing.line} onAdd={() => answer(true)} onLater={later} />;
+  return <PhotoAskCard title={showing.title} line={showing.line} first={photos.length === 0} onAdd={() => answer(true)} onLater={later} />;
 }

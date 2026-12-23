@@ -76,7 +76,7 @@ export function asked(kind: PhotoAskKind | 'weighIn', f: Facts, programId?: stri
   return { ...f.asks, due, ...(kind === 'goal' ? { goal: programId } : {}) };
 }
 
-/** Said at the first ask and wherever there is no photo yet. True with a cloud copy too: that one is private. */
+/** Said only while there is no photo yet: later a person can sync them, and let their own AI see them. */
 export const PRIVATE_LINE = 'Saved on your phone. Only for your eyes.';
 
 /** Few words: the picture on the card says the rest. */
