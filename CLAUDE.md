@@ -115,6 +115,8 @@ deno test --allow-all supabase/functions/ai-coach/routineCard.test.ts # routine 
 deno test --allow-all supabase/functions/ai-coach/userInputs.test.ts # every message a person sends is kept in user_inputs when it arrives, before any limit, paywall or model call (a refused or failed message too)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/user_inputs.check.ts # user_inputs on PGlite: one row per message, profile answers keep their old text and date, a visitor's words move to their account, gone with the account (not in CI)
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket
+deno test --allow-all supabase/functions/user-sync/ # names and emails copied from Clerk into user_profiles every 15 minutes (pg_cron); an account with no profile row is left out
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/user_contacts.check.ts # the write on PGlite: a blank from Clerk keeps ours, no row is made, server only (not in CI)
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
 # Today engine (.planning/today-engine.md, not wired in yet): week order + a fresh day from the phase plan.
@@ -270,6 +272,7 @@ deno test --allow-all lib/coachSeed.test.ts # a change Drona offers in the food 
 ANTHROPIC_API_KEY=... JEV_API_KEY=... deno run -A --node-modules-dir=none scripts/food-coach-eval/run.ts
 deno test --allow-all supabase/functions/ai-coach/recipe.test.ts # step 5: build_recipe, parts summed in code, an assumed oil asked about once (FOOD_BUILD_RECIPE)
 deno test --allow-all supabase/functions/ai-coach/foodPhoto.test.ts # meal photos (FOOD_PHOTO): size/type caps, flag off = today, label vs plate, the note beats the picture, one assumed fat, never a 0 for an unread label field, the final call gets the note and the read apart, a depth-sensor scale rides with its image, Gemini reads with Haiku as the fallback; a branded food in a photo is looked up on the web in Quick too, with Anthropic's search when Exa finds no label (Pro; FOOD_PHOTO_WEB=off stops both)
+deno test --allow-all supabase/functions/_shared/foodPhotoKeep.test.ts # food photos kept in the private bucket food-photos for checks and evals (secret FOOD_PHOTO_KEEP: unset = nobody, on, account ids with commas, -id leaves one out): saved in the background as <user id>/<request id>-<n>.jpg, the request id of food_bar_traces; gone with the account. Only from builds that say so on the photo screen (`food_photo_kept`); the privacy page says it too
 deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
 deno test --allow-all supabase/functions/ai-coach/geminiBudget.test.ts # Gemini's limits (free tier 15 RPM / 250K TPM / 500 RPD, 80% kept; GEMINI_RPM/TPM/RPD/LIMIT_SHARE): near one, Haiku reads; a 429 sets Google's wait
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/gemini_budget.check.ts # the shared Gemini counter on PGlite: counted before the call, day = midnight Pacific, a 429 wait stops all calls (not in CI)

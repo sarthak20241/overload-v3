@@ -9,6 +9,7 @@
  * so triage is one click rather than five SQL queries.
  */
 import { getSupabaseServerClient } from '@/lib/supabase';
+import { loadPeople, type Person } from '@/lib/people';
 import { AlertCircle, AlertTriangle, Bug } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -116,6 +117,7 @@ async function loadErrors(): Promise<{
 
 export default async function ErrorsPage() {
   const { errors, countsByStatus, countsByModel, error } = await loadErrors();
+  const people = await loadPeople(errors.map((e) => e.user_id));
 
   return (
     <div className="h-screen overflow-y-auto">
@@ -164,7 +166,7 @@ export default async function ErrorsPage() {
             </h2>
             <div className="rounded-lg border border-border bg-card divide-y divide-border/60">
               {errors.map((e, i) => (
-                <ErrorRow key={i} row={e} />
+                <ErrorRow key={i} row={e} person={e.user_id ? people[e.user_id] : undefined} />
               ))}
             </div>
           </section>
@@ -195,7 +197,7 @@ function BucketCard({ title, entries }: { title: string; entries: Record<string,
   );
 }
 
-function ErrorRow({ row }: { row: ErrorRow }) {
+function ErrorRow({ row, person }: { row: ErrorRow; person?: Person }) {
   return (
     <div className="p-4">
       <div className="flex items-baseline gap-2 mb-1.5">
@@ -211,7 +213,7 @@ function ErrorRow({ row }: { row: ErrorRow }) {
         {row.user_id && (
           <>
             <span className="text-[10px] text-text-muted">·</span>
-            <span className="text-[10px] text-muted-fg font-mono">user {row.user_id.slice(-5)}</span>
+            <span className="text-[10px] text-muted-fg" title={row.user_id}>{person?.name || person?.email || `user ${row.user_id.slice(-5)}`}</span>
           </>
         )}
         {row.latency_ms !== null && (

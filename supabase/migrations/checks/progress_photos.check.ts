@@ -1,4 +1,4 @@
-// The progress_photos migration (20261223120000) against a real Postgres (PGlite).
+// The progress_photos migration (20261223140000) against a real Postgres (PGlite).
 // Not in CI: it downloads PGlite. Run before applying it:
 //
 //   deno test --allow-all --node-modules-dir=none supabase/migrations/checks/progress_photos.check.ts
@@ -10,7 +10,7 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { PGlite } from "npm:@electric-sql/pglite@0.2.17";
 
-const SQL = await Deno.readTextFile(new URL("../20261223120000_progress_photos.sql", import.meta.url));
+const SQL = await Deno.readTextFile(new URL("../20261223140000_progress_photos.sql", import.meta.url));
 
 async function db() {
   const pg = new PGlite();

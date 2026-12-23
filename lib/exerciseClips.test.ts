@@ -152,7 +152,7 @@ Deno.test('every other name leads to a clip the build has, and to one exercise o
   }
   // Near matches stay apart.
   assertEquals(findClipId({ name: 'Jefferson Curl' }, () => false, index), null);
-  assertEquals(findClipId({ name: 'Dumbbell Romanian Deadlift' }, () => false, index), null);
+  assertEquals(findClipId({ name: 'Romanian Deadlift (Smith Machine)' }, () => false, index), null);
 });
 
 Deno.test('a still on a sheet belongs to one clip, inside the 4 x 4 of a picture the app holds', async () => {
@@ -189,6 +189,23 @@ Deno.test('moves people type in by hand find their clip by name', async () => {
     'Hip Flexor Stretch': ['Kneeling Hip Flexor Stretch'],
     'Wall Push-Up': ['Wall push ups'],
     'Bayesian Curl': ['Bayesian curls', 'Behind the Back Curl (Cable)'],
+    // Made 2026-12-23.
+    'Dumbbell Romanian Deadlift': ['Romanian Deadlift (Dumbbell)', 'Dumbbell RDL'],
+    'Chest Supported Row': ['Chest-Supported Rows', 'Chest Supported Machine Row'],
+    'Cable Hip Abduction': ['Cable Glute Abduction'],
+    'Heel Taps': ['Heel tap', 'Alternate Heel Touchers'],
+    'Superman': ['Supermans'],
+    'Wall Slide': ['Wall Slides'],
+    'Dead Hang': ['dead hang'],
+    'Back Extension (Machine)': ['Back Extension Machine'],
+    'Bulgarian Split Squat (Dumbbell)': ['Dumbbell Bulgarian Split Squat'],
+    'Kneeling Push Up': ['Knee Push Up'],
+    'Leg Press Horizontal (Machine)': ['Horizontal Leg Press'],
+    'Cable Triceps Kickback': ['Triceps Kickback (Cable)'],
+    'Weighted Hyperextension': ['Back Extension (Weighted Hyperextension)', 'Hyperextension Weighted', 'Weighted Back Extension'],
+    'Wide Grip Seated Row': ['Seated Cable Row - Bar Wide Grip', 'Wide Grip Seated Cable Row'],
+    'Single Leg Press': ['Single Leg Leg Press'],
+    'Pull Up (Assisted)': ['Assisted Pull Up (Machine)', 'Machine Assisted Pull Up'],
   };
   for (const [clip, typed] of Object.entries(want)) {
     for (const name of [clip, ...typed]) {
@@ -196,4 +213,29 @@ Deno.test('moves people type in by hand find their clip by name', async () => {
       assertEquals(id && names[id], clip, name);
     }
   }
+});
+
+// Workouts that come in from Strong or Hevy keep that app's names. Most of our
+// logged sets carry them, so a popular one with a clip here must find it.
+Deno.test('names from a Strong or Hevy import find the clip we have', async () => {
+  const src = await Deno.readTextFile(new URL('./exerciseClips.bundled.ts', import.meta.url));
+  const names: Record<string, string> = {};
+  for (const m of src.slice(src.indexOf('CLIP_INFO')).matchAll(/['"]([^'"]+)['"]:\s*\["([^"]+)"/g)) names[m[1]] = m[2];
+  const index = clipNameIndex(names);
+  const want: Record<string, string> = {
+    'Lateral Raise (Dumbbell)': 'Lateral Raise',
+    'Lat Pulldown (Cable)': 'Lat Pulldown',
+    'Seated Cable Row - V Grip (Cable)': 'Seated Cable Row',
+    'Shoulder Press (Dumbbell)': 'Dumbbell Shoulder Press',
+    'Bench Press (Barbell)': 'Bench Press',
+    'Leg Extension (Machine)': 'Leg Extension',
+    'Romanian Deadlift (Barbell)': 'Romanian Deadlift',
+    'Crunch': 'Crunches',
+  };
+  for (const [typed, clip] of Object.entries(want)) {
+    const id = findClipId({ id: 'imported-row', name: typed }, () => false, index);
+    assertEquals(id && normClipName(names[id]), normClipName(clip), typed);
+  }
+  // No clip shows this kit, so none is borrowed.
+  assertEquals(findClipId({ name: 'Triceps Extension (Cable)' }, () => false, index), null);
 });

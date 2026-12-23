@@ -1,4 +1,4 @@
-// The cloud copies of a person's progress photos (migration 20261223120000).
+// The cloud copies of a person's progress photos (migration 20261223140000).
 // Rows go with the account in the database; files do not, so they are deleted
 // here, BEFORE the account. If a file cannot be deleted the account stays and
 // the app shows an error: photos of a person's body must never be left behind

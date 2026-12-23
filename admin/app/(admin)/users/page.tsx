@@ -16,6 +16,7 @@
  */
 import Link from 'next/link';
 import { getSupabaseServerClient } from '@/lib/supabase';
+import { loadPeople } from '@/lib/people';
 import { Users, AlertCircle, ArrowUpRight } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -97,6 +98,7 @@ async function loadUsers(): Promise<{ users: UserAggregate[]; error: string | nu
 
 export default async function UsersPage() {
   const { users, error, sampleSize } = await loadUsers();
+  const people = await loadPeople(users.map((u) => u.user_id));
 
   return (
     <div className="h-screen overflow-y-auto">
@@ -151,8 +153,13 @@ export default async function UsersPage() {
                   const tokens       = u.total_input_tokens + u.total_output_tokens;
                   return (
                     <tr key={u.user_id} className="border-b border-border last:border-b-0 hover:bg-card-hover">
-                      <td className="px-4 py-2.5 text-fg font-mono text-xs" title={u.user_id}>
-                        {u.user_id.slice(0, 14)}…
+                      <td className="px-4 py-2.5 text-xs" title={u.user_id}>
+                        <div className="text-fg">
+                          {people[u.user_id]?.name || people[u.user_id]?.email || <span className="font-mono">{u.user_id.slice(0, 14)}…</span>}
+                        </div>
+                        {people[u.user_id]?.name && people[u.user_id]?.email && (
+                          <div className="text-[11px] text-text-muted">{people[u.user_id].email}</div>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums text-fg font-semibold">{u.turn_count}</td>
                       <td className="px-4 py-2.5 text-right tabular-nums">

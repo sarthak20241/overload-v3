@@ -3293,5 +3293,197 @@
    "EVEN": "1",
    "CYCLES": "3"
   }
+ },
+ "9b47f9c6-375d-5255-95cd-2898b56fd869": {
+  "name": "Chest Supported Row",
+  "style": "gen",
+  "src": "gen/pairs/m-chest-supported-row_dumbbell-rdl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "70",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0dbe14e4-b3e9-5e31-93ae-b4d82e6230e3": {
+  "name": "Dumbbell Romanian Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/m-chest-supported-row_dumbbell-rdl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "11",
+   "T1": "145",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "10e8b773-aeff-5ba0-a358-c2e63949eb3d": {
+  "name": "Cable Hip Abduction",
+  "style": "gen",
+  "src": "gen/pairs/m-cable-hip-abduction_wall-slide.mp4",
+  "side": "L",
+  "env": {
+   "T0": "28",
+   "T1": "75",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1042c2af-2ca0-5c7f-a4fe-8c9866981a14": {
+  "name": "Wall Slide",
+  "style": "gen",
+  "src": "gen/pairs/m-cable-hip-abduction_wall-slide.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "107",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "54860059-3607-5b20-8a32-1511089ad0d5": {
+  "name": "Superman",
+  "style": "gen",
+  "src": "gen/pairs/m-superman_heel-taps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "79",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b070afcf-570b-5dbe-b3a3-4feeec3c393b": {
+  "name": "Heel Taps",
+  "style": "gen",
+  "src": "gen/pairs/m-superman_heel-taps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c7db18da-0864-533f-8ece-ea8caa69bc9b": {
+  "name": "Dead Hang",
+  "style": "gen",
+  "src": "gen/pairs/m-dead-hang.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "28",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6816074b-29ff-598b-b57d-a7a4bbeee11f": {
+  "name": "Back Extension (Machine)",
+  "style": "gen",
+  "src": "gen/pairs/m-back-extension-machine.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "85",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "98af77ed-fe2e-5d69-9731-d573749a749e": {
+  "name": "Bulgarian Split Squat (Dumbbell)",
+  "style": "gen",
+  "src": "gen/pairs/n-kneeling-push-up_bulgarian-split-squat-db.mp4",
+  "side": "R",
+  "env": {
+   "T0": "13",
+   "T1": "117",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c58897cf-c3dc-550a-8184-3855b8a3a43e": {
+  "name": "Kneeling Push Up",
+  "style": "gen",
+  "src": "gen/pairs/n-kneeling-push-up_bulgarian-split-squat-db.mp4",
+  "side": "L",
+  "env": {
+   "T0": "28",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "fda3c039-d1aa-5647-9337-307030960a4e": {
+  "name": "Leg Press Horizontal (Machine)",
+  "style": "gen",
+  "src": "gen/pairs/n-horizontal-leg-press_cable-triceps-kickback.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "78",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "08d7c1e5-14bc-5f78-97d4-2ed5242a0dd0": {
+  "name": "Cable Triceps Kickback",
+  "style": "gen",
+  "src": "gen/pairs/n-horizontal-leg-press_cable-triceps-kickback.mp4",
+  "side": "R",
+  "env": {
+   "T0": "51",
+   "T1": "122",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b1c7333e-9322-5ed6-9563-2edae5bfea9b": {
+  "name": "Weighted Hyperextension",
+  "style": "gen",
+  "src": "gen/pairs/n-weighted-hyperextension_wide-grip-seated-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "74",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4884ff1d-06f5-5368-92f4-d21e4286d6f9": {
+  "name": "Wide Grip Seated Row",
+  "style": "gen",
+  "src": "gen/pairs/n-weighted-hyperextension_wide-grip-seated-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "57",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5190d0a3-5c04-587d-8a8e-53734adb91cb": {
+  "name": "Single Leg Press",
+  "style": "gen",
+  "src": "gen/pairs/n-single-leg-press_assisted-pull-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "53",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "301cefd7-a654-5cb8-9736-aedb25cedb2a": {
+  "name": "Pull Up (Assisted)",
+  "style": "gen",
+  "src": "gen/pairs/n-single-leg-press_assisted-pull-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "91",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
