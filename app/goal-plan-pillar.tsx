@@ -42,6 +42,8 @@ import {
 } from '@/lib/pillarData';
 import { getHealthConnectionStatus } from '@/lib/healthSync';
 import { weekPatternFor, shortDayLabel, REST } from '@/lib/weekPattern';
+import { stripName, type TrainWeekDay } from '@/lib/trainWeek';
+import { loadTrainWeek, peekTrainWeek } from '@/lib/trainWeekData';
 import { DAY_NAMES, WEEK_ORDER, fuelOn, kcalOnDow, type FuelDay } from '@/lib/fuelDays';
 import { FuelDaysSheet } from '@/components/diet/FuelDaysSheet';
 import { PILLAR_OF, type Pillar } from '@/components/program/PhaseDetail';
@@ -161,6 +163,8 @@ export default function GoalPlanPillarScreen() {
   const units = useUnits();
   const program = useMemo(() => programInUnits(stored, units), [stored, units]);
   const [week, setWeek] = useState<WeekSessions | null>(() => peekWeekSessions(clerkId) ?? null);
+  // This week's days, told by the rules of the dashboard's TODAY card.
+  const [weekDays, setWeekDays] = useState<TrainWeekDay[] | null>(() => (pillar === 'train' ? peekTrainWeek(clerkId, cachedProgram ?? null) : null));
   const [routines, setRoutines] = useState<RoutineSummary[] | null>(() => peekRoutineSummaries(clerkId, cachedRoutineIds) ?? null);
   const [nights, setNights] = useState<Night[]>(() => peekLastNights(clerkId) ?? []);
   const [vitals, setVitals] = useState<TodayVitals | null>(() => peekTodayVitals(clerkId) ?? null);
@@ -211,12 +215,14 @@ export default function GoalPlanPillarScreen() {
         const same = known != null && known.join(',') === ids.join(',');
         // A side read that fails keeps what the screen had (and is not
         // cached); it is read again on the next focus or pull.
-        const [w, r] = await Promise.all([
+        const [w, days, r] = await Promise.all([
           weekP!.catch(() => null),
+          p ? loadTrainWeek(supabase, clerkId, p, { fresh }).catch(() => null) : null,
           (same && routinesP ? routinesP : sharedRoutineSummaries(supabase, clerkId, ids)).catch(() => null),
         ]);
         if (n !== loadSeq.current) return;
         if (w) setWeek(w);
+        if (days) setWeekDays(days);
         if (r) setRoutines(r);
       } else if (pillar === 'recover') {
         const [ns, v] = await Promise.all([nightsP!.catch(() => null), vitalsP!.catch(() => null)]);
@@ -243,7 +249,6 @@ export default function GoalPlanPillarScreen() {
   const phase = phaseFor(program, seqAsked);
   const isCur = program != null && phase != null && phase.seq === program.currentPhaseSeq;
   const today = todayLocalISO();
-  const todayIdx = weekdayIndex(today);
   // The live fallback, from what this pillar loaded (Train: the week; Recover: the nights).
   const live = liveFrom(week, nights);
 
@@ -305,21 +310,23 @@ export default function GoalPlanPillarScreen() {
       />
     );
   };
-  /** A seven-day strip: 28pt circles, a dash for rest, the letter above and the name below. */
-  const dayStrip = (days: { key: string | number; letter: string; name: string; kind: 'done' | 'today' | 'upcoming' | 'rest' | 'fuel'; a11y: string }[]) => (
+  /** A seven-day strip: 28pt circles, a dash for rest, the letter above and the name below.
+   *  `upcoming` is dotted: a coming day of this week, which can still move. `plan` is a phase's pattern. */
+  const dayStrip = (days: { key: string | number; letter: string; name: string; kind: 'done' | 'today' | 'upcoming' | 'plan' | 'rest' | 'none'; a11y: string }[]) => (
     <View style={styles.week} accessibilityRole="list">
       {days.map((d) => (
         <View key={d.key} style={styles.day} accessibilityLabel={d.a11y}>
           <Text style={[styles.dayLetter, { color: pal.label }]}>{d.letter}</Text>
           <View style={styles.dotBox}>
-            {d.kind === 'rest'
+            {d.kind === 'rest' || d.kind === 'none'
               ? <View style={[styles.restDash, { backgroundColor: pal.chevron }]} />
               : (
                 <View
                   style={[
                     styles.dot,
                     d.kind === 'done' ? { backgroundColor: C.primary }
-                      : d.kind === 'today' || d.kind === 'fuel' ? { borderWidth: 1.5, borderColor: C.primary }
+                      : d.kind === 'today' ? { borderWidth: 1.5, borderColor: C.primary }
+                      : d.kind === 'upcoming' ? { borderWidth: 1.5, borderStyle: 'dotted', borderColor: pal.muted }
                       : { backgroundColor: pal.card },
                   ]}
                 >
@@ -365,15 +372,25 @@ export default function GoalPlanPillarScreen() {
           a11y={`${heroNum} ${heroRest}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
         />
 
-        {pattern && (
-          <Section index={2} label={isCur ? 'This week' : 'The week'}>
+        {/* The running phase: this week as the dashboard's TODAY card tells it
+            (lib/trainWeek). Any other phase, or one with no workouts yet: its
+            pattern, by day number, because a pattern has no weekdays. */}
+        {pattern && isCur && ph.routines.length > 0 ? weekDays && (
+          <Section index={2} label="This week">
+            {dayStrip(weekDays.map((d, i) => ({
+              key: i, letter: DAY_LETTERS[i], name: stripName(d.name), kind: d.kind,
+              a11y: `${DAY_NAMES_LONG[i]}, ${d.kind === 'none' ? 'no workout' : d.kind === 'rest' ? 'rest' : `${d.name}, ${d.kind === 'upcoming' ? 'to come, can change' : d.kind}`}`,
+            })))}
+            {weekDays.some((d) => d.kind === 'upcoming') && (
+              <Text style={[styles.weekNote, { color: pal.muted }]}>Dotted days can change with how your week goes.</Text>
+            )}
+          </Section>
+        ) : pattern && (
+          <Section index={2} label="The week">
             {dayStrip(pattern.map((label, i) => {
               const rest = label === REST;
-              const isDone = (isCur ? week?.doneByDay[i] ?? null : null) != null;
-              const isToday = isCur && i === todayIdx;
               const name = rest ? 'Rest' : shortDayLabel(label);
-              const kind = isDone ? 'done' : isToday ? 'today' : rest ? 'rest' : 'upcoming';
-              return { key: i, letter: DAY_LETTERS[i], name, kind, a11y: `${DAY_NAMES_LONG[i]}, ${name}, ${kind === 'upcoming' ? 'to come' : kind}` };
+              return { key: i, letter: `D${i + 1}`, name, kind: rest ? 'rest' : 'plan', a11y: `Day ${i + 1}, ${name}` };
             }))}
           </Section>
         )}
@@ -427,7 +444,6 @@ export default function GoalPlanPillarScreen() {
     const proteinLine = protein ? metricHeadline(protein, isCur ? live : null) : null;
     const kcal = ph.diet_calorie_target;
     const baseKcal = kcal ?? profileTargets.kcal;
-    const pattern = weekPatternFor(ph.training_block);
     const { days: fuel, editable } = fuelState(ph);
     const lifted = WEEK_ORDER.map((dow) => fuelOn(fuel, dow)).filter((d): d is FuelDay => d != null);
     const todayDow = new Date().getDay();
@@ -442,13 +458,9 @@ export default function GoalPlanPillarScreen() {
       : proteinLine ? `Protein days: ${proteinLine.rest.toLowerCase()}`
       : ph.diet_protein_g != null ? `${ph.diet_protein_g} g protein a day` : 'Log your food and I hold the line.';
     const kcalText = kcal != null ? kcal.toLocaleString('en-US') : '–';
-    // "Thursday (Legs) and Saturday (Push), +300 kcal as carbs": the day's own
-    // reason, else that weekday's session in the split.
-    const dayName = (d: FuelDay) => {
-      const slot = pattern ? pattern[WEEK_ORDER.indexOf(d.dow)] : null;
-      const why = d.label || (slot && slot !== REST ? shortDayLabel(slot) : null);
-      return why ? `${DAY_NAMES[d.dow]} (${why})` : DAY_NAMES[d.dow];
-    };
+    // "Thursday (Legs) and Saturday, +300 kcal as carbs": the day's own reason
+    // only. The split's pattern has no weekdays, so it cannot name the session.
+    const dayName = (d: FuelDay) => (d.label ? `${DAY_NAMES[d.dow]} (${d.label})` : DAY_NAMES[d.dow]);
     const names = lifted.map(dayName);
     const joined = names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     const kcals = lifted.map((d) => d.kcal);
@@ -764,6 +776,7 @@ const styles = StyleSheet.create({
   dot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   restDash: { width: 6, height: 2, borderRadius: 1 },
   dayName: { fontSize: 12, lineHeight: 16, fontWeight: FontWeight.regular, marginTop: 6 },
+  weekNote: { fontSize: 13, lineHeight: 18, fontWeight: FontWeight.regular, marginTop: 12 },
   // Eat: calories by day.
   fuelWeek: { flexDirection: 'row', justifyContent: 'space-between' },
   fuelCell: { width: 46, alignItems: 'center', gap: 6, paddingTop: 10, paddingBottom: 8, borderRadius: 12 },
