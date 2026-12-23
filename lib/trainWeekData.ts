@@ -1,7 +1,8 @@
 /**
  * What the Train screen's week needs (lib/trainWeek.ts): the same routines,
- * workouts, saved pick and planned days the dashboard's TODAY card reads, from
- * the same shared reads and caches, so the two screens cannot disagree.
+ * workouts, saved pick and planned days the dashboard's TODAY card reads, so the
+ * two screens cannot disagree. The routines are read the way the dashboard reads
+ * them (no shared read has the exercises), so an edit shows on both at once.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { localDayISO, readSavedSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';

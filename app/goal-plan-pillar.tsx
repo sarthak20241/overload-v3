@@ -165,6 +165,8 @@ export default function GoalPlanPillarScreen() {
   const [week, setWeek] = useState<WeekSessions | null>(() => peekWeekSessions(clerkId) ?? null);
   // This week's days, told by the rules of the dashboard's TODAY card.
   const [weekDays, setWeekDays] = useState<TrainWeekDay[] | null>(() => (pillar === 'train' ? peekTrainWeek(clerkId, cachedProgram ?? null) : null));
+  // The week could not be read: with nothing on the phone either, the phase's pattern shows instead.
+  const [weekFailed, setWeekFailed] = useState(false);
   const [routines, setRoutines] = useState<RoutineSummary[] | null>(() => peekRoutineSummaries(clerkId, cachedRoutineIds) ?? null);
   const [nights, setNights] = useState<Night[]>(() => peekLastNights(clerkId) ?? []);
   const [vitals, setVitals] = useState<TodayVitals | null>(() => peekTodayVitals(clerkId) ?? null);
@@ -223,6 +225,7 @@ export default function GoalPlanPillarScreen() {
         if (n !== loadSeq.current) return;
         if (w) setWeek(w);
         if (days) setWeekDays(days);
+        setWeekFailed(!!p && !days);
         if (r) setRoutines(r);
       } else if (pillar === 'recover') {
         const [ns, v] = await Promise.all([nightsP!.catch(() => null), vitalsP!.catch(() => null)]);
@@ -373,9 +376,10 @@ export default function GoalPlanPillarScreen() {
         />
 
         {/* The running phase: this week as the dashboard's TODAY card tells it
-            (lib/trainWeek). Any other phase, or one with no workouts yet: its
+            (lib/trainWeek). Any other phase, one with no workouts
+            yet, or a week that could not be read: its
             pattern, by day number, because a pattern has no weekdays. */}
-        {pattern && isCur && ph.routines.length > 0 ? weekDays && (
+        {pattern && isCur && ph.routines.length > 0 && (weekDays || !weekFailed) ? weekDays && (
           <Section index={2} label="This week">
             {dayStrip(weekDays.map((d, i) => ({
               key: i, letter: DAY_LETTERS[i], name: stripName(d.name), kind: d.kind,
