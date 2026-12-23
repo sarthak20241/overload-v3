@@ -25,7 +25,7 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { buildSuggestion, type SuggestionProgram, type SuggestionRow } from "../_shared/dailySuggestion.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
-import { addDaysISO, cleanPlanChanges, fillMuscles, missingMuscle, type MuscleRow, PLAN_DAYS_AHEAD, type PlannedDay } from "../_shared/plannedDays.ts";
+import { addDaysISO, cleanPlanChanges, fillMuscles, missingMuscle, type MuscleRow, PLAN_DAYS_AHEAD, type PlannedDay, REST_DAYS_BACK } from "../_shared/plannedDays.ts";
 import { type ProfileReader, readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 
@@ -76,9 +76,10 @@ async function generate(
   const since = new Date(now.getTime() - WORKOUT_WINDOW_DAYS * 86_400_000).toISOString();
   // Days planned by hand. Read fail-soft: before the planned_days migration
   // (or on any error) the pick is the rotation's, exactly as before. A day
-  // either side of UTC's covers every zone's "today".
-  const plannedRead = retried(() => db.from("planned_days").select("day, kind, routine_id, workout").eq("user_id", userId)
-    .gte("day", new Date(now.getTime() - 2 * 86_400_000).toISOString().slice(0, 10))
+  // either side of UTC's covers every zone's "today". The days before it: a
+  // rest set by hand keeps that day's workout for the next session.
+  const plannedRead = retried(() => db.from("planned_days").select("day, kind, routine_id, workout, source").eq("user_id", userId)
+    .gte("day", new Date(now.getTime() - (REST_DAYS_BACK + 1) * 86_400_000).toISOString().slice(0, 10))
     .lte("day", new Date(now.getTime() + (PLAN_DAYS_AHEAD + 2) * 86_400_000).toISOString().slice(0, 10)))
     .then((r) => (r.error ? [] : (r.data ?? []) as PlannedDay[]), () => [] as PlannedDay[]);
   const [routinesRes, workoutsRes, programRes] = await Promise.all([

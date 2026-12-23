@@ -21,7 +21,8 @@ export type CoachTopicSource =
   | 'readiness'
   | 'metric'
   | 'routine_preview'
-  | 'today_edit';
+  | 'today_edit'
+  | 'still_open';
 
 export interface CoachTopic {
   /** Which surface the user tapped. Tells Drona where they came from. */
@@ -47,6 +48,7 @@ const WHERE: Record<CoachTopicSource, string> = {
   metric: 'one of their health numbers on the Health screen',
   routine_preview: 'the Ask Drona AI button on a session preview',
   today_edit: "the box under today's session on their dashboard, where they tell you what to change today",
+  still_open: '"Replan my week" on the card about a session that is still open',
 };
 
 /** Marks the hidden turn. The chat UI keys off the message flag, not this text. */
@@ -74,7 +76,7 @@ export function coachTopicContext(topic: CoachTopic): string {
   if (wrote) {
     return [
       ...head,
-      'This note is from the app, but the words from the box, listed above, are the user\'s own. Treat them as their message to you:',
+      `This note is from the app, but the words ${topic.source === 'still_open' ? 'on the button' : 'from the box'}, listed above, are the user's own. Treat them as their message to you:`,
       '- Act on it in your first reply. If it calls for a change to a day, that reply carries the change card.',
       '- A few short lines with it: what you are offering and why. No greeting, and no question the card already asks.',
       '- Ask only when you cannot tell what they want.',

@@ -6,6 +6,8 @@ export type RecommendationSnapshot = {
   name: string | null;
   reason: string | null;
   exercises: RecommendationExercise[];
+  /** This is the first day after the plan first asked for it: the workout reminder says so (stillOpen.ts). */
+  still_open?: true;
 };
 type RecommendationExercise = {
   name: string;
@@ -30,6 +32,7 @@ export function recommendationSnapshot(input: {
   name?: string | null;
   reason?: string | null;
   slots?: readonly Slot[] | null;
+  stillOpen?: boolean;
 }): RecommendationSnapshot {
   const exercises = [...(input.slots ?? [])]
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -54,5 +57,6 @@ export function recommendationSnapshot(input: {
     name: input.name?.trim().slice(0, 240) || null,
     reason: input.reason?.trim().slice(0, 1000) || null,
     exercises: input.kind === 'planned' ? exercises : [],
+    ...(input.stillOpen ? { still_open: true as const } : {}),
   };
 }

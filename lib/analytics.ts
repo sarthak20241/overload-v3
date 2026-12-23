@@ -167,6 +167,9 @@ export type AnalyticsEvent =
   // The TODAY card's one small line: seen (once a day), its sheet opened, and the yoga flow done by itself on a rest day.
   | 'today_line_seen'
   | 'today_line_opened'
+  // The "still open" card: a session of the plan from an earlier day, and what they chose.
+  | 'still_open_shown'
+  | 'still_open_answered'
   | 'yoga_flow_opened'
   | 'yoga_flow_closed'
   | 'workout_paused'

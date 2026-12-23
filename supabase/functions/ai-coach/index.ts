@@ -122,10 +122,12 @@ import {
   parseFoodPhotoMode,
   photoDecline,
   photoDronaLine,
+  photoParseMode,
   type PhotoRead,
   photoRefusal,
   photoToText,
   photoTraceView,
+  photoWebOn,
   readMealPhoto,
   readPhotoRequest,
 } from "./foodPhoto.ts";
@@ -218,6 +220,7 @@ import { scheduleForContext, weekForContext } from "./schedule.ts";
 import { readWeekPlan } from "./weekPlanRead.ts";
 import type { HistorySplit } from "../_shared/historySplit.ts";
 import { pickOwnDay } from "../_shared/ownPattern.ts";
+import { addDaysISO, REST_DAYS_BACK, restDaysOf } from "../_shared/plannedDays.ts";
 import { isYogaSearch, YOGA_SEARCH_FILTER, YOGA_SEARCH_NOTE } from "../_shared/yogaPoses.ts";
 import {
   buildFoodBarTraceRow,
@@ -424,6 +427,11 @@ const FOOD_BUILD_RECIPE = parseFoodBuildRecipeMode(Deno.env.get("FOOD_BUILD_RECI
  *  request with images gets a plain "type it" reply and costs nothing; a
  *  request without images is exactly today's either way. */
 const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
+/** A photo's branded foods are looked up on the web, in Quick too, with a second
+ *  search when the first finds no label (Pro). FOOD_PHOTO_WEB=off stops both. */
+const FOOD_PHOTO_WEB = photoWebOn(Deno.env.get("FOOD_PHOTO_WEB"));
+/** At most this many second searches for one photo meal. */
+const PHOTO_SECOND_LOOKS = 3;
 /** The photo read's model, switched by measurement (scripts/food-photo-eval).
  *  Default Gemini 3.1 Flash-Lite; Haiku reads when Gemini fails, and when
  *  GEMINI_API_KEY is not set. */
@@ -4333,11 +4341,16 @@ async function handleParseMealRequest(args: {
   // for anything calling the function directly. It refuses the TIER, never the
   // parse - `pro_required` opens the upgrade sheet, and the free user's own
   // FREE_PARSE_LIMIT logging is untouched.
-  const parseMode = parseModeOf(body.speed, {
+  const pickedMode = parseModeOf(body.speed, {
     fast: PARSE_FAST_MODE !== "off",
     superOn: PARSE_SUPER_MODE !== "off",
     auto: foodAutoFor(FOOD_AUTO, userId),
   });
+  const parseMode = photoMark
+    ? photoParseMode(pickedMode, {
+      web: FOOD_PHOTO_WEB, auto: foodAutoFor(FOOD_AUTO, userId) && PARSE_SUPER_MODE !== "off", freeTier: parseFreeTier,
+    })
+    : pickedMode;
   // The tier the user PICKED, by its name in the app. Logged beside the tier
   // that answered (result.tier) because the two differ: a correction runs
   // Thorough, and a kill switch above turns Fast or Precise off. An old build
@@ -4780,7 +4793,10 @@ async function handleParseMealRequest(args: {
       const pendingMeal = foodContext.pendingMeal && continuesPendingMeal(await intentP)
         ? foodContext.pendingMeal : null;
       return await runParseMeal(
-        makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
+        {
+          ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
+          ...(photoMark && FOOD_PHOTO_WEB && !parseFreeTier ? { webSecondLook: { left: PHOTO_SECOND_LOOKS } } : {}),
+        },
         {
           text,
           localHour,
@@ -5737,6 +5753,10 @@ async function loadCoachContext(args: {
               .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, target_muscle, category, metric_type))")
               .gte("started_at", since).order("started_at", { ascending: false }).limit(200);
             if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
+            // Days they set as rest keep their workout, as on the card.
+            const rests = await userClient.from("planned_days").select("day, kind, source")
+              .eq("user_id", userId).gte("day", addDaysISO(todayDate, -REST_DAYS_BACK)).lt("day", todayDate);
+            if (rests.error) console.log("[ai-coach] rest-days error:", rests.error.message);
             // The user's wall clock, read as this runtime's local time (as
             // buildSuggestion does), so "today" is their day, not UTC's.
             const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
@@ -5749,6 +5769,7 @@ async function loadCoachContext(args: {
               })),
               own ?? [],
               new Date(`${todayDate}T12:00:00`),
+              restDaysOf(rests.data),
             );
             history = next && !next.routine ? next.split : null;
           }

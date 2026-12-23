@@ -73,7 +73,10 @@ import { actionTarget } from '@/lib/dronaRules';
 import { todayReason } from '@/lib/todayReason';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { weightIn } from '@/lib/unitPrefs';
-import { pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
+import { pickToday, pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
+import { replanTopic, stillOpen } from '@/lib/stillOpen';
+import { addDaysISO, REST_DAYS_BACK, restDaysOf } from '@/supabase/functions/_shared/plannedDays';
+import { StillOpenCard } from '@/components/workout/StillOpenCard';
 import { deviceTimeZone, localDayISO, readSavedSuggestion, requestSuggestion, type SavedSuggestion } from '@/lib/dailySuggestion';
 import { armRecommendationStart, recordRecommendationVisit, type RecommendationVisit } from '@/lib/todayRecommendationHistory';
 import { recommendationSnapshot } from '../../supabase/functions/_shared/todayRecommendationHistory';
@@ -211,7 +214,12 @@ function DashboardScreen() {
   // The offer of the workout reminder (components/push/WorkoutReminderAsk).
   const [reminderAskOpen, setReminderAskOpen] = useState(false);
   // The next phase's "ready" popup is up or waiting its turn (NextPhaseCard).
-  const [phasePopup, setPhasePopup] = useState(false);
+  const [nextPhasePopup, setNextPhasePopup] = useState(false);
+  // The "still open" card: waiting for its turn, and on the screen.
+  const [stillOpenWaiting, setStillOpenWaiting] = useState(false);
+  const [stillOpenUp, setStillOpenUp] = useState(false);
+  // One of the app's own Drona popups is up or waits: other asks stand back.
+  const phasePopup = nextPhasePopup || stillOpenWaiting;
   const [doneSheetOpen, setDoneSheetOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   // Bumped by a pull to refresh: re-reads the workouts, which otherwise only
@@ -574,6 +582,8 @@ function DashboardScreen() {
   const [savedPick, setSavedPick] = useState<SavedSuggestion | null>(null);
   // Today's own workout from Drona (planned_days.workout), shown over the pick.
   const [dayPlan, setDayPlan] = useState<{ day: string; routine_id: string | null; workout: DayWorkout } | null>(null);
+  // Rest set by hand on the days before today, and whether today itself was set by hand or by Drona.
+  const [nearPlan, setNearPlan] = useState<{ day: string; restDays: string[]; todaySet: boolean } | null>(null);
   const [planTick, setPlanTick] = useState(0);
   const [savedRead, setSavedRead] = useState(false);
   const [requestingPick, setRequestingPick] = useState(false);
@@ -594,12 +604,16 @@ function DashboardScreen() {
       if (!cancelled && cached?.row?.day === day) setSavedPick(unlessSame(cached.row));
       // Today's own workout is cached beside the pick, so offline or on a cold
       // start the card and Start still open Drona's workout, not the routine.
-      const cachedPlan = readCache<{ day: string; plan: { day: string; routine_id: string | null; workout: DayWorkout } | null }>('todayPlan', clerkId);
-      if (!cancelled && cachedPlan?.day === day) setDayPlan(unlessSame(cachedPlan.plan));
-      const [row, plan] = await Promise.all([
+      const cachedPlan = readCache<{ day: string; plan: { day: string; routine_id: string | null; workout: DayWorkout } | null; near?: { day: string; restDays: string[]; todaySet: boolean } }>('todayPlan', clerkId);
+      if (!cancelled && cachedPlan?.day === day) {
+        setDayPlan(unlessSame(cachedPlan.plan));
+        if (cachedPlan.near) setNearPlan(unlessSame(cachedPlan.near));
+      }
+      const [row, planRows] = await Promise.all([
         readSavedSuggestion(supabase, clerkId, day),
         // Fail-soft: no table yet, or offline, keeps whatever is shown.
-        Promise.resolve(supabase.from('planned_days').select('day, routine_id, workout').eq('user_id', clerkId).eq('day', day).maybeSingle())
+        Promise.resolve(supabase.from('planned_days').select('day, kind, source, routine_id, workout').eq('user_id', clerkId)
+          .gte('day', addDaysISO(day, -REST_DAYS_BACK)).lte('day', day))
           .then(({ data, error }) => (error ? undefined : data), () => undefined),
       ]);
       if (cancelled) return;
@@ -607,10 +621,13 @@ function DashboardScreen() {
         setSavedPick(unlessSame(row));
         writeCache('todayPick', clerkId, { row });
       }
-      if (plan !== undefined) {
+      if (planRows != null) {
+        const plan = planRows.find((p) => p.day === day);
+        const near = { day, restDays: restDaysOf(planRows), todaySet: !!plan };
+        setNearPlan(unlessSame(near));
         const next = plan && plan.workout ? { day: plan.day, routine_id: plan.routine_id ?? null, workout: plan.workout as DayWorkout } : null;
         setDayPlan(unlessSame(next));
-        writeCache('todayPlan', clerkId, { day, plan: next });
+        writeCache('todayPlan', clerkId, { day, plan: next, near });
       }
       setSavedRead(true);
     })();
@@ -658,16 +675,18 @@ function DashboardScreen() {
   }, [user?.id, knownExercise]);
 
   const signedIn = !isGuestSession && !!user?.id;
+  const restDays = signedIn ? nearPlan?.restDays : undefined;
   const today = useMemo(
     () => resolveToday({
       routines,
       workouts: workouts as any,
       program,
+      restDays,
       saved: signedIn ? savedPick : null,
       dataReady: signedIn && savedRead && settled.workouts && settled.routines && settled.program,
       requesting: requestingPick,
     }),
-    [routines, workouts, program, savedPick, signedIn, savedRead, settled, requestingPick],
+    [routines, workouts, program, restDays, savedPick, signedIn, savedRead, settled, requestingPick],
   );
 
   useEffect(() => {
@@ -950,7 +969,7 @@ function DashboardScreen() {
   // tomorrow (a session or a rest day); without one it is just the next session.
   const upNext = useMemo<UpNext | null>(() => {
     if (todaySuggestion.kind !== 'complete') return null;
-    const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program });
+    const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program, restDays });
     if (pick.kind === 'new') return { kind: 'new' };
     if (pick.kind === 'history') {
       return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: patternLine(pick.why, 1) };
@@ -972,7 +991,7 @@ function DashboardScreen() {
         ? patternLine(pick.why, 1)
         : todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow, unit: units.lift }),
     };
-  }, [todaySuggestion.kind, routines, workouts, program, historyRoutine, units.lift]);
+  }, [todaySuggestion.kind, routines, workouts, program, restDays, historyRoutine, units.lift]);
 
   // ── Save the split from history as routines ─────────────────────────────
   // While TODAY comes from the person's own sessions (no routines yet), the card
@@ -1063,7 +1082,7 @@ function DashboardScreen() {
     if (!trainingKnown || todaySuggestion.kind === 'preparing') return;
     const now = new Date();
     const nextUp = () => {
-      const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program, now });
+      const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program, restDays, now });
       if (pick.kind === 'rest') return { kind: 'rest' as const, next: pick.next, when: whenFrom(pick.resumesOn, tomorrow) };
       if (pick.kind === 'history') return { kind: 'planned' as const, routine: historyRoutine(pick.split) };
       return pick.kind === 'planned' ? { kind: 'planned' as const, routine: pick.routine } : null;
@@ -1081,7 +1100,24 @@ function DashboardScreen() {
         gender: bodyGender,
       }),
     });
-  }, [trainingKnown, todaySuggestion, today.view, routines, workouts, program, bodyGender, historyRoutine]);
+  }, [trainingKnown, todaySuggestion, today.view, routines, workouts, program, restDays, bodyGender, historyRoutine]);
+
+  // Today's session of the plan was up on an earlier day (lib/stillOpen). Not
+  // when today was set by hand or by Drona: that is already an answer.
+  const openFromBefore = useMemo(() => {
+    const view = today.view;
+    if (!signedIn || !trainingKnown || nearPlan?.day !== suggestionDay || nearPlan.todaySet || view.kind !== 'planned') return null;
+    const now = new Date();
+    // The goal plan's own pick, for its due day. If TODAY shows another session, there is no card.
+    const pick = pickToday({ routines, workouts: workouts as any, program, now });
+    if (pick.kind !== 'planned' || pick.routine.id !== view.routine.id) return null;
+    const open = stillOpen(pick.dueDay, nearPlan.restDays, now);
+    return open ? { open, routine: view.routine as RoutineRaw, name: view.routine.name?.trim() || 'Your session' } : null;
+  }, [signedIn, trainingKnown, nearPlan, suggestionDay, today.view, routines, workouts, program]);
+  // Still to be answered? Null until the card has read what it showed before.
+  const stillOpenShown = useRef<boolean | null>(null);
+  // A tapped reminder came before that read: if no card comes, it opens the session.
+  const pushAwaitsCard = useRef(false);
 
   // What a tap on the Today card opens: its drawer is built before the tap.
   const warmPreview = (todaySuggestion.kind === 'planned' ? todaySuggestion.routine
@@ -1208,6 +1244,10 @@ function DashboardScreen() {
     if (workoutActive) router.push(`/workout/${activeRoutineId ?? 'new'}` as any);
     else if (widgetTap === 'start' && todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
       startSession(todaySuggestion.routine as RoutineRaw, {}, 'widget', recommendationVisit);
+    // The reminder said the session is still open: the card asks what to do with it.
+    } else if (widgetTap === 'push' && openFromBefore && stillOpenShown.current !== false) {
+      pushAwaitsCard.current = stillOpenShown.current === null;
+      dashScrollRef.current?.scrollTo({ y: 0, animated: false });
     } else if (widgetTap !== 'live') handleTodayPress();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [widgetTap, widgetTapReady]));
@@ -1409,6 +1449,7 @@ function DashboardScreen() {
   const introUp = useTourUp('intro');
   const popupShowing = !!popupCard
     && !introUp
+    && !stillOpenUp
     && popupCard.status === 'pending'
     && !popupCard.deferred_at
     && !splitPromptShowing
@@ -1863,12 +1904,12 @@ function DashboardScreen() {
               program={activeProgram}
               isPro={coachAccess.state === 'paid' || coachAccess.state === 'trialing'}
               accessKnown={coachAccess.state !== 'unknown'}
-              onPopupWaiting={setPhasePopup}
+              onPopupWaiting={setNextPhasePopup}
               getToken={getToken}
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={!introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!stillOpenUp && !introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -2214,7 +2255,7 @@ function DashboardScreen() {
       {showLogButton ? (
         <HomeLogButton
           targetRef={logTarget}
-          hidden={popupShowing || splitPromptShowing || aiCoachOpen || workoutActive}
+          hidden={popupShowing || stillOpenUp || splitPromptShowing || aiCoachOpen || workoutActive}
           onLog={() => router.push({ pathname: '/nutrition', params: { focus: 'ai' } })}
         />
       ) : null}
@@ -2290,7 +2331,7 @@ function DashboardScreen() {
       {/* "Your program is ready, now let's build week one" */}
       <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused && !introUp && !feedbackOpen && !reminderAskOpen}
+        ready={splitState != null && screenFocused && !stillOpenUp && !introUp && !feedbackOpen && !reminderAskOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
         // Connect has no Drona in the app, so he offers no build there.
@@ -2316,6 +2357,37 @@ function DashboardScreen() {
             onLater={handleCardLater}
           />
         ) : null)}</WhenFocused>
+
+      {/* A session of the plan from an earlier day: do it today, or replan the
+          week. It takes its turn behind every other popup; once up, they wait. */}
+      {openFromBefore && user?.id ? (
+        <WhenFocused>{(screenFocused) => (
+          <StillOpenCard
+            userId={user.id}
+            open={openFromBefore.open}
+            name={openFromBefore.name}
+            today={suggestionDay}
+            focused={screenFocused}
+            allowed={!loading && !introUp && !popupShowing && !nextPhasePopup && !splitPromptShowing && !splitAskOpen
+              && !feedbackOpen && !reminderAskOpen && !doneSheetOpen && !previewUp && !workoutActive && !aiCoachOpen && !resumeAsking}
+            waiting={stillOpenShown}
+            onNotShown={() => {
+              if (!pushAwaitsCard.current) return;
+              pushAwaitsCard.current = false;
+              handleTodayPress();
+            }}
+            onWaiting={setStillOpenWaiting}
+            onUp={setStillOpenUp}
+            onToday={() => handleTodayPress()}
+            onReplan={() => {
+              setAiCoachTopic(replanTopic(openFromBefore.open, openFromBefore.name, openFromBefore.routine.routine_exercises?.length ?? 0, suggestionDay));
+              setAiCoachInitialScreen('chat');
+              setAiCoachSource('still_open');
+              setAiCoachOpen(true);
+            }}
+          />
+        )}</WhenFocused>
+      ) : null}
 
       {/* AI Coach Modal */}
       <AICoachModal

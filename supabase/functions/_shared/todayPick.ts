@@ -145,13 +145,16 @@ export type TodayPick<R extends PickRoutine> =
    *  day: `split.days[0]`, built from their sessions, as a day's own workout. */
   | { kind: 'history'; routine: null; fromProgram: false; split: HistorySplit; why: PatternWhy }
   /** `scheduled`: a week pattern was applied, so this session is due on this very day.
-   *  `why`: picked from the person's own pattern (ownPattern.ts), and what says so. */
-  | { kind: 'planned'; routine: R; fromProgram: boolean; scheduled: boolean; why?: PatternWhy };
+   *  `why`: picked from the person's own pattern (ownPattern.ts), and what says so.
+   *  `dueDay`: the day the plan first asked for this session, today or earlier (stillOpen.ts). */
+  | { kind: 'planned'; routine: R; fromProgram: boolean; scheduled: boolean; why?: PatternWhy; dueDay?: Date };
 
 export interface TodayPickInput<R extends PickRoutine> {
   routines: R[] | null | undefined;
   workouts: PickWorkout[] | null | undefined;
   program?: PickProgram | null;
+  /** Past days they set as rest by hand (plannedDays.ts), YYYY-MM-DD. Only the pattern pick reads them. */
+  restDays?: readonly string[];
   /** Defaults to now; injectable for tests. */
   now?: Date;
 }
@@ -281,7 +284,7 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
 
   // No goal plan to follow today: the next day of what they really train.
   if (!fromProgram) {
-    const own = pickOwnDay(workouts, routines, now);
+    const own = pickOwnDay(workouts, routines, now, input.restDays);
     if (own && 'split' in own) return { kind: 'history', routine: null, fromProgram: false, split: own.split, why: own.why };
     if (own) return { kind: 'planned', routine: own.routine, fromProgram: false, scheduled: false, why: own.why };
     if (routines.length === 0) return { kind: 'new', routine: null, fromProgram: false };
@@ -453,7 +456,7 @@ export function pickToday<R extends PickRoutine>(input: TodayPickInput<R>): Toda
   if (dayNumber(now) < dueDay) {
     return { kind: 'rest', routine: null, fromProgram: true, next: pick, resumesOn: fromDayNumber(dueDay) };
   }
-  return { kind: 'planned', routine: pick, fromProgram, scheduled: true };
+  return { kind: 'planned', routine: pick, fromProgram, scheduled: true, dueDay: fromDayNumber(dueDay) };
 }
 
 /**

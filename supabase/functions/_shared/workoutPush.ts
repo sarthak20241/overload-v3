@@ -12,7 +12,9 @@
 // reminder says so. It then also goes out on a day they do not usually train,
 // once a weekend. A rest day still gets nothing: SQL leaves it out.
 //
-// Pure: no imports. Unit-tested in workoutPush.test.ts.
+// Pure: its one import is pure too. Unit-tested in workoutPush.test.ts.
+
+import { stillOpenPush } from "./stillOpen.ts";
 
 export const PAUSE_AFTER = 3;
 export const PAUSE_DAYS = 30;
@@ -85,6 +87,8 @@ export type Session = {
   /** The first exercise's heaviest set last time, or null. */
   lift: { name: string; weight_kg: number; reps: number } | null;
   unit: string;
+  /** A session of the plan that was up on an earlier day, on the first day after (stillOpen.ts). */
+  still_open?: boolean;
 };
 
 const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
@@ -102,6 +106,7 @@ export function workoutWords(s: Session, first: boolean, today: string, week?: {
       body: size ? `${name}, ${size}. Open it and I'll take you through it set by set.` : `${name}. Open it and I'll take you through it set by set.`,
     };
   }
+  if (s.still_open) return stillOpenPush(name);
   const turn = dayNum(today);
   if (week) {
     const done = `${week.done} of ${week.goal} done.`;

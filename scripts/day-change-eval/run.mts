@@ -4,10 +4,11 @@
  * that same reply, without being asked? And does it stay quiet when the
  * message has nothing to do with the day's session?
  *
- * Two doors, because the app has two:
+ * Three doors, because the app has three:
  *   chat  a message typed in Drona's chat
  *   box   the dashboard box under today's session ("Tell Drona what to change
  *         today"), which opens the chat on a hidden topic turn (lib/coachTopic.ts)
+ *   replan  "Replan my week" on the "still open" card (lib/stillOpen.ts), DOOR=replan
  *
  * A case runs the real system prompt and tools in a short tool loop against a
  * made-up user (never a real account). Read tools get made-up results; the
@@ -33,6 +34,7 @@ import { OnDemandLoader } from "../../supabase/functions/ai-coach/onDemandTools.
 import { leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
 import { coachTopicContext, todayEditTopic } from "../../lib/coachTopic.ts";
+import { replanTopic } from "../../lib/stillOpen.ts";
 import { isYoga, isYogaSearch, YOGA_POSES, YOGA_SEARCH_NOTE } from "../../supabase/functions/_shared/yogaPoses.ts";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -133,7 +135,15 @@ function fakeTool(name: string, input: Record<string, unknown>, held: Parameters
   return { rows: [], note: "Nothing more on file for this." };
 }
 
-type Door = "chat" | "box";
+/** Push is on a day of this week, today to Sunday, and no day is used twice. */
+function replanned(i: Record<string, unknown>): boolean {
+  const list = (Array.isArray(i.changes) ? i.changes : []) as Record<string, unknown>[];
+  const days = list.map((c) => String(c.date));
+  return new Set(days).size === days.length && days.every((d) => d >= TODAY && d <= "2026-12-13")
+    && list.some((c) => c.action === "session" && c.routine_name === "Push");
+}
+
+type Door = "chat" | "box" | "replan";
 interface Case {
   id: string;
   door: Door;
@@ -165,6 +175,8 @@ const CASES: Case[] = [
   // A yoga day is a list of timed poses, never one "Yoga Flow" line.
   { id: "chat-yoga", door: "chat", expect: "card", cards: ["plan_day_workout"], check: yogaDay, said: "i want some yoga for today" },
   { id: "box-yoga", door: "box", expect: "card", cards: ["plan_day_workout"], check: yogaDay, said: "gentle yoga instead, 20 min" },
+  { id: "replan-rest", door: "replan", expect: "card", cards: ["change_schedule"], check: replanned, said: "rested" },
+  { id: "replan-quiet", door: "replan", expect: "card", cards: ["change_schedule"], check: replanned, said: "quiet" },
   { id: "box-ask", door: "box", expect: "card", said: "do legs today" },
   // Nothing that touches a day's session. No card.
   { id: "none-protein", door: "chat", expect: "none", said: "What's my protein target again?" },
@@ -332,6 +344,8 @@ async function runCase(c: Case): Promise<Result> {
     appActions: actions, appActionsV2: actions, appActionsV3: actions });
   const first = c.door === "box"
     ? coachTopicContext(todayEditTopic({ name: "Push", exerciseCount: 5 }, c.said))
+    : c.door === "replan"
+    ? coachTopicContext(replanTopic({ due: "2026-12-09", late: 1, rested: c.said === "rested", first: true }, "Push", 5, TODAY))
     : c.said;
   const messages: { role: string; content: unknown }[] = [{ role: "user", content: first }];
   const trace: string[] = [];
