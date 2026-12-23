@@ -198,6 +198,14 @@ Deno.test('moves people type in by hand find their clip by name', async () => {
     'Wall Slide': ['Wall Slides'],
     'Dead Hang': ['dead hang'],
     'Back Extension (Machine)': ['Back Extension Machine'],
+    'Bulgarian Split Squat (Dumbbell)': ['Dumbbell Bulgarian Split Squat'],
+    'Kneeling Push Up': ['Knee Push Up'],
+    'Leg Press Horizontal (Machine)': ['Horizontal Leg Press'],
+    'Cable Triceps Kickback': ['Triceps Kickback (Cable)'],
+    'Weighted Hyperextension': ['Back Extension (Weighted Hyperextension)', 'Hyperextension Weighted', 'Weighted Back Extension'],
+    'Wide Grip Seated Row': ['Seated Cable Row - Bar Wide Grip', 'Wide Grip Seated Cable Row'],
+    'Single Leg Press': ['Single Leg Leg Press'],
+    'Pull Up (Assisted)': ['Assisted Pull Up (Machine)', 'Machine Assisted Pull Up'],
   };
   for (const [clip, typed] of Object.entries(want)) {
     for (const name of [clip, ...typed]) {
@@ -229,6 +237,5 @@ Deno.test('names from a Strong or Hevy import find the clip we have', async () =
     assertEquals(id && normClipName(names[id]), normClipName(clip), typed);
   }
   // No clip shows this kit, so none is borrowed.
-  assertEquals(findClipId({ name: 'Bulgarian Split Squat (Dumbbell)' }, () => false, index), null);
-  assertEquals(findClipId({ name: 'Leg Press Horizontal (Machine)' }, () => false, index), null);
+  assertEquals(findClipId({ name: 'Triceps Extension (Cable)' }, () => false, index), null);
 });
