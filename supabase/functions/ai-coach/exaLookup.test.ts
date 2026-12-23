@@ -901,10 +901,10 @@ Deno.test("a cup size is a serving weight: Tall (12 fl oz), 240 kcal is read, no
 });
 
 Deno.test("servingSize: a size printed in the serving's words, in g or ml", () => {
-  assertEquals(servingSize("1 bottle (250 ml)"), 250);
-  assertEquals(servingSize("Grande, 16 fl. oz."), 473.2);
+  assertEquals(servingSize("1 bottle (250 ml)", "Orange juice"), 250);
+  assertEquals(servingSize("Grande, 16 fl. oz.", "Costa latte"), 473.2);
   assertEquals(servingSize("1 bar (1.76 oz)"), 49.9);
-  assertEquals(servingSize("0.5 l"), 500);
+  assertEquals(servingSize("0.5 l", "Cola"), 500);
   assertEquals(servingSize("1 cup"), null);
   assertEquals(servingSize("2 slices"), null);
   assertEquals(servingSize(null), null);
@@ -956,4 +956,21 @@ Deno.test("a spoon's volume is not its weight: 15 ml of honey is 21 g, of oil 14
   // Printed grams are a weight, and a cup of a drink is still read.
   assertEquals(servingSize("1 tbsp (21 g)", "Honey"), 21);
   assertEquals(servingSize("1 cup (240 ml)", "Orange juice"), 240);
+});
+
+Deno.test("a volume is a weight only for a drink: 100 ml of ice cream is about 55 g", () => {
+  for (const food of ["Vanilla ice cream", "Coffee ice cream", "Olive oil", "Honey", "Condensed milk", "Coffee syrup", "Popcorn"]) assertEquals(servingSize("1 cup (240 ml)", food), null, food);
+  for (const food of ["Starbucks vanilla sweet cream cold brew", "Iced coffee", "Mango lassi", "Cookies and cream protein milkshake", "Coke"]) assertEquals(servingSize("1 cup (240 ml)", food), 240, food);
+  assertEquals(servingSize("1 scoop (100 ml, 55 g)", "Vanilla ice cream"), 55);
+});
+
+Deno.test("a fraction is read whole, never by its bottom number", () => {
+  assertEquals(servingSize("1 cookie (1/2 oz)"), 14.2);
+  assertEquals(servingSize("1 bar (1 1/2 oz)"), 42.5);
+  assertEquals(servingSize("1 bar (1½ oz)"), 42.5);
+  assertEquals(servingSize("1 piece (¾ oz)"), 21.3);
+  assertEquals(servingSize("1 bar (1.76 oz)"), 49.9);
+  // Not a fraction anybody prints: not guessed.
+  assertEquals(servingSize("12/355 ml", "Cola"), null);
+  assertEquals(servingSize("1/12 cake (55 g)"), 55);
 });

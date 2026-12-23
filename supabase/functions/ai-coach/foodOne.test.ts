@@ -1135,6 +1135,21 @@ Deno.test("typed protein, carbs, fat and fiber are checked like calories", () =>
   assertEquals(check([{ ...bar, protein_g: 20, carb_g: 12 }], "protein bar with 20 g protein"), []);
 });
 
+Deno.test("a weight typed for another food on the card does not change this one's usual piece", async () => {
+  const recent = [{ food_name: "anjeer", food_id: null, kcal: 100, protein_g: 1.3, carb_g: 25.6, fat_g: 0.4, fiber_g: null, grams: 40, quantity: 2, serving_unit: "piece", source: "catalog", logged_via: "ai", tier: "precise", origin: "catalog", logged_at: "2026-12-21T12:00:00Z" }];
+  const own = ownFoodsFrom(recent as unknown as Parameters<typeof ownFoodsFrom>[0], "fast", false, new Date("2026-12-22T12:00:00Z"));
+  const refs = new Refs();
+  const ref = refs.own(own[0]);
+  const grams = (text: string, others: string[]) => {
+    const b = buildLines(readFactLine(est({ name: "Anjeer", quantity: 2, unit: "piece", grams: 60, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text, names: ["Anjeer", ...others] });
+    assert("items" in b);
+    return b.items[0].grams;
+  };
+  for (const x of ["2 anjeer and 60 g rice", "60g of rice, 2 anjeer", "2 anjeer, rice 60 g"]) assertEquals(grams(x, ["Rice, cooked"]), 40, x);
+  // Theirs, whatever stands beside it.
+  for (const x of ["2 anjeer (60 g) and rice", "2 anjeer 60 g and 60 g rice", "2 anjeer, 60 g total, rice", "2 figs 60 g, rice"]) assertEquals(grams(x, ["Rice, cooked"]), 60, x);
+});
+
 Deno.test("a macro in a list, name first and no colon, is a typed macro", () => {
   const bar = cardItem({ food_name: "Protein bar", quantity: 1, serving_label: "bar", grams: 60, kcal: 220, protein_g: 12, carb_g: 22, fat_g: 7 });
   assertMatch(check([bar], "1 protein bar, protein 20 g").join(" "), /20 g protein/);

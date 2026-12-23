@@ -494,13 +494,23 @@ export function massGrams(quantity: number, unit: string): number | null {
   return per && quantity > 0 ? Math.min(quantity * per, 5000) : null;
 }
 
-/** Did they write this weight themselves ("2 anjeer (60 g)")? */
-function typedWeight(text: string, grams: number): boolean {
+/** Did they write this weight themselves, for this food ("2 anjeer (60 g)")?
+ *  In "2 anjeer and 60 g rice" the word beside the weight is another food's of
+ *  the same message, so the 60 g is not the anjeer's. */
+function typedWeight(text: string, grams: number, name: string, names: string[] = []): boolean {
   // The 30 g of "30 g protein" is protein, not the food's weight.
   const weights = text.replace(AMOUNT_FIRST, " ").replace(NAME_FIRST, " ").replace(NAME_LISTED, " ");
-  return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/gi)].some(([, n, unit]) => {
-    const g = massGrams(Number(n), unit);
-    return g !== null && Math.abs(g - grams) <= Math.max(0.5, 0.01 * grams);
+  const own = [...words(name)];
+  const others = names.flatMap((n) => [...words(n)]).filter((w) => !STOP.has(w) && !own.some((o) => alike(o, w)));
+  const isOther = (word: string | undefined) => !!word && others.some((w) => alike(w, word.toLowerCase()));
+  const isOwn = (word: string | undefined) => !!word && own.some((w) => alike(w, word.toLowerCase()));
+  return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/gi)].some((m) => {
+    const g = massGrams(Number(m[1]), m[2]);
+    if (g === null || Math.abs(g - grams) > Math.max(0.5, 0.01 * grams)) return false;
+    const after = weights.slice(m.index + m[0].length).match(/^\s*(?:of\s+)?([a-z]+)/i)?.[1];
+    if (isOwn(after)) return true;
+    if (isOther(after)) return false;
+    return !isOther(weights.slice(0, m.index).match(/([a-z]+)[\s:=-]*$/i)?.[1]);
   });
 }
 
@@ -625,6 +635,8 @@ interface BuildCtx {
   timeZone?: string | null;
   /** Their message: a weight written in it wins over a piece's usual weight. */
   text?: string;
+  /** Every food of this message and card, by name: whose weight is it? */
+  names?: string[];
 }
 
 /** The card lines one fact line makes (a saved meal makes several), or why
@@ -667,7 +679,7 @@ function buildFromFact(line: FactLine, refs: Refs, ctx: BuildCtx): { items: Pars
     if (ref?.kind !== "own") return { error: `"${line.name}": ${line.ref} is not one of their own foods.` };
     const f = ref.own.recall;
     const est = mass ?? line.grams;
-    const said = mass === null && line.grams !== null && typedWeight(ctx.text ?? "", line.grams);
+    const said = mass === null && line.grams !== null && typedWeight(ctx.text ?? "", line.grams, line.name, ctx.names);
     const memory = ref.own.memory && said ? { ...ref.own.memory, serving: null } : ref.own.memory;
     const item = memory
       ? memoryQuickItem(memory, { name: line.name, brand: null, quantity: line.quantity, unit: line.unit, est: est ? { total_g: est } : null }, ctx.timeZone)
@@ -1440,10 +1452,11 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       const rawParts = Array.isArray(a.parts) ? a.parts.slice(0, RECIPE_MAX_PARTS) : [];
       if (!name || !rawParts.length) return { error: "build_recipe needs a name and parts." };
       const parts: PartFound[] = [];
+      const names = rawParts.map((r) => String((r as { name?: unknown } | null)?.name ?? ""));
       for (const raw of rawParts) {
         const line = readFactLine(raw);
         if ("error" in line) return { error: line.error };
-        const built = buildLines(line, ctx.refs, { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text });
+        const built = buildLines(line, ctx.refs, { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text, names });
         if ("error" in built) return { error: built.error };
         const it = built.items[0];
         if (!it || !(it.grams > 0)) return { error: `"${line.name}": a part needs its weight in grams.` };
@@ -1473,7 +1486,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const by = (name: string) => uses.filter((x) => x.name === name);
     const reply = clean(by("reply")[0]?.input.text, 600);
     const question = clean(by("ask_user")[0]?.input.question, 300);
-    const build = { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text };
+    const nameOf = (raw: unknown) => (raw && typeof raw === "object" && typeof (raw as { name?: unknown }).name === "string" ? [(raw as { name: string }).name] : []);
+    const names = [...(input.card ?? []).map((c) => c.food_name), ...uses.flatMap((x) => [...nameOf(x.input), ...(linesProblem(x.input.lines) ? [] : linesOf(x.input.lines).flatMap(nameOf))])];
+    const build = { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text, names };
 
     // A save card.
     const save = uses.find((x) => x.name === SAVE_CARD_AS_MEAL_TOOL_LATER.name || x.name === CREATE_CUSTOM_MEAL_TOOL.name || x.name === CREATE_CUSTOM_FOOD_TOOL.name);
