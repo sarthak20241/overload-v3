@@ -14,12 +14,11 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useBodyPause } from '@/hooks/useBodyPause';
 import { useTheme } from '@/hooks/useTheme';
-import { PRIVATE_LINE } from '@/lib/progressAsk';
 
-export function PhotoAskCard({ title, line, first, onAdd, onLater }: {
+export function PhotoAskCard({ title, line, saved, onAdd, onLater }: {
   title: string; line: string;
-  /** No photo yet: say where it goes. Later it can be synced or shared with their AI. */
-  first: boolean; onAdd: () => void; onLater: () => void;
+  /** The small line that says where the photo goes. */
+  saved: string | null; onAdd: () => void; onLater: () => void;
 }) {
   const { C } = useTheme();
   useBodyPause(true); // mounted only while it shows
@@ -32,7 +31,7 @@ export function PhotoAskCard({ title, line, first, onAdd, onLater }: {
       <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={s.back} accessibilityViewIsModal importantForAccessibility="yes">
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onLater} accessibilityElementsHidden importantForAccessibility="no" />
         <Animated.View entering={ZoomIn.duration(240)} style={[s.card, { backgroundColor: C.elevated, borderColor: C.borderSubtle }]}>
-          <PressableScale onPress={onAdd} accessibilityRole="button" accessibilityLabel={`${title}. ${line} Open the camera`} style={s.picture}>
+          <PressableScale onPress={onAdd} accessibilityRole="button" accessibilityLabel={`${title}. ${line} ${saved ?? ''} Open the camera`} style={s.picture}>
             <Viewfinder width={186} background={C.muted} line={C.foreground} figure={C.handle} />
             <View style={[s.button, { backgroundColor: C.elevated }]}>
               <View style={[s.shoot, { backgroundColor: C.accent }]}><Icon name="camera" size={28} color={C.primaryFg} /></View>
@@ -40,10 +39,10 @@ export function PhotoAskCard({ title, line, first, onAdd, onLater }: {
           </PressableScale>
           <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">{title}</Text>
           <Text style={[s.line, { color: C.textSecondary }]}>{line}</Text>
-          {first && (
+          {saved && (
             <View style={s.private}>
-              <Icon name="lock" size={12} color={C.textMuted} />
-              <Text style={[s.privateText, { color: C.textMuted }]}>{PRIVATE_LINE}</Text>
+              <Icon name="lock" size={12} color={C.textSecondary} />
+              <Text style={[s.privateText, { color: C.textSecondary }]}>{saved}</Text>
             </View>
           )}
           <Pressable onPress={onLater} hitSlop={10} accessibilityRole="button" accessibilityLabel="Not now" style={s.x}><Icon name="x" size={18} color={C.textMuted} /></Pressable>

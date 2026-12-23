@@ -79,8 +79,10 @@ export function asked(kind: PhotoAskKind | 'weighIn', f: Facts, programId?: stri
 /** Said only while there is no photo yet: later a person can sync them, and let their own AI see them. */
 export const PRIVATE_LINE = 'Saved on your phone. Only for your eyes.';
 
-/** Few words: the picture on the card says the rest. */
-export function photoAskWords(kind: PhotoAskKind, photos: ProgressPhoto[], today: string): { title: string; line: string } {
-  if (kind === 'goal') return { title: 'Your before photo', line: "You'll want it later." };
-  return { title: `${gapText(lastDay(photos), today)} later`, line: 'See what changed.' };
+/** Few words: the picture on the card says the rest. `saved`: the small line about where a
+ *  before photo goes. With photos already there it leaves out "only for your eyes": they can
+ *  be synced, and shared with the person's own AI. */
+export function photoAskWords(kind: PhotoAskKind, photos: ProgressPhoto[], today: string): { title: string; line: string; saved: string | null } {
+  if (kind === 'goal') return { title: 'Your before photo', line: "You'll want it later.", saved: photos.length ? 'Saved on your phone.' : PRIVATE_LINE };
+  return { title: `${gapText(lastDay(photos), today)} later`, line: 'See what changed.', saved: null };
 }

@@ -31,7 +31,7 @@ export function PhotoAsk({ program, ready, focused, popup, covered, onUp }: {
 }) {
   const { userId, photos, ready: read, failed } = useProgressPhotos();
   const tourShowing = useSpotlightShowing();
-  const [up, setUp] = useState<{ userId: string; kind: PhotoAskKind; title: string; line: string } | null>(null);
+  const [up, setUp] = useState<{ userId: string; kind: PhotoAskKind; title: string; line: string; saved: string | null } | null>(null);
   const hadPopup = useRef(false);
   if (popup) hadPopup.current = true;
   // Once per app run, also on a phone whose storage fails to save.
@@ -74,5 +74,5 @@ export function PhotoAsk({ program, ready, focused, popup, covered, onUp }: {
   const later = useCallback(() => answer(false), [answer]);
 
   if (!showing || !focused) return null;
-  return <PhotoAskCard title={showing.title} line={showing.line} first={photos.length === 0} onAdd={() => answer(true)} onLater={later} />;
+  return <PhotoAskCard title={showing.title} line={showing.line} saved={showing.saved} onAdd={() => answer(true)} onLater={later} />;
 }

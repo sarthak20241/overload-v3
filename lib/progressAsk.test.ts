@@ -69,6 +69,10 @@ Deno.test("the weigh-in line: every two weeks, three times, not beside a fresh p
 Deno.test("the words", () => {
   assertEquals(photoAskWords("goal", [], "2026-12-21").line, "You'll want it later.");
   assertEquals(photoAskWords("due", [photo("a", "2026-10-01")], "2026-10-29").title, "4 weeks later");
+  // Every before photo says where it goes; "only for your eyes" only while nothing can be shared yet.
+  assertEquals(photoAskWords("goal", [], "2026-12-21").saved, PRIVATE_LINE);
+  assertEquals(photoAskWords("goal", [photo("a", "2026-10-01")], "2026-12-21").saved, "Saved on your phone.");
+  assertEquals(photoAskWords("due", [photo("a", "2026-10-01")], "2026-10-29").saved, null);
   assert(/phone/.test(PRIVATE_LINE) && /eyes/.test(PRIVATE_LINE));
   for (const k of ["goal", "due"] as const) {
     const w = photoAskWords(k, [photo("a", "2026-10-01")], "2026-10-29");
