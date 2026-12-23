@@ -83,7 +83,7 @@ export function StorageCard({ offered, on, busy, failed, ai, onSync, onOff, onAi
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 48, borderRadius: Radius.lg, borderWidth: 1, paddingHorizontal: Spacing.lg, paddingVertical: 12, marginTop: Spacing.xl },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 48, borderRadius: Radius.lg, borderWidth: 1, paddingHorizontal: Spacing.lg, paddingVertical: 12 },
   words: { flex: 1 },
   title: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
   action: { fontSize: FontSize.base, fontWeight: FontWeight.medium, marginRight: -6 },

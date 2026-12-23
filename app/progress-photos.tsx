@@ -17,6 +17,7 @@ import { ProgressCamera } from '@/components/progress/ProgressCamera';
 import { Viewfinder } from '@/components/progress/Viewfinder';
 import { PhotoSheet, type PhotoDetails, type PhotoDraft } from '@/components/progress/PhotoSheet';
 import { ProgressShareCard } from '@/components/progress/ProgressShareCard';
+import { Tool } from '@/components/progress/Tool';
 import { StorageCard } from '@/components/progress/StorageCard';
 import { ShareSheet } from '@/components/share/ShareSheet';
 import { HeroWash } from '@/components/ui/HeroWash';
@@ -41,7 +42,7 @@ import {
 import { bookFor, canAddPhoto, canUseCamera, photoUri, pickProgressPhoto, weighIns, type PickedShot } from '@/lib/progressPhotoStore';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { useSupabaseClient } from '@/lib/supabase';
-import { weightText } from '@/lib/unitPrefs';
+import { weightChangeText, weightText } from '@/lib/unitPrefs';
 
 const FACE: Cover = { x: 0.5, y: 0.13 };
 type Pair = [string | null, string | null];
@@ -245,29 +246,34 @@ export default function ProgressPhotosScreen() {
   const setFrame = (id: string) => (frame: Frame) => {
     if (userId) bookFor(userId).update(id, { frame }).catch(() => toast.error("That change wasn't saved."));
   };
+  // The tools change the photos, so the photos come into view. Adjust also stops the scroll.
+  const scroll = useRef<ScrollView>(null);
+  const toPhotos = () => scroll.current?.scrollTo({ y: 0, animated: true });
   const coverFaces = () => {
     if (covers) { setCovers(null); return; }
+    toPhotos();
     setCovers(Object.fromEntries(photos.map((p) => [p.id, FACE])));
     if (mode === 'slider') setMode('side'); // the covers are moved in this view
   };
   const coverOf = (id: string) => (covers ? covers[id] ?? FACE : null);
 
-  const kgChange = before?.weightKg != null && after?.weightKg != null
-    ? `${weightText(before.weightKg, unit, ' ')} to ${weightText(after.weightKg, unit, ' ')}` : null;
+  const kgChange = before?.weightKg != null && after?.weightKg != null ? weightChangeText(before.weightKg, after.weightKg, unit) : null;
+  // With more than two photos, a tap on a date says which side the next pick goes to.
+  const canPick = list.length > 2;
 
   const label = (p: ProgressPhoto | null, i: 0 | 1) => p && (
-    <View style={[s.label, { width: half, backgroundColor: C.card, borderColor: slot === i && list.length > 2 ? C.primary : C.borderSubtle }]}>
+    <View style={[s.label, { width: half, backgroundColor: C.card, borderColor: slot === i && canPick ? C.primary : 'transparent' }]}>
       <Pressable
-        onPress={() => { haptics.selection(); setSlot(i); }}
+        onPress={() => { haptics.selection(); if (canPick) setSlot(i); else edit(p); }}
         style={s.labelText}
         accessibilityRole="button"
-        accessibilityLabel={`${i === 0 ? 'Before' : 'After'}: ${dayText(p.day)}. Tap, then pick another photo below.`}
+        accessibilityLabel={`${i === 0 ? 'Before' : 'After'}: ${dayText(p.day)}. ${canPick ? 'Tap, then pick another photo below.' : 'Change day, weight or pose'}`}
       >
-        <Text style={[s.day, { color: C.foreground }]} maxFontSizeMultiplier={1.2}>{dayText(p.day)}</Text>
+        <Text style={[s.day, { color: C.foreground }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{dayText(p.day)}</Text>
         <Text style={[s.kg, { color: C.textMuted }]} maxFontSizeMultiplier={1.2}>{p.weightKg !== null ? weightText(p.weightKg, unit, ' ') : 'No weight'}</Text>
       </Pressable>
       <Pressable onPress={() => edit(p)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Change day, weight or pose">
-        <Icon name="more-horizontal" size={18} color={C.textMuted} />
+        <Icon name="edit-2" size={14} color={C.textMuted} />
       </Pressable>
     </View>
   );
@@ -289,7 +295,7 @@ export default function ProgressPhotosScreen() {
   return (
     <View style={[s.root, { backgroundColor: C.background }]}>
       <HeroWash />
-      <ScrollView scrollEnabled={!lineUp} contentContainerStyle={{ paddingTop: insets.top + Spacing.sm, flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} scrollEnabled={!lineUp} contentContainerStyle={{ paddingTop: insets.top + Spacing.sm, flexGrow: 1 }} showsVerticalScrollIndicator={false}>
         <View style={s.top}>
           <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(app)/analytics'))} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={[s.round, { backgroundColor: C.card }]}>
             <Icon name="chevron-left" size={20} color={C.foreground} />
@@ -341,7 +347,6 @@ export default function ProgressPhotosScreen() {
                       ? <View style={s.pane}><CompareSlider before={{ photo: before, uri: uri(before) }} after={{ photo: after, uri: uri(after) }} width={inner} covers={covers} /></View>
                       : <View style={s.row}>{pane(before)}{pane(after)}</View>}
                     <View style={s.row}>{label(before, 0)}{label(after, 1)}</View>
-                    {lineUp && <Text style={[s.intro, { color: C.textSecondary }]}>Zoom with two fingers and move with one, until both bodies are the same size.</Text>}
                   </>
                 )}
               </>
@@ -354,18 +359,20 @@ export default function ProgressPhotosScreen() {
               <Text style={[s.gap, { color: C.foreground }]}>{gapText(before.day, after.day)}</Text>
               {kgChange && <Text style={[s.change, { color: C.textSecondary }]}>{kgChange}</Text>}
               <View style={s.tools}>
-                <Chip icon="chevrons-left-right" label="Slider" on={view === 'slider'} onPress={() => { setLineUp(false); setMode(view === 'slider' ? 'side' : 'slider'); }} />
-                <Chip icon="move" label={lineUp ? 'Done' : 'Line up'} on={lineUp} onPress={() => setLineUp((v) => !v)} />
-                <Chip icon="eye-off" label="Cover faces" on={!!covers} onPress={coverFaces} />
-                {isShareAvailable() && <Chip icon="share" label="Share" on={false} onPress={() => { setLineUp(false); setSharing(true); }} />}
+                <Tool icon="chevrons-left-right" label="Slider" on={view === 'slider'} onPress={() => { toPhotos(); setLineUp(false); setMode(view === 'slider' ? 'side' : 'slider'); }} />
+                <Tool icon={lineUp ? 'check' : 'move'} label={lineUp ? 'Done' : 'Adjust'} on={lineUp} onPress={() => { toPhotos(); setLineUp((v) => !v); }} />
+                <Tool icon="eye-off" label="Hide faces" on={!!covers} onPress={coverFaces} />
+                {isShareAvailable() && <Tool icon="share" label="Share" onPress={() => { setLineUp(false); setSharing(true); }} />}
               </View>
-              {covers && <Text style={[s.hint, { color: C.textMuted }]}>Drag each cover over the face. The share picture has them too.</Text>}
+              {/* Under the tools, so "Done" stays where "Adjust" was tapped. */}
+              {lineUp && <Text style={[s.hint, { color: C.textMuted }]}>Pinch and drag each photo until both bodies match.</Text>}
+              {covers && !lineUp && <Text style={[s.hint, { color: C.textMuted }]}>Drag each cover over the face. The share picture has them too.</Text>}
             </>
           )}
 
           {list.length > 2 && (
             <>
-              <Text style={[s.section, { color: C.textMuted }]}>All {POSE_LABEL[pose].toLowerCase()} photos</Text>
+              <Text style={[s.section, { color: C.textMuted }]}>Tap a photo to put it on the {slot === 0 ? 'left' : 'right'}</Text>
               <FlatList
                 horizontal
                 data={list}
@@ -379,7 +386,7 @@ export default function ProgressPhotosScreen() {
                   const on = p.id === pair[0] || p.id === pair[1];
                   return (
                     <Pressable onPress={() => show(p)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Show ${dayText(p.day)}`}>
-                      <View style={[s.thumb, { borderColor: on ? C.primary : 'transparent' }]}><PhotoPane photo={p} uri={uri(p)} width={72} cover={coverOf(p.id)} /></View>
+                      <View style={[s.thumb, { borderColor: on ? C.primary : 'transparent' }]}><View style={s.thumbIn}><PhotoPane photo={p} uri={uri(p)} width={68} cover={coverOf(p.id)} /></View></View>
                       <Text style={[s.thumbDay, { color: on ? C.foreground : C.textMuted }]} maxFontSizeMultiplier={1.1} numberOfLines={1}>{dayText(p.day).replace(/ (\d\d)(\d\d)$/, " '$2")}</Text>
                     </Pressable>
                   );
@@ -388,11 +395,11 @@ export default function ProgressPhotosScreen() {
             </>
           )}
 
-          <StorageCard
+          <View style={(ready2 || canPick) && s.storage}><StorageCard
             offered={cloud.offered && cloud.known} on={cloud.on} busy={cloud.busy} failed={cloud.failed} ai={cloud.ai}
             onSync={() => setAskCloud(true)} onOff={cloudOff} onAi={changeAi}
             onConnect={() => router.push({ pathname: '/connect-ai', params: { from: 'progress_photos' } })}
-          />
+          /></View>
         </PageSheet>
       </ScrollView>
 
@@ -423,15 +430,15 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.xl },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, textAlign: 'center', fontSize: FontSize.xl, fontWeight: FontWeight.semibold },
-  hero: { padding: Spacing.xl, gap: Spacing.md },
+  hero: { padding: Spacing.xl, gap: Spacing.sm },
   wait: { height: 260, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', gap: Spacing.sm },
-  poses: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm },
+  poses: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
   pane: { borderRadius: Radius.lg, overflow: 'hidden' },
   empty: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.md },
   noPose: { height: 220 },
   emptyText: { fontSize: FontSize.md, lineHeight: 18, textAlign: 'center' },
-  intro: { fontSize: FontSize.base, lineHeight: 20, textAlign: 'center' },
+  intro: { fontSize: FontSize.base, lineHeight: 20, textAlign: 'center', marginVertical: Spacing.sm },
   soon: { gap: Spacing.sm },
   main: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, borderRadius: Radius.md, alignItems: 'center', paddingVertical: 15 },
   mainText: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
@@ -442,13 +449,15 @@ const s = StyleSheet.create({
   sheet: { flexGrow: 1, paddingHorizontal: Spacing.xl },
   gap: { fontSize: FontSize.xxxl, fontWeight: FontWeight.semibold, textAlign: 'center' },
   change: { fontSize: FontSize.lg, textAlign: 'center', marginTop: 2 },
-  tools: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.sm, marginTop: Spacing.lg },
-  hint: { fontSize: FontSize.sm, textAlign: 'center', marginTop: Spacing.sm },
-  section: { fontSize: FontSize.sm, marginTop: Spacing.xl, marginBottom: Spacing.sm },
+  tools: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.xl },
+  hint: { fontSize: FontSize.sm, lineHeight: 17, textAlign: 'center', marginTop: Spacing.md },
+  section: { fontSize: FontSize.md, marginTop: Spacing.xxl, marginBottom: Spacing.md },
   strip: { marginHorizontal: -Spacing.xl },
   stripIn: { paddingHorizontal: Spacing.xl, gap: Spacing.sm },
-  thumb: { borderRadius: Radius.md, borderWidth: 2, overflow: 'hidden' },
+  thumb: { borderRadius: Radius.md, borderWidth: 2, padding: 2 },
+  thumbIn: { borderRadius: Radius.sm, overflow: 'hidden' },
   thumbDay: { width: 76, fontSize: 11, textAlign: 'center', marginTop: 4 },
   safeTitle: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
+  storage: { marginTop: Spacing.xxl },
   option: { flexDirection: 'row', alignItems: 'center', marginBottom: Spacing.lg },
 });

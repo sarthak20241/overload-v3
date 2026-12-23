@@ -23,7 +23,7 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
   const { C } = useTheme();
   return (
     <ProgressSheet visible={visible} onClose={onClose}>
-      <View style={[s.now, { backgroundColor: C.muted }]}>
+      <View style={[s.now, { backgroundColor: C.muted, borderColor: C.border }]}>
         <Icon name="lock" size={14} color={C.textSecondary} />
         <Text style={[s.nowText, { color: C.textSecondary }]}>Now: saved only on this phone</Text>
       </View>
@@ -31,7 +31,7 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
       <Text style={[s.body, { color: C.textSecondary }]}>Your choice. Here is what you get.</Text>
       {GAINS.map((g) => (
         <View key={g.title} style={s.gain}>
-          <View style={[s.tile, { backgroundColor: C.muted }]}><Icon name={g.icon} size={20} color={C.foreground} /></View>
+          <View style={[s.tile, { backgroundColor: C.muted, borderColor: C.border }]}><Icon name={g.icon} size={20} color={C.foreground} /></View>
           <View style={s.words}>
             <Text style={[s.gainTitle, { color: C.foreground }]}>{g.title}</Text>
             <Text style={[s.gainText, { color: C.textMuted }]}>{g.text}</Text>
@@ -51,12 +51,12 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
 }
 
 const s = StyleSheet.create({
-  now: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, borderRadius: Radius.full, paddingHorizontal: 12, paddingVertical: 6 },
+  now: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, borderRadius: Radius.full, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 },
   nowText: { flexShrink: 1, fontSize: FontSize.sm, fontWeight: FontWeight.medium },
   title: { fontSize: FontSize.xxl, fontWeight: FontWeight.semibold, marginTop: Spacing.md },
   body: { fontSize: FontSize.base, lineHeight: 20, marginTop: 4, marginBottom: Spacing.lg },
   gain: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg },
-  tile: { width: 44, height: 44, borderRadius: Radius.md, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 44, height: 44, borderRadius: Radius.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1 },
   gainTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
   gainText: { fontSize: FontSize.base, lineHeight: 19, marginTop: 1 },

@@ -3,7 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import {
   METRIC, cmFromFeet, distanceNum, distanceTextIn, feetInches, barePortionIn, foodAmountIn, pendingFor, gramsText, heightText, homeCountry,
   liftInput, liftTextIn, loadableKg, parseDistance, parseLift, readUnits, servingChoices,
-  servingLabelIn, stepLift, textInUnits, typedNumber,
+  servingLabelIn, stepLift, textInUnits, typedNumber, weightChangeText, weightNum,
   unitsBefore, unitsForCountry, weightText, type Units,
 } from './unitPrefs.ts';
 
@@ -214,4 +214,12 @@ Deno.test("one account's unsent choice never goes to the next account on the pho
 Deno.test('a weight reads with its unit', () => {
   assertEquals(weightText(60, 'kg'), '60kg');
   assertEquals(weightText(60, 'lbs', ' '), '132.3 lbs');
+});
+
+Deno.test('the change between two weights is the difference of the numbers on screen', () => {
+  assertEquals(weightChangeText(84.6, 78.4, 'kg'), '\u22126.2 kg');
+  assertEquals(weightChangeText(78.4, 84.6, 'kg'), '+6.2 kg');
+  assertEquals(weightChangeText(80, 80.04, 'kg'), 'Same weight');
+  const lbs = Number(weightNum(84.6, 'lbs')) - Number(weightNum(78.4, 'lbs'));
+  assertEquals(weightChangeText(84.6, 78.4, 'lbs'), `\u2212${Math.round(lbs * 10) / 10} lbs`);
 });

@@ -34,7 +34,9 @@ export function PhotoAskCard({ title, line, first, onAdd, onLater }: {
         <Animated.View entering={ZoomIn.duration(240)} style={[s.card, { backgroundColor: C.elevated, borderColor: C.borderSubtle }]}>
           <PressableScale onPress={onAdd} accessibilityRole="button" accessibilityLabel={`${title}. ${line} Open the camera`} style={s.picture}>
             <Viewfinder width={186} background={C.muted} line={C.foreground} figure={C.handle} />
-            <View style={[s.button, { backgroundColor: C.accent, borderColor: C.elevated }]}><Icon name="camera" size={28} color={C.primaryFg} /></View>
+            <View style={[s.button, { backgroundColor: C.elevated }]}>
+              <View style={[s.shoot, { backgroundColor: C.accent }]}><Icon name="camera" size={28} color={C.primaryFg} /></View>
+            </View>
           </PressableScale>
           <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">{title}</Text>
           <Text style={[s.line, { color: C.textSecondary }]}>{line}</Text>
@@ -56,7 +58,8 @@ const s = StyleSheet.create({
   card: { width: '100%', maxWidth: 320, alignItems: 'center', borderRadius: Radius.xxl, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: Spacing.xl, paddingTop: Spacing.xxl, paddingBottom: Spacing.xl },
   // Room for the half of the button that hangs below the frame.
   picture: { alignItems: 'center', paddingBottom: 34 },
-  button: { position: 'absolute', bottom: 0, width: 72, height: 72, borderRadius: 36, borderWidth: 5, alignItems: 'center', justifyContent: 'center' },
+  button: { position: 'absolute', bottom: 0, width: 74, height: 74, borderRadius: 37, alignItems: 'center', justifyContent: 'center' },
+  shoot: { width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: FontSize.xxl, fontWeight: FontWeight.bold, textAlign: 'center', marginTop: Spacing.md },
   line: { fontSize: FontSize.lg, textAlign: 'center', marginTop: 4 },
   private: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: Spacing.lg },

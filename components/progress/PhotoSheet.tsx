@@ -76,7 +76,7 @@ export function PhotoSheet({ draft, weights, saving, onClose, onSave, onDelete }
               {POSES.map((p) => <Chip key={p} label={POSE_LABEL[p]} on={p === pose} onPress={() => setPose(p)} />)}
             </View>
 
-            <Pressable onPress={() => setPickDay(true)} style={[s.row, { backgroundColor: C.muted }]} accessibilityRole="button" accessibilityLabel={`Day: ${dayText(day)}. Change`}>
+            <Pressable onPress={() => setPickDay(true)} style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]} accessibilityRole="button" accessibilityLabel={`Day: ${dayText(day)}. Change`}>
               <Icon name="calendar" size={16} color={C.textSecondary} />
               <Text style={[s.rowText, { color: C.foreground }]}>{dayText(day)}</Text>
               <Icon name="chevron-right" size={16} color={C.textMuted} />
@@ -85,7 +85,7 @@ export function PhotoSheet({ draft, weights, saving, onClose, onSave, onDelete }
               <Text style={[s.hint, { color: C.textMuted }]}>This photo does not say when it was taken. Set the day if it was not today.</Text>
             )}
 
-            <View style={[s.row, { backgroundColor: C.muted }]}>
+            <View style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]}>
               <Icon name="weight" size={16} color={C.textSecondary} />
               <SheetTextInput
                 value={text}
@@ -133,7 +133,7 @@ const s = StyleSheet.create({
   title: { fontSize: FontSize.xl, fontWeight: FontWeight.semibold },
   photo: { alignSelf: 'center', borderRadius: Radius.lg, overflow: 'hidden', marginVertical: Spacing.lg },
   poses: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, marginBottom: Spacing.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radius.md, paddingHorizontal: Spacing.lg, minHeight: 50, marginBottom: Spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radius.md, borderWidth: 1, paddingHorizontal: Spacing.lg, minHeight: 50, marginBottom: Spacing.sm },
   rowText: { flex: 1, fontSize: FontSize.lg },
   input: { paddingVertical: 12 },
   hint: { fontSize: FontSize.sm, lineHeight: 17, marginBottom: Spacing.sm, marginHorizontal: Spacing.xs },

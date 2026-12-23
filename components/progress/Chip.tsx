@@ -13,7 +13,7 @@ export function Chip({ label, on, onPress, icon }: { label: string; on: boolean;
       hitSlop={6}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
-      style={[s.chip, { backgroundColor: on ? C.primary : C.muted }]}
+      style={[s.chip, { backgroundColor: on ? C.primary : C.muted, borderColor: on ? C.primary : C.border }]}
     >
       {icon && <Icon name={icon} size={14} color={color} />}
       <Text style={[s.text, { color }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{label}</Text>
@@ -22,6 +22,6 @@ export function Chip({ label, on, onPress, icon }: { label: string; on: boolean;
 }
 
 const s = StyleSheet.create({
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: Radius.full, paddingHorizontal: 14, paddingVertical: 9 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: Radius.full, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8 },
   text: { fontSize: FontSize.md, fontWeight: FontWeight.medium },
 });

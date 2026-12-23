@@ -166,6 +166,12 @@ export function weightNum(kg: number, unit: WeightUnit): string {
 /** "60kg" / "132.3lbs". */
 export const weightText = (kg: number, unit: WeightUnit, gap = ''): string => `${weightNum(kg, unit)}${gap}${unit}`;
 
+/** "-6.2 kg", the difference between the two weights as they are shown. */
+export function weightChangeText(beforeKg: number, afterKg: number, unit: WeightUnit): string {
+  const d = Math.round((Number(weightNum(afterKg, unit)) - Number(weightNum(beforeKg, unit))) * 10) / 10;
+  return d === 0 ? 'Same weight' : `${d < 0 ? '\u2212' : '+'}${Math.abs(d)} ${unit}`;
+}
+
 /** What a weight box is filled with. kg keeps two decimals, for 1.25 kg plates. */
 export function liftInput(kg: number, unit: WeightUnit): string {
   return unit === 'lbs' ? weightNum(kg, unit) : String(round(kg, 2));
