@@ -22,7 +22,9 @@ export interface StillOpen {
   late: number;
   /** They set rest on every day since. False: the day went by with no word. */
   rested: boolean;
-  /** Today is the first day after it: the one day the reminder says so. */
+  /** Today is the first day back: the one day the reminder says so. `rested`
+   *  needs yesterday to be a rest too, so on the next training day it is false.
+   *  A day that is a rest itself gets no reminder (dailySuggestion.ts). */
   first: boolean;
 }
 

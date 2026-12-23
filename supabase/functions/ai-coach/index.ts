@@ -5755,7 +5755,8 @@ async function loadCoachContext(args: {
             if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
             // Days they set as rest keep their workout, as on the card.
             const rests = await userClient.from("planned_days").select("day, kind, source")
-              .gte("day", addDaysISO(todayDate, -REST_DAYS_BACK)).lt("day", todayDate);
+              .eq("user_id", userId).gte("day", addDaysISO(todayDate, -REST_DAYS_BACK)).lt("day", todayDate);
+            if (rests.error) console.log("[ai-coach] rest-days error:", rests.error.message);
             // The user's wall clock, read as this runtime's local time (as
             // buildSuggestion does), so "today" is their day, not UTC's.
             const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
