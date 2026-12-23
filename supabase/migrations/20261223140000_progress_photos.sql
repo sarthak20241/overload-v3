@@ -63,6 +63,8 @@ alter table public.progress_photo_cloud enable row level security;
 alter table public.progress_photos enable row level security;
 revoke all on public.progress_photo_cloud, public.progress_photos from anon, authenticated;
 grant select, insert, update, delete on public.progress_photo_cloud, public.progress_photos to authenticated;
+-- delete-account drops a person's rows when it could not finish.
+grant select, insert, update, delete on public.progress_photo_cloud, public.progress_photos to service_role;
 
 drop policy if exists "own progress_photo_cloud" on public.progress_photo_cloud;
 create policy "own progress_photo_cloud" on public.progress_photo_cloud

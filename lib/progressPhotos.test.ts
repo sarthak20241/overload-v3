@@ -243,3 +243,18 @@ Deno.test("a weight the cloud does not take goes up as no weight, so the photo i
   const kg = (weightKg: number | null) => rowFromPhoto({ ...ph("a", "2026-01-01"), weightKg }, "u1").weight_kg;
   assertEquals([kg(80.25), kg(20), kg(400), kg(19.9), kg(401), kg(NaN), kg(null)], [80.25, 20, 400, null, null, null, null]);
 });
+
+Deno.test("an account delete that failed halfway: with the rows dropped too, the photos go up again", async () => {
+  const cloud = makeCloud(), a = phone(cloud), b = phone(cloud);
+  const p = await a.book.add(shot, "x"), q = await a.book.add(shot, "x");
+  await a.book.turnOn(a.cloud);
+  await a.book.remove(q.id);
+  await a.book.sync(a.cloud);
+  // What delete-account leaves behind: no files, no live rows, the deleted row still there.
+  cloud.c.files.clear();
+  cloud.c.rows.delete(p.id);
+  assertEquals((await b.book.sync(b.cloud)).onlyThere, 0); // a phone with nothing is not stuck
+  await a.book.sync(a.cloud);
+  await b.book.sync(b.cloud);
+  assertEquals([[...cloud.c.files], await idsOf(b)], [[p.id], [p.id]]);
+});

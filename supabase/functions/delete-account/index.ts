@@ -64,21 +64,27 @@ Deno.serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Files first: the rows below cascade, stored files do not (photos.ts).
+  // Kept food photos are files, not rows. They go first: if this fails, nothing
+  // else is gone yet and the person can try again.
+  const photoErr = await deleteFoodPhotos(admin.storage.from(FOOD_PHOTO_BUCKET), userId);
+  if (photoErr) return jsonResponse({ error: "Photo deletion failed", details: photoErr }, 500);
+
+  // Progress photos, the last files before the rows: the rows cascade, stored
+  // files do not (photos.ts).
   try {
     await deletePhotoFiles(admin.storage, userId);
   } catch (e) {
     return jsonResponse({ error: "Photo deletion failed", details: (e as Error).message }, 500);
   }
 
-  // Kept food photos are files, not rows. They go first: if this fails, nothing
-  // else is gone yet and the person can try again.
-  const photoErr = await deleteFoodPhotos(admin.storage.from(FOOD_PHOTO_BUCKET), userId);
-  if (photoErr) return jsonResponse({ error: "Photo deletion failed", details: photoErr }, 500);
-
   // All Supabase rows wiped in one transaction via the SECURITY DEFINER RPC.
   const { error: rpcErr } = await admin.rpc("delete_user_data", { p_user_id: userId });
   if (rpcErr) {
+    // The account stays, but its progress photo files are gone. Drop their rows
+    // too, so the phone that has a photo sends it up again (sync uploads what has
+    // no row). Deleted rows stay: they tell the other phones what to delete.
+    const { error } = await admin.from("progress_photos").delete().eq("user_id", userId).eq("deleted", false);
+    if (error) console.error("[delete-account] photo rows not dropped", error.message);
     return jsonResponse(
       { error: "Database deletion failed", details: rpcErr.message },
       500,
