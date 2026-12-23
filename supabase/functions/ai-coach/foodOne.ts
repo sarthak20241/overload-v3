@@ -497,7 +497,7 @@ export function massGrams(quantity: number, unit: string): number | null {
 /** Did they write this weight themselves ("2 anjeer (60 g)")? */
 function typedWeight(text: string, grams: number): boolean {
   // The 30 g of "30 g protein" is protein, not the food's weight.
-  const weights = text.replace(AMOUNT_FIRST, " ").replace(NAME_FIRST, " ");
+  const weights = text.replace(AMOUNT_FIRST, " ").replace(NAME_FIRST, " ").replace(NAME_LISTED, " ");
   return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/gi)].some(([, n, unit]) => {
     const g = massGrams(Number(n), unit);
     return g !== null && Math.abs(g - grams) <= Math.max(0.5, 0.01 * grams);
@@ -785,6 +785,8 @@ const AMOUNT_FIRST = new RegExp(
   `(\\d+(?:\\.\\d+)?)\\s*g(?:m|ms|rams?)?\\s*(?:of\\s+)?(${MACRO})(?=\\s*(?:$|[.,;:!?)\\n+&/|]|\\d|(?:and|with|per|in|each|total|for|from|but|or|is|as|at|plus)\\b))`, "gi",
 );
 const NAME_FIRST = new RegExp(`(?<!(?:saturated|sat|trans|net)\\s)\\b(${MACRO})\\s*[:=]\\s*(\\d+(?:\\.\\d+)?)\\s*g`, "gi");
+/** "..., protein 30 g": a macro in a list. "Whey protein 30 g" is a food's weight. */
+const NAME_LISTED = new RegExp(`(?<=[,;(\\n+&]\\s*|\\b(?:and|with)\\s+)(${MACRO})\\s+(\\d+(?:\\.\\d+)?)\\s*g(?:m|ms|rams?)?\\b`, "gi");
 const NAME_BEFORE = new RegExp(`(?:${MACRO}|sugars?)\\s*[:=-]?\\s*$`, "i");
 
 const PER_100 = /\b100\s*(?:g|gm|gms|grams?|ml)\b/i;
@@ -801,7 +803,7 @@ function numbersIn(text: string): Said[] {
   const macros = [
     // "Protein: 24 g Carbs: 56 g": the 24 is the protein's, not the carbs'.
     ...[...text.matchAll(AMOUNT_FIRST)].filter((m) => !NAME_BEFORE.test(text.slice(0, m.index))).map((m) => ({ key: keyOf(m[2]), value: Number(m[1]) })),
-    ...[...text.matchAll(NAME_FIRST)].map((m) => ({ key: keyOf(m[1]), value: Number(m[2]) })),
+    ...[...text.matchAll(NAME_FIRST), ...text.matchAll(NAME_LISTED)].map((m) => ({ key: keyOf(m[1]), value: Number(m[2]) })),
   ];
   return [...kcalIn(text), ...macros.filter((x) => x.value > 0)];
 }

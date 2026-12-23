@@ -1135,6 +1135,12 @@ Deno.test("typed protein, carbs, fat and fiber are checked like calories", () =>
   assertEquals(check([{ ...bar, protein_g: 20, carb_g: 12 }], "protein bar with 20 g protein"), []);
 });
 
+Deno.test("a macro in a list, name first and no colon, is a typed macro", () => {
+  const bar = cardItem({ food_name: "Protein bar", quantity: 1, serving_label: "bar", grams: 60, kcal: 220, protein_g: 12, carb_g: 22, fat_g: 7 });
+  assertMatch(check([bar], "1 protein bar, protein 20 g").join(" "), /20 g protein/);
+  assertEquals(check([bar], "1 protein bar, protein 12 g, carbs 22 g"), []);
+});
+
 Deno.test("an amount of a food whose name holds a macro word is not a typed macro", () => {
   const whey = cardItem({ food_name: "Whey", quantity: 30, serving_label: "g", grams: 30, kcal: 120, protein_g: 24, carb_g: 3, fat_g: 1.3 });
   for (const t of ["30 g protein powder", "whey protein 30 g", "100 g fat free yogurt", "20g protein bar", "2 slices high protein bread"]) assertEquals(check([whey], t), [], t);
@@ -1225,7 +1231,9 @@ Deno.test("grams of protein are not the weight of the food", () => {
   };
   assertEquals(grams("1 scoop whey, 30 g protein"), 33);
   assertEquals(grams("1 scoop whey, protein: 30 g"), 33);
-  assertEquals(grams("1 scoop whey (30 g)"), 30);
+  for (const x of ["1 scoop whey, protein 30 g", "1 scoop whey, protein 30g, carbs 3g", "whey 1 scoop\nprotein 30 g", "1 scoop whey (protein 30 g)", "1 scoop whey with protein 30 g"]) assertEquals(grams(x), 33, x);
+  // Here the grams are the food's.
+  for (const x of ["1 scoop whey (30 g)", "1 scoop whey protein 30 g", "1 scoop, 30 g protein powder"]) assertEquals(grams(x), 30, x);
 });
 
 const spriteDeps = { searchText: () => Promise.resolve([row({ food_id: "f-s", name: "Sprite Summer", brand: "Sprite", kcal: 9, protein_g: 0, carb_g: 1.9, fat_g: 0, fiber_g: null, base_unit: "ml", servings: [] })]) };
