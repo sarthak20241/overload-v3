@@ -106,3 +106,12 @@ Deno.test("AI access is a second yes: off by default, only with the cloud on, an
   await as("u1");
   assertEquals(await ai(), false);
 });
+
+Deno.test("1000 files at most, and a full folder still takes a second try of a file it has", async () => {
+  const { pg, as, root, file, on } = await db();
+  await pg.exec(`insert into storage.objects select 'progress-photos', 'u1/photo-' || lpad(i::text, 4, '0') || '.jpg' from generate_series(1, 1000) i`);
+  await root(); await as("u1"); await on("u1");
+  await assertRejects(() => file("u1/photo-1001.jpg"), Error, RLS);
+  await pg.exec(`insert into storage.objects values ('progress-photos', 'u1/photo-0001.jpg')
+    on conflict (bucket_id, name) do update set name = excluded.name`);
+});

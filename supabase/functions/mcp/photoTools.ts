@@ -36,7 +36,7 @@ const out = (r: Record<string, unknown>) => ({ id: r.id, date: r.taken_on, pose:
 const listProgressPhotos: Tool = {
   name: "list_progress_photos",
   title: "List progress photos",
-  description: "The progress photos the user chose to share: date, pose (front, side, back) and body weight in kg. " +
+  description: "The progress photos the user chose to share, newest first: date, pose (front, side, back) and body weight in kg. " +
     "No pictures. To compare, take two of the same pose and open each with get_progress_photo.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   annotations: { readOnlyHint: true },

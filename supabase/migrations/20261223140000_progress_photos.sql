@@ -56,8 +56,10 @@ returns boolean language sql stable security definer set search_path = '' as $$
     p_name ~ '^[^/]+/[a-z0-9-]{8,64}\.jpg$'
     and split_part(p_name, '/', 1) = (auth.jwt()->>'sub')
     and exists (select 1 from public.progress_photo_cloud c where c.user_id = (auth.jwt()->>'sub') and c.state = 'on')
-    and (select count(*) from storage.objects o
-          where o.bucket_id = 'progress-photos' and split_part(o.name, '/', 1) = (auth.jwt()->>'sub')) < 1000
+    -- 1000 files at most. A second try of a file that is there adds none.
+    and (exists (select 1 from storage.objects o where o.bucket_id = 'progress-photos' and o.name = p_name)
+      or (select count(*) from storage.objects o
+           where o.bucket_id = 'progress-photos' and split_part(o.name, '/', 1) = (auth.jwt()->>'sub')) < 1000)
   , false)
 $$;
 revoke all on function public.progress_photo_may_write(text) from public, anon;

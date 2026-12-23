@@ -151,7 +151,7 @@ export function makeData(db: Db) {
 
     progressPhotos: (u: string) =>
       rows(own(db, "progress_photos", "id, taken_on, pose, weight_kg", "user_id", u)
-        .eq("deleted", false).order("taken_on").limit(1000)),
+        .eq("deleted", false).order("taken_on", { ascending: false }).limit(1000)),
 
     /** The active Goal & Plan program with its phases, and each phase's
      *  linked routines (the app's own embed: routines.program_phase_id). */
