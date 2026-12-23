@@ -123,4 +123,4 @@ export function trainWeek(input: TrainWeekInput): TrainWeekDay[] {
 }
 
 /** A session's name for one of seven columns: the dashboard's headline part, cut short. */
-export const stripName = (name: string) => (name ? shortDayLabel(splitTodayTitle(name).main) : '');
+export const stripName = (name: string) => (name ? shortDayLabel(splitTodayTitle(name).main).replace(/[,;:.]+$/, '') : '');

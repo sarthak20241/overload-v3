@@ -90,3 +90,7 @@ Deno.test('with no week pattern, coming days are not guessed', () => {
   const p = { ...program, phases: [{ ...program.phases[0], week_pattern: null }] };
   assertEquals(week({ program: p, now: at('2026-12-11') }).slice(4), ['today:Push', 'none:', 'none:']);
 });
+
+Deno.test('a day name keeps what tells two sessions apart, and no loose comma', () => {
+  assertEquals(['Upper A', 'Upper B', 'Chest, Triceps & Shoulders', 'Treadmill run + pull-ups'].map(stripName), ['Upper A', 'Upper B', 'Chest', 'Treadmill']);
+});

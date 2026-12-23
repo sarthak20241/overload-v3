@@ -337,7 +337,9 @@ export default function GoalPlanPillarScreen() {
                 </View>
               )}
           </View>
-          <Text style={[styles.dayName, { color: d.kind === 'done' || d.kind === 'today' ? C.foreground : pal.muted }]} numberOfLines={1}>{d.name}</Text>
+          <Text style={[styles.dayName, { color: d.kind === 'done' || d.kind === 'today' ? C.foreground : pal.muted }]}
+            // Two words take two lines, so "Upper A" and "Upper B" stay apart; one long word shrinks.
+            numberOfLines={d.name.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3}>{d.name}</Text>
         </View>
       ))}
     </View>
@@ -779,7 +781,7 @@ const styles = StyleSheet.create({
   dotBox: { height: 28, marginTop: 6, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   restDash: { width: 6, height: 2, borderRadius: 1 },
-  dayName: { fontSize: 12, lineHeight: 16, fontWeight: FontWeight.regular, marginTop: 6 },
+  dayName: { fontSize: 12, lineHeight: 16, fontWeight: FontWeight.regular, marginTop: 6, textAlign: 'center' },
   weekNote: { fontSize: 13, lineHeight: 18, fontWeight: FontWeight.regular, marginTop: 12 },
   // Eat: calories by day.
   fuelWeek: { flexDirection: 'row', justifyContent: 'space-between' },
