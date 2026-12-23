@@ -162,6 +162,9 @@ import IUtensils from 'lucide-react-native/icons/utensils';
 import IVolume2 from 'lucide-react-native/icons/volume-2';
 import IVolumeX from 'lucide-react-native/icons/volume-x';
 import IWatch from 'lucide-react-native/icons/watch';
+import IChevronsLeftRight from 'lucide-react-native/icons/chevrons-left-right';
+import ICloud from 'lucide-react-native/icons/cloud';
+import IMove from 'lucide-react-native/icons/move';
 import IWeight from 'lucide-react-native/icons/weight';
 import IWifiOff from 'lucide-react-native/icons/wifi-off';
 import IWind from 'lucide-react-native/icons/wind';
@@ -173,6 +176,9 @@ import IZapOff from 'lucide-react-native/icons/zap-off';
 
 const ICONS = {
   'activity': IActivity,
+  'move': IMove,
+  'cloud': ICloud,
+  'chevrons-left-right': IChevronsLeftRight,
   'alert-circle': IAlertCircle,
   'alert-triangle': IAlertTriangle,
   'anchor': IAnchor,

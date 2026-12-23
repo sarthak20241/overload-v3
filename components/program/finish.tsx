@@ -265,7 +265,7 @@ export function FooterAction({ label, onPress, accessibilityLabel }: { label: st
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
       >
-        <Text style={styles.footerText}>{label}</Text>
+        <Text style={[styles.footerText, { color: C.primaryFg }]}>{label}</Text>
       </Pressable>
     </View>
   );

@@ -127,6 +127,9 @@ jobs:
           deno test --allow-all supabase/functions/drona-today/
           deno test --allow-all supabase/functions/revenuecat-webhook/
           deno test --allow-all supabase/functions/session-refresh/
+          deno test --allow-all supabase/functions/delete-account/
+          deno test --allow-all lib/progressPhotos.test.ts
+          deno test --allow-all --unstable-sloppy-imports lib/progressAsk.test.ts
           deno test --allow-all supabase/functions/transcribe/
           deno test --allow-all supabase/functions/speak/
           deno test --allow-all lib/voiceInput.test.ts

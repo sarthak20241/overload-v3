@@ -30,7 +30,7 @@ let pickerModule: ImagePicker | null | undefined;
 /** The gallery picker, or null on a binary built before it was added. Asked
  *  of the native side first (null, not a throw): an OTA can reach a binary
  *  without the module, and there the gallery button is simply not shown. */
-function loadPicker(): ImagePicker | null {
+export function loadPicker(): ImagePicker | null {
   if (pickerModule !== undefined) return pickerModule;
   if (!requireOptionalNativeModule('ExponentImagePicker')) return (pickerModule = null);
   try {

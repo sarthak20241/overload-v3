@@ -246,6 +246,19 @@ export type AnalyticsEvent =
   | 'history_view_switched'
   | 'cardio_started'
   | 'cardio_logged'
+  // ── Progress photos ──────────────────────────────────────────────────────
+  // Counts and choices only: never a weight, a day or anything in the picture.
+  | 'progress_photos_opened'
+  // The app asked for a photo (goal, due, weigh_in), and the answer.
+  | 'progress_ask_shown'
+  | 'progress_ask_answered'
+  | 'workout_photo_added'
+  | 'progress_photo_added'
+  | 'progress_photo_deleted'
+  | 'progress_photo_failed'
+  | 'progress_compared'
+  | 'progress_cloud_asked'
+  | 'progress_cloud_changed'
   // ── Nutrition ────────────────────────────────────────────────────────────
   | 'meal_logged'
   | 'food_save_lost'

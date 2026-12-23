@@ -120,6 +120,8 @@ function AppInner() {
                   <Stack.Screen name="goal-plan-pillar" options={{ headerShown: false, ...FULL_SWIPE }} />
                   <Stack.Screen name="health" options={{ headerShown: false, ...FULL_SWIPE }} />
                   <Stack.Screen name="food-photo" options={{ headerShown: false, ...FULL_SWIPE }} />
+                  {/* No FULL_SWIPE: the compare line is dragged sideways. */}
+                  <Stack.Screen name="progress-photos" options={{ headerShown: false }} />
                   <Stack.Screen name="form-check" options={{ headerShown: false, ...FULL_SWIPE }} />
                   <Stack.Screen name="sso-callback" options={{ headerShown: false }} />
                   <Stack.Screen name="workout/[id]" options={{ headerShown: false, presentation: 'card', animation: 'slide_from_right' }} />

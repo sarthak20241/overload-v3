@@ -33,6 +33,7 @@ import { liftTextIn, tapeUnit, typedNumber, weightIn, weightText, type UnitKind 
 import { fromKg, weightLogInUnit, type WeightUnit } from '@/lib/bodyLog';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useToast } from '@/components/ui/Toast';
+import { useWeighInPhoto } from '@/hooks/useWeighInPhoto';
 import { bodyFatLog as serverBodyFatLog, legacyDayOf, localDayISO, measurementLog as serverMeasurementLog, weightLog as serverWeightLog } from '@/lib/bodyLogSync';
 import { roundVolume, abbreviateNumber } from '@/lib/format';
 import { setVolumeKg } from '@/lib/sets';
@@ -48,6 +49,7 @@ import { ShareSheet } from '@/components/share/ShareSheet';
 import { BodyShareCard } from '@/components/share/BodyShareCard';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { NutritionTrendsCard } from '@/components/diet/NutritionTrendsCard';
+import { ProgressPhotosCard } from '@/components/progress/ProgressPhotosCard';
 import { SampleChart } from '@/components/ui/SampleChart';
 import { openStartSheet } from '@/lib/startSheet';
 import {
@@ -1487,6 +1489,7 @@ function AnalyticsScreen() {
   const safeTop = useSafeAreaInsets().top;
   const { user, isLoaded: clerkLoaded } = useClerkUser();
   const toast = useToast();
+  const offerPhoto = useWeighInPhoto();
   const isGuestSession = useIsGuestSession();
   const supabase = useSupabaseClient();
   const { pendingCount, syncedTick } = useSync();
@@ -1790,6 +1793,7 @@ function AnalyticsScreen() {
       }
       track('weight_logged', { source: 'analytics', replaced_today: filtered.length !== weightLog.length, entry_count_after: next.length });
       setWeightLog(next);
+      void offerPhoto();
       return;
     }
     track('weight_logged', { source: 'analytics', replaced_today: filtered.length !== weightLog.length, entry_count_after: filtered.length + 1 });
@@ -2278,6 +2282,9 @@ function AnalyticsScreen() {
               onAdd={() => setAddWeightOpen(true)}
               onDelete={deleteWeight}
             />
+
+            {/* 5b. Progress photos: beside the weight they explain. */}
+            <ProgressPhotosCard chartWidth={bigChartWidth} />
 
             {/* 6. Body Fat Trend */}
             <TrendCard

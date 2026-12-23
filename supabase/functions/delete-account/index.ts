@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
+import { deletePhotoFiles } from "./photos.ts";
 
 // Auth model: same as ai-coach. Supabase's third-party Clerk integration
 // doesn't extend to Edge Function gateway verify_jwt — Clerk JWTs that work
@@ -58,10 +59,18 @@ Deno.serve(async (req) => {
   }
   const userId = auth.sub;
 
-  // All Supabase rows wiped in one transaction via the SECURITY DEFINER RPC.
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // Files first: the rows below cascade, stored files do not (photos.ts).
+  try {
+    await deletePhotoFiles(admin.storage, userId);
+  } catch (e) {
+    return jsonResponse({ error: "Photo deletion failed", details: (e as Error).message }, 500);
+  }
+
+  // All Supabase rows wiped in one transaction via the SECURITY DEFINER RPC.
   const { error: rpcErr } = await admin.rpc("delete_user_data", { p_user_id: userId });
   if (rpcErr) {
     return jsonResponse(

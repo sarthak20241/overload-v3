@@ -1,5 +1,6 @@
 import type { UserResource } from '@clerk/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { wipeProgressPhotos } from '@/lib/progressPhotoStore';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 export async function deleteOverloadAccount(
@@ -11,6 +12,7 @@ export async function deleteOverloadAccount(
     // The function wipes the signed-in account and removes it from Clerk.
     const { error } = await db.functions.invoke('delete-account');
     if (error) throw error;
+    await wipeProgressPhotos(user.id);
   }
   if (user && typeof user.delete === 'function') {
     try {
