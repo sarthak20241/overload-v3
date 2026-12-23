@@ -10,11 +10,11 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 
-/** What the cloud gives. `short` is for the card on the photo screen. */
-export const CLOUD_GAINS: { icon: IconName; short: string; title: string; text: string }[] = [
-  { icon: 'shield', short: 'Never lose them', title: 'Never lose them', text: 'Delete the app or change phones. Your photos come back.' },
-  { icon: 'smartphone', short: 'All your devices', title: 'See them on all your devices', text: 'Sign in, and they are there.' },
-  { icon: 'message-circle', short: 'Ask your AI', title: 'Ask your own AI what changed', text: 'Connect ChatGPT or Claude and let it compare your photos. Off until you switch it on.' },
+/** What the cloud gives. */
+const GAINS: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'shield', title: 'Never lose them', text: 'Delete the app or change phones. Your photos come back.' },
+  { icon: 'smartphone', title: 'See them on all your devices', text: 'Sign in, and they are there.' },
+  { icon: 'message-circle', title: 'Ask your own AI what changed', text: 'Connect ChatGPT or Claude and let it compare your photos. Off until you switch it on.' },
 ];
 
 export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
@@ -29,7 +29,7 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
       </View>
       <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">Sync to the Overload cloud?</Text>
       <Text style={[s.body, { color: C.textSecondary }]}>Your choice. Here is what you get.</Text>
-      {CLOUD_GAINS.map((g) => (
+      {GAINS.map((g) => (
         <View key={g.title} style={s.gain}>
           <View style={[s.tile, { backgroundColor: C.muted }]}><Icon name={g.icon} size={20} color={C.foreground} /></View>
           <View style={s.words}>
