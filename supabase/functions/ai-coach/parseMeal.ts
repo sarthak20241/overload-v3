@@ -6266,8 +6266,8 @@ export function implausiblePer100(
 
 /**
  * The kcal the macros give, when it is far (over 30%) from the kcal stated.
- * Null when they fit, or nothing can be said. Fibre is counted both ways labels
- * do it: inside the carbs at 0 kcal, or beside them at 2 kcal per g.
+ * Null when they fit, or nothing can be said. Fibre is counted all the ways
+ * labels do it: inside the carbs at 0 or 2 kcal per g, or beside them at 2.
  */
 export function energyMisfit(
   x: { kcal: number; protein_g: number; carb_g: number; fat_g: number; fiber_g?: number | null },
@@ -6276,7 +6276,8 @@ export function energyMisfit(
   if (x.kcal < 30 || atwater <= 0) return null;
   const fiber = x.fiber_g ?? 0;
   const fits = (a: number) => Math.abs(x.kcal - a) <= 0.3 * Math.max(x.kcal, a);
-  return [atwater, atwater + 2 * fiber, atwater - 4 * Math.min(fiber, x.carb_g)].some(fits) ? null : atwater;
+  const inside = Math.min(fiber, x.carb_g);
+  return [atwater, atwater + 2 * fiber, atwater - 2 * inside, atwater - 4 * inside].some(fits) ? null : atwater;
 }
 
 /** Foods whose calories truly do not come from protein, carbs and fat as

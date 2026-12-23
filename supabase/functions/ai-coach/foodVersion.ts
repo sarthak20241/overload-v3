@@ -23,8 +23,8 @@ const VERSIONS: [string, RegExp][] = [
   ["dark", /\bdark\b/],
   ["white", /\bwhite\b/],
 ];
-/** Flavours. "chocolate" is left out: it is as often the food itself. */
-const FLAVOURS = /\b(vanilla|strawberry|mango|coffee|caramel|butterscotch|banana|hazelnut|coconut|mint|lemon|orange|blueberry|raspberry|peach|kesar|elaichi|pista|rose)\b/g;
+/** Flavours, one or many ("banana", "Bananas, raw"). "chocolate" is left out: it is as often the food itself. */
+const FLAVOURS = /\b(vanilla|strawberry|mango|coffee|caramel|butterscotch|banana|hazelnut|coconut|mint|lemon|orange|blueberry|raspberry|peach|kesar|elaichi|pista|rose)(?:e?s)?\b/g;
 
 /** Words on a product's row that name its kind or its plain version. */
 const NEUTRAL = new Set((
@@ -52,7 +52,7 @@ export function alike(a: string, b: string): boolean {
 
 const versionsIn = (s: string) => {
   const p = plain(s);
-  return new Set([...VERSIONS.filter(([, re]) => re.test(p)).map(([w]) => w), ...(p.match(FLAVOURS) ?? [])]);
+  return new Set([...VERSIONS.filter(([, re]) => re.test(p)).map(([w]) => w), ...[...p.matchAll(FLAVOURS)].map((m) => m[1])]);
 };
 
 /**
@@ -71,7 +71,13 @@ export function otherVersion(x: { said: string; name: string; row: string; brand
   const inSaid = versionsIn(x.said);
   const inName = versionsIn(x.name);
   const inRow = versionsIn(`${x.brand ?? ""} ${x.row}`);
-  const lost = [...inSaid].filter((w) => inName.has(w) && !inRow.has(w));
+  // "Nescafe coffee": the flavour word is the food itself, so a brand's row need
+  // not say it. White rice and white sugar are the plain kind.
+  const own = tokens(x.brand ?? "");
+  const nameLeft = tokens(x.name).filter((w) => !own.some((b) => alike(b, w)));
+  const isFood = (w: string) => nameLeft.length === 1 && [...versionsIn(nameLeft[0])].includes(w) && w !== "dark" && w !== "white";
+  const plainWhite = /\b(?:rice|sugar)\b/.test(plain(x.name)) && !/\b(?:brown|red|black|wild)\b/.test(plain(x.row));
+  const lost = [...inSaid].filter((w) => inName.has(w) && !inRow.has(w) && !isFood(w) && !(w === "white" && plainWhite));
   if (lost.length) return `the row does not say ${quote(lost)}`;
 
   // The row is a version they did not name. Only a brand's row: a plain food's

@@ -628,7 +628,10 @@ interface BuildCtx {
  *  it cannot be built. All arithmetic is here. */
 export function buildLines(line: FactLine, refs: Refs, ctx: BuildCtx): { items: ParsedItem[] } | { error: string } {
   const built = buildFromFact(line, refs, ctx);
-  if (!line.typed || "error" in built || built.items.length !== 1) return built;
+  if (!line.typed || "error" in built) return built;
+  if (built.items.length !== 1) {
+    return { error: `"${line.name}" has ${built.items.length} foods, so typed cannot say which one the numbers are for. If they are for the whole meal, send one line with source user_typed. If not, leave typed out.` };
+  }
   // Their numbers replace the source's own, one by one. The line is then theirs:
   // with the row's id the app would write the row's numbers back.
   return { items: [{ ...built.items[0], ...line.typed, food_id: null, source: "manual", origin: "user_typed", confidence: "high" }] };

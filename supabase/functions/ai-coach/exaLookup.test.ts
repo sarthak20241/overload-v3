@@ -943,3 +943,10 @@ Deno.test("a refused label is not served and not saved for everybody, and the tr
   assertEquals(await run({ kcal: 83.9, protein_g: 6, carb_g: 50.7, fat_g: 13.9 }), [false, 0, true]);
   assertEquals(await run({ kcal: 56, protein_g: 10, carb_g: 3.2, fat_g: 0.4 }), [true, 1, false]);
 });
+
+Deno.test("a right label with much fibre is not refused: fibre inside the carbs at 2 kcal per g", () => {
+  const psyllium = { kcal: 190, protein_g: 2, carb_g: 88, fat_g: 0.5, fiber_g: 80 };
+  assertEquals(badLabel("Psyllium husk", psyllium, [190]), null);
+  // The same numbers with no fibre to explain them are still refused.
+  assertEquals(badLabel("Biscuit", { ...psyllium, fiber_g: 2 }, [190]) !== null, true);
+});
