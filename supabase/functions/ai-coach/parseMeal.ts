@@ -1244,6 +1244,11 @@ export interface ParseMealDeps {
    *  cannot be used at all, so a bad key or an empty balance never breaks
    *  Precise. */
   webLookup?: "anthropic" | "exa";
+  /** A photo meal (FOOD_PHOTO_WEB): when Exa searched and found no label, ask
+   *  the server-side web search too, for the same product only. Costs a second
+   *  search fee, so typed meals do not do it, and `left` is how many more this
+   *  meal may have (a photo can show many packets). */
+  webSecondLook?: { left: number };
   exa?: ExaDeps;
   /** Precise on Exa: when the fixed searches miss, one model call reads what
    *  they returned and searches again under the name the product is sold as
@@ -2067,6 +2072,9 @@ export function wordsOverlap(a: string, b: string): boolean {
 
 const WEB_LOOKUP_MAX_TURNS = 4;
 const WEB_LOOKUP_TIMEOUT_MS = 20000;
+/** The whole second look (webSecondLook), all turns together: the photo read and
+ *  the first search already took 10 s or more. */
+const WEB_SECOND_LOOK_MS = 20000;
 
 // A bounded mini-loop over server web_search: pause turns resume, and the
 // final turn forces report_labels. Used by researchPrevious (the user
@@ -2257,6 +2265,9 @@ export async function runSuperLookup(
   items: ExtractedItem[],
   onUsage: (data: any) => void,
   onCall: () => void,
+  /** The foods are products read off a pack: a similar product or a typical
+   *  figure must not be saved under the brand's name. */
+  opts: { exactProduct?: boolean } = {},
 ): Promise<Map<string, SuperFinding> | null> {
   const webDeps = { ...deps, timeoutMs: Math.min(deps.timeoutMs, WEB_LOOKUP_TIMEOUT_MS) };
   const system =
@@ -2280,7 +2291,12 @@ export async function runSuperLookup(
     "brand site or another database as well.\n" +
     "Report a food as found=false when nothing trustworthy surfaced. One source is " +
     "still worth reporting: the app decides what one source is worth. Never invent a " +
-    "url and never invent numbers. Speed matters: no prose.";
+    "url and never invent numbers. Speed matters: no prose." +
+    (opts.exactProduct
+      ? "\nEach food here is a product whose brand was read from its pack. Report only pages about " +
+        "that same product of that same brand. A different product of the brand, the same food from " +
+        "another brand, or a typical figure is found=false."
+      : "");
   const conversation: AnthropicMsg[] = [{
     role: "user",
     content: JSON.stringify(items.map((i) => ({ name: i.name, ...(i.brand ? { brand: i.brand } : {}) }))),
@@ -3935,7 +3951,8 @@ export function reconcileReadings(
  * guess, 150 kcal for a 141 kcal bottle; the user's own "check online" then
  * ran this same Anthropic lookup and got it. "Searched and found nothing" is
  * still an answer, not an outage: re-asking a second provider would double the
- * cost of every obscure food for the same null.
+ * cost of every obscure food for the same null. The exception is a branded food
+ * from a photo (deps.webSecondLook), where the owner chose to pay for it.
  */
 async function webFindingFor(
   deps: ParseMealDeps,
@@ -3984,7 +4001,24 @@ async function webFindingFor(
     for (const st of out.steps) {
       onStep?.({ iter: 1, tool: st.tool, input: { item: item.name, ...(st.input as object) }, result: st.result });
     }
-    if (!out.unavailable && (out.finding || !out.labelUnread?.length)) return out.finding ?? undefined;
+    if (!out.unavailable && (out.finding || !out.labelUnread?.length)) {
+      if (out.finding || !deps.webSecondLook || deps.webSecondLook.left <= 0 || !deps.webSearchEnabled || !isBrandedLine(item)) return out.finding ?? undefined;
+      deps.webSecondLook.left--;
+      const t0 = Date.now();
+      const cap = AbortSignal.timeout(WEB_SECOND_LOOK_MS);
+      const second = await runSuperLookup(
+        { ...deps, abortSignal: deps.abortSignal ? AbortSignal.any([deps.abortSignal, cap]) : cap },
+        [item], onUsage, onCall, { exactProduct: true },
+      ).catch(() => null);
+      const hit = second ? [...second.values()][0] : undefined;
+      onStep?.({
+        iter: 1,
+        tool: "web_second_look",
+        input: { item: item.name, ms: Date.now() - t0 },
+        result: { found: !!hit, site: hit ? siteOfReadings(hit.readings) ?? null : null },
+      });
+      return hit;
+    }
     onStep?.({
       iter: 1,
       tool: "web_fallback",
