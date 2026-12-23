@@ -57,8 +57,11 @@ function realDb(db: SupabaseClient): PushDb {
           .eq("recommendation_snapshot->>still_open", "true")
       );
       if (picksErr) console.error(`drona-push still open: ${picksErr.message}`);
-      const open = new Set(((picks ?? []) as { user_id: string; day: string; name: string | null }[]).map((r) => `${r.user_id}|${r.day}|${r.name}`));
-      return people.map((p) => ({ ...p, still_open: open.has(`${p.user_id}|${p.today}|${p.session.trim()}`) }));
+      const open = new Set(((picks ?? []) as { user_id: string; day: string; name: string | null }[]).map((r) => `${r.user_id}|${r.day}|${r.name?.trim()}`));
+      const marked = people.map((p) => ({ ...p, still_open: open.has(`${p.user_id}|${p.today}|${p.session.trim()}`) }));
+      const missed = open.size - marked.filter((p) => p.still_open).length;
+      if (missed > 0) console.log(`drona-push still open: ${missed} of ${open.size} have another session name now, normal words`);
+      return marked;
     },
     async foodDayCandidates(now) {
       const { data, error } = await retried(() => db.rpc("get_food_day_candidates", { p_now: now, p_from_hour: EVENING_FROM_HOUR, p_until_hour: EVENING_UNTIL_HOUR }));
