@@ -49,6 +49,7 @@ import {
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { formatWeight, fromKg, parseWeightInput, weightLogInUnit } from '@/lib/bodyLog';
 import { useToast } from '@/components/ui/Toast';
+import { useWeighInPhoto } from '@/hooks/useWeighInPhoto';
 import { bodyFatLog as serverBodyFatLog, localDayISO, weightLog as serverWeightLog } from '@/lib/bodyLogSync';
 import { setGuestMode, useIsGuestSession } from '@/lib/guestMode';
 import { flushQueue, getPendingCount, getPendingWorkouts } from '@/lib/syncQueue';
@@ -296,6 +297,7 @@ function ProfileScreen() {
   const isGuestSession = useIsGuestSession();
   const supabase = useSupabaseClient();
   const toast = useToast();
+  const offerPhoto = useWeighInPhoto();
   const { pendingCount, syncedTick } = useSync();
   // Admin status determines whether the "Admin Tools" section renders.
   // The dashboard route itself re-checks via RLS, so this is a UX gate.
@@ -705,6 +707,7 @@ function ProfileScreen() {
       }
       track('weight_logged', { source: 'profile', unit: weightUnit, replaced_today: replacedToday });
       flashLogged('weight');
+      void offerPhoto();
     }, 900);
   };
 

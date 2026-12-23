@@ -37,6 +37,7 @@ import { AICoachModal } from '@/components/ai/AICoachModal';
 import { dronaCardTopic, insightTopic, type CoachTopic } from '@/lib/coachTopic';
 import { BuildSplitPrompt } from '@/components/program/BuildSplitPrompt';
 import { NextPhaseCard } from '@/components/program/NextPhaseCard';
+import { PhotoAsk } from '@/components/progress/PhotoAsk';
 import { StartGuideCard } from '@/components/home/StartGuideCard';
 import { HomeLogButton, HOME_LOG_BUTTON_ROOM } from '@/components/home/HomeLogButton';
 import { useServerGuide, useSpotlightTarget, useSpotlightTour, useTourUp } from '@/components/spotlight/SpotlightProvider';
@@ -218,8 +219,10 @@ function DashboardScreen() {
   // The "still open" card: waiting for its turn, and on the screen.
   const [stillOpenWaiting, setStillOpenWaiting] = useState(false);
   const [stillOpenUp, setStillOpenUp] = useState(false);
+  // Drona's ask for a progress photo is up (components/progress/PhotoAsk).
+  const [photoAskUp, setPhotoAskUp] = useState(false);
   // One of the app's own Drona popups is up or waits: other asks stand back.
-  const phasePopup = nextPhasePopup || stillOpenWaiting;
+  const phasePopup = nextPhasePopup || stillOpenWaiting || photoAskUp;
   const [doneSheetOpen, setDoneSheetOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   // Bumped by a pull to refresh: re-reads the workouts, which otherwise only
@@ -1909,7 +1912,7 @@ function DashboardScreen() {
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={!stillOpenUp && !introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!stillOpenUp && !photoAskUp && !introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -2255,7 +2258,7 @@ function DashboardScreen() {
       {showLogButton ? (
         <HomeLogButton
           targetRef={logTarget}
-          hidden={popupShowing || stillOpenUp || splitPromptShowing || aiCoachOpen || workoutActive}
+          hidden={popupShowing || stillOpenUp || photoAskUp || splitPromptShowing || aiCoachOpen || workoutActive}
           onLog={() => router.push({ pathname: '/nutrition', params: { focus: 'ai' } })}
         />
       ) : null}
@@ -2331,7 +2334,7 @@ function DashboardScreen() {
       {/* "Your program is ready, now let's build week one" */}
       <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused && !stillOpenUp && !introUp && !feedbackOpen && !reminderAskOpen}
+        ready={splitState != null && screenFocused && !stillOpenUp && !photoAskUp && !introUp && !feedbackOpen && !reminderAskOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
         // Connect has no Drona in the app, so he offers no build there.
@@ -2348,7 +2351,7 @@ function DashboardScreen() {
       {/* Drona's card for the week, as a popup (every kind; owner's call
           2026-09-18). Never over BuildSplitPrompt, never mid-workout, and not
           once the user has said Later. */}
-      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && !feedbackOpen && !reminderAskOpen && popupCard ? (
+      <WhenFocused>{(screenFocused) => (screenFocused && popupShowing && !feedbackOpen && !reminderAskOpen && !photoAskUp && popupCard ? (
           <DronaCardPopup
             card={popupCard}
             onAct={handleCardAct}
@@ -2368,7 +2371,7 @@ function DashboardScreen() {
             name={openFromBefore.name}
             today={suggestionDay}
             focused={screenFocused}
-            allowed={!loading && !introUp && !popupShowing && !nextPhasePopup && !splitPromptShowing && !splitAskOpen
+            allowed={!loading && !introUp && !photoAskUp && !popupShowing && !nextPhasePopup && !splitPromptShowing && !splitAskOpen
               && !feedbackOpen && !reminderAskOpen && !doneSheetOpen && !previewUp && !workoutActive && !aiCoachOpen && !resumeAsking}
             waiting={stillOpenShown}
             onNotShown={() => {
@@ -2388,6 +2391,22 @@ function DashboardScreen() {
           />
         )}</WhenFocused>
       ) : null}
+
+      {/* The before photo (everyone once, and each new plan), or four weeks since the last photo.
+          Behind every other popup, and never on a visit that had one. */}
+      <WhenFocused>{(screenFocused) => (
+        <PhotoAsk
+          // Only a saved plan with its workouts built has started.
+          program={activeProgram && splitState?.hasProgram && splitState.count !== 0 ? { id: activeProgram.id, startDate: activeProgram.start_date } : null}
+          focused={screenFocused}
+          ready={screenFocused && !loading && splitState != null && todaySuggestion.kind !== 'preparing'
+            && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen
+            && !introUp && !doneSheetOpen && !previewUp && !workoutActive && !nextPhasePopup && !stillOpenWaiting && !resumeAsking}
+          popup={popupShowing || splitPromptShowing || splitAskOpen || nextPhasePopup || stillOpenWaiting || feedbackOpen || reminderAskOpen || introUp}
+          covered={previewCovers}
+          onUp={setPhotoAskUp}
+        />
+      )}</WhenFocused>
 
       {/* AI Coach Modal */}
       <AICoachModal

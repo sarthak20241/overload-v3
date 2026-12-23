@@ -22,12 +22,14 @@ interface Props {
   date: Date;              // currently-viewed day (selected + initial month)
   onClose: () => void;
   onPick: (date: Date) => void;
+  /** The last day that can be picked. Without it, the last day food can be logged on. */
+  latest?: Date;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
+export function DayPickerSheet({ open, date, onClose, onPick, latest: lastDay }: Props) {
   const { C } = useTheme();
   const insets = useSafeAreaInsets();
   // First-of-month cursor for the displayed grid.
@@ -46,7 +48,7 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
   if (!open) return <Portal>{null}</Portal>;
 
   const todayIso = ymd(new Date());
-  const latest = latestLogDay();
+  const latest = lastDay ?? latestLogDay();
   const latestIso = ymd(latest);
   const selIso = ymd(date);
   const year = cursor.getFullYear();
@@ -57,6 +59,10 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
   const cells: (number | null)[] = [];
   for (let i = 0; i < firstWeekday; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length % 7) cells.push(null);
+  // One row a week. In one wrapping row, seven cells of 100/7 % can round to a
+  // little over the width: the seventh then drops and every date is under the wrong weekday.
+  const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
 
   // Don't page past the month of the last day a log can land on.
   const canGoNext = year < latest.getFullYear() || (year === latest.getFullYear() && month < latest.getMonth());
@@ -89,8 +95,9 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
               </View>
 
               {/* Day grid */}
-              <View style={s.grid}>
-                {cells.map((d, i) => {
+              {weeks.map((week, w) => (
+              <View key={w} style={s.grid}>
+                {week.map((d, i) => {
                   if (d == null) return <View key={i} style={s.cell} />;
                   const cellDate = new Date(year, month, d);
                   const iso = ymd(cellDate);
@@ -115,6 +122,7 @@ export function DayPickerSheet({ open, date, onClose, onPick }: Props) {
                   );
                 })}
               </View>
+              ))}
 
               <Pressable onPress={() => { haptics.selection(); onPick(new Date()); onClose(); }} style={s.todayBtn}>
                 <Text style={[s.todayTxt, { color: C.accentText }]}>Jump to today</Text>
@@ -136,8 +144,8 @@ const s = StyleSheet.create({
   month: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, letterSpacing: LetterSpacing.snug },
   weekRow: { flexDirection: 'row', marginBottom: Spacing.xs },
   weekTxt: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: FontWeight.semibold },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },
+  grid: { flexDirection: 'row' },
+  cell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 2 },
   dayInner: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   dayTxt: { fontSize: FontSize.base, fontVariant: ['tabular-nums'] },
   todayBtn: { alignSelf: 'center', marginTop: Spacing.md, paddingVertical: Spacing.sm, paddingHorizontal: Spacing.lg },

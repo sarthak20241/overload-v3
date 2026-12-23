@@ -20,11 +20,13 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   card: ReactElement;
-  /** Which surface opened the sheet; the three callers are one event otherwise. */
-  source: 'workout_recap' | 'history' | 'body_heatmap';
+  /** Choices above the button, for example what the picture shows. */
+  options?: ReactElement;
+  /** Which surface opened the sheet; the callers are one event otherwise. */
+  source: 'workout_recap' | 'history' | 'body_heatmap' | 'progress_photos';
 }
 
-export function ShareSheet({ visible, onClose, card, source }: Props) {
+export function ShareSheet({ visible, onClose, card, source, options }: Props) {
   const { C } = useTheme();
   useBodyPause(visible);
   const insets = useSafeAreaInsets();
@@ -33,7 +35,8 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
   const captureRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
 
-  const previewScale = Math.min((windowWidth - 80) / 1080, 0.3);
+  // With a row of choices the picture also gives way to it, so the share button stays on the screen.
+  const previewScale = Math.min((windowWidth - 80) / 1080, 0.3, options ? (windowHeight * 0.85 - insets.bottom - 215) / 1920 : 0.3);
   const previewW = 1080 * previewScale;
   const previewH = 1920 * previewScale;
 
@@ -117,6 +120,8 @@ export function ShareSheet({ visible, onClose, card, source }: Props) {
               </View>
             </View>
           </View>
+
+          {options}
 
           <TouchableOpacity
             style={[styles.shareBtn, sharing && styles.shareBtnDisabled]}

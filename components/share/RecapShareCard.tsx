@@ -2,6 +2,8 @@ import { forwardRef, useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Body from 'react-native-body-highlighter';
 import { ShareCanvas } from './ShareCanvas';
+import { PhotoPane } from '@/components/progress/PhotoPane';
+import { FULL_FRAME } from '@/lib/progressPhotos';
 import { RAMP_DARK, buildBodyData } from '@/components/ui/BodyHeatmap';
 import { recapCoachLine, formatDate } from '@/lib/share/shareCopy';
 import { useUnits } from '@/hooks/useBasicInfo';
@@ -25,10 +27,12 @@ interface Props {
   counts: Record<string, number>;
   gender?: string | null;
   prCount?: number;
+  /** The person's own photo, in the place of the muscle map. */
+  photo?: { uri: string; width: number; height: number } | null;
 }
 
 export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
-  { name, startedAt, durationSeconds, totalVolumeKg, setCount, exerciseCount, counts, gender, prCount = 0 },
+  { name, startedAt, durationSeconds, totalVolumeKg, setCount, exerciseCount, counts, gender, prCount = 0, photo },
   ref,
 ) {
   const { lift } = useUnits();
@@ -70,7 +74,11 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
       statRow={statRow}
       coachLine={recapCoachLine(prCount, durationSeconds)}
     >
-      {hasMuscle ? (
+      {photo ? (
+        <View style={styles.photo}>
+          <PhotoPane photo={{ width: photo.width, height: photo.height, frame: FULL_FRAME, pose: 'front', day: '' }} uri={photo.uri} width={600} />
+        </View>
+      ) : hasMuscle ? (
         // Both sides, like the Body Distribution card. Front-only used to hide
         // the whole session for anything pull- or leg-biased: a back day lit
         // nothing but the tips of the traps.
@@ -85,7 +93,7 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
                 border={OUTLINE}
                 defaultFill={UNTRAINED}
               />
-              <Text style={styles.sideLabel}>
+              <Text allowFontScaling={false} style={styles.sideLabel}>
                 {side === 'front' ? 'Front' : 'Back'}
               </Text>
             </View>
@@ -93,8 +101,8 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
         </View>
       ) : (
         <View style={styles.bigStat}>
-          <Text style={styles.bigNumber}>{Math.round(weightIn(totalVolumeKg, lift))}</Text>
-          <Text style={styles.bigUnit}>{lift}</Text>
+          <Text allowFontScaling={false} style={styles.bigNumber}>{Math.round(weightIn(totalVolumeKg, lift))}</Text>
+          <Text allowFontScaling={false} style={styles.bigUnit}>{lift}</Text>
         </View>
       )}
     </ShareCanvas>
@@ -102,6 +110,7 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
 });
 
 const styles = StyleSheet.create({
+  photo: { borderRadius: 36, overflow: 'hidden' },
   bodies: {
     flexDirection: 'row',
     justifyContent: 'center',

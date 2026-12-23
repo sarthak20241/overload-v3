@@ -6,6 +6,7 @@ import { resourceMetadata, verifyAccessToken, wwwAuthenticate } from "./auth.ts"
 import { makeData } from "./data.ts";
 import { FOOD_WRITE_TOOLS } from "./foodWrites.ts";
 import { INSIGHT_TOOLS } from "./insightTools.ts";
+import { photoFiles, PHOTO_TOOLS } from "./photoTools.ts";
 import { PLAN_TOOLS } from "./planTools.ts";
 import { PROGRAM_TOOLS } from "./programTools.ts";
 import { WORKOUT_WRITE_TOOLS } from "./workoutWrites.ts";
@@ -14,7 +15,7 @@ import { handleMessage, parseBody } from "./protocol.ts";
 import { type Ctx, TOOLS } from "./tools.ts";
 import { makeWrites } from "./writes.ts";
 
-const ALL_TOOLS = [...TOOLS, ...PLAN_TOOLS, ...INSIGHT_TOOLS, ...PROGRAM_TOOLS, ...FOOD_WRITE_TOOLS, ...WORKOUT_WRITE_TOOLS];
+const ALL_TOOLS = [...TOOLS, ...PLAN_TOOLS, ...INSIGHT_TOOLS, ...PROGRAM_TOOLS, ...FOOD_WRITE_TOOLS, ...WORKOUT_WRITE_TOOLS, ...PHOTO_TOOLS];
 
 // The Overload MCP server: lets a user's own ChatGPT or Claude read their
 // Overload data, plan and Drona's insights, log food and workouts, save routines,
@@ -112,7 +113,7 @@ Deno.serve(async (req) => {
   // no database). gate() fills it in before the tool sees the context.
   const data = makeData(ADMIN);
   const ctx: Ctx = {
-    userId: auth.userId, email: auth.email, data, writes: makeWrites(ADMIN), profile: null, tz: "UTC", now: new Date(),
+    userId: auth.userId, email: auth.email, data, writes: makeWrites(ADMIN), photoFile: photoFiles(ADMIN), profile: null, tz: "UTC", now: new Date(),
   };
   const reply = await handleMessage(parsed.msg, ALL_TOOLS, ctx, {
     async gate(tool) {

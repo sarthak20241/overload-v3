@@ -65,7 +65,8 @@ import { useToast } from '@/components/ui/Toast';
 import { AICoachModal } from '@/components/ai/AICoachModal';
 import { phaseBuildSeed, type PhaseBuildSeed } from '@/lib/phaseBuild';
 import { onPhaseDraftChange, readPhaseDraft } from '@/lib/phaseDraft';
-import { Colors, Radius, FontWeight } from '@/constants/theme';
+import { Colors, Radius, FontWeight, Spacing } from '@/constants/theme';
+import { ProgressPhotosCard } from '@/components/progress/ProgressPhotosCard';
 import { OrbRefreshControl, RefreshOrb } from '@/components/ui/OrbRefresh';
 import { SignupTour } from '@/components/onboarding/SignupTour';
 import { phaseLineFor } from '@/lib/signupTour';
@@ -696,6 +697,10 @@ export default function GoalPlanScreen() {
                 </View>
               </Stagger>
             ) : null}
+
+            <View style={{ marginTop: S.xl, marginHorizontal: -8 }}>
+              <ProgressPhotosCard chartWidth={winW - S.xl * 2 + 16 - Spacing.lg * 2 - 2} />
+            </View>
 
             {!hasMetrics && (
               <Text style={[T.meta, { color: C.textDim, textAlign: 'center', marginTop: S.xl, fontSize: 12, lineHeight: 16 }]}>

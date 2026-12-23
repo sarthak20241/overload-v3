@@ -144,6 +144,15 @@ export function makeData(db: Db) {
       rows(own(db, "daily_metrics", "metric_date, value, source", "user_id", u)
         .eq("metric_type", "bodyweight_kg").gte("metric_date", from).lte("metric_date", to).order("metric_date")),
 
+    // Progress photos: only the cloud copy, and only after the person's yes for
+    // AI (photoTools.ts checks it on every call).
+    photoYes: (u: string) =>
+      one(own(db, "progress_photo_cloud", "state, ai", "user_id", u).maybeSingle()),
+
+    progressPhotos: (u: string) =>
+      rows(own(db, "progress_photos", "id, taken_on, pose, weight_kg", "user_id", u)
+        .eq("deleted", false).order("taken_on", { ascending: false }).limit(1000)),
+
     /** The active Goal & Plan program with its phases, and each phase's
      *  linked routines (the app's own embed: routines.program_phase_id). */
     activeProgram: (u: string) =>

@@ -149,6 +149,7 @@ import ISunset from 'lucide-react-native/icons/sunset';
 import ITarget from 'lucide-react-native/icons/target';
 import IThumbsDown from 'lucide-react-native/icons/thumbs-down';
 import IThumbsUp from 'lucide-react-native/icons/thumbs-up';
+import ISwitchCamera from 'lucide-react-native/icons/switch-camera';
 import ITimer from 'lucide-react-native/icons/timer';
 import ITrash from 'lucide-react-native/icons/trash';
 import ITrash2 from 'lucide-react-native/icons/trash-2';
@@ -162,6 +163,9 @@ import IUtensils from 'lucide-react-native/icons/utensils';
 import IVolume2 from 'lucide-react-native/icons/volume-2';
 import IVolumeX from 'lucide-react-native/icons/volume-x';
 import IWatch from 'lucide-react-native/icons/watch';
+import IChevronsLeftRight from 'lucide-react-native/icons/chevrons-left-right';
+import ICloud from 'lucide-react-native/icons/cloud';
+import IMove from 'lucide-react-native/icons/move';
 import IWeight from 'lucide-react-native/icons/weight';
 import IWifiOff from 'lucide-react-native/icons/wifi-off';
 import IWind from 'lucide-react-native/icons/wind';
@@ -173,6 +177,9 @@ import IZapOff from 'lucide-react-native/icons/zap-off';
 
 const ICONS = {
   'activity': IActivity,
+  'move': IMove,
+  'cloud': ICloud,
+  'chevrons-left-right': IChevronsLeftRight,
   'alert-circle': IAlertCircle,
   'alert-triangle': IAlertTriangle,
   'anchor': IAnchor,
@@ -303,6 +310,7 @@ const ICONS = {
   'target': ITarget,
   'thumbs-down': IThumbsDown,
   'thumbs-up': IThumbsUp,
+  'switch-camera': ISwitchCamera,
   'timer': ITimer,
   'trash': ITrash,
   'trash-2': ITrash2,

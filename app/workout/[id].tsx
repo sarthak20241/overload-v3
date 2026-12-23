@@ -100,6 +100,8 @@ import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
 import { ShareSheet } from '@/components/share/ShareSheet';
 import { RecapShareCard } from '@/components/share/RecapShareCard';
+import { WorkoutPhotoRow } from '@/components/progress/WorkoutPhoto';
+import type { PickedShot } from '@/lib/progressPhotoStore';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
 import { WarmupBlock } from '@/components/workout/WarmupBlock';
@@ -419,6 +421,8 @@ export default function ActiveWorkoutScreen() {
   // clears it), parked in a ref so the routine-sync answer can pick it up after.
   const pendingRecapRef = useRef<WorkoutRecap | null>(null);
   const [shareRecap, setShareRecap] = useState<WorkoutRecap | null>(null);
+  // Their own photo in the share picture (components/progress/WorkoutPhoto).
+  const [recapPhoto, setRecapPhoto] = useState<PickedShot | null>(null);
   // Whether the session just saved earned a store rating ask (lib/storeReview).
   // Asked only after the share card is gone, never on top of it.
   const reviewDueRef = useRef<Promise<boolean> | null>(null);
@@ -4546,8 +4550,10 @@ export default function ActiveWorkoutScreen() {
               exerciseCount={shareRecap.exerciseCount}
               counts={shareRecap.counts}
               gender={shareRecap.gender}
+              photo={recapPhoto}
             />
           }
+          options={<WorkoutPhotoRow onShot={setRecapPhoto} />}
         />
       )}
 

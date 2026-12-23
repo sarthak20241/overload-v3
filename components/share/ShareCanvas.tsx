@@ -17,6 +17,7 @@ interface Props {
   coachLine?: string;
 }
 
+/** A picture of a fixed size, so the phone's text size does not change it. */
 export const ShareCanvas = forwardRef<View, Props>(function ShareCanvas(
   { eyebrow, headline, subline, footer, children, statRow, coachLine },
   ref,
@@ -24,9 +25,9 @@ export const ShareCanvas = forwardRef<View, Props>(function ShareCanvas(
   return (
     <View ref={ref} style={styles.canvas} collapsable={false}>
       <View style={styles.content}>
-        <Text style={styles.eyebrow}>{eyebrow}</Text>
-        <Text style={styles.headline} numberOfLines={2}>{headline}</Text>
-        {subline ? <Text style={styles.subline}>{subline}</Text> : null}
+        <Text allowFontScaling={false} style={styles.eyebrow}>{eyebrow}</Text>
+        <Text allowFontScaling={false} style={styles.headline} numberOfLines={2}>{headline}</Text>
+        {subline ? <Text allowFontScaling={false} style={styles.subline}>{subline}</Text> : null}
 
         <View style={styles.hero}>{children}</View>
 
@@ -36,25 +37,25 @@ export const ShareCanvas = forwardRef<View, Props>(function ShareCanvas(
               <View key={s.label} style={styles.statTile}>
                 <View style={styles.statValueRow}>
                   {s.dotColor && <View style={[styles.statDot, { backgroundColor: s.dotColor }]} />}
-                  <Text style={styles.statValue}>{s.value}</Text>
+                  <Text allowFontScaling={false} style={styles.statValue}>{s.value}</Text>
                 </View>
-                <Text style={styles.statLabel}>{s.label}</Text>
+                <Text allowFontScaling={false} style={styles.statLabel}>{s.label}</Text>
               </View>
             ))}
           </View>
         )}
 
-        {coachLine ? <Text style={styles.coachLine}>{coachLine}</Text> : null}
+        {coachLine ? <Text allowFontScaling={false} style={styles.coachLine}>{coachLine}</Text> : null}
       </View>
 
       <View style={styles.footer}>
         <View style={styles.footerLine} />
         <View style={styles.footerRow}>
           <View style={styles.wordmark}>
-            <Text style={styles.wordmarkText}>Overload</Text>
+            <Text allowFontScaling={false} style={styles.wordmarkText}>Overload</Text>
             <View style={styles.wordmarkDot} />
           </View>
-          <Text style={styles.footerDate}>{footer}</Text>
+          <Text allowFontScaling={false} style={styles.footerDate}>{footer}</Text>
         </View>
       </View>
     </View>

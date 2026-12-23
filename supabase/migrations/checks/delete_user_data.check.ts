@@ -218,6 +218,8 @@ async function run(fn: string) {
   const problems: string[] = [];
   try {
     await pg.query(`select public.delete_user_data($1)`, [A]);
+    // The delete-account function can stop after this and be run again.
+    await pg.query(`select public.delete_user_data($1)`, [A]);
   } catch (e) {
     return [`delete_user_data(A) failed: ${(e as Error).message}`];
   }

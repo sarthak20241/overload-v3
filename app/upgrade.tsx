@@ -94,6 +94,7 @@ import {
 } from '@/constants/theme';
 import { useReturnToDrona } from '@/hooks/useReturnToDrona';
 import { useTheme } from '@/hooks/useTheme';
+import { wipeProgressPhotos } from '@/lib/progressPhotoStore';
 import { track, setUserProps, flushAnalytics } from '@/lib/analytics';
 import {
   accessHasPlan,
@@ -496,6 +497,7 @@ export default function UpgradeScreen() {
             try {
               const { error } = await supabase.functions.invoke('delete-account');
               if (error) throw error;
+              if (user?.id) await wipeProgressPhotos(user.id);
               if (user && (user as any).delete) {
                 try { await (user as any).delete(); } catch { /* already deleted by the function */ }
               }
