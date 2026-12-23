@@ -115,6 +115,8 @@ deno test --allow-all supabase/functions/ai-coach/routineCard.test.ts # routine 
 deno test --allow-all supabase/functions/ai-coach/userInputs.test.ts # every message a person sends is kept in user_inputs when it arrives, before any limit, paywall or model call (a refused or failed message too)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/user_inputs.check.ts # user_inputs on PGlite: one row per message, profile answers keep their old text and date, a visitor's words move to their account, gone with the account (not in CI)
 deno test --allow-all supabase/functions/session-refresh/   # who may get a sign-in ticket
+deno test --allow-all supabase/functions/user-sync/ # names and emails copied from Clerk into user_profiles every 15 minutes (pg_cron); an account with no profile row is left out
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/user_contacts.check.ts # the write on PGlite: a blank from Clerk keeps ours, no row is made, server only (not in CI)
 deno test --allow-all lib/sessionRefresh.test.ts             # silent re-sign-in: ticket, then sign-out, then sign-in
 deno test --allow-all supabase/functions/_shared/   # TODAY pick rules, shared by app + daily-suggestion
 # Today engine (.planning/today-engine.md, not wired in yet): week order + a fresh day from the phase plan.

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { isAdmin } from '@/lib/admin-check';
 import { getSupabaseServerClient } from '@/lib/supabase';
+import { loadPeople } from '@/lib/people';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,6 +93,8 @@ export default async function TodaySuggestionsPage({ searchParams }: {
     }
   }
 
+  const people = await loadPeople(rows.map((r) => r.user_id));
+
   return (
     <div className="h-screen overflow-y-auto">
       <header className="px-8 py-5 border-b border-border">
@@ -136,7 +139,8 @@ export default async function TodaySuggestionsPage({ searchParams }: {
                 <h2 className="text-sm font-semibold text-fg">{name}</h2>
                 <div className="text-xs text-muted-fg">
                   {row.day} · <Link href={`/activity?q=${encodeURIComponent(row.user_id)}`}
-                    className="text-primary hover:underline">{row.user_id}</Link>
+                    title={row.user_id} className="text-primary hover:underline">
+                    {people[row.user_id]?.name || people[row.user_id]?.email || row.user_id}</Link>
                 </div>
               </div>
               {source && <p className="mt-1 text-xs text-muted-fg">{source}</p>}
