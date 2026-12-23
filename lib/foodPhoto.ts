@@ -21,6 +21,11 @@
 /** What a build sends in `supports` to say it can send photos. Mirrors
  *  CLIENT_CAP_FOOD_PHOTO in the ai-coach function. */
 export const FOOD_PHOTO_CAPABILITY = 'food_photo' as const;
+/** This build tells the person, on the photo screen, that we keep the photo
+ *  (PHOTO_KEPT_NOTICE). The server keeps photos only from builds that say this.
+ *  Mirrors CLIENT_CAP_PHOTO_KEPT in _shared/foodPhotoKeep.ts. */
+export const PHOTO_KEPT_CAPABILITY = 'food_photo_kept' as const;
+export const PHOTO_KEPT_NOTICE = 'I keep this photo to check and improve my reading.';
 
 export const FOOD_PHOTO_FLAG = 'food-photo';
 

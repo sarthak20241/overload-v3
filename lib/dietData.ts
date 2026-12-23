@@ -13,7 +13,7 @@
  * offline) with the Supabase `foods` table (the 7.4k USDA catalog), deduped by name.
  */
 import type { FoodThreadSend } from './foodThread';
-import { FOOD_PHOTO_CAPABILITY, type PhotoScale } from './foodPhoto';
+import { FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY, type PhotoScale } from './foodPhoto';
 import { editedLook, editProblem, persistLoggedEntryEdit } from './loggedEntryEdit';
 import { COPIED_FROM, isFoodOrigin, ORIGIN_COLS, originColumns, parseRecipe, type CopiedFrom, type FoodOrigin, type RecipePart } from './foodOrigin';
 import { missingColumn, withoutColumns } from './missingColumn';
@@ -1000,7 +1000,7 @@ export type AutoLogSkipped = 'declined' | 'implausible' | 'write_error';
 // reads it only on a request that carries `images`.
 // 'coach_cards' (lib/coachSeed): the Nutrition screen can open one of Drona's
 // change cards from a reply. The widget cannot, so it never says so.
-export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap', FOOD_PHOTO_CAPABILITY] as const;
+export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap', FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY] as const;
 const supportsOf = (coachCards?: boolean) => [...FOOD_BAR_CAPABILITIES, ...(coachCards ? ['coach_cards'] : [])];
 
 /** Turns of a food conversation the app keeps and sends, and characters per
@@ -1622,7 +1622,7 @@ async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<Parse
       body: {
         mode: 'parse_meal',
         // A caller that can't draw a save card claims only what it sends.
-        ...(args.canCreate ? { supports: supportsOf(args.coachCards) } : images ? { supports: [FOOD_PHOTO_CAPABILITY] } : {}),
+        ...(args.canCreate ? { supports: supportsOf(args.coachCards) } : images ? { supports: [FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY] } : {}),
         text,
         ...(args.typedText ? { typed_text: args.typedText } : {}),
         ...(images ? { images: images.map((i) => ({ media_type: i.media_type, data: i.data, ...(i.scale ? { scale: i.scale } : {}) })) } : {}),

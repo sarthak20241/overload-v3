@@ -131,6 +131,7 @@ import {
   readMealPhoto,
   readPhotoRequest,
 } from "./foodPhoto.ts";
+import { FOOD_PHOTO_BUCKET, keepFoodPhotos, keepsPhotosFor } from "../_shared/foodPhotoKeep.ts";
 import { type CardLine, cardMayBeCut, cardOriginsOf, readFoodContext, readPreviousItems, type FoodConversationContext, type PendingFoodMeal } from "./foodContext.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import { type FoodAgentOutcome, historyMessages, runFoodAgent } from "./foodAgent.ts";
@@ -430,6 +431,9 @@ const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
 /** A photo's branded foods are looked up on the web, in Quick too, with a second
  *  search when the first finds no label (Pro). FOOD_PHOTO_WEB=off stops both. */
 const FOOD_PHOTO_WEB = photoWebOn(Deno.env.get("FOOD_PHOTO_WEB"));
+/** Keep the photos in a private bucket (_shared/foodPhotoKeep.ts): unset =
+ *  nobody, on = everyone, account ids with commas, -id leaves one out. */
+const FOOD_PHOTO_KEEP = Deno.env.get("FOOD_PHOTO_KEEP");
 /** At most this many second searches for one photo meal. */
 const PHOTO_SECOND_LOOKS = 3;
 /** The photo read's model, switched by measurement (scripts/food-photo-eval).
@@ -3833,7 +3837,7 @@ async function handleParseMealRequest(args: {
   // this message's text; the note went into the read as ground truth.
   let photoMark: { read: PhotoRead; assumed: AssumedFat[]; ask: HiddenName[]; forParse: { note: string; read: string[] } } | null = null;
   if (photoReq) {
-    const photoRes = await readMealPhoto(
+    const photoReading = readMealPhoto(
       // One 30 s deadline for everything: Gemini's share, then the fallback's
       // tries (FOOD_PHOTO_TIMEOUT_MS each, capped).
       {
@@ -3845,6 +3849,11 @@ async function handleParseMealRequest(args: {
       photoReq.images,
       photoReq.note,
     );
+    // Kept in the background while the model reads: the card never waits for it.
+    if (keepsPhotosFor(FOOD_PHOTO_KEEP, userId, body.supports)) {
+      keepAlive(keepFoodPhotos(admin.storage.from(FOOD_PHOTO_BUCKET), userId, requestId, photoReq.images));
+    }
+    const photoRes = await photoReading;
     // A Gemini try that failed before the fallback answered is billed too.
     // One skipped for its limits was never sent, so there is nothing to bill.
     if (photoRes.fallback && !photoRes.fallback.skipped) {

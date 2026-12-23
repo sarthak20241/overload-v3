@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
+import { deleteFoodPhotos, FOOD_PHOTO_BUCKET } from "../_shared/foodPhotoKeep.ts";
 
 // Auth model: same as ai-coach. Supabase's third-party Clerk integration
 // doesn't extend to Edge Function gateway verify_jwt — Clerk JWTs that work
@@ -62,6 +63,11 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  // Kept food photos are files, not rows. They go first: if this fails, nothing
+  // else is gone yet and the person can try again.
+  const photoErr = await deleteFoodPhotos(admin.storage.from(FOOD_PHOTO_BUCKET), userId);
+  if (photoErr) return jsonResponse({ error: "Photo deletion failed", details: photoErr }, 500);
+
   const { error: rpcErr } = await admin.rpc("delete_user_data", { p_user_id: userId });
   if (rpcErr) {
     return jsonResponse(
