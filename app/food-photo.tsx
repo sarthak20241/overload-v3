@@ -289,7 +289,7 @@ export default function FoodPhotoScreen() {
               {!hasPermission
                 ? permissionBlocked
                   ? 'Camera access is off for Overload. Open Settings to switch it on, then come back.'
-                  : 'The photo goes to Drona AI to read the food. We keep it to check and improve the reading. Nothing is saved to your gallery.'
+                  : 'The photo goes to Drona AI to read the food. I keep it to check and improve my reading. Nothing is saved to your gallery.'
                 : 'Choose an existing photo to log your meal.'}
             </Text>
             {!hasPermission && (

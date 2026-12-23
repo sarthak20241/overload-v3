@@ -1,4 +1,5 @@
-// Keeps food photos in a private bucket for a while, so a wrong read can be
+// Keeps food photos in a private bucket (until the account is deleted, the person
+// asks, or we empty it; nothing expires by itself), so a wrong read can be
 // looked at next to its picture and turned into an eval case.
 //
 // Secret FOOD_PHOTO_KEEP: unset or "off" = nobody, "on" = everyone, or account
