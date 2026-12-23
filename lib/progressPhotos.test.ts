@@ -264,3 +264,32 @@ Deno.test("the camera: the newest photo of that pose is the one to match, and th
   assertEquals([lastOfPose(l, "front")?.id, lastOfPose(l, "side")?.id, lastOfPose(l, "back")], ["b", "s", null]);
   assertEquals([nextTimer(0), nextTimer(3), nextTimer(10)], [3, 10, 0]);
 });
+
+Deno.test("turned off on one phone while the other one syncs: the cloud ends empty and no phone loses a photo", async () => {
+  const cloud = makeCloud(), a = phone(cloud), b = phone(cloud);
+  const p = await a.book.add(shot, "x");
+  await a.book.turnOn(a.cloud);
+  await b.book.sync(b.cloud);
+  const q = await b.book.add(shot, "x");
+  // Phone b has read "on" and the rows when a turns it off. The server refuses its upload then.
+  const late = { ...b.cloud,
+    rows: async () => { const r = await b.cloud.rows(); await a.book.turnOff(a.cloud); return r; },
+    uploadFile: (id: string) => cloud.c.state === "on" ? b.cloud.uploadFile(id) : Promise.reject(new Error("no yes")) };
+  assertEquals((await b.book.sync(late)).failed, 1);
+  assertEquals([cloud.c.state, cloud.c.files.size, cloud.c.rows.size], [null, 0, 0]);
+  assertEquals([await idsOf(a), await idsOf(b)], [[p.id], [p.id, q.id].sort()]);
+});
+
+Deno.test("turned on while another phone still finishes a turn-off: off again at worst, no phone loses a photo", async () => {
+  const cloud = makeCloud(), a = phone(cloud), b = phone(cloud);
+  const p = await a.book.add(shot, "x");
+  await a.book.turnOn(a.cloud);
+  await b.book.sync(b.cloud);
+  cloud.c.state = "closing";
+  const late = { ...b.cloud, purge: async () => { await a.book.turnOn(a.cloud); await b.cloud.purge(); } };
+  await b.book.sync(late);
+  assertEquals([cloud.c.state, cloud.c.files.size, cloud.c.rows.size], [null, 0, 0]);
+  assertEquals([await idsOf(a), await idsOf(b), a.files.size], [[p.id], [p.id], 1]);
+  await a.book.turnOn(a.cloud); // and a new yes works
+  assertEquals([cloud.c.state, [...cloud.c.files]], ["on", [p.id]]);
+});
