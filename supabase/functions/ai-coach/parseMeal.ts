@@ -4063,6 +4063,12 @@ export async function superLookupOne(
     return null;
   }
   const { per100, fiber_g, how } = reconciled;
+  const bad = badLabel(foodLabel(item), { ...per100, fiber_g }, finding.readings.map((r) => r.per_100.kcal));
+  if (bad) {
+    deps.log?.(`[parse_meal] super lookup rejected "${item.name}": ${bad}`);
+    onStep?.({ iter: 1, tool: "label_rejected", input: { item: item.name }, result: { why: bad } });
+    return null;
+  }
   // Only worth a line when a RESCUE answered, and which tier is the rescue moved
   // when consensus became tier 1. This gate was written when the pools were the
   // normal path; left alone it logged "fell back to" on every ordinary lookup
@@ -6256,6 +6262,44 @@ export function implausiblePer100(
     return `${Math.round(protein_g)} g protein per 100 is more than pure isolate`;
   }
   return null;
+}
+
+/**
+ * The kcal the macros give, when it is far (over 30%) from the kcal stated.
+ * Null when they fit, or nothing can be said. Fibre is counted both ways labels
+ * do it: inside the carbs at 0 kcal, or beside them at 2 kcal per g.
+ */
+export function energyMisfit(
+  x: { kcal: number; protein_g: number; carb_g: number; fat_g: number; fiber_g?: number | null },
+): number | null {
+  const atwater = 4 * x.protein_g + 4 * x.carb_g + 9 * x.fat_g;
+  if (x.kcal < 30 || atwater <= 0) return null;
+  const fiber = x.fiber_g ?? 0;
+  const fits = (a: number) => Math.abs(x.kcal - a) <= 0.3 * Math.max(x.kcal, a);
+  return [atwater, atwater + 2 * fiber, atwater - 4 * Math.min(fiber, x.carb_g)].some(fits) ? null : atwater;
+}
+
+/** Foods whose calories truly do not come from protein, carbs and fat as
+ *  counted above: alcohol, and sweeteners that are carbs with few calories. */
+const ENERGY_NOT_IN_MACROS =
+  /\b(beer|lager|ale|stout|wine|whisky|whiskey|vodka|rum|gin|tequila|brandy|cider|champagne|prosecco|liqueur|cocktail|breezer|soju|sake|scotch|bourbon|alcohol|sugar[- ]?free|no (added )?sugar|zero|diet|keto|erythritol)\b/i;
+
+/**
+ * Why a label from the web must not be used, or null. A wrong label is worse
+ * than none: it is saved for everybody. Live 2026-12-23: two blogs, 165 and 390
+ * kcal "per 100", gave a middle of 277.5 that fits neither its own macros nor
+ * the drink, and a 240 kcal coffee was shown as 985.
+ */
+export function badLabel(
+  name: string,
+  per100: { kcal: number; protein_g: number; carb_g: number; fat_g: number; fiber_g: number | null },
+  kcals: number[],
+): string | null {
+  if (kcals.length === 2 && Math.max(...kcals) > 2 * Math.min(...kcals)) {
+    return `its two sources disagree (${kcals.map(Math.round).join(" and ")} kcal per 100)`;
+  }
+  const macros = ENERGY_NOT_IN_MACROS.test(name) ? null : energyMisfit(per100);
+  return macros === null ? null : `${Math.round(per100.kcal)} kcal per 100 does not fit its macros (${Math.round(macros)} kcal)`;
 }
 
 /** A zero line, for checking totals without a full ParsedItem to hand. */

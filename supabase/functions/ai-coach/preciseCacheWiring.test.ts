@@ -95,9 +95,11 @@ Deno.test("the key the resolver looks up is the key the cache stores", () => {
 import { superLookupOne } from "./parseMeal.ts";
 import type { ParseMealDeps } from "./parseMeal.ts";
 
+// The macros give the calories (24% + 40% + 36%), as on a real label: one that
+// does not add up is refused (badLabel).
 const reading = (url: string | null, kcal: number) => ({
   url,
-  per_100: { kcal, protein_g: 5, carb_g: 10, fat_g: 2, fiber_g: 1 },
+  per_100: { kcal, protein_g: kcal * 0.06, carb_g: kcal * 0.1, fat_g: kcal * 0.04, fiber_g: 1 },
 });
 
 /** A deps object whose one model call returns the given report_sources payload. */

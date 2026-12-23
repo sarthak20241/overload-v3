@@ -19,11 +19,12 @@ import {
   readReport,
   runExaLookup,
   searchObjective,
+  servingSize,
   textForReader,
   type ExaLookupDeps,
 } from "./exaLookup.ts";
 import { EXA_SEARCH_USD, exaSearch } from "./exa.ts";
-import { type ParseMealDeps, superLookupOne } from "./parseMeal.ts";
+import { badLabel, type ParseMealDeps, superLookupOne } from "./parseMeal.ts";
 
 // ── Pure helpers ────────────────────────────────────────────────────────────
 
@@ -885,4 +886,60 @@ Deno.test("second look: one meal gets only so many", async () => {
   const deps = { ...preciseDeps(emptyExaNet(systems, null), "exa"), webSecondLook: { left: 2 } };
   await Promise.all([1, 2, 3, 4].map(() => superLookupOne(deps, ITEM, () => {}, () => {})));
   assertEquals(systems.length, 2);
+});
+
+Deno.test("a cup size is a serving weight: Tall (12 fl oz), 240 kcal is read, not thrown away (live 2026-12-23)", async () => {
+  const calls = newCalls();
+  const net = fakeNet({ searches: [{ results: [SHAKE_SNIPPET] }] }, calls);
+  const out = await runExaLookup(
+    { ...lookupDeps(net, calls), callModel: cannedReader({ basis: "per_serving", serving_grams: null, serving_label: "Tall (12 fl oz)", kcal: 240, protein_g: 23, carb_g: 26, fat_g: 4.5 }) },
+    SHAKE,
+  );
+  const r = out.finding?.readings[0].per_100;
+  assertEquals([r?.kcal, r?.protein_g], [67.6, 6.5]);
+  assertEquals(out.finding?.serving_grams, 354.9);
+});
+
+Deno.test("servingSize: a size printed in the serving's words, in g or ml", () => {
+  assertEquals(servingSize("1 bottle (250 ml)"), 250);
+  assertEquals(servingSize("Grande, 16 fl. oz."), 473.2);
+  assertEquals(servingSize("1 bar (1.76 oz)"), 49.9);
+  assertEquals(servingSize("0.5 l"), 500);
+  assertEquals(servingSize("1 cup"), null);
+  assertEquals(servingSize("2 slices"), null);
+  assertEquals(servingSize(null), null);
+});
+
+Deno.test("Starbucks sells its cups by name: Tall and Grande have one size, another shop's do not", () => {
+  assertEquals(servingSize("Tall", "Starbucks vanilla latte"), 354.9);
+  assertEquals(servingSize("Grande hot", "starbucks latte"), 473.2);
+  assertEquals(servingSize("Tall", "Costa latte"), null);
+  // Venti is 20 fl oz hot and 24 cold: not one size, so not guessed.
+  assertEquals(servingSize("Venti", "Starbucks latte"), null);
+});
+
+Deno.test("badLabel: the live wrong rows are refused, and labels that are right are kept", () => {
+  const p = (kcal: number, protein_g: number, carb_g: number, fat_g: number, fiber_g: number | null = null) => ({ kcal, protein_g, carb_g, fat_g, fiber_g });
+  // Two blogs 165 and 390: the middle was saved for everybody (2026-12-23).
+  assert(badLabel("Starbucks vanilla protein latte", p(277.5, 19.8, 13.3, 6.5), [165, 390])?.includes("disagree"));
+  assert(badLabel("Burger King peri peri fries", p(83.9, 6, 50.7, 13.9), [83.9])?.includes("macros"));
+  // Fibre is most of the husk; beer's calories are alcohol; a sugar-free sweet's carbs are polyols.
+  assertEquals(badLabel("Psyllium husk", p(206, 2, 9, 0.5, 78), [206]), null);
+  assertEquals(badLabel("Kingfisher beer", p(43, 0.5, 3.6, 0), [43]), null);
+  assertEquals(badLabel("Sugar free gummies", p(180, 0, 80, 0), [180]), null);
+  // Two sites a little apart, as real labels are.
+  assertEquals(badLabel("Dairy Milk Silk", p(448, 7, 56, 22.5), [353.3, 543]), null);
+});
+
+Deno.test("a refused label is not served and not saved for everybody, and the trace says why", async () => {
+  const run = async (panel: Record<string, unknown>) => {
+    const saved: unknown[] = [];
+    const steps: string[] = [];
+    const deps = preciseDeps(shakeNet([], { basis: "per_100g", ...panel }), "exa");
+    deps.preciseCachePut = (async (row: unknown) => { saved.push(row); return null; }) as unknown as ParseMealDeps["preciseCachePut"];
+    const found = await superLookupOne(deps, SHAKE_ITEM, () => {}, () => {}, (s) => steps.push(s.tool));
+    return [found !== null, saved.length, steps.includes("label_rejected")];
+  };
+  assertEquals(await run({ kcal: 83.9, protein_g: 6, carb_g: 50.7, fat_g: 13.9 }), [false, 0, true]);
+  assertEquals(await run({ kcal: 56, protein_g: 10, carb_g: 3.2, fat_g: 0.4 }), [true, 1, false]);
 });
