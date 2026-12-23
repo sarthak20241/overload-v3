@@ -839,7 +839,7 @@ Deno.test("second look: a photo's branded food Exa has no label for goes to the 
   const systems: string[] = [];
   const steps: string[] = [];
   const usage: any[] = [];
-  const deps = { ...preciseDeps(emptyExaNet(systems, [SOURCE]), "exa"), webSecondLook: true };
+  const deps = { ...preciseDeps(emptyExaNet(systems, [SOURCE]), "exa"), webSecondLook: { left: 3 } };
   const found = await superLookupOne(deps, ITEM, (d) => usage.push(d), () => {}, (s) => steps.push(s.tool));
   assertEquals(found?.kcal, 70);
   assertEquals(systems.length, 1);
@@ -854,13 +854,35 @@ Deno.test("second look: not for a typed meal, and not for a food with no brand",
   const base = preciseDeps(emptyExaNet(systems, [SOURCE]), "exa");
   assertEquals(await superLookupOne(base, ITEM, () => {}, () => {}), null);
   const plain = { name: "masti dahi", brand: null, quantity: 1, unit: "cup" } as never;
-  assertEquals(await superLookupOne({ ...base, webSecondLook: true }, plain, () => {}, () => {}), null);
+  assertEquals(await superLookupOne({ ...base, webSecondLook: { left: 3 } }, plain, () => {}, () => {}), null);
   assertEquals(systems.length, 0);
 });
 
 Deno.test("second look: nothing found there either is still no label", async () => {
   const systems: string[] = [];
-  const deps = { ...preciseDeps(emptyExaNet(systems, null), "exa"), webSecondLook: true };
+  const deps = { ...preciseDeps(emptyExaNet(systems, null), "exa"), webSecondLook: { left: 3 } };
   assertEquals(await superLookupOne(deps, ITEM, () => {}, () => {}), null);
   assertEquals(systems.length, 1);
+});
+
+Deno.test("second look: a failed or aborted search is no label, never an error", async () => {
+  const ok = emptyExaNet([], null);
+  const failing = (fail: () => Response) => (async (url: string | URL | Request, init?: RequestInit) => {
+    const sources = String(url).includes("anthropic") && String(init?.body).includes("report_sources");
+    return sources ? fail() : ok(url, init);
+  }) as typeof fetch;
+  for (const fail of [
+    () => new Response("no credit", { status: 400 }),
+    () => { throw new DOMException("aborted", "AbortError"); },
+  ]) {
+    const deps = { ...preciseDeps(failing(fail), "exa"), webSecondLook: { left: 3 } };
+    assertEquals(await superLookupOne(deps, ITEM, () => {}, () => {}), null);
+  }
+});
+
+Deno.test("second look: one meal gets only so many", async () => {
+  const systems: string[] = [];
+  const deps = { ...preciseDeps(emptyExaNet(systems, null), "exa"), webSecondLook: { left: 2 } };
+  await Promise.all([1, 2, 3, 4].map(() => superLookupOne(deps, ITEM, () => {}, () => {})));
+  assertEquals(systems.length, 2);
 });

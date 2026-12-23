@@ -43,8 +43,6 @@ export function parseFoodPhotoMode(raw: string | undefined): FoodPhotoMode {
   return raw?.trim().toLowerCase() === "on" ? "on" : "off";
 }
 
-/** What a build sends in `supports` to say it has the camera step. A build
- *  without it never sends `images`, and is never served a photo answer. */
 /** FOOD_PHOTO_WEB: look a photo's branded foods up on the web. On by default;
  *  "off" stops it. */
 export function photoWebOn(raw: string | undefined): boolean {
@@ -62,6 +60,8 @@ export function photoParseMode<M extends string | null>(
   return mode === "fast" && on.web && on.auto && !on.freeTier ? "auto" : mode;
 }
 
+/** What a build sends in `supports` to say it has the camera step. A build
+ *  without it never sends `images`, and is never served a photo answer. */
 export const CLIENT_CAP_FOOD_PHOTO = "food_photo";
 
 /** The models the photo read may run on (FOOD_PHOTO_MODEL). Every one gets

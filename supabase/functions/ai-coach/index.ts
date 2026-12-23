@@ -429,6 +429,8 @@ const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
 /** A photo's branded foods are looked up on the web, in Quick too, with a second
  *  search when the first finds no label (Pro). FOOD_PHOTO_WEB=off stops both. */
 const FOOD_PHOTO_WEB = photoWebOn(Deno.env.get("FOOD_PHOTO_WEB"));
+/** At most this many second searches for one photo meal. */
+const PHOTO_SECOND_LOOKS = 3;
 /** The photo read's model, switched by measurement (scripts/food-photo-eval).
  *  Default Gemini 3.1 Flash-Lite; Haiku reads when Gemini fails, and when
  *  GEMINI_API_KEY is not set. */
@@ -4792,7 +4794,7 @@ async function handleParseMealRequest(args: {
       return await runParseMeal(
         {
           ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
-          webSecondLook: !!photoMark && FOOD_PHOTO_WEB && !parseFreeTier,
+          ...(photoMark && FOOD_PHOTO_WEB && !parseFreeTier ? { webSecondLook: { left: PHOTO_SECOND_LOOKS } } : {}),
         },
         {
           text,

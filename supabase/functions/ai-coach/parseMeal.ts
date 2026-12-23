@@ -1246,8 +1246,9 @@ export interface ParseMealDeps {
   webLookup?: "anthropic" | "exa";
   /** A photo meal (FOOD_PHOTO_WEB): when Exa searched and found no label, ask
    *  the server-side web search too, for the same product only. Costs a second
-   *  search fee, so typed meals do not do it. */
-  webSecondLook?: boolean;
+   *  search fee, so typed meals do not do it, and `left` is how many more this
+   *  meal may have (a photo can show many packets). */
+  webSecondLook?: { left: number };
   exa?: ExaDeps;
   /** Precise on Exa: when the fixed searches miss, one model call reads what
    *  they returned and searches again under the name the product is sold as
@@ -4001,13 +4002,14 @@ async function webFindingFor(
       onStep?.({ iter: 1, tool: st.tool, input: { item: item.name, ...(st.input as object) }, result: st.result });
     }
     if (!out.unavailable && (out.finding || !out.labelUnread?.length)) {
-      if (out.finding || !deps.webSecondLook || !deps.webSearchEnabled || !isBrandedLine(item)) return out.finding ?? undefined;
+      if (out.finding || !deps.webSecondLook || deps.webSecondLook.left <= 0 || !deps.webSearchEnabled || !isBrandedLine(item)) return out.finding ?? undefined;
+      deps.webSecondLook.left--;
       const t0 = Date.now();
       const cap = AbortSignal.timeout(WEB_SECOND_LOOK_MS);
       const second = await runSuperLookup(
         { ...deps, abortSignal: deps.abortSignal ? AbortSignal.any([deps.abortSignal, cap]) : cap },
         [item], onUsage, onCall, { exactProduct: true },
-      );
+      ).catch(() => null);
       const hit = second ? [...second.values()][0] : undefined;
       onStep?.({
         iter: 1,
