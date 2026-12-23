@@ -46,7 +46,19 @@ function realDb(db: SupabaseClient): PushDb {
     async workoutCandidates(now) {
       const { data, error } = await retried(() => db.rpc("get_workout_push_candidates", { p_now: now }));
       if (error) throw new Error(error.message);
-      return (data ?? []) as WorkoutCandidate[];
+      const people = (data ?? []) as WorkoutCandidate[];
+      if (people.length === 0) return people;
+      // Which of these sessions was up on an earlier day (daily-suggestion marks
+      // the pick). By name: a day of its own set since then has other words.
+      // A failed read only means the normal words.
+      const { data: picks, error: picksErr } = await retried(() =>
+        db.from("daily_suggestions").select("user_id, day, name:recommendation_snapshot->>name")
+          .in("user_id", people.map((p) => p.user_id)).in("day", [...new Set(people.map((p) => p.today))])
+          .eq("recommendation_snapshot->>still_open", "true")
+      );
+      if (picksErr) console.error(`drona-push still open: ${picksErr.message}`);
+      const open = new Set(((picks ?? []) as { user_id: string; day: string; name: string | null }[]).map((r) => `${r.user_id}|${r.day}|${r.name}`));
+      return people.map((p) => ({ ...p, still_open: open.has(`${p.user_id}|${p.today}|${p.session.trim()}`) }));
     },
     async foodDayCandidates(now) {
       const { data, error } = await retried(() => db.rpc("get_food_day_candidates", { p_now: now, p_from_hour: EVENING_FROM_HOUR, p_until_hour: EVENING_UNTIL_HOUR }));
