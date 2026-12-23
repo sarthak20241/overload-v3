@@ -473,8 +473,9 @@ export type DropReason =
   | "macros_over_100";
 
 /** One unit of a printed size, in g or ml. */
+const GRAMS = /(\d+(?:\.\d+)?)\s*(?:g|gm|gms|grams?)\b/i;
 const SIZE_UNITS: Array<[RegExp, number]> = [
-  [/(\d+(?:\.\d+)?)\s*(?:g|gm|gms|grams?)\b/i, 1],
+  [GRAMS, 1],
   [/(\d+(?:\.\d+)?)\s*(?:ml|mls|millilit(?:er|re)s?)\b/i, 1],
   [/(\d+(?:\.\d+)?)\s*(?:fl\.?\s*oz|fluid\s+ounces?)\b/i, 29.5735],
   [/(\d+(?:\.\d+)?)\s*(?:oz|ounces?)\b/i, 28.3495],
@@ -488,10 +489,14 @@ const STARBUCKS_CUPS: Record<string, number> = { short: 8, tall: 12, grande: 16 
  * Restaurants sell by the cup and print no grams. Live 2026-12-23: three pages
  * had the right 240 kcal for a Starbucks Tall, all were dropped for "no grams",
  * and the lookup fell back to a wrong number.
+ * A spoon counts only with its grams: honey and oil are sold by the spoon, and
+ * 15 ml of honey is 21 g.
  */
 export function servingSize(label: string | null | undefined, food = ""): number | null {
   if (!label) return null;
+  const spoon = /\b(?:tbsps?|tsps?|(?:table|tea)?\s?spoons?)\b/i.test(label);
   for (const [re, per] of SIZE_UNITS) {
+    if (spoon && re !== GRAMS) continue;
     const n = Number(label.match(re)?.[1]);
     if (n > 0) return round1(n * per);
   }

@@ -950,3 +950,10 @@ Deno.test("a right label with much fibre is not refused: fibre inside the carbs 
   // The same numbers with no fibre to explain them are still refused.
   assertEquals(badLabel("Biscuit", { ...psyllium, fiber_g: 2 }, [190]) !== null, true);
 });
+
+Deno.test("a spoon's volume is not its weight: 15 ml of honey is 21 g, of oil 14 g", () => {
+  for (const l of ["1 tbsp (15 ml)", "1 tablespoon (0.5 fl oz)", "2 tsp (10 ml)", "1 teaspoon 5ml"]) assertEquals(servingSize(l, "Honey"), null, l);
+  // Printed grams are a weight, and a cup of a drink is still read.
+  assertEquals(servingSize("1 tbsp (21 g)", "Honey"), 21);
+  assertEquals(servingSize("1 cup (240 ml)", "Orange juice"), 240);
+});
