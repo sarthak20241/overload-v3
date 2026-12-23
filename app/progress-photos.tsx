@@ -18,6 +18,7 @@ import { Viewfinder } from '@/components/progress/Viewfinder';
 import { PhotoSheet, type PhotoDetails, type PhotoDraft } from '@/components/progress/PhotoSheet';
 import { ProgressShareCard } from '@/components/progress/ProgressShareCard';
 import { Tool } from '@/components/progress/Tool';
+import { tapeChanges } from '@/lib/photoMeasures';
 import { StorageCard } from '@/components/progress/StorageCard';
 import { ShareSheet } from '@/components/share/ShareSheet';
 import { HeroWash } from '@/components/ui/HeroWash';
@@ -30,6 +31,7 @@ import { useToast } from '@/components/ui/Toast';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { useProgressCloud, useProgressPhotos } from '@/hooks/useProgressPhotos';
+import { usePhotoTape } from '@/hooks/usePhotoTape';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { discardShots } from '@/lib/foodPhotoCapture';
@@ -42,7 +44,7 @@ import {
 import { bookFor, canAddPhoto, canUseCamera, photoUri, pickProgressPhoto, weighIns, type PickedShot } from '@/lib/progressPhotoStore';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { useSupabaseClient } from '@/lib/supabase';
-import { weightChangeText, weightText } from '@/lib/unitPrefs';
+import { tapeChangeText, tapeUnit, weightChangeText, weightText } from '@/lib/unitPrefs';
 
 const FACE: Cover = { x: 0.5, y: 0.13 };
 type Pair = [string | null, string | null];
@@ -54,9 +56,11 @@ export default function ProgressPhotosScreen() {
   const { width: win } = useWindowDimensions();
   const toast = useToast();
   const supabase = useSupabaseClient();
-  const unit = useUnits().body;
+  const units = useUnits();
+  const unit = units.body;
   const { userId, photos, ready, failed } = useProgressPhotos();
   const cloud = useProgressCloud(userId, photos);
+  const tape = usePhotoTape(userId);
 
   const [chosenPose, setPose] = useState<Pose | null>(null);
   const [chosen, setChosen] = useState<Pair>([null, null]);
@@ -135,7 +139,7 @@ export default function ProgressPhotosScreen() {
     setDraft(null);
   }, [draft]);
 
-  const save = async (d: PhotoDetails) => {
+  const save = async ({ tape: measures, ...d }: PhotoDetails) => {
     if (!draft || !userId || saving) return;
     setSaving(true);
     try {
@@ -151,6 +155,7 @@ export default function ProgressPhotosScreen() {
         if (others.length) setChosen([others[0].id, made.id]);
         void maybeAsk(photos.length + 1);
       }
+      await tape.save(d.day, measures);
       setPose(d.pose);
       setDraft(null);
       setCamera(null);
@@ -258,6 +263,7 @@ export default function ProgressPhotosScreen() {
   const coverOf = (id: string) => (covers ? covers[id] ?? FACE : null);
 
   const kgChange = before?.weightKg != null && after?.weightKg != null ? weightChangeText(before.weightKg, after.weightKg, unit) : null;
+  const changes = before && after ? tapeChanges(tape.days, before.day, after.day) : [];
   // With more than two photos, a tap on a date says which side the next pick goes to.
   const canPick = list.length > 2;
 
@@ -358,6 +364,16 @@ export default function ProgressPhotosScreen() {
             <>
               <Text style={[s.gap, { color: C.foreground }]}>{gapText(before.day, after.day)}</Text>
               {kgChange && <Text style={[s.change, { color: C.textSecondary }]}>{kgChange}</Text>}
+              {changes.length > 0 && (
+                <View style={s.changes}>
+                  {changes.map((c) => (
+                    <View key={c.key} style={s.changeCell} accessible accessibilityLabel={`${c.label}: ${tapeChangeText(c.from, c.to, tapeUnit(units.length))}`}>
+                      <Text style={[s.changeNum, { color: C.foreground }]} maxFontSizeMultiplier={1.15} numberOfLines={1}>{tapeChangeText(c.from, c.to, tapeUnit(units.length))}</Text>
+                      <Text style={[s.changeName, { color: C.textMuted }]} maxFontSizeMultiplier={1.15} numberOfLines={1}>{c.label}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
               <View style={s.tools}>
                 <Tool icon="chevrons-left-right" label="Slider" on={view === 'slider'} onPress={() => { toPhotos(); setLineUp(false); setMode(view === 'slider' ? 'side' : 'slider'); }} />
                 <Tool icon={lineUp ? 'check' : 'move'} label={lineUp ? 'Done' : 'Adjust'} on={lineUp} onPress={() => { toPhotos(); setLineUp((v) => !v); }} />
@@ -405,7 +421,7 @@ export default function ProgressPhotosScreen() {
 
       {/* Before the sheet, so the sheet opens over it. */}
       <ProgressCamera open={camera !== null} userId={userId} photos={photos} pose={camera ?? 'front'} paused={!!draft} onShot={fromCamera} onClose={closeCamera} />
-      <PhotoSheet draft={draft} weights={weights} saving={saving} onClose={closeDraft} onSave={save} onDelete={remove} />
+      <PhotoSheet draft={draft} weights={weights} tape={tape.days} saving={saving} onClose={closeDraft} onSave={save} onDelete={remove} />
       <CloudSheet visible={askCloud} busy={cloud.busy} onYes={cloudOn} onPhone={() => { void answerCloud('phone'); }} onClose={closeCloud} />
       {before && after && (
         <ShareSheet
@@ -449,6 +465,10 @@ const s = StyleSheet.create({
   sheet: { flexGrow: 1, paddingHorizontal: Spacing.xl },
   gap: { fontSize: FontSize.xxxl, fontWeight: FontWeight.semibold, textAlign: 'center' },
   change: { fontSize: FontSize.lg, textAlign: 'center', marginTop: 2 },
+  changes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: Spacing.md, marginTop: Spacing.lg },
+  changeCell: { width: '25%', alignItems: 'center' },
+  changeNum: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  changeName: { fontSize: FontSize.sm, marginTop: 2 },
   tools: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.xl },
   hint: { fontSize: FontSize.sm, lineHeight: 17, textAlign: 'center', marginTop: Spacing.md },
   section: { fontSize: FontSize.md, marginTop: Spacing.xxl, marginBottom: Spacing.md },

@@ -3,7 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import {
   METRIC, cmFromFeet, distanceNum, distanceTextIn, feetInches, barePortionIn, foodAmountIn, pendingFor, gramsText, heightText, homeCountry,
   liftInput, liftTextIn, loadableKg, parseDistance, parseLift, readUnits, servingChoices,
-  servingLabelIn, stepLift, textInUnits, typedNumber, weightChangeText, weightNum,
+  servingLabelIn, stepLift, textInUnits, typedNumber, tapeChangeText, weightChangeText, weightNum,
   unitsBefore, unitsForCountry, weightText, type Units,
 } from './unitPrefs.ts';
 
@@ -220,6 +220,9 @@ Deno.test('the change between two weights is the difference of the numbers on sc
   assertEquals(weightChangeText(84.6, 78.4, 'kg'), '\u22126.2 kg');
   assertEquals(weightChangeText(78.4, 84.6, 'kg'), '+6.2 kg');
   assertEquals(weightChangeText(80, 80.04, 'kg'), 'Same weight');
+  assertEquals(tapeChangeText(82, 78, 'cm'), '\u22124 cm');
+  assertEquals(tapeChangeText(82, 78, 'in'), '\u22121.6 in');
+  assertEquals(tapeChangeText(82, 82, 'in'), 'Same');
   const lbs = Number(weightNum(84.6, 'lbs')) - Number(weightNum(78.4, 'lbs'));
   assertEquals(weightChangeText(84.6, 78.4, 'lbs'), `\u2212${Math.round(lbs * 10) / 10} lbs`);
 });

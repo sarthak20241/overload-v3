@@ -25,7 +25,7 @@ export function StorageCard({ offered, on, busy, failed, ai, onSync, onOff, onAi
   const close = useCallback(() => setOpen(false), []);
   useEffect(() => { if (!on) setOpen(false); }, [on]);
 
-  const title = on ? 'Synced to the Overload cloud' : 'Saved only on this phone';
+  const title = on ? 'Photos synced to our cloud' : 'Photos only on this phone';
   // A line of its own only when there is something to know and no sheet to say it.
   const note = !offered ? 'If you delete the app, they go too.' : on && failed > 0 ? 'Some photos are not synced yet.' : null;
 

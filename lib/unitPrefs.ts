@@ -16,7 +16,7 @@
  *
  * Pure: no React, no storage. Covered by lib/unitPrefs.test.ts.
  */
-import { CM_PER_IN, KG_PER_LB, type LengthUnit, type WeightUnit } from './bodyLog.ts';
+import { CM_PER_IN, fromCm, KG_PER_LB, type LengthUnit, type WeightUnit } from './bodyLog.ts';
 import { MASS_UNITS, VOLUME_UNITS } from './units.ts';
 
 export type { WeightUnit };
@@ -166,11 +166,15 @@ export function weightNum(kg: number, unit: WeightUnit): string {
 /** "60kg" / "132.3lbs". */
 export const weightText = (kg: number, unit: WeightUnit, gap = ''): string => `${weightNum(kg, unit)}${gap}${unit}`;
 
-/** "-6.2 kg", the difference between the two weights as they are shown. */
-export function weightChangeText(beforeKg: number, afterKg: number, unit: WeightUnit): string {
-  const d = Math.round((Number(weightNum(afterKg, unit)) - Number(weightNum(beforeKg, unit))) * 10) / 10;
-  return d === 0 ? 'Same weight' : `${d < 0 ? '\u2212' : '+'}${Math.abs(d)} ${unit}`;
-}
+/** "-6.2 kg", the difference between the two numbers as they are shown. */
+const changeText = (from: number, to: number, unit: string, same: string): string => {
+  const d = round(to - from, 1);
+  return d === 0 ? same : `${d < 0 ? '\u2212' : '+'}${Math.abs(d)} ${unit}`;
+};
+export const weightChangeText = (fromKg: number, toKg: number, unit: WeightUnit): string =>
+  changeText(Number(weightNum(fromKg, unit)), Number(weightNum(toKg, unit)), unit, 'Same weight');
+export const tapeChangeText = (from: number, to: number, unit: LengthUnit): string =>
+  changeText(fromCm(from, unit), fromCm(to, unit), unit, 'Same');
 
 /** What a weight box is filled with. kg keeps two decimals, for 1.25 kg plates. */
 export function liftInput(kg: number, unit: WeightUnit): string {

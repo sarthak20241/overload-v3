@@ -10,6 +10,7 @@ import { Icon } from '@/components/ui/Icon';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { useToast } from '@/components/ui/Toast';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { usePhotoTape } from '@/hooks/usePhotoTape';
 import { useProgressPhotos } from '@/hooks/useProgressPhotos';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
@@ -29,6 +30,7 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
   const [kept, setKept] = useState(false);
   const [draft, setDraft] = useState<PhotoDraft | null>(null);
   const [weights, setWeights] = useState<{ day: string; kg: number }[]>([]);
+  const tape = usePhotoTape(userId, draft !== null);
   const [busy, setBusy] = useState<'pick' | 'save' | null>(null);
   const [camera, setCamera] = useState(false);
   const closeCamera = useCallback(() => setCamera(false), []);
@@ -61,12 +63,13 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
     weighIns(supabase, userId).then(setWeights, () => {});
     setDraft({ ...shot, pose: openPose(photos) });
   };
-  const save = async (d: PhotoDetails) => {
+  const save = async ({ tape: measures, ...d }: PhotoDetails) => {
     if (!shot || !userId || busy) return;
     setBusy('save');
     try {
       await bookFor(userId).add({ ...d, width: shot.width, height: shot.height }, shot.uri);
       track('progress_photo_added', { pose: d.pose, count: photos.length + 1, day_in_file: shot.day !== null, has_weight: d.weightKg !== null, from: 'workout' });
+      await tape.save(d.day, measures);
       setKept(true); setDraft(null);
       haptics.success();
     } catch {
@@ -105,7 +108,7 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
         )}
       </View>
       <ProgressCamera open={camera} userId={userId} photos={photos} pose={openPose(photos)} onShot={fromCamera} onClose={closeCamera} />
-      <PhotoSheet draft={draft} weights={weights} saving={busy === 'save'} onClose={() => setDraft(null)} onSave={save} onDelete={() => {}} />
+      <PhotoSheet draft={draft} weights={weights} tape={tape.days} saving={busy === 'save'} onClose={() => setDraft(null)} onSave={save} onDelete={() => {}} />
     </>
   );
 }

@@ -30,7 +30,7 @@ import { SheetView } from '@/components/ui/SheetView';
 import { useBasicInfo, useUnits } from '@/hooks/useBasicInfo';
 import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { liftTextIn, tapeUnit, typedNumber, weightIn, weightText, type UnitKind } from '@/lib/unitPrefs';
-import { fromKg, weightLogInUnit, type WeightUnit } from '@/lib/bodyLog';
+import { fromKg, onBodyLogEvent, weightLogInUnit, type WeightUnit } from '@/lib/bodyLog';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useToast } from '@/components/ui/Toast';
 import { useWeighInPhoto } from '@/hooks/useWeighInPhoto';
@@ -1193,6 +1193,8 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
   useEffect(() => {
     if (!clerkLoaded) return;
     load().catch(() => {}).finally(() => setReady(true));
+    // Also saved with a progress photo: this tab stays built, so it reads again.
+    return onBodyLogEvent((e) => { if (e.type === 'edit' && e.name === 'measurements') load().catch(() => {}); });
   }, [clerkLoaded, load]);
 
   /** Guests: change the stored list (in its own unit), then show it again. */
