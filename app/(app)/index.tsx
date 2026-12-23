@@ -1108,6 +1108,7 @@ function DashboardScreen() {
     const view = today.view;
     if (!signedIn || !trainingKnown || nearPlan?.day !== suggestionDay || nearPlan.todaySet || view.kind !== 'planned') return null;
     const now = new Date();
+    // The goal plan's own pick, for its due day. If TODAY shows another session, there is no card.
     const pick = pickToday({ routines, workouts: workouts as any, program, now });
     if (pick.kind !== 'planned' || pick.routine.id !== view.routine.id) return null;
     const open = stillOpen(pick.dueDay, nearPlan.restDays, now);

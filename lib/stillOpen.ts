@@ -28,7 +28,7 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const weekday = (iso: string) => WEEKDAYS[new Date(dayMs(iso)).getUTCDay()];
 
-/** One day per session, until answered. */
+/** One day per session: on that day until answered, and never again after it. */
 export function showStillOpen(open: StillOpen, seen: StillOpenSeen | null, today: string): boolean {
   if (!seen) return true;
   if (seen.due === open.due) return seen.day === today && !seen.answered;
