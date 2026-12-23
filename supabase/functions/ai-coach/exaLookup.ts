@@ -489,6 +489,7 @@ const STARBUCKS_CUPS: Record<string, number> = { short: 8, tall: 12, grande: 16 
  * Restaurants sell by the cup and print no grams. Live 2026-12-23: three pages
  * had the right 240 kcal for a Starbucks Tall, all were dropped for "no grams",
  * and the lookup fell back to a wrong number.
+ * 1 ml is taken as 1 g, as in the rest of the app: right for drinks.
  * A spoon counts only with its grams: honey and oil are sold by the spoon, and
  * 15 ml of honey is 21 g.
  */

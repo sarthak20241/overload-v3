@@ -1283,6 +1283,11 @@ Deno.test("a label whose calories do not fit its macros: the model is told not t
   assertMatch(out.stats.warnings[0], /Do not use that row/);
 });
 
+Deno.test("cake is not a slip of coke: the food with no line is still asked about", () => {
+  const coke = cardItem({ food_name: "Coke", quantity: 1, serving_label: "can", grams: 330, kcal: 139, protein_g: 0, carb_g: 35, fat_g: 0 });
+  assertMatch(checkLines([coke], { text: "cake and coke", pieces: [{ piece: "cake", found: true }, { piece: "coke", found: true }], checkPieces: true }).join(" "), /No line for "cake"/);
+});
+
 Deno.test("a nutrient or a verb of the message is not a food with no line", () => {
   const bar = cardItem({ food_name: "Latte", quantity: 1, serving_label: "cup", grams: 300, kcal: 180, protein_g: 20, carb_g: 14, fat_g: 5, fiber_g: 3 });
   const pieces = ["latte", "20 g protein", "fiber", "I had 300 ml"].map((piece) => ({ piece, found: true }));

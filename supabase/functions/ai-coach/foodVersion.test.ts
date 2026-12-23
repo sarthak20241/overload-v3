@@ -49,6 +49,6 @@ Deno.test("another kind is still asked about", () => {
 });
 
 Deno.test("alike: one slip of the finger, not another word", () => {
-  for (const [a, b] of [["spirite", "sprite"], ["fires", "fries"], ["slice", "slices"], ["amul", "amul"]]) assert(alike(a, b), `${a} ${b}`);
-  for (const [a, b] of [["coke", "coca"], ["dal", "dahi"], ["roti", "rice"], ["egg", "eggs"]]) assertFalse(alike(a, b), `${a} ${b}`);
+  for (const [a, b] of [["spirite", "sprite"], ["fires", "fries"], ["slice", "slices"], ["amul", "amul"], ["bean", "beans"], ["mlik", "milk"], ["bannana", "banana"], ["yogart", "yogurt"]]) assert(alike(a, b), `${a} ${b}`);
+  for (const [a, b] of [["coke", "coca"], ["dal", "dahi"], ["roti", "rice"], ["egg", "eggs"], ["cake", "coke"], ["pear", "peas"], ["beef", "beet"], ["corn", "cord"]]) assertFalse(alike(a, b), `${a} ${b}`);
 });

@@ -38,7 +38,8 @@ const plain = (s: string) =>
 const tokens = (s: string) => plain(s).split(" ").filter((w) => /^[a-z]{3,}$/.test(w));
 
 /** The same word, or one slip apart: a letter missing, extra, wrong or swapped
- *  with its neighbour ("spirite", "fires" for "fries"). */
+ *  with its neighbour ("spirite", "fires" for "fries"). A wrong letter counts
+ *  only from 5 letters up: cake and coke, pear and peas are two foods. */
 export function alike(a: string, b: string): boolean {
   if (a === b) return true;
   if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
@@ -47,7 +48,7 @@ export function alike(a: string, b: string): boolean {
   let j = 0;
   while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
   const [x, y] = [a.slice(i, a.length - j), b.slice(i, b.length - j)];
-  return x.length + y.length <= 1 || (x.length === 1 && y.length === 1) || (x.length === 2 && x[0] === y[1] && x[1] === y[0]);
+  return x.length + y.length <= 1 || (x.length === 1 && y.length === 1 && a.length >= 5) || (x.length === 2 && x[0] === y[1] && x[1] === y[0]);
 }
 
 const versionsIn = (s: string) => {
