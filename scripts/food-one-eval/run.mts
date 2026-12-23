@@ -259,7 +259,7 @@ const CASES: Case[] = [
   { id: "doubt-brand-2", text: "hmm is the epigamia one right? looks low to me", card: YOGURT, why: "the same with other words and another food",
     check: (s) => [...isLog(s, 2), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("yogurt kcal", line(s, /yog/i)?.kcal ?? 0, 75, 90), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed"])] },
   { id: "doubt-home", text: "that dal seems too high no?", card: CARD, why: "a doubt about a home food is checked, and no other line moves",
-    check: (s) => [...(s.out.kind === "log" ? [...isLog(s, 2), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed or is gone"])] : []), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+    check: (s) => [...(s.out.kind === "log" ? [...isLog(s, 2), ...(line(s, /dal|lentil/i) ? [] : ["the dal line is gone"]), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed or is gone"])] : []), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
   { id: "new-number", text: "make the dal 300 cal", card: CARD, why: "a number they give is still theirs",
     check: (s) => [...isLog(s, 2), ...between("dal kcal", line(s, /dal/i)?.kcal ?? 0, 298, 302)] },
   { id: "sprite", text: "1 cup spirite", why: "plain Sprite, not Sprite Summer (22 kcal)",
