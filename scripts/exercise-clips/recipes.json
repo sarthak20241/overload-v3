@@ -3808,5 +3808,149 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "de85f9f6-b53e-5f36-bbc5-6b2d6ad423ea": {
+  "name": "Toes to Bar",
+  "style": "gen",
+  "src": "gen/pairs/o-toes-to-bar_z-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "134",
+   "T1": "236",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6fd1175f-a6c0-5837-804b-d5466975aeba": {
+  "name": "Z Press",
+  "style": "gen",
+  "src": "gen/pairs/o-toes-to-bar_z-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "28",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1a68e413-d4d2-5c83-aa3e-b2bdeb8a2c57": {
+  "name": "Weighted Push-Up",
+  "style": "gen",
+  "src": "gen/pairs/o-weighted-push-up_kettlebell-swing.mp4",
+  "side": "L",
+  "env": {
+   "T0": "98",
+   "T1": "145",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d3ac873f-f965-572b-a522-696645e619e0": {
+  "name": "Kettlebell Swing",
+  "style": "gen",
+  "src": "gen/pairs/o-weighted-push-up_kettlebell-swing.mp4",
+  "side": "R",
+  "env": {
+   "T0": "28",
+   "T1": "96",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b22b8500-2c22-5969-8747-a35d2ac6f0cf": {
+  "name": "Dumbbell Thruster",
+  "style": "gen",
+  "src": "gen/pairs/o-dumbbell-thruster_barbell-floor-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "98",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "651eaf3e-0652-5560-ae22-4d496d615bf6": {
+  "name": "Barbell Floor Press",
+  "style": "gen",
+  "src": "gen/pairs/o-dumbbell-thruster_barbell-floor-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "86",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e9d044c3-3ffd-5609-b104-7669d6a08750": {
+  "name": "Kettlebell Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/o-kettlebell-deadlift_clamshell.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6fe13c5d-06ef-59b1-925e-51eaaad423d3": {
+  "name": "Clamshell",
+  "style": "gen",
+  "src": "gen/pairs/o-kettlebell-deadlift_clamshell.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7b8f4ea2-50a7-501f-a212-17c3bd67f4a7": {
+  "name": "Landmine Squat",
+  "style": "gen",
+  "src": "gen/pairs/o-landmine-squat_lateral-band-walk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3747fb10-8c4c-590e-a53d-c2e5fd562d4c": {
+  "name": "Lateral Band Walk",
+  "style": "gen",
+  "src": "gen/pairs/o-landmine-squat_lateral-band-walk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "118",
+   "T1": "144",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f160bad2-3683-596d-b03a-1165281f4db4": {
+  "name": "Dumbbell Front Squat",
+  "style": "gen",
+  "src": "gen/pairs/o-dumbbell-front-squat_tibialis-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "afda0f24-0033-52a5-bb33-128174fa3f4c": {
+  "name": "Tibialis Raise",
+  "style": "gen",
+  "src": "gen/pairs/o-dumbbell-front-squat_tibialis-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "60",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
