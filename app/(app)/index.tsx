@@ -1115,6 +1115,8 @@ function DashboardScreen() {
   }, [signedIn, trainingKnown, nearPlan, suggestionDay, today.view, routines, workouts, program]);
   // Still to be answered? Null until the card has read what it showed before.
   const stillOpenShown = useRef<boolean | null>(null);
+  // A tapped reminder came before that read: if no card comes, it opens the session.
+  const pushAwaitsCard = useRef(false);
 
   // What a tap on the Today card opens: its drawer is built before the tap.
   const warmPreview = (todaySuggestion.kind === 'planned' ? todaySuggestion.routine
@@ -1242,8 +1244,10 @@ function DashboardScreen() {
     else if (widgetTap === 'start' && todaySuggestion.kind === 'planned' && todaySuggestion.routine) {
       startSession(todaySuggestion.routine as RoutineRaw, {}, 'widget', recommendationVisit);
     // The reminder said the session is still open: the card asks what to do with it.
-    } else if (widgetTap === 'push' && openFromBefore && stillOpenShown.current !== false) dashScrollRef.current?.scrollTo({ y: 0, animated: false });
-    else if (widgetTap !== 'live') handleTodayPress();
+    } else if (widgetTap === 'push' && openFromBefore && stillOpenShown.current !== false) {
+      pushAwaitsCard.current = stillOpenShown.current === null;
+      dashScrollRef.current?.scrollTo({ y: 0, animated: false });
+    } else if (widgetTap !== 'live') handleTodayPress();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [widgetTap, widgetTapReady]));
 
@@ -2366,6 +2370,11 @@ function DashboardScreen() {
             allowed={!loading && !introUp && !popupShowing && !nextPhasePopup && !splitPromptShowing && !splitAskOpen
               && !feedbackOpen && !reminderAskOpen && !doneSheetOpen && !previewUp && !workoutActive && !aiCoachOpen && !resumeAsking}
             waiting={stillOpenShown}
+            onNotShown={() => {
+              if (!pushAwaitsCard.current) return;
+              pushAwaitsCard.current = false;
+              handleTodayPress();
+            }}
             onWaiting={setStillOpenWaiting}
             onUp={setStillOpenUp}
             onToday={() => handleTodayPress()}

@@ -18,7 +18,7 @@ import { showStillOpen, stillOpenWords, type StillOpen, type StillOpenSeen } fro
 const key = (userId: string) => `still_open_v1::${userId}`;
 const noop = () => {};
 
-export function StillOpenCard({ userId, open, name, today, allowed, focused, waiting, onWaiting, onUp, onToday, onReplan }: {
+export function StillOpenCard({ userId, open, name, today, allowed, focused, waiting, onNotShown, onWaiting, onUp, onToday, onReplan }: {
   userId: string;
   open: StillOpen;
   /** The session's name. */
@@ -31,6 +31,8 @@ export function StillOpenCard({ userId, open, name, today, allowed, focused, wai
   focused: boolean;
   /** Whether the card is still to be answered: a tapped reminder then leaves the choice to it. */
   waiting: RefObject<boolean | null>;
+  /** The card was answered before, or stays quiet: it will not come up. */
+  onNotShown: () => void;
   /** The card is up, or waits for `allowed`: other asks stand back. */
   onWaiting: (waiting: boolean) => void;
   /** The card is on the screen: no other popup may come over it. */
@@ -54,6 +56,7 @@ export function StillOpenCard({ userId, open, name, today, allowed, focused, wai
       const yes = showStillOpen(open, seen, today);
       waiting.current = yes;
       setShow(yes);
+      if (!yes) onNotShown();
     })();
     return () => { live = false; waiting.current = null; setShow(false); setUp(false); };
     // The facts in `open`, not the object: it is made again on every refresh.
