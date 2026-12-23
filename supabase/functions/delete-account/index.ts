@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
     // too, so the phone that has a photo sends it up again (sync uploads what has
     // no row). Deleted rows stay: they tell the other phones what to delete.
     const { error } = await admin.from("progress_photos").delete().eq("user_id", userId).eq("deleted", false);
-    if (error) console.error("[delete-account] photo rows not dropped", error.message);
+    if (error) console.error("[delete-account] photo rows not dropped", userId, error.message);
     return jsonResponse(
       { error: "Database deletion failed", details: rpcErr.message },
       500,
@@ -93,11 +93,13 @@ Deno.serve(async (req) => {
 
   // Once more: another phone can have sent a photo up between the first pass and
   // the line above. The cloud "yes" went with the rows, so no new one can start.
-  // The account is gone already, so a failure here is only logged.
+  // If this fails, stop before the sign-in is deleted: the person can then run
+  // the delete again, and no photo is left with nobody able to ask for it.
   try {
     await deletePhotoFiles(admin.storage, userId);
   } catch (e) {
-    console.error("[delete-account] second photo pass failed", (e as Error).message);
+    console.error("[delete-account] second photo pass failed", userId, (e as Error).message);
+    return jsonResponse({ error: "Photo deletion failed", details: (e as Error).message }, 500);
   }
 
   // Tell Clerk to delete the identity. Best-effort: the user's data is already
