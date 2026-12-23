@@ -2392,7 +2392,7 @@ function DashboardScreen() {
         )}</WhenFocused>
       ) : null}
 
-      {/* The before photo of a new plan, or four weeks since the last photo.
+      {/* The before photo (everyone once, and each new plan), or four weeks since the last photo.
           Behind every other popup, and never on a visit that had one. */}
       <WhenFocused>{(screenFocused) => (
         <PhotoAsk

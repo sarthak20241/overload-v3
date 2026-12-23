@@ -1,6 +1,6 @@
 /**
- * The ask for a progress photo (PhotoAskCard), on the days lib/progressAsk.ts picks: a
- * new plan (the before photo), or four weeks since the last one. Drawn on the
+ * The ask for a progress photo (PhotoAskCard), on the days lib/progressAsk.ts picks:
+ * the before photo (everyone once, and a new plan), or four weeks since the last one. Drawn on the
  * dashboard, which says when nothing else owns the screen. A visit that had a
  * popup of its own is left alone: one question a visit.
  */

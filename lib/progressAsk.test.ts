@@ -13,13 +13,24 @@ Deno.test("a new plan asks for the before photo, once", () => {
   assertEquals(photoAsk({ ...f, program: plan }), "goal");
   const asks = asked("goal", f, "p1");
   assertEquals(photoAsk({ ...f, asks, program: plan }), null);
-  assertEquals(photoAsk({ ...f, asks, program: { ...plan, id: "p2" } }), "goal", "the next plan asks again");
+  const next = { id: "p2", startDate: "2027-01-04" };
+  assertEquals(photoAsk({ ...f, asks, today: "2027-01-03", program: next }), null, "never twice in two weeks");
+  assertEquals(photoAsk({ ...f, asks, today: "2027-01-04", program: next }), "goal", "the next plan asks again");
 });
 
-Deno.test("no before photo for an old plan, for no plan, or with a fresh photo", () => {
-  const f = { photos: [], asks: {}, today: "2027-01-03" };
-  assertEquals(photoAsk({ ...f, program: plan }), null);
-  assertEquals(photoAsk({ ...f, program: null }), null);
+Deno.test("everyone with no photo is asked, also with an old plan or none, and only once", () => {
+  const f = { photos: [], asks: {} as Asks, today: "2027-03-03" };
+  assertEquals(photoAsk({ ...f, program: plan }), "goal");
+  assertEquals(photoAsk({ ...f, program: null }), "goal");
+  const asks = asked("goal", f);
+  assertEquals(photoAsk({ ...f, asks, program: null }), null);
+  assertEquals(photoAsk({ ...f, asks, today: "2028-01-01", program: null }), null);
+  assertEquals(photoAsk({ ...f, asks, today: "2028-01-01", program: plan }), null, "nor later for the old plan");
+  assertEquals(photoAsk({ ...f, asks: { weighIn: { photo: null, day: "2027-03-02", times: 1 } }, program: null }), "goal");
+});
+
+Deno.test("no before photo with a fresh photo, or for an old plan with photos", () => {
+  assertEquals(photoAsk({ photos: [photo("a", "2026-12-15")], asks: {}, today: "2027-01-03", program: plan }), null);
   assertEquals(photoAsk({ photos: [photo("a", "2026-12-15")], asks: {}, today: "2026-12-21", program: plan }), null);
 });
 

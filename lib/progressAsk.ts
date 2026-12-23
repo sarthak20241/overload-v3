@@ -1,7 +1,8 @@
 /**
  * When the app asks for a progress photo, and in which words.
  *
- *  goal     a new plan was saved: the before photo. Once per plan.
+ *  goal     the before photo. Once for everyone who has no photo yet, with or without a
+ *           plan, and once per new plan. Never twice in two weeks.
  *  due      four weeks since the last one. Only for a person who has photos,
  *           and two times at most until they add another.
  *  weigh-in one line after a weigh-in, every two weeks at most, and three times
@@ -22,7 +23,8 @@ export const GOAL_START_DAYS = 14;
 
 /** How often we asked since the newest photo (null: they had none). */
 interface Count { photo: string | null; day: string; times: number }
-export interface Asks { goal?: string; due?: Count; weighIn?: Count }
+/** `goal`: the plan it was asked for ('none' without one). `goalDay`: when. */
+export interface Asks { goal?: string; goalDay?: string; due?: Count; weighIn?: Count }
 export type PhotoAskKind = 'goal' | 'due';
 
 interface Facts {
@@ -61,7 +63,9 @@ const counted = (c: Count | undefined, f: Facts): Count => {
 export function photoAsk(f: Facts & { program: { id: string; startDate: string } | null }): PhotoAskKind | null {
   const quiet = quietDays(f);
   const { program } = f;
-  if (program && f.asks.goal !== program.id && daysSince(program.startDate, f.today) < GOAL_START_DAYS && quiet >= GAP_DAYS) return 'goal';
+  if (f.photos.length === 0 && !f.asks.goal) return 'goal';
+  const justAsked = !!f.asks.goalDay && daysSince(f.asks.goalDay, f.today) < GAP_DAYS;
+  if (program && !justAsked && f.asks.goal !== program.id && daysSince(program.startDate, f.today) < GOAL_START_DAYS && quiet >= GAP_DAYS) return 'goal';
   if (f.photos.length > 0 && quiet >= DUE_DAYS && !spent(f.asks.due, f, MAX_DUE)) return 'due';
   return null;
 }
@@ -73,7 +77,7 @@ export const weighInAsk = (f: Facts): boolean => quietDays(f) >= GAP_DAYS && !sp
 export function asked(kind: PhotoAskKind | 'weighIn', f: Facts, programId?: string): Asks {
   if (kind === 'weighIn') return { ...f.asks, weighIn: counted(f.asks.weighIn, f) };
   const due = f.photos.length > 0 ? counted(f.asks.due, f) : f.asks.due;
-  return { ...f.asks, due, ...(kind === 'goal' ? { goal: programId } : {}) };
+  return { ...f.asks, due, ...(kind === 'goal' ? { goal: programId ?? 'none', goalDay: f.today } : {}) };
 }
 
 /** Said only while there is no photo yet: later a person can sync them, and let their own AI see them. */
