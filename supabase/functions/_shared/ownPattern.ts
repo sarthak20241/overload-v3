@@ -29,6 +29,10 @@
  *    the day is built from its last four sessions: the exercises they repeat,
  *    each with the sets, reps and top weight of its last time.
  *
+ * 5. A REST BY HAND. Someone who sets rest on a day they usually train keeps
+ *    that day's workout: it is offered next, on whichever day that is. The
+ *    weekday clue alone would jump to the next day's workout.
+ *
  * Every pick carries the clue that decided it as counts read from the log
  * (`PatternWhy`), and patternLine() says it in one line.
  *
@@ -72,6 +76,10 @@ const FOLLOWS_DAYS = 7;
 const WEEKDAY_SAY = 2;
 /** Sessions of the past the clues are scored on. */
 const SCORED = 12;
+/** A day rested by hand keeps its workout for the next session for this many days. */
+const REST_HOLD_DAYS = 7;
+/** Sessions on a weekday that make it one they train on. */
+const TRAINS_ON = 2;
 /** Offered and trained past this many times running: not offered again until done. */
 const MAX_SKIPS = 3;
 /** Sessions a built day is read from. */
@@ -316,7 +324,9 @@ export type PatternWhy =
   /** `times` of the last `of` times they did `after`, this day came next. */
   | { clue: 'order'; after: string; times: number; of: number }
   /** Last done `days` ago; `longest` = longer ago than every other day of theirs. */
-  | { clue: 'gap'; days: number; longest: boolean };
+  | { clue: 'gap'; days: number; longest: boolean }
+  /** It was up on `weekday`, which they set as rest. */
+  | { clue: 'moved'; weekday: number };
 
 interface Next {
   days: Day[];
@@ -412,6 +422,7 @@ export function patternLine(why: PatternWhy, daysAhead = 0): string {
       ? `This came after ${why.after} the last ${why.of} times.`
       : `This came after ${why.after} ${why.times} of the last ${why.of} times.`;
   }
+  if (why.clue === 'moved') return `Moved from ${WEEKDAYS[why.weekday]}, your rest day.`;
   const days = why.days - daysAhead;
   const ago = days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
   return why.longest ? `You last did this ${ago}. It has waited longest.` : `You last did this ${ago}.`;
@@ -536,6 +547,8 @@ export function pickOwnDay<R extends OwnRoutine>(
   workouts: ReadonlyArray<HistoryWorkout> | null | undefined,
   routines: R[],
   now: Date = new Date(),
+  /** Days they set as rest by hand, YYYY-MM-DD. */
+  restDays: readonly string[] = [],
 ): OwnPick<R> | null {
   const today = dayNumber(now);
   const names = new Map(routines.map((r) => [r.id, r.name]));
@@ -550,8 +563,18 @@ export function pickOwnDay<R extends OwnRoutine>(
   const sessions = [...main.values()].sort(byTime);
   if (sessions.length < 2 || today - sessions[sessions.length - 1].day > STALE_DAYS) return null;
 
-  const next = readNext(sessions, today, now.getDay());
+  let next = readNext(sessions, today, now.getDay());
   if (!next) return null;
+  // The first day rested by hand since their last session, on a weekday they train.
+  const last = sessions[sessions.length - 1].day;
+  const rested = restDays.map((iso) => new Date(`${iso}T12:00:00`))
+    .filter((d) => dayNumber(d) > last && dayNumber(d) < today && dayNumber(d) >= today - REST_HOLD_DAYS
+      && sessions.filter((s) => s.weekday === d.getDay()).length >= TRAINS_ON)
+    .sort((a, b) => a.getTime() - b.getTime())[0];
+  if (rested) {
+    const held = readNext(sessions, dayNumber(rested), rested.getDay());
+    if (held && held.id !== next.id) next = { ...held, why: { clue: 'moved', weekday: rested.getDay() } };
+  }
   const day = next.days[next.id];
 
   const routine = routineFor(day, routines);

@@ -261,3 +261,22 @@ Deno.test("server: a planned day applies when the rotation's pick is a day from 
   const rest = build([{ day: "2026-12-04", kind: "rest", routine_id: null, workout: null }]);
   assertEquals([rest.kind, rest.routine_id, rest.resumes_on], ["rest", null, "2026-12-05"]);
 });
+
+Deno.test("a rest set by hand keeps that day's workout for the next session", () => {
+  const five = [PUSH, PULL, LEGS, SHOULDERS];
+  const log = WEEKS.flatMap((m) => five.map((e, i) => session(plus(m, i), e)));
+  // Monday 30 is push for them, Tuesday pull. They rest on Monday.
+  const on = (day: string, rests: string[], list = log) => {
+    const p = pickOwnDay(list, [], morning(day), rests)!;
+    return p.routine ? null : { day: p.split.days[0].workout.exercises.map((e) => e.name), line: patternLine(p.why) };
+  };
+  assertEquals(on("2026-12-01", [])!.day, names(PULL)); // the fault: push was jumped
+  assertEquals(on("2026-12-01", ["2026-11-30"]), { day: names(PUSH), line: "Moved from Monday, your rest day." });
+  // Two rests: still the first day's workout.
+  assertEquals(on("2026-12-02", ["2026-11-30", "2026-12-01"])!.day, names(PUSH));
+  // Once they train it, the rest is spent.
+  assertEquals(on("2026-12-02", ["2026-11-30"], [...log, session("2026-12-01", PUSH)])!.line.startsWith("Moved"), false);
+  // A rest on a day they never train puts nothing off, and one from long ago is over.
+  assertEquals(on("2026-11-30", ["2026-11-29"])!.day, names(PUSH));
+  assertEquals(on("2026-12-08", ["2026-11-30"])!.day, names(PULL));
+});

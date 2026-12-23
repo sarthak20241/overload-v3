@@ -220,6 +220,7 @@ import { scheduleForContext, weekForContext } from "./schedule.ts";
 import { readWeekPlan } from "./weekPlanRead.ts";
 import type { HistorySplit } from "../_shared/historySplit.ts";
 import { pickOwnDay } from "../_shared/ownPattern.ts";
+import { addDaysISO, REST_DAYS_BACK, restDaysOf } from "../_shared/plannedDays.ts";
 import { isYogaSearch, YOGA_SEARCH_FILTER, YOGA_SEARCH_NOTE } from "../_shared/yogaPoses.ts";
 import {
   buildFoodBarTraceRow,
@@ -5752,6 +5753,10 @@ async function loadCoachContext(args: {
               .select("name, routine_id, started_at, finished_at, created_at, workout_sets(completed, set_type, weight_kg, reps, duration_seconds, distance_m, order, exercises(name, muscle_group, target_muscle, category, metric_type))")
               .gte("started_at", since).order("started_at", { ascending: false }).limit(200);
             if (wErr) console.log("[ai-coach] history-split error:", wErr.message);
+            // Days they set as rest keep their workout, as on the card.
+            const rests = await userClient.from("planned_days").select("day, kind, source")
+              .eq("user_id", userId).gte("day", addDaysISO(todayDate, -REST_DAYS_BACK)).lt("day", todayDate);
+            if (rests.error) console.log("[ai-coach] rest-days error:", rests.error.message);
             // The user's wall clock, read as this runtime's local time (as
             // buildSuggestion does), so "today" is their day, not UTC's.
             const wall = (iso: string | null) => (iso ? wallClock(iso, tz) : null);
@@ -5764,6 +5769,7 @@ async function loadCoachContext(args: {
               })),
               own ?? [],
               new Date(`${todayDate}T12:00:00`),
+              restDaysOf(rests.data),
             );
             history = next && !next.routine ? next.split : null;
           }

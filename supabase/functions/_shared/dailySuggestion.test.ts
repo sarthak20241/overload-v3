@@ -239,3 +239,19 @@ Deno.test("snapshot preserves ordered exercise targets independently of routine 
   assertEquals(row.snapshot.exercises.map((s) => [s.name, s.sets, s.reps_min, s.reps_max, s.target_duration_seconds]),
     [["Squat", 3, 8, 10, null], ["Bike", 1, null, null, 60]]);
 });
+
+Deno.test("still open: the first day after a plan session went by, for the workout reminder", () => {
+  // Push A done on the 13th, so Pull A is up on the 14th.
+  const workouts = [done("Push A", "2026-09-13T14:30:00Z")];
+  const on = (day: string, planned: Parameters<typeof buildSuggestion>[0]["planned"] = []) =>
+    buildSuggestion({ routines, workouts, program, timeZone: IST, now: new Date(`${day}T03:00:00Z`), planned })!;
+  const rest = (day: string, source = "coach") => ({ day, kind: "rest" as const, routine_id: null, source });
+  assertEquals(on("2026-09-14").snapshot.still_open, undefined);
+  assertEquals(on("2026-09-15").snapshot.still_open, true);
+  assertEquals(on("2026-09-15").snapshot.name, "Pull A");
+  assertEquals(on("2026-09-16").snapshot.still_open, undefined); // said yesterday
+  assertEquals(on("2026-09-16", [rest("2026-09-14"), rest("2026-09-15")]).snapshot.still_open, true); // first day back
+  assertEquals(on("2026-09-15", [rest("2026-09-15")]).snapshot.still_open, undefined); // resting today
+  // They already chose today: nothing to ask.
+  assertEquals(on("2026-09-15", [{ day: "2026-09-15", kind: "session", routine_id: "Pull A" }]).snapshot.still_open, undefined);
+});

@@ -54,6 +54,16 @@ export interface PlannedDay {
   routine_id: string | null;
   /** session: this day's own workout, when Drona set one. Absent: the routine as saved. */
   workout?: DayWorkout | null;
+  /** 'drona' = Drona's morning plan set it (drona-today). Else the person did. */
+  source?: string | null;
+}
+
+/** Days read back for restDaysOf: a rest holds its workout for a week. */
+export const REST_DAYS_BACK = 8;
+
+/** The days the person set as rest themselves. Drona's own rest days are the plan, not a session put off. */
+export function restDaysOf(planned: ReadonlyArray<Pick<PlannedDay, 'day' | 'kind' | 'source'>> | null | undefined): string[] {
+  return (planned ?? []).filter((p) => p.kind === 'rest' && p.source !== 'drona').map((p) => p.day);
 }
 
 /** One change Drona asked for, checked. */

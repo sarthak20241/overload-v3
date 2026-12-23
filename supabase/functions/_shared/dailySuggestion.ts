@@ -14,7 +14,8 @@ import { weekPatternFor } from './weekPattern.ts';
 import { patternLine } from './ownPattern.ts';
 import { recommendationSnapshot, type RecommendationSnapshot } from './todayRecommendationHistory.ts';
 import { wallClock } from './wallClock.ts';
-import { addDaysISO, plannedFor, type PlannedDay } from './plannedDays.ts';
+import { addDaysISO, plannedFor, restDaysOf, type PlannedDay } from './plannedDays.ts';
+import { stillOpen } from './stillOpen.ts';
 
 export interface SuggestionRoutine {
   id: string;
@@ -101,17 +102,21 @@ export function buildSuggestion(input: {
 
   // Runtime-local reading of the user's wall clock (see wallClock).
   const now = new Date(nowWall);
-  const pick = pickToday({ routines, workouts, program, now });
+  const restDays = restDaysOf(input.planned);
+  const pick = pickToday({ routines, workouts, program, now, restDays });
   // A planned day never moves the basis: the app's basis cannot see it, and a
   // basis it cannot match would make every open ask again. The plan request
   // remakes the day's row itself (daily-suggestion, mode "plan").
   const basis = suggestionBasis(planKey(program, routines, now), latestMs);
 
+  const ids = new Set(routines.map((r) => r.id));
+  const planned = plannedFor(input.planned, day, ids);
   const withSnapshot = (row: SuggestionRow, source: RecommendationSnapshot['source'], reason: string | null = null) => {
     const routine = routines.find((r) => r.id === row.routine_id);
     return { ...row, snapshot: recommendationSnapshot({
       kind: row.kind, source, name: row.kind === 'rest' ? null : routine?.name,
       reason, slots: routine?.routine_exercises,
+      stillOpen: !planned && pick.kind === 'planned' && !!stillOpen(pick.dueDay, restDays, now)?.first,
     }) };
   };
   let row: SuggestionRow;
@@ -127,8 +132,6 @@ export function buildSuggestion(input: {
     row = { day, kind: 'new', routine_id: null, resumes_on: null, scheduled: false, basis };
   }
 
-  const ids = new Set(routines.map((r) => r.id));
-  const planned = plannedFor(input.planned, day, ids);
   if (!planned) {
     if (pick.kind === 'history') {
       const workout = pick.split.days[0].workout;
@@ -162,7 +165,7 @@ export function buildSuggestion(input: {
   if (then?.kind === 'session' && then.routine_id) {
     return withSnapshot({ day, kind: 'rest', routine_id: then.routine_id, resumes_on: next, scheduled: true, basis }, 'rest', 'Rest day on the schedule.');
   }
-  const later = pickToday({ routines, workouts, program, now: new Date(`${next}T12:00:00`) });
+  const later = pickToday({ routines, workouts, program, now: new Date(`${next}T12:00:00`), restDays });
   if (later.kind === 'rest') {
     return withSnapshot({ day, kind: 'rest', routine_id: later.next.id, resumes_on: localISO(later.resumesOn), scheduled: true, basis }, 'rest', 'Rest day on the schedule.');
   }
