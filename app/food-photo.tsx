@@ -48,7 +48,8 @@ import { haptics } from '@/lib/haptics';
 import * as Application from 'expo-application';
 import { getFlagVariant, track } from '@/lib/analytics';
 import {
-  FOOD_PHOTO_FLAG, PHOTO_MAX_IMAGES, PHOTO_NOTE_CHIPS, PHOTO_NOTE_MAX, noteHasChip, photoFrameAspect, photoLoggingAllowed,
+  FOOD_PHOTO_FLAG, PHOTO_MAX_IMAGES, PHOTO_KEPT_NOTICE,
+  PHOTO_NOTE_CHIPS, PHOTO_NOTE_MAX, noteHasChip, photoFrameAspect, photoLoggingAllowed,
   setPendingPhoto, toggleNoteChip, type PendingPhotoMeal, type PhotoShot,
 } from '@/lib/foodPhoto';
 import { canPickPhoto, discardShots, pickPhoto, preparePhoto } from '@/lib/foodPhotoCapture';
@@ -288,7 +289,7 @@ export default function FoodPhotoScreen() {
               {!hasPermission
                 ? permissionBlocked
                   ? 'Camera access is off for Overload. Open Settings to switch it on, then come back.'
-                  : 'The photo goes to Drona AI to read the food. Nothing is saved to your gallery.'
+                  : 'The photo goes to Drona AI to read the food. I keep it to check and improve my reading. Nothing is saved to your gallery.'
                 : 'Choose an existing photo to log your meal.'}
             </Text>
             {!hasPermission && (
@@ -474,6 +475,8 @@ export default function FoodPhotoScreen() {
       </View>
 
       <View style={[styles.reviewFoot, { paddingBottom: insets.bottom + Spacing.lg }]}>
+        {/* Must stay while the server keeps photos: PHOTO_KEPT_CAPABILITY says it is here. */}
+        <Text style={[styles.keptNote, { color: C.mutedFg }]}>{PHOTO_KEPT_NOTICE}</Text>
         <Pressable
           onPress={send}
           style={({ pressed }) => [styles.primaryBtn, styles.sendBtn, { backgroundColor: C.accent }, pressed && { opacity: 0.85 }]}
@@ -504,6 +507,7 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md, paddingHorizontal: Spacing.xl },
   centerLead: { color: '#fff', fontSize: FontSize.lg, fontWeight: FontWeight.semibold, textAlign: 'center' },
+  keptNote: { fontSize: FontSize.sm, textAlign: 'center', marginBottom: Spacing.sm },
   centerSub: { color: 'rgba(255,255,255,0.75)', fontSize: FontSize.base, textAlign: 'center', lineHeight: 20 },
   cameraFoot: {
     position: 'absolute',
