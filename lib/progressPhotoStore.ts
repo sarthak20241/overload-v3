@@ -167,7 +167,8 @@ export function photoCloud(supabase: SupabaseClient, userId: string): PhotoCloud
       if (state === null) must(await supabase.from('progress_photo_cloud').delete().eq('user_id', userId));
       else must(await supabase.from('progress_photo_cloud').upsert({
         user_id: userId, state, updated_at: new Date().toISOString(),
-        // The yes for AI ends with the cloud copy.
+        // The yes for AI ends with the cloud copy. Keep both in this one write: the
+        // database refuses ai = true in any state but "on".
         ...(state === 'closing' ? { ai: false } : {}),
       }));
     },

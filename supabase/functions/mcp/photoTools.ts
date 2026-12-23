@@ -67,7 +67,8 @@ const getProgressPhoto: Tool = {
     if (no) return no;
     const row = (await ctx.data.progressPhotos(ctx.userId)).find((r) => r.id === a.photo_id);
     if (!row) return refuse("No such photo. Use an id from list_progress_photos.");
-    const data = await ctx.photoFile!(ctx.userId, String(row.id));
+    if (!ctx.photoFile) return refuse("Photos cannot be opened right now.");
+    const data = await ctx.photoFile(ctx.userId, String(row.id));
     return { ...answer(out(row)), images: [{ data, mimeType: "image/jpeg" }] };
   },
 };
