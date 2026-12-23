@@ -3293,5 +3293,101 @@
    "EVEN": "1",
    "CYCLES": "3"
   }
+ },
+ "9b47f9c6-375d-5255-95cd-2898b56fd869": {
+  "name": "Chest Supported Row",
+  "style": "gen",
+  "src": "gen/pairs/m-chest-supported-row_dumbbell-rdl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "70",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0dbe14e4-b3e9-5e31-93ae-b4d82e6230e3": {
+  "name": "Dumbbell Romanian Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/m-chest-supported-row_dumbbell-rdl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "11",
+   "T1": "145",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "10e8b773-aeff-5ba0-a358-c2e63949eb3d": {
+  "name": "Cable Hip Abduction",
+  "style": "gen",
+  "src": "gen/pairs/m-cable-hip-abduction_wall-slide.mp4",
+  "side": "L",
+  "env": {
+   "T0": "28",
+   "T1": "75",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1042c2af-2ca0-5c7f-a4fe-8c9866981a14": {
+  "name": "Wall Slide",
+  "style": "gen",
+  "src": "gen/pairs/m-cable-hip-abduction_wall-slide.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "107",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "54860059-3607-5b20-8a32-1511089ad0d5": {
+  "name": "Superman",
+  "style": "gen",
+  "src": "gen/pairs/m-superman_heel-taps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "79",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b070afcf-570b-5dbe-b3a3-4feeec3c393b": {
+  "name": "Heel Taps",
+  "style": "gen",
+  "src": "gen/pairs/m-superman_heel-taps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c7db18da-0864-533f-8ece-ea8caa69bc9b": {
+  "name": "Dead Hang",
+  "style": "gen",
+  "src": "gen/pairs/m-dead-hang.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "28",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6816074b-29ff-598b-b57d-a7a4bbeee11f": {
+  "name": "Back Extension (Machine)",
+  "style": "gen",
+  "src": "gen/pairs/m-back-extension-machine.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "85",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
