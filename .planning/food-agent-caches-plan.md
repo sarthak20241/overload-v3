@@ -102,6 +102,9 @@ Burger King fries row says 83.9 kcal, but its macros add up to 352.
   fit, unless fibre explains it.
 - `findLabel`: when two sources differ this much, do not take the middle and do
   not save it. Treat a cup or serving total as a serving, not as 100 g.
+  (Cost, accepted: one of the two may be right, and it is lost too. The line is
+  then an estimate. With three or more sources the middle one is kept, if it
+  fits its macros.)
 - Repair or remove the Starbucks and Burger King rows (needs the owner's yes: it
   changes live data).
 

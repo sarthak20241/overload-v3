@@ -1177,7 +1177,42 @@ Deno.test("a row line keeps the numbers they gave, and takes the rest from the r
   const it = built.items[0];
   assertEquals([it.kcal, it.protein_g, it.carb_g, it.fiber_g], [68, 9, 14.3, 2]);
   // The row would write its own number back on a new amount, so it is let go.
-  assertEquals([it.origin, it.food_id], ["user_typed", null]);
+  // They gave no calories, so the line has the row's trust, not "typed".
+  assertEquals([it.origin, it.food_id], ["catalog", null]);
+});
+
+Deno.test("only protein typed: guessed calories stay a guess, so a real label can replace them later", () => {
+  const made = (typed: Record<string, number>) => {
+    const b = buildLines(readFactLine(est({ name: "Protein bar", quantity: 1, unit: "bar", grams: 60, per: "piece", piece_grams: 60, kcal: 220, protein_g: 12, carb_g: 22, fat_g: 7, typed })) as FactLine, new Refs(), { defaultMeal: "snack", tier: "fast" });
+    assert("items" in b);
+    const it = b.items[0];
+    return [it.origin, it.source, it.confidence, it.kcal, it.protein_g];
+  };
+  assertEquals(made({ protein_g: 20 }), ["guess", "estimate", "medium", 220, 20]);
+  assertEquals(made({ kcal: 250, protein_g: 20 }), ["user_typed", "manual", "high", 250, 20]);
+});
+
+Deno.test("only protein typed and it does not fit: the model is told to keep their number", async () => {
+  const bar = (carb_g: number, fat_g: number) => [{ name: "log_meal", input: { lines: [est({ name: "Protein bar", quantity: 1, unit: "bar", grams: 60, per: "piece", piece_grams: 60, kcal: 100, protein_g: 5, carb_g, fat_g, typed: { protein_g: 40 } })] } }];
+  const m = scripted([bar(15, 2), bar(15, 2)]);
+  const out = await runFoodOne(input({ text: "protein bar 40 g protein" }), deps(m));
+  assertMatch(out.stats.warnings.join(" "), /Keep every number they gave/);
+});
+
+Deno.test("grams of protein are not the weight of the food", () => {
+  const refs = new Refs();
+  const own = ownFoodsFrom([
+    { food_name: "whey", food_id: null, kcal: 132, protein_g: 26, carb_g: 3, fat_g: 1.5, fiber_g: null, grams: 33, quantity: 1, serving_unit: "scoop", source: "catalog", logged_via: "ai", tier: "precise", origin: "catalog", logged_at: "2026-12-21T12:00:00Z" },
+  ] as unknown as Parameters<typeof ownFoodsFrom>[0], "fast", false, new Date("2026-12-22T12:00:00Z"));
+  const ref = refs.own(own[0]);
+  const grams = (text: string) => {
+    const b = buildLines(readFactLine(est({ name: "whey", quantity: 1, unit: "scoop", grams: 30, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text });
+    assert("items" in b);
+    return b.items[0].grams;
+  };
+  assertEquals(grams("1 scoop whey, 30 g protein"), 33);
+  assertEquals(grams("1 scoop whey, protein: 30 g"), 33);
+  assertEquals(grams("1 scoop whey (30 g)"), 30);
 });
 
 const spriteDeps = { searchText: () => Promise.resolve([row({ food_id: "f-s", name: "Sprite Summer", brand: "Sprite", kcal: 9, protein_g: 0, carb_g: 1.9, fat_g: 0, fiber_g: null, base_unit: "ml", servings: [] })]) };

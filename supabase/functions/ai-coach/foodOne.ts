@@ -27,6 +27,7 @@ import { ASK_COACH, ASK_COACH_AGENT_TOOL, ASK_COACH_RULE, COACH_FAILED_REPLY, ty
 import { summarize } from "./foodBarTrace.ts";
 import type { CardLine } from "./foodContext.ts";
 import { alike, otherVersion } from "./foodVersion.ts";
+import { originOf } from "../_shared/foodOrigin.ts";
 import {
   type AgentTurn,
   cardLinesWithIds,
@@ -495,7 +496,9 @@ export function massGrams(quantity: number, unit: string): number | null {
 
 /** Did they write this weight themselves ("2 anjeer (60 g)")? */
 function typedWeight(text: string, grams: number): boolean {
-  return [...text.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/gi)].some(([, n, unit]) => {
+  // The 30 g of "30 g protein" is protein, not the food's weight.
+  const weights = text.replace(AMOUNT_FIRST, " ").replace(NAME_FIRST, " ");
+  return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/gi)].some(([, n, unit]) => {
     const g = massGrams(Number(n), unit);
     return g !== null && Math.abs(g - grams) <= Math.max(0.5, 0.01 * grams);
   });
@@ -632,9 +635,19 @@ export function buildLines(line: FactLine, refs: Refs, ctx: BuildCtx): { items: 
   if (built.items.length !== 1) {
     return { error: `"${line.name}" has ${built.items.length} foods, so typed cannot say which one the numbers are for. If they are for the whole meal, send one line with source user_typed. If not, leave typed out.` };
   }
-  // Their numbers replace the source's own, one by one. The line is then theirs:
-  // with the row's id the app would write the row's numbers back.
-  return { items: [{ ...built.items[0], ...line.typed, food_id: null, source: "manual", origin: "user_typed", confidence: "high" }] };
+  // Their numbers replace the source's own, one by one. The row's id goes: with
+  // it the app would write the row's numbers back.
+  const { copied_from: _, ...it } = built.items[0];
+  const mixed = { ...it, ...line.typed, food_id: null };
+  // The line is "typed by them" only when the calories are. A guess with their
+  // protein stays a guess: marked as typed, food memory would keep it over a label.
+  return {
+    items: [
+      line.typed.kcal !== undefined
+        ? { ...mixed, source: "manual", origin: "user_typed", confidence: "high" }
+        : { ...mixed, origin: originOf(built.items[0]) },
+    ],
+  };
 }
 
 function buildFromFact(line: FactLine, refs: Refs, ctx: BuildCtx): { items: ParsedItem[] } | { error: string } {
@@ -819,6 +832,8 @@ export function checkLines(
     replaced?: { id: string; from: string; to: string }[];
     /** The lines whose row (O, C, K, W) the model picked in this turn. */
     picked?: Set<ParsedItem>;
+    /** The lines with numbers of theirs in `typed`. */
+    typed?: Set<ParsedItem>;
     /** The whole card as it will be served. */
     all?: ParsedItem[];
     /** The words beside the card, when they are about this card only. */
@@ -848,11 +863,12 @@ export function checkLines(
     const macros = energyMisfit(it);
     if (macros !== null) {
       const what = `${name}: ${Math.round(it.kcal)} kcal does not fit its macros (${Math.round(macros)} kcal from protein, carbs and fat).`;
-      const row = ctx.picked?.has(it) && it.origin !== "user_typed";
+      const theirs = it.origin === "user_typed" || ctx.typed?.has(it);
+      const row = ctx.picked?.has(it) && !theirs;
       out.push(
         row
           ? `${what} The row's numbers are wrong. Do not use that row: take another source, or estimate. Send it the same only if the food has alcohol or much fibre.`
-          : it.origin === "user_typed"
+          : theirs
           ? `${what} Keep every number they gave, and correct the ones you filled in. If all are theirs, send it the same.`
           : `${what} Correct the fact, or send it the same if the food has alcohol or much fibre.`,
       );
@@ -1512,7 +1528,10 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     let corrects = false;
     /** Lines whose numbers came from a row the model picked now. */
     const picked = new Set<ParsedItem>();
+    /** Lines with numbers of theirs beside the source's own. */
+    const typed = new Set<ParsedItem>();
     const pick = (line: FactLine, made: ParsedItem[]) => {
+      if (line.typed) made.forEach((it) => typed.add(it));
       if (line.source === "own_food" || line.source === "catalog" || line.source === "label") made.forEach((it) => picked.add(it));
     };
 
@@ -1629,7 +1648,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       return { again: { error: "The card has no lines. Give at least one line, or use reply or ask_user." } };
     }
     if (!warned) {
-      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced, picked, all: items,
+      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced, picked, typed, all: items,
         // Numbers from the diary or the coach are not this card's.
         ...(stats.tools.some((t) => ABOUT_MORE.has(t)) ? {} : { say }),
       });
