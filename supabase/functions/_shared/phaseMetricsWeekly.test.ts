@@ -12,6 +12,7 @@ import {
   EMPTY_READINGS,
   meanPositive,
   proteinDaysOf,
+  sessionsInWeek,
   setsForMuscle,
   weekInPhaseOn,
   type MetricToCheck,
@@ -162,4 +163,19 @@ Deno.test("a check is due once a local week, whatever the UTC clock says", () =>
   assertEquals(checkDue([{ checked_week: "2026-10-19" }, { checked_week: null }], "2026-10-19"), true);
   assertEquals(checkDue([{ checked_week: "2026-10-19" }, { checked_week: "2026-10-12" }], "2026-10-19"), true);
   assertEquals(checkDue([], "2026-10-19"), false);
+});
+
+Deno.test("sessions in a week: finished ones on local days, never what a health hub sent", () => {
+  const w = (started_at: string, source: string | null = null, finished_at: string | null = started_at) => ({ started_at, finished_at, source });
+  const list = [
+    w("2026-10-12T10:00:00Z"),
+    w("2026-10-14T10:00:00Z", "mcp"),
+    w("2026-10-13T10:00:00Z", "health_connect"),
+    w("2026-10-13T11:00:00Z", "healthkit"),
+    w("2026-10-15T10:00:00Z", null, null), // not finished
+    w("2026-10-19T03:00:00Z"), // Monday in UTC, still Sunday in New York
+  ];
+  assertEquals(sessionsInWeek(list, "2026-10-12", "UTC"), 2);
+  assertEquals(sessionsInWeek(list, "2026-10-12", "America/New_York"), 3);
+  assertEquals(sessionsInWeek([], "2026-10-12", "UTC"), 0);
 });

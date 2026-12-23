@@ -17,10 +17,11 @@ import {
 } from "../_shared/phaseMetrics.ts";
 import {
   activePhaseIndex, addDays, bestOfSets, checkDue, checkMetrics, EMPTY_READINGS, meanPositive, ownExercise, proteinDaysOf,
-  stampWeekFor, weekInPhaseOn, type MetricToCheck, type WeeklyReadings,
+  sessionsInWeek, stampWeekFor, weekInPhaseOn, type MetricToCheck, type WeeklyReadings,
 } from "../_shared/phaseMetricsWeekly.ts";
 import { askCoachLine, type LineMetric } from "../_shared/phaseMetricsLine.ts";
 import { retried } from "../_shared/retried.ts";
+import { isTimeZone } from "../_shared/wallClock.ts";
 
 /**
  * The little of supabase-js the check needs: a chainable builder that resolves
@@ -500,19 +501,39 @@ async function gatherReadings(
       }
     })());
   }
-  if (kinds.has("sessions_per_week") || kinds.has("cardio_sessions") || kinds.has("steps") || kinds.has("sleep_hours")) {
-    add(["sessions_per_week", "cardio_sessions", "steps", "sleep_hours"], (async () => {
+  // Counted from the workouts, not from the facts row: its t_sessions has every
+  // finished workout, the walks and runs a health hub sent too, and those are
+  // not the sessions the plan asks for. The app leaves them out the same way
+  // (SESSIONS_ONLY in lib/activityView.ts).
+  if (kinds.has("sessions_per_week")) {
+    add(["sessions_per_week"], (async () => {
+      // A day wider on both sides than the week, in UTC: sessionsInWeek cuts it
+      // to the person's own Monday to Sunday.
+      const [profile, workouts] = await Promise.all([
+        retried(() => db.from("user_profiles").select("timezone").eq("clerk_user_id", userId).maybeSingle()),
+        retried(() =>
+          db.from("workouts").select("started_at, finished_at, source").eq("user_id", userId)
+            .gte("started_at", `${addDays(prevWeek, -1)}T00:00:00Z`).lt("started_at", `${addDays(weekStart, 1)}T00:00:00Z`)
+        ),
+      ]);
+      const error = profile.error ?? workouts.error;
+      if (error) return fail(error.message, "sessions_per_week");
+      const tz = isTimeZone(profile.data?.timezone) ? profile.data.timezone : "UTC";
+      r.sessions = sessionsInWeek(workouts.data ?? [], prevWeek, tz);
+    })());
+  }
+  if (kinds.has("cardio_sessions") || kinds.has("steps") || kinds.has("sleep_hours")) {
+    add(["cardio_sessions", "steps", "sleep_hours"], (async () => {
       // Last whole week's facts, rebuilt by pg_cron (drona_rebuild_all_facts).
       const { data, error } = await retried(() =>
-        db.from("drona_week_facts").select("t_sessions, a_cardio_sessions, r_steps_avg, r_sleep_avg_min")
+        db.from("drona_week_facts").select("a_cardio_sessions, r_steps_avg, r_sleep_avg_min")
           .eq("user_id", userId).eq("week_start", prevWeek).maybeSingle()
       );
       if (error) {
-        // Sessions and cardio have no other source; steps and sleep still
-        // have the days below, so they are failed only if that read fails too.
-        fail(error.message, "sessions_per_week", "cardio_sessions");
+        // Cardio has no other source; steps and sleep still have the days
+        // below, so they are failed only if that read fails too.
+        fail(error.message, "cardio_sessions");
       } else {
-        r.sessions = num(data?.t_sessions);
         r.cardio_sessions = num(data?.a_cardio_sessions);
         r.steps_avg = num(data?.r_steps_avg);
         const sleepMin = num(data?.r_sleep_avg_min);

@@ -624,3 +624,52 @@ Deno.test("the coach-line call is cut to the run's hard stop, not the usual 20 s
   // Done within a moment of the hard stop (the ledger write after the call is quick).
   assertEquals(ended <= stopBy + 500, true);
 });
+
+Deno.test("sessions last week leave out walks a health hub sent; cardio sessions still count them", async () => {
+  const weekly = (id: string, seq: number, kind: string, target: number) =>
+    ({ id, seq, is_hero: seq === 0, kind, ref: null, unit: "sessions", direction: "up", start_value: null, target_value: target, current_value: null, status: "set", checked_week: null });
+  const w = (started_at: string, source: string | null, finished_at: string | null = started_at) => ({ started_at, finished_at, source });
+  const { db, writes } = fakeDb({
+    coach_programs: [{ data: program, error: null }],
+    coach_program_phases: [{ data: phases, error: null }],
+    coach_program_phase_metrics: [{ data: [weekly("m-s", 0, "sessions_per_week", 5), weekly("m-c", 1, "cardio_sessions", 3)], error: null }],
+    // The facts row counts every finished workout, imports too.
+    drona_week_facts: [{ data: { t_sessions: 7, a_cardio_sessions: 4, r_steps_avg: null, r_sleep_avg_min: null }, error: null }],
+    user_profiles: [{ data: { timezone: "Asia/Kolkata" }, error: null }],
+    workouts: [{
+      data: [
+        w("2026-10-11T19:00:00Z", null), // 00:30 on Monday the 12th in Kolkata: last week
+        w("2026-10-14T12:00:00Z", null),
+        w("2026-10-16T12:00:00Z", "mcp"), // logged through ChatGPT or Claude: a session
+        w("2026-10-13T02:00:00Z", "health_connect"),
+        w("2026-10-14T02:00:00Z", "health_connect"),
+        w("2026-10-15T02:00:00Z", "healthkit"),
+        w("2026-10-17T12:00:00Z", null, null), // never finished
+        w("2026-10-18T19:00:00Z", null), // 00:30 on Monday the 19th: this week
+      ],
+      error: null,
+    }],
+  });
+  assertEquals(await metricsStep(db, "user-1", DAY, WEEK, ""), { checked: 2, line: false });
+  const metricWrites = writes.filter((x) => x.table === "coach_program_phase_metrics" && "status" in x.patch);
+  assertEquals(metricWrites.map((x) => [x.eq[0][1], x.patch.current_value, x.patch.status]), [
+    ["m-s", 3, "slipping"],
+    ["m-c", 4, "on_track"],
+  ]);
+});
+
+Deno.test("a failed workouts read holds back sessions only, never writes a wrong count", async () => {
+  const weekly = (id: string, seq: number, kind: string) =>
+    ({ id, seq, is_hero: seq === 0, kind, ref: null, unit: "sessions", direction: "up", start_value: null, target_value: 3, current_value: null, status: "set", checked_week: null });
+  const { db, writes } = fakeDb({
+    coach_programs: [{ data: program, error: null }],
+    coach_program_phases: [{ data: phases, error: null }],
+    coach_program_phase_metrics: [{ data: [weekly("m-s", 0, "sessions_per_week"), weekly("m-c", 1, "cardio_sessions")], error: null }],
+    drona_week_facts: [{ data: { t_sessions: 7, a_cardio_sessions: 4 }, error: null }],
+    workouts: Array.from({ length: 3 }, () => ({ data: null, error: { message: "504 gateway" } })),
+  });
+  const out = await metricsStep(db, "user-1", DAY, WEEK, "");
+  assertEquals(out.error, "read failed for sessions_per_week, retry next run");
+  const metricWrites = writes.filter((x) => x.table === "coach_program_phase_metrics" && "status" in x.patch);
+  assertEquals(metricWrites.map((x) => x.eq[0][1]), ["m-c"]);
+});

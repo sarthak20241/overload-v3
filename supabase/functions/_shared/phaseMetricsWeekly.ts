@@ -5,8 +5,8 @@
  * The readings are gathered by the drona-cards worker (metrics.ts) from the
  * same tables the rest of Drona reads: weigh-ins and steps and sleep from
  * daily_metrics, a lift's e1RM from user_lift_stats, sets per muscle from
- * user_volume_stats, sessions and cardio from drona_week_facts, protein days
- * from user_nutrition_stats, a distance or duration from workout_sets, a
+ * user_volume_stats, sessions from workouts, cardio from drona_week_facts,
+ * protein days from user_nutrition_stats, a distance or duration from workout_sets, a
  * custom metric from its own logs. This file only does the arithmetic, so
  * `deno test` reaches it.
  *
@@ -16,6 +16,8 @@ import {
   isWeeklyKind, type MetricKind, type MetricRef, type MetricStatus, statusFor,
 } from './phaseMetrics.ts';
 import { MUSCLE_GROUP_REFINEMENTS } from './exerciseVocab.ts';
+import { isHubImport } from './todayPick.ts';
+import { wallClock } from './wallClock.ts';
 
 /** This week's numbers, each null when the source had nothing. */
 export interface WeeklyReadings {
@@ -25,7 +27,7 @@ export interface WeeklyReadings {
   e1rm_by_exercise: Record<string, number>;
   /** Working sets last whole week by muscle group (as user_volume_stats names them). */
   sets_by_muscle: Record<string, number>;
-  /** Finished workouts last whole week. */
+  /** Finished workouts last whole week, without what a health hub sent (sessionsInWeek). */
   sessions: number | null;
   /** Cardio sessions last whole week. */
   cardio_sessions: number | null;
@@ -160,6 +162,25 @@ export function meanPositive(values: readonly (number | null | undefined)[]): nu
   const xs = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
   if (xs.length === 0) return null;
   return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+
+/**
+ * Training sessions in the local week that starts on `weekStart` (a Monday):
+ * finished workouts by the day they started in `timeZone`. A walk or run that
+ * Apple Health or Health Connect sent is an activity, not a session
+ * (isHubImport), so it is left out. Cardio sessions count those on their own.
+ */
+export function sessionsInWeek(
+  workouts: readonly { started_at: string; finished_at: string | null; source?: string | null }[],
+  weekStart: string,
+  timeZone: string,
+): number {
+  const end = addDays(weekStart, 7);
+  return workouts.filter((w) => {
+    if (!w.finished_at || isHubImport(w)) return false;
+    const day = wallClock(w.started_at, timeZone)?.slice(0, 10);
+    return day != null && day >= weekStart && day < end;
+  }).length;
 }
 
 /** Days with protein at or above the target. Null when no day was logged. */
