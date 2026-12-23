@@ -14,6 +14,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import type { Person } from '@/lib/people';
 import {
   Search, X, ExternalLink, Check, AlertCircle, Clock, Hash, BookOpen, Cpu,
 } from 'lucide-react';
@@ -65,10 +66,12 @@ const STATUS_FILTERS = [
 
 export function ConversationsInteractive({
   traces,
+  people,
   initialUserFilter = null,
   initialSelectedId  = null,
 }: {
   traces: CoachTrace[];
+  people: Record<string, Person>;
   /** From `/conversations?user=<hash>` — last-5 hash of a Clerk user_id.
    *  Matches the internal shortHash buckets so the /users page link
    *  pre-applies the filter on landing. */
@@ -94,14 +97,15 @@ export function ConversationsInteractive({
 
   // Distinct user_ids — short-hash buckets for the user filter row
   const userBuckets = useMemo(() => {
-    const m = new Map<string, number>();
+    const m = new Map<string, { n: number; label: string }>();
     for (const t of traces) {
       if (!t.user_id) continue;
       const k = shortHash(t.user_id);
-      m.set(k, (m.get(k) ?? 0) + 1);
+      const p = people[t.user_id];
+      m.set(k, { n: (m.get(k)?.n ?? 0) + 1, label: p?.name || p?.email || k });
     }
-    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
-  }, [traces]);
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 10);
+  }, [traces, people]);
 
   const filtered = useMemo(() => {
     return traces.filter((t) => {
@@ -163,8 +167,8 @@ export function ConversationsInteractive({
             <div className="flex flex-wrap gap-1.5 items-center">
               <span className="text-[10px] uppercase tracking-widest text-text-muted">Users</span>
               <Chip label="all" active={userFilter === null} onClick={() => setUserFilter(null)} />
-              {userBuckets.map(([u, n]) => (
-                <Chip key={u} label={`${u} (${n})`} active={userFilter === u} onClick={() => setUserFilter(userFilter === u ? null : u)} />
+              {userBuckets.map(([u, { n, label }]) => (
+                <Chip key={u} label={`${label} (${n})`} active={userFilter === u} onClick={() => setUserFilter(userFilter === u ? null : u)} />
               ))}
             </div>
           )}
@@ -180,6 +184,7 @@ export function ConversationsInteractive({
               <TraceRow
                 key={t.id}
                 trace={t}
+                person={t.user_id ? people[t.user_id] : undefined}
                 selected={t.id === selectedId}
                 onClick={() => setSelectedId(t.id === selectedId ? null : t.id)}
               />
@@ -194,7 +199,7 @@ export function ConversationsInteractive({
       </div>
 
       {selected && (
-        <ConversationDetail trace={selected} onClose={() => setSelectedId(null)} />
+        <ConversationDetail trace={selected} person={selected.user_id ? people[selected.user_id] : undefined} onClose={() => setSelectedId(null)} />
       )}
     </div>
   );
@@ -217,8 +222,8 @@ function Chip({ label, active, onClick }: { label: string; active: boolean; onCl
 }
 
 function TraceRow({
-  trace, selected, onClick,
-}: { trace: CoachTrace; selected: boolean; onClick: () => void }) {
+  trace, person, selected, onClick,
+}: { trace: CoachTrace; person?: Person; selected: boolean; onClick: () => void }) {
   const isError = trace.status !== 'success';
   return (
     <button
@@ -239,7 +244,9 @@ function TraceRow({
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2 mb-1">
-            <span className="text-[10px] font-mono text-text-muted">{shortHash(trace.user_id)}</span>
+            <span className="text-[10px] text-fg truncate max-w-48">
+              {person?.name || person?.email || <span className="font-mono text-text-muted">{shortHash(trace.user_id)}</span>}
+            </span>
             <span className="text-[10px] text-text-muted">·</span>
             <span className="text-[10px] text-text-muted">{timeSince(trace.request_at)}</span>
             {trace.latency_ms !== null && (
@@ -293,7 +300,7 @@ function TraceRow({
   );
 }
 
-function ConversationDetail({ trace, onClose }: { trace: CoachTrace; onClose: () => void }) {
+function ConversationDetail({ trace, person, onClose }: { trace: CoachTrace; person?: Person; onClose: () => void }) {
   const isError = trace.status !== 'success';
   const totalTokens = (trace.input_tokens ?? 0) + (trace.output_tokens ?? 0);
   const cacheHitRate =
@@ -320,7 +327,7 @@ function ConversationDetail({ trace, onClose }: { trace: CoachTrace; onClose: ()
             <span className="text-[10px] text-text-muted">{timeSince(trace.request_at)}</span>
           </div>
           <p className="text-xs text-muted-fg font-mono">
-            user: {trace.user_id ?? 'anonymous'}
+            user: {[person?.name, person?.email, trace.user_id ?? 'anonymous'].filter(Boolean).join(' · ')}
           </p>
         </div>
         <button onClick={onClose} className="p-1.5 rounded-md hover:bg-card text-text-muted">

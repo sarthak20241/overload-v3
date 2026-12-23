@@ -10,6 +10,7 @@
  * legible without revealing identifiers in a screenshot).
  */
 import { getSupabaseServerClient } from '@/lib/supabase';
+import { loadPeople } from '@/lib/people';
 import { MessageSquare, AlertCircle } from 'lucide-react';
 import { ConversationsInteractive, type CoachTrace } from './ConversationsInteractive';
 
@@ -61,6 +62,7 @@ export default async function ConversationsPage({
 }) {
   const sp = await searchParams;
   const { traces, error } = await loadTraces();
+  const people = await loadPeople(traces.map((t) => t.user_id));
   return (
     <div className="flex flex-col h-screen">
       <div className="px-8 py-5 border-b border-border flex items-center gap-6">
@@ -94,6 +96,7 @@ export default async function ConversationsPage({
         ) : (
           <ConversationsInteractive
             traces={traces}
+            people={people}
             initialUserFilter={sp.user ?? null}
             initialSelectedId={sp.trace ?? null}
           />

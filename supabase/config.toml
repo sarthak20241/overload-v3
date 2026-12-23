@@ -88,3 +88,8 @@ verify_jwt = false
 # JWT, verified in the handler; the gateway would reject it.
 [functions.speak]
 verify_jwt = false
+
+# user-sync: only pg_cron calls it, with x-cron-secret (checked in the
+# handler against the database). No JWT for the gateway to check.
+[functions.user-sync]
+verify_jwt = false

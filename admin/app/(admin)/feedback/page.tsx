@@ -3,6 +3,7 @@
  * app asked), newest first. Source: bug_reports, read by is_admin().
  */
 import { getSupabaseServerClient } from '@/lib/supabase';
+import { loadPeople } from '@/lib/people';
 import { AlertCircle, Megaphone } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,7 @@ export default async function FeedbackPage() {
     .order('created_at', { ascending: false })
     .limit(300);
   const rows = (data ?? []) as Row[];
+  const people = await loadPeople(rows.map((r) => r.user_id));
 
   return (
     <div className="h-screen overflow-y-auto">
@@ -59,6 +61,11 @@ export default async function FeedbackPage() {
                   <span>{new Date(r.created_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</span>
                   <span>· {r.source === 'prompt' ? 'we asked' : 'from Profile'}</span>
                   <span>· {r.platform ?? '?'} {r.app_version ?? ''}</span>
+                  {r.user_id && people[r.user_id] && (
+                    <span className="text-fg select-all">
+                      {[people[r.user_id].name, people[r.user_id].email].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
                   <span className="font-mono select-all">· {r.user_id ?? 'guest'}</span>
                 </div>
                 <p className="text-sm text-fg whitespace-pre-wrap break-words">
