@@ -85,6 +85,15 @@ Deno.serve(async (req) => {
     );
   }
 
+  // Once more: another phone can have sent a photo up between the first pass and
+  // the line above. The cloud "yes" went with the rows, so no new one can start.
+  // The account is gone already, so a failure here is only logged.
+  try {
+    await deletePhotoFiles(admin.storage, userId);
+  } catch (e) {
+    console.error("[delete-account] second photo pass failed", (e as Error).message);
+  }
+
   // Tell Clerk to delete the identity. Best-effort: the user's data is already
   // gone on our side, so we don't fail the request if Clerk hiccups — the
   // client will sign out either way and the orphan can be cleaned up manually.

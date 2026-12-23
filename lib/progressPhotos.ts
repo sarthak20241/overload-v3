@@ -293,24 +293,28 @@ export function photoBook(d: {
     /**
      * Makes the phone and the cloud hold the same photos. Does nothing for a
      * person who did not turn the cloud on. One photo that fails does not stop
-     * the others; `failed` counts them and the next run tries again.
+     * the others; `failed` counts them and the next run tries again. `onlyThere`
+     * counts the failed ones that this phone does not have (or has an older
+     * version of): deleting the cloud copies now would lose something.
      */
-    async sync(cloud: PhotoCloud): Promise<{ state: CloudState; failed: number }> {
+    async sync(cloud: PhotoCloud): Promise<{ state: CloudState; failed: number; onlyThere: number }> {
       const state = await cloud.state();
       if (state === null) {
         // No cloud copies, so nothing to wait for.
         if ((await all()).some((p) => p.deleted)) await change((l) => ({ list: l.filter((p) => !p.deleted), out: null }));
-        return { state, failed: 0 };
+        return { state, failed: 0, onlyThere: 0 };
       }
       if (state === 'closing') {
         await cloud.purge();
         await cloud.setState(null);
-        return { state: null, failed: 0 };
+        return { state: null, failed: 0, onlyThere: 0 };
       }
       const rows = new Map((await cloud.rows()).map((r) => [r.id, r]));
       const mine = new Map((await all()).map((p) => [p.id, p]));
-      let failed = 0;
-      const step = async (fn: () => Promise<void>) => { try { await fn(); } catch { failed++; } };
+      let failed = 0, onlyThere = 0;
+      const step = async (fn: () => Promise<void>, there: () => boolean) => {
+        try { await fn(); } catch { failed++; if (there()) onlyThere++; }
+      };
       const forget = (id: string) => change((l) => ({ list: l.filter((p) => p.id !== id), out: null }));
 
       for (const p of mine.values()) {
@@ -334,7 +338,7 @@ export function photoBook(d: {
               await change((l) => ({ list: l.map((q) => (q.id === p.id && q.editedAt < theirs.editedAt && !q.deleted ? theirs : q)), out: null }));
             }
           }
-        });
+        }, () => !p.deleted && !!r && !r.deleted && (!d.files.has(p.id) || r.editedAt > p.editedAt));
       }
       for (const r of rows.values()) {
         if (mine.has(r.id) || r.deleted || !r.photo) continue;
@@ -342,9 +346,9 @@ export function photoBook(d: {
         await step(async () => {
           await cloud.download(r.id);
           await change((l) => ({ list: l.some((p) => p.id === r.id) ? l : [...l, photo], out: null }));
-        });
+        }, () => true);
       }
-      return { state, failed };
+      return { state, failed, onlyThere };
     },
 
     async turnOn(cloud: PhotoCloud): Promise<{ failed: number }> {
@@ -356,11 +360,12 @@ export function photoBook(d: {
 
     /**
      * Every photo comes to this phone first. If one cannot, nothing is deleted
-     * and this throws. A delete that stops halfway goes on at the next sync.
+     * and this throws. A photo that could not go UP is here already, so it never
+     * keeps the cloud on. A delete that stops halfway goes on at the next sync.
      */
     async turnOff(cloud: PhotoCloud): Promise<void> {
-      const { failed } = await book.sync(cloud);
-      if (failed > 0) throw new Error('not every photo is on this phone');
+      const { onlyThere } = await book.sync(cloud);
+      if (onlyThere > 0) throw new Error('not every photo is on this phone');
       await cloud.setState('closing');
       await book.setAnswer({ said: 'phone', asked: 2 });
       await cloud.purge();
@@ -382,9 +387,13 @@ export type PhotoBook = ReturnType<typeof photoBook>;
 
 // ─── Cloud rows ──────────────────────────────────────────────────────────────
 
+/** What the cloud takes (the check on progress_photos.weight_kg). A weigh-in
+ *  outside it stays on the phone, and the photo goes up without a weight. */
+const cloudKg = (kg: number | null): number | null => (kg !== null && kg >= 20 && kg <= 400 ? kg : null);
+
 export function rowFromPhoto(p: ProgressPhoto, userId: string): Record<string, unknown> {
   return {
-    id: p.id, user_id: userId, taken_on: p.day, pose: p.pose, weight_kg: p.weightKg,
+    id: p.id, user_id: userId, taken_on: p.day, pose: p.pose, weight_kg: cloudKg(p.weightKg),
     width: p.width, height: p.height, frame: p.frame, added_at_ms: p.addedAt, edited_at_ms: p.editedAt, deleted: false,
   };
 }

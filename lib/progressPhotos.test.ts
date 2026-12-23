@@ -215,3 +215,31 @@ Deno.test("a cloud row and a photo are the same thing", () => {
   assertEquals(photoFromRow({ ...rowFromPhoto(p, "u1"), weight_kg: "80.25", added_at_ms: "5" }).photo, p);
   assertEquals(photoFromRow({ id: "a", deleted: true, edited_at_ms: 9 }), { id: "a", deleted: true, editedAt: 9, photo: null });
 });
+
+Deno.test("a photo that can never go up does not keep the cloud on: it is on this phone already", async () => {
+  const cloud = makeCloud(), a = phone(cloud);
+  const p = await a.book.add(shot, "x"), q = await a.book.add(shot, "x");
+  cloud.c.fail.add("upload:" + p.id);
+  assertEquals((await a.book.turnOn(a.cloud)).failed, 1);
+  await a.book.turnOff(a.cloud);
+  assertEquals([cloud.c.state, cloud.c.files.size, cloud.c.rows.size], [null, 0, 0]);
+  assertEquals(await idsOf(a), [p.id, q.id].sort());
+  assertEquals(a.files.size, 2);
+});
+
+Deno.test("an edit or a delete that cannot be sent does not keep the cloud on either", async () => {
+  const cloud = makeCloud(), a = phone(cloud);
+  const p = await a.book.add(shot, "x"), q = await a.book.add(shot, "x");
+  await a.book.turnOn(a.cloud);
+  await a.book.update(p.id, { weightKg: 77 });
+  await a.book.remove(q.id);
+  cloud.c.fail.add("row"); cloud.c.fail.add("delete");
+  await a.book.turnOff(a.cloud);
+  assertEquals([cloud.c.state, cloud.c.files.size], [null, 0]);
+  assertEquals((await a.book.list()).map((x) => [x.id, x.weightKg]), [[p.id, 77]]);
+});
+
+Deno.test("a weight the cloud does not take goes up as no weight, so the photo is still saved", () => {
+  const kg = (weightKg: number | null) => rowFromPhoto({ ...ph("a", "2026-01-01"), weightKg }, "u1").weight_kg;
+  assertEquals([kg(80.25), kg(20), kg(400), kg(19.9), kg(401), kg(NaN), kg(null)], [80.25, 20, 400, null, null, null, null]);
+});

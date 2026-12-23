@@ -161,7 +161,8 @@ export function photoCloud(supabase: SupabaseClient, userId: string): PhotoCloud
     },
     async uploadFile(id) {
       const bytes = await fileOf(userId, id).bytes();
-      must(await files.upload(path(id), bytes.buffer as ArrayBuffer, { contentType: 'image/jpeg', upsert: true }));
+      // A copy, so the buffer holds this photo and nothing else.
+      must(await files.upload(path(id), bytes.slice().buffer as ArrayBuffer, { contentType: 'image/jpeg', upsert: true }));
     },
     async saveRow(p) {
       must(await supabase.from('progress_photos').upsert(rowFromPhoto(p, userId)));
