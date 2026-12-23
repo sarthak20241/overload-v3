@@ -703,8 +703,15 @@
  },
  "77e0e6af-a7e4-4b66-8907-c531e7263c7a": {
   "name": "Knee/Hip Raise On Parallel Bars",
-  "src": "rawB/men__abs__Vertical_Leg_Raise_(on_parallel_bars).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/o-one-arm-cable-lateral-raise_captains-chair-knee-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "112",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  },
  "79040100-819c-4d43-8947-bda65848a34b": {
   "name": "Machine Shoulder Press",
@@ -2057,10 +2064,14 @@
  },
  "3fe464ae-a3aa-4eab-b06e-8f2b81621f15": {
   "name": "Reverse Grip Triceps Pushdown",
-  "src": "gen/rev-pushdown.mp4",
   "style": "gen",
+  "src": "gen/pairs/o-glute-bridge_reverse-grip-pushdown.mp4",
+  "side": "R",
   "env": {
-   "XF": "0.6"
+   "T0": "90",
+   "T1": "138",
+   "EASE": "0.4",
+   "CYCLES": "3"
   }
  },
  "591dc67c-64d0-4143-b7fe-f3eeb4577080": {
@@ -3482,6 +3493,318 @@
   "env": {
    "T0": "18",
    "T1": "91",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8e81c54e-5ea5-55ac-934e-471805e5de1d": {
+  "name": "Bodyweight Split Squat",
+  "style": "gen",
+  "src": "gen/pairs/o-bodyweight-split-squat_weighted-dip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "110",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "9d198b7b-49c3-5f92-b242-e1079eb27fa4": {
+  "name": "Weighted Dips",
+  "style": "gen",
+  "src": "gen/pairs/o-bodyweight-split-squat_weighted-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "43",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8bb8b91e-5acf-5ed8-bce0-299c822d3b45": {
+  "name": "Single Leg Hip Thrust (Dumbbell)",
+  "style": "gen",
+  "src": "gen/pairs/o-single-leg-hip-thrust-db_weighted-hanging-leg-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "42",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2f35b638-67f8-5825-94de-5b46cc2d6e2b": {
+  "name": "Weighted Hanging Leg Raise",
+  "style": "gen",
+  "src": "gen/pairs/o-single-leg-hip-thrust-db_weighted-hanging-leg-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "42",
+   "T1": "78",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3471503a-e512-5894-9e29-1c068add0d89": {
+  "name": "Preacher Curl (Barbell)",
+  "style": "gen",
+  "src": "gen/pairs/o-preacher-curl-barbell_seated-knee-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "42",
+   "T1": "120",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "56261ea6-f37d-56c4-8a6e-c486e5eb0ad3": {
+  "name": "Seated Knee Raise",
+  "style": "gen",
+  "src": "gen/pairs/o-preacher-curl-barbell_seated-knee-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "42",
+   "T1": "126",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3208bd91-4c8f-5c96-8940-f8caaa9eb10f": {
+  "name": "Nordic Curl",
+  "style": "gen",
+  "src": "gen/pairs/o-nordic-curl_seal-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "28",
+   "T1": "222",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "42b7e1f9-4428-5048-af84-e412819b21b2": {
+  "name": "Seal Row",
+  "style": "gen",
+  "src": "gen/pairs/o-nordic-curl_seal-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "42",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a91e373d-4c02-5977-99e5-d908ebc469d8": {
+  "name": "Wide Pull Up",
+  "style": "gen",
+  "src": "gen/pairs/o-wide-grip-pull-up_incline-lateral-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "64",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5dfe6cad-86b9-533f-950e-45e898f839e2": {
+  "name": "One Arm Cable Lateral Raise",
+  "style": "gen",
+  "src": "gen/pairs/o-one-arm-cable-lateral-raise_captains-chair-knee-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "104",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "575237c1-7c1f-53a7-88f1-8a227a7815f3": {
+  "name": "Landmine Press",
+  "style": "gen",
+  "src": "gen/pairs/o-landmine-press_smith-hip-thrust.mp4",
+  "side": "L",
+  "env": {
+   "T0": "34",
+   "T1": "110",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e719b241-8310-53f9-a125-2fe2796e41da": {
+  "name": "Hip Thrust (Smith Machine)",
+  "style": "gen",
+  "src": "gen/pairs/o-landmine-press_smith-hip-thrust.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "82",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8345bf32-b8e8-51a1-b528-5f8bce094fd0": {
+  "name": "Smith Machine Lunge",
+  "style": "gen",
+  "src": "gen/pairs/o-smith-reverse-lunge_spider-curl-db.mp4",
+  "side": "L",
+  "env": {
+   "T0": "28",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c9947b13-a785-5083-8b21-09145c885c9e": {
+  "name": "Spider Curl (Dumbbell)",
+  "style": "gen",
+  "src": "gen/pairs/o-smith-reverse-lunge_spider-curl-db.mp4",
+  "side": "R",
+  "env": {
+   "T0": "42",
+   "T1": "86",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "36d7ab61-301b-5fdb-b6ec-a2e76a2ce9d8": {
+  "name": "Reverse Lunge",
+  "style": "gen",
+  "src": "gen/pairs/o-reverse-lunge.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "135",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6eaaa5f4-93b8-5732-a681-ea74bc16b956": {
+  "name": "Superman Pull",
+  "style": "gen",
+  "src": "gen/pairs/o-reverse-lunge_superman-pull.mp4",
+  "side": "R",
+  "env": {
+   "T0": "106",
+   "T1": "156",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a1518837-d7ca-5a36-a5dd-9b26e74bab66": {
+  "name": "Hip Thrust (Machine)",
+  "style": "gen",
+  "src": "gen/pairs/o-hip-thrust-machine_weighted-russian-twist.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "86",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b60b4238-07f6-56cb-b608-2710b004b5fe": {
+  "name": "Russian Twist (Weighted)",
+  "style": "gen",
+  "src": "gen/pairs/o-hip-thrust-machine_weighted-russian-twist.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "92",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8c27a61d-532b-53ef-a187-f7f26065205a": {
+  "name": "Shrug (Smith Machine)",
+  "style": "gen",
+  "src": "gen/pairs/o-smith-shrug.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "54",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "83e19775-9cb9-469d-a2a9-fe61d79ca766": {
+  "name": "Decline Reverse Crunch",
+  "style": "gen",
+  "src": "gen/pairs/o-smith-shrug_decline-reverse-crunch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "138",
+   "T1": "206",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e4bd4178-178b-4c23-a254-6df234ee2cf4": {
+  "name": "Barbell Ab Rollout - On Knees",
+  "style": "gen",
+  "src": "gen/pairs/o-ab-rollout_bench-leg-pull-in.mp4",
+  "side": "L",
+  "env": {
+   "T0": "78",
+   "T1": "186",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b38acc0f-30c4-4cf9-8ec0-b5d9ba355953": {
+  "name": "Flat Bench Leg Pull-In",
+  "style": "gen",
+  "src": "gen/pairs/o-ab-rollout_bench-leg-pull-in.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "62",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7ded3064-ff63-4289-9dc3-2c4ca161e51a": {
+  "name": "Step-up with Knee Raise",
+  "style": "gen",
+  "src": "gen/pairs/o-step-up-knee-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "46",
+   "T1": "183",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e261bfaa-c20d-46f2-8d8d-7732854d2fb4": {
+  "name": "Lying Cable Curl",
+  "style": "gen",
+  "src": "gen/pairs/o-step-up-knee-raise_lying-cable-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "28",
+   "T1": "156",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3f275583-dd6e-5633-b842-504a80228352": {
+  "name": "Sumo Squat (Dumbbell)",
+  "style": "gen",
+  "src": "gen/pairs/o-dumbbell-sumo-squat_pike-push-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "30",
+   "T1": "140",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4a2adec7-273d-5673-abca-b6e044a3e71d": {
+  "name": "Pike Push Up",
+  "style": "gen",
+  "src": "gen/pairs/o-dumbbell-sumo-squat_pike-push-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "84",
    "EASE": "0.4",
    "CYCLES": "3"
   }
