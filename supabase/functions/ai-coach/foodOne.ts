@@ -636,8 +636,9 @@ export function buildLines(line: FactLine, refs: Refs, ctx: BuildCtx): { items: 
     return { error: `"${line.name}" has ${built.items.length} foods, so typed cannot say which one the numbers are for. If they are for the whole meal, send one line with source user_typed. If not, leave typed out.` };
   }
   // Their numbers replace the source's own, one by one. The row's id goes: with
-  // it the app would write the row's numbers back.
-  const { copied_from: _, ...it } = built.items[0];
+  // it the app would write the row's numbers back. So do the "verified" badge
+  // and the site's name: that site does not print these numbers.
+  const { copied_from: _c, verified: _v, source_site: _s, ...it } = built.items[0];
   const mixed = { ...it, ...line.typed, food_id: null };
   // The line is "typed by them" only when the calories are. A guess with their
   // protein stays a guess: marked as typed, food memory would keep it over a label.

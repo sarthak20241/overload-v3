@@ -6290,6 +6290,8 @@ const ENERGY_NOT_IN_MACROS =
  * than none: it is saved for everybody. Live 2026-12-23: two blogs, 165 and 390
  * kcal "per 100", gave a middle of 277.5 that fits neither its own macros nor
  * the drink, and a 240 kcal coffee was shown as 985.
+ * Far-apart sources are refused only when there are two: nothing says which is
+ * right. With three or more, one wrong page does not move the median.
  */
 export function badLabel(
   name: string,

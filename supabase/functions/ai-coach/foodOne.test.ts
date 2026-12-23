@@ -1181,6 +1181,19 @@ Deno.test("a row line keeps the numbers they gave, and takes the rest from the r
   assertEquals([it.origin, it.food_id], ["catalog", null]);
 });
 
+Deno.test("a label line with a number of theirs no longer says it was checked on that site", () => {
+  const refs = new Refs();
+  const ref = refs.catalog(row({ verified: true, source_site: "example.com" }));
+  const made = (typed: Record<string, number> | null) => {
+    const b = buildLines(readFactLine({ name: "Guava, raw", quantity: 100, unit: "g", grams: 100, amount_assumed: false, source: "catalog", ref, per: null, typed }) as FactLine, refs, { defaultMeal: "snack", tier: "fast" });
+    assert("items" in b);
+    return [b.items[0].verified, b.items[0].source_site];
+  };
+  assertEquals(made(null), [true, "example.com"]);
+  assertEquals(made({ protein_g: 9 }), [undefined, undefined]);
+  assertEquals(made({ kcal: 90 }), [undefined, undefined]);
+});
+
 Deno.test("only protein typed: guessed calories stay a guess, so a real label can replace them later", () => {
   const made = (typed: Record<string, number>) => {
     const b = buildLines(readFactLine(est({ name: "Protein bar", quantity: 1, unit: "bar", grams: 60, per: "piece", piece_grams: 60, kcal: 220, protein_g: 12, carb_g: 22, fat_g: 7, typed })) as FactLine, new Refs(), { defaultMeal: "snack", tier: "fast" });
