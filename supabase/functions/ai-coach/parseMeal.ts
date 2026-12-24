@@ -3701,6 +3701,7 @@ export function consensusPanel(
 
 export function reconcileReadings(
   readings: SourceReading[],
+  name = "",
 ): { per100: Omit<Per100, "fiber_g">; fiber_g: number | null; how: string } | { reason: string } {
   if (readings.length === 0) return { reason: "no readings" };
 
@@ -3916,27 +3917,25 @@ export function reconcileReadings(
 
   // Physics before belief: sources agreeing on an impossible number is still an
   // impossible number, and one that would then be cached and promoted.
-  let lastBad = "";
-  for (const a of attempts) {
-    const bad = implausiblePer100(a.per100);
-    if (!bad) {
-      if (a.fiber_g !== undefined) {
-        return { per100: a.per100, fiber_g: a.fiber_g, how: a.how };
-      }
-      const fibers = stated((r) => r.per_100.fiber_g);
-      // Which tier answered, so production can tell a normal reconciliation from
-      // a rescue. Without this the `how` labels were written and never read, and
-      // a food quietly falling through to the last resort looked identical to
-      // one the pools handled first time.
-      return {
-        per100: a.per100,
-        fiber_g: fibers.length > 0 ? median(fibers) : null,
-        how: a.how,
-      };
-    }
-    lastBad = bad;
-  }
-  return { reason: lastBad };
+  //
+  // Then the calories: the first row whose macros explain them. A blend can pair
+  // one page's macros with a middle of two calorie figures, and badLabel would
+  // refuse it while a complete page beside it is fine. When no row fits, the
+  // first one stands and badLabel says why it is refused.
+  const fibers = stated((r) => r.per_100.fiber_g);
+  const fiberOf = (a: (typeof attempts)[number]) =>
+    a.fiber_g !== undefined ? a.fiber_g : fibers.length > 0 ? median(fibers) : null;
+  const possible = attempts.filter((a) => !implausiblePer100(a.per100));
+  const fitting = ENERGY_NOT_IN_MACROS.test(name)
+    ? undefined
+    : possible.find((a) => energyMisfit({ ...a.per100, fiber_g: fiberOf(a) }) === null);
+  const chosen = fitting ?? possible[0];
+  if (!chosen) return { reason: implausiblePer100(attempts[attempts.length - 1].per100) ?? "" };
+  // Which tier answered, so production can tell a normal reconciliation from
+  // a rescue. Without this the `how` labels were written and never read, and
+  // a food quietly falling through to the last resort looked identical to
+  // one the pools handled first time.
+  return { per100: chosen.per100, fiber_g: fiberOf(chosen), how: chosen.how };
 }
 
 /**
@@ -4057,7 +4056,7 @@ export async function superLookupOne(
   const finding = await webFindingFor(deps, item, onUsage, onCall, onStep, onRenamed, onNoLabel);
   if (!finding || finding.readings.length === 0) return null;
 
-  const reconciled = reconcileReadings(finding.readings);
+  const reconciled = reconcileReadings(finding.readings, foodLabel(item));
   if ("reason" in reconciled) {
     deps.log?.(`[parse_meal] super lookup rejected "${item.name}": ${reconciled.reason}`);
     return null;
@@ -6967,7 +6966,7 @@ export async function runParseMeal(
  * whose numbers are not known, the dish's own per-100 g is kept at the new
  * weight.
  */
-export function finishOrigins(items: ParsedItem[], text: string): ParsedItem[] {
+export function finishOrigins(items: ParsedItem[], text: string, otherFoods: string[] = []): ParsedItem[] {
   return items.map((it, idx) => {
     const line: ParsedItem = { ...it, origin: originOf(it) };
     const recipe = parseRecipe(it.recipe);
@@ -6977,7 +6976,8 @@ export function finishOrigins(items: ParsedItem[], text: string): ParsedItem[] {
     // The weight may belong to another line on the card ("sabji and 60 g
     // paneer" logs paneer on its own): then it is not this dish's.
     const partKey = recipe[hit.part].name.toLowerCase().split(/\s+/).pop() ?? "";
-    if (partKey.length > 2 && items.some((o, j) => j !== idx && o.food_name.toLowerCase().includes(partKey))) {
+    const others = [...items.filter((_, j) => j !== idx).map((o) => o.food_name), ...otherFoods];
+    if (partKey.length > 2 && others.some((o) => o.toLowerCase().includes(partKey))) {
       return { ...line, recipe };
     }
     const next = withPartGrams(recipe, hit.part, hit.grams);

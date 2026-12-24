@@ -914,6 +914,9 @@ Deno.test("Starbucks sells its cups by name: Tall and Grande have one size, anot
   assertEquals(servingSize("Tall", "Starbucks vanilla latte"), 354.9);
   assertEquals(servingSize("Grande hot", "starbucks latte"), 473.2);
   assertEquals(servingSize("Tall", "Costa latte"), null);
+  // A cup's size is a drink's: ice cream in it weighs half.
+  assertEquals(servingSize("Tall", "Starbucks coffee ice cream"), null);
+  assertEquals(servingSize("Tall, 1 tbsp", "Starbucks latte"), null);
   // Venti is 20 fl oz hot and 24 cold: not one size, so not guessed.
   assertEquals(servingSize("Venti", "Starbucks latte"), null);
 });
@@ -973,9 +976,15 @@ Deno.test("a fraction is read whole, never by its bottom number", () => {
   // Not a fraction anybody prints: not guessed.
   assertEquals(servingSize("12/355 ml", "Cola"), null);
   assertEquals(servingSize("1/12 cake (55 g)"), 55);
+  assertEquals(servingSize("3/5 oz"), null);
+  assertEquals(servingSize("1/2 cup (120 ml)", "Orange juice"), 120);
+  // A decimal is read whole too, or not at all.
+  assertEquals(servingSize("1 piece (.5 oz)"), 14.2);
+  assertEquals(servingSize("1 piece (0.5 oz)"), 14.2);
+  assertEquals(servingSize("1 bar (1,76 oz)"), null);
 });
 
 Deno.test("what is added to a drink does not change what it is, and a shop's name does not make a muffin a drink", () => {
-  for (const food of ["Costa latte with vanilla syrup", "Iced coffee with ice cream", "Starbucks strawberry refresher"]) assertEquals(servingSize("Medium (16 fl oz)", food), 473.2, food);
-  for (const food of ["Starbucks blueberry muffin", "Coffee syrup", "Coffee ice cream", "Porridge with milk", "Cookies with milk", "Milk, condensed"]) assertEquals(servingSize("1 (12 fl oz)", food), null, food);
+  for (const food of ["Costa latte with vanilla syrup", "Iced coffee with ice cream", "Starbucks strawberry refresher", "Hot chocolate", "Chocolate milk", "Coconut water"]) assertEquals(servingSize("Medium (16 fl oz)", food), 473.2, food);
+  for (const food of ["Starbucks blueberry muffin", "Coffee syrup", "Coffee ice cream", "Porridge with milk", "Cookies with milk", "Milk, condensed", "Shake Shack burger", "Water chestnuts", "Beer-battered fish", "Milk chocolate"]) assertEquals(servingSize("1 (12 fl oz)", food), null, food);
 });

@@ -522,12 +522,12 @@ function typedWeight(text: string, grams: number, name: string, names: string[] 
   return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/g)].some((m) => {
     const g = massGrams(Number(m[1]), m[2]);
     if (g === null || Math.abs(g - grams) > Math.max(0.5, 0.01 * grams)) return false;
-    const after = weights.slice(m.index + m[0].length).match(/^\s*(?:of\s+)?([a-z]+(?:\s+[a-z]+)*)/)?.[1].split(/\s+/) ?? [];
+    const after = weights.slice(m.index + m[0].length).match(/^\s*(?:of\s+)?([a-z]+(?:(?:\s+|-)[a-z]+)*)/)?.[1].split(/[\s-]+/) ?? [];
     const next = fitsName(after, own, others);
     if (next !== null) return next;
     // "anjeer and rice, 60 g" is the rice's; "rice, 60 g figs" is the figs'.
-    const gap = after.length && !STOP.has(after[0]) ? /([a-z]+(?:\s+[a-z]+)*)[\s:=-]*$/ : /([a-z]+(?:\s+[a-z]+)*)[\s:=,-]*$/;
-    const before = weights.slice(0, m.index).match(gap)?.[1].split(/\s+/).reverse() ?? [];
+    const gap = after.length && !STOP.has(after[0]) ? /([a-z]+(?:(?:\s+|-)[a-z]+)*)[\s:=-]*$/ : /([a-z]+(?:(?:\s+|-)[a-z]+)*)[\s:=,-]*$/;
+    const before = weights.slice(0, m.index).match(gap)?.[1].split(/[\s-]+/).reverse() ?? [];
     return fitsName(before, own, others) ?? true;
   });
 }
@@ -665,22 +665,25 @@ export function buildLines(line: FactLine, refs: Refs, ctx: BuildCtx): { items: 
   if (built.items.length !== 1) {
     return { error: `"${line.name}" has ${built.items.length} foods, so typed cannot say which one the numbers are for. If they are for the whole meal, send one line with source user_typed. If not, leave typed out.` };
   }
-  // Their numbers replace the source's own, one by one. The row's id goes: with
-  // it the app would write the row's numbers back. So do the "verified" badge
-  // and the site's name: that site does not print these numbers. So do a
-  // recipe's parts: they no longer add up to the line, and finishOrigins would
-  // put their sum in place of the person's number.
-  const { copied_from: _c, verified: _v, source_site: _s, recipe: _r, ...it } = built.items[0];
-  const mixed = { ...it, ...line.typed, food_id: null };
+  return { items: [withTyped(built.items[0], line.typed, ctx, line.name)] };
+}
+
+/** A line with the numbers they typed in place of its own, one by one. */
+function withTyped(item: ParsedItem, typed: Typed, ctx: Pick<BuildCtx, "text" | "names">, name: string): ParsedItem {
+  // What scales a line (a count applied twice, a recipe's part at another
+  // weight) comes first: after it, their numbers would move too.
+  const others = (ctx.names ?? []).filter((n) => memoryKey(n) !== memoryKey(name));
+  const [settled] = finishOrigins([unitWeightMatchesGrams(item)], ctx.text ?? "", others);
+  // The row's id goes: with it the app would write the row's numbers back. So
+  // do the "verified" badge and the site's name: that site does not print these
+  // numbers. So do a recipe's parts: they no longer add up to the line.
+  const { copied_from: _c, verified: _v, source_site: _s, recipe: _r, ...it } = settled;
+  const mixed = { ...it, ...typed, food_id: null };
   // The line is "typed by them" only when the calories are. A guess with their
   // protein stays a guess: marked as typed, food memory would keep it over a label.
-  return {
-    items: [
-      line.typed.kcal !== undefined
-        ? { ...mixed, source: "manual", origin: "user_typed", confidence: "high" }
-        : { ...mixed, origin: originOf(built.items[0]) },
-    ],
-  };
+  return typed.kcal !== undefined
+    ? { ...mixed, source: "manual", origin: "user_typed", confidence: "high" }
+    : { ...mixed, origin: originOf(settled) };
 }
 
 function buildFromFact(line: FactLine, refs: Refs, ctx: BuildCtx): { items: ParsedItem[] } | { error: string } {
@@ -1507,9 +1510,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const reply = clean(by("reply")[0]?.input.text, 600);
     const question = clean(by("ask_user")[0]?.input.question, 300);
     const nameOf = (raw: unknown) => (raw && typeof raw === "object" && typeof (raw as { name?: unknown }).name === "string" ? [(raw as { name: string }).name] : []);
-    // An edited line's old name ("Figs", now "Anjeer") is the same food, not another.
-    const edited = new Set(by("edit_line").map((x) => lineIndexOf(x.input.line, card.length)));
-    const names = [...card.filter((_, i) => !edited.has(i)).map((c) => c.food_name), ...uses.flatMap((x) => [...nameOf(x.input), ...(linesProblem(x.input.lines) ? [] : linesOf(x.input.lines).flatMap(nameOf))])];
+    const newNames = uses.flatMap((x) => [...nameOf(x.input), ...(linesProblem(x.input.lines) ? [] : linesOf(x.input.lines).flatMap(nameOf))]);
+    const names = [...card.map((c) => c.food_name), ...newNames];
     const build = { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text, names };
 
     // A save card.
@@ -1582,15 +1584,15 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         const i = lineIndexOf(x.input.line, card.length);
         if (i === null) { errors.push(`edit_line: ${String(x.input.line)} is not a line of the card.`); continue; }
         const old = card[i];
+        // This line's old name ("Figs", now "Anjeer") is the same food, not another.
+        const others = [...card.filter((_, k) => k !== i).map((c) => c.food_name), ...newNames];
         const hasFact = typeof x.input.source === "string" || x.input.kcal != null;
         if (hasFact) {
           // No new amount: the line keeps its own weight.
           const sameAmount = x.input.quantity == null && x.input.unit == null && x.input.grams == null;
           const line = readFactLine({ name: old.food_name, quantity: old.quantity, unit: old.serving_label, ...x.input, grams: sameAmount ? old.grams : x.input.grams ?? null });
           if ("error" in line) { errors.push(line.error); continue; }
-          // The other edited lines are still other foods.
-          const rest = card.filter((_, k) => k !== i && edited.has(k)).map((c) => c.food_name);
-          const built = buildLines(line, ctx.refs, { ...build, names: [...names, ...rest], defaultMeal: line.meal ?? old.meal_type ?? input.defaultMeal });
+          const built = buildLines(line, ctx.refs, { ...build, names: others, defaultMeal: line.meal ?? old.meal_type ?? input.defaultMeal });
           if ("error" in built) { errors.push(built.error); continue; }
           pick(line, built.items);
           next[i] = built.items[0];
@@ -1599,15 +1601,23 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
           if (otherFood(old, built.items[0], input.text)) replaced.push({ id: `L${i + 1}`, from: old.food_name, to: built.items[0].food_name });
           continue;
         }
+        const theirs = readTyped(x.input.typed);
+        const amount = x.input.quantity != null || x.input.unit != null || x.input.grams != null;
+        if (!theirs && !amount && [x.input.protein_g, x.input.carb_g, x.input.fat_g, x.input.fiber_g].some((v) => v != null)) {
+          errors.push(`edit_line ${String(x.input.line)}: a macro alone changes nothing. If they gave the number, send it in typed. If it is yours, give source and the whole fact.`);
+          continue;
+        }
         const scaled = rescaleLine(old, { quantity: num(x.input.quantity), unit: typeof x.input.unit === "string" && x.input.unit.trim() ? flat(x.input.unit) : null, grams: num(x.input.grams) });
         if (!scaled) { errors.push(`edit_line ${String(x.input.line)}: give grams, the weight of the whole line at the new amount.`); continue; }
         const renamed = clean(x.input.name, 120);
+        const line = theirs ? withTyped(scaled, theirs, { ...build, names: others }, old.food_name) : scaled;
         next[i] = {
-          ...scaled,
+          ...line,
           ...(renamed ? { food_name: renamed } : {}),
           ...(isMeal(x.input.meal) ? { meal_type: x.input.meal } : {}),
           ...(typeof x.input.note === "string" && x.input.note.trim() ? { assumption: clean(x.input.note, 160) } : {}),
         };
+        if (theirs) typed.add(next[i]!);
         touched.push(next[i]!);
       }
       for (const x of by("remove_lines")) {

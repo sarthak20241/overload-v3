@@ -1155,6 +1155,8 @@ Deno.test("a weight typed for another food on the card does not change this one'
   assertEquals(grams("2 chicken curry and 60 g chicken", ["Chicken"], "Chicken curry"), 40);
   assertEquals(grams("60 g chicken curry and 2 chicken", ["Chicken"], "Chicken curry"), 60);
   assertEquals(grams("2 chicken curry (60 g) and chicken", ["Chicken"], "Chicken curry"), 60);
+  assertEquals(grams("2 bowls (60 g chicken-curry) and 2 chicken pieces", ["Chicken"], "Chicken curry"), 60);
+  assertEquals(grams("2 chicken curry, 60 g chicken - curry later", ["Chicken"], "Chicken curry"), 40);
 });
 
 Deno.test("an edited line's old name is the same food, so its typed weight counts", async () => {
@@ -1175,17 +1177,55 @@ Deno.test("their own calories stay when the message also gives one part of a rem
   const part = (name: string, grams: number, kcal: number) => ({ name, grams, per100: { kcal, protein_g: 5, carb_g: 5, fat_g: 5 } });
   (paneer.memory as unknown as Record<string, unknown>).recipe = [part("paneer", 100, 290), part("tomato gravy", 100, 80)];
   (paneer.memory as unknown as Record<string, unknown>).origin = "recipe";
-  const made = (typed: Record<string, number> | null) => {
+  const made = (typed: Record<string, number> | null, names = ["Paneer sabji"]) => {
     const refs = new Refs();
     const ref = refs.own(paneer);
     const text = "paneer sabji with 60 g paneer, 300 kcal";
-    const b = buildLines(readFactLine(est({ name: "Paneer sabji", quantity: 1, unit: "bowl", grams: null, source: "own_food", ref, per: null, kcal: null, typed })) as FactLine, refs, { defaultMeal: "lunch", tier: "fast", text });
+    const b = buildLines(readFactLine(est({ name: "Paneer sabji", quantity: 1, unit: "bowl", grams: null, source: "own_food", ref, per: null, kcal: null, typed })) as FactLine, refs, { defaultMeal: "lunch", tier: "fast", text, names });
     assert("items" in b);
     return finishOrigins(b.items, text)[0];
   };
   assertEquals([made({ kcal: 300 }).kcal, made({ kcal: 300 }).origin], [300, "user_typed"]);
+  // The part's new weight still counts: 60 g paneer and 100 g gravy.
+  const p = made({ protein_g: 30 });
+  assertEquals([p.grams, p.protein_g, p.carb_g], [160, 30, 8]);
+  // Unless those 60 g are another line's.
+  assertEquals(made({ protein_g: 30 }, ["Paneer sabji", "Paneer tikka"]).grams, 200);
   // With no number of theirs the parts still follow the message.
   assertEquals(made(null).grams, 160);
+});
+
+Deno.test("an edited line is still another food for a line added in the same turn", async () => {
+  const anjeer = own("Anjeer", { unit: { label: "piece", grams: 20 } as OwnFood["recall"]["unit"] });
+  const turn = [
+    { name: "edit_line", input: { line: "L1", quantity: 60, unit: "g" } },
+    { name: "add_lines", input: { lines: [est({ name: "Anjeer", source: "own_food", ref: "O1", quantity: 2, unit: "piece", grams: 60, per: null, kcal: null })] } },
+  ];
+  const m = scripted([turn, turn]);
+  const items = logged(await runFoodOne(withCard([cardItem({ food_name: "Rice", quantity: 100, serving_label: "g", grams: 100, kcal: 130, protein_g: 2.7, carb_g: 28, fat_g: 0.3 })], { text: "make rice 60 g and add 2 anjeer" }), deps(m, { ownFoods: () => Promise.resolve([anjeer]) })));
+  assertEquals(items.map((i) => i.grams), [60, 40]);
+});
+
+Deno.test("edit_line with only their number: it goes on the line, the rest stays", async () => {
+  const edit = (input: Record<string, unknown>) => [{ name: "edit_line", input: { line: "L1", ...input } }];
+  const run = async (text: string, turns: Use[][]) => {
+    const m = scripted(turns);
+    return { it: logged(await runFoodOne(withCard([cardItem()], { text }), deps(m)))[0], calls: m.calls() };
+  };
+  const a = await run("the roti had 10 g protein", [edit({ typed: { protein_g: 10 } })]);
+  assertEquals([a.it.kcal, a.it.protein_g, a.it.grams, a.it.origin, a.calls], [240, 10, 80, "guess", 1]);
+  const b = await run("the roti was 260 kcal", [edit({ typed: { kcal: 260 } })]);
+  assertEquals([b.it.kcal, b.it.origin, b.it.source], [260, "user_typed", "manual"]);
+  // A bare macro says neither whose number it is nor for how much: asked once.
+  const c = await run("the roti had 10 g protein", [edit({ protein_g: 10 }), edit({ typed: { protein_g: 10 } })]);
+  assertEquals([c.it.protein_g, c.calls], [10, 2]);
+});
+
+Deno.test("a count applied twice is put right without moving the number they typed", async () => {
+  const line = est({ name: "Bread", quantity: 2, unit: "slice (25 g)", grams: 100, kcal: 250, protein_g: 8, carb_g: 48, fat_g: 3, typed: { protein_g: 9 } });
+  const m = scripted([[{ name: "log_meal", input: { lines: [line] } }], [{ name: "log_meal", input: { lines: [line] } }]]);
+  const it = logged(await runFoodOne(input({ text: "2 slices bread, protein 9 g" }), deps(m)))[0];
+  assertEquals([it.grams, it.kcal, it.protein_g], [50, 125, 9]);
 });
 
 Deno.test("a macro in a list, name first and no colon, is a typed macro", () => {

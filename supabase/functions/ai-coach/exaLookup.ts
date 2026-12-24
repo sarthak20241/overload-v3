@@ -472,7 +472,8 @@ export type DropReason =
   | "kcal_too_high"
   | "macros_over_100";
 
-const NUM = "(\\d+(?:\\.\\d+)?)\\s*";
+/** A whole number: ".5 oz" is half an ounce, and "1,76 oz" is not 76. */
+const NUM = "(?<![\\d.,])(\\d+(?:\\.\\d+)?|\\.\\d+)\\s*";
 /** One unit of a printed weight, in g. */
 const WEIGHT_UNITS: Array<[RegExp, number]> = [
   [new RegExp(`${NUM}(?:g|gm|gms|grams?)\\b`, "i"), 1],
@@ -486,9 +487,9 @@ const VOLUME_UNITS: Array<[RegExp, number]> = [
 ];
 /** Foods where 1 ml is about 1 g. */
 const DRINK =
-  /\b(?:coffee|latte|cappuccino|mocha|espresso|americano|macchiato|cortado|flat white|cold brew|frapp\w*|tea|chai|matcha|cocoa|hot chocolate|milk|\w*shakes?|smoothies?|juices?|nectar|sodas?|colas?|coke|pepsi|sprite|fanta|lemonade|drinks?|beverages?|refreshers?|water|lassi|buttermilk|chaas|sharbat|kombucha|beer|lager|wine|cider)\b/gi;
+  /\b(?:coffee|latte|cappuccino|mocha|espresso|americano|macchiato|cortado|flat white|cold brew|frapp\w*|tea|chai|matcha|cocoa|hot chocolate|milk|\w*shakes?(?! shack)|smoothies?|juices?|nectar|sodas?|colas?|coke|pepsi|sprite|fanta|lemonade|drinks?|beverages?|refreshers?|water(?! chestnut)|lassi|buttermilk|chaas|sharbat|kombucha|beer(?![- ]batter)|lager|wine|cider)\b/gi;
 /** ... and foods named after a drink that are not one: ice cream is half air. */
-const NOT_A_DRINK = /\b(?:ice[- ]?cream|gelato|kulfi|sorbet|frozen|powder|syrup|condensed(?: milk)?|concentrate|creamer|cakes?|pudding|yogh?urt|chocolate bar|biscuits?|cookies?)\b/gi;
+const NOT_A_DRINK = /\b(?:ice[- ]?cream|gelato|kulfi|sorbet|frozen|powder|syrup|condensed(?: milk)?|concentrate|creamer|cakes?|pudding|yogh?urt|(?<!hot |drinking )chocolates?|biscuits?|cookies?)\b/gi;
 /** The last food word says what it is: a "cookies and cream milkshake" is a
  *  drink, a "coffee ice cream" is not. What comes "with" it does not count: a
  *  latte with vanilla syrup is a drink, porridge with milk is not. */
@@ -527,7 +528,7 @@ export function servingSize(label: string | null | undefined, food = ""): number
     const n = Number(text.match(re)?.[1]);
     if (n > 0) return round1(n * per);
   }
-  if (!/\bstarbucks\b/i.test(food)) return null;
+  if (!drink || !/\bstarbucks\b/i.test(food)) return null;
   const cup = label.toLowerCase().match(/\b(short|tall|grande)\b/)?.[1];
   return cup ? round1(STARBUCKS_CUPS[cup] * 29.5735) : null;
 }
