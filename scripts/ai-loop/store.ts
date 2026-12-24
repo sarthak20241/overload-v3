@@ -2,7 +2,9 @@
 // messages. ~/.config/overload/loops/food (LOOP_HOME to change it).
 import type { BankFood, Issue, ReplayCase, ReplayRun, Score } from "./core.ts";
 
-export const HOME = Deno.env.get("LOOP_HOME") ?? `${Deno.env.get("HOME")}/.config/overload/loops/food`;
+const home = Deno.env.get("HOME");
+if (!home && !Deno.env.get("LOOP_HOME")) throw new Error("HOME is not set. Set LOOP_HOME to the folder of the loop's memory.");
+export const HOME = Deno.env.get("LOOP_HOME") ?? `${home}/.config/overload/loops/food`;
 export const REPO = new URL("../../", import.meta.url).pathname;
 
 export interface Round {

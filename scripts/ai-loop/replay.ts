@@ -81,6 +81,8 @@ export async function cliModel(): Promise<FoodOneDeps["callModel"]> {
   };
 }
 
+/** The code of THIS folder, your changes included: that is what a replay runs.
+ *  (A cause pack names `origin/main`, the code that people get.) */
 export function codeNow(): string {
   const git = (...a: string[]) => new TextDecoder().decode(new Deno.Command("git", { args: ["-C", REPO, ...a] }).outputSync().stdout).trim();
   return git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain", "--", "supabase/functions") ? "+changes" : "");

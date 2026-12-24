@@ -189,7 +189,8 @@ async function takeMarks(r: Round): Promise<void> {
   const lost = [...list.map((x) => C.midOf(x.id)), ...plants.map((p) => p.mid)].filter((x) => !j.messages.some((q) => q.mid === x));
   if (lost.length) { say(`The judge left out ${lost.length} messages: ${lost.join(", ")}. Send it back, then run \`next\`.`); return; }
   const s = C.scorePlants(j, plants);
-  r.judge_found = `${s.found} of ${s.of}`;
+  // No finished round to take good answers from: nothing was planted.
+  r.judge_found = s.of ? `${s.found} of ${s.of}` : "0 of 0 (not checked)";
   if (s.of && s.found / s.of < C.JUDGE_FLOOR) {
     // Its marks do not count. Another judge does the job from the start.
     for (let i = 1; i <= r.packs; i++) Deno.renameSync(`${dir}/judge/out_${i}.json`, `${dir}/refused_judge_${i}_${Date.now()}.json`);
@@ -206,6 +207,7 @@ async function takeMarks(r: Round): Promise<void> {
   writePacks(`${dir}/cause`, "cause", packs);
   r.stage = "cause"; r.packs = packs.length;
   save(m);
+  if (!s.of) say("WARNING: there was no old good answer to plant a fault in, so nobody checked this judge. Read its marks yourself (`check`) before you act on them.");
   say(`Marks are in. The judge found ${r.judge_found} faults that we put in. Code changed ${r.judge_slips} of its ${clean.lines.length} marks (arithmetic).`);
   say(`${bad.length} of ${list.length} messages need a cause.`);
   if (!packs.length) return await finish(r);
