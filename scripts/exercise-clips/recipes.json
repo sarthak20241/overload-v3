@@ -4132,5 +4132,101 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "389827d7-3e6c-51c2-bcef-bbbf16f35d7f": {
+  "name": "Squeeze Press",
+  "style": "gen",
+  "src": "gen/pairs/p-squeeze-press_reverse-nordic-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "62",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "848da3ec-c693-502a-8efe-51dd382bf8ae": {
+  "name": "Reverse Nordic Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-squeeze-press_reverse-nordic-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "98",
+   "T1": "226",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "397107b7-eee1-5ea8-aee0-caadaec9c547": {
+  "name": "Pistol Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-pistol-squat_heel-elevated-goblet-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "216",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8eb0199c-e273-576b-bc2e-8c7361d62754": {
+  "name": "Heel-Elevated Goblet Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-pistol-squat_heel-elevated-goblet-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "222",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "09d95ccf-9615-51bd-8093-1ff6f8f7284d": {
+  "name": "Wall Sit",
+  "style": "gen",
+  "src": "gen/pairs/p-wall-sit_cable-front-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "230",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "33e8bc49-75d8-521d-8a4c-4bfc6ee2a63d": {
+  "name": "Cable Front Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-wall-sit_cable-front-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "28",
+   "T1": "80",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0dab9c29-9186-56af-a8c5-7e380ed756ea": {
+  "name": "Lateral Step-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-lateral-step-up_single-leg-hip-thrust.mp4",
+  "side": "L",
+  "env": {
+   "T0": "18",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b5c4fb10-0c5e-55c0-b873-61c422e276fd": {
+  "name": "Single-Leg Hip Thrust",
+  "style": "gen",
+  "src": "gen/pairs/p-lateral-step-up_single-leg-hip-thrust.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "64",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
