@@ -974,3 +974,8 @@ Deno.test("a fraction is read whole, never by its bottom number", () => {
   assertEquals(servingSize("12/355 ml", "Cola"), null);
   assertEquals(servingSize("1/12 cake (55 g)"), 55);
 });
+
+Deno.test("what is added to a drink does not change what it is, and a shop's name does not make a muffin a drink", () => {
+  for (const food of ["Costa latte with vanilla syrup", "Iced coffee with ice cream", "Starbucks strawberry refresher"]) assertEquals(servingSize("Medium (16 fl oz)", food), 473.2, food);
+  for (const food of ["Starbucks blueberry muffin", "Coffee syrup", "Coffee ice cream", "Porridge with milk", "Cookies with milk", "Milk, condensed"]) assertEquals(servingSize("1 (12 fl oz)", food), null, food);
+});

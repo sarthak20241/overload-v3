@@ -494,23 +494,41 @@ export function massGrams(quantity: number, unit: string): number | null {
   return per && quantity > 0 ? Math.min(quantity * per, 5000) : null;
 }
 
+/** Whose are these words beside a weight: this food's (true), another food's of
+ *  the message (false), or nobody's (null)? The name that fits them best wins:
+ *  "chicken" is the Chicken's, "chicken curry" the Chicken curry's. */
+function fitsName(beside: string[], own: Set<string>, others: Set<string>[]): boolean | null {
+  const like = (name: Set<string>, w: string) => [...name].some((n) => alike(n, w));
+  const stop = beside.findIndex((w) => !like(own, w) && !others.some((o) => like(o, w)));
+  const run = stop < 0 ? beside : beside.slice(0, stop);
+  const score = (name: Set<string>) => {
+    const hits = run.filter((w) => like(name, w)).length;
+    return hits ? hits + hits / (name.size + 1) : 0;
+  };
+  const mine = score(own);
+  const theirs = Math.max(0, ...others.map(score));
+  return mine || theirs ? mine >= theirs : null;
+}
+
 /** Did they write this weight themselves, for this food ("2 anjeer (60 g)")?
  *  In "2 anjeer and 60 g rice" the word beside the weight is another food's of
  *  the same message, so the 60 g is not the anjeer's. */
 function typedWeight(text: string, grams: number, name: string, names: string[] = []): boolean {
   // The 30 g of "30 g protein" is protein, not the food's weight.
-  const weights = text.replace(AMOUNT_FIRST, " ").replace(NAME_FIRST, " ").replace(NAME_LISTED, " ");
-  const own = [...words(name)];
-  const others = names.flatMap((n) => [...words(n)]).filter((w) => !STOP.has(w) && !own.some((o) => alike(o, w)));
-  const isOther = (word: string | undefined) => !!word && others.some((w) => alike(w, word.toLowerCase()));
-  const isOwn = (word: string | undefined) => !!word && own.some((w) => alike(w, word.toLowerCase()));
-  return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/gi)].some((m) => {
+  const weights = text.toLowerCase().replace(AMOUNT_FIRST, " ").replace(NAME_FIRST, " ").replace(NAME_LISTED, " ");
+  const nameWords = (n: string) => new Set([...words(n)].filter((w) => !STOP.has(w)));
+  const own = nameWords(name);
+  const others = names.map(nameWords).filter((o) => o.size !== own.size || [...o].some((w) => !own.has(w)));
+  return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/g)].some((m) => {
     const g = massGrams(Number(m[1]), m[2]);
     if (g === null || Math.abs(g - grams) > Math.max(0.5, 0.01 * grams)) return false;
-    const after = weights.slice(m.index + m[0].length).match(/^\s*(?:of\s+)?([a-z]+)/i)?.[1];
-    if (isOwn(after)) return true;
-    if (isOther(after)) return false;
-    return !isOther(weights.slice(0, m.index).match(/([a-z]+)[\s:=-]*$/i)?.[1]);
+    const after = weights.slice(m.index + m[0].length).match(/^\s*(?:of\s+)?([a-z]+(?:\s+[a-z]+)*)/)?.[1].split(/\s+/) ?? [];
+    const next = fitsName(after, own, others);
+    if (next !== null) return next;
+    // "anjeer and rice, 60 g" is the rice's; "rice, 60 g figs" is the figs'.
+    const gap = after.length && !STOP.has(after[0]) ? /([a-z]+(?:\s+[a-z]+)*)[\s:=-]*$/ : /([a-z]+(?:\s+[a-z]+)*)[\s:=,-]*$/;
+    const before = weights.slice(0, m.index).match(gap)?.[1].split(/\s+/).reverse() ?? [];
+    return fitsName(before, own, others) ?? true;
   });
 }
 
@@ -649,8 +667,10 @@ export function buildLines(line: FactLine, refs: Refs, ctx: BuildCtx): { items: 
   }
   // Their numbers replace the source's own, one by one. The row's id goes: with
   // it the app would write the row's numbers back. So do the "verified" badge
-  // and the site's name: that site does not print these numbers.
-  const { copied_from: _c, verified: _v, source_site: _s, ...it } = built.items[0];
+  // and the site's name: that site does not print these numbers. So do a
+  // recipe's parts: they no longer add up to the line, and finishOrigins would
+  // put their sum in place of the person's number.
+  const { copied_from: _c, verified: _v, source_site: _s, recipe: _r, ...it } = built.items[0];
   const mixed = { ...it, ...line.typed, food_id: null };
   // The line is "typed by them" only when the calories are. A guess with their
   // protein stays a guess: marked as typed, food memory would keep it over a label.
@@ -1487,7 +1507,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const reply = clean(by("reply")[0]?.input.text, 600);
     const question = clean(by("ask_user")[0]?.input.question, 300);
     const nameOf = (raw: unknown) => (raw && typeof raw === "object" && typeof (raw as { name?: unknown }).name === "string" ? [(raw as { name: string }).name] : []);
-    const names = [...(input.card ?? []).map((c) => c.food_name), ...uses.flatMap((x) => [...nameOf(x.input), ...(linesProblem(x.input.lines) ? [] : linesOf(x.input.lines).flatMap(nameOf))])];
+    // An edited line's old name ("Figs", now "Anjeer") is the same food, not another.
+    const edited = new Set(by("edit_line").map((x) => lineIndexOf(x.input.line, card.length)));
+    const names = [...card.filter((_, i) => !edited.has(i)).map((c) => c.food_name), ...uses.flatMap((x) => [...nameOf(x.input), ...(linesProblem(x.input.lines) ? [] : linesOf(x.input.lines).flatMap(nameOf))])];
     const build = { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text, names };
 
     // A save card.
@@ -1566,7 +1588,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
           const sameAmount = x.input.quantity == null && x.input.unit == null && x.input.grams == null;
           const line = readFactLine({ name: old.food_name, quantity: old.quantity, unit: old.serving_label, ...x.input, grams: sameAmount ? old.grams : x.input.grams ?? null });
           if ("error" in line) { errors.push(line.error); continue; }
-          const built = buildLines(line, ctx.refs, { ...build, defaultMeal: line.meal ?? old.meal_type ?? input.defaultMeal });
+          // The other edited lines are still other foods.
+          const rest = card.filter((_, k) => k !== i && edited.has(k)).map((c) => c.food_name);
+          const built = buildLines(line, ctx.refs, { ...build, names: [...names, ...rest], defaultMeal: line.meal ?? old.meal_type ?? input.defaultMeal });
           if ("error" in built) { errors.push(built.error); continue; }
           pick(line, built.items);
           next[i] = built.items[0];

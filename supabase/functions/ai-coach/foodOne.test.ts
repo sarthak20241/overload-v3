@@ -43,7 +43,7 @@ import {
   oneRunMode,
   toolsForOne,
 } from "./foodOne.ts";
-import type { CandidateFood, LabelFound, ParsedItem } from "./parseMeal.ts";
+import { type CandidateFood, finishOrigins, type LabelFound, type ParsedItem } from "./parseMeal.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -1140,14 +1140,52 @@ Deno.test("a weight typed for another food on the card does not change this one'
   const own = ownFoodsFrom(recent as unknown as Parameters<typeof ownFoodsFrom>[0], "fast", false, new Date("2026-12-22T12:00:00Z"));
   const refs = new Refs();
   const ref = refs.own(own[0]);
-  const grams = (text: string, others: string[]) => {
-    const b = buildLines(readFactLine(est({ name: "Anjeer", quantity: 2, unit: "piece", grams: 60, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text, names: ["Anjeer", ...others] });
+  const grams = (text: string, others: string[], name = "Anjeer") => {
+    const b = buildLines(readFactLine(est({ name, quantity: 2, unit: "piece", grams: 60, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text, names: [name, ...others] });
     assert("items" in b);
     return b.items[0].grams;
   };
   for (const x of ["2 anjeer and 60 g rice", "60g of rice, 2 anjeer", "2 anjeer, rice 60 g"]) assertEquals(grams(x, ["Rice, cooked"]), 40, x);
   // Theirs, whatever stands beside it.
   for (const x of ["2 anjeer (60 g) and rice", "2 anjeer 60 g and 60 g rice", "2 anjeer, 60 g total, rice", "2 figs 60 g, rice"]) assertEquals(grams(x, ["Rice, cooked"]), 60, x);
+  // A comma before the weight, and nothing named after it.
+  assertEquals(grams("2 anjeer and rice, 60 g", ["Rice, cooked"]), 40);
+  assertEquals(grams("rice, 60 g figs", ["Rice, cooked"]), 60);
+  // A word two foods share goes to the name it fits best.
+  assertEquals(grams("2 chicken curry and 60 g chicken", ["Chicken"], "Chicken curry"), 40);
+  assertEquals(grams("60 g chicken curry and 2 chicken", ["Chicken"], "Chicken curry"), 60);
+  assertEquals(grams("2 chicken curry (60 g) and chicken", ["Chicken"], "Chicken curry"), 60);
+});
+
+Deno.test("an edited line's old name is the same food, so its typed weight counts", async () => {
+  const card = [cardItem({ food_name: "Figs", quantity: 2, serving_label: "piece", grams: 40, kcal: 100, protein_g: 1.3, carb_g: 25, fat_g: 0.4 }), cardItem()];
+  const anjeer = own("Anjeer", { unit: { label: "piece", grams: 20 } as OwnFood["recall"]["unit"] });
+  const run = async (text: string) => {
+    const turn = [{ name: "edit_line", input: { line: "L1", name: "Anjeer", source: "own_food", ref: "O1", quantity: 2, unit: "piece", grams: 60 } }];
+    const m = scripted([turn, turn]);
+    return logged(await runFoodOne(withCard(card, { text }), deps(m, { ownFoods: () => Promise.resolve([anjeer]) })))[0].grams;
+  };
+  assertEquals(await run("2 figs 60 g, i mean the anjeer"), 60);
+  // The other line of the card is still another food.
+  assertEquals(await run("anjeer, 2 of them, and 60 g roti"), 40);
+});
+
+Deno.test("their own calories stay when the message also gives one part of a remembered recipe", () => {
+  const paneer = own("Paneer sabji", { unit: { label: "bowl", grams: 200 } as OwnFood["recall"]["unit"] });
+  const part = (name: string, grams: number, kcal: number) => ({ name, grams, per100: { kcal, protein_g: 5, carb_g: 5, fat_g: 5 } });
+  (paneer.memory as unknown as Record<string, unknown>).recipe = [part("paneer", 100, 290), part("tomato gravy", 100, 80)];
+  (paneer.memory as unknown as Record<string, unknown>).origin = "recipe";
+  const made = (typed: Record<string, number> | null) => {
+    const refs = new Refs();
+    const ref = refs.own(paneer);
+    const text = "paneer sabji with 60 g paneer, 300 kcal";
+    const b = buildLines(readFactLine(est({ name: "Paneer sabji", quantity: 1, unit: "bowl", grams: null, source: "own_food", ref, per: null, kcal: null, typed })) as FactLine, refs, { defaultMeal: "lunch", tier: "fast", text });
+    assert("items" in b);
+    return finishOrigins(b.items, text)[0];
+  };
+  assertEquals([made({ kcal: 300 }).kcal, made({ kcal: 300 }).origin], [300, "user_typed"]);
+  // With no number of theirs the parts still follow the message.
+  assertEquals(made(null).grams, 160);
 });
 
 Deno.test("a macro in a list, name first and no colon, is a typed macro", () => {

@@ -486,13 +486,15 @@ const VOLUME_UNITS: Array<[RegExp, number]> = [
 ];
 /** Foods where 1 ml is about 1 g. */
 const DRINK =
-  /\b(?:starbucks|coffee|latte|cappuccino|mocha|espresso|americano|macchiato|cortado|flat white|cold brew|frapp\w*|tea|chai|matcha|cocoa|hot chocolate|milk|\w*shakes?|smoothies?|juices?|nectar|sodas?|colas?|coke|pepsi|sprite|fanta|lemonade|drinks?|beverages?|water|lassi|buttermilk|chaas|sharbat|kombucha|beer|lager|wine|cider)\b/gi;
+  /\b(?:coffee|latte|cappuccino|mocha|espresso|americano|macchiato|cortado|flat white|cold brew|frapp\w*|tea|chai|matcha|cocoa|hot chocolate|milk|\w*shakes?|smoothies?|juices?|nectar|sodas?|colas?|coke|pepsi|sprite|fanta|lemonade|drinks?|beverages?|refreshers?|water|lassi|buttermilk|chaas|sharbat|kombucha|beer|lager|wine|cider)\b/gi;
 /** ... and foods named after a drink that are not one: ice cream is half air. */
 const NOT_A_DRINK = /\b(?:ice[- ]?cream|gelato|kulfi|sorbet|frozen|powder|syrup|condensed(?: milk)?|concentrate|creamer|cakes?|pudding|yogh?urt|chocolate bar|biscuits?|cookies?)\b/gi;
 /** The last food word says what it is: a "cookies and cream milkshake" is a
- *  drink, a "coffee ice cream" is not. */
+ *  drink, a "coffee ice cream" is not. What comes "with" it does not count: a
+ *  latte with vanilla syrup is a drink, porridge with milk is not. */
 function isDrink(food: string): boolean {
-  const last = (re: RegExp) => Math.max(-1, ...[...food.matchAll(re)].map((m) => m.index + m[0].length));
+  const main = food.split(/\swith\s/i)[0];
+  const last = (re: RegExp) => Math.max(-1, ...[...main.matchAll(re)].map((m) => m.index + m[0].length));
   return last(DRINK) > last(NOT_A_DRINK);
 }
 /** Starbucks' cup names that have ONE size, in fl oz. Venti is 20 hot and 24 cold. */
