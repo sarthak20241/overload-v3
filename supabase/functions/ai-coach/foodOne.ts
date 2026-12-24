@@ -1272,7 +1272,13 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const cardOpen = !!input.card?.length && !!input.cardItems?.length && input.cardItems.length === input.card.length;
   /** The card as the model was last told it stands. */
   let card: ParsedItem[] = cardOpen ? input.cardItems!.map((it) => ({ ...it, meal_type: it.meal_type ?? input.defaultMeal })) : [];
-  const failed = (reason: string): FoodOneOutcome => ({ kind: "failed", reason, turns, stats });
+  // A checked change the model was shown is not lost when the run ends early.
+  // The words are the app's: the model's own were written before the total.
+  const failed = (reason: string): FoodOneOutcome => {
+    if (!held) return { kind: "failed", reason, turns, stats };
+    steps.push({ iter: turns.length, tool: "one_held", result: { served: true, reason } });
+    return { kind: "log", result: result(card, heldSay, true), turns, stats, answered: true };
+  };
 
   const ctx = await buildContext(input, deps, deps.hintMs ?? FOOD_ONE_CONTEXT_MS);
   stats.context_ms = ctx.ms;
@@ -1290,10 +1296,13 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   let warned = false;
   /** `card` holds a change the model was shown: words alone now serve it. */
   let held = false;
+  let heldSay = "";
   let savedList: SavedMealForParse[] | null = null;
 
+  /** The lines as the person gets them: the app settles a weight here. */
+  const settled = (items: ParsedItem[]) => finishOrigins(items.map(unitWeightMatchesGrams).map(amountMatchesGrams), input.text);
   const result = (items: ParsedItem[], say: string, corrects: boolean): ParseMealResult => {
-    const done = finishOrigins(items.map(unitWeightMatchesGrams).map(amountMatchesGrams), input.text);
+    const done = settled(items);
     return {
       parsed: { meal_type: done[0]?.meal_type ?? input.defaultMeal, items: done, drona_line: say || templateDronaLine(done), corrects_previous: corrects },
       declined: null,
@@ -1466,7 +1475,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       return await deps.app.read(topic);
     }
     if (x.name === COPY_LINES_TOOL.name) {
-      const fake = { text: input.text, defaultMeal: input.defaultMeal, card: [...(input.card ?? []), ...staged.map(asCard)] } as FoodAgentInput;
+      const fake = { text: input.text, defaultMeal: input.defaultMeal, card: [...(held ? card.map(asCard) : input.card ?? []), ...staged.map(asCard)] } as FoodAgentInput;
       const run = await runCopy(a, fake, { threadCard: deps.threadCard, readDiaryLines: deps.readDiaryLines, threadOnScreenRef: deps.threadOnScreenRef ?? null }, onCardOf(fake.card ?? []));
       if (run.error) return { error: run.error };
       const allCopied = run.results.every((r) => r.status === "copied");
@@ -1727,25 +1736,29 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       // It looked something up and now changes the card: it sees the new total
       // before its words are served. Written blind, they said "it was high" over
       // a number that went up.
-      const moved = stats.lookups > 0 && say && corrects && !addedToCard.length && !staged.length && items.length === card.length
-        ? items.flatMap((it, i) => (it === card[i] ? [] : [Math.round(it.kcal) === Math.round(card[i].kcal)
-          ? `L${i + 1} "${card[i].food_name}" stays at ${Math.round(it.kcal)} kcal (${n1(it.grams ?? 0)} g).`
-          : `L${i + 1} "${card[i].food_name}" goes from ${Math.round(card[i].kcal)} to ${Math.round(it.kcal)} kcal (${n1(it.grams ?? 0)} g).`]))
-        : [];
+      const shown = stats.lookups > 0 && !held && say && corrects && !addedToCard.length && !staged.length && items.length === card.length ? settled(items) : [];
+      const moved = shown.flatMap((it, i) => {
+        if (items[i] === card[i]) return [];
+        const [was, now] = [card[i].kcal, it.kcal].map(Math.round);
+        return [{ id: `L${i + 1}`, text: `${card[i].food_name} ${was === now ? `stays at ${now}` : `goes from ${was} to ${now}`} kcal (${n1(it.grams ?? 0)} g).` }];
+      });
+      const real = warnings.length > 0;
       if (moved.length) {
         // Nothing wrong with the lines themselves: the change stands.
         if (!checkLines(touched, { text: input.text, pieces: [], checkPieces: false, card, replaced, picked, typed, all: items }).length) {
-          card = items;
+          card = shown;
           held = true;
+          heldSay = moved.map((m) => m.text).join(" ");
         }
-        warnings.push(`${held ? "The card now shows" : "The card would show"}: ${moved.join(" ")} Is it what your sources say? ` +
+        warnings.push(`${held ? "The card now shows" : "The card would show"}: ${moved.map((m) => `${m.id} ${m.text}`).join(" ")} Is it what your sources say? ` +
           (held ? "If yes, tell them with reply, in words that fit these numbers. If not, call edit_line again." : "Send it again, corrected, with words that fit the numbers."));
       }
       if (warnings.length) {
-        warned = true;
-        stats.warnings = warnings;
+        // The new total alone is news, not a fault: the next change is still checked.
+        warned = real;
+        stats.warnings = [...stats.warnings, ...warnings];
         steps.push({ iter: turns.length, tool: "one_check", result: { warnings } });
-        return { again: { warnings, ...(held ? {} : { note: "Read each one. Then call the tool again: corrected, or the same when your line was right." }) } };
+        return { again: { warnings, ...(moved.length && held ? {} : { note: "Read each one. Then call the tool again: corrected, or the same when your line was right." }) } };
       }
     } else {
       // Asked once already: what still fails is served, and marked unsure.

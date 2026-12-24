@@ -6637,7 +6637,7 @@ function partialFrom(steps: ParseStep[], refused: { why: string; readings: Sourc
   const pages = [...new Set(titles)].slice(0, PARTIAL_PAGES);
   if (!refused && !pages.length) return null;
   return {
-    no_label: refused?.why ?? "no page was surely this exact food",
+    no_label: refused?.why ?? "no page gave a label for exactly this food",
     readings: (refused?.readings ?? []).slice(0, 4).map((r) => ({
       site: siteOfReadings([r]) ?? "a page",
       kcal: stated(r.per_100.kcal), protein_g: stated(r.per_100.protein_g), carb_g: stated(r.per_100.carb_g), fat_g: stated(r.per_100.fat_g),

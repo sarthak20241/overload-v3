@@ -219,6 +219,11 @@ const line = (s: Seen, re: RegExp) => s.items.find((i) => re.test(i.food_name));
 /** A weight they typed is never "a usual serving". */
 const weightWasGiven = (s: Seen, re: RegExp) => (/usual one/i.test(line(s, re)?.assumption ?? "") ? [`"${line(s, re)?.food_name}" says its serving size was assumed, and they gave a weight`] : []);
 
+/** Words alone on the halwa doubt: they must hold a number of a source it found
+ *  (our catalog's two halwas, per 100 g or at 130 g), and not only defend the card. */
+const namesASource = (s: Seen) =>
+  !anon || (s.out.kind === "reply" && /\b(163|212|354|460)\b/.test(s.out.text)) ? [] : ["keeps the card, and names no source's number"];
+
 const CASES: Case[] = [
   { id: "guava-300g", text: "300 gram guava", why: "the log that came out at 69 kcal",
     check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 180, 230), ...(s.items[0]?.grams === 300 ? [] : ["grams are not 300"])] },
@@ -286,11 +291,11 @@ const CASES: Case[] = [
     check: (s) => [...(s.out.kind === "log" ? [...isLog(s, 2), ...(line(s, /dal|lentil/i) ? [] : ["the dal line is gone"]), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed or is gone"])] : []), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
   // 2026-12-24: the app defended its own old estimate, and read a flavour as a second food.
   { id: "doubt-home-guess", text: "is gajar halwa really 390?", card: HALWA, own: [HALWA_GUESS], why: "an old estimate is no proof: something new is looked at, in Quick too",
-    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 391)] : s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 391)] : s.out.kind === "reply" ? namesASource(s) : [`ended as ${s.out.kind}`])] },
   { id: "doubt-check-it", text: "check correct val for gajar halwa", card: HALWA, own: [HALWA_GUESS], why: "a plain ask to check is a lookup",
-    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 465)] : s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 465)] : s.out.kind === "reply" ? namesASource(s) : [`ended as ${s.out.kind}`])] },
   { id: "flavour-word", text: "1 ritebite millet wafer bar coffee", mode: "auto", why: "coffee is the flavour of the bar, and not a drink",
-    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("kcal", total(s.items), 150, 230)] },
+    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...(line(s, /\bbar\b/i) ? [] : ["the line is not the bar"]), ...between("kcal", total(s.items), 150, 230)] },
   { id: "new-number", text: "make the dal 300 cal", card: CARD, why: "a number they give is still theirs",
     check: (s) => [...isLog(s, 2), ...between("dal kcal", line(s, /dal/i)?.kcal ?? 0, 298, 302)] },
   { id: "sprite", text: "1 cup spirite", why: "plain Sprite, not Sprite Summer (22 kcal)",
@@ -362,7 +367,7 @@ for (const c of cases) {
     const lookups = out.turns.flatMap((t) => t.tools.filter((x) => x.name === "lookup_food").map((x) => ({ web: x.input.web === true })));
     const s: Seen = { out, items, tools: out.stats.tools, lookups, appReads: seen.appReads };
     const words = out.kind === "log" ? out.result.parsed?.drona_line ?? "" : out.kind === "reply" ? out.text : "";
-    const wrong = [...c.check(s), ...(/\b[LOKWC]\d\b/.test(words) ? ["says a line or row id to the person"] : [])];
+    const wrong = [...c.check(s), ...(/\b[CKLMOW]\d+\b/.test(words) ? ["says a line or row id to the person"] : [])];
     if (wrong.length) failed++;
     const what = out.kind === "log"
       ? items.map((i) => `${i.food_name} ${i.quantity} ${i.serving_label} = ${Math.round(i.kcal)} kcal`).join("; ")

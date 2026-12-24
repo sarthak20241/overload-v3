@@ -1095,8 +1095,9 @@ Deno.test("time is short: the model is told to finish with what it has, and the 
   ]);
   // The clock is moved by hand, so a slow machine cannot fail this.
   const realNow = Date.now;
+  const base = realNow();
   let skew = 0;
-  Date.now = () => realNow() + skew;
+  Date.now = () => base + skew;
   try {
     const slow = () => { skew = 21000; return Promise.resolve([] as CandidateFood[]); };
     const out = await runFoodOne(input(), deps(m, { searchCatalog: slow }));
@@ -1446,6 +1447,58 @@ Deno.test("a change the model was shown stays: what comes after it builds on tha
   const refused = await run([{ name: "edit_line", input: { line: "L9", quantity: 1 } }], [{ name: "reply", input: { text: "The dal is 250 kcal." } }]);
   assertEquals(refused.kcal[0], 250);
   assertStringIncludes(refused.told, "still shows the change before it");
+});
+
+const DAL_LOOK = { name: "lookup_food", input: { name: "dal", brand: null, web: false, line: "L1" } };
+const noRows = { searchCatalog: () => Promise.resolve([] as CandidateFood[]) };
+
+Deno.test("a checked change the model was shown is served when the run ends early, in plain words of the app", async () => {
+  const text = "that dal seems too high no?";
+  // The call for the words fails.
+  const m = scripted([[DAL_LOOK], [dalEdit("You're right, it was high.")]]);
+  const out = await runFoodOne(withCard(DAL_CARD(), { text }), deps(m, noRows));
+  assertEquals(logged(out)[0].kcal, 250);
+  // Never the words that were written before the total was known.
+  assertEquals(out.kind === "log" && out.result.parsed?.drona_line, "Dal goes from 210 to 250 kcal (200 g).");
+  // The change comes on the very last turn.
+  const late = scripted([...Array.from({ length: FOOD_ONE_MAX_TURNS - 1 }, () => [DAL_LOOK]), [dalEdit("It was high.")]]);
+  assertEquals(logged(await runFoodOne(withCard(DAL_CARD(), { text }), deps(late, noRows)))[0].kcal, 250);
+  // With no change to serve, a failed call is still a failed run.
+  assertEquals((await runFoodOne(withCard(DAL_CARD(), { text }), deps(scripted([[DAL_LOOK]]), noRows))).kind, "failed");
+});
+
+Deno.test("copy_lines looks for doubles on the card with the shown change, not on the old one", async () => {
+  const milk = row({ food_id: "f-skim", name: "Milk, skim", kcal: 34, protein_g: 3.4, carb_g: 5, fat_g: 0.1 });
+  const card = [cardItem({ food_name: "Milk", quantity: 200, serving_label: "g", grams: 200, kcal: 130, protein_g: 6.6, carb_g: 9.6, fat_g: 7.2 })];
+  const m = scripted([
+    [{ ...DAL_LOOK, input: { ...DAL_LOOK.input, name: "skim milk" } }],
+    [{ name: "edit_line", input: { line: "L1", source: "catalog", ref: "K1", say: "It was skim." } }],
+    [{ name: "copy_lines", input: { source: { days_ago: 1, meal_type: "lunch" } } }],
+    [{ name: "reply", input: { text: "It is 68 kcal now." } }],
+  ]);
+  const out = await runFoodOne(withCard(card, { text: "is the milk right? it was skim, same as yesterday" }), deps(m, {
+    searchCatalog: () => Promise.resolve([milk]),
+    readDiaryLines: () => Promise.resolve({ date: "2026-12-19", meals: [{ items: [{ name: "Milk, skim", food_id: "f-skim", kcal: 68, source: "catalog", quantity: 200, unit: "g" }] }] }),
+  }));
+  assertStringIncludes(JSON.stringify(m.bodies.at(-1)!.messages), "already_on_card");
+  assertEquals(logged(out).map((x) => x.kcal), [68]);
+});
+
+Deno.test("the shown total is no warning: the next change is still checked against the card", async () => {
+  const add = [{ name: "add_lines", input: { lines: [est({ name: "Dal", quantity: 1, unit: "bowl", grams: 200, kcal: 125, protein_g: 6, carb_g: 17, fat_g: 3.7 })] } }];
+  const m = scripted([[DAL_LOOK], [dalEdit("It was low.")], add, [{ name: "reply", input: { text: "It is 250 kcal now." } }]]);
+  const out = await runFoodOne(withCard(DAL_CARD(), { text: "is the dal right?" }), deps(m, noRows));
+  assertStringIncludes(JSON.stringify(m.bodies.at(-1)!.messages), "is already on the card (L1)");
+  assertEquals(logged(out).map((x) => x.kcal), [250]);
+});
+
+Deno.test("the total the model is shown is the total the card will have", async () => {
+  // 2 slices of 25 g sent as 100 g: the app settles the line at 50 g.
+  const card = [cardItem({ food_name: "Bread", quantity: 2, serving_label: "slice (25 g)", grams: 50, kcal: 130, protein_g: 4, carb_g: 24, fat_g: 1.6 })];
+  const edit = { name: "edit_line", input: { line: "L1", source: "estimate", per: "100g", grams: 100, kcal: 300, protein_g: 10, carb_g: 55, fat_g: 4, say: "It was low." } };
+  const m = scripted([[{ ...DAL_LOOK, input: { ...DAL_LOOK.input, name: "bread" } }], [edit], [{ name: "reply", input: { text: "Done." } }]]);
+  const out = await runFoodOne(withCard(card, { text: "is the bread right?" }), deps(m, noRows));
+  assertStringIncludes(JSON.stringify(m.bodies[2].messages), `to ${Math.round(logged(out)[0].kcal)} kcal`);
 });
 
 Deno.test("a lookup for a card line also searches the catalog by that line's own name", async () => {
