@@ -1,5 +1,5 @@
 // The food box's one agent (FOOD_ONE_AGENT, supabase/functions/ai-coach/foodOne.ts)
-// on 27 real messages: does a real model log in one call, give facts that
+// on 34 messages, most of them real: does a real model log in one call, give facts that
 // multiply out right, follow the mode on lookups, and change a card without
 // losing a line?
 //
@@ -169,6 +169,7 @@ const ANJEER: OwnFood = (() => {
   } as OwnFood["recall"];
   return { recall, memory: { ...SHAKE.memory!, key: "anjeer", name: "anjeer", per100: { ...recall.per100, fiber_g: null }, serving: recall.unit, source: "catalog", origin: "catalog", times: 3 } };
 })();
+const WHEY: OwnFood = { recall: { ...ANJEER.recall, key: "whey", name: "whey", per100: { kcal: 400, protein_g: 78, carb_g: 9, fat_g: 4.5 }, usual: { grams: 33, quantity: 1, unit: "scoop" }, unit: { label: "scoop", grams: 33 } }, memory: null };
 const FIGS = [{ ...ROTI, food_name: "anjeer", serving_label: "piece", grams: 80, kcal: 200, protein_g: 2.6, carb_g: 51.2, fat_g: 0.7, source: "catalog" } as ParsedItem];
 const LATTE = [{ ...ROTI, food_name: "Starbucks vanilla sweet cream protein latte tall", quantity: 1, serving_label: "cup", grams: 355, kcal: 985, protein_g: 70.3, carb_g: 47.2, fat_g: 23.1, source: "web" } as ParsedItem];
 const YOGURT = [ROTI, { ...ROTI, food_name: "Epigamia Greek Yogurt Blueberry", quantity: 1, serving_label: "cup", grams: 85, kcal: 38, protein_g: 4, carb_g: 4, fat_g: 0.7 } as ParsedItem];
@@ -252,6 +253,23 @@ const CASES: Case[] = [
     check: (s) => [...(s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}, want a reply`]), ...(s.appReads.length ? [] : ["did not read the app data"])] },
   { id: "piece-weight", text: "2 anjeer and 2 roti", own: [ANJEER], why: "2 pieces are 40 g, as every time before",
     check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("anjeer kcal", line(s, /anjeer/i)?.kcal ?? 0, 98, 102)] },
+  ...([
+    // [id, words, own food, its grams, the other food, its grams]
+    ["weight-usual", "2 anjeer", ANJEER, 40],
+    ["weight-usual-3", "3 anjeer", ANJEER, 60],
+    ["weight-theirs", "2 anjeer (60 g)", ANJEER, 60],
+    ["weight-other", "2 anjeer and 60 g rice", ANJEER, 40, /rice/i, 60],
+    ["weight-other-hinglish", "2 anjeer aur 60 g chawal", ANJEER, 40, /rice|chawal/i, 60],
+    ["weight-theirs-first", "rice and 2 anjeer, the anjeer were 60 g", ANJEER, 60],
+    ["weight-protein", "1 scoop whey, 30 g protein", WHEY, 33],
+  ] as [string, string, OwnFood, number, RegExp?, number?][]).map(([id, text, food, g, other, og]): Case => ({
+    id, text, own: [food], why: `whose weight is it: ${food.recall.name} ${g} g`,
+    check: (s) => {
+      const it = line(s, food === WHEY ? /whey/i : /anjeer|fig/i);
+      return [...isLog(s), ...between(`${food.recall.name} grams`, it?.grams ?? 0, g - 1, g + 1), ...(other ? between("the other food's grams", line(s, other)?.grams ?? 0, og! - 1, og! + 1) : []),
+        ...(food === WHEY ? between("protein", it?.protein_g ?? 0, 29.5, 30.5) : [])];
+    },
+  })),
   { id: "doubt-own", text: "2 anjeer 200 cals??", card: FIGS, own: [ANJEER], why: "a doubt is not an order: the usual amount answers it",
     check: (s) => [...isLog(s, 1), ...between("kcal", total(s.items), 95, 105)] },
   { id: "doubt-brand", text: "i think the Starbucks coffee is too off", card: LATTE, why: "a doubt about a brand is looked up, in Quick too",
@@ -335,6 +353,8 @@ for (const c of cases) {
       : out.kind === "reply" ? `"${out.text.slice(0, 110)}"` : out.kind === "failed" ? out.reason : out.kind;
     console.log(`${wrong.length ? "FAIL" : "ok  "} ${c.id.padEnd(24)} calls ${out.stats.calls}  ${VIA_CLI ? "" : `${ms} ms  `}hints ${out.stats.hint_rows}  [${out.stats.tools.join(", ")}]  ${what}`);
     for (const w of wrong) console.log(`       - ${w}`);
+    // What the model really sent: is a miss its own, or the code's?
+    if (wrong.length) out.turns.forEach((t, k) => t.tools.forEach((x) => console.log(`       turn ${k + 1} sent ${x.name} ${JSON.stringify(x.input).slice(0, 900)}`)));
     if (out.stats.warnings.length) console.log(`       check said: ${out.stats.warnings.join(" | ")}`);
     if (out.stats.refused.length) console.log(`       sent back: ${out.stats.refused.join(" | ")}`);
     if (SHOW && out.kind === "log") for (const i of items) console.log(`       ${JSON.stringify({ name: i.food_name, g: i.grams, kcal: i.kcal, p: i.protein_g, c: i.carb_g, f: i.fat_g, source: i.source, note: i.assumption })}`);

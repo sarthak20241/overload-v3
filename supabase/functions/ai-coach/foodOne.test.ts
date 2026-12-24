@@ -323,7 +323,7 @@ Deno.test("a catalog row and a count: the row's own piece weight is used", () =>
 
 Deno.test("their own food: the row's numbers, whatever numbers the model also wrote", async () => {
   const shake = own("Protein shake", { per100: { kcal: 80, protein_g: 12, carb_g: 4, fat_g: 1.5 }, unit: { label: "glass", grams: 300 } });
-  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Protein shake", quantity: 1, unit: "glass", grams: 250, source: "own_food", ref: "O1", per: "100g", kcal: 999 })] } }]]);
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Protein shake", quantity: 1, unit: "glass", grams: 300, source: "own_food", ref: "O1", per: "100g", kcal: 999 })] } }]]);
   const out = await runFoodOne(input({ text: "protein shake" }), deps(m, { ownFoods: () => Promise.resolve([shake]) }));
   const [line] = logged(out);
   assertEquals(line.grams, 300);
@@ -1135,44 +1135,18 @@ Deno.test("typed protein, carbs, fat and fiber are checked like calories", () =>
   assertEquals(check([{ ...bar, protein_g: 20, carb_g: 12 }], "protein bar with 20 g protein"), []);
 });
 
-Deno.test("a weight typed for another food on the card does not change this one's usual piece", async () => {
-  const recent = [{ food_name: "anjeer", food_id: null, kcal: 100, protein_g: 1.3, carb_g: 25.6, fat_g: 0.4, fiber_g: null, grams: 40, quantity: 2, serving_unit: "piece", source: "catalog", logged_via: "ai", tier: "precise", origin: "catalog", logged_at: "2026-12-21T12:00:00Z" }];
-  const own = ownFoodsFrom(recent as unknown as Parameters<typeof ownFoodsFrom>[0], "fast", false, new Date("2026-12-22T12:00:00Z"));
-  const refs = new Refs();
-  const ref = refs.own(own[0]);
-  const grams = (text: string, others: string[], name = "Anjeer") => {
-    const b = buildLines(readFactLine(est({ name, quantity: 2, unit: "piece", grams: 60, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text, names: [name, ...others] });
-    assert("items" in b);
-    return b.items[0].grams;
-  };
-  for (const x of ["2 anjeer and 60 g rice", "60g of rice, 2 anjeer", "2 anjeer, rice 60 g"]) assertEquals(grams(x, ["Rice, cooked"]), 40, x);
-  // Theirs, whatever stands beside it.
-  for (const x of ["2 anjeer (60 g) and rice", "2 anjeer 60 g and 60 g rice", "2 anjeer, 60 g total, rice", "2 figs 60 g, rice"]) assertEquals(grams(x, ["Rice, cooked"]), 60, x);
-  // Hinglish joins foods with "aur" and puts the food before its weight.
-  for (const x of ["2 anjeer aur 60 g chawal", "chawal 60 g aur 2 anjeer", "2 anjeer khaye aur chawal 60g"]) assertEquals(grams(x, ["Chawal"]), 40, x);
-  for (const x of ["2 anjeer 60 g aur chawal", "chawal aur 60 g anjeer"]) assertEquals(grams(x, ["Chawal"]), 60, x);
-  // A comma before the weight, and nothing named after it.
-  assertEquals(grams("2 anjeer and rice, 60 g", ["Rice, cooked"]), 40);
-  assertEquals(grams("rice, 60 g figs", ["Rice, cooked"]), 60);
-  // A word two foods share goes to the name it fits best.
-  assertEquals(grams("2 chicken curry and 60 g chicken", ["Chicken"], "Chicken curry"), 40);
-  assertEquals(grams("60 g chicken curry and 2 chicken", ["Chicken"], "Chicken curry"), 60);
-  assertEquals(grams("2 chicken curry (60 g) and chicken", ["Chicken"], "Chicken curry"), 60);
-  assertEquals(grams("2 bowls (60 g chicken-curry) and 2 chicken pieces", ["Chicken"], "Chicken curry"), 60);
-  assertEquals(grams("2 chicken curry, 60 g chicken - curry later", ["Chicken"], "Chicken curry"), 40);
-});
-
-Deno.test("an edited line's old name is the same food, so its typed weight counts", async () => {
-  const card = [cardItem({ food_name: "Figs", quantity: 2, serving_label: "piece", grams: 40, kcal: 100, protein_g: 1.3, carb_g: 25, fat_g: 0.4 }), cardItem()];
+Deno.test("own food: the model's weight goes on the line, their usual piece only when it gives none", () => {
   const anjeer = own("Anjeer", { unit: { label: "piece", grams: 20 } as OwnFood["recall"]["unit"] });
-  const run = async (text: string) => {
-    const turn = [{ name: "edit_line", input: { line: "L1", name: "Anjeer", source: "own_food", ref: "O1", quantity: 2, unit: "piece", grams: 60 } }];
-    const m = scripted([turn, turn]);
-    return logged(await runFoodOne(withCard(card, { text }), deps(m, { ownFoods: () => Promise.resolve([anjeer]) })))[0].grams;
-  };
-  assertEquals(await run("2 figs 60 g, i mean the anjeer"), 60);
-  // The other line of the card is still another food.
-  assertEquals(await run("anjeer, 2 of them, and 60 g roti"), 40);
+  for (const memory of [anjeer.memory, null]) {
+    const refs = new Refs();
+    const ref = refs.own({ ...anjeer, memory });
+    const grams = (g: number | null, quantity = 2, unit = "piece") => {
+      const b = buildLines(readFactLine(est({ name: "Anjeer", quantity, unit, grams: g, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text: "2 anjeer (60 g) and 80 g rice" });
+      assert("items" in b);
+      return b.items[0].grams;
+    };
+    assertEquals([grams(60), grams(40), grams(null), grams(100, 100, "g")], [60, 40, 40, 100]);
+  }
 });
 
 Deno.test("their own calories stay when the message also gives one part of a remembered recipe", () => {
@@ -1196,17 +1170,6 @@ Deno.test("their own calories stay when the message also gives one part of a rem
   assertEquals(made({ protein_g: 30 }, ["Paneer sabji", "Paneer tikka"]).grams, 200);
   // With no number of theirs the parts still follow the message.
   assertEquals(made(null).grams, 160);
-});
-
-Deno.test("an edited line is still another food for a line added in the same turn", async () => {
-  const anjeer = own("Anjeer", { unit: { label: "piece", grams: 20 } as OwnFood["recall"]["unit"] });
-  const turn = [
-    { name: "edit_line", input: { line: "L1", quantity: 60, unit: "g" } },
-    { name: "add_lines", input: { lines: [est({ name: "Anjeer", source: "own_food", ref: "O1", quantity: 2, unit: "piece", grams: 60, per: null, kcal: null })] } },
-  ];
-  const m = scripted([turn, turn]);
-  const items = logged(await runFoodOne(withCard([cardItem({ food_name: "Rice", quantity: 100, serving_label: "g", grams: 100, kcal: 130, protein_g: 2.7, carb_g: 28, fat_g: 0.3 })], { text: "make rice 60 g and add 2 anjeer" }), deps(m, { ownFoods: () => Promise.resolve([anjeer]) })));
-  assertEquals(items.map((i) => i.grams), [60, 40]);
 });
 
 Deno.test("edit_line with only their number: it goes on the line, the rest stays", async () => {
@@ -1254,7 +1217,7 @@ Deno.test("an amount of a food whose name holds a macro word is not a typed macr
   for (const t of ["30 g protein powder", "whey protein 30 g", "100 g fat free yogurt", "20g protein bar", "2 slices high protein bread"]) assertEquals(check([whey], t), [], t);
 });
 
-Deno.test("own food logged as 2 pieces of 40 g: one piece is 20 g, whatever weight the model writes", () => {
+Deno.test("own food logged as 2 pieces of 40 g: the model is told that one piece is 20 g", () => {
   const e = (at: string, grams: number, quantity: number, serving_unit: string, tier: string) => ({
     food_name: "anjeer", food_id: null, kcal: grams * 2.5, protein_g: grams * 0.033, carb_g: grams * 0.64, fat_g: grams * 0.009, fiber_g: null,
     grams, quantity, serving_unit, source: "catalog", logged_via: "ai", tier, origin: "catalog", logged_at: at,
@@ -1262,20 +1225,6 @@ Deno.test("own food logged as 2 pieces of 40 g: one piece is 20 g, whatever weig
   // The most trusted row was logged in grams, so it knows no piece.
   const foods = ownFoodsFrom([e("2026-12-21T12:00:00Z", 40, 2, "piece", "fast"), e("2026-12-20T12:00:00Z", 40, 2, "piece", "thorough"), e("2026-12-13T12:00:00Z", 50, 50, "g", "precise")] as Parameters<typeof ownFoodsFrom>[0], "fast", false, new Date("2026-12-22T12:00:00Z"));
   assertMatch(ownFoodLine("O1", foods[0].recall), /1 piece = 20 g/);
-  const refs = new Refs();
-  const ref = refs.own(foods[0]);
-  const line = (over: Record<string, unknown>) => readFactLine({ name: "Anjeer", quantity: 2, unit: "piece", grams: 80, amount_assumed: false, source: "own_food", ref, per: null, ...over }) as FactLine;
-  const built = buildLines(line({}), refs, { defaultMeal: "snack", tier: "fast", text: "2 anjeer and 2 roti" });
-  assert("items" in built);
-  assertEquals([built.items[0].grams, built.items[0].kcal], [40, 100]);
-  // An amount in grams is that weight, never a count of pieces.
-  const weighed = buildLines(line({ quantity: 100, unit: "g", grams: 100 }), refs, { defaultMeal: "snack", tier: "fast", text: "100 g anjeer" });
-  assert("items" in weighed);
-  assertEquals([weighed.items[0].grams, weighed.items[0].kcal], [100, 250]);
-  // A weight they typed beside the count still wins.
-  const typed = buildLines(line({ grams: 60 }), refs, { defaultMeal: "snack", tier: "fast", text: "2 anjeer (60 g)" });
-  assert("items" in typed);
-  assertEquals([typed.items[0].grams, typed.items[0].kcal], [60, 150]);
 });
 
 Deno.test("a fiber number they typed is on the line", async () => {
@@ -1328,24 +1277,6 @@ Deno.test("only protein typed and it does not fit: the model is told to keep the
   const m = scripted([bar(15, 2), bar(15, 2)]);
   const out = await runFoodOne(input({ text: "protein bar 40 g protein" }), deps(m));
   assertMatch(out.stats.warnings.join(" "), /Keep every number they gave/);
-});
-
-Deno.test("grams of protein are not the weight of the food", () => {
-  const refs = new Refs();
-  const own = ownFoodsFrom([
-    { food_name: "whey", food_id: null, kcal: 132, protein_g: 26, carb_g: 3, fat_g: 1.5, fiber_g: null, grams: 33, quantity: 1, serving_unit: "scoop", source: "catalog", logged_via: "ai", tier: "precise", origin: "catalog", logged_at: "2026-12-21T12:00:00Z" },
-  ] as unknown as Parameters<typeof ownFoodsFrom>[0], "fast", false, new Date("2026-12-22T12:00:00Z"));
-  const ref = refs.own(own[0]);
-  const grams = (text: string) => {
-    const b = buildLines(readFactLine(est({ name: "whey", quantity: 1, unit: "scoop", grams: 30, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text });
-    assert("items" in b);
-    return b.items[0].grams;
-  };
-  assertEquals(grams("1 scoop whey, 30 g protein"), 33);
-  assertEquals(grams("1 scoop whey, protein: 30 g"), 33);
-  for (const x of ["1 scoop whey, protein 30 g", "1 scoop whey, protein 30g, carbs 3g", "whey 1 scoop\nprotein 30 g", "1 scoop whey (protein 30 g)", "1 scoop whey with protein 30 g"]) assertEquals(grams(x), 33, x);
-  // Here the grams are the food's.
-  for (const x of ["1 scoop whey (30 g)", "1 scoop whey protein 30 g", "1 scoop, 30 g protein powder"]) assertEquals(grams(x), 30, x);
 });
 
 const spriteDeps = { searchText: () => Promise.resolve([row({ food_id: "f-s", name: "Sprite Summer", brand: "Sprite", kcal: 9, protein_g: 0, carb_g: 1.9, fat_g: 0, fiber_g: null, base_unit: "ml", servings: [] })]) };

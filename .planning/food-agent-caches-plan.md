@@ -1,11 +1,9 @@
 # Food agent: user cache, Precise cache, and questions about the card
 
-Status: PART 1 CODED (2026-12-23), not live. Real model, 27 cases
-x 3 (Haiku, API credit): 75 of 81; no failed case had a wrong number on the card.
-All doubt cases 3 of 3 (Starbucks 240 kcal). Open: "250 kcal 20 g protein" often
-needs a second call to fill in the macros (last wording: 1 of 3), Precise skipped
-one lookup in 3, and "2 roti with ghee" sent its lines as text 2 times in 3, then
-0 in 3 on a rerun. Part 1 = changes 1, 2, 7, 8, 9, 10 and the Starbucks label fix (11).
+Status: PART 1 CODED (2026-12-24), not live. Part 1 = changes 1, 2, 7, 8, 9, 10
+and the Starbucks label fix (11). Real model (Haiku, API credit, about $0.14):
+77 of 81 on the 27 cases, 40 of 40 on whose weight it is. See "What the runs of
+2026-12-24 showed".
 Changes 3 to 6 (the lists) are not started. Follows `food-one-agent-plan.md`.
 
 ## Goal
@@ -66,9 +64,10 @@ Three faults in a row:
 ### 2. The right weight for one piece (`foodWarmMemory.ts`, `foodOne.ts`)
 
 - When any recent line of the food has the same unit, work out the weight of
-  one ("2 piece, 40 g" -> "1 piece = 20 g"), show it, and use it for an
-  own-food line. Code multiplies; the agent does not have to.
-- The person's typed weight still wins.
+  one ("2 piece, 40 g" -> "1 piece = 20 g") and show it.
+- The agent's weight goes on the line. Code uses the usual piece only when the
+  agent gives no weight. No code reads the message to find whose weight it is
+  (it did for a day; see the runs below).
 
 ### 3. User cache: better search, more facts (`relevantOwnFoods`, `ownFoodLine`)
 
@@ -287,3 +286,28 @@ plain log is still one call.
 - **More accurate:** likely, not proven. A wrong saved number is repeated too.
   Showing where the numbers come from is the guard for that.
 - **Cost:** a longer prompt on each log, fewer repeat web reads. Not measured.
+
+## What the runs of 2026-12-24 showed
+
+**Whose weight is it: the missing fact was the fault, not the model.**
+"2 anjeer" with the old list (their usual row logged as 50 g, no piece weight):
+wrong 6 of 6 (100 g). With "1 piece = 20 g" in the list: right 40 of 40, also
+"2 anjeer and 60 g rice", the same in Hinglish, "2 anjeer (60 g)" and "1 scoop
+whey, 30 g protein". The code that matched words to weights fixed a problem that
+other code made, so it is gone.
+
+**Two misses that part 1 brought** (live code 10 of 10 and 6 of 6). Neither puts
+a wrong number on the card:
+
+| Case | Part 1 | Seen |
+|---|---|---|
+| Precise skips the lookup for "2 slices britannia brown bread" | 5 of 10 looked up | it uses the exact catalog row. Without the line "When sources differ" it looked up in 24 of 26 runs (one of the two misses: API error) |
+| "protein bar 250 kcal 20g protein" needs a second call | 4 of 9 in one call | the empty `fiber_g` box. Without it: 13 of 13 in one call |
+
+**Both fixes were tried and taken out again.** Without the "When sources differ"
+line, "i think the Starbucks coffee is too off" was looked up only 4 of 13 times
+(one an API error); with it, 3 of 3. That miss leaves 985 kcal on the card, so it
+is worse. Likely cause: the Quick line says "ONLY when they ask" and then "a doubt is
+such an ask", and the model quotes the first half ("in Quick mode I only look
+things up when you ask"). Not tested. Next: say it once, then try both fixes
+again, each case at least 10 times. Three runs hide a miss like these.

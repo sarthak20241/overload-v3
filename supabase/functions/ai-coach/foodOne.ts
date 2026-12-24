@@ -394,13 +394,7 @@ export function relevantOwnFoods(foods: OwnFood[], text: string, max = OWN_FOODS
  *  the row a line is built from, joined by key. */
 export function ownFoodsFrom(entries: MemoryEntry[], tier: ParseTierName, byOrigin = false, now: Date = new Date()): OwnFood[] {
   const rows = new Map(buildMemory(entries, tier, now, undefined, byOrigin).map((f) => [f.key, f]));
-  return recallFoods(entries, tier, byOrigin, now).map((recall) => {
-    const memory = rows.get(recall.key) ?? null;
-    // What one piece weighs, also when the row the numbers come from was logged
-    // by weight. Else the model's own weight decides: "2 anjeer" that were 40 g
-    // every time became 80 g and 200 kcal (live 2026-12-22).
-    return { recall, memory: memory && !memory.serving && recall.unit ? { ...memory, serving: recall.unit } : memory };
-  });
+  return recallFoods(entries, tier, byOrigin, now).map((recall) => ({ recall, memory: rows.get(recall.key) ?? null }));
 }
 
 /** Settle within `ms`, or null. Never rejects. */
@@ -492,44 +486,6 @@ const UNIT_GRAMS: Record<string, number> = {
 export function massGrams(quantity: number, unit: string): number | null {
   const per = UNIT_GRAMS[unit.trim().toLowerCase()];
   return per && quantity > 0 ? Math.min(quantity * per, 5000) : null;
-}
-
-/** Whose are these words beside a weight: this food's (true), another food's of
- *  the message (false), or nobody's (null)? The name that fits them best wins:
- *  "chicken" is the Chicken's, "chicken curry" the Chicken curry's. */
-function fitsName(beside: string[], own: Set<string>, others: Set<string>[]): boolean | null {
-  const like = (name: Set<string>, w: string) => [...name].some((n) => alike(n, w));
-  const stop = beside.findIndex((w) => !like(own, w) && !others.some((o) => like(o, w)));
-  const run = stop < 0 ? beside : beside.slice(0, stop);
-  const score = (name: Set<string>) => {
-    const hits = run.filter((w) => like(name, w)).length;
-    return hits ? hits + hits / (name.size + 1) : 0;
-  };
-  const mine = score(own);
-  const theirs = Math.max(0, ...others.map(score));
-  return mine || theirs ? mine >= theirs : null;
-}
-
-/** Did they write this weight themselves, for this food ("2 anjeer (60 g)")?
- *  In "2 anjeer and 60 g rice" the word beside the weight is another food's of
- *  the same message, so the 60 g is not the anjeer's. */
-function typedWeight(text: string, grams: number, name: string, names: string[] = []): boolean {
-  // The 30 g of "30 g protein" is protein, not the food's weight.
-  const weights = text.toLowerCase().replace(AMOUNT_FIRST, " ").replace(NAME_FIRST, " ").replace(NAME_LISTED, " ");
-  const nameWords = (n: string) => new Set([...words(n)].filter((w) => !STOP.has(w)));
-  const own = nameWords(name);
-  const others = names.map(nameWords).filter((o) => o.size !== own.size || [...o].some((w) => !own.has(w)));
-  return [...weights.matchAll(/(\d+(?:\.\d+)?)\s*([a-z]+)/g)].some((m) => {
-    const g = massGrams(Number(m[1]), m[2]);
-    if (g === null || Math.abs(g - grams) > Math.max(0.5, 0.01 * grams)) return false;
-    const after = weights.slice(m.index + m[0].length).match(/^\s*(?:of\s+)?([a-z]+(?:(?:\s+|-)[a-z]+)*)/)?.[1].split(/[\s-]+/) ?? [];
-    const next = fitsName(after, own, others);
-    if (next !== null) return next;
-    // "anjeer and rice, 60 g" is the rice's; "rice, 60 g figs" is the figs'.
-    const gap = after.length && !STOP.has(after[0]) ? /([a-z]+(?:(?:\s+|-)[a-z]+)*)[\s:=-]*$/ : /([a-z]+(?:(?:\s+|-)[a-z]+)*)[\s:=,-]*$/;
-    const before = weights.slice(0, m.index).match(gap)?.[1].split(/[\s-]+/).reverse() ?? [];
-    return fitsName(before, own, others) ?? true;
-  });
 }
 
 /** Numbers the person gave for a whole line. */
@@ -651,9 +607,9 @@ interface BuildCtx {
   defaultMeal: MealType;
   tier: ParseTier;
   timeZone?: string | null;
-  /** Their message: a weight written in it wins over a piece's usual weight. */
+  /** Their message, for the origin of a line with numbers of theirs. */
   text?: string;
-  /** Every food of this message and card, by name: whose weight is it? */
+  /** Every food of this message and card, by name. */
   names?: string[];
 }
 
@@ -702,13 +658,14 @@ function buildFromFact(line: FactLine, refs: Refs, ctx: BuildCtx): { items: Pars
     if (ref?.kind !== "own") return { error: `"${line.name}": ${line.ref} is not one of their own foods.` };
     const f = ref.own.recall;
     const est = mass ?? line.grams;
-    const said = mass === null && line.grams !== null && typedWeight(ctx.text ?? "", line.grams, line.name, ctx.names);
-    const memory = ref.own.memory && said ? { ...ref.own.memory, serving: null } : ref.own.memory;
+    // The model read their words and the list ("1 piece = 20 g"): its weight
+    // goes on the line. The usual piece is only for a line with no weight.
+    const memory = ref.own.memory && est ? { ...ref.own.memory, serving: null } : ref.own.memory;
     const item = memory
       ? memoryQuickItem(memory, { name: line.name, brand: null, quantity: line.quantity, unit: line.unit, est: est ? { total_g: est } : null }, ctx.timeZone)
       : null;
     if (item) return { items: [{ ...item, meal_type: meal, ...(line.amount_assumed ? { assumption: noteOf(line, item.assumption) } : {}) }] };
-    const grams = mass ?? (f.unit && f.unit.label.toLowerCase() === line.unit.toLowerCase() ? line.quantity * f.unit.grams : null) ?? line.grams;
+    const grams = est ?? (f.unit && f.unit.label.toLowerCase() === line.unit.toLowerCase() ? line.quantity * f.unit.grams : null);
     if (!grams) return { error: `"${line.name}": give grams, the weight of the whole line.` };
     const k = grams / 100;
     return {
