@@ -221,8 +221,12 @@ function DashboardScreen() {
   const [stillOpenUp, setStillOpenUp] = useState(false);
   // Drona's ask for a progress photo is up (components/progress/PhotoAsk).
   const [photoAskUp, setPhotoAskUp] = useState(false);
+  // The dashboard guide ran on this visit: the photo ask has the first turn after it,
+  // and every other popup waits until it was answered or has nothing to ask.
+  const [photoFirst, setPhotoFirst] = useState(false);
+  const photoFirstDone = useCallback(() => setPhotoFirst(false), []);
   // One of the app's own Drona popups is up or waits: other asks stand back.
-  const phasePopup = nextPhasePopup || stillOpenWaiting || photoAskUp;
+  const phasePopup = nextPhasePopup || stillOpenWaiting || photoAskUp || photoFirst;
   const [doneSheetOpen, setDoneSheetOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   // Bumped by a pull to refresh: re-reads the workouts, which otherwise only
@@ -1450,8 +1454,17 @@ function DashboardScreen() {
   // The dashboard guide is up: it shows once in a lifetime, so every popup here
   // waits until it ends.
   const introUp = useTourUp('intro');
+  useEffect(() => { if (introUp) setPhotoFirst(true); }, [introUp]);
+  // Never longer than this: a read that hangs, or a sheet the person opened,
+  // must not hold the other popups back. The photo ask then takes its usual turn.
+  useEffect(() => {
+    if (!photoFirst || introUp || photoAskUp) return;
+    const timer = setTimeout(photoFirstDone, PHOTO_FIRST_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [photoFirst, introUp, photoAskUp, photoFirstDone]);
   const popupShowing = !!popupCard
     && !introUp
+    && !photoFirst
     && !stillOpenUp
     && popupCard.status === 'pending'
     && !popupCard.deferred_at
@@ -1912,7 +1925,7 @@ function DashboardScreen() {
               onReview={(seq) => router.push({ pathname: '/goal-plan', params: { build: 'phase', seq: String(seq), auto: '1' } } as any)}
               // The "ready" popup waits its turn: never over another popup,
               // the coach sheet or a live workout.
-              popupAllowed={!stillOpenUp && !photoAskUp && !introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
+              popupAllowed={!stillOpenUp && !photoAskUp && !photoFirst && !introUp && !feedbackOpen && !reminderAskOpen && screenFocused && !splitPromptShowing && !workoutActive && !aiCoachOpen
                 && !(popupCard && popupCard.status === 'pending' && !popupCard.deferred_at)}
               onUpgrade={() => router.push('/upgrade' as any)}
             />
@@ -2334,7 +2347,7 @@ function DashboardScreen() {
       {/* "Your program is ready, now let's build week one" */}
       <WhenFocused>{(screenFocused) => (
       <BuildSplitPrompt
-        ready={splitState != null && screenFocused && !stillOpenUp && !photoAskUp && !introUp && !feedbackOpen && !reminderAskOpen}
+        ready={splitState != null && screenFocused && !stillOpenUp && !photoAskUp && !photoFirst && !introUp && !feedbackOpen && !reminderAskOpen}
         onboardingDone={!!splitState?.done}
         isGuest={isGuestSession || !user?.id}
         // Connect has no Drona in the app, so he offers no build there.
@@ -2371,7 +2384,7 @@ function DashboardScreen() {
             name={openFromBefore.name}
             today={suggestionDay}
             focused={screenFocused}
-            allowed={!loading && !introUp && !photoAskUp && !popupShowing && !nextPhasePopup && !splitPromptShowing && !splitAskOpen
+            allowed={!loading && !introUp && !photoAskUp && !photoFirst && !popupShowing && !nextPhasePopup && !splitPromptShowing && !splitAskOpen
               && !feedbackOpen && !reminderAskOpen && !doneSheetOpen && !previewUp && !workoutActive && !aiCoachOpen && !resumeAsking}
             waiting={stillOpenShown}
             onNotShown={() => {
@@ -2393,7 +2406,8 @@ function DashboardScreen() {
       ) : null}
 
       {/* The before photo (everyone once, and each new plan), or four weeks since the last photo.
-          Behind every other popup, and never on a visit that had one. */}
+          Right after the dashboard guide it goes first and the others wait. On any other
+          visit it is behind every other popup, and never on a visit that had one. */}
       <WhenFocused>{(screenFocused) => (
         <PhotoAsk
           // Only a saved plan with its workouts built has started.
@@ -2401,8 +2415,12 @@ function DashboardScreen() {
           focused={screenFocused}
           ready={screenFocused && !loading && splitState != null && todaySuggestion.kind !== 'preparing'
             && !popupShowing && !splitPromptShowing && !splitAskOpen && !aiCoachOpen && !feedbackOpen && !reminderAskOpen
-            && !introUp && !doneSheetOpen && !previewUp && !workoutActive && !nextPhasePopup && !stillOpenWaiting && !resumeAsking}
-          popup={popupShowing || splitPromptShowing || splitAskOpen || nextPhasePopup || stillOpenWaiting || feedbackOpen || reminderAskOpen || introUp}
+            && !introUp && !doneSheetOpen && !previewUp && !workoutActive && !resumeAsking
+            // Those two only wait while the photo ask goes first.
+            && (photoFirst || (!nextPhasePopup && !stillOpenWaiting))}
+          first={photoFirst}
+          onFirstDone={photoFirstDone}
+          popup={popupShowing || splitPromptShowing || splitAskOpen || nextPhasePopup || stillOpenWaiting || feedbackOpen || reminderAskOpen}
           covered={previewCovers}
           onUp={setPhotoAskUp}
         />
@@ -2420,6 +2438,9 @@ function DashboardScreen() {
     </SafeAreaView>
   );
 }
+
+/** How long the photo ask may keep its first turn after the guide without showing. */
+const PHOTO_FIRST_MAX_MS = 20_000;
 
 // Three tiles share the row, so on a 360 px phone each has about 65 px for its
 // words. The phone's big text setting may grow them this much before they cut.

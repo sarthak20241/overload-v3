@@ -346,7 +346,7 @@ async function generate(
   if (!facts) return { kind: "none", saved: false, error: "no facts" };
   const newUser = signalsFrom(facts as DronaFacts).new_user;
 
-  // A new user gets the "I am reading" notice (decideCard): no pick, so no read.
+  // A new user gets no weekly card (decideCard holds): no pick, so no read.
   // Otherwise the behaviour pick: what last week's behaviours found. A failed
   // read says nothing this week: without it the mutes and the "not hearing
   // Drona" hush are unknown, and asking someone who muted a topic is worse

@@ -27,15 +27,15 @@ Deno.test("a steady week says nothing", () => {
   assertEquals(decideCard(steady()).kind, "hold");
 });
 
-Deno.test("a new user gets the watching notice, never a request", () => {
+Deno.test("a new user gets no card", () => {
   const facts = steady({
     tenure: { days_since_first_session: 3, sessions_total: 2 },
     training: { sessions_14d: 2, planned_14d: 8, days_since_last_session: 9 },
     nutrition: { days_logged_14d: 0, target_kcal: 2250 },
     weight: { weigh_ins_14d: 0, weigh_ins_28d: 0 },
   });
-  const card = decideCard(facts);
-  assertEquals([card.kind, card.topic], ["notice", "watching"]);
+  assertEquals(signalsFrom(facts).new_user, true);
+  assertEquals(decideCard(facts).kind, "hold");
 });
 
 Deno.test("someone who has not trained in a week is asked for one session", () => {

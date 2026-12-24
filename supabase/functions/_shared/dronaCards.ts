@@ -8,7 +8,7 @@
  *   rules       the first case that fires wins, and most weeks nothing does
  *
  * P0 decides only the cheap kinds: a request (do this, it is worth it), a
- * notice (I am reading, not changing anything), or a hold (say nothing). Act
+ * notice (something Drona saw, nothing to do), or a hold (say nothing). Act
  * and talk cards come with the model in P1, inside these same gates.
  *
  * Pure: no imports, no network, no Date. Unit-tested in dronaCards.test.ts.
@@ -256,17 +256,8 @@ export function decideCard(
 
   const candidates: DronaCard[] = [];
 
-  if (signals.new_user) {
-    candidates.push({
-      kind: 'notice',
-      topic: 'watching',
-      title: 'I am reading, not steering',
-      body: 'You are new here. I am watching how your body answers the work before I change anything.',
-      evidence: [{ label: 'Sessions so far', value: String(n(facts.tenure?.sessions_total) ?? 0) }],
-      payload: {},
-      signals: ['new_user'],
-    });
-  } else {
+  // Too new to judge: no card. The app's first ask is the before photo (components/progress/PhotoAsk).
+  if (!signals.new_user) {
     if (on(signals.no_training)) {
       candidates.push({
         kind: 'request',

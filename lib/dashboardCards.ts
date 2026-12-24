@@ -35,6 +35,13 @@ export function dashboardCardsFilter(deviceDay: string, nowIso: string): { since
   return { sinceWeek: d.toISOString().slice(0, 10), nowIso };
 }
 
+/**
+ * Weekly cards we no longer show anywhere, also when the server saved one before
+ * it stopped: 'watching' was "I am reading, not steering" for new accounts.
+ */
+const RETIRED_TOPICS = new Set(['watching']);
+export const isRetiredCard = (topic: unknown): boolean => RETIRED_TOPICS.has(String(topic));
+
 const slotOf = (r: CardRow) => (r.slot === 'calories' || r.slot === 'moment' ? r.slot : 'weekly');
 const live = (r: CardRow, nowMs: number) => r.expires_at != null && Date.parse(r.expires_at) > nowMs;
 
