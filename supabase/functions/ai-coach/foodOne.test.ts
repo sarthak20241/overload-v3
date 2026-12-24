@@ -1422,6 +1422,24 @@ Deno.test("after a lookup, the model sees what its change does to the card befor
   assertEquals(plain.calls(), 1);
 });
 
+Deno.test("a change the model was shown stays: what comes after it builds on that card, not on the old one", async () => {
+  const look = { name: "lookup_food", input: { name: "dal", brand: null, web: false, line: "L1" } };
+  const run = async (...after: Use[][]) => {
+    const m = scripted([[look], [dalEdit("It was low.")], ...after]);
+    const out = await runFoodOne(withCard([...DAL_CARD(), cardItem({ food_name: "Roti" })], { text: "is the dal right? and 1 banana" }), deps(m, { searchCatalog: () => Promise.resolve([]) }));
+    return { kcal: logged(out).map((x) => Math.round(x.kcal)), told: JSON.stringify(m.bodies.at(-1)!.messages) };
+  };
+  const roti = logged(await runFoodOne(withCard([...DAL_CARD(), cardItem({ food_name: "Roti" })], { text: "x" }), deps(scripted([[dalEdit("x", 125)]]))))[1].kcal;
+  // An edit of another line, and new food: the dal keeps its new number.
+  assertEquals((await run([{ name: "edit_line", input: { line: "L2", quantity: 1, grams: 40 } }])).kcal[0], 250);
+  const more = await run([{ name: "add_lines", input: { lines: [est({ name: "Banana", quantity: 1, unit: "piece", grams: 118, kcal: 89, protein_g: 1.1, carb_g: 23, fat_g: 0.3 })] } }]);
+  assertEquals(more.kcal, [250, Math.round(roti), 105]);
+  // A change that is refused leaves the shown one, and the model is told so.
+  const refused = await run([{ name: "edit_line", input: { line: "L9", quantity: 1 } }], [{ name: "reply", input: { text: "The dal is 250 kcal." } }]);
+  assertEquals(refused.kcal[0], 250);
+  assertStringIncludes(refused.told, "still shows the change before it");
+});
+
 Deno.test("a lookup for a card line also searches the catalog by that line's own name", async () => {
   const asked: string[] = [];
   const card = [cardItem({ food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 6, carb_g: 52, fat_g: 17 })];

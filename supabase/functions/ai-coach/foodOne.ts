@@ -1270,7 +1270,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const steps: ParseStep[] = [];
   const tier: ParseTier = input.mode === "super" ? "precise" : "fast";
   const cardOpen = !!input.card?.length && !!input.cardItems?.length && input.cardItems.length === input.card.length;
-  const card: ParsedItem[] = cardOpen ? input.cardItems!.map((it) => ({ ...it, meal_type: it.meal_type ?? input.defaultMeal })) : [];
+  /** The card as the model was last told it stands. */
+  let card: ParsedItem[] = cardOpen ? input.cardItems!.map((it) => ({ ...it, meal_type: it.meal_type ?? input.defaultMeal })) : [];
   const failed = (reason: string): FoodOneOutcome => ({ kind: "failed", reason, turns, stats });
 
   const ctx = await buildContext(input, deps, deps.hintMs ?? FOOD_ONE_CONTEXT_MS);
@@ -1287,8 +1288,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const staged: ParsedItem[] = [];
   const warmCalls = new Map<string, number>();
   let warned = false;
-  /** The card with a change the model was shown and has not spoken about yet. */
-  let held: ParsedItem[] | null = null;
+  /** `card` holds a change the model was shown: words alone now serve it. */
+  let held = false;
   let savedList: SavedMealForParse[] | null = null;
 
   const result = (items: ParsedItem[], say: string, corrects: boolean): ParseMealResult => {
@@ -1339,7 +1340,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     stats.tools.push(...uses.map((x) => x.name));
     if (!uses.length) {
       const text = clean(blocks.find((b) => b.type === "text")?.text, 600);
-      return text ? { kind: "reply", text, turns, stats } : failed("no_tool");
+      if (!text) return failed("no_tool");
+      return held ? { kind: "log", result: result(card, text, true), turns, stats, answered: true } : { kind: "reply", text, turns, stats };
     }
     const answers = new Map<string, unknown>();
     const answer = (x: ToolUse, v: unknown) => answers.set(x.id, v);
@@ -1695,7 +1697,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       items = [...card, ...staged];
     } else if (held && (reply || question)) {
       // The change it was shown is on the card: these are the words for it.
-      return { outcome: { kind: "log", result: result(held, reply || question, true), turns, stats, answered: true } };
+      return { outcome: { kind: "log", result: result(card, reply || question, true), turns, stats, answered: true } };
     } else if (question) {
       return { outcome: { kind: "reply", text: question, turns, stats } };
     } else if (reply) {
@@ -1704,7 +1706,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       return { again: { error: "Nothing to do: the card tools need a card on screen. Use log_meal." } };
     }
 
-    if (errors.length) return { again: { error: "Not applied. " + errors.join(" ") } };
+    if (errors.length) return { again: { error: "Not applied. " + errors.join(" ") + (held ? " The card still shows the change before it." : "") } };
     if (!items.length) {
       if (corrects) {
         return {
@@ -1725,14 +1727,17 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       // It looked something up and now changes the card: it sees the new total
       // before its words are served. Written blind, they said "it was high" over
       // a number that went up.
-      const moved = stats.lookups > 0 && say && corrects && !addedToCard.length && items.length === card.length
+      const moved = stats.lookups > 0 && say && corrects && !addedToCard.length && !staged.length && items.length === card.length
         ? items.flatMap((it, i) => (it === card[i] ? [] : [Math.round(it.kcal) === Math.round(card[i].kcal)
           ? `L${i + 1} "${card[i].food_name}" stays at ${Math.round(it.kcal)} kcal (${n1(it.grams ?? 0)} g).`
           : `L${i + 1} "${card[i].food_name}" goes from ${Math.round(card[i].kcal)} to ${Math.round(it.kcal)} kcal (${n1(it.grams ?? 0)} g).`]))
         : [];
       if (moved.length) {
         // Nothing wrong with the lines themselves: the change stands.
-        if (!checkLines(touched, { text: input.text, pieces: [], checkPieces: false, card, replaced, picked, typed, all: items }).length) held = items;
+        if (!checkLines(touched, { text: input.text, pieces: [], checkPieces: false, card, replaced, picked, typed, all: items }).length) {
+          card = items;
+          held = true;
+        }
         warnings.push(`${held ? "The card now shows" : "The card would show"}: ${moved.join(" ")} Is it what your sources say? ` +
           (held ? "If yes, tell them with reply, in words that fit these numbers. If not, call edit_line again." : "Send it again, corrected, with words that fit the numbers."));
       }

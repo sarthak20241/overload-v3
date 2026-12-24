@@ -6681,13 +6681,13 @@ export async function findLabel(
     unit: product.unit?.trim() || "serving",
     prep: null,
   };
-  let refused: { why: string; readings: SourceReading[] } | null = null;
+  const refused: { v: { why: string; readings: SourceReading[] } | null } = { v: null };
   const c = await superLookupOne(deps, item, onUsage, () => {}, (st) => steps.push(st), undefined, undefined, (why, readings) => {
-    refused = { why, readings };
+    refused.v = { why, readings };
   }).catch(() => null);
   steps.push({ iter: 1, tool: "find_label", input: { name: item.name, brand: item.brand }, result: c ? { kcal: c.kcal, servings: c.servings } : null });
   if (!c) {
-    const partial = partialFrom(steps, refused);
+    const partial = partialFrom(steps, refused.v);
     return { ...out(null), ...(partial ? { partial } : {}) };
   }
   const serving = c.servings.find((sv) => sv.grams > 0 && !isBasisServing(sv)) ?? null;
