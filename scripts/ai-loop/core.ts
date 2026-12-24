@@ -279,6 +279,17 @@ export function rateRange(hits: number, n: number): { rate: number; low: number;
   return { rate: p, low: Math.max(0, mid - w), high: Math.min(1, mid + w) };
 }
 export interface Deploy { sha: string; live_at: string }
+/** What one deploy run did to the coach, from its log: the commit it checked out
+ *  and the second `ai-coach` went live. Null when the run did not deploy it.
+ *  (The run's own sha is the PR's branch, not the merged code.) */
+export function readDeployLog(log: string): Deploy | null {
+  const lines = log.split("\n");
+  const live = lines.find((l) => /Deployed Functions on project \S+: ai-coach\s*$/.test(l));
+  const at = lines.findIndex((l) => l.includes("git log -1 --format=%H"));
+  const sha = at < 0 ? null : lines[at + 1]?.match(/\b[0-9a-f]{40}\b/)?.[0];
+  const time = live?.match(/\d{4}-\d\d-\d\dT[\d:]+/)?.[0];
+  return sha && time ? { sha, live_at: `${time}Z` } : null;
+}
 export function versionAt(deploys: Deploy[], at: string): string {
   let v = "before";
   for (const d of [...deploys].sort((a, b) => a.live_at.localeCompare(b.live_at))) if (Date.parse(d.live_at) <= Date.parse(at)) v = d.sha;

@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import * as C from "./core.ts";
-import { again, rows } from "./store.ts";
+import { again, parseEnv, rows, rpc } from "./store.ts";
 
 const row = (id: string, user: string, at: string, text: string, open = false): C.TraceRow => ({ id: id.padEnd(8, "0") + "-x", user_id: user, created_at: at, input_text: text, card_open: open, answered_by: null, speed: "auto", status: "ok", meal_hint: null, served_text: "SECRET", served: { items: [{ food_name: "SECRET", kcal: 999 }] }, request: { local_date: "2026-12-20" }, steps: [] });
 const food = (o: Partial<C.TrueFood>): C.TrueFood => ({ mid: "a", said: "x", food: "Rice", brand: null, in_final: true, kind: "table", grams: { low: 100, best: 100, high: 100 }, per100: { kcal: 130 }, kcal: { low: 120, best: 130, high: 135 }, sources: [{ url: "u", says: "s" }], sure: "high", ...o });
@@ -204,4 +204,18 @@ Deno.test("judge: a mark for a message that is not in the round is dropped and n
   const j = { lines: [line({ mid: "m1" }), line({ mid: "zz" })], messages: [] };
   const k = C.knownMarks(j, new Set(["m1"]));
   assertEquals([k.judged.lines.length, k.unknown], [1, ["zz"]]);
+});
+Deno.test("deploys: the merged commit and the second the coach went live, or nothing", () => {
+  const sha = "fbb8fa6a604953e96763cadac344ba73b57cb111";
+  const log = (fn: string) => `Deploy\tRun\t2026-12-24T13:31:20.50Z [command]/usr/bin/git log -1 --format=%H\nDeploy\tRun\t2026-12-24T13:31:20.51Z ${sha}\nDeploy\tRun\t2026-12-24T13:33:30.77Z Deployed Functions on project ***: ${fn}\n`;
+  assertEquals(C.readDeployLog(log("ai-coach")), { sha, live_at: "2026-12-24T13:33:30Z" });
+  assertEquals(C.readDeployLog(log("user-sync")), null);
+});
+Deno.test("key file: export, quotes and a comment behind a value", () => {
+  assertEquals(parseEnv(`A=one\nexport B="two # not a comment"\nC=three # why\n# D=four\nE='x'`), { A: "one", B: "two # not a comment", C: "three", E: "x" });
+});
+Deno.test("reads only: a function that is not on the list is refused before it is sent", async () => {
+  let said = "";
+  await rpc("delete_everything", {}).catch((e) => (said = e.message));
+  assert(said.includes("only reads"));
 });

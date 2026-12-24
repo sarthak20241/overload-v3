@@ -48,6 +48,7 @@ All in `~/.config/overload/loops/food` (outside the repo: it holds real messages
 - "Close" is within 15 kcal or 15% of the true range. For a very small food, 15 kcal is wide on purpose: it does not change a day.
 - Code does the arithmetic of each mark again.
 - A cause with no proof is refused. A cause "our true value was wrong" is not an issue.
+- A score belongs to the code that was live: the merged commit and the second `ai-coach` went live, both read from the log of the deploy. `rescore` looks them up again.
 - A score has a range. Few messages give a wide range, so a lucky day is not a better app.
 
 ## Fix one issue (`briefs/fix.md`)

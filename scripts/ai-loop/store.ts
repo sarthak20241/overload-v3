@@ -45,6 +45,10 @@ export const roundDir = (id: string) => `${HOME}/rounds/${id}`;
 
 // ── The live database, read only ────────────────────────────────────────────
 
+/** KEY=value lines: with `export`, with quotes, with a comment behind. */
+export function parseEnv(text: string): Record<string, string> {
+  return Object.fromEntries(text.split("\n").map((l) => l.match(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(.*?))\s*(?:\s#.*)?$/)).filter((x) => !!x).map((x) => [x![1], x![2] ?? x![3] ?? x![4] ?? ""]));
+}
 function env(): Record<string, string> {
   const git = new Deno.Command("git", { args: ["-C", REPO, "rev-parse", "--path-format=absolute", "--git-common-dir"] }).outputSync();
   // Not a git folder: look beside this copy.
@@ -52,7 +56,7 @@ function env(): Record<string, string> {
   const file = Deno.env.get("LOOP_ENV") ?? `${main}/.env.local`;
   let text: string;
   try { text = Deno.readTextFileSync(file); } catch { throw new Error(`cannot read ${file}. Set LOOP_ENV to the file with EXPO_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.`); }
-  return Object.fromEntries(text.split("\n").map((l) => l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/)).filter((x) => !!x).map((x) => [x![1], x![2].replace(/^["']|["']$/g, "")]));
+  return parseEnv(text);
 }
 export async function again(f: () => Promise<Response>, waitMs = 1000): Promise<Response> {
   for (let i = 1;; i++) {
@@ -62,10 +66,14 @@ export async function again(f: () => Promise<Response>, waitMs = 1000): Promise<
   }
 }
 let conn: { url: string; key: string } | null = null;
-async function call(path: string, init: RequestInit = {}): Promise<unknown> {
+/** The two search functions the app itself uses. They only read. */
+const READ_RPC = new Set(["search_foods_ranked_with_servings", "precise_cache_candidates"]);
+/** A GET, or a POST to one of the two searches. Nothing else can be sent. */
+async function call(path: string, headers: Record<string, string>, search?: Record<string, unknown>): Promise<unknown> {
+  if (path.startsWith("rpc/") !== !!search || (search && !READ_RPC.has(path.slice(4)))) throw new Error(`the loop only reads: ${path.split("?")[0]} is not on its list`);
   if (!conn) { const e = env(); conn = { url: e.EXPO_PUBLIC_SUPABASE_URL, key: e.SUPABASE_SERVICE_ROLE_KEY }; if (!conn.url || !conn.key) throw new Error("no Supabase url or service key in .env.local"); }
   // Reads only, so a lost connection or a busy server is safe to try again.
-  const r = await again(() => fetch(`${conn!.url}/rest/v1/${path}`, { ...init, headers: { apikey: conn!.key, authorization: `Bearer ${conn!.key}`, "content-type": "application/json", ...init.headers } }));
+  const r = await again(() => fetch(`${conn!.url}/rest/v1/${path}`, { ...(search ? { method: "POST", body: JSON.stringify(search) } : {}), headers: { apikey: conn!.key, authorization: `Bearer ${conn!.key}`, "content-type": "application/json", ...headers } }));
   if (!r.ok) throw new Error(`read failed (${r.status}) ${path.split("?")[0]}: ${(await r.text()).slice(0, 200)}`);
   return await r.json();
 }
@@ -75,16 +83,13 @@ export async function rows<T = Record<string, unknown>>(path: string): Promise<T
   if (!/[?&]order=/.test(path)) throw new Error(`a paged read needs an order: ${path.split("?")[0]}`);
   const out: T[] = [];
   for (let at = 0;; at += 500) {
-    const page = await call(path, { headers: { range: `${at}-${at + 499}`, "range-unit": "items" } }) as T[];
+    const page = await call(path, { range: `${at}-${at + 499}`, "range-unit": "items" }) as T[];
     out.push(...page);
     if (page.length < 500) return out;
   }
 }
-/** The two search functions the app itself uses. They only read. */
-const READ_RPC = new Set(["search_foods_ranked_with_servings", "precise_cache_candidates"]);
 export async function rpc<T = Record<string, unknown>>(name: string, body: Record<string, unknown>): Promise<T[]> {
-  if (!READ_RPC.has(name)) throw new Error(`the loop only reads: ${name} is not on its list`);
-  const r = await call(`rpc/${name}`, { method: "POST", body: JSON.stringify(body) });
+  const r = await call(`rpc/${name}`, {}, body);
   return Array.isArray(r) ? r as T[] : [];
 }
 /** Six reads at a time, answers in order. */

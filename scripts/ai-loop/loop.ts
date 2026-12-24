@@ -57,22 +57,37 @@ function askAgents(r: Round, stage: string, missing: number[], who: string): voi
   say("Then run `next` again.");
 }
 let deployed: C.Deploy[] | null = null;
-function deploys(): C.Deploy[] {
+/** Each version of the coach that was live, and from which second. A run's log
+ *  is read once and kept in deploys.json (GitHub drops logs after 90 days). */
+async function deploys(): Promise<C.Deploy[]> {
   if (deployed) return deployed;
-  // The commits of the deploys must be here, or each one looks like a new version.
-  new Deno.Command("git", { cwd: REPO, args: ["fetch", "--quiet", "origin", "main"] }).outputSync();
-  const r = new Deno.Command("gh", { cwd: REPO, args: ["run", "list", "--workflow", "deploy-functions.yml", "--limit", "200", "--json", "updatedAt,headSha,conclusion"] }).outputSync();
-  if (!r.success) throw new Error("gh could not list the deploys (is `gh auth status` fine?): " + new TextDecoder().decode(r.stderr));
-  const all = (JSON.parse(new TextDecoder().decode(r.stdout)) as { updatedAt: string; headSha: string; conclusion: string }[]).filter((x) => x.conclusion === "success").reverse();
-  // Only a deploy that changed the server code of the coach is a new version.
+  const run = async (cmd: string, ...args: string[]) => { const o = await new Deno.Command(cmd, { cwd: REPO, args, stdout: "piped", stderr: "piped" }).output(); return { code: o.code, out: new TextDecoder().decode(o.stdout), err: new TextDecoder().decode(o.stderr) }; };
+  if ((await run("git", "fetch", "--quiet", "origin", "main")).code) say("(git could not fetch main: the code here can be old)");
+  const r = await run("gh", "run", "list", "--workflow", "deploy-functions.yml", "--limit", "200", "--json", "databaseId,updatedAt,conclusion");
+  if (r.code) throw new Error("gh could not list the deploys (is `gh auth status` fine?): " + r.err);
+  const list = (JSON.parse(r.out) as { databaseId: number; updatedAt: string; conclusion: string }[]).filter((x) => x.conclusion === "success").sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+  const kept = readJson<Record<string, C.Deploy | null>>(`${HOME}/deploys.json`, {});
+  // Back to the version that was live when the first round starts.
+  const from = m.state.rounds.map((x) => x.since).sort()[0] ?? new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const all: C.Deploy[] = [];
+  for (let i = 0; i < list.length; i += 6) {
+    const part = await Promise.all(list.slice(i, i + 6).map(async (x) => {
+      if (x.databaseId in kept) return kept[x.databaseId];
+      const log = await run("gh", "run", "view", String(x.databaseId), "--log");
+      if (log.code) throw new Error(`gh could not read the log of deploy ${x.databaseId}: ${log.err}`);
+      return kept[x.databaseId] = C.readDeployLog(log.out);
+    }));
+    all.push(...part.filter((x) => x !== null));
+    if (all.some((x) => Date.parse(x.live_at) <= Date.parse(from))) break;
+  }
+  writeJson(`${HOME}/deploys.json`, kept);
+  // The same server code again is not a new version.
   const out: C.Deploy[] = [];
   let last = "";
-  const git = (...args: string[]) => new Deno.Command("git", { cwd: REPO, args }).outputSync().code;
-  for (const d of all) {
-    // A deploy by hand can come from a branch that is not here. Unknown code counts as a new version.
-    if (git("cat-file", "-e", d.headSha) !== 0 && git("fetch", "--quiet", "origin", d.headSha) !== 0) say(`(deploy ${d.headSha.slice(0, 8)} is not on GitHub any more: counted as a version of its own)`);
-    const same = last && git("diff", "--quiet", last, d.headSha, "--", "supabase/functions/ai-coach", "supabase/functions/_shared") === 0;
-    if (!same) { out.push({ sha: d.headSha.slice(0, 8), live_at: d.updatedAt }); last = d.headSha; }
+  for (const d of all.sort((x, y) => x.live_at.localeCompare(y.live_at))) {
+    if ((await run("git", "cat-file", "-e", d.sha)).code && (await run("git", "fetch", "--quiet", "origin", d.sha)).code) say(`(the code of deploy ${d.sha.slice(0, 8)} is not on GitHub any more: counted as a version of its own)`);
+    if (last && (await run("git", "diff", "--quiet", last, d.sha, "--", "supabase/functions/ai-coach", "supabase/functions/_shared")).code === 0) continue;
+    out.push({ sha: d.sha.slice(0, 8), live_at: d.live_at }); last = d.sha;
   }
   return deployed = out;
 }
@@ -201,7 +216,7 @@ async function takeMarks(r: Round): Promise<void> {
 async function causePacks(r: Round, j: C.Judged, bad: string[]): Promise<unknown[]> {
   const truth = readJson<C.TrueTalk[]>(`${roundDir(r.id)}/truth.json`);
   const list = traces(r.id);
-  const live = deploys();
+  const live = await deploys();
   const [precise, alias] = await Promise.all([
     rows<Record<string, unknown>>("precise_cache?select=id,cache_key,display_name,brand,base_unit,kcal,protein_g,carb_g,fat_g,servings,evidence,verified,source_note,created_at,last_verified_at&order=id"),
     rows<Record<string, unknown>>("precise_alias?select=id,alias_key,row_id,source,confidence,created_at,user_id&order=id"),
@@ -272,7 +287,7 @@ async function finish(r: Round): Promise<void> {
   // Our true value was wrong: that mark must not count against the app.
   for (const x of merged.truth_wrong) for (const l of j.lines) if (l.mid === x.mid && (!x.food || l.food === x.food)) { l.verdict = "unsure"; l.truth_doubt ??= x.cause; }
   const closed = C.watchFixed(m.issues, [...at.values()], r.id);
-  r.scores = C.scoreByVersion(j, at, deploys());
+  r.scores = C.scoreByVersion(j, at, await deploys());
   const frozen = await makeCases(r, j);
   writeJson(`${dir}/judged.json`, j);
   r.stage = "done";
@@ -378,6 +393,13 @@ switch (cmd) {
     save(m);
     break;
   }
+  case "rescore": {
+    // After a change in how versions are found: the marks stay, their version is looked up again.
+    for (const r of m.state.rounds.filter((x) => x.stage === "done")) r.scores = C.scoreByVersion(readJson(`${roundDir(r.id)}/judged.json`), new Map(traces(r.id).map((t) => [C.midOf(t.id), t.created_at])), await deploys());
+    save(m);
+    say("Scores are on the right versions. See `status`.");
+    break;
+  }
   case "status": {
     for (const r of m.state.rounds) {
       const t = r.scores ? r.scores.reduce((a, s) => ({ messages: a.messages + s.messages, good: a.good + s.good, lines: a.lines + s.lines, right: a.right + s.right, close: a.close + s.close, unsure: a.unsure + s.unsure }), { messages: 0, good: 0, lines: 0, right: 0, close: 0, unsure: 0 }) : null;
@@ -455,7 +477,7 @@ switch (cmd) {
   }
   case "fixed": {
     const i = issueOf(words[0]);
-    const at = flag("at") ?? deploys().at(-1)?.live_at;
+    const at = flag("at") ?? (await deploys()).at(-1)?.live_at;
     if (!at) throw new Error("no finished deploy found, so the fix is not live. Give the time yourself: --at 2026-12-24T10:00:00Z");
     i.state = "watching"; i.fixed_by = words[1] ?? null; i.fixed_at = at; i.clean_since_fix = 0;
     save(m);
@@ -501,7 +523,7 @@ switch (cmd) {
       if (x.done !== said) writeText(`${HOME}/lessons.md`, `${readText(`${HOME}/lessons.md`) ?? "# Lessons from the owner. They win over your own view.\n"}- A judge marked "${x.done}", the owner says "${said}".${flag("why") ? ` ${flag("why")}` : ""}\n`);
       x.done = said as "yes";
       writeJson(`${roundDir(r.id)}/judged.json`, j);
-      r.scores = C.scoreByVersion(j, new Map(traces(r.id).map((t) => [C.midOf(t.id), t.created_at])), deploys());
+      r.scores = C.scoreByVersion(j, new Map(traces(r.id).map((t) => [C.midOf(t.id), t.created_at])), await deploys());
     } else throw new Error("owner truth ... or owner mark ...");
     save(m);
     say("Saved. The next truth and judge agents read it.");
