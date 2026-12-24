@@ -95,9 +95,11 @@ Deno.test("the key the resolver looks up is the key the cache stores", () => {
 import { superLookupOne } from "./parseMeal.ts";
 import type { ParseMealDeps } from "./parseMeal.ts";
 
+// The macros give the calories (24% + 40% + 36%), as on a real label: one that
+// does not add up is refused (badLabel).
 const reading = (url: string | null, kcal: number) => ({
   url,
-  per_100: { kcal, protein_g: 5, carb_g: 10, fat_g: 2, fiber_g: 1 },
+  per_100: { kcal, protein_g: kcal * 0.06, carb_g: kcal * 0.1, fat_g: kcal * 0.04, fiber_g: 1 },
 });
 
 /** A deps object whose one model call returns the given report_sources payload. */
@@ -156,6 +158,39 @@ Deno.test("two pages of ONE host are one source, so nothing is verified", () => 
       assertEquals(c !== null, true);           // still usable, still cached
       assertEquals(cap.row?.verified, false);   // but never promotable
     });
+});
+
+Deno.test("two sites that disagree are refused, also when one has two pages", async () => {
+  const run = async (...rs: [string | null, number][]) => {
+    const cap: { row?: Record<string, unknown> } = {};
+    const c = await superLookupOne(stubDeps(rs.map(([u, k]) => reading(u, k)), cap), ITEM, () => {}, () => {});
+    return [c !== null, cap.row !== undefined];
+  };
+  assertEquals(await run(["https://a.com/1", 165], ["https://a.com/2", 165], ["https://b.com/1", 390]), [false, false]);
+  // Two pages of one site that disagree say no more than two sites do.
+  assertEquals(await run(["https://a.com/1", 165], ["https://a.com/2", 390]), [false, false]);
+  // Three sites: one wrong page does not move the middle.
+  assertEquals(await run(["https://a.com/1", 165], ["https://b.com/1", 170], ["https://c.com/1", 390]), [true, true]);
+  // A page with no address is not known to be the same site as another.
+  assertEquals(await run([null, 165], [null, 170], ["https://c.com/1", 390]), [true, true]);
+});
+
+Deno.test("an unverified label is served, but never replaces a verified one saved for everybody", async () => {
+  const run = async (kept: { verified: boolean; cache_key?: string } | null, readings: unknown[]) => {
+    const cap: { row?: Record<string, unknown> } = {};
+    const deps = stubDeps(readings, cap);
+    deps.preciseCacheGet = (key) => Promise.resolve(kept ? { id: "r1", cache_key: key, kcal: 400, ...kept } as unknown as Awaited<ReturnType<NonNullable<ParseMealDeps["preciseCacheGet"]>>> : null);
+    const c = await superLookupOne(deps, ITEM, () => {}, () => {});
+    return [c?.kcal, cap.row !== undefined];
+  };
+  const one = [reading("https://a.com/1", 380)];
+  assertEquals(await run({ verified: true }, one), [380, false]);
+  assertEquals(await run({ verified: false }, one), [380, true]);
+  assertEquals(await run(null, one), [380, true]);
+  // The person's own words can lead to another product's row: not this row.
+  assertEquals(await run({ verified: true, cache_key: "other" }, one), [380, true]);
+  // As much evidence as the old one: it is replaced.
+  assertEquals(await run({ verified: true }, [reading("https://a.com/1", 380), reading("https://b.com/1", 384)]), [382, true]);
 });
 
 Deno.test("an outlier is ignored by the median rather than dragging it", () => {

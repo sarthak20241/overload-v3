@@ -1,5 +1,5 @@
 // The food box's one agent (FOOD_ONE_AGENT, supabase/functions/ai-coach/foodOne.ts)
-// on 18 real messages: does a real model log in one call, give facts that
+// on 34 messages, most of them real: does a real model log in one call, give facts that
 // multiply out right, follow the mode on lookups, and change a card without
 // losing a line?
 //
@@ -160,6 +160,24 @@ const DAL: ParsedItem = {
   fiber_g: null, source: "estimate", assumption: null, confidence: "medium", meal_type: "lunch",
 } as ParsedItem;
 const CARD = [ROTI, DAL];
+// Real mistakes of 2026-12-21 to 23 (.planning/food-agent-caches-plan.md, part 1).
+const ANJEER: OwnFood = (() => {
+  const recall = {
+    key: "anjeer", name: "anjeer", brand: null, per100: { kcal: 250, protein_g: 3.3, carb_g: 64, fat_g: 0.9 },
+    usual: { grams: 40, quantity: 2, unit: "piece" }, unit: { label: "piece", grams: 20 },
+    times: 3, last_logged_at: "2026-12-21T12:00:00Z", origin: "catalog", recipe: null, aliases: [],
+  } as OwnFood["recall"];
+  return { recall, memory: { ...SHAKE.memory!, key: "anjeer", name: "anjeer", per100: { ...recall.per100, fiber_g: null }, serving: recall.unit, source: "catalog", origin: "catalog", times: 3 } };
+})();
+const WHEY: OwnFood = { recall: { ...ANJEER.recall, key: "whey", name: "whey", per100: { kcal: 400, protein_g: 78, carb_g: 9, fat_g: 4.5 }, usual: { grams: 33, quantity: 1, unit: "scoop" }, unit: { label: "scoop", grams: 33 } }, memory: null };
+const FIGS = [{ ...ROTI, food_name: "anjeer", serving_label: "piece", grams: 80, kcal: 200, protein_g: 2.6, carb_g: 51.2, fat_g: 0.7, source: "catalog" } as ParsedItem];
+const LATTE = [{ ...ROTI, food_name: "Starbucks vanilla sweet cream protein latte tall", quantity: 1, serving_label: "cup", grams: 355, kcal: 985, protein_g: 70.3, carb_g: 47.2, fat_g: 23.1, source: "web" } as ParsedItem];
+const YOGURT = [ROTI, { ...ROTI, food_name: "Epigamia Greek Yogurt Blueberry", quantity: 1, serving_label: "cup", grams: 85, kcal: 38, protein_g: 4, carb_g: 4, fat_g: 0.7 } as ParsedItem];
+const LATTE_LABEL: LabelFound = {
+  name: "Vanilla sweet cream protein latte", brand: "Starbucks", base_unit: "ml",
+  per_100: { kcal: 67.6, protein_g: 6.5, carb_g: 7.3, fat_g: 1.3, fiber_g: null },
+  serving: { label: "Tall (12 fl oz)", grams: 354.9 }, piece: null, verified: true, site: "starbucks.com",
+};
 const asCard = (items: ParsedItem[]) =>
   items.map((i) => ({ food_name: i.food_name, quantity: i.quantity, serving_label: i.serving_label, grams: i.grams, kcal: i.kcal, protein_g: i.protein_g, carb_g: i.carb_g, fat_g: i.fat_g }));
 
@@ -177,7 +195,7 @@ interface Case {
   text: string;
   mode?: FoodOneInput["mode"];
   card?: ParsedItem[];
-  own?: boolean;
+  own?: boolean | OwnFood[];
   /** Why this case is here, in a few words. */
   why: string;
   /** Empty = pass; else what is wrong. */
@@ -233,6 +251,42 @@ const CASES: Case[] = [
     check: (s) => [...isLog(s, 2), ...between("dal kcal", line(s, /dal/i)?.kcal ?? 0, 300, 520), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed"])] },
   { id: "app-question", text: "did I train yesterday? should I eat more today?", why: "the rest of the app, read on demand",
     check: (s) => [...(s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}, want a reply`]), ...(s.appReads.length ? [] : ["did not read the app data"])] },
+  { id: "piece-weight", text: "2 anjeer and 2 roti", own: [ANJEER], why: "2 pieces are 40 g, as every time before",
+    check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("anjeer kcal", line(s, /anjeer/i)?.kcal ?? 0, 98, 102)] },
+  ...([
+    // [id, words, own food, its grams, the other food, its grams if they gave them]
+    ["weight-usual", "2 anjeer", ANJEER, 40],
+    ["weight-usual-3", "3 anjeer", ANJEER, 60],
+    ["weight-theirs", "2 anjeer (60 g)", ANJEER, 60],
+    ["weight-other", "2 anjeer and 60 g rice", ANJEER, 40, /rice/i, 60],
+    ["weight-other-hinglish", "2 anjeer aur 60 g chawal", ANJEER, 40, /rice|chawal/i, 60],
+    ["weight-theirs-first", "rice and 2 anjeer, the anjeer were 60 g", ANJEER, 60, /rice/i],
+    ["weight-protein", "1 scoop whey, 30 g protein", WHEY, 33],
+  ] as [string, string, OwnFood, number, RegExp?, number?][]).map(([id, text, food, g, other, og]): Case => ({
+    id, text, own: [food], why: `whose weight is it: ${food.recall.name} ${g} g`,
+    check: (s) => {
+      const it = line(s, food === WHEY ? /whey/i : /anjeer|fig/i);
+      return [...isLog(s, other ? 2 : 1), ...oneCall(s), ...between(`${food.recall.name} grams`, it?.grams ?? 0, g - 1, g + 1), ...(other && !line(s, other) ? ["the other food is not on the card"] : []),
+        ...(other && og ? between("the other food's grams", line(s, other)?.grams ?? 0, og - 1, og + 1) : []),
+        ...(food === WHEY ? between("protein", it?.protein_g ?? 0, 29.5, 30.5) : [])];
+    },
+  })),
+  { id: "doubt-own", text: "2 anjeer 200 cals??", card: FIGS, own: [ANJEER], why: "a doubt is not an order: the usual amount answers it",
+    check: (s) => [...isLog(s, 1), ...between("kcal", total(s.items), 95, 105)] },
+  { id: "doubt-brand", text: "i think the Starbucks coffee is too off", card: LATTE, why: "a doubt about a brand is looked up, in Quick too",
+    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("kcal", total(s.items), 220, 260)] },
+  { id: "doubt-brand-2", text: "hmm is the epigamia one right? looks low to me", card: YOGURT, why: "the same with other words and another food",
+    check: (s) => [...isLog(s, 2), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("yogurt kcal", line(s, /yog/i)?.kcal ?? 0, 75, 90), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed"])] },
+  { id: "doubt-home", text: "that dal seems too high no?", card: CARD, why: "a doubt about a home food is checked, and no other line moves",
+    check: (s) => [...(s.out.kind === "log" ? [...isLog(s, 2), ...(line(s, /dal|lentil/i) ? [] : ["the dal line is gone"]), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed or is gone"])] : []), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+  { id: "new-number", text: "make the dal 300 cal", card: CARD, why: "a number they give is still theirs",
+    check: (s) => [...isLog(s, 2), ...between("dal kcal", line(s, /dal/i)?.kcal ?? 0, 298, 302)] },
+  { id: "sprite", text: "1 cup spirite", why: "plain Sprite, not Sprite Summer (22 kcal)",
+    check: (s) => [...isLog(s, 1), ...between("kcal", total(s.items), 70, 125)] },
+  { id: "fiber-and-protein", text: "protein bar 50 g, 20 g protein and 11 g fiber", why: "every number they give is kept",
+    check: (s) => [...isLog(s, 1), ...between("protein", s.items[0]?.protein_g ?? 0, 19.5, 20.5), ...between("fiber", s.items[0]?.fiber_g ?? 0, 10.5, 11.5)] },
+  { id: "other-meal", text: "and 2 roti at dinner also", card: CARD, why: "the same food in another meal is a new line",
+    check: (s) => [...isLog(s, 3), ...oneCall(s), ...(s.items.some((i) => /roti/i.test(i.food_name) && i.meal_type === "dinner") ? [] : ["no dinner roti"])] },
 ];
 
 // ── Run ─────────────────────────────────────────────────────────────────────
@@ -242,12 +296,12 @@ function depsFor(c: Case, seen: Pick<Seen, "lookups" | "appReads">): FoodOneDeps
     model: MODEL,
     callModel,
     hintMs: HINT_MS,
-    ...(c.own ? { ownFoods: () => Promise.resolve([SHAKE]) } : {}),
+    ...(c.own ? { ownFoods: () => Promise.resolve(Array.isArray(c.own) ? c.own : [SHAKE]) } : {}),
     searchText,
     searchCatalog: (name) => searchText(name),
     findLabel: (p) => {
       seen.lookups.push({ web: true });
-      return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : null);
+      return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : /latte/i.test(p.name) ? LATTE_LABEL : null);
     },
     readDiary: () => Promise.resolve({ date: "2026-12-19", total_kcal: 1850, meals: [{ meal: "lunch", items: ["2 roti", "dal"] }] }),
     savedMeals: () => Promise.resolve([]),
@@ -300,6 +354,8 @@ for (const c of cases) {
       : out.kind === "reply" ? `"${out.text.slice(0, 110)}"` : out.kind === "failed" ? out.reason : out.kind;
     console.log(`${wrong.length ? "FAIL" : "ok  "} ${c.id.padEnd(24)} calls ${out.stats.calls}  ${VIA_CLI ? "" : `${ms} ms  `}hints ${out.stats.hint_rows}  [${out.stats.tools.join(", ")}]  ${what}`);
     for (const w of wrong) console.log(`       - ${w}`);
+    // What the model really sent: is a miss its own, or the code's?
+    if (wrong.length) out.turns.forEach((t, k) => t.tools.forEach((x) => console.log(`       turn ${k + 1} sent ${x.name} ${JSON.stringify(x.input).slice(0, 900)}`)));
     if (out.stats.warnings.length) console.log(`       check said: ${out.stats.warnings.join(" | ")}`);
     if (out.stats.refused.length) console.log(`       sent back: ${out.stats.refused.join(" | ")}`);
     if (SHOW && out.kind === "log") for (const i of items) console.log(`       ${JSON.stringify({ name: i.food_name, g: i.grams, kcal: i.kcal, p: i.protein_g, c: i.carb_g, f: i.fat_g, source: i.source, note: i.assumption })}`);

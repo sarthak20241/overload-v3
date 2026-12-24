@@ -3701,6 +3701,7 @@ export function consensusPanel(
 
 export function reconcileReadings(
   readings: SourceReading[],
+  name = "",
 ): { per100: Omit<Per100, "fiber_g">; fiber_g: number | null; how: string } | { reason: string } {
   if (readings.length === 0) return { reason: "no readings" };
 
@@ -3916,27 +3917,25 @@ export function reconcileReadings(
 
   // Physics before belief: sources agreeing on an impossible number is still an
   // impossible number, and one that would then be cached and promoted.
-  let lastBad = "";
-  for (const a of attempts) {
-    const bad = implausiblePer100(a.per100);
-    if (!bad) {
-      if (a.fiber_g !== undefined) {
-        return { per100: a.per100, fiber_g: a.fiber_g, how: a.how };
-      }
-      const fibers = stated((r) => r.per_100.fiber_g);
-      // Which tier answered, so production can tell a normal reconciliation from
-      // a rescue. Without this the `how` labels were written and never read, and
-      // a food quietly falling through to the last resort looked identical to
-      // one the pools handled first time.
-      return {
-        per100: a.per100,
-        fiber_g: fibers.length > 0 ? median(fibers) : null,
-        how: a.how,
-      };
-    }
-    lastBad = bad;
-  }
-  return { reason: lastBad };
+  //
+  // Then the calories: the first row whose macros explain them. A blend can pair
+  // one page's macros with a middle of two calorie figures, and badLabel would
+  // refuse it while a complete page beside it is fine. When no row fits, the
+  // first one stands and badLabel says why it is refused.
+  const fibers = stated((r) => r.per_100.fiber_g);
+  const fiberOf = (a: (typeof attempts)[number]) =>
+    a.fiber_g !== undefined ? a.fiber_g : fibers.length > 0 ? median(fibers) : null;
+  const possible = attempts.filter((a) => !implausiblePer100(a.per100));
+  const fitting = ENERGY_NOT_IN_MACROS.test(name)
+    ? undefined
+    : possible.find((a) => energyMisfit({ ...a.per100, fiber_g: fiberOf(a) }) === null);
+  const chosen = fitting ?? possible[0];
+  if (!chosen) return { reason: implausiblePer100(attempts[attempts.length - 1].per100) ?? "" };
+  // Which tier answered, so production can tell a normal reconciliation from
+  // a rescue. Without this the `how` labels were written and never read, and
+  // a food quietly falling through to the last resort looked identical to
+  // one the pools handled first time.
+  return { per100: chosen.per100, fiber_g: fiberOf(chosen), how: chosen.how };
 }
 
 /**
@@ -4057,12 +4056,18 @@ export async function superLookupOne(
   const finding = await webFindingFor(deps, item, onUsage, onCall, onStep, onRenamed, onNoLabel);
   if (!finding || finding.readings.length === 0) return null;
 
-  const reconciled = reconcileReadings(finding.readings);
+  const reconciled = reconcileReadings(finding.readings, foodLabel(item));
   if ("reason" in reconciled) {
     deps.log?.(`[parse_meal] super lookup rejected "${item.name}": ${reconciled.reason}`);
     return null;
   }
   const { per100, fiber_g, how } = reconciled;
+  const bad = badLabel(foodLabel(item), { ...per100, fiber_g }, kcalPerSource(finding.readings));
+  if (bad) {
+    deps.log?.(`[parse_meal] super lookup rejected "${item.name}": ${bad}`);
+    onStep?.({ iter: 1, tool: "label_rejected", input: { item: item.name }, result: { why: bad } });
+    return null;
+  }
   // Only worth a line when a RESCUE answered, and which tier is the rescue moved
   // when consensus became tier 1. This gate was written when the pools were the
   // normal path; left alone it logged "fell back to" on every ordinary lookup
@@ -4109,7 +4114,12 @@ export async function superLookupOne(
   const rowKey = finding.searched_as
     ? itemCacheKey({ name: finding.searched_as, brand: item.brand, prep: item.prep })
     : itemCacheKey(item);
-  if (deps.preciseCachePut) {
+  // The row is everybody's: one page is enough to answer this person, and too
+  // little to replace a number that two sites agreed on.
+  const kept = !verified && deps.preciseCachePut && deps.preciseCacheGet
+    ? await deps.preciseCacheGet(rowKey).catch(() => null)
+    : null;
+  if (deps.preciseCachePut && !(kept?.verified && kept.cache_key === rowKey)) {
     // Never let a cache write cost the user their meal: the lookup already
     // succeeded and the line is good whether or not the row lands.
     const rowId = await deps.preciseCachePut({
@@ -6258,6 +6268,60 @@ export function implausiblePer100(
   return null;
 }
 
+/**
+ * The kcal the macros give, when it is far (over 30%) from the kcal stated.
+ * Null when they fit, or nothing can be said. Fibre is counted all the ways
+ * labels do it: inside the carbs at 0 or 2 kcal per g, or beside them at 2.
+ */
+export function energyMisfit(
+  x: { kcal: number; protein_g: number; carb_g: number; fat_g: number; fiber_g?: number | null },
+): number | null {
+  const atwater = 4 * x.protein_g + 4 * x.carb_g + 9 * x.fat_g;
+  // Both small: a few kcal is a big share of nothing.
+  if ((x.kcal < 30 && atwater < 50) || atwater <= 0) return null;
+  const fiber = x.fiber_g ?? 0;
+  const fits = (a: number) => Math.abs(x.kcal - a) <= 0.3 * Math.max(x.kcal, a);
+  const inside = Math.min(fiber, x.carb_g);
+  return [atwater, atwater + 2 * fiber, atwater - 2 * inside, atwater - 4 * inside].some(fits) ? null : atwater;
+}
+
+/** Foods whose calories truly do not come from protein, carbs and fat as
+ *  counted above: alcohol, and sweeteners that are carbs with few calories. */
+const ENERGY_NOT_IN_MACROS =
+  /\b(beer|lager|ale|stout|wine|whisky|whiskey|vodka|rum|gin|tequila|brandy|cider|champagne|prosecco|liqueur|cocktail|breezer|soju|sake|scotch|bourbon|alcohol|sugar[- ]?free|no (added )?sugar|zero|diet|keto|erythritol)\b/i;
+
+/** What each source says, in kcal per 100: a site with more pages is one source,
+ *  and its middle page speaks for it. Pages of one site alone are all compared. */
+function kcalPerSource(readings: SourceReading[]): number[] {
+  const bySite = new Map<string, number[]>();
+  readings.forEach((r, i) => {
+    const site = hostOf(r.ref) || `page ${i}`;
+    bySite.set(site, [...(bySite.get(site) ?? []), r.per_100.kcal]);
+  });
+  if (bySite.size === 1) return readings.map((r) => r.per_100.kcal);
+  return [...bySite.values()].map((ks) => ks.sort((a, b) => a - b)[Math.floor(ks.length / 2)]);
+}
+
+/**
+ * Why a label from the web must not be used, or null. A wrong label is worse
+ * than none: it is saved for everybody. Live 2026-12-23: two blogs, 165 and 390
+ * kcal "per 100", gave a middle of 277.5 that fits neither its own macros nor
+ * the drink, and a 240 kcal coffee was shown as 985.
+ * Far-apart sources are refused only when there are two: nothing says which is
+ * right. With three or more, one wrong page does not move the median.
+ */
+export function badLabel(
+  name: string,
+  per100: { kcal: number; protein_g: number; carb_g: number; fat_g: number; fiber_g: number | null },
+  kcals: number[],
+): string | null {
+  if (kcals.length === 2 && Math.max(...kcals) > 2 * Math.min(...kcals)) {
+    return `its two sources disagree (${kcals.map(Math.round).join(" and ")} kcal per 100)`;
+  }
+  const macros = ENERGY_NOT_IN_MACROS.test(name) ? null : energyMisfit(per100);
+  return macros === null ? null : `${Math.round(per100.kcal)} kcal per 100 does not fit its macros (${Math.round(macros)} kcal)`;
+}
+
 /** A zero line, for checking totals without a full ParsedItem to hand. */
 const EMPTY_LINE: ParsedItem = {
   food_id: null, food_name: "", quantity: 1, serving_label: "", grams: 0,
@@ -6920,7 +6984,7 @@ export async function runParseMeal(
  * whose numbers are not known, the dish's own per-100 g is kept at the new
  * weight.
  */
-export function finishOrigins(items: ParsedItem[], text: string): ParsedItem[] {
+export function finishOrigins(items: ParsedItem[], text: string, otherFoods: string[] = []): ParsedItem[] {
   return items.map((it, idx) => {
     const line: ParsedItem = { ...it, origin: originOf(it) };
     const recipe = parseRecipe(it.recipe);
@@ -6930,7 +6994,8 @@ export function finishOrigins(items: ParsedItem[], text: string): ParsedItem[] {
     // The weight may belong to another line on the card ("sabji and 60 g
     // paneer" logs paneer on its own): then it is not this dish's.
     const partKey = recipe[hit.part].name.toLowerCase().split(/\s+/).pop() ?? "";
-    if (partKey.length > 2 && items.some((o, j) => j !== idx && o.food_name.toLowerCase().includes(partKey))) {
+    const others = [...items.filter((_, j) => j !== idx).map((o) => o.food_name), ...otherFoods];
+    if (partKey.length > 2 && others.some((o) => o.toLowerCase().includes(partKey))) {
       return { ...line, recipe };
     }
     const next = withPartGrams(recipe, hit.part, hit.grams);

@@ -538,3 +538,10 @@ Deno.test("tier 4 carries its own fibre too, not a pooled one", () => {
   assertEquals(out.how, "one whole panel");
   assertEquals(out.fiber_g, 1, "a's own fibre, not median([1, 8]) = 4.5");
 });
+
+Deno.test("a blend whose calories do not fit its macros gives way to the complete page that does", () => {
+  const readings = [r("https://a.example/x", 100, 10, 10, 2), r("https://b.example/x", 190, null, null, null)];
+  assertEquals(ok(reconcileReadings(readings)).per100.kcal, 100);
+  // Beer's calories are alcohol: a misfit says nothing there, so the blend stays.
+  assertEquals(ok(reconcileReadings(readings, "Craft beer")).per100.kcal, 145);
+});

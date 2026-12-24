@@ -38,6 +38,7 @@ import {
   type MemoryEntry,
   memoryKey,
   type ParseTierName,
+  servingOfEntry,
   VARIANT_FLOOR,
 } from "./userFoodMemory.ts";
 import { searchWords, type ThreadHit, type ThreadTurn, type WarmThread } from "./foodThreads.ts";
@@ -107,7 +108,9 @@ export function recallFoods(
       brand: brands.get(f.key) ?? null,
       per100: { kcal: f.per100.kcal, protein_g: f.per100.protein_g, carb_g: f.per100.carb_g, fat_g: f.per100.fat_g },
       usual: usualAmount(mine),
-      unit: f.serving,
+      // The most trusted line may be one logged by weight: then their newest
+      // counted line says what one piece weighs.
+      unit: f.serving ?? newestServing(mine),
       times: mine.length,
       last_logged_at: f.last_logged_at,
       origin: f.origin ?? "unknown",
@@ -115,6 +118,12 @@ export function recallFoods(
       aliases: f.confirmed_aliases ?? [],
     };
   });
+}
+
+/** One unit's weight from the newest line that counts pieces. */
+function newestServing(lines: MemoryEntry[]): RecallFood["unit"] {
+  const counted = lines.filter((e) => servingOfEntry(e)).sort((a, b) => Date.parse(b.logged_at) - Date.parse(a.logged_at));
+  return counted.length ? servingOfEntry(counted[0]) : null;
 }
 
 /** The weight logged most often (to the gram), the newest line on a tie. */

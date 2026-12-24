@@ -14,7 +14,7 @@
 //   - a card on screen: one line changes, no other line moves, none is lost
 //   - the other food tools, ask_user, reply, and the rest of the app on demand
 
-import { assert, assertEquals, assertFalse, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
+import { assert, assertEquals, assertFalse, assertMatch, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
 import {
   buildContext,
   buildLines,
@@ -26,10 +26,13 @@ import {
   FOOD_ONE_SYSTEM,
   type FoodOneDeps,
   foodOneFor,
+  type FactLine,
   type FoodOneInput,
   LOAD_APP_DATA,
   modeLine,
   type OwnFood,
+  ownFoodLine,
+  ownFoodsFrom,
   parseFoodOneSwitch,
   readFactLine,
   Refs,
@@ -40,7 +43,7 @@ import {
   oneRunMode,
   toolsForOne,
 } from "./foodOne.ts";
-import type { CandidateFood, LabelFound, ParsedItem } from "./parseMeal.ts";
+import { type CandidateFood, finishOrigins, type LabelFound, type ParsedItem } from "./parseMeal.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -320,7 +323,7 @@ Deno.test("a catalog row and a count: the row's own piece weight is used", () =>
 
 Deno.test("their own food: the row's numbers, whatever numbers the model also wrote", async () => {
   const shake = own("Protein shake", { per100: { kcal: 80, protein_g: 12, carb_g: 4, fat_g: 1.5 }, unit: { label: "glass", grams: 300 } });
-  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Protein shake", quantity: 1, unit: "glass", grams: 250, source: "own_food", ref: "O1", per: "100g", kcal: 999 })] } }]]);
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Protein shake", quantity: 1, unit: "glass", grams: 300, source: "own_food", ref: "O1", per: "100g", kcal: 999 })] } }]]);
   const out = await runFoodOne(input({ text: "protein shake" }), deps(m, { ownFoods: () => Promise.resolve([shake]) }));
   const [line] = logged(out);
   assertEquals(line.grams, 300);
@@ -359,6 +362,19 @@ Deno.test("a saved meal: named by its row, expanded by code", async () => {
   assertEquals(items.map((i) => i.kcal), [190, 210]);
   assertEquals(items[0].saved_meal, "My oats");
   assertStringIncludes(openingOf(m.bodies[0]), "M1 My oats: 400 kcal");
+});
+
+Deno.test("their number on a saved meal of several foods is not dropped in silence: the model is told", async () => {
+  const food = (food_name: string, kcal: number, protein_g: number, carb_g: number, fat_g: number) => ({ food_id: null, food_name, quantity: 100, serving_label: "g", grams: 100, kcal, protein_g, carb_g, fat_g, fiber_g: 0 });
+  const meal = {
+    id: "m-1", name: "My oats", kind: "meal", servings: 1, serving_label: null, kcal: 400, protein_g: 20, carb_g: 55, fat_g: 10,
+    items: [food("Oats", 190, 7, 33, 3.5), food("Milk", 210, 13, 22, 6.5)],
+  } as unknown as SavedMealForParse;
+  const line = (over: Record<string, unknown>) => [{ name: "log_meal", input: { lines: [est({ name: "My oats", quantity: 1, unit: "serving", grams: null, source: "saved_meal", ref: "M1", per: null, kcal: null, ...over })] } }];
+  const m = scripted([line({ typed: { protein_g: 30 } }), line({ source: "user_typed", ref: null, per: "line", kcal: 440, protein_g: 30, carb_g: 55, fat_g: 10, grams: 350 })]);
+  const out = await runFoodOne(input({ text: "my oats, 30 g protein" }), deps(m, { savedMeals: () => Promise.resolve([meal]) }));
+  assertStringIncludes(JSON.stringify(m.bodies[1].messages), "has 2 foods");
+  assertEquals(logged(out)[0].protein_g, 30);
 });
 
 // ── Checks talk to the model ─────────────────────────────────────────────────
@@ -463,7 +479,8 @@ Deno.test("the same food twice is a warning", () => {
 // ── The mode is one sentence; the tools do not change ────────────────────────
 
 Deno.test("mode: Quick looks up only when asked, Auto only unknown brands, Precise before it logs", () => {
-  assertStringIncludes(modeLine("fast", true), "ONLY when they ask for it in words");
+  assertStringIncludes(modeLine("fast", true), "in two cases only: they ask for it in words");
+  assertStringIncludes(modeLine("fast", true), "or they doubt the number of a branded or restaurant food");
   assertStringIncludes(modeLine("auto", true), "Estimate common foods yourself");
   assertStringIncludes(modeLine("auto", true), "ONLY for a product with a brand");
   assertStringIncludes(modeLine("super", true), "Before you log, call lookup_food");
@@ -1081,4 +1098,265 @@ Deno.test("a tool that is not offered is answered with an error, not run", async
   const out = await runFoodOne(input(), deps(m));
   assertEquals(out.kind, "log");
   assertStringIncludes(JSON.stringify(m.bodies[1].messages), "no tool delete_everything");
+});
+
+// ── Part 1 of food-agent-caches-plan.md: real mistakes of 2026-12-20 to 23 ──
+
+const oneItem = (over: Partial<ParsedItem> = {}) => cardItem({ food_name: "anjeer", quantity: 2, serving_label: "piece", grams: 40, kcal: 100, protein_g: 1.3, carb_g: 25.6, fat_g: 0.4, ...over });
+const check = (items: ParsedItem[], text: string, over: Record<string, unknown> = {}) =>
+  checkLines(items, { text, pieces: [], checkPieces: false, ...over });
+
+Deno.test("2 anjeer 200 cals??: a number the card already showed is a question about it, never an order to keep it", () => {
+  const before = [oneItem({ grams: 80, kcal: 200, carb_g: 51.2, protein_g: 2.6 })];
+  assertEquals(check([oneItem()], "2 anjeer 200 cals??", { card: before }), []);
+  // The card's total is one of its numbers too.
+  assertEquals(check([oneItem()], "340 cals??", { card: [...before, cardItem({ kcal: 140 })] }), []);
+});
+
+Deno.test("a new number in the message is asked about: used when they gave it, not when they question it", () => {
+  const w = check([oneItem()], "make it 300 cal", { card: [oneItem()] });
+  assertEquals(w.length, 1);
+  assertMatch(w[0], /300 kcal/);
+  assertMatch(w[0], /If they gave/);
+  assertMatch(w[0], /question/);
+  assertFalse(/Their numbers win/.test(w[0]));
+});
+
+Deno.test("a typed number is on the line per piece or per 100 g as well as in total", () => {
+  assertEquals(check([oneItem()], "2 anjeer 50 cal each"), []);
+  // 380.46 kcal per 100 g, 37 g eaten: neither 380 nor "46" is lost.
+  const muesli = cardItem({ food_name: "Muesli", quantity: 37, serving_label: "g", grams: 37, kcal: 140.8, protein_g: 8.9, carb_g: 20.8, fat_g: 3.4, fiber_g: 4.1 });
+  assertEquals(check([muesli], "37 g muesli. Per 100 g: Calories: 380.46 kcal, Protein: 24 g, Carbs: 56.23 g, Dietary fiber: 11 g"), []);
+});
+
+Deno.test("typed protein, carbs, fat and fiber are checked like calories", () => {
+  const bar = cardItem({ food_name: "Protein bar", quantity: 1, serving_label: "bar", grams: 50, kcal: 200, protein_g: 10, carb_g: 20, fat_g: 8, fiber_g: null });
+  assertMatch(check([bar], "protein bar with 20 g protein").join(" "), /20 g protein/);
+  assertMatch(check([bar], "protein bar, 11g fiber").join(" "), /11 g fiber/);
+  assertEquals(check([{ ...bar, protein_g: 20, carb_g: 12 }], "protein bar with 20 g protein"), []);
+});
+
+Deno.test("own food: the model's weight goes on the line, their usual piece only when it gives none", () => {
+  const anjeer = own("Anjeer", { unit: { label: "piece", grams: 20 } as OwnFood["recall"]["unit"] });
+  for (const memory of [anjeer.memory, null]) {
+    const refs = new Refs();
+    const ref = refs.own({ ...anjeer, memory });
+    const grams = (g: number | null, quantity = 2, unit = "piece") => {
+      const b = buildLines(readFactLine(est({ name: "Anjeer", quantity, unit, grams: g, source: "own_food", ref, per: null, kcal: null })) as FactLine, refs, { defaultMeal: "snack", tier: "fast", text: "2 anjeer (60 g) and 80 g rice" });
+      assert("items" in b);
+      return b.items[0].grams;
+    };
+    assertEquals([grams(60), grams(40), grams(null), grams(100, 100, "g")], [60, 40, 40, 100]);
+  }
+});
+
+Deno.test("their own calories stay when the message also gives one part of a remembered recipe", () => {
+  const paneer = own("Paneer sabji", { unit: { label: "bowl", grams: 200 } as OwnFood["recall"]["unit"] });
+  const part = (name: string, grams: number, kcal: number) => ({ name, grams, per100: { kcal, protein_g: 5, carb_g: 5, fat_g: 5 } });
+  (paneer.memory as unknown as Record<string, unknown>).recipe = [part("paneer", 100, 290), part("tomato gravy", 100, 80)];
+  (paneer.memory as unknown as Record<string, unknown>).origin = "recipe";
+  const made = (typed: Record<string, number> | null, names = ["Paneer sabji"]) => {
+    const refs = new Refs();
+    const ref = refs.own(paneer);
+    const text = "paneer sabji with 60 g paneer, 300 kcal";
+    const b = buildLines(readFactLine(est({ name: "Paneer sabji", quantity: 1, unit: "bowl", grams: null, source: "own_food", ref, per: null, kcal: null, typed })) as FactLine, refs, { defaultMeal: "lunch", tier: "fast", text, names });
+    assert("items" in b);
+    return finishOrigins(b.items, text)[0];
+  };
+  assertEquals([made({ kcal: 300 }).kcal, made({ kcal: 300 }).origin], [300, "user_typed"]);
+  // The part's new weight still counts: 60 g paneer and 100 g gravy.
+  const p = made({ protein_g: 30 });
+  assertEquals([p.grams, p.protein_g, p.carb_g], [160, 30, 8]);
+  // Unless those 60 g are another line's.
+  assertEquals(made({ protein_g: 30 }, ["Paneer sabji", "Paneer tikka"]).grams, 200);
+  // With no number of theirs the parts still follow the message.
+  assertEquals(made(null).grams, 160);
+});
+
+Deno.test("edit_line with only their number: it goes on the line, the rest stays", async () => {
+  const edit = (input: Record<string, unknown>) => [{ name: "edit_line", input: { line: "L1", ...input } }];
+  const run = async (text: string, turns: Use[][]) => {
+    const m = scripted(turns);
+    return { it: logged(await runFoodOne(withCard([cardItem()], { text }), deps(m)))[0], calls: m.calls() };
+  };
+  const a = await run("the roti had 10 g protein", [edit({ typed: { protein_g: 10 } })]);
+  assertEquals([a.it.kcal, a.it.protein_g, a.it.grams, a.it.origin, a.calls], [240, 10, 80, "guess", 1]);
+  const b = await run("the roti was 260 kcal", [edit({ typed: { kcal: 260 } })]);
+  assertEquals([b.it.kcal, b.it.origin, b.it.source], [260, "user_typed", "manual"]);
+  // A bare macro says neither whose number it is nor for how much: asked once.
+  const c = await run("the roti had 10 g protein", [edit({ protein_g: 10 }), edit({ typed: { protein_g: 10 } })]);
+  assertEquals([c.it.protein_g, c.calls], [10, 2]);
+  // The same beside a new amount, when the number is in their words.
+  // Sent twice the same way: still not served without their number.
+  const bare = edit({ quantity: 3, protein_g: 20 });
+  const d = await run("make it 3 roti, 20 g protein", [bare, bare, edit({ quantity: 3, typed: { protein_g: 20 } })]);
+  assertEquals([d.it.kcal, d.it.grams, d.it.protein_g, d.calls], [360, 120, 20, 3]);
+  // And beside another number of theirs that is in typed.
+  const half = edit({ quantity: 3, protein_g: 20, typed: { carb_g: 30 } });
+  const f = await run("make it 3 roti, 20 g protein and 30 g carbs", [half, half, edit({ quantity: 3, typed: { protein_g: 20, carb_g: 30 } })]);
+  assertEquals([f.it.protein_g, f.it.carb_g, f.calls], [20, 30, 3]);
+  // The model's own sum beside an amount costs no extra call.
+  const e = await run("make it 3 roti", [edit({ quantity: 3, protein_g: 11 })]);
+  assertEquals([e.it.protein_g, e.calls], [12, 1]);
+});
+
+Deno.test("a count applied twice is put right without moving the number they typed", async () => {
+  const line = est({ name: "Bread", quantity: 2, unit: "slice (25 g)", grams: 100, kcal: 250, protein_g: 8, carb_g: 48, fat_g: 3, typed: { protein_g: 9 } });
+  const m = scripted([[{ name: "log_meal", input: { lines: [line] } }], [{ name: "log_meal", input: { lines: [line] } }]]);
+  const it = logged(await runFoodOne(input({ text: "2 slices bread, protein 9 g" }), deps(m)))[0];
+  assertEquals([it.grams, it.kcal, it.protein_g], [50, 125, 9]);
+});
+
+Deno.test("a macro in a list, name first and no colon, is a typed macro", () => {
+  const bar = cardItem({ food_name: "Protein bar", quantity: 1, serving_label: "bar", grams: 60, kcal: 220, protein_g: 12, carb_g: 22, fat_g: 7 });
+  assertMatch(check([bar], "1 protein bar, protein 20 g").join(" "), /20 g protein/);
+  assertEquals(check([bar], "1 protein bar, protein 12 g, carbs 22 g"), []);
+});
+
+Deno.test("an amount of a food whose name holds a macro word is not a typed macro", () => {
+  const whey = cardItem({ food_name: "Whey", quantity: 30, serving_label: "g", grams: 30, kcal: 120, protein_g: 24, carb_g: 3, fat_g: 1.3 });
+  for (const t of ["30 g protein powder", "whey protein 30 g", "100 g fat free yogurt", "20g protein bar", "2 slices high protein bread"]) assertEquals(check([whey], t), [], t);
+});
+
+Deno.test("own food logged as 2 pieces of 40 g: the model is told that one piece is 20 g", () => {
+  const e = (at: string, grams: number, quantity: number, serving_unit: string, tier: string) => ({
+    food_name: "anjeer", food_id: null, kcal: grams * 2.5, protein_g: grams * 0.033, carb_g: grams * 0.64, fat_g: grams * 0.009, fiber_g: null,
+    grams, quantity, serving_unit, source: "catalog", logged_via: "ai", tier, origin: "catalog", logged_at: at,
+  });
+  // The most trusted row was logged in grams, so it knows no piece.
+  const foods = ownFoodsFrom([e("2026-12-21T12:00:00Z", 40, 2, "piece", "fast"), e("2026-12-20T12:00:00Z", 40, 2, "piece", "thorough"), e("2026-12-13T12:00:00Z", 50, 50, "g", "precise")] as Parameters<typeof ownFoodsFrom>[0], "fast", false, new Date("2026-12-22T12:00:00Z"));
+  assertMatch(ownFoodLine("O1", foods[0].recall), /1 piece = 20 g/);
+});
+
+Deno.test("a fiber number they typed is on the line", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Muesli", quantity: 100, grams: 100, source: "user_typed", per: "100g", kcal: 380, protein_g: 24, carb_g: 56, fat_g: 9, fiber_g: 11 })] } }]]);
+  const items = logged(await runFoodOne(input({ text: "100 g muesli 380 kcal 24 g protein, 11 g fiber" }), deps(m)));
+  assertEquals(items[0].fiber_g, 11);
+});
+
+Deno.test("a row line keeps the numbers they gave, and takes the rest from the row", () => {
+  const refs = new Refs();
+  const ref = refs.catalog(row());
+  const built = buildLines(
+    readFactLine({ name: "Guava, raw", quantity: 100, unit: "g", grams: 100, amount_assumed: false, source: "catalog", ref, per: null, typed: { protein_g: 9, fiber_g: 2 } }) as FactLine,
+    refs, { defaultMeal: "snack", tier: "fast" },
+  );
+  assert("items" in built);
+  const it = built.items[0];
+  assertEquals([it.kcal, it.protein_g, it.carb_g, it.fiber_g], [68, 9, 14.3, 2]);
+  // The row would write its own number back on a new amount, so it is let go.
+  // They gave no calories, so the line has the row's trust, not "typed".
+  assertEquals([it.origin, it.food_id], ["catalog", null]);
+});
+
+Deno.test("a label line with a number of theirs no longer says it was checked on that site", () => {
+  const refs = new Refs();
+  const ref = refs.catalog(row({ verified: true, source_site: "example.com" }));
+  const made = (typed: Record<string, number> | null) => {
+    const b = buildLines(readFactLine({ name: "Guava, raw", quantity: 100, unit: "g", grams: 100, amount_assumed: false, source: "catalog", ref, per: null, typed }) as FactLine, refs, { defaultMeal: "snack", tier: "fast" });
+    assert("items" in b);
+    return [b.items[0].verified, b.items[0].source_site];
+  };
+  assertEquals(made(null), [true, "example.com"]);
+  assertEquals(made({ protein_g: 9 }), [undefined, undefined]);
+  assertEquals(made({ kcal: 90 }), [undefined, undefined]);
+});
+
+Deno.test("only protein typed: guessed calories stay a guess, so a real label can replace them later", () => {
+  const made = (typed: Record<string, number>) => {
+    const b = buildLines(readFactLine(est({ name: "Protein bar", quantity: 1, unit: "bar", grams: 60, per: "piece", piece_grams: 60, kcal: 220, protein_g: 12, carb_g: 22, fat_g: 7, typed })) as FactLine, new Refs(), { defaultMeal: "snack", tier: "fast" });
+    assert("items" in b);
+    const it = b.items[0];
+    return [it.origin, it.source, it.confidence, it.kcal, it.protein_g];
+  };
+  assertEquals(made({ protein_g: 20 }), ["guess", "estimate", "medium", 220, 20]);
+  assertEquals(made({ kcal: 250, protein_g: 20 }), ["user_typed", "manual", "high", 250, 20]);
+});
+
+Deno.test("only protein typed and it does not fit: the model is told to keep their number", async () => {
+  const bar = (carb_g: number, fat_g: number) => [{ name: "log_meal", input: { lines: [est({ name: "Protein bar", quantity: 1, unit: "bar", grams: 60, per: "piece", piece_grams: 60, kcal: 100, protein_g: 5, carb_g, fat_g, typed: { protein_g: 40 } })] } }];
+  const m = scripted([bar(15, 2), bar(15, 2)]);
+  const out = await runFoodOne(input({ text: "protein bar 40 g protein" }), deps(m));
+  assertMatch(out.stats.warnings.join(" "), /Keep every number they gave/);
+});
+
+const spriteDeps = { searchText: () => Promise.resolve([row({ food_id: "f-s", name: "Sprite Summer", brand: "Sprite", kcal: 9, protein_g: 0, carb_g: 1.9, fat_g: 0, fiber_g: null, base_unit: "ml", servings: [] })]) };
+const spriteLine = est({ name: "Sprite", quantity: 1, unit: "cup", grams: 250, source: "catalog", ref: "C1", per: null, kcal: null, protein_g: null, carb_g: null, fat_g: null });
+
+Deno.test("spirite is not Sprite Summer: the model is asked once if the row is the same product", async () => {
+  const m = scripted([
+    [{ name: "log_meal", input: { lines: [spriteLine] } }],
+    [{ name: "log_meal", input: { lines: [est({ name: "Sprite", quantity: 1, unit: "cup", grams: 250, kcal: 40, protein_g: 0, carb_g: 10, fat_g: 0 })] } }],
+  ]);
+  const out = await runFoodOne(input({ text: "1 cup spirite" }), deps(m, spriteDeps));
+  assertEquals(m.calls(), 2);
+  assertMatch(out.stats.warnings[0], /Sprite Summer/);
+  assertMatch(out.stats.warnings[0], /summer/);
+  assertEquals(logged(out)[0].kcal, 100);
+});
+
+Deno.test("the model says it is the same product: its pick is served as it is, with no third call", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [spriteLine] } }], [{ name: "log_meal", input: { lines: [spriteLine] } }]]);
+  const items = logged(await runFoodOne(input({ text: "1 cup spirite" }), deps(m, spriteDeps)));
+  assertEquals([m.calls(), items[0].food_name], [2, "Sprite Summer"]);
+});
+
+Deno.test("the words and the card must show one number: about 150 said, 426 on the line", async () => {
+  const card = [cardItem({ food_name: "Starbucks latte", quantity: 1, serving_label: "cup", grams: 355, kcal: 985, protein_g: 70, carb_g: 47, fat_g: 23 })];
+  const edit = (kcal: number, protein_g: number, carb_g: number, fat_g: number) => [{ name: "edit_line", input: { line: "L1", source: "estimate", per: "100g", kcal, protein_g, carb_g, fat_g, grams: 355, quantity: 1, unit: "cup", say: "985 kcal is too high. It is about 150 kcal now." } }];
+  const m = scripted([edit(120, 10, 12, 4.5), edit(42, 5.6, 4, 0.5)]);
+  const out = await runFoodOne(withCard(card, { text: "i think the Starbucks coffee is too off" }), deps(m));
+  assertEquals(m.calls(), 2);
+  assertMatch(out.stats.warnings.join(" "), /You say 150 kcal/);
+  assertEquals(Math.round(logged(out)[0].kcal), 149);
+});
+
+Deno.test("words that name the line's own number, or the old one, are no warning", async () => {
+  const card = [oneItem({ grams: 80, kcal: 200, carb_g: 51.2, protein_g: 2.6 })];
+  const m = scripted([[{ name: "edit_line", input: { line: "L1", quantity: 40, unit: "g", say: "You are right, 200 was too high. It is 100 kcal for 40 g." } }]]);
+  logged(await runFoodOne(withCard(card, { text: "2 anjeer 200 cals??" }), deps(m)));
+  assertEquals(m.calls(), 1);
+});
+
+Deno.test("the same food in another meal is not 'already on the card', and the model sees each line's meal", async () => {
+  const card = [cardItem({ meal_type: "lunch" })];
+  const add = (meal: string) => [{ name: "add_lines", input: { lines: [est({ name: "Roti", quantity: 2, unit: "roti", grams: 80, per: "piece", piece_grams: 40, kcal: 120, protein_g: 4, carb_g: 22, fat_g: 2, meal })] } }];
+  const m = scripted([add("dinner")]);
+  assertEquals(logged(await runFoodOne(withCard(card, { text: "and 2 roti at dinner" }), deps(m))).length, 2);
+  assertEquals(m.calls(), 1);
+  assertMatch(openingOf(m.bodies[0]), /Roti.*lunch/);
+  const same = scripted([add("lunch"), add("lunch")]);
+  await runFoodOne(withCard(card, { text: "2 roti" }), deps(same));
+  assertEquals(same.calls(), 2);
+});
+
+Deno.test("a doubt opens the web lookup in every mode, and the prompt says what a doubt is", () => {
+  for (const mode of ["fast", "auto"] as const) assertMatch(modeLine(mode, true), /doubt/i, mode);
+  assertMatch(FOOD_ONE_SYSTEM, /question it/);
+  assertMatch(FOOD_ONE_SYSTEM, /same version/);
+  assertMatch(FOOD_ONE_SYSTEM, /another meal/);
+});
+
+Deno.test("a label whose calories do not fit its macros: the model is told not to use the label", async () => {
+  const label: LabelFound = { name: "Peri peri fries", brand: "Burger King", base_unit: "g", per_100: { kcal: 83.9, protein_g: 6, carb_g: 50.7, fat_g: 13.9, fiber_g: null }, serving: null, piece: null, verified: false };
+  const m = scripted([
+    [{ name: "lookup_food", input: { name: "peri peri fries", brand: "Burger King", web: true } }],
+    [{ name: "log_meal", input: { lines: [est({ name: "Peri peri fries", quantity: 1, unit: "serving", grams: 116, source: "label", ref: "W1", per: null, kcal: null })] } }],
+    [{ name: "log_meal", input: { lines: [est({ name: "Peri peri fries", quantity: 1, unit: "serving", grams: 116, kcal: 300, protein_g: 4, carb_g: 40, fat_g: 14 })] } }],
+  ]);
+  const out = await runFoodOne(input({ text: "peri peri fries burger king", mode: "auto" }), deps(m, { findLabel: () => Promise.resolve(label) }));
+  assertMatch(out.stats.warnings[0], /Do not use that row/);
+});
+
+Deno.test("cake is not a slip of coke: the food with no line is still asked about", () => {
+  const coke = cardItem({ food_name: "Coke", quantity: 1, serving_label: "can", grams: 330, kcal: 139, protein_g: 0, carb_g: 35, fat_g: 0 });
+  assertMatch(checkLines([coke], { text: "cake and coke", pieces: [{ piece: "cake", found: true }, { piece: "coke", found: true }], checkPieces: true }).join(" "), /No line for "cake"/);
+});
+
+Deno.test("a nutrient or a verb of the message is not a food with no line", () => {
+  const bar = cardItem({ food_name: "Latte", quantity: 1, serving_label: "cup", grams: 300, kcal: 180, protein_g: 20, carb_g: 14, fat_g: 5, fiber_g: 3 });
+  const pieces = ["latte", "20 g protein", "fiber", "I had 300 ml"].map((piece) => ({ piece, found: true }));
+  assertEquals(checkLines([bar], { text: "latte, 20 g protein, 3 g fiber, I had 300 ml", pieces, checkPieces: true }), []);
+  // A real food is still asked about, protein powder too.
+  assertMatch(checkLines([bar], { text: "latte and 20 g protein powder", pieces: [{ piece: "20 g protein powder", found: true }], checkPieces: true }).join(" "), /No line for/);
 });

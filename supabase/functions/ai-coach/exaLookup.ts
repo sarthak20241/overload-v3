@@ -472,6 +472,70 @@ export type DropReason =
   | "kcal_too_high"
   | "macros_over_100";
 
+/** A whole number: ".5 oz" is half an ounce, and "1,76 oz" is not 76. */
+const NUM = "(?<![\\d.,])(\\d+(?:\\.\\d+)?|\\.\\d+)\\s*";
+/** One unit of a printed weight, in g. */
+const WEIGHT_UNITS: Array<[RegExp, number]> = [
+  [new RegExp(`${NUM}(?:g|gm|gms|grams?)\\b`, "i"), 1],
+  [new RegExp(`${NUM}(?:oz|ounces?)\\b`, "i"), 28.3495],
+];
+/** One unit of a printed volume, in ml. */
+const VOLUME_UNITS: Array<[RegExp, number]> = [
+  [new RegExp(`${NUM}(?:ml|mls|millilit(?:er|re)s?)\\b`, "i"), 1],
+  [new RegExp(`${NUM}(?:fl\\.?\\s*oz|fluid\\s+ounces?)\\b`, "i"), 29.5735],
+  [new RegExp(`${NUM}(?:l|lit(?:er|re)s?)\\b`, "i"), 1000],
+];
+/** Foods where 1 ml is about 1 g. */
+const DRINK =
+  /\b(?:coffee|latte|cappuccino|mocha|espresso|americano|macchiato|cortado|flat white|cold brew|frapp\w*|tea|chai|matcha|cocoa|hot chocolate|milk|\w*shakes?(?! shack)|smoothies?|juices?|nectar|sodas?|colas?|coke|pepsi|sprite|fanta|lemonade|drinks?|beverages?|refreshers?|water(?! chestnut)|lassi|buttermilk|chaas|sharbat|kombucha|beer(?![- ]batter)|lager|wine|cider)\b/gi;
+/** ... and foods named after a drink that are not one: ice cream is half air,
+ *  and tea leaves or a drink mix are dry (their cup is the drink they make). */
+const NOT_A_DRINK = /\b(?:instant (?:coffee|tea)|masala|bags?|leaves|beans?|granules|(?:pre)?mix|ice[- ]?cream|gelato|kulfi|sorbet|frozen|powder|syrup|condensed(?: milk)?|concentrate|creamer|cakes?|pudding|yogh?urt|(?<!hot |drinking )chocolates?|biscuits?|cookies?|bread|buns?|toast)\b/gi;
+/** The last food word says what it is: a "cookies and cream milkshake" is a
+ *  drink, a "coffee ice cream" is not. What comes "with" it does not count: a
+ *  latte with vanilla syrup is a drink, porridge with milk is not. */
+function isDrink(food: string): boolean {
+  const main = food.split(/\swith\s/i)[0];
+  const last = (re: RegExp) => Math.max(-1, ...[...main.matchAll(re)].map((m) => m.index + m[0].length));
+  return last(DRINK) > last(NOT_A_DRINK);
+}
+/** Starbucks' cup names that have ONE size, in fl oz. Venti is 20 hot and 24 cold. */
+const STARBUCKS_CUPS: Record<string, number> = { short: 8, tall: 12, grande: 16 };
+
+/** "1 1/2 oz" and "1½ oz" as "1.5 oz". Only the fractions kitchens print. */
+function wholeFractions(s: string): string {
+  return s
+    .replace(/(\d)([\u00bc-\u00be\u2150-\u215e])/g, "$1 $2").normalize("NFKC").replace(/\u2044/g, "/")
+    .replace(/(?:\b(\d+)\s+)?\b(\d+)\s*\/\s*(2|3|4|8|16)\b/g, (all, whole, top, bottom) =>
+      Number(top) < Number(bottom) ? String(Number(whole ?? 0) + Number(top) / Number(bottom)) : all);
+}
+
+/**
+ * The size a serving's own words state, in g or ml: "Tall (12 fl oz)" is 354.9.
+ * Restaurants sell by the cup and print no grams. Live 2026-12-23: three pages
+ * had the right 240 kcal for a Starbucks Tall, all were dropped for "no grams",
+ * and the lookup fell back to a wrong number.
+ * A volume counts only for a drink: 100 ml of ice cream is 55 g, 15 ml of honey
+ * is 21 g, and the row is saved for everybody. Such a page is dropped, as before.
+ */
+export function servingSize(label: string | null | undefined, food = ""): number | null {
+  if (!label) return null;
+  // What is still a fraction ("1/12 cake") is no size: it goes, its units too.
+  const text = wholeFractions(label).replace(/\d+\s*\/\s*\d+\s*[a-z]*/gi, " ");
+  const spoon = /\b(?:tbsps?|tsps?|(?:table|tea)?\s?spoons?)\b/i.test(text);
+  // 1 ml = 1 g, as in the whole app: milk and juice are 3 to 5% heavier, so
+  // their serving comes out that much too light.
+  const drink = !spoon && isDrink(food);
+  // Grams first, then a drink's volume, then ounces ("fl oz" never reads as "oz").
+  for (const [re, per] of [WEIGHT_UNITS[0], ...(drink ? VOLUME_UNITS : []), WEIGHT_UNITS[1]]) {
+    const n = Number(text.match(re)?.[1]);
+    if (n > 0) return round1(n * per);
+  }
+  if (!drink || !/\bstarbucks\b/i.test(food)) return null;
+  const cup = label.toLowerCase().match(/\b(short|tall|grande)\b/)?.[1];
+  return cup ? round1(STARBUCKS_CUPS[cup] * 29.5735) : null;
+}
+
 /** A drop that means "right food, label not readable from this text". */
 export const UNREAD_LABEL: ReadonlySet<DropReason> = new Set(["no_basis", "no_kcal", "serving_no_grams"]);
 
@@ -604,7 +668,7 @@ const READ_TOOL = {
             },
             serving_label: {
               type: ["string", "null"],
-              description: 'The printed serving, with its count of pieces when printed, e.g. "1 cup (200 g)", "2 slices (50 g)".',
+              description: 'The printed serving, with its count of pieces when printed, e.g. "1 cup (200 g)", "2 slices (50 g)", "Medium (16 fl oz)".',
             },
             serving_count: {
               type: ["integer", "null"],
@@ -640,7 +704,8 @@ const READ_SYSTEM =
   "EXACTLY as printed, on the basis they are printed on. Do not convert, do not calculate, do not " +
   "average and do not guess: the app does the arithmetic. If a page prints both per 100 g and per " +
   "serving, report per 100 g. If it prints only per serving, report per_serving with the serving " +
-  "grams. Use null for any value the page does not print; 0 means the page printed zero. Energy in " +
+  "grams. A cup, a size (small, medium, large) or one item is a serving too: when the page prints no grams for it, " +
+  "leave serving_grams null and copy its name and any fl oz into serving_label. Use null for any value the page does not print; 0 means the page printed zero. Energy in " +
   "kcal goes in kcal and energy in kJ goes in energy_kj, each only if printed. Read only the column " +
   "for THIS food: ignore columns that compare it to other foods or a category average, and % daily " +
   "value or %RDA columns. A text may be parts of one page, with ... where words were cut out; use the part for this food. " +
@@ -837,6 +902,7 @@ export async function runExaLookup(deps: ExaLookupDeps, item: WebFoodItem): Prom
       const page = byId.get(rep.page_id);
       if (!page) continue;
       const url = page.r.url;
+      if (rep.basis === "per_serving" && !rep.serving_grams) rep.serving_grams = servingSize(rep.serving_label, foodLabel(as));
       const read = readReport(rep, url);
       if ("dropped" in read) {
         dropped.push({

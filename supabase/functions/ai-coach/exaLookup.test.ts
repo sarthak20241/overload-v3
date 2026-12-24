@@ -19,11 +19,12 @@ import {
   readReport,
   runExaLookup,
   searchObjective,
+  servingSize,
   textForReader,
   type ExaLookupDeps,
 } from "./exaLookup.ts";
 import { EXA_SEARCH_USD, exaSearch } from "./exa.ts";
-import { type ParseMealDeps, superLookupOne } from "./parseMeal.ts";
+import { badLabel, type ParseMealDeps, superLookupOne } from "./parseMeal.ts";
 
 // ── Pure helpers ────────────────────────────────────────────────────────────
 
@@ -885,4 +886,114 @@ Deno.test("second look: one meal gets only so many", async () => {
   const deps = { ...preciseDeps(emptyExaNet(systems, null), "exa"), webSecondLook: { left: 2 } };
   await Promise.all([1, 2, 3, 4].map(() => superLookupOne(deps, ITEM, () => {}, () => {})));
   assertEquals(systems.length, 2);
+});
+
+Deno.test("a cup size is a serving weight: Tall (12 fl oz), 240 kcal is read, not thrown away (live 2026-12-23)", async () => {
+  const calls = newCalls();
+  const net = fakeNet({ searches: [{ results: [SHAKE_SNIPPET] }] }, calls);
+  const out = await runExaLookup(
+    { ...lookupDeps(net, calls), callModel: cannedReader({ basis: "per_serving", serving_grams: null, serving_label: "Tall (12 fl oz)", kcal: 240, protein_g: 23, carb_g: 26, fat_g: 4.5 }) },
+    SHAKE,
+  );
+  const r = out.finding?.readings[0].per_100;
+  assertEquals([r?.kcal, r?.protein_g], [67.6, 6.5]);
+  assertEquals(out.finding?.serving_grams, 354.9);
+});
+
+Deno.test("servingSize: a size printed in the serving's words, in g or ml", () => {
+  assertEquals(servingSize("1 bottle (250 ml)", "Orange juice"), 250);
+  assertEquals(servingSize("Grande, 16 fl. oz.", "Costa latte"), 473.2);
+  assertEquals(servingSize("1 bar (1.76 oz)"), 49.9);
+  assertEquals(servingSize("0.5 l", "Cola"), 500);
+  assertEquals(servingSize("1 cup"), null);
+  assertEquals(servingSize("2 slices"), null);
+  assertEquals(servingSize(null), null);
+});
+
+Deno.test("Starbucks sells its cups by name: Tall and Grande have one size, another shop's do not", () => {
+  assertEquals(servingSize("Tall", "Starbucks vanilla latte"), 354.9);
+  assertEquals(servingSize("Grande hot", "starbucks latte"), 473.2);
+  assertEquals(servingSize("Tall", "Costa latte"), null);
+  // A cup's size is a drink's: ice cream in it weighs half.
+  assertEquals(servingSize("Tall", "Starbucks coffee ice cream"), null);
+  assertEquals(servingSize("Tall, 1 tbsp", "Starbucks latte"), null);
+  // Venti is 20 fl oz hot and 24 cold: not one size, so not guessed.
+  assertEquals(servingSize("Venti", "Starbucks latte"), null);
+});
+
+Deno.test("badLabel: the live wrong rows are refused, and labels that are right are kept", () => {
+  const p = (kcal: number, protein_g: number, carb_g: number, fat_g: number, fiber_g: number | null = null) => ({ kcal, protein_g, carb_g, fat_g, fiber_g });
+  // Two blogs 165 and 390: the middle was saved for everybody (2026-12-23).
+  assert(badLabel("Starbucks vanilla protein latte", p(277.5, 19.8, 13.3, 6.5), [165, 390])?.includes("disagree"));
+  assert(badLabel("Burger King peri peri fries", p(83.9, 6, 50.7, 13.9), [83.9])?.includes("macros"));
+  // Fibre is most of the husk; beer's calories are alcohol; a sugar-free sweet's carbs are polyols.
+  assertEquals(badLabel("Psyllium husk", p(206, 2, 9, 0.5, 78), [206]), null);
+  assertEquals(badLabel("Kingfisher beer", p(43, 0.5, 3.6, 0), [43]), null);
+  assertEquals(badLabel("Sugar free gummies", p(180, 0, 80, 0), [180]), null);
+  // Few calories stated, and macros that give many: no more right than the rest.
+  assert(badLabel("Whey isolate", p(20, 30, 0, 0), [20])?.includes("macros"));
+  assertEquals(badLabel("Cucumber", p(15, 0.7, 3.6, 0.1), [15]), null);
+  assertEquals(badLabel("Shirataki noodles", p(9, 0, 3, 0, 3), [9]), null);
+  // Two sites a little apart, as real labels are.
+  assertEquals(badLabel("Dairy Milk Silk", p(448, 7, 56, 22.5), [353.3, 543]), null);
+});
+
+Deno.test("a refused label is not served and not saved for everybody, and the trace says why", async () => {
+  const run = async (panel: Record<string, unknown>) => {
+    const saved: unknown[] = [];
+    const steps: string[] = [];
+    const deps = preciseDeps(shakeNet([], { basis: "per_100g", ...panel }), "exa");
+    deps.preciseCachePut = (async (row: unknown) => { saved.push(row); return null; }) as unknown as ParseMealDeps["preciseCachePut"];
+    const found = await superLookupOne(deps, SHAKE_ITEM, () => {}, () => {}, (s) => steps.push(s.tool));
+    return [found !== null, saved.length, steps.includes("label_rejected")];
+  };
+  assertEquals(await run({ kcal: 83.9, protein_g: 6, carb_g: 50.7, fat_g: 13.9 }), [false, 0, true]);
+  assertEquals(await run({ kcal: 56, protein_g: 10, carb_g: 3.2, fat_g: 0.4 }), [true, 1, false]);
+});
+
+Deno.test("a right label with much fibre is not refused: fibre inside the carbs at 2 kcal per g", () => {
+  const psyllium = { kcal: 190, protein_g: 2, carb_g: 88, fat_g: 0.5, fiber_g: 80 };
+  assertEquals(badLabel("Psyllium husk", psyllium, [190]), null);
+  // The same numbers with no fibre to explain them are still refused.
+  assertEquals(badLabel("Biscuit", { ...psyllium, fiber_g: 2 }, [190]) !== null, true);
+});
+
+Deno.test("a spoon's volume is not its weight: 15 ml of honey is 21 g, of oil 14 g", () => {
+  for (const l of ["1 tbsp (15 ml)", "1 tablespoon (0.5 fl oz)", "2 tsp (10 ml)", "1 teaspoon 5ml"]) assertEquals(servingSize(l, "Honey"), null, l);
+  // Printed grams are a weight, and a cup of a drink is still read.
+  assertEquals(servingSize("1 tbsp (21 g)", "Honey"), 21);
+  assertEquals(servingSize("1 cup (240 ml)", "Orange juice"), 240);
+});
+
+Deno.test("a volume is a weight only for a drink: 100 ml of ice cream is about 55 g", () => {
+  for (const food of ["Vanilla ice cream", "Coffee ice cream", "Olive oil", "Honey", "Condensed milk", "Coffee syrup", "Popcorn"]) assertEquals(servingSize("1 cup (240 ml)", food), null, food);
+  for (const food of ["Starbucks vanilla sweet cream cold brew", "Iced coffee", "Mango lassi", "Cookies and cream protein milkshake", "Coke"]) assertEquals(servingSize("1 cup (240 ml)", food), 240, food);
+  assertEquals(servingSize("1 scoop (100 ml, 55 g)", "Vanilla ice cream"), 55);
+});
+
+Deno.test("what a drink is made from is not a drink: a cup of tea is 240 g, its leaves are not", () => {
+  for (const food of ["Chai masala", "Everest tea masala", "Tea bags", "Green tea leaves", "Coffee beans", "Lemonade mix", "Instant coffee", "Nescafe instant coffee granules", "Cold coffee premix", "Oat milk powder"]) assertEquals(servingSize("1 cup (240 ml)", food), null, food);
+  for (const food of ["Masala chai", "Masala tea", "Mixed fruit juice", "Oat milk", "Green tea", "Instant coffee latte"]) assertEquals(servingSize("1 cup (240 ml)", food), 240, food);
+});
+
+Deno.test("a fraction is read whole, never by its bottom number", () => {
+  assertEquals(servingSize("1 cookie (1/2 oz)"), 14.2);
+  assertEquals(servingSize("1 bar (1 1/2 oz)"), 42.5);
+  assertEquals(servingSize("1 bar (1½ oz)"), 42.5);
+  assertEquals(servingSize("1 piece (¾ oz)"), 21.3);
+  assertEquals(servingSize("1 bar (1.76 oz)"), 49.9);
+  // Not a fraction anybody prints: not guessed.
+  assertEquals(servingSize("12/355 ml", "Cola"), null);
+  assertEquals(servingSize("1/12 cake (55 g)"), 55);
+  assertEquals(servingSize("3/5 oz"), null);
+  assertEquals(servingSize("1/2 cup (120 ml)", "Orange juice"), 120);
+  // A decimal is read whole too, or not at all.
+  assertEquals(servingSize("1 piece (.5 oz)"), 14.2);
+  assertEquals(servingSize("1 piece (0.5 oz)"), 14.2);
+  assertEquals(servingSize("1 bar (1,76 oz)"), null);
+});
+
+Deno.test("what is added to a drink does not change what it is, and a shop's name does not make a muffin a drink", () => {
+  for (const food of ["Costa latte with vanilla syrup", "Iced coffee with ice cream", "Starbucks strawberry refresher", "Hot chocolate", "Chocolate milk", "Coconut water"]) assertEquals(servingSize("Medium (16 fl oz)", food), 473.2, food);
+  for (const food of ["Starbucks blueberry muffin", "Coffee syrup", "Coffee ice cream", "Porridge with milk", "Cookies with milk", "Milk, condensed", "Shake Shack burger", "Water chestnuts", "Beer-battered fish", "Milk bread", "Milk powder", "Milk chocolate"]) assertEquals(servingSize("1 (12 fl oz)", food), null, food);
 });

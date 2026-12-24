@@ -203,6 +203,16 @@ const MASS_UNIT = /^(g|gm|gms|gram|grams|kg|ml|mls|l|litre|liter)$/i;
 const STATED_WEIGHT = /^\d+(?:[.,]\d+)?\s*(g|gm|gms|gram|grams|kg|ml|mls|l|litre|liter)$/i;
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
+/** What one unit of a logged line weighs: 2 "piece" of 40 g is a piece of 20 g.
+ *  Null for a line logged by weight. */
+export function servingOfEntry(e: MemoryEntry): { label: string; grams: number } | null {
+  const unit = (e.serving_unit ?? "").trim();
+  const perUnit = e.grams && e.quantity && e.quantity > 0 ? e.grams / e.quantity : null;
+  return unit && !MASS_UNIT.test(unit) && !STATED_WEIGHT.test(unit) && perUnit && perUnit > 0 && perUnit <= 2000
+    ? { label: unit, grams: r1(perUnit) }
+    : null;
+}
+
 /**
  * The foods this parse may use: entries from the window that may serve `tier`,
  * one per name carrying the most trusted numbers (entryTrust, newest on a tie),
@@ -239,8 +249,6 @@ export function buildMemory(
   }
   const foods: MemoryFood[] = [...byKey.entries()].map(([key, { newest: e, times, brand }]) => {
     const f = 100 / (e.grams as number);
-    const unit = (e.serving_unit ?? "").trim();
-    const perUnit = e.quantity && e.quantity > 0 ? (e.grams as number) / e.quantity : null;
     return {
       key,
       name: dishName(e.food_name.trim()),
@@ -253,9 +261,7 @@ export function buildMemory(
         fat_g: r1(e.fat_g * f),
         fiber_g: e.fiber_g == null ? null : r1(e.fiber_g * f),
       },
-      serving: unit && !MASS_UNIT.test(unit) && !STATED_WEIGHT.test(unit) && perUnit && perUnit > 0 && perUnit <= 2000
-        ? { label: unit, grams: r1(perUnit) }
-        : null,
+      serving: servingOfEntry(e),
       source: e.source,
       level: entryLevel(e),
       trust: entryTrust(e, byOrigin),
