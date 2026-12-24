@@ -4,7 +4,7 @@ import { dayIn, gradeCase, labelFor, type ReplayCase, type ReplayRun, type ToRea
 import { REPO, rpc } from "./store.ts";
 import { type FoodOneDeps, ownFoodsFrom, runFoodOne } from "../../supabase/functions/ai-coach/foodOne.ts";
 import { todayLabel } from "../../supabase/functions/ai-coach/foodBar.ts";
-import { cacheRowToCandidate, previousAsParsedItem } from "../../supabase/functions/ai-coach/parseMeal.ts";
+import { cacheRowToCandidate, isBasisServing, namesAPiece, perOneServing, previousAsParsedItem, servingCount } from "../../supabase/functions/ai-coach/parseMeal.ts";
 import { APP_TOPICS } from "../../supabase/functions/ai-coach/foodOneApp.ts";
 
 type Row = Record<string, unknown>;
@@ -36,6 +36,8 @@ export function depsFor(c: ReplayCase, callModel: FoodOneDeps["callModel"]): Foo
     model: MODEL, callModel,
     // The app waits 400 ms beside its database; from here a search needs longer.
     hintMs: 4000,
+    // The CLI is slower than the app's own call, so its time says nothing about the app.
+    totalMs: 600_000,
     // deno-lint-ignore no-explicit-any
     ownFoods: () => Promise.resolve(ownFoodsFrom(c.memory as any, "fast", false, new Date(c.at))),
     searchText: search,
@@ -46,11 +48,17 @@ export function depsFor(c: ReplayCase, callModel: FoodOneDeps["callModel"]): Foo
     ],
     findLabel: (p) => {
       const r = labelFor(c.labels as { asked: string; row?: unknown }[], p.name)?.row as Row | null | undefined;
-      return Promise.resolve(r ? {
+      if (!r) return Promise.resolve(null);
+      // The serving and the piece, as findLabel in parseMeal.ts takes them.
+      // deno-lint-ignore no-explicit-any
+      const serving = cacheRowToCandidate(r as any).servings.find((x) => x.grams > 0 && !isBasisServing(x)) ?? null;
+      const one = serving ? perOneServing(serving) : null;
+      return Promise.resolve({
         name: String(r.display_name), brand: r.brand ? String(r.brand) : null, base_unit: r.base_unit === "ml" ? "ml" as const : "g" as const,
         per_100: { kcal: Number(r.kcal), protein_g: Number(r.protein_g), carb_g: Number(r.carb_g), fat_g: Number(r.fat_g), fiber_g: null },
-        serving: null, piece: null, verified: r.verified === true,
-      } : null);
+        serving, piece: one && one !== serving ? one : serving && namesAPiece(serving) && servingCount(serving.label, serving.grams)?.count === 1 ? serving : null,
+        verified: r.verified === true,
+      });
     },
     readDiary: (i) => Promise.resolve(diary(c, i)),
     savedMeals: () => Promise.resolve([]),
@@ -88,10 +96,21 @@ export function codeNow(): string {
   return git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain", "--", "supabase/functions") ? "+changes" : "");
 }
 
+/** A print of the food code on disk: the gate checks that the code it keeps is
+ *  the code that was replayed. */
+export async function codePrint(): Promise<string> {
+  const files: string[] = [];
+  const walk = (dir: string) => { for (const e of Deno.readDirSync(dir)) e.isDirectory ? walk(`${dir}/${e.name}`) : /\.(ts|json)$/.test(e.name) && !e.name.endsWith(".test.ts") && files.push(`${dir}/${e.name}`); };
+  for (const d of ["ai-coach", "_shared"]) walk(`${REPO}supabase/functions/${d}`);
+  const text = files.sort().map((f) => `${f.slice(REPO.length)}\n${Deno.readTextFileSync(f)}`).join("\n");
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** Two at a time: more, and the CLI calls start to time out. A call that never
  *  reached the model is run again; it is not the agent's fault, and it must not
  *  be counted as one. */
 export async function replay(cases: ReplayCase[], label: string, repeat: number, callModel: FoodOneDeps["callModel"], say: (s: string) => void): Promise<{ run: ReplayRun; reads: ToRead[] }> {
+  const sha = codeNow(), code = await codePrint(); // Before the first call: an edit during the run is not in it.
   const reads: ToRead[] = [];
   const results: ReplayRun["results"] = cases.map((c) => ({ id: c.id, set: c.set, role: c.role, issues: c.issues, passed: 0, of: repeat, bad: [] }));
   const jobs = cases.flatMap((c, i) => Array.from({ length: repeat }, () => ({ c, i })));
@@ -99,7 +118,8 @@ export async function replay(cases: ReplayCase[], label: string, repeat: number,
     for (let attempt = 1;; attempt++) {
       let broken = "";
       const r = await runCase(c, async (body, ...rest) => {
-        const res = await callModel(body, ...rest);
+        // A CLI that cannot start or runs out of time throws. That is not the agent's fault either.
+        const res = await callModel(body, ...rest).catch((e) => ({ ok: false as const, status: 0, body: String(e) }));
         if (!res.ok) broken = `${res.status} ${res.body ?? ""}`.slice(0, 200);
         return res;
       });
@@ -121,7 +141,7 @@ export async function replay(cases: ReplayCase[], label: string, repeat: number,
   };
   await Promise.all([worker(), worker()]);
   for (const r of results) if (r.set === "held") r.bad = [];
-  return { run: { label, at: new Date().toISOString(), sha: codeNow(), repeat, results }, reads: reads.sort((a, b) => a.ref.localeCompare(b.ref)) };
+  return { run: { label, at: new Date().toISOString(), sha, code, repeat, results }, reads: reads.sort((a, b) => a.ref.localeCompare(b.ref)) };
 }
 
 /** What the model would be sent, with no model call: is the case whole? */

@@ -6,6 +6,7 @@ It reads real messages, finds bad answers, finds why, and keeps what it learned.
 deno run -A --node-modules-dir=none scripts/ai-loop/loop.ts next
 ```
 
+The very first time, with an empty loop folder, say from when: `next --since 2026-12-23T00:00:00Z`.
 `next` always says what to do now. Run it, start the agents it asks for, run it again.
 
 | Step | Who | What | May see |
@@ -20,9 +21,9 @@ One agent never does two steps. An agent that knows the code finds excuses for i
 
 ## The three scheduled jobs
 
-Claude scheduled tasks `food-loop-truth`, `food-loop-judge` and `food-loop-cause` run `job truth`, `job judge` and `job cause` each day.
+Claude scheduled tasks `food-loop-truth`, `food-loop-judge` and `food-loop-cause` run `job truth --min 15`, `job judge` and `job cause` each day.
 Each is a new session that does only its own step. `job` waits for the step before it, so it is safe when the app opens late and all three start together.
-A round starts at 15 new messages. A job that stops half way is picked up by its next run.
+A round starts at 15 new messages (`--min 15`; with no `--min` it starts at one). A job that stops half way is picked up by its next run.
 The cause job gets `PIPELINE.md` (the map, `briefs/pipeline.md`: keep it true when the food agent changes) and the complete caches in `data/`.
 
 ## Private data
@@ -38,7 +39,7 @@ All in `~/.config/overload/loops/food` (outside the repo: it holds real messages
 
 - `bank.json`: true values, looked up once. A second round with another number is a conflict, and the owner decides.
 - `issues.json`: each cause with proof, what was tried, and its state: open, fixing, watching, came_back, closed.
-- `cases.json`: real messages frozen with the card and the person's saved foods of that second. One in three is held back.
+- `cases.json`: real messages frozen with the card and the person's saved foods of that second. About one in three is held back. Cases that share a food are on one side.
 - `lessons.md`: the owner's corrections. The next truth and judge agents read them.
 - `runs.json`: replay results. `owner.json`: the owner's word on truths and marks.
 
@@ -71,6 +72,8 @@ A test must fail on the answer it came from. Where code cannot see the first fau
 It does not know which code made them.
 
 The gate keeps a change only when the issue's cases got better, the held-back cases did not get worse, and no good answer broke.
+With 2 repeats each miss of a good answer counts. If that can be luck, replay both runs with `--repeat 5`: then one miss in five is allowed.
+It also refuses a run when the food code changed after it.
 The owner decides on each merge and deploy.
 
 ## The owner's part

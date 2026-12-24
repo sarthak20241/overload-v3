@@ -35,7 +35,9 @@ export interface JudgedLine {
   sid: string; mid: string; food: string; app_name: string | null; app_grams: number | null; app_kcal: number | null; app_source?: string | null;
   true_low: number | null; true_best: number | null; true_high: number | null; verdict: Verdict; fault: string | null; why: string | null; truth_doubt?: string | null;
 }
-export interface JudgedMessage { sid: string; mid: string; done: "yes" | "partly" | "no"; user_signal: string; why: string | null }
+export interface JudgedMessage { sid: string; mid: string; done: "yes" | "partly" | "no"; user_signal: string; why: string | null;
+  /** Its mark hangs only on a true value that was wrong, so it is in no score and no case. */
+  doubt?: boolean }
 export interface Judged { lines: JudgedLine[]; messages: JudgedMessage[] }
 
 export const midOf = (id: string) => id.slice(0, 8);
@@ -104,6 +106,15 @@ export function cutPoint(rows: TraceRow[], limit: string): string {
     for (const [from, to] of spans) if (from <= cut && to > cut) { cut = from - 1; again = true; }
   }
   return new Date(cut).toISOString();
+}
+/** The end of the next round: about `max` messages. One talk longer than that
+ *  still comes in whole, or the loop would stand still in front of it. */
+export function roundEnd(rows: TraceRow[], limit: string, max: number): string {
+  for (let n = max;; n += max) {
+    const last = n >= rows.length;
+    const cut = cutPoint(rows, last || Date.parse(rows[n - 1].created_at) > Date.parse(limit) ? limit : rows[n - 1].created_at);
+    if (last || rows.some((r) => Date.parse(r.created_at) <= Date.parse(cut))) return cut;
+  }
 }
 /** The card on screen when a message came: what the person's last message left
  *  there. Null when we cannot know it (they changed it by hand since). */
@@ -308,7 +319,7 @@ export function scoreByVersion(j: Judged, atOf: Map<string, string>, deploys: De
     by.set(v, s);
     return s;
   };
-  for (const m of j.messages) { const s = get(m.mid); if (s) { s.messages++; s[m.done === "yes" ? "good" : m.done === "partly" ? "partly" : "bad"]++; } }
+  for (const m of j.messages) { const s = m.doubt ? null : get(m.mid); if (s) { s.messages++; s[m.done === "yes" ? "good" : m.done === "partly" ? "partly" : "bad"]++; } }
   for (const l of j.lines) { const s = get(l.mid); if (s) { s.lines++; s[l.verdict]++; } }
   return [...by.values()].sort((a, b) => a.from.localeCompare(b.from));
 }
@@ -319,6 +330,8 @@ export type IssueState = "open" | "fixing" | "watching" | "closed" | "came_back"
 export interface Sighting { mid: string; round: string; at: string; food: string | null; proof: string; sure?: string }
 export interface Issue {
   id: string; title: string; where: string; cause: string; fix_idea: string; state: IssueState;
+  /** The round and the name a cause agent gave it: a round that is finished twice finds it again. */
+  born?: string;
   first_seen: string; last_seen: string; seen: Sighting[];
   fixed_at: string | null; fixed_by: string | null;
   /** What was tried, and what the replay said. A next try reads this first. */
@@ -341,11 +354,12 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
     if (!r.proof?.trim()) { out.refused.push(`${r.mid}: no proof`); continue; }
     // The app was right and our true value was not: a question for the owner, not an issue.
     if (r.where === "truth_wrong") { out.truth_wrong.push(r); continue; }
-    let i = r.issue.startsWith("new") ? minted.get(r.issue) : issues.find((x) => x.id === r.issue);
+    const born = `${round} ${r.issue}`;
+    let i = r.issue.startsWith("new") ? minted.get(r.issue) ?? issues.find((x) => x.born === born) : issues.find((x) => x.id === r.issue);
     if (!i && !r.issue.startsWith("new")) { out.refused.push(`${r.mid}: no issue ${r.issue}`); continue; }
     if (!i) {
       const n = Math.max(0, ...issues.map((x) => Number(x.id.slice(1)) || 0)) + 1;
-      i = { id: `I${n}`, title: r.title ?? r.cause.slice(0, 80), where: r.where, cause: r.cause, fix_idea: r.fix_idea, state: "open", first_seen: at, last_seen: at, seen: [], fixed_at: null, fixed_by: null, tries: [], clean_since_fix: 0 };
+      i = { id: `I${n}`, born, title: r.title ?? r.cause.slice(0, 80), where: r.where, cause: r.cause, fix_idea: r.fix_idea, state: "open", first_seen: at, last_seen: at, seen: [], fixed_at: null, fixed_by: null, tries: [], clean_since_fix: 0 };
       issues.push(i); minted.set(r.issue, i); out.fresh.push(i.id);
     }
     if (i.seen.some((s) => s.mid === r.mid && s.food === r.food)) continue;
@@ -358,6 +372,16 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
     } else if (!out.fresh.includes(i.id) && !out.again.includes(i.id)) out.again.push(i.id);
   }
   return out;
+}
+/** Our true value was wrong: that mark must not count against the app. The
+ *  message goes out of the score too, unless it has a fault of another kind. */
+export function doubtTruth(j: Judged, causes: CauseRow[]): void {
+  const wrong = causes.filter((x) => x.where === "truth_wrong" && x.proof?.trim());
+  for (const x of wrong) for (const l of j.lines) if (l.mid === x.mid && (!x.food || l.food === x.food)) { l.verdict = "unsure"; l.truth_doubt ??= x.cause; }
+  for (const m of j.messages) {
+    if (m.done === "yes" || !wrong.some((x) => x.mid === m.mid)) continue;
+    if (!causes.some((x) => x.mid === m.mid && x.where !== "truth_wrong") && !j.lines.some((l) => l.mid === m.mid && l.verdict === "wrong")) m.doubt = true;
+  }
 }
 /** A fixed issue never closes before this many judged messages without it. */
 export const CLEAN_TO_CLOSE = 100;
@@ -395,12 +419,25 @@ export interface ReplayCase {
     /** Code cannot see everything wrong here (the words, a question), so an agent reads the answer too. */
     read: boolean; right_reply: string | null; first_fault: string | null };
 }
-/** One case in three is held back: the agent that writes a fix never sees it.
- *  The food names decide, so one food is never on both sides. */
-export function setFor(foods: string[], text: string): CaseSet {
-  const s = foods.length ? foods.map((f) => nameKey(f)).sort()[0] : nameKey(text);
-  return hash(s) % 3 === 0 ? "held" : "train";
+/** About one case in three is held back: the agent that writes a fix never sees
+ *  it. Cases that share a food, also through a third case, go to one side. New
+ *  cases follow the old ones. A new case can tie a held-back food to one the
+ *  fixer has seen: then all of them are "train", because seen stays seen. */
+export function placeCases(old: ReplayCase[], fresh: ReplayCase[]): void {
+  const all = [...old, ...fresh];
+  const keys = all.map((c) => (c.want.foods.length ? c.want.foods.map((f) => nameKey(f.names[0])) : [`text ${nameKey(c.input.text)}`]));
+  const group = all.map((_, i) => i);
+  const top = (i: number): number => (group[i] === i ? i : group[i] = top(group[i]));
+  const first = new Map<string, number>();
+  keys.forEach((k, i) => k.forEach((w) => { if (first.has(w)) group[top(i)] = top(first.get(w)!); else first.set(w, i); }));
+  const groups = Map.groupBy(all.map((_, i) => i), top);
+  for (const g of groups.values()) {
+    const was = new Set(g.filter((i) => i < old.length).map((i) => all[i].set));
+    const set = was.has("train") ? "train" : was.has("held") ? "held" : hash(g.flatMap((i) => keys[i]).sort()[0]) % 3 === 0 ? "held" : "train";
+    for (const i of g) all[i].set = set;
+  }
 }
+const prep = (name: string) => ["raw", "cooked"].filter((w) => new RegExp(`\\b${w}\\b`, "i").test(name)).join();
 export function gradeCase(c: { want: Pick<ReplayCase["want"], "kind" | "foods" | "total"> }, got: { kind: string; items: { food_name: string; said_name?: string; kcal: number }[] }, cardOpen = false): string[] {
   // A question about the open card can be answered by a corrected card.
   if (c.want.kind === "reply") return got.kind === "reply" || (cardOpen && got.kind === "log") ? [] : [`ended as ${got.kind}, want a reply and no food logged`];
@@ -414,7 +451,8 @@ export function gradeCase(c: { want: Pick<ReplayCase["want"], "kind" | "foods" |
     const at = best > 0.5 ? score.indexOf(best) : -1;
     if (at < 0) { bad.push(`no line for ${f.names[0]}`); continue; }
     const [i] = left.splice(at, 1);
-    if (f.not && nameKey(f.not) === nameKey(i.food_name)) { bad.push(`${f.names[0]}: still the wrong food, ${i.food_name}`); continue; }
+    // "Raw rice" was wrong; "Cooked rice" is another food.
+    if (f.not && nameKey(f.not) === nameKey(i.food_name) && prep(f.not) === prep(i.food_name)) { bad.push(`${f.names[0]}: still the wrong food, ${i.food_name}`); continue; }
     const v = verdictOf(i.kcal, f.low, f.high);
     if (v === "wrong") bad.push(`${f.names[0]}: ${Math.round(i.kcal)} kcal, true ${Math.round(f.low)} to ${Math.round(f.high)}`);
   }
@@ -424,7 +462,10 @@ export function gradeCase(c: { want: Pick<ReplayCase["want"], "kind" | "foods" |
   }
   return bad;
 }
-export interface ReplayRun { label: string; at: string; sha: string; repeat: number; results: { id: string; set: CaseSet; role: "fault" | "control"; issues: string[]; passed: number; of: number; bad: string[]; to_read?: number }[] }
+export interface ReplayRun { label: string; at: string; sha: string; repeat: number;
+  /** A print of the food code that ran, changes that are not committed included. */
+  code?: string;
+  results: { id: string; set: CaseSet; role: "fault" | "control"; issues: string[]; passed: number; of: number; bad: string[]; to_read?: number }[] }
 /** Answers for an agent to read: mixed, with no word on which code made them. */
 export interface ToRead { ref: string; case: string; text: string; card: ServedItem[]; right_reply: string | null; first_fault: string | null; app_said: string; app_card: { food_name: string; grams: number; kcal: number }[] | null }
 export function takeReads(run: ReplayRun, asked: ToRead[], marks: { ref: string; good: boolean; why: string }[]): string[] {
@@ -446,7 +487,7 @@ export function gate(before: ReplayRun, after: ReplayRun, issue: string): { keep
   const why: string[] = [];
   const old = new Map(before.results.map((r) => [r.id, r]));
   const pairs = after.results.filter((r) => old.has(r.id));
-  if (pairs.length !== after.results.length || pairs.length !== before.results.length) why.push("STOP the two runs hold different cases");
+  if (pairs.length !== after.results.length || pairs.length !== before.results.length || pairs.some((r) => old.get(r.id)!.set !== r.set)) why.push("STOP the two runs hold different cases");
   if ([...before.results, ...after.results].some((r) => r.to_read)) why.push("STOP some answers are not read yet (run `read <name>`)");
   if (before.repeat !== after.repeat) why.push("STOP the two runs have a different number of repeats");
   const cmp = (name: string, f: (r: ReplayRun["results"][number]) => boolean, need: "up" | "not_down") => {
@@ -458,8 +499,10 @@ export function gate(before: ReplayRun, after: ReplayRun, issue: string): { keep
   cmp(`cases of ${issue}`, (r) => r.role === "fault" && r.issues.includes(issue), "up");
   cmp("held-back cases", (r) => r.set === "held", "not_down");
   cmp("all cases", () => true, "not_down");
-  const broke = pairs.filter((r) => r.role === "control" && old.get(r.id)!.passed === old.get(r.id)!.of && r.passed === 0).map((r) => r.id);
-  if (broke.length) why.push(`STOP good answers that broke: ${broke.join(", ")}`);
+  // With 2 repeats each miss counts. With 5, one miss in five can be luck.
+  const broke = pairs.filter((r) => r.role === "control" && old.get(r.id)!.passed === old.get(r.id)!.of && r.passed / r.of < 0.75);
+  if (broke.length) why.push(`STOP good answers that broke: ${broke.map((r) => `${r.id} (${r.passed} of ${r.of})`).join(", ")}${broke.some((r) => r.passed) ? ". Is it luck? Replay before and after with --repeat 5" : ""}`);
+  if (before.code && before.code === after.code) why.push("note: both runs ran the same code, so only data can have changed");
   return { keep: !why.some((w) => w.startsWith("STOP")), why };
 }
 

@@ -1,6 +1,6 @@
 // Turns one real message into a replay case: the words, the card on screen, and
 // the person's saved foods and diary as they were at that second.
-import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, type ReplayCase, sameFood, type ServedItem, setFor, type TraceRow, type TrueTalk, zoneAt } from "./core.ts";
+import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, type ReplayCase, sameFood, type ServedItem, type TraceRow, type TrueTalk, zoneAt } from "./core.ts";
 import { rows, rpc } from "./store.ts";
 import { mealForHour } from "../../supabase/functions/ai-coach/parseMeal.ts";
 
@@ -8,6 +8,8 @@ const DAY = 86_400_000;
 const MEMORY_DAYS = 10; // userFoodMemory.ts
 const enc = encodeURIComponent;
 
+/** Limit: a line logged before the message and edited after it shows its new
+ *  numbers. Both runs of a gate read the same rows, so the comparison is fair. */
 async function memoryAt(user: string, at: string): Promise<Record<string, unknown>[]> {
   const since = new Date(Date.parse(at) - MEMORY_DAYS * DAY).toISOString();
   const diary = await rows<Record<string, unknown> & { meals: { logged_at: string; meal_type: string } }>(
@@ -38,11 +40,14 @@ export function cannotReplay(r: TraceRow, truth: TrueTalk | undefined, lines: Ju
   if (before === null) return "the card on screen is not known";
   if (r.status !== "ok") return "the app gave no answer (a limit or an error)";
   if ("photo" in (r.request ?? {}) || /^From my photo:/i.test(r.input_text)) return "it has a photo";
+  // A diary line keeps no history, so we cannot prove what it said then.
+  if ((r.steps ?? []).some((s) => s.tool === "list_logged_meals" || s.tool === "copy_lines")) return "it read the diary, which can be changed since";
   if (truth?.needs_history) return "it needs an older day that we do not hold";
   const said = (truth?.foods ?? []).filter((f) => f.mid === midOf(r.id));
   if (said.some((f) => !f.in_final)) return "a later message changed its foods, so its own true answer is not known";
   if (said.length && !lines.length) return "a food has no true value";
   if (!lines.length && !truth?.right_reply) return "there is no true answer to grade against";
+  if (lines.some((l) => l.truth_doubt && l.verdict === "unsure")) return "our true value for a food is in doubt";
   if (lines.some((l) => l.fault !== "extra" && (l.true_low === null || l.true_high === null))) return "a food has no true value";
   return null;
 }
@@ -88,7 +93,7 @@ export async function freeze(r: TraceRow, realUser: string, person: string, trut
   const good = [truth?.right_reply, facts.length ? `True foods of this talk: ${facts.join("; ")}.` : null].filter(Boolean).join(" ") || null;
   const read = want.kind === "reply" || (o.role === "fault" && !first.length);
   return {
-    id: `C-${mid}`, mid, person, at: r.created_at, role: o.role, issues: o.issues, set: setFor(foods.map((f) => f.names[0]), r.input_text),
+    id: `C-${mid}`, mid, person, at: r.created_at, role: o.role, issues: o.issues, set: "train", // placeCases decides
     input: {
       text: r.input_text, mode: r.speed === "fast" || r.speed === "super" ? r.speed : "auto", meal: r.meal_hint ?? mealForHour(hour), local_date: (q.local_date as string) ?? null, time_zone: zone,
       recent_turns: (q.recent_turns as { role: "user" | "drona"; text: string }[]) ?? [],

@@ -65,7 +65,9 @@ async function deploys(): Promise<C.Deploy[]> {
   const kept = readJson<Record<string, C.Deploy | null>>(`${HOME}/deploys.json`, {});
   // Back to the version that was live when the first round starts.
   const from = m.state.rounds.map((x) => x.since).sort()[0] ?? new Date(Date.now() - 7 * 86_400_000).toISOString();
-  const all: C.Deploy[] = [];
+  // GitHub's list is short. The older deploys we kept stay in the row.
+  const listed = new Set(list.map((x) => String(x.databaseId)));
+  const all: C.Deploy[] = Object.entries(kept).filter(([id, x]) => x && !listed.has(id)).map(([, x]) => x!);
   for (let i = 0; i < list.length; i += 6) {
     const part = await Promise.all(list.slice(i, i + 6).map(async (x) => {
       if (x.databaseId in kept) return kept[x.databaseId];
@@ -76,7 +78,7 @@ async function deploys(): Promise<C.Deploy[]> {
       return kept[x.databaseId];
     }));
     all.push(...part.filter((x) => x !== null));
-    if (all.some((x) => Date.parse(x.live_at) <= Date.parse(from))) break;
+    if (part.some((x) => x && Date.parse(x.live_at) <= Date.parse(from))) break;
   }
   // The same server code again is not a new version.
   const out: C.Deploy[] = [];
@@ -98,9 +100,7 @@ async function start(): Promise<void> {
   const max = Number(flag("max") ?? 150);
   const all = await rows<Trace>(`food_bar_traces?select=*&created_at=gt.${enc(since)}&order=created_at,id`);
   // Talks of the last 4 hours can still go on, so they wait for the next round.
-  let limit = new Date(Date.now() - 4 * HOUR).toISOString();
-  if (all.length > max) limit = [limit, all[max - 1].created_at].sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-  const until = C.cutPoint(all, limit);
+  const until = C.roundEnd(all, new Date(Date.now() - 4 * HOUR).toISOString(), max);
   const mine = all.filter((r) => Date.parse(r.created_at) <= Date.parse(until));
   const least = Number(flag("min") ?? 0);
   if (mine.length && mine.length < least) { say(`NOTHING TO DO. Only ${mine.length} new messages in finished talks. A round starts at ${least}. They stay for the next run.`); return; }
@@ -284,8 +284,7 @@ async function finish(r: Round): Promise<void> {
   // Two agents can both write "new:a", so the pack number goes in the name.
   const found = got.flatMap((g, i) => g.rows.map((x) => (x.issue.startsWith("new") ? { ...x, issue: `${x.issue}#${i}` } : x)));
   const merged = C.mergeIssues(m.issues, found, r.id, at);
-  // Our true value was wrong: that mark must not count against the app.
-  for (const x of merged.truth_wrong) for (const l of j.lines) if (l.mid === x.mid && (!x.food || l.food === x.food)) { l.verdict = "unsure"; l.truth_doubt ??= x.cause; }
+  C.doubtTruth(j, found.filter((x) => at.has(x.mid)));
   const closed = C.watchFixed(m.issues, [...at.values()], r.id);
   r.scores = C.scoreByVersion(j, at, await deploys());
   const frozen = await makeCases(r, j);
@@ -313,14 +312,19 @@ async function makeCases(r: Round, j: C.Judged): Promise<{ faults: number; contr
     jobs.push({ mark, t, lines, before: before!, role });
     return true;
   };
-  for (const x of j.messages.filter((q) => bad.has(q.mid))) if (add(x, "fault")) out.faults++;
+  const sure = j.messages.filter((q) => !q.doubt);
+  out.no["our true value was wrong"] = j.messages.length - sure.length;
+  if (!out.no["our true value was wrong"]) delete out.no["our true value was wrong"];
+  for (const x of sure.filter((q) => bad.has(q.mid))) if (add(x, "fault")) out.faults++;
   // As many good answers as bad ones: a fix must not break them.
-  const good = j.messages.filter((q) => !bad.has(q.mid) && j.lines.filter((l) => l.mid === q.mid).every((l) => l.verdict === "right"));
+  const good = sure.filter((q) => !bad.has(q.mid) && j.lines.filter((l) => l.mid === q.mid).every((l) => l.verdict === "right"));
   const want = Math.max(8, out.faults);
   const step = Math.max(1, Math.floor(good.length / (want * 1.5)));
   for (let i = 0; i < good.length && out.controls < want; i += step) if (add(good[i], "control")) out.controls++;
   const made = await pool(jobs, (x) => freeze(x.t, realId(x.t.user_id), x.t.user_id, truth.get(x.mark.sid), x.lines, x.before, x.mark, { role: x.role, issues: m.issues.filter((i) => i.seen.some((s) => s.mid === x.mark.mid)).map((i) => i.id) }));
-  m.cases.push(...made.filter((x) => x !== null));
+  const fresh = made.filter((x) => x !== null);
+  C.placeCases(m.cases, fresh);
+  m.cases.push(...fresh);
   out.controls = made.filter((x) => x?.role === "control").length;
   return out;
 }
@@ -402,7 +406,9 @@ switch (cmd) {
   }
   case "rescore": {
     // After a change in how versions are found: the marks stay, their version is looked up again.
-    for (const r of m.state.rounds.filter((x) => x.stage === "done")) r.scores = C.scoreByVersion(readJson(`${roundDir(r.id)}/judged.json`), new Map(traces(r.id).map((t) => [C.midOf(t.id), t.created_at])), await deploys());
+    const live = await deploys(), first = m.state.rounds.map((x) => x.since).sort()[0];
+    if (first && !live.some((d) => Date.parse(d.live_at) <= Date.parse(first))) throw new Error(`no deploy is known from before ${first}, so the oldest messages would lose their version. The scores stay as they are`);
+    for (const r of m.state.rounds.filter((x) => x.stage === "done")) r.scores = C.scoreByVersion(readJson(`${roundDir(r.id)}/judged.json`), new Map(traces(r.id).map((t) => [C.midOf(t.id), t.created_at])), live);
     save(m);
     say("Scores are on the right versions. See `status`.");
     break;
@@ -414,7 +420,7 @@ switch (cmd) {
     }
     const marks = m.owner.filter((o) => o.what === "mark");
     say(`True foods known: ${m.bank.length} (${m.bank.filter((b) => b.checked_by_owner).length} checked by you). Your word against the judge: ${marks.filter((o) => o.agreed).length} of ${marks.length} the same.`);
-    say(`Issues: ${["open", "came_back", "fixing", "watching", "closed"].map((s) => `${s} ${m.issues.filter((i) => i.state === s).length}`).join(", ")}. Replay cases: ${m.cases.length}.`);
+    say(`Issues: ${["open", "came_back", "fixing", "watching", "closed"].map((s) => `${s} ${m.issues.filter((i) => i.state === s).length}`).join(", ")}. Replay cases: ${m.cases.length}, ${m.cases.filter((c) => c.set === "held").length} of them held back.`);
     break;
   }
   case "issues":
@@ -451,14 +457,15 @@ switch (cmd) {
     Deno.env.delete("ANTHROPIC_API_KEY"); // The CLI would bill the key in place of the plan.
     if (m.runs.some((x) => x.label === label)) throw new Error(`a run named ${label} is there already`);
     const { run: r, reads } = await replay(cases, label, repeat, await cliModel(), say);
-    m.runs.push(r);
-    save(m);
+    // The reader's files first: a saved run that waits for a reader must have them.
     if (reads.length) {
       const dir = `${HOME}/reads/${label}`;
       writeJson(`${HOME}/reads/${label}.key.json`, reads);
       writePacks(dir, "read", [reads.map((x) => ({ ...x, case: undefined }))]);
       say(`\n${reads.length} answers need a reader. Start one NEW agent with this text (do not say which code made them):\n  Read ${dir}/BRIEF.md and do that job for pack_1.json in the same folder. Write out_1.json there.\nThen run \`read ${label}\`.`);
     }
+    m.runs.push(r);
+    save(m);
     const t = (f: (x: C.ReplayRun["results"][number]) => boolean) => { const x = r.results.filter(f); return `${x.reduce((a, y) => a + y.passed, 0)} of ${x.reduce((a, y) => a + y.of, 0)}`; };
     say(`\n${label} (${r.sha}): bad answers now right ${t((x) => x.role === "fault")}, good answers still right ${t((x) => x.role === "control")}, held back ${t((x) => x.set === "held")}`);
     break;
@@ -473,7 +480,10 @@ switch (cmd) {
   }
   case "gate": {
     const i = issueOf(words[0]);
-    const g = C.gate(runOf(words[1]), runOf(words[2]), i.id);
+    const after = runOf(words[2]);
+    const { codePrint } = await import("./replay.ts");
+    if (after.code !== await codePrint()) throw new Error(`the food code changed after the run ${after.label}, so that run says nothing about it. Replay it again under a new name`);
+    const g = C.gate(runOf(words[1]), after, i.id);
     g.why.forEach((w) => say(w));
     i.tries.push({ at: new Date().toISOString(), what: flag("what") ?? words[2], result: g.why.join("; "), kept: g.keep });
     if (g.keep) i.state = "fixing";

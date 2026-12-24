@@ -143,11 +143,58 @@ Deno.test("plants: a fault on another food with a shared word does not count as 
   const at = (food: string) => C.scorePlants({ messages: [], lines: [line({ sid: "S9", food, app_name: null, fault: "missing", verdict: "wrong" })] }, [p]).found;
   assertEquals([at("Chicken salad"), at("Chicken curry")], [0, 1]);
 });
-Deno.test("held back: one food is always on the same side", () => {
-  assertEquals(C.setFor(["Rice, cooked"], "a"), C.setFor(["cooked rice"], "b"));
-  const all = Array.from({ length: 300 }, (_, i) => C.setFor([`food${i}`], ""));
-  const held = all.filter((x) => x === "held").length;
-  assert(held > 70 && held < 130);
+const kase = (foods: string[], set: C.CaseSet = "train", text = "x") => ({ set, input: { text }, want: { foods: foods.map((f) => ({ names: [f], low: 1, high: 2 })) } }) as unknown as C.ReplayCase;
+Deno.test("held back: cases that share any food are on one side, and seen stays seen", () => {
+  const all = Array.from({ length: 300 }, (_, i) => kase([`food${i}`]));
+  C.placeCases([], all);
+  const held = all.filter((x) => x.set === "held");
+  assert(held.length > 70 && held.length < 130);
+  const other = all.find((x) => x.set === "train")!;
+  const h = held[0].want.foods[0].names[0], t = other.want.foods[0].names[0];
+  // A second food in the case counts too, and a new case follows the old ones.
+  const more = [kase(["Zebra", h]), kase(["zebra, cooked"]), kase([t, "Apple"])];
+  C.placeCases(all, more);
+  assertEquals(more.map((x) => x.set), ["held", "held", "train"]);
+  // This one ties a held food to one the fixer has seen.
+  const tie = kase([h, t]);
+  C.placeCases([...all, ...more], [tie]);
+  assertEquals([tie.set, held[0].set, more[1].set], ["train", "train", "train"]);
+});
+Deno.test("pull: a talk longer than the limit still comes in whole", () => {
+  const rows = Array.from({ length: 9 }, (_, i) => row(`m${i}`, "u1", `2026-12-20T10:0${i}:00.000Z`, "x", i > 0));
+  const in_ = (max: number, limit = "2026-12-20T12:00:00.000Z", list = rows) => { const end = C.roundEnd(list, limit, max); return list.filter((r) => Date.parse(r.created_at) <= Date.parse(end)).length; };
+  assertEquals(in_(4), 9);
+  assertEquals(in_(4, "2026-12-20T10:05:00.000Z"), 0); // It can still go on, so it waits.
+  assertEquals(in_(9, undefined, [...rows, row("n1", "u2", "2026-12-20T11:00:00.000Z", "y")]), 9);
+});
+Deno.test("a true value that was wrong takes its message out of the score, but not another fault", () => {
+  const j = (): C.Judged => ({ lines: [line({ verdict: "wrong" }), line({ food: "Egg", verdict: "right" })], messages: [{ sid: "S001", mid: "m1", done: "no", user_signal: "", why: "calories" }] });
+  const doubt = cause({ where: "truth_wrong", issue: "" });
+  const at = new Map([["m1", "2026-12-20T10:00:00Z"]]);
+  const a = j(); C.doubtTruth(a, [doubt]);
+  assertEquals([a.lines[0].verdict, a.lines[1].verdict, a.messages[0].doubt], ["unsure", "right", true]);
+  assertEquals(C.scoreByVersion(a, at, []).map((s) => [s.messages, s.bad, s.lines, s.unsure]), [[0, 0, 2, 1]]);
+  const b = j(); C.doubtTruth(b, [doubt, cause({ food: null, where: "prompt" })]);
+  assertEquals(b.messages[0].doubt, undefined);
+});
+Deno.test("issues: a round that is finished twice does not make its new issue twice", () => {
+  const list: C.Issue[] = [], at = new Map([["m1", "2026-12-20T10:00:00Z"]]);
+  for (let k = 0; k < 2; k++) C.mergeIssues(list, [cause({ issue: "new:a#0" })], "r1", at);
+  assertEquals([list.length, list[0].seen.length], [1, 1]);
+  C.mergeIssues(list, [cause({ issue: "new:a#0" })], "r2", at);
+  assertEquals(list.length, 2);
+});
+Deno.test("replay grade: raw rice was wrong, cooked rice is not the same mistake", () => {
+  const want = { kind: "log" as const, foods: [{ names: ["Rice"], low: 120, high: 140, not: "Raw rice" }], total: null };
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Cooked rice", kcal: 130 }] }), []);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Rice, raw", kcal: 130 }] }).length, 1);
+});
+Deno.test("gate: a good answer that fails half the time is broken; one miss in five can be luck", () => {
+  const before = run("b", { t1: 0, h1: 2, c1: 2 });
+  assertEquals(C.gate(before, run("a", { t1: 2, h1: 2, c1: 1 }), "I1").keep, false);
+  const five = (p: Record<string, number>) => { const r = run("x", p); r.repeat = 5; r.results.forEach((x) => x.of = 5); return r; };
+  assertEquals(C.gate(five({ t1: 0, h1: 5, c1: 5 }), five({ t1: 5, h1: 5, c1: 4 }), "I1").keep, true);
+  assertEquals(C.gate(five({ t1: 0, h1: 5, c1: 5 }), five({ t1: 5, h1: 5, c1: 3 }), "I1").keep, false);
 });
 const run = (label: string, p: Record<string, number>): C.ReplayRun => ({ label, at: "", sha: "", repeat: 2, results: Object.entries(p).map(([id, passed]) => ({ id, passed, of: 2, set: id.startsWith("h") ? "held" : "train", role: id.startsWith("c") ? "control" : "fault", issues: id.startsWith("c") ? [] : ["I1"], bad: [] })) });
 Deno.test("gate: better on the target alone is not enough", () => {
