@@ -223,3 +223,13 @@ Deno.test("account ids: a known one gets its number, an unknown one is hidden to
   const a = `user_${"a".repeat(27)}`, b = `user_${"b".repeat(27)}`;
   assertEquals(C.hideIds(`{"x":"${a}","y":"${b}","z":"user_name"}`, { [a]: "P1" }), '{"x":"P1","y":"P?","z":"user_name"}');
 });
+Deno.test("issues: a rare fault needs more clean messages before its issue closes", () => {
+  const list: C.Issue[] = [];
+  C.mergeIssues(list, [cause({})], "r1", new Map([["m1", "2026-12-20T10:00:00Z"]]));
+  // Seen once in 270 messages; seen in 30 of 270 it would be 27, so the least is 100.
+  assertEquals(C.cleanNeeded(list[0], 270), 810);
+  assertEquals(C.cleanNeeded({ ...list[0], seen: Array.from({ length: 30 }, (_, k) => ({ ...list[0].seen[0], mid: `x${k}` })) }, 270), 100);
+  Object.assign(list[0], { state: "watching", fixed_at: "2026-12-21T00:00:00Z", clean_needed: 810 });
+  assertEquals(C.watchFixed(list, Array(809).fill("2026-12-22T00:00:00Z"), "r2"), []);
+  assertEquals(C.watchFixed(list, ["2026-12-22T00:00:00Z"], "r3"), ["I1"]);
+});

@@ -45,7 +45,7 @@ All in `~/.config/overload/loops/food` (outside the repo: it holds real messages
 ## Checks on the loop itself
 
 - Each judge pack holds old good answers with a fault we put in. A judge that finds under 75% is refused: of four faults it may miss one. The very first round has no old answers to use, so the loop warns that nobody checked its judge.
-- A fixed issue closes after 100 clean messages. A fault that hits 3 in 100 messages has only a 5% chance to stay away that long.
+- A fixed issue closes after 100 clean messages, or more when its fault is rare: three times the messages it took to see it once. Then it had only a 5% chance to stay away by luck.
 - "Close" is within 15 kcal or 15% of the true range. For a very small food, 15 kcal is wide on purpose: it does not change a day.
 - Code does the arithmetic of each mark again.
 - A cause with no proof is refused. A cause "our true value was wrong" is not an issue.

@@ -340,7 +340,7 @@ function report(r: Round, j: C.Judged, g: ReturnType<typeof C.mergeIssues>, clos
     // Under 10 messages a rate says nothing.
     ...(r.scores!.some((s) => s.messages < 10) ? [`- ${r.scores!.filter((s) => s.messages < 10).length} versions with under 10 messages each: too few to score`] : []), "",
     "## Came back after a fix", ...(g.came_back.length ? g.came_back.map(name) : ["- none"]), "", "## New", ...(g.fresh.length ? g.fresh.map(name) : ["- none"]), "", "## Seen again", ...(g.again.length ? g.again.map(name) : ["- none"]), "",
-    ...(closed.length ? ["## Closed (100 clean messages after the fix)", ...closed.map(name), ""] : []),
+    ...(closed.length ? ["## Closed (enough clean messages after the fix)", ...closed.map(name), ""] : []),
     ...(g.truth_wrong.length ? ["## Our true value may be wrong (the owner decides)", ...g.truth_wrong.map((x) => `- ${x.mid} ${x.food ?? ""}: ${x.cause}`), ""] : []),
     ...(g.refused.length ? ["## Causes refused", ...g.refused.map((x) => `- ${x}`), ""] : []),
     "## Replay cases", `- ${f.faults} bad answers and ${f.controls} good answers added. Total ${m.cases.length} (${m.cases.filter((c) => c.set === "held").length} held back).`,
@@ -487,8 +487,9 @@ switch (cmd) {
     const at = flag("at") ?? (await deploys()).at(-1)?.live_at;
     if (!at) throw new Error("no finished deploy found, so the fix is not live. Give the time yourself: --at 2026-12-24T10:00:00Z");
     i.state = "watching"; i.fixed_by = words[1] ?? null; i.fixed_at = at; i.clean_since_fix = 0;
+    i.clean_needed = C.cleanNeeded(i, m.state.rounds.filter((x) => x.stage === "done").reduce((n, x) => n + x.messages, 0));
     save(m);
-    say(`${i.id} is watched from ${i.fixed_at}. If it shows again it is marked "came back". It closes after ${C.CLEAN_TO_CLOSE} clean messages.`);
+    say(`${i.id} is watched from ${i.fixed_at}. If it shows again it is marked "came back". It closes after ${i.clean_needed} clean messages.`);
     break;
   }
   case "check": {

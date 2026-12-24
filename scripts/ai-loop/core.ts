@@ -325,6 +325,8 @@ export interface Issue {
   tries: { at: string; what: string; result: string; kept: boolean }[];
   /** Messages judged since the fix went live. */
   clean_since_fix: number;
+  /** How many of them close the issue; set when the fix goes live. */
+  clean_needed?: number;
   /** The round counted last, so a round that is finished twice counts once. */
   clean_round?: string;
 }
@@ -357,16 +359,21 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
   }
   return out;
 }
-/** A fixed issue closes after this many judged messages without it. A fault
- *  that hits 3 in 100 messages has a 5% chance to stay away that long. */
+/** A fixed issue never closes before this many judged messages without it. */
 export const CLEAN_TO_CLOSE = 100;
+/** How many clean messages prove a fix. A fault that hits 1 in N messages has a
+ *  5% chance to stay away for 3 x N of them, so a rare one must wait longer. */
+export function cleanNeeded(i: Issue, judged: number): number {
+  const hit = new Set(i.seen.map((s) => s.mid)).size;
+  return Math.max(CLEAN_TO_CLOSE, hit ? Math.ceil(3 * judged / hit) : 0);
+}
 export function watchFixed(issues: Issue[], messageTimes: string[], round: string): string[] {
   const closed: string[] = [];
   for (const i of issues) {
     if (i.state !== "watching" || !i.fixed_at || i.clean_round === round) continue;
     i.clean_round = round;
     i.clean_since_fix += messageTimes.filter((t) => Date.parse(t) > Date.parse(i.fixed_at!)).length;
-    if (i.clean_since_fix >= CLEAN_TO_CLOSE) { i.state = "closed"; closed.push(i.id); }
+    if (i.clean_since_fix >= (i.clean_needed ?? CLEAN_TO_CLOSE)) { i.state = "closed"; closed.push(i.id); }
   }
   return closed;
 }
