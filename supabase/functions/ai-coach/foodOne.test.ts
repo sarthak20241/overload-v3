@@ -1220,8 +1220,10 @@ Deno.test("edit_line with only their number: it goes on the line, the rest stays
   const c = await run("the roti had 10 g protein", [edit({ protein_g: 10 }), edit({ typed: { protein_g: 10 } })]);
   assertEquals([c.it.protein_g, c.calls], [10, 2]);
   // The same beside a new amount, when the number is in their words.
-  const d = await run("make it 3 roti, 20 g protein", [edit({ quantity: 3, protein_g: 20 }), edit({ quantity: 3, typed: { protein_g: 20 } })]);
-  assertEquals([d.it.kcal, d.it.grams, d.it.protein_g, d.calls], [360, 120, 20, 2]);
+  // Sent twice the same way: still not served without their number.
+  const bare = edit({ quantity: 3, protein_g: 20 });
+  const d = await run("make it 3 roti, 20 g protein", [bare, bare, edit({ quantity: 3, typed: { protein_g: 20 } })]);
+  assertEquals([d.it.kcal, d.it.grams, d.it.protein_g, d.calls], [360, 120, 20, 3]);
   // The model's own sum beside an amount costs no extra call.
   const e = await run("make it 3 roti", [edit({ quantity: 3, protein_g: 11 })]);
   assertEquals([e.it.protein_g, e.calls], [12, 1]);
