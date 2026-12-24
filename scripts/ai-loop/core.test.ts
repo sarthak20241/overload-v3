@@ -219,3 +219,7 @@ Deno.test("reads only: a function that is not on the list is refused before it i
   await rpc("delete_everything", {}).catch((e) => (said = e.message));
   assert(said.includes("only reads"));
 });
+Deno.test("account ids: a known one gets its number, an unknown one is hidden too", () => {
+  const a = `user_${"a".repeat(27)}`, b = `user_${"b".repeat(27)}`;
+  assertEquals(C.hideIds(`{"x":"${a}","y":"${b}","z":"user_name"}`, { [a]: "P1" }), '{"x":"P1","y":"P?","z":"user_name"}');
+});

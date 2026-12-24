@@ -30,6 +30,7 @@ The cause job gets `PIPELINE.md` (the map, `briefs/pipeline.md`: keep it true wh
 The packs are **not anonymous**. Account ids become P1, P2, but the messages are the person's own words: a name, a place or a health detail that they typed stays in.
 Agents read that text. The cause step also holds the complete saved foods and diaries of those people (`cause/data/`). So never copy any of it into the repo, keep it on this machine, and never put it in a PR, an issue or a chat, and send only food names, brands and amounts to web search.
 The loop uses the service key from `.env.local` (`LOOP_ENV` names another file). It can read every account, so `store.ts` allows reads and two searches only.
+The agents are trusted: they run as you, so nothing but their brief keeps them away from `.env.local` or `people.json` (which id is which person). Do not give this work to an agent that you would not give your files.
 
 ## What makes it learn
 

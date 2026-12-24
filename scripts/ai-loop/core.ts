@@ -502,3 +502,8 @@ export function labelFor<T extends { asked: string }>(labels: T[], name: string)
   const best = labels.map((l) => ({ l, fit: nameKey(l.asked) === nameKey(name) ? 2 : nameFit(l.asked, name) })).sort((a, b) => b.fit - a.fit)[0];
   return best && best.fit > 0.5 ? best.l : null;
 }
+
+// ── Account ids ─────────────────────────────────────────────────────────────
+
+/** Every account id in a text becomes P1, P2; one we have no number for, "P?". */
+export const hideIds = (text: string, people: Record<string, string>) => text.replace(/\buser_[A-Za-z0-9]{20,}/g, (id) => people[id] ?? "P?");

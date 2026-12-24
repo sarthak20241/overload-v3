@@ -25,11 +25,7 @@ function realId(p: string): string {
   return id;
 }
 
-function hidePeople<T>(v: T): T {
-  let s = JSON.stringify(v);
-  for (const [u, p] of Object.entries(m.people)) s = s.split(u).join(p);
-  return JSON.parse(s);
-}
+const hidePeople = <T>(v: T): T => JSON.parse(C.hideIds(JSON.stringify(v), m.people));
 async function namePeople(ids: string[]): Promise<void> {
   const fresh = [...new Set(ids)].filter((u) => u && !m.people[u]);
   if (!fresh.length) return;
@@ -62,7 +58,7 @@ let deployed: C.Deploy[] | null = null;
 async function deploys(): Promise<C.Deploy[]> {
   if (deployed) return deployed;
   const run = async (cmd: string, ...args: string[]) => { const o = await new Deno.Command(cmd, { cwd: REPO, args, stdout: "piped", stderr: "piped" }).output(); return { code: o.code, out: new TextDecoder().decode(o.stdout), err: new TextDecoder().decode(o.stderr) }; };
-  if ((await run("git", "fetch", "--quiet", "origin", "main")).code) say("(git could not fetch main: the code here can be old)");
+  if ((await run("git", "fetch", "--quiet", "origin", "main")).code) throw new Error("git could not fetch main, so the live code is not known. Nothing is lost: run the same command again");
   const r = await run("gh", "run", "list", "--workflow", "deploy-functions.yml", "--limit", "200", "--json", "databaseId,updatedAt,conclusion");
   if (r.code) throw new Error("gh could not list the deploys (is `gh auth status` fine?): " + r.err);
   const list = (JSON.parse(r.out) as { databaseId: number; updatedAt: string; conclusion: string }[]).filter((x) => x.conclusion === "success").sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
@@ -74,13 +70,14 @@ async function deploys(): Promise<C.Deploy[]> {
     const part = await Promise.all(list.slice(i, i + 6).map(async (x) => {
       if (x.databaseId in kept) return kept[x.databaseId];
       const log = await run("gh", "run", "view", String(x.databaseId), "--log");
-      if (log.code) throw new Error(`gh could not read the log of deploy ${x.databaseId}: ${log.err}`);
-      return kept[x.databaseId] = C.readDeployLog(log.out);
+      if (log.code) throw new Error(`gh could not read the log of deploy ${x.databaseId}. The logs read so far are kept: run the same command again. ${log.err}`);
+      kept[x.databaseId] = C.readDeployLog(log.out);
+      writeJson(`${HOME}/deploys.json`, kept);
+      return kept[x.databaseId];
     }));
     all.push(...part.filter((x) => x !== null));
     if (all.some((x) => Date.parse(x.live_at) <= Date.parse(from))) break;
   }
-  writeJson(`${HOME}/deploys.json`, kept);
   // The same server code again is not a new version.
   const out: C.Deploy[] = [];
   let last = "";
@@ -154,6 +151,7 @@ function takeTruth(r: Round): void {
   const b = C.mergeBank(m.bank, truth, r.id);
   writeJson(`${dir}/truth.json`, truth);
   const real = judgeTalks(r.id, truth);
+  if (!real.length) throw new Error(`round ${r.id} has no talk to judge: look at ${dir}/talks.json and truth.json`);
   // Old talks that were all right, with a fault we put in: do we still trust the judge?
   const old = m.state.rounds.filter((x) => x.stage === "done").slice(-3).flatMap((x) => {
     const j = readJson<C.Judged>(`${roundDir(x.id)}/judged.json`);
@@ -388,9 +386,16 @@ switch (cmd) {
   case "recase": {
     // After a change in how a case is frozen or graded: make them all again.
     // Old runs hold other cases then, so they cannot be compared any more.
+    // The old ones are kept beside them.
+    const kept = `${HOME}/backup/${new Date().toISOString().replace(/[:.]/g, "-")}`;
+    writeJson(`${kept}/cases.json`, m.cases); writeJson(`${kept}/runs.json`, m.runs);
+    // People edit their diary later, so the first picture of it is the true one.
+    const was = new Map(m.cases.map((c) => [c.id, c.memory]));
     m.cases = []; m.runs = [];
     for (const r of m.state.rounds.filter((x) => x.stage === "done")) { const f = await makeCases(r, readJson(`${roundDir(r.id)}/judged.json`)); say(`${r.id}: ${f.faults} bad answers, ${f.controls} good answers`); }
+    for (const c of m.cases) c.memory = was.get(c.id) ?? c.memory;
     save(m);
+    say(`The old cases and runs are in ${kept}`);
     break;
   }
   case "rescore": {
@@ -518,12 +523,14 @@ switch (cmd) {
       const r = m.state.rounds.filter((x) => x.stage === "done" && traces(x.id).some((t) => C.midOf(t.id) === ref)).at(-1);
       if (!r || !["yes", "partly", "no"].includes(said)) throw new Error("owner mark <message id> yes|partly|no");
       const j = readJson<C.Judged>(`${roundDir(r.id)}/judged.json`);
-      const x = j.messages.find((q) => q.mid === ref)!;
+      const x = j.messages.find((q) => q.mid === ref);
+      if (!x) throw new Error(`${ref} was not judged in round ${r.id}, so there is no mark to change`);
+      const live = await deploys(); // before anything is written: it can fail
       m.owner.push({ at: now, what: "mark", ref, ours: x.done, theirs: said, agreed: x.done === said });
       if (x.done !== said) writeText(`${HOME}/lessons.md`, `${readText(`${HOME}/lessons.md`) ?? "# Lessons from the owner. They win over your own view.\n"}- A judge marked "${x.done}", the owner says "${said}".${flag("why") ? ` ${flag("why")}` : ""}\n`);
       x.done = said as "yes";
       writeJson(`${roundDir(r.id)}/judged.json`, j);
-      r.scores = C.scoreByVersion(j, new Map(traces(r.id).map((t) => [C.midOf(t.id), t.created_at])), await deploys());
+      r.scores = C.scoreByVersion(j, new Map(traces(r.id).map((t) => [C.midOf(t.id), t.created_at])), live);
     } else throw new Error("owner truth ... or owner mark ...");
     save(m);
     say("Saved. The next truth and judge agents read it.");
