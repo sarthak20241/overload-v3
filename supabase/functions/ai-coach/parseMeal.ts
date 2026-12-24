@@ -4062,7 +4062,7 @@ export async function superLookupOne(
     return null;
   }
   const { per100, fiber_g, how } = reconciled;
-  const bad = badLabel(foodLabel(item), { ...per100, fiber_g }, finding.readings.map((r) => r.per_100.kcal));
+  const bad = badLabel(foodLabel(item), { ...per100, fiber_g }, kcalPerSource(finding.readings));
   if (bad) {
     deps.log?.(`[parse_meal] super lookup rejected "${item.name}": ${bad}`);
     onStep?.({ iter: 1, tool: "label_rejected", input: { item: item.name }, result: { why: bad } });
@@ -4114,7 +4114,12 @@ export async function superLookupOne(
   const rowKey = finding.searched_as
     ? itemCacheKey({ name: finding.searched_as, brand: item.brand, prep: item.prep })
     : itemCacheKey(item);
-  if (deps.preciseCachePut) {
+  // The row is everybody's: one page is enough to answer this person, and too
+  // little to replace a number that two sites agreed on.
+  const kept = !verified && deps.preciseCachePut && deps.preciseCacheGet
+    ? await deps.preciseCacheGet(rowKey).catch(() => null)
+    : null;
+  if (deps.preciseCachePut && !(kept?.verified && kept.cache_key === rowKey)) {
     // Never let a cache write cost the user their meal: the lookup already
     // succeeded and the line is good whether or not the row lands.
     const rowId = await deps.preciseCachePut({
@@ -6272,7 +6277,8 @@ export function energyMisfit(
   x: { kcal: number; protein_g: number; carb_g: number; fat_g: number; fiber_g?: number | null },
 ): number | null {
   const atwater = 4 * x.protein_g + 4 * x.carb_g + 9 * x.fat_g;
-  if (x.kcal < 30 || atwater <= 0) return null;
+  // Both small: a few kcal is a big share of nothing.
+  if ((x.kcal < 30 && atwater < 50) || atwater <= 0) return null;
   const fiber = x.fiber_g ?? 0;
   const fits = (a: number) => Math.abs(x.kcal - a) <= 0.3 * Math.max(x.kcal, a);
   const inside = Math.min(fiber, x.carb_g);
@@ -6283,6 +6289,18 @@ export function energyMisfit(
  *  counted above: alcohol, and sweeteners that are carbs with few calories. */
 const ENERGY_NOT_IN_MACROS =
   /\b(beer|lager|ale|stout|wine|whisky|whiskey|vodka|rum|gin|tequila|brandy|cider|champagne|prosecco|liqueur|cocktail|breezer|soju|sake|scotch|bourbon|alcohol|sugar[- ]?free|no (added )?sugar|zero|diet|keto|erythritol)\b/i;
+
+/** What each source says, in kcal per 100: a site with more pages is one source,
+ *  and its middle page speaks for it. Pages of one site alone are all compared. */
+function kcalPerSource(readings: SourceReading[]): number[] {
+  const bySite = new Map<string, number[]>();
+  readings.forEach((r, i) => {
+    const site = hostOf(r.ref) || `page ${i}`;
+    bySite.set(site, [...(bySite.get(site) ?? []), r.per_100.kcal]);
+  });
+  if (bySite.size === 1) return readings.map((r) => r.per_100.kcal);
+  return [...bySite.values()].map((ks) => ks.sort((a, b) => a - b)[Math.floor(ks.length / 2)]);
+}
 
 /**
  * Why a label from the web must not be used, or null. A wrong label is worse

@@ -254,19 +254,20 @@ const CASES: Case[] = [
   { id: "piece-weight", text: "2 anjeer and 2 roti", own: [ANJEER], why: "2 pieces are 40 g, as every time before",
     check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("anjeer kcal", line(s, /anjeer/i)?.kcal ?? 0, 98, 102)] },
   ...([
-    // [id, words, own food, its grams, the other food, its grams]
+    // [id, words, own food, its grams, the other food, its grams if they gave them]
     ["weight-usual", "2 anjeer", ANJEER, 40],
     ["weight-usual-3", "3 anjeer", ANJEER, 60],
     ["weight-theirs", "2 anjeer (60 g)", ANJEER, 60],
     ["weight-other", "2 anjeer and 60 g rice", ANJEER, 40, /rice/i, 60],
     ["weight-other-hinglish", "2 anjeer aur 60 g chawal", ANJEER, 40, /rice|chawal/i, 60],
-    ["weight-theirs-first", "rice and 2 anjeer, the anjeer were 60 g", ANJEER, 60],
+    ["weight-theirs-first", "rice and 2 anjeer, the anjeer were 60 g", ANJEER, 60, /rice/i],
     ["weight-protein", "1 scoop whey, 30 g protein", WHEY, 33],
   ] as [string, string, OwnFood, number, RegExp?, number?][]).map(([id, text, food, g, other, og]): Case => ({
     id, text, own: [food], why: `whose weight is it: ${food.recall.name} ${g} g`,
     check: (s) => {
       const it = line(s, food === WHEY ? /whey/i : /anjeer|fig/i);
-      return [...isLog(s), ...between(`${food.recall.name} grams`, it?.grams ?? 0, g - 1, g + 1), ...(other ? between("the other food's grams", line(s, other)?.grams ?? 0, og! - 1, og! + 1) : []),
+      return [...isLog(s, other ? 2 : 1), ...oneCall(s), ...between(`${food.recall.name} grams`, it?.grams ?? 0, g - 1, g + 1), ...(other && !line(s, other) ? ["the other food is not on the card"] : []),
+        ...(other && og ? between("the other food's grams", line(s, other)?.grams ?? 0, og - 1, og + 1) : []),
         ...(food === WHEY ? between("protein", it?.protein_g ?? 0, 29.5, 30.5) : [])];
     },
   })),

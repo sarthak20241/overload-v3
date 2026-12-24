@@ -296,6 +296,8 @@ wrong 6 of 6 (100 g). With "1 piece = 20 g" in the list: right 40 of 40, also
 "2 anjeer and 60 g rice", the same in Hinglish, "2 anjeer (60 g)" and "1 scoop
 whey, 30 g protein". The code that matched words to weights fixed a problem that
 other code made, so it is gone.
+(40 of 40 counts the weights. "1 scoop whey, 30 g protein" needed a second call for
+the protein 2 times in 5; since then the eval fails a second call here too.)
 
 **Two misses that part 1 brought** (live code 10 of 10 and 6 of 6). Neither puts
 a wrong number on the card:

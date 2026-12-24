@@ -930,6 +930,10 @@ Deno.test("badLabel: the live wrong rows are refused, and labels that are right 
   assertEquals(badLabel("Psyllium husk", p(206, 2, 9, 0.5, 78), [206]), null);
   assertEquals(badLabel("Kingfisher beer", p(43, 0.5, 3.6, 0), [43]), null);
   assertEquals(badLabel("Sugar free gummies", p(180, 0, 80, 0), [180]), null);
+  // Few calories stated, and macros that give many: no more right than the rest.
+  assert(badLabel("Whey isolate", p(20, 30, 0, 0), [20])?.includes("macros"));
+  assertEquals(badLabel("Cucumber", p(15, 0.7, 3.6, 0.1), [15]), null);
+  assertEquals(badLabel("Shirataki noodles", p(9, 0, 3, 0, 3), [9]), null);
   // Two sites a little apart, as real labels are.
   assertEquals(badLabel("Dairy Milk Silk", p(448, 7, 56, 22.5), [353.3, 543]), null);
 });
