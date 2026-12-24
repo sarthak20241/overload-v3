@@ -168,9 +168,9 @@ export default function ProgressPhotosScreen() {
     }
   };
 
-  const remove = () => {
-    const p = draft?.editing;
+  const remove = (p: ProgressPhoto | undefined) => {
     if (!p || !userId) return;
+    haptics.selection();
     Alert.alert('Delete this photo?', cloud.on ? 'It goes from this phone, your other devices and the cloud.' : 'It goes from Overload. A copy in your gallery stays.', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -201,11 +201,15 @@ export default function ProgressPhotosScreen() {
     if (said) track('progress_cloud_changed', { on: false, from: 'question' });
   }, [userId]);
   const closeCloud = useCallback(() => { void answerCloud(null); }, [answerCloud]);
-  const cloudOn = async () => {
-    const ok = await cloud.turnOn();
+  const cloudOn = async (withAi: boolean) => {
+    const { ok, ai } = await cloud.turnOn(withAi);
     setAskCloud(false);
-    if (ok) { track('progress_cloud_changed', { on: true }); toast.success('Your photos are synced.'); }
-    else toast.error("The sync didn't start. Try again.");
+    if (ok) {
+      track('progress_cloud_changed', { on: true });
+      if (ai) track('progress_ai_changed', { on: true, from: 'question' });
+      if (withAi && !ai) toast.error("Your photos are synced, but your AI can't see them yet. Tap the cloud row to try again.");
+      else toast.success(ai ? 'Your photos are synced, and your AI can see them.' : 'Your photos are synced.');
+    } else toast.error("The sync didn't start. Try again.");
   };
   const cloudOff = () => Alert.alert('Turn off the sync?', 'Your photos stay on this phone. We delete the cloud copies.', [
     { text: 'Cancel', style: 'cancel' },
@@ -284,13 +288,20 @@ export default function ProgressPhotosScreen() {
     </View>
   );
 
+  // Not while a finger moves the photo or a face cover.
+  const canDelete = !lineUp && !covers;
   const pane = (p: ProgressPhoto | null) => p ? (
-    <View style={s.pane}>
+    <Pressable style={s.pane} onLongPress={() => remove(p)} disabled={!canDelete} accessible={false}>
       <PhotoPane
         photo={p} uri={uri(p)} width={half} lineUp={lineUp} onFrame={setFrame(p.id)}
         cover={coverOf(p.id)} onCover={(c) => setCovers((m) => ({ ...m, [p.id]: c }))}
       />
-    </View>
+      {canDelete && (
+        <Pressable onPress={() => remove(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Delete the photo of ${dayText(p.day)}`} style={({ pressed }) => [s.bin, { opacity: pressed ? 0.6 : 1 }]}>
+          <Icon name="trash-2" size={16} color="#ffffff" />
+        </Pressable>
+      )}
+    </Pressable>
   ) : (
     <Pressable onPress={() => add(pose)} accessibilityRole="button" style={[s.pane, s.empty, { width: half, height: (half * 4) / 3, borderColor: C.border }]}>
       <Icon name="plus" size={24} color={C.textSecondary} />
@@ -401,7 +412,7 @@ export default function ProgressPhotosScreen() {
                 renderItem={({ item: p }) => {
                   const on = p.id === pair[0] || p.id === pair[1];
                   return (
-                    <Pressable onPress={() => show(p)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Show ${dayText(p.day)}`}>
+                    <Pressable onPress={() => show(p)} onLongPress={() => remove(p)} accessibilityActions={[{ name: 'delete', label: 'Delete photo' }]} onAccessibilityAction={() => remove(p)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Show ${dayText(p.day)}`}>
                       <View style={[s.thumb, { borderColor: on ? C.primary : 'transparent' }]}><View style={s.thumbIn}><PhotoPane photo={p} uri={uri(p)} width={68} cover={coverOf(p.id)} /></View></View>
                       <Text style={[s.thumbDay, { color: on ? C.foreground : C.textMuted }]} maxFontSizeMultiplier={1.1} numberOfLines={1}>{dayText(p.day).replace(/ (\d\d)(\d\d)$/, " '$2")}</Text>
                     </Pressable>
@@ -421,8 +432,8 @@ export default function ProgressPhotosScreen() {
 
       {/* Before the sheet, so the sheet opens over it. */}
       <ProgressCamera open={camera !== null} userId={userId} photos={photos} pose={camera ?? 'front'} paused={!!draft} onShot={fromCamera} onClose={closeCamera} />
-      <PhotoSheet draft={draft} weights={weights} tape={tape.days} saving={saving} onClose={closeDraft} onSave={save} onDelete={remove} />
-      <CloudSheet visible={askCloud} busy={cloud.busy} onYes={cloudOn} onPhone={() => { void answerCloud('phone'); }} onClose={closeCloud} />
+      <PhotoSheet draft={draft} weights={weights} tape={tape.days} saving={saving} onClose={closeDraft} onSave={save} onDelete={() => remove(draft?.editing)} />
+      <CloudSheet visible={askCloud} busy={cloud.busy} onYes={(withAi) => { void cloudOn(withAi); }} onPhone={() => { void answerCloud('phone'); }} onClose={closeCloud} />
       {before && after && (
         <ShareSheet
           source="progress_photos"
@@ -451,6 +462,8 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.sm },
   poses: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, marginBottom: Spacing.sm },
   pane: { borderRadius: Radius.lg, overflow: 'hidden' },
+  // On the photo itself, so the same dark disc in every theme.
+  bin: { position: 'absolute', right: 8, bottom: 8, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   empty: { borderWidth: 1.5, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.md },
   noPose: { height: 220 },
   emptyText: { fontSize: FontSize.md, lineHeight: 18, textAlign: 'center' },

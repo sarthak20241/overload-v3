@@ -2,11 +2,16 @@
  * The question: only on this phone, or also in the Overload cloud? The phone is
  * the default, and the sheet says so first. Nothing goes up without a tap on the
  * main button; closing the sheet is not a yes (lib/progressPhotos askForCloud).
+ *
+ * The second yes is here too: may their own ChatGPT or Claude open the photos?
+ * It starts off each time and only a tap turns it on (the privacy page says so).
  */
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProgressSheet } from '@/components/progress/ProgressSheet';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
+import { Toggle } from '@/components/ui/Toggle';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 
@@ -14,13 +19,14 @@ import { useTheme } from '@/hooks/useTheme';
 const GAINS: { icon: IconName; title: string; text: string }[] = [
   { icon: 'shield', title: 'Never lose them', text: 'Delete the app or change phones. Your photos come back.' },
   { icon: 'smartphone', title: 'See them on all your devices', text: 'Sign in, and they are there.' },
-  { icon: 'message-circle', title: 'Ask your own AI what changed', text: 'Connect ChatGPT or Claude and let it compare your photos. Off until you switch it on.' },
 ];
 
 export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
-  visible: boolean; busy: boolean; onYes: () => void; onPhone: () => void; onClose: () => void;
+  visible: boolean; busy: boolean; onYes: (withAi: boolean) => void; onPhone: () => void; onClose: () => void;
 }) {
   const { C } = useTheme();
+  const [ai, setAi] = useState(false);
+  useEffect(() => { if (visible) setAi(false); }, [visible]);
   return (
     <ProgressSheet visible={visible} onClose={onClose}>
       <View style={[s.now, { backgroundColor: C.muted, borderColor: C.border }]}>
@@ -38,7 +44,15 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
           </View>
         </View>
       ))}
-      <PressableScale onPress={onYes} disabled={busy} accessibilityRole="button" style={[s.yes, { backgroundColor: C.accent, opacity: busy ? 0.5 : 1 }]}>
+      <View style={[s.ask, { backgroundColor: C.muted, borderColor: C.border }]}>
+        <Icon name="message-circle" size={20} color={C.foreground} />
+        <View style={s.words}>
+          <Text style={[s.gainTitle, { color: C.foreground }]}>Let my AI see them too</Text>
+          <Text style={[s.gainText, { color: C.textMuted }]}>Your own ChatGPT or Claude can compare them. That company gets the photos it opens.</Text>
+        </View>
+        <Toggle value={ai} onChange={(v) => { if (!busy) setAi(v); }} label="Let my ChatGPT or Claude see my progress photos" />
+      </View>
+      <PressableScale onPress={() => onYes(ai)} disabled={busy} accessibilityRole="button" style={[s.yes, { backgroundColor: C.accent, opacity: busy ? 0.5 : 1 }]}>
         <Icon name="cloud" size={18} color={C.primaryFg} />
         <Text style={[s.yesText, { color: C.primaryFg }]}>{busy ? 'Syncing' : 'Sync my photos'}</Text>
       </PressableScale>
@@ -60,6 +74,7 @@ const s = StyleSheet.create({
   words: { flex: 1 },
   gainTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
   gainText: { fontSize: FontSize.base, lineHeight: 19, marginTop: 1 },
+  ask: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radius.md, borderWidth: 1, padding: Spacing.md, marginBottom: Spacing.sm },
   yes: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm, borderRadius: Radius.md, alignItems: 'center', paddingVertical: 15, marginTop: Spacing.sm },
   yesText: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
   no: { alignItems: 'center', paddingVertical: Spacing.lg },
