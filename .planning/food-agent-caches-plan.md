@@ -2,7 +2,8 @@
 
 Status: PART 1 CODED (2026-12-24), not live. Part 1 = changes 1, 2, 7, 8, 9, 10
 and the Starbucks label fix (11). Real model (Haiku, API credit, about $0.14):
-77 of 81 on the 27 cases, 40 of 40 on whose weight it is. See "What the runs of
+77 of 81 (25 cases x 3, the bread case x 6), 40 of 40 on
+whose weight it is (8 cases x 5). See "What the runs of
 2026-12-24 showed".
 Changes 3 to 6 (the lists) are not started. Follows `food-one-agent-plan.md`.
 

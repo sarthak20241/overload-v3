@@ -1562,8 +1562,10 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         const scaled = rescaleLine(old, { quantity: num(x.input.quantity), unit: typeof x.input.unit === "string" && x.input.unit.trim() ? flat(x.input.unit) : null, grams: num(x.input.grams) });
         if (!scaled) { errors.push(`edit_line ${String(x.input.line)}: give grams, the weight of the whole line at the new amount.`); continue; }
         const line = theirs ? withTyped(scaled, theirs, { ...build, names: others }, old.food_name) : scaled;
-        // A macro with no source is not used here. Beside a new amount or typed
-        // it is most often the model's own sum: it goes back only when they wrote it.
+        // A macro outside typed is not used here, so it must not get lost:
+        // - alone, it goes back, or the edit would change nothing;
+        // - beside a new amount or typed, it is most often the model's own sum. It
+        //   goes back only when they wrote that number and the line lacks it.
         const amount = x.input.quantity != null || x.input.unit != null || x.input.grams != null;
         const bare = NUTRIENTS.filter((k) => k !== "kcal" && x.input[k] != null);
         const wrote = numbersIn(input.text).filter((n) => bare.some((k) => k === n.key && x.input[k] === n.value));

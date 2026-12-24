@@ -522,6 +522,8 @@ export function servingSize(label: string | null | undefined, food = ""): number
   // What is still a fraction ("1/12 cake") is no size: it goes, its units too.
   const text = wholeFractions(label).replace(/\d+\s*\/\s*\d+\s*[a-z]*/gi, " ");
   const spoon = /\b(?:tbsps?|tsps?|(?:table|tea)?\s?spoons?)\b/i.test(text);
+  // 1 ml = 1 g, as in the whole app: milk and juice are 3 to 5% heavier, so
+  // their serving comes out that much too light.
   const drink = !spoon && isDrink(food);
   // Grams first, then a drink's volume, then ounces ("fl oz" never reads as "oz").
   for (const [re, per] of [WEIGHT_UNITS[0], ...(drink ? VOLUME_UNITS : []), WEIGHT_UNITS[1]]) {
